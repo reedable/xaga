@@ -9,7 +9,7 @@
 
 use sha2::Digest;
 
-use crate::types::{Article, Feed, Kind, Topic};
+use crate::types::{Article, Feed, Kind, Pinnable, Topic};
 
 use super::db::EmbeddingEntry;
 
@@ -51,87 +51,227 @@ pub(crate) fn feed_dates_match(feed: &Feed, created_at: &str, updated_at: &str) 
     feed.created_at == created_at && feed.updated_at.as_deref() == Some(updated_at)
 }
 
+struct RowFields {
+    source: String,
+    published_at: String,
+    updated_at: String,
+    color: String,
+    tags: Vec<String>,
+    is_unread: bool,
+}
+
 impl EmbeddingEntry {
-    /// Builds an entry row from an `Article` and resolved tag IDs. `topics`/`items` are reconcile-managed (written empty
-    /// here, carried forward by the sync/embed paths). For entry rows `items` holds the annotation
-    /// membership, filled by `sync_annotations` after the annotation rows are written.
+    fn from_entity(
+        entity: &impl Pinnable,
+        kind: Kind,
+        embed_text: &str,
+        vector: Option<Vec<f32>>,
+        fields: RowFields,
+    ) -> Self {
+        Self {
+            id: entity.id().to_owned(),
+            kind,
+            source: fields.source,
+            title: entity.title().to_owned(),
+            created_at: entity.created_at().to_owned(),
+            published_at: fields.published_at,
+            updated_at: fields.updated_at,
+            checksum: checksum(entity.title(), embed_text),
+            reference: String::new(),
+            color: fields.color,
+            summary: entity.description().unwrap_or_default().to_owned(),
+            tags: fields.tags,
+            // Reconciliation fills Topic and annotation relationships separately.
+            topics: Vec::new(),
+            entities: Vec::new(),
+            is_unread: fields.is_unread,
+            is_pinned: entity.is_pinned(),
+            vector,
+        }
+    }
+
+    /// Builds an entry row from an Article and resolved tag IDs.
     pub(crate) fn from_article(
         article: &Article,
         vector: Option<Vec<f32>>,
         tags: Vec<String>,
-    ) -> EmbeddingEntry {
+    ) -> Self {
         let meta = &article.meta;
-        EmbeddingEntry {
-            id: meta.id.clone(),
-            kind: Kind::Entry,
-            source: meta.url.clone(),
-            title: meta.title.clone(),
-            created_at: meta.created_at.clone(),
-            published_at: meta.published_at.clone().unwrap_or_default(),
-            updated_at: meta.updated_at.clone().unwrap_or_default(),
-            checksum: checksum(&meta.title, article_embed_text(article)),
-            reference: String::new(),
-            color: meta.color.clone().unwrap_or_default(),
-            summary: meta.description.clone().unwrap_or_default(),
-            tags,
-            topics: vec![],
-            entities: vec![],
-            is_unread: meta.is_unread,
-
-            is_pinned: meta.is_pinned,
+        Self::from_entity(
+            meta,
+            Kind::Entry,
+            article_embed_text(article),
             vector,
-        }
+            RowFields {
+                source: meta.url.clone(),
+                published_at: meta.published_at.clone().unwrap_or_default(),
+                updated_at: meta.updated_at.clone().unwrap_or_default(),
+                color: meta.color.clone().unwrap_or_default(),
+                tags,
+                is_unread: meta.is_unread,
+            },
+        )
     }
 
     /// Builds a feed row, using the current index-write time when the source has no publisher date.
-    pub(crate) fn from_feed(feed: &Feed, vector: Option<Vec<f32>>) -> EmbeddingEntry {
-        let tags = Vec::new();
-        EmbeddingEntry {
-            id: feed.id.clone(),
-            kind: Kind::Feed,
-            source: feed.url.clone(),
-            title: feed.title.clone(),
-            created_at: feed.created_at.clone(),
-            published_at: String::new(),
-            updated_at: feed
-                .updated_at
-                .clone()
-                .unwrap_or_else(|| chrono::Utc::now().to_rfc3339()),
-            checksum: checksum(&feed.title, feed_embed_text(feed)),
-            reference: String::new(),
-            color: String::new(),
-            summary: feed.description.clone().unwrap_or_default(),
-            tags,
-            topics: vec![],
-            entities: vec![],
-            is_unread: false,
-            is_pinned: feed.is_pinned,
+    pub(crate) fn from_feed(feed: &Feed, vector: Option<Vec<f32>>) -> Self {
+        Self::from_entity(
+            feed,
+            Kind::Feed,
+            feed_embed_text(feed),
             vector,
-        }
+            RowFields {
+                source: feed.url.clone(),
+                published_at: String::new(),
+                updated_at: feed
+                    .updated_at
+                    .clone()
+                    .unwrap_or_else(|| chrono::Utc::now().to_rfc3339()),
+                color: String::new(),
+                tags: Vec::new(),
+                is_unread: false,
+            },
+        )
     }
 
-    /// Builds a topic row from a `Topic`. `topics`/`items` are reconcile-managed (written empty
-    /// here, carried forward by the sync/embed paths).
-    pub(crate) fn from_topic(topic: &Topic, vector: Option<Vec<f32>>) -> EmbeddingEntry {
-        let tags = Vec::new();
-        EmbeddingEntry {
-            id: topic.id.clone(),
-            kind: Kind::Topic,
-            source: String::new(),
-            title: topic.title.clone(),
-            created_at: topic.created_at.clone(),
-            published_at: String::new(),
-            updated_at: topic.updated_at.clone().unwrap_or_default(),
-            checksum: checksum(&topic.title, topic_embed_text(topic)),
-            reference: String::new(),
-            color: String::new(),
-            summary: topic.description.clone().unwrap_or_default(),
-            tags,
-            topics: vec![],
-            entities: vec![],
-            is_unread: false,
-            is_pinned: topic.is_pinned,
+    pub(crate) fn from_topic(topic: &Topic, vector: Option<Vec<f32>>) -> Self {
+        Self::from_entity(
+            topic,
+            Kind::Topic,
+            topic_embed_text(topic),
             vector,
-        }
+            RowFields {
+                source: String::new(),
+                published_at: String::new(),
+                updated_at: topic.updated_at.clone().unwrap_or_default(),
+                color: String::new(),
+                tags: Vec::new(),
+                is_unread: false,
+            },
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{Entry, Reference};
+    use chrono::{DateTime, Utc};
+
+    fn assert_common_fields(
+        row: &EmbeddingEntry,
+        entity: &impl Pinnable,
+        kind: Kind,
+        embed_text: &str,
+        vector: Option<&[f32]>,
+    ) {
+        assert_eq!(row.id, entity.id());
+        assert_eq!(row.kind, kind);
+        assert_eq!(row.title, entity.title());
+        assert_eq!(row.created_at, entity.created_at());
+        assert_eq!(row.summary, entity.description().unwrap_or_default());
+        assert_eq!(row.checksum, checksum(entity.title(), embed_text));
+        assert_eq!(row.is_pinned, entity.is_pinned());
+        assert_eq!(row.vector.as_deref(), vector);
+        assert!(row.reference.is_empty());
+        assert!(row.topics.is_empty());
+        assert!(row.entities.is_empty());
+    }
+
+    #[test]
+    fn article_row_preserves_metadata_and_uses_the_body_without_a_summary() {
+        let mut article = Article {
+            meta: Entry {
+                id: "entry".into(),
+                url: "https://example.com/article".into(),
+                title: "Article".into(),
+                created_at: "created".into(),
+                published_at: Some("published".into()),
+                updated_at: None,
+                description: None,
+                tags: Some(vec!["Readable tag".into()]),
+                is_unread: true,
+                is_pinned: true,
+                color: Some("blue".into()),
+            },
+            content: "Article body".into(),
+            annotations: vec![],
+            favicon: None,
+        };
+        let row = EmbeddingEntry::from_article(&article, None, vec!["tag-id".into()]);
+        assert_common_fields(&row, &article.meta, Kind::Entry, &article.content, None);
+        assert_eq!(row.source, article.meta.url);
+        assert_eq!(row.published_at, "published");
+        assert!(row.updated_at.is_empty());
+        assert_eq!(row.color, "blue");
+        assert_eq!(row.tags, ["tag-id"]);
+        assert!(row.is_unread);
+
+        article.meta.description = Some("Article summary".into());
+        let row = EmbeddingEntry::from_article(&article, Some(vec![0.5]), vec![]);
+        assert_common_fields(
+            &row,
+            &article.meta,
+            Kind::Entry,
+            "Article summary",
+            Some(&[0.5]),
+        );
+    }
+
+    #[test]
+    fn topic_row_leaves_relationships_for_reconciliation() {
+        let topic = Topic {
+            id: "topic".into(),
+            title: "Topic".into(),
+            created_at: "created".into(),
+            updated_at: Some("updated".into()),
+            description: Some("Topic summary".into()),
+            threshold: None,
+            is_pinned: true,
+            entry_count: 1,
+            unread_count: 1,
+            members: vec![Reference::Entry { id: "entry".into() }],
+        };
+        let row = EmbeddingEntry::from_topic(&topic, Some(vec![0.25]));
+        assert_common_fields(&row, &topic, Kind::Topic, "Topic summary", Some(&[0.25]));
+        assert!(row.source.is_empty());
+        assert!(row.published_at.is_empty());
+        assert_eq!(row.updated_at, "updated");
+        assert!(row.color.is_empty());
+        assert!(row.tags.is_empty());
+        assert!(!row.is_unread);
+    }
+
+    #[test]
+    fn feed_row_preserves_update_date_or_uses_index_write_time() {
+        let mut feed = Feed {
+            id: "feed".into(),
+            url: "https://example.com/feed".into(),
+            title: "Feed".into(),
+            created_at: "created".into(),
+            updated_at: None,
+            description: Some("Feed summary".into()),
+            is_pinned: false,
+            entry_count: 1,
+            unread_count: 1,
+            members: vec![Reference::Entry { id: "entry".into() }],
+        };
+        let before = Utc::now();
+        let row = EmbeddingEntry::from_feed(&feed, Some(vec![0.75]));
+        let after = Utc::now();
+        let updated = DateTime::parse_from_rfc3339(&row.updated_at)
+            .unwrap()
+            .with_timezone(&Utc);
+        assert!((before..=after).contains(&updated));
+        assert_common_fields(&row, &feed, Kind::Feed, "Feed summary", Some(&[0.75]));
+        assert_eq!(row.source, feed.url);
+        assert!(row.published_at.is_empty());
+        assert!(row.color.is_empty());
+        assert!(row.tags.is_empty());
+        assert!(!row.is_unread);
+
+        feed.updated_at = Some("publisher update".into());
+        let row = EmbeddingEntry::from_feed(&feed, None);
+        assert_eq!(row.updated_at, "publisher update");
     }
 }
