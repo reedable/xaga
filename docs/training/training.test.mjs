@@ -65,7 +65,11 @@ test("three progressive tracks, complete questions, valid references and Markdow
     for (const [trackId, track] of Object.entries(p.tracks)) {
       const introCount = trackId === "product" ? 4 : 3;
       const appliedCount = trackId === "product" ? 5 : 4;
-      assert.equal(track.lessons.length, introCount + appliedCount + 3);
+      const advancedCount = trackId === "engineering" ? 4 : 3;
+      assert.equal(
+        track.lessons.length,
+        introCount + appliedCount + advancedCount
+      );
       assert.equal(
         new Set(track.lessons.map((l) => l.id)).size,
         track.lessons.length
@@ -73,7 +77,7 @@ test("three progressive tracks, complete questions, valid references and Markdow
       assert.deepEqual(Array.from(track.lessons.map((l) => l.level)), [
         ...Array(introCount).fill("Introduction"),
         ...Array(appliedCount).fill("Applied"),
-        ...Array(3).fill("Advanced"),
+        ...Array(advancedCount).fill("Advanced"),
       ]);
       for (const lesson of track.lessons) {
         assert.ok(
