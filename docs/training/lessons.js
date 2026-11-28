@@ -2445,6 +2445,80 @@ const TRAINING = {
         ],
       },
       {
+        id: "release-integrity",
+        level: "Advanced",
+        title: "Trace a release and assess its build inputs",
+        objective:
+          "Use release records to identify shipped bytes, trace their build, and scope a suspected supply-chain incident.",
+        paragraphs: [
+          "Start with the published `release.json`. Compare the download’s SHA-256 hash with the manifest, then use the recorded commit and run attempt to find the tagged source and build logs. While the retained CI package is available, compare its bytes with the published download.",
+          "Package lockfiles identify intended dependencies. Build tools, install hooks, Cargo build scripts, CI actions, and restored caches can also affect shipped bytes. Use the run records to identify the tools and inputs the build actually used, and record gaps that limit your conclusions. Matching hashes establish byte identity. The v0.18.1 app’s ad hoc signature checks its seal and provides no independent publisher identity.",
+          "If a build input is suspected, compare its exact version and digest across release records, including release candidates and build-only tools. Preserve evidence before it expires. If the release account may be compromised, use independently verified inputs and a clean build environment. The draft runbook proposes authenticating the replacement through a channel users already trust.",
+        ],
+        example:
+          "The v0.18.1 DMG matches both the published manifest and the retained build package. The build log identifies the toolchain used, while the manifest links the package to the exact build attempt. Use those records together when reviewing a report about a build dependency.",
+        questions: [
+          {
+            prompt:
+              "The published DMG and the retained CI package match byte for byte. What does that establish?",
+            answers: [
+              {
+                text: "The two copies contain the same bytes.",
+                feedback:
+                  "The comparison identifies the distributed output. Assess the build inputs and their trust separately.",
+                correct: true,
+              },
+              {
+                text: "Every dependency used in the build was safe.",
+                feedback:
+                  "A build can produce matching copies even when one of its inputs is compromised.",
+                correct: false,
+              },
+              {
+                text: "An Apple Developer ID identifies the publisher.",
+                feedback:
+                  "Byte comparison does not authenticate a publisher. This release used an ad hoc signature.",
+                correct: false,
+              },
+            ],
+          },
+          {
+            prompt:
+              "A credible report names the digest of a suspect build-only npm package. How do you start scoping affected releases?",
+            answers: [
+              {
+                text: "Compare the digest and package version in tagged lockfiles, then check the available build records.",
+                feedback:
+                  "This identifies builds that may have consumed the suspect bytes and helps you record gaps in the evidence.",
+                correct: true,
+              },
+              {
+                text: "Search only the installed application for the package.",
+                feedback:
+                  "Build-only packages can alter the shipped bytes without appearing in the application bundle.",
+                correct: false,
+              },
+              {
+                text: "Clear releases whose download hashes match their manifests.",
+                feedback:
+                  "A matching download can still come from a build that used the suspect package.",
+                correct: false,
+              },
+            ],
+          },
+        ],
+        references: [
+          {
+            title: "Release trace and draft incident runbook",
+            path: "../development/release_supply_chain_assessment.md",
+          },
+          {
+            title: "Shared release pipeline",
+            path: "../../.github/workflows/release-pipeline.yml",
+          },
+        ],
+      },
+      {
         id: "scale-review",
         level: "Advanced",
         title: "Check large operations as well as individual edits",
