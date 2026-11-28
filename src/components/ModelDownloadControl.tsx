@@ -1,0 +1,195 @@
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  LinearProgress,
+  Snackbar,
+} from "@mui/material";
+import { useEffect, useId, useState } from "react";
+import { type EmbeddingStartupState, usePlatform } from "../platform/Platform";
+
+const invalidDetails = {
+  invalid_removed:
+    "Xaga removed the damaged file. Reopen Xaga to choose whether to download the model.",
+  invalid_busy:
+    "Another Xaga process holds the account lock. Close the other process and reopen Xaga.",
+  invalid_replaced:
+    "The file passed its second check and was kept. Reopen Xaga to check the installed model again.",
+  invalid_retained:
+    "Xaga could not confirm removal of the damaged file. Reopen Xaga to check the installed model again.",
+};
+
+export function ModelDownloadControl({
+  state,
+}: {
+  state: EmbeddingStartupState;
+}) {
+  const platform = usePlatform();
+  const titleId = useId();
+  const descriptionId = useId();
+  const [showLaunchPrompt, setShowLaunchPrompt] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [actionFailed, setActionFailed] = useState(false);
+
+  useEffect(() => {
+    if (state !== "missing") return;
+    let cancelled = false;
+    void platform
+      .getModelDownloadPrompt()
+      .then((enabled) => {
+        if (!cancelled) setShowLaunchPrompt(enabled);
+      })
+      .catch(() => {
+        if (!cancelled) setActionFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [platform, state]);
+
+  if (
+    state === "invalid_removed" ||
+    state === "invalid_busy" ||
+    state === "invalid_retained" ||
+    state === "invalid_replaced"
+  ) {
+    return (
+      <Dialog open aria-labelledby={titleId} aria-describedby={descriptionId}>
+        <DialogTitle id={titleId}>Search model verification failed</DialogTitle>
+        <DialogContent>
+          <DialogContentText id={descriptionId}>
+            An installed model file did not match its expected checksum.{" "}
+            {invalidDetails[state]}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => void platform.quitApp()}>Quit Xaga</Button>
+        </DialogActions>
+      </Dialog>
+    );
+  }
+
+  const canDownload =
+    state === "missing" ||
+    state === "download_failed" ||
+    state === "download_busy";
+  const working = state === "downloading" || state === "initializing";
+  if (!canDownload && !working) return null;
+
+  const dismiss = async () => {
+    setActionFailed(false);
+    if (showLaunchPrompt) {
+      setPending(true);
+      try {
+        await platform.setModelDownloadPrompt(false);
+        setShowLaunchPrompt(false);
+      } catch {
+        setActionFailed(true);
+      } finally {
+        setPending(false);
+      }
+    }
+    setShowConfirmation(false);
+  };
+
+  const download = async () => {
+    setPending(true);
+    setActionFailed(false);
+    try {
+      await platform.requestModelDownload();
+      setShowLaunchPrompt(false);
+      setShowConfirmation(false);
+    } catch {
+      setActionFailed(true);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <>
+      <Snackbar open anchorOrigin={{ vertical: "top", horizontal: "center" }}>
+        <Alert
+          severity={
+            state === "download_failed" || state === "download_busy"
+              ? "warning"
+              : "info"
+          }
+          action={
+            canDownload && (
+              <Button
+                size="small"
+                data-testid="open-model-download"
+                onClick={() => setShowConfirmation(true)}
+              >
+                {state === "missing" ? "Download model" : "Retry"}
+              </Button>
+            )
+          }
+        >
+          {state === "missing" &&
+            "The search model is missing. Semantic search and related items are unavailable."}
+          {state === "download_failed" &&
+            "The search model download failed. You can retry when ready."}
+          {state === "download_busy" &&
+            "Another Xaga process holds the account lock. Retry when it is available."}
+          {state === "downloading" && "Downloading the search model…"}
+          {state === "initializing" &&
+            "Preparing semantic search and related items…"}
+          {working && (
+            <LinearProgress
+              aria-label="Search model setup progress"
+              sx={{
+                display: "none",
+                "@media (prefers-reduced-motion: no-preference)": {
+                  display: "block",
+                },
+              }}
+            />
+          )}
+        </Alert>
+      </Snackbar>
+      <Dialog
+        open={canDownload && (showLaunchPrompt || showConfirmation)}
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+      >
+        <DialogTitle id={titleId}>Download the search model?</DialogTitle>
+        <DialogContent>
+          <DialogContentText id={descriptionId}>
+            Xaga downloads approximately 91 MB from Hugging Face. Hugging Face
+            receives your IP address and can see when you try to download. The
+            model runs on this Mac and enables semantic search, related items,
+            and relevance ranking. You can keep browsing without it.
+          </DialogContentText>
+          {actionFailed && (
+            <Alert severity="error">
+              Xaga couldn’t apply your choice. Try again.
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button
+            disabled={pending}
+            data-testid="decline-model-download"
+            onClick={() => void dismiss()}
+          >
+            Not now
+          </Button>
+          <Button
+            disabled={pending}
+            data-testid="confirm-model-download"
+            onClick={() => void download()}
+          >
+            Download
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}

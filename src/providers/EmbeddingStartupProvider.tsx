@@ -14,24 +14,44 @@ export function EmbeddingStartupProvider({
   useEffect(() => {
     let cancelled = false;
 
-    const poll = async () => {
+    let revision = 0;
+    const unlisten = platform
+      .onEmbeddingStartupChanged((next) => {
+        revision += 1;
+        if (!cancelled) setState(next);
+      })
+      .catch(() => undefined);
+
+    async function readStartupState() {
+      const listening = !!(await unlisten);
       while (!cancelled) {
+        const beforeRead = revision;
         try {
           const next = await platform.embeddingStartupState();
           if (cancelled) return;
+          if (beforeRead !== revision) return;
           setState(next);
-          if (next !== "loading" && next !== "awaiting_library_choice") return;
+          const checking =
+            next === "loading" || next === "awaiting_library_choice";
+          if (listening && !checking) return;
+          if (
+            next === "available" ||
+            next === "unavailable" ||
+            next.startsWith("invalid_")
+          )
+            return;
         } catch {
-          if (!cancelled) setState("unavailable");
+          if (!cancelled && beforeRead === revision) setState("unavailable");
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
-    };
+    }
 
-    void poll();
+    void readStartupState();
     return () => {
       cancelled = true;
+      void unlisten.then((dispose) => dispose?.());
     };
   }, [platform]);
 

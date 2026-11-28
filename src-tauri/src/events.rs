@@ -69,6 +69,7 @@ pub(crate) struct LoaderClosed {
 }
 
 pub(crate) enum AppEvent {
+    EmbeddingStartupChanged(crate::EmbeddingStartupState),
     Error(crate::error::SerializedError),
     SettingsTheme(String),
     SettingsSidebarSort(crate::sidebar_sort::SidebarSort),
@@ -100,6 +101,7 @@ impl AppEvent {
     /// `src/platform/events.ts` (`APP_EVENT`).
     pub(crate) fn name(&self) -> &'static str {
         match self {
+            AppEvent::EmbeddingStartupChanged(_) => "embedding:startup-changed",
             AppEvent::Error(_) => "app:error",
             AppEvent::SettingsTheme(_) => "settings:theme",
             AppEvent::SettingsSidebarSort(_) => "settings:sidebar-sort",
@@ -167,6 +169,7 @@ pub(crate) fn emit_domain<R: Runtime>(target: &impl Emitter<R>, event: DomainEve
 pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
     let name = event.name();
     let result = match &event {
+        AppEvent::EmbeddingStartupChanged(v) => target.emit(name, v),
         AppEvent::Error(v) => target.emit(name, v),
         AppEvent::SettingsSidebarSort(v) => target.emit(name, v),
         AppEvent::SettingsTheme(v)
@@ -210,6 +213,7 @@ mod tests {
 
     fn all_variants() -> Vec<AppEvent> {
         vec![
+            AppEvent::EmbeddingStartupChanged(crate::EmbeddingStartupState::Missing),
             AppEvent::Error(crate::error::AppError::Message("test".into()).serialized()),
             AppEvent::SettingsTheme(String::new()),
             AppEvent::SettingsSidebarSort(crate::sidebar_sort::SidebarSort::default()),

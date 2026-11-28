@@ -24,6 +24,8 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
         sidebar_sort: shared(sidebar_sort::SidebarSort::default()),
         embedding_service: Arc::new(Mutex::new(None)),
         embedding_query_model: Arc::new(Mutex::new(None)),
+        model_download_requested: Default::default(),
+        model_download_prompt: Arc::new(RwLock::new(true)),
         embedding_startup_state: shared(EmbeddingStartupState::Unavailable),
         embeddings_read: Arc::new(Mutex::new(None)),
         allowed_domains: shared(Vec::new()),

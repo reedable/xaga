@@ -5,7 +5,10 @@ import type { EmbeddingStartupState } from "../platform/Platform";
 import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import { EmbeddingStartupProvider } from "./EmbeddingStartupProvider";
 
-const platform = vi.hoisted(() => ({ embeddingStartupState: vi.fn() }));
+const platform = vi.hoisted(() => ({
+  embeddingStartupState: vi.fn(),
+  onEmbeddingStartupChanged: vi.fn().mockResolvedValue(() => {}),
+}));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => platform }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 

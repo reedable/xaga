@@ -179,6 +179,27 @@ export class TauriPlatform implements Platform {
     return invoker<import("./Platform").EmbeddingStartupState>(name);
   }
 
+  onEmbeddingStartupChanged(
+    callback: (state: import("./Platform").EmbeddingStartupState) => void
+  ): Promise<UnlistenFn> {
+    const name: AppEvent = "embedding:startup-changed";
+    return listen<import("./Platform").EmbeddingStartupState>(name, (event) =>
+      callback(event.payload)
+    );
+  }
+
+  async requestModelDownload(): Promise<void> {
+    return invoke("request_model_download");
+  }
+
+  async getModelDownloadPrompt(): Promise<boolean> {
+    return invoke("get_model_download_prompt");
+  }
+
+  async setModelDownloadPrompt(value: boolean): Promise<void> {
+    return invoke("set_model_download_prompt", { value });
+  }
+
   async quitApp(): Promise<void> {
     await invoke("quit_app");
   }
