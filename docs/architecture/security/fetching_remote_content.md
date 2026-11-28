@@ -525,3 +525,11 @@ seconds, the configured loader deadline. The oversized-image and stall cases
 released the pending request, loader window, session, scoped proxy and staging.
 The observed deadline bounds these stalls, while the 8 MiB readback and
 validation limits leave the preceding WebKit transfer outside the size bound.
+
+## Search model download
+
+Desktop startup checks only local model files after the library startup gate.
+A download or retry requires the user's confirmation. The request uses the
+proxied model client and the pinned manifest. Hugging Face receives the request
+IP address and can observe its timing. See [embedding model trust](embedding_model_trust.md)
+for installation, verification, and invalid-file removal.

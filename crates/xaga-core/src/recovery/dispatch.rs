@@ -100,11 +100,11 @@ pub(crate) async fn dispatch_recovery(
 ) {
     // Compact the DB before queuing any new work to clear version files accumulated during
     // previous sessions. Without this, Lance's auto-cleanup fires mid-upsert and blocks the loop.
-    log::info!("recovery: pre-recovery compact starting");
-
-    if let Err(e) = db.compact().await {
-        log::error!("recovery: pre-recovery compact failed: {e}");
-    }
+    db.compact_and_report(
+        "recovery: pre-recovery compact starting",
+        "recovery: pre-recovery compact failed",
+    )
+    .await;
 
     // Capture emptiness before any inserts, so a fresh post-reset recovery can use the fast
     // bulk-insert path instead of per-row upserts.

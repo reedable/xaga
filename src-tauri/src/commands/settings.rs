@@ -59,6 +59,27 @@ pub async fn set_theme(
 }
 
 #[tauri::command]
+pub(crate) fn get_model_download_prompt(state: State<'_, AppState>) -> bool {
+    *state.model_download_prompt.read().unwrap()
+}
+
+#[tauri::command]
+pub(crate) fn set_model_download_prompt(
+    value: bool,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    match update_settings(&state, |settings| {
+        settings.model_download_prompt = Some(value)
+    })? {
+        SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
+        SettingsOutcome::Written(_) => {
+            *state.model_download_prompt.write().unwrap() = value;
+            Ok(())
+        }
+    }
+}
+
+#[tauri::command]
 pub async fn get_refresh_on_startup(state: State<'_, AppState>) -> Result<bool, AppError> {
     Ok(*state.refresh_on_startup.read().unwrap())
 }

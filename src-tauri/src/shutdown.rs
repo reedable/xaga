@@ -60,9 +60,12 @@ pub(crate) fn begin_shutdown(app: &tauri::AppHandle, restart: bool, overlay: boo
 async fn shutdown_library(state: &AppState, restart: bool) -> ShutdownReason {
     // Startup can hold a writer/lock before installing the service. Join that
     // initialization before taking the service so no late service escapes shutdown.
+    state.model_download_requested.notify_one();
     let initialization = state.embedding_initialization.lock().unwrap().take();
     if let Some(initialization) = initialization {
-        if state.is_library_read_only() {
+        if *state.embedding_startup_state.read().unwrap()
+            == crate::EmbeddingStartupState::AwaitingLibraryChoice
+        {
             // A read-only startup may be waiting indefinitely for the user's choice.
             initialization.abort();
         }
@@ -203,6 +206,8 @@ mod library_mode_tests {
     async fn readonly_close_cancels_startup_choice_without_writing() {
         let dir = tempfile::tempdir().unwrap();
         let state = crate::test_app_state::test_state(dir.path().to_path_buf());
+        *state.embedding_startup_state.write().unwrap() =
+            crate::EmbeddingStartupState::AwaitingLibraryChoice;
         *state.embedding_initialization.lock().unwrap() =
             Some(tauri::async_runtime::spawn(std::future::pending()));
         assert!(matches!(

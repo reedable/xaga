@@ -210,6 +210,14 @@ impl EmbeddingsDb {
             .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))
     }
 
+    /// Runs scheduled compaction and reports failures without interrupting the caller's work.
+    pub(crate) async fn compact_and_report(&self, start: &str, failure: &str) {
+        log::info!("{start}");
+        if let Err(error) = self.compact().await {
+            log::error!("{failure}: {error}");
+        }
+    }
+
     /// Compacts small fragment files and prunes all old versions.
     /// Call this after bulk ingestion to keep the on-disk layout tidy and
     /// prevent Lance's auto-cleanup from blocking the next write.

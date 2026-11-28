@@ -13,6 +13,7 @@ import type {
 } from "../../platform/fetchSettings";
 
 const platform = vi.hoisted(() => ({
+  getModelDownloadPrompt: vi.fn().mockResolvedValue(true),
   getLibrary: vi.fn().mockResolvedValue("library"),
   getRefreshOnStartup: vi.fn().mockResolvedValue(false),
   getInlinePdfReader: vi.fn().mockResolvedValue(false),

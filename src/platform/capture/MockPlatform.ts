@@ -329,6 +329,7 @@ export class MockPlatform implements Platform {
     return (
       this.scenario === "read-only" ||
       this.scenario === "read-only-delayed" ||
+      this.scenario === "model-download-read-only" ||
       this.scenario === "pdf-bookmarks-read-only" ||
       !!this.scenario?.startsWith("upgrade-")
     );
@@ -337,9 +338,41 @@ export class MockPlatform implements Platform {
   continueLibraryReadOnly: Platform["continueLibraryReadOnly"] = async () => {
     this.readOnlyContinued = true;
   };
+  private modelState: import("../Platform").EmbeddingStartupState = "missing";
+  onEmbeddingStartupChanged: Platform["onEmbeddingStartupChanged"] = (
+    callback
+  ) => this.subscribe("onEmbeddingStartupChanged", callback);
+  private setModelStartupState(
+    state: import("../Platform").EmbeddingStartupState
+  ) {
+    this.modelState = state;
+    this.emit("onEmbeddingStartupChanged", state);
+  }
+  private modelDownloadAttempts = 0;
+  getModelDownloadPrompt: Platform["getModelDownloadPrompt"] = async () =>
+    sessionStorage.getItem("capture-model-download-prompt") !== "false";
+  setModelDownloadPrompt: Platform["setModelDownloadPrompt"] = async (
+    value
+  ) => {
+    sessionStorage.setItem("capture-model-download-prompt", String(value));
+  };
+  requestModelDownload: Platform["requestModelDownload"] = async () => {
+    this.setModelStartupState("downloading");
+    this.modelDownloadAttempts += 1;
+    setTimeout(() => {
+      this.setModelStartupState(
+        this.scenario === "model-download-failure" &&
+          this.modelDownloadAttempts === 1
+          ? "download_failed"
+          : "available"
+      );
+    }, 250);
+  };
   embeddingStartupState: Platform["embeddingStartupState"] = async () => {
     if ((await this.isLibraryReadOnly()) && !this.readOnlyContinued)
       return "awaiting_library_choice";
+    if (this.scenario === "model-download-invalid") return "invalid_removed";
+    if (this.scenario?.startsWith("model-download-")) return this.modelState;
     if (this.scenario === "upgrade-model-delayed")
       await new Promise((resolve) => setTimeout(resolve, 500));
     return this.scenario === "upgrade-model-unavailable"

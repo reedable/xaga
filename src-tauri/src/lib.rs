@@ -93,6 +93,8 @@ pub(crate) struct AppState {
     /// Model used by interactive text queries. Kept separately from the
     /// writer service so read-only instances can still search.
     pub(crate) embedding_query_model: Arc<Mutex<Option<Arc<Embedder>>>>,
+    pub(crate) model_download_requested: Arc<tokio::sync::Notify>,
+    pub(crate) model_download_prompt: Arc<RwLock<bool>>,
     pub(crate) embedding_startup_state: Arc<RwLock<EmbeddingStartupState>>,
     /// Read-only LanceDB handle for command reads. Distinct connection from
     /// the embedding service's writer; reads must `reload()` to see the service's writes.
