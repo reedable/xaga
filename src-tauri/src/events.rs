@@ -285,6 +285,7 @@ mod tests {
         assert_eq!(
             names,
             [
+                "embedding:startup-changed",
                 "app:error",
                 "settings:theme",
                 "settings:sidebar-sort",
