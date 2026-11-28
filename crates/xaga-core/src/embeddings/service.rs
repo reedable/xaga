@@ -398,6 +398,36 @@ impl EmbeddingService {
     }
 }
 
+struct CompactionInterval {
+    limit: usize,
+    jobs: usize,
+}
+
+impl CompactionInterval {
+    fn new(limit: usize) -> Self {
+        Self { limit, jobs: 0 }
+    }
+
+    fn reset(&mut self) {
+        self.jobs = 0;
+    }
+
+    async fn record_job(&mut self, db: &EmbeddingsDb, tier: &str) -> bool {
+        self.jobs += 1;
+        if self.jobs < self.limit {
+            return false;
+        }
+
+        self.reset();
+        db.compact_and_report(
+            &format!("{tier} tier: {}-item interval — compacting", self.limit),
+            &format!("{tier} tier: interval compact failed"),
+        )
+        .await;
+        true
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_loop(
     control_rx: flume::Receiver<Job>,
@@ -425,16 +455,8 @@ async fn run_loop(
     // never pile up for long.
     let mut compacted_after_drain = true; // true = no compact needed yet
 
-    // Entities processed since the last compact (Regular + Maintenance); resets to 0 after
-    // every compact so the interval applies regardless of why the last compact fired.
-    let mut since_compact: usize = 0;
-
-    // Entities processed on the Interactive tier since its last compact. A sustained stream of
-    // Interactive work (bulk refresh, "mark all read") keeps the biased select from ever reaching
-    // the Regular/Maintenance arms where compaction lives, so without this the DB version files
-    // grow unbounded and every commit — and read — degrades. Resets to 0 after every interactive
-    // compact.
-    let mut since_interactive_compact: usize = 0;
+    let mut background_compaction = CompactionInterval::new(BACKGROUND_COMPACT_INTERVAL);
+    let mut interactive_compaction = CompactionInterval::new(INTERACTIVE_COMPACT_INTERVAL);
 
     // Retain committed deltas over older queued snapshots until the next recovery
     // takes a fresh source snapshot. At most one value per touched Entry/tag pair.
@@ -500,15 +522,7 @@ async fn run_loop(
                     // Compact on the Interactive path itself: a sustained Interactive stream never
                     // yields to the Regular/Maintenance arms (biased select), so their compaction
                     // never runs. Without this, version files pile up and commits/reads decay.
-                    since_interactive_compact += 1;
-                    if since_interactive_compact >= INTERACTIVE_COMPACT_INTERVAL {
-                        since_interactive_compact = 0;
-                        log::info!("interactive tier: {INTERACTIVE_COMPACT_INTERVAL}-item interval — compacting");
-
-                        if let Err(e) = db.compact().await {
-                            log::error!("interactive tier: interval compact failed: {e}");
-                        }
-
+                    if interactive_compaction.record_job(&db, "interactive").await {
                         // We just compacted, so the Maintenance arm's post-drain compact is redundant.
                         compacted_after_drain = true;
                     }
@@ -523,16 +537,7 @@ async fn run_loop(
             result = regular_rx.recv_async() => match result {
                 Ok(job) => {
                     handle_job(job, Tier::Regular, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer).await;
-                    since_compact += 1;
-
-                    if since_compact >= BACKGROUND_COMPACT_INTERVAL {
-                        since_compact = 0;
-                        log::info!("regular tier: {BACKGROUND_COMPACT_INTERVAL}-item interval — compacting");
-
-                        if let Err(e) = db.compact().await {
-                            log::error!("regular tier: interval compact failed: {e}");
-                        }
-                    }
+                    background_compaction.record_job(&db, "regular").await;
                 }
                 Err(_) => { log::warn!("regular tier: disconnected"); break; }
             },
@@ -550,12 +555,12 @@ async fn run_loop(
                     // pruned before the (potentially large) batch begins.
                     if !compacted_after_drain {
                         compacted_after_drain = true;
-                        since_compact = 0;
-                        log::info!("maintenance tier: interactive drained — compacting");
-
-                        if let Err(e) = db.compact().await {
-                            log::error!("maintenance tier: compact failed: {e}");
-                        }
+                        background_compaction.reset();
+                        db.compact_and_report(
+                            "maintenance tier: interactive drained — compacting",
+                            "maintenance tier: compact failed",
+                        )
+                        .await;
 
                         let _ = priority_drained_tx.send(());
                     }
@@ -564,17 +569,9 @@ async fn run_loop(
                     handle_job(job, Tier::Maintenance, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer).await;
 
                     if resets_interval {
-                        since_compact = 0;
+                        background_compaction.reset();
                     } else {
-                        since_compact += 1;
-                        if since_compact >= BACKGROUND_COMPACT_INTERVAL {
-                            since_compact = 0;
-                            log::info!("maintenance tier: {BACKGROUND_COMPACT_INTERVAL}-item interval — compacting");
-
-                            if let Err(e) = db.compact().await {
-                                log::error!("maintenance tier: interval compact failed: {e}");
-                            }
-                        }
+                        background_compaction.record_job(&db, "maintenance").await;
                     }
 
                     if maintenance_rx.is_empty() {
@@ -1067,10 +1064,8 @@ async fn handle_job(
             }
         }
         Job::Compact => {
-            log::info!("maintenance tier: compaction starting");
-            if let Err(e) = db.compact().await {
-                log::error!("compact failed: {e}");
-            }
+            db.compact_and_report("maintenance tier: compaction starting", "compact failed")
+                .await;
         }
         Job::EnsureIndexes => {
             if let Err(e) = db.ensure_indexes().await {
