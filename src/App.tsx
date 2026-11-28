@@ -14,6 +14,7 @@ import { isCaptureMode } from "./platform/captureMode";
 import { CaptureReady } from "./platform/capture/CaptureReady";
 import css from "./App.module.css";
 import { AppLayout } from "./AppLayout";
+import { ModelDownloadControl } from "./components/ModelDownloadControl";
 import { Settings } from "./components/settings/Settings";
 import { useEmbeddingStartupState } from "./hooks/useEmbeddingStartupState";
 import { useSettings } from "./hooks/useSettings";
@@ -34,8 +35,9 @@ export default function App({ entryPoint }: { entryPoint: string }) {
   const [libraryBadgeContainer, setLibraryBadgeContainer] =
     useState<HTMLSpanElement | null>(null);
   const startupReady =
-    embeddingStartupState === "available" ||
-    embeddingStartupState === "unavailable";
+    embeddingStartupState !== "loading" &&
+    embeddingStartupState !== "awaiting_library_choice" &&
+    !embeddingStartupState.startsWith("invalid_");
   const [shuttingDown, setShuttingDown] = useState(false);
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export default function App({ entryPoint }: { entryPoint: string }) {
         </MemoryRouter>
       ) : (
         <BrowserRouter>
+          <ModelDownloadControl state={embeddingStartupState} />
           {isLibraryReadOnly && (
             <LibraryUpgradeControl badgeContainer={libraryBadgeContainer} />
           )}

@@ -27,6 +27,23 @@ The examples below use a small fictional library: **Field notes** is a feed,
 **A garden for every season** and **Following the water** are articles, and
 **Everyday discoveries** is a Topic.
 
+## Download the search model
+
+On a launch with no complete model installed, Xaga asks whether to download it.
+Choose **Download** to get the approximately 91 MB model from Hugging Face.
+The model runs on your Mac. Hugging Face sees your IP address and when you
+attempt the download.
+
+Choose **Not now** to keep browsing and stop launch prompts. Use **Download
+model** in the main window to install it later, or turn on **Ask to download
+the search model at launch** in **Settings → General**. Semantic search,
+related items, and relevance ranking become available after installation
+and initialization succeed.
+
+If Xaga reports a model checksum failure, follow the message before reopening.
+If the damaged file was removed, the next launch offers the ordinary download
+choice.
+
 ## Add a feed
 
 1. Click **Add feed**, the **+** beside **Feeds** in the sidebar.

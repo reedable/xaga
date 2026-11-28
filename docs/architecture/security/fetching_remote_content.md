@@ -499,3 +499,11 @@ size monitoring remains sampled, not a hard disk quota. Favicon-specific
 thumbnailing and PDF validation remain separate consumers. Image recovery
 updates only image references through the entry writer; it does not save an
 article response or replace a PDF.
+
+## Search model download
+
+Desktop startup checks only local model files after the library startup gate.
+A download or retry requires the user's confirmation. The request uses the
+proxied model client and the pinned manifest. Hugging Face receives the request
+IP address and can observe its timing. See [embedding model trust](embedding_model_trust.md)
+for installation, verification, and invalid-file removal.

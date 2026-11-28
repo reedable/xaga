@@ -62,13 +62,27 @@ pub(super) fn library_writer_for_startup(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum EmbeddingStartupState {
     Loading,
-    #[serde(rename = "awaiting_library_choice")]
     AwaitingLibraryChoice,
+    Missing,
+    Downloading,
+    DownloadFailed,
+    DownloadBusy,
+    Initializing,
+    InvalidRemoved,
+    InvalidBusy,
+    InvalidRetained,
+    InvalidReplaced,
     Available,
     Unavailable,
+}
+
+pub(crate) fn emit_embedding_startup(app: &tauri::AppHandle, status: EmbeddingStartupState) {
+    if let Some(main) = app.get_webview_window("main") {
+        events::emit_app(&main, events::AppEvent::EmbeddingStartupChanged(status));
+    }
 }
 
 async fn await_library_choice(gate: &tokio::sync::Notify, startup: &RwLock<EmbeddingStartupState>) {
@@ -225,6 +239,8 @@ pub(super) fn prepare() -> Startup {
         sidebar_sort,
         embedding_service: embedding_service.clone(),
         embedding_query_model,
+        model_download_requested: Default::default(),
+        model_download_prompt: Arc::new(RwLock::new(true)),
         embedding_startup_state,
         embeddings_read,
         allowed_domains,
@@ -447,6 +463,7 @@ pub(super) fn initialize(
         },
     );
     *setup_theme.write().unwrap() = theme.clone();
+    *state.model_download_prompt.write().unwrap() = settings.model_download_prompt.unwrap_or(true);
     *setup_refresh_on_startup.write().unwrap() = refresh;
     *setup_loader_timeout.write().unwrap() = timeout;
     *setup_feed_timeout.write().unwrap() = feed_timeout;
@@ -510,23 +527,79 @@ pub(super) fn initialize(
         if service_lock.is_none() {
             await_library_choice(&setup_read_only_startup, &setup_embedding_startup_state).await;
         }
-        // Model download (caller-acquires the account right): outer check, then take an
-        // in-process account lease held across the whole fetch (so a concurrent settings
-        // write shares the same handle instead of self-contending). Another process
-        // holding the right → skip; the next launch retries.
-        if !xaga_core::embeddings::model_present() {
-            match account_lease(&setup_account_lock, &account_settings_path) {
-                Some(_lease) => {
-                    if let Err(e) =
-                        xaga_core::embeddings::download_model(&model_download_client).await
-                    {
-                        log::error!("startup: model download failed: {e}");
+        let state = app_handle.state::<AppState>();
+        let publish = |status| {
+            *setup_embedding_startup_state.write().unwrap() = status;
+            emit_embedding_startup(&app_handle, status);
+        };
+        let missing = !xaga_core::embeddings::model_present();
+        // Preserve existing derived reads even if the model is unavailable.
+        if (missing || service_lock.is_none())
+            && let Ok(db) = EmbeddingsDb::open_readonly(&lib_path).await
+        {
+            *setup_embeddings_read.lock().unwrap() = Some(db);
+        }
+        if missing {
+            publish(EmbeddingStartupState::Missing);
+            loop {
+                state.model_download_requested.notified().await;
+                if state
+                    .shutdown_started
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                {
+                    return;
+                }
+                let Some(lease) = account_lease(&setup_account_lock, &account_settings_path) else {
+                    publish(EmbeddingStartupState::DownloadBusy);
+                    continue;
+                };
+                let result = xaga_core::embeddings::download_model(&model_download_client).await;
+                drop(lease);
+                match result {
+                    Ok(_) => {
+                        publish(EmbeddingStartupState::Initializing);
+                        break;
+                    }
+                    Err(error) => {
+                        log::error!("startup: model download failed: {error}");
+                        publish(EmbeddingStartupState::DownloadFailed);
                     }
                 }
-                None => log::info!(
-                    "startup: another xaga process holds the account lock — skipping model download"
-                ),
             }
+        }
+        let model = match xaga_core::embeddings::load_default_embedder().await {
+            Ok(model) => model,
+            Err(xaga_core::embeddings::EmbeddingsError::InvalidModelFile { filename, detail }) => {
+                log::error!("startup: invalid model: {detail}");
+                let status = match account_lease(&setup_account_lock, &account_settings_path) {
+                    Some(_lease) => {
+                        match xaga_core::embeddings::model::remove_invalid_model_file(filename)
+                            .await
+                        {
+                            Ok(true) => EmbeddingStartupState::InvalidRemoved,
+                            Ok(false) => EmbeddingStartupState::InvalidReplaced,
+                            Err(error) => {
+                                log::error!("startup: invalid model file removal failed: {error}");
+                                EmbeddingStartupState::InvalidRetained
+                            }
+                        }
+                    }
+                    None => EmbeddingStartupState::InvalidBusy,
+                };
+                publish(status);
+                return;
+            }
+            Err(error) => {
+                log::error!("startup: model initialization failed: {error}");
+                publish(EmbeddingStartupState::Unavailable);
+                return;
+            }
+        };
+        if state
+            .shutdown_started
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return;
         }
 
         // Writer status was decided at setup (the LibraryWriter in the
@@ -545,7 +618,6 @@ pub(super) fn initialize(
             // later commits appear after relaunch — same visibility rule as the
             // `.md` side (no live watcher; recovery-at-startup is the answer).
             let db = EmbeddingsDb::open_readonly(&lib_path).await;
-            let model = xaga_core::embeddings::load_default_embedder().await;
             let db_available = match db {
                 Ok(db) => {
                     *setup_embeddings_read.lock().unwrap() = Some(db);
@@ -568,25 +640,18 @@ pub(super) fn initialize(
                     false
                 }
             };
-            let model_available = match model {
-                Ok(model) => {
-                    *setup_embedding_query_model.lock().unwrap() = Some(model);
-                    true
-                }
-                Err(e) => {
-                    log::error!("startup: read-only embedding model failed: {e}");
-                    false
-                }
-            };
-            *setup_embedding_startup_state.write().unwrap() = if db_available && model_available {
+            *setup_embedding_query_model.lock().unwrap() = Some(model);
+            publish(if db_available {
                 EmbeddingStartupState::Available
             } else {
                 EmbeddingStartupState::Unavailable
-            };
+            });
             return;
         };
 
-        match EmbeddingService::start(lib_path.clone(), service_writer.unwrap()).await {
+        match EmbeddingService::start_with_model(lib_path.clone(), service_writer.unwrap(), model)
+            .await
+        {
             Ok(svc) => {
                 // The read handle shares the service's write handle (same underlying table
                 // state), so command reads see the service's writes — and the synchronous
@@ -672,12 +737,11 @@ pub(super) fn initialize(
 
                 svc.trigger_recovery(lib_path.clone());
                 *setup_svc.lock().unwrap() = Some(svc);
-                *setup_embedding_startup_state.write().unwrap() = EmbeddingStartupState::Available;
+                publish(EmbeddingStartupState::Available);
             }
             Err(e) => {
                 log::error!("startup: embedding service failed: {e}");
-                *setup_embedding_startup_state.write().unwrap() =
-                    EmbeddingStartupState::Unavailable;
+                publish(EmbeddingStartupState::Unavailable);
             }
         }
     });

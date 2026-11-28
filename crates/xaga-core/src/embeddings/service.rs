@@ -241,8 +241,17 @@ impl EmbeddingService {
         library_dir: PathBuf,
         writer: crate::library_writer::LibraryWriter,
     ) -> Result<Self, EmbeddingsError> {
-        let lock = writer.lock();
         let embedder = load_default_embedder().await?;
+        Self::start_with_model(library_dir, writer, embedder).await
+    }
+
+    /// Starts with a query model already loaded and verified by the caller.
+    pub async fn start_with_model(
+        library_dir: PathBuf,
+        writer: crate::library_writer::LibraryWriter,
+        embedder: Arc<Embedder>,
+    ) -> Result<Self, EmbeddingsError> {
+        let lock = writer.lock();
         let service_embedder = Arc::clone(&embedder);
 
         let db = EmbeddingsDb::open_writer(&library_dir, lock.as_ref()).await?;

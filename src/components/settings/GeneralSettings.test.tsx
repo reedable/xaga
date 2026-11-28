@@ -27,6 +27,7 @@ const platform = vi.hoisted(() => ({
   onOpenLibrary: vi.fn().mockResolvedValue(() => {}),
   onRefreshOnStartupChanged: vi.fn().mockResolvedValue(() => {}),
   onInlinePdfReaderChanged: vi.fn().mockResolvedValue(() => {}),
+  getModelDownloadPrompt: vi.fn().mockResolvedValue(true),
   getImportMaxBytes: vi.fn(),
   setImportMaxBytes: vi.fn(),
 }));

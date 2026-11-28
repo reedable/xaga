@@ -606,7 +606,7 @@ const TRAINING = {
         references: [
           {
             title: "Embedding startup and runtime capability",
-            path: "../architecture/security/embedding_model_trust.md#runtime-failure-behavior",
+            path: "../architecture/security/embedding_model_trust.md#installed-checksum-failure",
           },
           {
             title: "Library opening",
@@ -2368,7 +2368,7 @@ const TRAINING = {
         ],
       },
       {
-        id: "model",
+        id: "model-verification",
         level: "Advanced",
         title: "Understand what model verification establishes",
         objective:
@@ -2376,10 +2376,10 @@ const TRAINING = {
         paragraphs: [
           "Xaga’s model manifest records an exact revision and expected SHA-256 hashes. A hash is a value calculated from a file’s bytes. Xaga compares downloaded files with the expected hashes before installation, and checks installed files again before loading them into fastembed or ONNX Runtime.",
           "The loader uses the same bytes it checked, rather than checking one file and rereading a potentially changed copy. Matching hashes establish that these are the selected model files. They do not establish that the model or its publisher is harmless. The expected hashes and Xaga binary containing them must themselves be trusted.",
-          "If an installed file fails verification, loading stops. Xaga keeps the files for diagnosis and does not silently download replacements. The main window opens with semantic features unavailable, while library write permission stays as it was. Both the model and embedding database must initialize before those features become available.",
+          "Xaga checks for the model locally after the library startup gate. When a file is missing, browsing can continue and any download requires confirmation. If a complete set fails a checksum, Xaga blocks normal startup. If it can acquire the account resource right, it rechecks the file and removes it if it is still invalid.",
         ],
         example:
-          "Someone changes an installed model file. Its hash no longer matches the manifest. Xaga refuses to load it, even if the modified model might still produce a vector.",
+          "Someone changes an installed model file. Its hash no longer matches the manifest. Xaga refuses to load it and reports whether it could remove the file. After removal, the next launch offers the ordinary missing-model flow.",
         questions: [
           {
             prompt:
@@ -2410,14 +2410,15 @@ const TRAINING = {
               "An installed model file fails verification. How should Xaga respond?",
             answers: [
               {
-                text: "Stop loading the model, preserve the files, and open with semantic features unavailable.",
+                text: "Block normal startup and recheck the file under the account resource right before removing it.",
                 feedback:
-                  "This check refuses the changed files; it does not automatically repair them or change library mode.",
+                  "The recheck preserves a valid concurrent replacement. A missing file on the next launch requires a separate download choice.",
                 correct: true,
               },
               {
                 text: "Delete the files and silently download replacements.",
-                feedback: "The model-load verification path does neither.",
+                feedback:
+                  "A replacement download requires confirmation. Xaga removes only a file that still fails verification under the account resource right.",
                 correct: false,
               },
               {
