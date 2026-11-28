@@ -13,7 +13,6 @@ This is standard engineering practice (Don't Repeat Yourself: every piece of kno
 
 Current parallel implementations awaiting decisions include:
 
-- `sync_entry_row` / `sync_topic_row` — near-identical read → compare checksum → preserve existing fields → upsert (`crates/xaga-core/src/embeddings/pipeline.rs`);
 - parallel checksum/vector work in `embed_entry_vector` / `embed_topic_vector` / `embed_feed`, with the caller checking whether the feed needs embedding (same file);
 - identical batch loops in `bulk_insert_articles` / `bulk_insert_topics` (`crates/xaga-core/src/recovery/dispatch.rs`);
 - parallel row builders `from_article` / `from_topic` / `from_feed` with the same field set (`crates/xaga-core/src/embeddings/row.rs`);
