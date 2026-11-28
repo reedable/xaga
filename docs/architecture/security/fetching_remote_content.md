@@ -425,7 +425,10 @@ The cases verify article attribution, retained HTML and warning diagnostics on
 resource failure, discarded cancelled captures, and harmless cancellation after
 completion. Cleanup assertions check pending requests, native windows, session
 registrations, scoped-proxy ownership and listener closure, and temporary staging
-directories. Held responses are released after cancellation or timeout.
+directories. Held responses are released after cancellation or timeout. The capture handler
+reads the WebKit URL before locking pending requests. The URL getter can wait
+for the main thread, which handles other loader callbacks that need the same
+lock.
 
 On macOS 27.2.1 (26B131), the production loader followed same-origin HTTP
 redirects to valid PDF bytes, invalid PDF bytes, and a valid favicon. The PDF
