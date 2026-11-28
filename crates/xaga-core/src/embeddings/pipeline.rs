@@ -402,6 +402,10 @@ pub async fn sync_topic_row(topic: &Topic, db: &EmbeddingsDb) -> Result<(), Embe
     Ok(())
 }
 
+fn can_reuse_vector(row: &EmbeddingEntry, input_checksum: impl FnOnce() -> String) -> bool {
+    row.vector.is_some() && row.checksum == input_checksum()
+}
+
 /// Slow path (entry): computes and stores the entry's embedding vector when missing or stale,
 /// then fills any pending annotation vectors. Runs the embedder.
 pub(crate) async fn embed_entry_vector(
@@ -410,6 +414,22 @@ pub(crate) async fn embed_entry_vector(
     db: &EmbeddingsDb,
     should_embed_entry: bool,
 ) -> Result<(), EmbeddingsError> {
+    embed_entry_vector_with(article, db, should_embed_entry, |title, body| {
+        compute_vector(embedder, title, body)
+    })
+    .await
+}
+
+async fn embed_entry_vector_with<F, Fut>(
+    article: &Article,
+    db: &EmbeddingsDb,
+    should_embed_entry: bool,
+    mut embed: F,
+) -> Result<(), EmbeddingsError>
+where
+    F: FnMut(String, String) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
+{
     let id = article.meta.id.clone();
 
     let existing = if should_embed_entry {
@@ -419,8 +439,9 @@ pub(crate) async fn embed_entry_vector(
     };
     let needs_vector = should_embed_entry
         && existing.as_ref().is_none_or(|row| {
-            row.vector.is_none()
-                || row.checksum != checksum(&article.meta.title, article_embed_text(article))
+            !can_reuse_vector(row, || {
+                checksum(&article.meta.title, article_embed_text(article))
+            })
         });
 
     if needs_vector {
@@ -428,8 +449,7 @@ pub(crate) async fn embed_entry_vector(
             "embed_entry_vector: embedding id={id} title={:?}",
             article.meta.title
         );
-        let vector = compute_vector(
-            embedder,
+        let vector = embed(
             article.meta.title.clone(),
             article_embed_text(article).to_string(),
         )
@@ -439,10 +459,7 @@ pub(crate) async fn embed_entry_vector(
 
     // Fill pending annotation vectors only where the row still matches this snapshot.
     // Reconciliation owns row creation and deletion, including during recovery.
-    embed_annotations(article, db, |title, body| {
-        compute_vector(embedder, title, body)
-    })
-    .await?;
+    embed_annotations(article, db, embed).await?;
 
     Ok(())
 }
@@ -480,11 +497,9 @@ pub async fn embed_topic_vector(
     db: &EmbeddingsDb,
 ) -> Result<(), EmbeddingsError> {
     let existing = db.get_entry(&topic.id).await?;
-    let new_checksum = checksum(&topic.title, topic_embed_text(topic));
-    let needs_vector = match &existing {
-        None => true,
-        Some(e) => e.vector.is_none() || e.checksum != new_checksum,
-    };
+    let needs_vector = existing.as_ref().is_none_or(|row| {
+        !can_reuse_vector(row, || checksum(&topic.title, topic_embed_text(topic)))
+    });
 
     if needs_vector {
         log::debug!(
@@ -771,12 +786,27 @@ pub(crate) async fn embed_feed(
     embedder: &Arc<Embedder>,
     db: &EmbeddingsDb,
 ) -> Result<(), EmbeddingsError> {
-    let new_checksum = checksum(&feed.title, feed_embed_text(feed));
-    let existing = db.get_entry(&feed.id).await?;
-    let existing = existing.filter(|row| row.kind == Kind::Feed && row.checksum == new_checksum);
+    embed_feed_with(feed, db, |title, body| {
+        compute_vector(embedder, title, body)
+    })
+    .await
+}
+
+async fn embed_feed_with<F, Fut>(
+    feed: &Feed,
+    db: &EmbeddingsDb,
+    embed: F,
+) -> Result<(), EmbeddingsError>
+where
+    F: FnOnce(String, String) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
+{
+    let existing = db.get_entry(&feed.id).await?.filter(|row| {
+        row.kind == Kind::Feed
+            && can_reuse_vector(row, || checksum(&feed.title, feed_embed_text(feed)))
+    });
     if let Some(row) = &existing {
-        if row.vector.is_some()
-            && row.is_pinned == feed.is_pinned
+        if row.is_pinned == feed.is_pinned
             && feed_dates_match(feed, &row.created_at, &row.updated_at)
         {
             return Ok(());
@@ -785,14 +815,7 @@ pub(crate) async fn embed_feed(
 
     let vector = match existing.and_then(|row| row.vector) {
         Some(vector) => vector,
-        None => {
-            compute_vector(
-                embedder,
-                feed.title.clone(),
-                feed_embed_text(feed).to_string(),
-            )
-            .await?
-        }
+        None => embed(feed.title.clone(), feed_embed_text(feed).to_string()).await?,
     };
     db.upsert(EmbeddingEntry::from_feed(feed, Some(vector)))
         .await?;
@@ -802,6 +825,112 @@ pub(crate) async fn embed_feed(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn entry_embedding_respects_vector_state_and_metadata_only_gate() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let entry = article(vec![annotation("annotation-1", "blue")]);
+        let vector = vec![0.125; 384];
+
+        embed_entry_vector_with(&entry, &db, false, |_, _| async {
+            panic!("metadata-only Entry must not be embedded");
+        })
+        .await
+        .unwrap();
+        assert!(db.get_entry(&entry.meta.id).await.unwrap().is_none());
+
+        let (events, _) = flume::unbounded();
+        let (annotations, _) = flume::unbounded();
+        sync_entry_row(&entry, &db, &events, &events, &annotations)
+            .await
+            .unwrap();
+        embed_entry_vector_with(&entry, &db, false, |title, _| {
+            assert_eq!(title, entry.annotations[0].text.join(" "));
+            std::future::ready(Ok(vector.clone()))
+        })
+        .await
+        .unwrap();
+        let pending = db.get_entry(&entry.meta.id).await.unwrap().unwrap();
+        assert!(pending.vector.is_none());
+        let annotation = db
+            .get_entry(&entry.annotations[0].id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(annotation.vector.as_ref(), Some(&vector));
+
+        let mut stale = EmbeddingEntry::from_article(&entry, None, vec![]);
+        stale.checksum = "obsolete".to_owned();
+        stale.vector = Some(vec![0.25; 384]);
+        for existing in [None, Some(pending), Some(stale)] {
+            if let Some(row) = existing {
+                db.upsert(row).await.unwrap();
+            } else {
+                db.delete_by_id(&entry.meta.id).await.unwrap();
+            }
+            embed_entry_vector_with(&entry, &db, true, |title, _| {
+                assert_eq!(title, entry.meta.title);
+                std::future::ready(Ok(vector.clone()))
+            })
+            .await
+            .unwrap();
+            let row = db.get_entry(&entry.meta.id).await.unwrap().unwrap();
+            assert_eq!(row.vector.as_ref(), Some(&vector));
+            assert_eq!(
+                row.checksum,
+                checksum(&entry.meta.title, article_embed_text(&entry))
+            );
+            embed_entry_vector_with(&entry, &db, true, |_, _| async {
+                panic!("matching vectors must be reused");
+            })
+            .await
+            .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn feed_embedding_checks_kind_and_reuses_vectors_for_metadata_updates() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let mut feed = Feed {
+            id: "feed-1".to_owned(),
+            url: "https://example.com/feed".to_owned(),
+            title: "Feed".to_owned(),
+            created_at: "2026-01-01T00:00:00Z".to_owned(),
+            updated_at: Some("2026-01-02T00:00:00Z".to_owned()),
+            description: None,
+            is_pinned: false,
+            entry_count: 0,
+            unread_count: 0,
+            members: vec![],
+        };
+        let mut wrong_kind = EmbeddingEntry::from_feed(&feed, Some(vec![0.25; 384]));
+        wrong_kind.kind = Kind::Topic;
+        db.upsert(wrong_kind).await.unwrap();
+
+        let vector = vec![0.125; 384];
+        embed_feed_with(&feed, &db, |_, _| std::future::ready(Ok(vector.clone())))
+            .await
+            .unwrap();
+        let row = db.get_entry(&feed.id).await.unwrap().unwrap();
+        assert_eq!(row.kind, Kind::Feed);
+        assert_eq!(row.vector.as_ref(), Some(&vector));
+
+        for updated_at in ["2026-01-02T00:00:00Z", "2026-02-01T00:00:00Z"] {
+            feed.is_pinned = true;
+            feed.updated_at = Some(updated_at.to_owned());
+            embed_feed_with(&feed, &db, |_, _| async {
+                panic!("Feed metadata must not invalidate the vector");
+            })
+            .await
+            .unwrap();
+            let row = db.get_entry(&feed.id).await.unwrap().unwrap();
+            assert_eq!(row.is_pinned, feed.is_pinned);
+            assert_eq!(row.updated_at, updated_at);
+            assert_eq!(row.vector.as_ref(), Some(&vector));
+        }
+    }
 
     fn annotation(id: &str, color: &str) -> Annotation {
         Annotation {

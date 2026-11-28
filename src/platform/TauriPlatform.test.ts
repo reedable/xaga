@@ -696,3 +696,103 @@ it("opens the fixed Xaga releases page through the native browser opener", async
     "https://github.com/reedable/xaga/releases"
   );
 });
+
+const nativeEntry = {
+  id: "92cc55a3-4fad-43d7-b43e-c9f58b9fe30c",
+  title: "Private document title",
+  created_at: "2026-10-20T00:00:00Z",
+  updated_at: null,
+  url: "https://example.com/private",
+  published_at: null,
+  description: null,
+  is_unread: true,
+};
+
+it.each([
+  {
+    command: "list_entries",
+    read: (platform: TauriPlatform, signal: AbortSignal) =>
+      platform.listEntries(signal, nativeEntry.url),
+  },
+  {
+    command: "search_by_entity",
+    read: (platform: TauriPlatform, signal: AbortSignal) =>
+      platform.queryByEntity(signal, nativeEntry.id),
+  },
+])(
+  "keeps valid results and logs rejected items from $command",
+  async ({ command, read }) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const valid = { ...nativeEntry, similarity: 0.8 };
+      const rejectedId = "07d9cfad-2334-485d-8534-bde46ea51331";
+      invokeMock.mockResolvedValueOnce([
+        { ...valid, id: rejectedId, title: { content: valid.title } },
+        valid,
+        { ...valid, id: valid.title, created_at: null },
+      ]);
+      const platform = new TauriPlatform();
+      const signal = new AbortController().signal;
+
+      expect(await read(platform, signal)).toEqual([
+        expect.objectContaining({ id: valid.id, title: valid.title }),
+      ]);
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn).toHaveBeenNthCalledWith(
+        1,
+        "[TauriPlatform]",
+        "Rejected native payload",
+        { name: command, id: rejectedId, codes: [expect.any(String)] }
+      );
+      expect(warn).toHaveBeenNthCalledWith(
+        2,
+        "[TauriPlatform]",
+        "Rejected native payload",
+        { name: command, id: undefined, codes: [expect.any(String)] }
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(valid.title);
+
+      warn.mockClear();
+      invokeMock.mockResolvedValueOnce([valid]);
+      await read(platform, signal);
+      expect(warn).not.toHaveBeenCalled();
+
+      const failure = new Error("IPC failed");
+      invokeMock.mockRejectedValueOnce(failure);
+      await expect(read(platform, signal)).rejects.toBe(failure);
+    } finally {
+      warn.mockRestore();
+    }
+  }
+);
+
+it("logs a rejected unread event without delivering it", async () => {
+  const { listen } = await import("@tauri-apps/api/event");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const callback = vi.fn();
+    await new TauriPlatform().onUnreadChanged(callback);
+    const handler = vi.mocked(listen).mock.lastCall![1];
+    const event = { event: "unread:changed", id: 1 };
+
+    await handler({ ...event, payload: nativeEntry });
+    expect(callback).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: nativeEntry.id, isUnread: true })
+    );
+    expect(warn).not.toHaveBeenCalled();
+
+    await handler({
+      ...event,
+      payload: { ...nativeEntry, is_unread: nativeEntry.title },
+    });
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      "[TauriPlatform]",
+      "Rejected native payload",
+      { name: event.event, id: nativeEntry.id, codes: ["invalid_type"] }
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(nativeEntry.title);
+  } finally {
+    warn.mockRestore();
+  }
+});
