@@ -159,27 +159,22 @@ pub(crate) fn md_to_topic(md: Markdown) -> Topic {
 }
 
 /// Converts .md storage format to Article domain object
-pub(crate) fn md_to_article(md: Markdown) -> Article {
-    let article_id = md.fm.id.as_ref().unwrap_or(&md.id).clone();
-    let annotations = md.fm.annotations.clone();
-    let content = md.body.clone();
-    let favicon = md.fm.favicon.clone();
+pub(crate) fn md_to_article(mut md: Markdown) -> Article {
+    let mut annotations = std::mem::take(&mut md.fm.annotations);
+    let content = std::mem::take(&mut md.body);
+    let favicon = md.fm.favicon.take();
+    let meta = md_to_entry(md);
+
+    for annotation in &mut annotations {
+        annotation.reference.clone_from(&meta.id);
+    }
 
     Article {
-        meta: md_to_entry(md),
-        annotations: with_reference(annotations, &article_id),
+        meta,
+        annotations,
         content,
         favicon,
     }
-}
-
-/// Enriches annotations vector with their reference id (article_id)
-fn with_reference(mut annotations: Vec<Annotation>, article_id: &str) -> Vec<Annotation> {
-    for a in &mut annotations {
-        a.reference = article_id.to_string();
-    }
-
-    annotations
 }
 
 /// Converts .md storage format to Entry domain object

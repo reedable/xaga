@@ -3,22 +3,11 @@ use std::path::Path;
 use crate::{
     library_writer::WriteToken,
     md::Frontmatter,
-    md::{FrontmatterAnnotation, Markdown, md_to_entry, parse_document},
+    md::{FrontmatterAnnotation, Markdown, md_to_article, parse_document},
     persistence::entries::{EntryError, find_entry_path},
     types::{Annotation, Article},
     util::{normalize_url, url_hash12},
 };
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-/// Populates the `reference` field on each annotation with the given article ID.
-/// Annotations loaded from YAML frontmatter have `reference = ""` by default.
-fn with_reference(mut annotations: Vec<Annotation>, article_id: &str) -> Vec<Annotation> {
-    for a in &mut annotations {
-        a.reference = article_id.to_string();
-    }
-    annotations
-}
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -180,9 +169,11 @@ pub async fn find_article_with_writer(
 /// Builds an [`Article`] from an already-parsed document (used by recovery, which parses once
 /// during its scan and hands the domain object straight to indexing).
 pub(crate) fn article_from_document(id: &str, fm: Frontmatter, body: String) -> Article {
-    let annotations = fm.annotations.clone();
-    let favicon = fm.favicon.clone();
-    article_from_fm(id, fm, annotations, favicon, body)
+    md_to_article(Markdown {
+        id: id.to_owned(),
+        fm,
+        body,
+    })
 }
 
 /// Returns the article for the given id, searching all entry directories.
@@ -478,6 +469,49 @@ Original body
 
 
 "#;
+
+    #[test]
+    fn article_construction_preserves_document_fields_and_caller_overrides() {
+        for (saved_id, expected_id) in [(None, "fallback"), (Some("saved"), "saved")] {
+            let (mut fm, body) = parse_document(USER_DOCUMENT).unwrap();
+            fm.id = saved_id.map(str::to_owned);
+            let expected_favicon = fm.favicon.clone();
+            let article = article_from_document("fallback", fm, body.clone());
+            assert_eq!(article.meta.id, expected_id);
+            assert_eq!(article.meta.title, "Original");
+            assert_eq!(article.content, body);
+            assert_eq!(article.favicon, expected_favicon);
+            assert_eq!(article.annotations[0].id, "existing");
+            assert_eq!(article.annotations[0].reference, expected_id);
+
+            let (mut fm, _) = parse_document(USER_DOCUMENT).unwrap();
+            fm.id = saved_id.map(str::to_owned);
+            let updated = article_from_fm(
+                "fallback",
+                fm,
+                vec![
+                    annotation("second", "yellow", ""),
+                    annotation("first", "blue", ""),
+                ],
+                Some("caller-favicon".into()),
+                body,
+            );
+            assert_eq!(
+                serde_json::to_value(&updated.meta).unwrap(),
+                serde_json::to_value(&article.meta).unwrap()
+            );
+            assert_eq!(updated.content, article.content);
+            assert_eq!(updated.favicon.as_deref(), Some("caller-favicon"));
+            assert_eq!(
+                updated
+                    .annotations
+                    .iter()
+                    .map(|note| (note.id.as_str(), note.reference.as_str()))
+                    .collect::<Vec<_>>(),
+                vec![("second", expected_id), ("first", expected_id)]
+            );
+        }
+    }
 
     fn user_document(lib: &Path) -> std::path::PathBuf {
         let path = crate::library::entry_path(lib, "abcdef123456");
@@ -1312,22 +1346,14 @@ Original body
 /// annotation edit parses once and the producer hands the domain object straight to the queue.
 fn article_from_fm(
     article_id: &str,
-    fm: Frontmatter,
+    mut fm: Frontmatter,
     annotations: Vec<Annotation>,
     favicon: Option<String>,
     body: String,
 ) -> Article {
-    let article_id = fm.id.as_deref().unwrap_or(article_id).to_owned();
-    Article {
-        meta: md_to_entry(Markdown {
-            id: article_id.clone(),
-            fm,
-            body: String::new(),
-        }),
-        content: body,
-        annotations: with_reference(annotations, &article_id),
-        favicon,
-    }
+    fm.annotations = annotations;
+    fm.favicon = favicon;
+    article_from_document(article_id, fm, body)
 }
 
 pub(super) async fn project_pin(

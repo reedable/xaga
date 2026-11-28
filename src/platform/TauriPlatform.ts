@@ -1,3 +1,4 @@
+import type { ZodType } from "zod";
 import {
   isNativeAppError,
   ArticleDiagnosticSchema,
@@ -88,6 +89,45 @@ import Logger from "../utils/Logger";
 import type { CreateTopicInput, Platform } from "./Platform";
 
 const logger = Logger.getLogger("TauriPlatform");
+
+function parseNativePayload<T>(
+  name: string,
+  schema: ZodType<T>,
+  value: unknown
+) {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    const id =
+      value && typeof value === "object" && "id" in value
+        ? value.id
+        : undefined;
+    // A rejected payload can contain arbitrary strings. Only log UUID-shaped
+    // identifiers and schema issue codes, which contain no input values.
+    const safeId =
+      typeof id === "string" &&
+      id.length === 36 &&
+      /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
+        ? id
+        : undefined;
+    logger.warn("Rejected native payload", {
+      name,
+      id: safeId,
+      codes: result.error.issues.map(({ code }) => code),
+    });
+  }
+  return result;
+}
+
+function parseNativeItems<T>(
+  name: string,
+  schema: ZodType<T>,
+  values: unknown[]
+): T[] {
+  return values.flatMap((value) => {
+    const result = parseNativePayload(name, schema, value);
+    return result.success ? [result.data] : [];
+  });
+}
 
 listen<string>("loader:will-unload" satisfies AppEvent, (e) => {
   console.log("[diagnostic] loader:will-unload", e.payload);
@@ -221,15 +261,13 @@ export class TauriPlatform implements Platform {
   // Feeds ---------------------------------------------------------------------
 
   async listFeeds(signal: AbortSignal): Promise<Feed[]> {
+    const name = "list_feeds";
     const invoker = decorate(invoke)
       .with(abortable, { signal })
-      .with(logged, { logger, name: "list_feeds" });
+      .with(logged, { logger, name });
 
-    const results = await invoker<unknown[]>("list_feeds");
-    return results
-      .map((e) => FeedSchema.transform(toFeed).safeParse(e))
-      .filter((e) => !e.error) // FIXME Silently dropping invalid entities
-      .map((e) => e.data);
+    const results = await invoker<unknown[]>(name);
+    return parseNativeItems(name, FeedSchema.transform(toFeed), results);
   }
 
   async addFeed(
@@ -306,37 +344,37 @@ export class TauriPlatform implements Platform {
     feedUrl: string,
     filter: Filter = "unread"
   ): Promise<Entry[]> {
+    const name = "list_entries";
     const invoker = decorate(invoke)
       .with(abortable, { signal })
-      .with(logged, { logger, name: "list_entries" });
+      .with(logged, { logger, name });
 
-    const results = await invoker<unknown[]>("list_entries", {
+    const results = await invoker<unknown[]>(name, {
       url: feedUrl,
       entityFilter: filter,
     });
 
-    return results
-      .map((e) => EntrySchema.transform(toEntry).safeParse(e))
-      .filter((e) => !e.error) // FIXME silently dropping invalid entities
-      .map((e) => e.data);
+    return parseNativeItems(name, EntrySchema.transform(toEntry), results);
   }
 
   async listAllEntities(
     signal: AbortSignal,
     entityFilter: Filter = "unread"
   ): Promise<ListEntity[]> {
+    const name = "list_all_entities";
     const invoker = decorate(invoke)
       .with(abortable, { signal })
-      .with(logged, { logger, name: "list_all_entities" });
+      .with(logged, { logger, name });
 
-    const results = await invoker<unknown[]>("list_all_entities", {
+    const results = await invoker<unknown[]>(name, {
       entityFilter,
     });
 
-    return results
-      .map((e) => ListEntitySchema.transform(toListEntity).safeParse(e))
-      .filter((e) => !e.error) // FIXME silently dropping invalid entities
-      .map((e) => e.data);
+    return parseNativeItems(
+      name,
+      ListEntitySchema.transform(toListEntity),
+      results
+    );
   }
 
   async getAllEntitiesCounts(): Promise<AllEntitiesCounts | null> {
@@ -520,7 +558,11 @@ export class TauriPlatform implements Platform {
   onEntryPinChanged(callback: (entry: Entry) => void): Promise<UnlistenFn> {
     const name: DomainEvent = "entry-pin:changed";
     return listen<unknown>(name, (event) => {
-      const result = EntrySchema.transform(toEntry).safeParse(event.payload);
+      const result = parseNativePayload(
+        name,
+        EntrySchema.transform(toEntry),
+        event.payload
+      );
       if (result.success) callback(result.data);
     });
   }
@@ -676,18 +718,18 @@ export class TauriPlatform implements Platform {
   }
 
   async listAnnotations(signal: AbortSignal): Promise<PartialAnnotation[]> {
+    const name = "list_annotations";
     const invoker = decorate(invoke)
       .with(abortable, { signal })
-      .with(logged, { logger, name: "list_annotations" });
+      .with(logged, { logger, name });
 
-    const results = await invoker<unknown[]>("list_annotations");
+    const results = await invoker<unknown[]>(name);
 
-    return results
-      .map((e) =>
-        PartialAnnotationSchema.transform(toPartialAnnotation).safeParse(e)
-      )
-      .filter((e) => !e.error)
-      .map((e) => e.data);
+    return parseNativeItems(
+      name,
+      PartialAnnotationSchema.transform(toPartialAnnotation),
+      results
+    );
   }
 
   // Topics --------------------------------------------------------------------
@@ -749,16 +791,14 @@ export class TauriPlatform implements Platform {
   }
 
   async listTopics(signal: AbortSignal): Promise<Topic[]> {
+    const name = "list_topics";
     const invoker = decorate(invoke)
       .with(abortable, { signal })
-      .with(logged, { logger, name: "list_topics" });
+      .with(logged, { logger, name });
 
-    const results = await invoker<unknown[]>("list_topics");
+    const results = await invoker<unknown[]>(name);
 
-    return results
-      .map((e) => TopicSchema.transform(toTopic).safeParse(e))
-      .filter((e) => !e.error)
-      .map((e) => e.data);
+    return parseNativeItems(name, TopicSchema.transform(toTopic), results);
   }
 
   async readTopic(signal: AbortSignal, id: string): Promise<Topic> {
@@ -776,18 +816,20 @@ export class TauriPlatform implements Platform {
     filter: Filter,
     sort: TopicSort = "relevance"
   ): Promise<ListEntity[]> {
+    const name = "list_topic_entities";
     const invoker = decorate(invoke)
       .with(abortable, { signal })
-      .with(logged, { logger, name: "list_topic_entities" });
-    const results = await invoker<unknown[]>("list_topic_entities", {
+      .with(logged, { logger, name });
+    const results = await invoker<unknown[]>(name, {
       id,
       entityFilter: filter,
       sort,
     });
-    return results
-      .map((e) => ListEntitySchema.transform(toListEntity).safeParse(e))
-      .filter((e) => !e.error)
-      .map((e) => e.data);
+    return parseNativeItems(
+      name,
+      ListEntitySchema.transform(toListEntity),
+      results
+    );
   }
 
   async addTopicEntity(
@@ -881,11 +923,12 @@ export class TauriPlatform implements Platform {
     maxSimilarity: number | null = null,
     limit: number | null = null
   ): Promise<Ranked<ManagedEntity>[]> {
+    const name = "search_by_entity";
     const invoker = decorate(invoke)
       .with(abortable, { signal })
-      .with(logged, { logger, name: "search_by_entity" });
+      .with(logged, { logger, name });
 
-    const results = await invoker<unknown[]>("search_by_entity", {
+    const results = await invoker<unknown[]>(name, {
       id,
       limit,
       minSimilarity,
@@ -893,12 +936,11 @@ export class TauriPlatform implements Platform {
       entityFilter,
     });
 
-    return results
-      .map((e) =>
-        AnyEmbeddedEntitySchema.transform(toAnyEmbeddedEntity).safeParse(e)
-      )
-      .filter((e) => !e.error) // FIXME Dropping failed entities silently!
-      .map((e) => e.data);
+    return parseNativeItems(
+      name,
+      AnyEmbeddedEntitySchema.transform(toAnyEmbeddedEntity),
+      results
+    );
   }
 
   async queryByText(
@@ -909,11 +951,12 @@ export class TauriPlatform implements Platform {
     maxSimilarity?: number | null,
     limit?: number | null
   ): Promise<Ranked<ManagedEntity>[]> {
+    const name = "search_by_text";
     const invoker = decorate(invoke)
       .with(abortable, { signal })
-      .with(logged, { logger, name: "search_by_text" });
+      .with(logged, { logger, name });
 
-    const results = await invoker<unknown[]>("search_by_text", {
+    const results = await invoker<unknown[]>(name, {
       text,
       limit,
       minSimilarity,
@@ -921,12 +964,11 @@ export class TauriPlatform implements Platform {
       entityFilter,
     });
 
-    return results
-      .map((e) =>
-        AnyEmbeddedEntitySchema.transform(toAnyEmbeddedEntity).safeParse(e)
-      )
-      .filter((e) => !e.error) // FIXME Dropping failed entities silently!
-      .map((e) => e.data);
+    return parseNativeItems(
+      name,
+      AnyEmbeddedEntitySchema.transform(toAnyEmbeddedEntity),
+      results
+    );
   }
 
   async searchSimilarTopics(
@@ -997,7 +1039,11 @@ export class TauriPlatform implements Platform {
   onFeedRefreshed(callback: (feed: Feed) => void): Promise<UnlistenFn> {
     const name: DomainEvent = "feed:refreshed";
     const listener = decorate((e) => {
-      const result = FeedSchema.transform(toFeed).safeParse(e.payload);
+      const result = parseNativePayload(
+        name,
+        FeedSchema.transform(toFeed),
+        e.payload
+      );
       if (result.success) callback(result.data);
     }).with(logged, { logger, name });
 
@@ -1023,7 +1069,11 @@ export class TauriPlatform implements Platform {
   onUnreadChanged(callback: (entry: Entry) => void): Promise<UnlistenFn> {
     const name: DomainEvent = "unread:changed";
     const listener = decorate((e) => {
-      const result = EntrySchema.transform(toEntry).safeParse(e.payload);
+      const result = parseNativePayload(
+        name,
+        EntrySchema.transform(toEntry),
+        e.payload
+      );
       if (result.success) callback(result.data);
     }).with(logged, { logger, name });
 
@@ -1033,7 +1083,11 @@ export class TauriPlatform implements Platform {
   onBookmarkChanged(callback: (entry: Entry) => void): Promise<UnlistenFn> {
     const name: DomainEvent = "bookmark:changed";
     const listener = decorate((e) => {
-      const result = EntrySchema.transform(toEntry).safeParse(e.payload);
+      const result = parseNativePayload(
+        name,
+        EntrySchema.transform(toEntry),
+        e.payload
+      );
       if (result.success) callback(result.data);
     }).with(logged, { logger, name });
 
@@ -1045,7 +1099,9 @@ export class TauriPlatform implements Platform {
   ): Promise<UnlistenFn> {
     const name: DomainEvent = "annotation:changed";
     const listener = decorate((e) => {
-      const result = ListEntitySchema.transform(toListEntity).safeParse(
+      const result = parseNativePayload(
+        name,
+        ListEntitySchema.transform(toListEntity),
         e.payload
       );
       if (result.success) callback(result.data);
@@ -1059,7 +1115,11 @@ export class TauriPlatform implements Platform {
   ): Promise<UnlistenFn> {
     const name: DomainEvent = "annotation:replaced";
     const listener = decorate((e) => {
-      const payload = AnnotationReplacementSchema.safeParse(e.payload);
+      const payload = parseNativePayload(
+        name,
+        AnnotationReplacementSchema,
+        e.payload
+      );
       if (payload.success) callback(payload.data);
     }).with(logged, { logger, name });
     return listen<unknown>(name, listener);
@@ -1076,7 +1136,11 @@ export class TauriPlatform implements Platform {
   onFaviconChanged(callback: (article: Article) => void): Promise<UnlistenFn> {
     const name: DomainEvent = "favicon:changed";
     const listener = decorate((e) => {
-      const result = ArticleSchema.transform(toArticle).safeParse(e.payload);
+      const result = parseNativePayload(
+        name,
+        ArticleSchema.transform(toArticle),
+        e.payload
+      );
       if (result.success) callback(result.data);
     }).with(logged, { logger, name });
     return listen<unknown>(name, listener);
@@ -1179,9 +1243,8 @@ export class TauriPlatform implements Platform {
   ): Promise<UnlistenFn> {
     const name: AppEvent = "settings:sidebar-sort";
     return listen<unknown>(name, (event) => {
-      const result = SidebarSortSchema.safeParse(event.payload);
+      const result = parseNativePayload(name, SidebarSortSchema, event.payload);
       if (result.success) callback(result.data);
-      else logger.warn("Invalid sidebar sort event", result.error);
     });
   }
 

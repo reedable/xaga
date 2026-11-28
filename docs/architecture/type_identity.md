@@ -42,3 +42,9 @@ The platform adapter supplies Entry, Feed, Topic, Annotation, and Site kinds fro
 validated native payloads. See
 [Collections and identity](organization_model.md#collections-and-identity) for
 the type hierarchy.
+
+When `TauriPlatform` rejects an individual list or search item or a validated
+event payload, it logs the command or event name, schema issue codes, and the
+record ID when it is UUID-shaped. Rejection warnings omit raw payloads and
+document content. Valid items remain in their original order, and rejected
+events do not reach callbacks.
