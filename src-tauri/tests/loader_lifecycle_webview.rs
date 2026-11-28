@@ -543,6 +543,149 @@ mod lifecycle {
         println!("PASS: proxy-routed client refuses redirect before connecting to the destination");
     }
 
+    async fn verify_stalled_resources(app: &tauri::AppHandle, server: &Server) {
+        let baseline = list_staging_directories();
+        let gate = Arc::new(Gate::default());
+        server.add_article("good", None, None, None, true);
+        server.add_article("bad", None, None, None, false);
+        let stalled = server.add_article("stalled", None, Some(gate.clone()), None, true);
+        let stalled_download =
+            server.add_article("stalled-download", None, None, Some(gate.clone()), true);
+        let headers_start = std::time::Instant::now();
+        let slow = start(app, server, "stalled", 5).await;
+        until("stalled favicon requested", || {
+            stalled.seen.load(Ordering::SeqCst)
+        })
+        .await;
+        let download_start = std::time::Instant::now();
+        let slow_download = start(app, server, "stalled-download", 5).await;
+        until("native download stalled after first byte", || {
+            app.state::<article_loader::PendingRequests>()
+                .lock()
+                .unwrap()
+                .values()
+                .any(|r| r.attempt.get_id() == slow_download.attempt.get_id() && r.download_active)
+        })
+        .await;
+        let good = start(app, server, "good", 15).await;
+        let bad = start(app, server, "bad", 15).await;
+        for (name, mut load) in [
+            ("good", good),
+            ("bad", bad),
+            ("stalled", slow),
+            ("stalled-download", slow_download),
+        ] {
+            let capture = load.result.take().unwrap().await.unwrap().unwrap();
+            assert!(
+                capture.html.contains(&format!("article-{name}")),
+                "wrong article delivered for {name}"
+            );
+            assert_eq!(capture.favicon_data.is_some(), name == "good");
+            assert!(capture.download_error.is_none());
+            if name != "good" {
+                let diagnostic = serde_json::to_value(load.attempt.get_diagnostic()).unwrap();
+                assert!(
+                    diagnostic["events"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|event| event["step"] == "favicon" && event["outcome"] == "warning")
+                );
+            }
+            if name == "stalled" || name == "stalled-download" {
+                let (response, started) = if name == "stalled" {
+                    (&stalled, headers_start)
+                } else {
+                    (&stalled_download, download_start)
+                };
+                let bytes = response.body_bytes_written.load(Ordering::SeqCst);
+                assert_eq!(bytes, usize::from(name == "stalled-download"));
+                println!(
+                    "OBSERVED: {name}: {bytes} body bytes written, {:?}, retained HTML",
+                    started.elapsed()
+                );
+            }
+            assert_cleanup(app, &load).await;
+            cancel(app, &load).await; // completion followed by cancellation is harmless
+            println!("PASS: concurrent {name} retains its own article");
+        }
+        gate.release();
+        until("stalled resource staging removed", || {
+            list_staging_directories() == baseline
+        })
+        .await;
+    }
+
+    async fn verify_image_document_bounds(app: &tauri::AppHandle, server: &Server) {
+        use image::{ExtendedColorType, ImageEncoder, codecs::png};
+
+        let baseline = list_staging_directories();
+        let (width, height) = (2048, 1280);
+        let mut seed = 1u32;
+        let pixels: Vec<u8> = (0..width * height * 4)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                seed as u8
+            })
+            .collect();
+        let mut image = Vec::new();
+        png::PngEncoder::new_with_quality(
+            &mut image,
+            png::CompressionType::Fast,
+            png::FilterType::NoFilter,
+        )
+        .write_image(&pixels, width, height, ExtendedColorType::Rgba8)
+        .unwrap();
+        let image_bytes = image.len();
+        assert!(image_bytes as u64 > resource_download::IMAGE_MAX_BYTES);
+        let response = server.add_response("/oversized-image.png", image, "image/png", None, None);
+
+        let started = std::time::Instant::now();
+        let mut load = start_with_proxy(
+            app,
+            server,
+            "oversized-image.png",
+            5,
+            ViewOptions {
+                purpose: article_loader::LoaderPurpose::Image,
+                easyprivacy_rules: None,
+                keep_open: false,
+                remote_images_allowed: true,
+                save_images: true,
+                publisher_javascript_allowed: false,
+            },
+            network_proxy::ProxyConfig::deny_all(),
+        )
+        .await;
+        let result = load.result.take().unwrap().await.unwrap();
+        let requests = response.requests.load(Ordering::SeqCst);
+        let written = response.body_bytes_written.load(Ordering::SeqCst);
+        let first = response.first_body_bytes_written.load(Ordering::SeqCst);
+        let outcome = match &result {
+            Ok(capture) => capture
+                .download_error
+                .as_deref()
+                .unwrap_or("image accepted"),
+            Err(error) => error,
+        };
+        println!(
+            "OBSERVED: oversized image document: {image_bytes} response bytes, {requests} requests, {first} first-response body bytes, {written} total body bytes, {:?}, {outcome}",
+            started.elapsed()
+        );
+        assert!(response.seen.load(Ordering::SeqCst));
+        assert!(match result {
+            Ok(capture) => capture.image_data.is_none() && capture.download_error.is_some(),
+            Err(_) => true,
+        });
+        assert_cleanup(app, &load).await;
+        until("oversized image staging removed", || {
+            list_staging_directories() == baseline
+        })
+        .await;
+    }
+
     pub(super) async fn verify(app: tauri::AppHandle) {
         let server = Server::new().await;
         // Production's remote URL patterns cover default ports. Grant only
@@ -563,6 +706,11 @@ mod lifecycle {
                         .await;
                 }
             }
+            return;
+        }
+        if std::env::var_os("XAGA_LOADER_RESOURCE_BOUNDS_ONLY").is_some() {
+            verify_image_document_bounds(&app, &server).await;
+            verify_stalled_resources(&app, &server).await;
             return;
         }
         verify_proxy_redirect_refusal(&server).await;
@@ -730,54 +878,8 @@ mod lifecycle {
             println!("PASS: cancellation {stage}");
         }
 
-        let gate = Arc::new(Gate::default());
-        server.add_article("good", None, None, None, true);
-        server.add_article("bad", None, None, None, false);
-        let stalled = server.add_article("stalled", None, Some(gate.clone()), None, true);
-        server.add_article("stalled-download", None, None, Some(gate.clone()), true);
-        let slow = start(&app, &server, "stalled", 5).await;
-        until("stalled favicon requested", || {
-            stalled.seen.load(Ordering::SeqCst)
-        })
-        .await;
-        let slow_download = start(&app, &server, "stalled-download", 5).await;
-        until("native download stalled after first byte", || {
-            app.state::<article_loader::PendingRequests>()
-                .lock()
-                .unwrap()
-                .values()
-                .any(|r| r.attempt.get_id() == slow_download.attempt.get_id() && r.download_active)
-        })
-        .await;
-        let good = start(&app, &server, "good", 15).await;
-        let bad = start(&app, &server, "bad", 15).await;
-        for (name, mut load) in [
-            ("good", good),
-            ("bad", bad),
-            ("stalled", slow),
-            ("stalled-download", slow_download),
-        ] {
-            let capture = load.result.take().unwrap().await.unwrap().unwrap();
-            assert!(
-                capture.html.contains(&format!("article-{name}")),
-                "wrong article delivered for {name}"
-            );
-            assert_eq!(capture.favicon_data.is_some(), name == "good");
-            assert!(capture.download_error.is_none());
-            if name != "good" {
-                let diagnostic = serde_json::to_value(load.attempt.get_diagnostic()).unwrap();
-                assert!(
-                    diagnostic["events"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .any(|event| event["step"] == "favicon" && event["outcome"] == "warning")
-                );
-            }
-            assert_cleanup(&app, &load).await;
-            cancel(&app, &load).await; // completion followed by cancellation is harmless
-            println!("PASS: concurrent {name} retains its own article");
-        }
+        verify_image_document_bounds(&app, &server).await;
+        verify_stalled_resources(&app, &server).await;
         // Exercise actual WebKit responsive selection through production HTML delivery.
         let mut png = std::io::Cursor::new(Vec::new());
         image::DynamicImage::new_rgba8(2, 2)
@@ -898,7 +1000,6 @@ mod lifecycle {
                 .all(|event| event["step"] != "favicon")
         );
         assert_cleanup(&app, &load).await;
-        gate.release();
         until("all loader windows closed", || {
             app.webview_windows().is_empty()
         })
