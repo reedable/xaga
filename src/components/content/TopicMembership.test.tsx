@@ -179,6 +179,52 @@ it("saves once when inline creation is confirmed twice", async () => {
   expect(container.querySelector('[name="topic-title"]')).toBeNull();
 });
 
+it("keeps the draft and its pending check during a membership refresh", async () => {
+  const existing = topic("existing", "Existing");
+  mocks.topics = [existing];
+  let finishCheck!: (matches: Topic[]) => void;
+  mocks.searchSimilarTopics.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishCheck = resolve;
+      })
+  );
+  await act(async () => root.render(<TopicMembership entity={article} />));
+  await setInput(
+    container.querySelector('[data-testid="filter-topics"] input')!,
+    "New draft"
+  );
+  await click(container.querySelector('[data-testid="create-topic"]')!);
+  const titleInput = () =>
+    container.querySelector<HTMLInputElement>('[name="topic-title"]');
+  await setInput(titleInput()!, existing.title);
+  await click(container.querySelector('[data-testid="confirm-create-topic"]')!);
+  expect(mocks.searchSimilarTopics).toHaveBeenCalledOnce();
+
+  let finishRefresh!: (ids: string[]) => void;
+  mocks.listEntryTopics.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishRefresh = resolve;
+      })
+  );
+  mocks.topics = [existing, topic("other", "Another Topic")];
+  await act(async () => root.render(<TopicMembership entity={article} />));
+
+  expect(titleInput()?.value).toBe(existing.title);
+  expect(
+    container.querySelector<HTMLButtonElement>(
+      '[data-testid="confirm-create-topic"]'
+    )?.disabled
+  ).toBe(true);
+  await act(async () => finishRefresh([]));
+  await act(async () => finishCheck([existing]));
+  expect(
+    document.querySelector('[data-testid="similar-topics-warning"]')
+  ).not.toBeNull();
+  expect(mocks.createTopicWithMember).not.toHaveBeenCalled();
+});
+
 it("prefills an inline topic title from a trimmed no-match filter", async () => {
   mocks.topics = [topic("existing", "Existing")];
   await act(async () => root.render(<TopicMembership entity={article} />));

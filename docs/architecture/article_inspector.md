@@ -111,6 +111,10 @@ a member, addition, and removal. Lookups combine these saved changes with the
 LanceDB reverse index, which can lag behind file writes. This in-memory state
 survives picker remounts and is discarded when the library session ends; it is
 not saved as another membership store. Failed writes do not change membership selection.
+An open inline Topic draft and its similarity check stay mounted while membership
+refreshes for the same target. Switching targets discards the draft and aborts
+its pending check.
+
 Results and pending membership writes from an earlier target cannot replace
 the current target's displayed state.
 

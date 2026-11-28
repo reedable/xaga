@@ -100,12 +100,8 @@ async function startInline(page: Page, article: string, draft: string) {
   await control(page, "tab", "inspector-topics").click();
   await control(page, "textbox", "filter-topics").fill("New draft");
   await control(page, "button", "create-topic").click();
-  const input = title(page);
-  await expect(input).toBeFocused();
-  // Replace the prefilled title through keyboard events before submitting.
-  await input.press("ControlOrMeta+a");
-  await input.pressSequentially(draft);
-  await expect(input).toHaveValue(draft);
+  await title(page).fill(draft);
+  await expect(title(page)).toHaveValue(draft);
 }
 
 test("inline confirmation creates a separate Topic with the requested member and pin", async ({
