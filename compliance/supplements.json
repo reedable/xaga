@@ -137,5 +137,20 @@
       "provenance": "BSD terms and The Fuchsia Authors copyright preserved from https://fuchsia.googlesource.com/fuchsia/+/83da87ee90d32964b2ad7d0632fbe51002c32957/LICENSE. The installed crate src/lib.rs preserves Copyright 2019 The Fuchsia Authors and refers to this project LICENSE; Cargo.toml declares BSD-3-Clause."
     }
   ],
-  "native": []
+  "native": [
+    {
+      "id": "onnxruntime",
+      "version": "1.18.1",
+      "directory": "${HOME}/Library/Caches/ort.pyke.io/dfbin/aarch64-apple-darwin/B42BE76AFB9495983A6D5D498D56D5E685B018F1011EF4C5B8C56124B192FD37/onnxruntime",
+      "content": "f3c7deb0ea0f040ae769713efab1fbffe2cc5fdf24109296428a45cea6513800",
+      "source": "https://parcel.pyke.io/v2/delivery/ortrs/packages/msort-binary/1.18.1/ortrs-msort_static-v1.18.1-aarch64-apple-darwin.tgz#sha256=b42be76afb9495983a6d5d498d56d5e685b018f1011ef4c5b8c56124b192fd37",
+      "license": "LicenseRef-Unknown",
+      "notices": [
+        "compliance/notices/onnxruntime-1.18.1/DISTRIBUTION.txt",
+        "compliance/notices/onnxruntime-1.18.1/LICENSE",
+        "compliance/notices/onnxruntime-1.18.1/ThirdPartyNotices.txt"
+      ],
+      "provenance": "Exact archive downloaded and SHA-256 verified. Preserves available upstream v1.18.1 notices and explicitly discloses missing publisher terms and binary source provenance, as directed by the owner. No additional publisher license is inferred."
+    }
+  ]
 }
