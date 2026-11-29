@@ -157,7 +157,7 @@ Every outbound consumer:
 1. **The article loader webview** (`article_loader.rs:104-110`). Each loader window is built with `WebviewWindowBuilder::proxy_url` pointing at the proxy. The proxy validates requests it receives; the WebKit loopback bypass described above remains outside that enforcement. Requires the `macos-proxy` feature to take effect on macOS.
 2. **Per-invocation fetch clients** (`fetch_client.rs`), reqwest clients whose `Proxy::all` points at the proxy. A client is built by the factory at each command invocation — feed commands build one per call — so settings changes apply on the next fetch without a relaunch. TLS is rustls. Used for:
    - **Feed XML** — all feed commands (`add_feed`, `refresh_all_feeds`, `import_feeds`) fetch through it (`commands/feeds.rs`). Feed URLs are normalized to https, so they use the CONNECT path.
-3. **The embedding model download** (`download_model`, `crates/xaga-core/src/embeddings/model.rs`). Its URL is a compile-time constant, but its redirect chain is server-controlled (`resolve/main` redirects to HF's CDN), so it dials through the proxy like everything else: the app passes a client built by `network_proxy::proxied_client` (`lib.rs`); the CLI's `download-model` command starts its own proxy instance with both settings at their secure defaults. Download verifies every streamed file against the pinned manifest before installation. Each later load re-verifies the already-read installed bytes before fastembed or ONNX Runtime receives them; mismatch fails locally without deleting files or initiating network recovery.
+3. **The embedding model download** (`download_model`, `crates/xaga-core/src/embeddings/model.rs`). Its URL is a compile-time constant, but its redirect chain is server-controlled (`resolve/main` redirects to HF's CDN), so it dials through the proxy like everything else: the desktop app passes a client built by `network_proxy::proxied_client` (`startup.rs`). The CLI uses installed models and does not acquire them; users download missing models through the desktop app. Download verifies every streamed file against the pinned manifest before installation. Each later load re-verifies the already-read installed bytes before fastembed or ONNX Runtime receives them; mismatch fails locally without deleting files or initiating network recovery.
 
 **Atom retrieval stays on reqwest.** A feed publisher can observe repeated
 requests for the same feed URL and the network client's request signature.
@@ -337,9 +337,13 @@ The macOS native policy has a GUI smoke test: `cargo test -p xaga --test webview
 `resource_download.rs` owns app-generated temporary staging paths and the
 `ByteValidator` validation interface. It performs no network requests and no
 library writes. A consumer supplies a validator and a byte limit. Successful
-transport alone cannot release content: the staged regular file is read with a
-cap and the validator must return accepted output. Server filenames and callback
-completion paths do not choose which file is read. Each request retains its own
+transport alone cannot release content: staging checks that the assigned path
+contains a regular file within the consumer's limit before invoking the validator.
+Image and PDF validators retain the capped byte-read path. The validator can
+instead inspect the staged file incrementally and return its owner as accepted
+output, retaining temporary storage until the consumer moves or drops the file.
+Rejection and abandoned accepted output remove staging. Server filenames and
+callback completion paths do not choose which file is read. Each request retains its own
 assigned path, including on macOS where completion reports no path.
 
 `loader_download.rs` is the article-loader adapter. It accepts at most one

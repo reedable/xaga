@@ -110,7 +110,7 @@ also detects changes by external programs that did not acquire the lock.
   the lock.
 - A model download’s caller holds the lock across check, download, and commit
   (`download_model`, `crates/xaga-core/src/embeddings/model.rs`). The app uses
-  an account lease; the CLI takes the flock directly. A caller that encounters
+  an account lease. A caller that encounters
   contention skips downloading and rechecks the files produced by the holder.
 - Readers do not lock. Atomic rename ensures a complete old or new file is read.
 
@@ -118,7 +118,7 @@ also detects changes by external programs that did not acquire the lock.
 
 - Every app settings write through `update_settings`.
 - EasyPrivacy installation on launch or when enabling the preference.
-- User-requested model downloads and desktop startup removal of an invalid model file. The CLI also holds the right for `xaga-cli embeddings download-model`.
+- User-requested model downloads and desktop startup removal of an invalid model file.
 - Future operations on account resources, using this same lock.
 
 ## Limits

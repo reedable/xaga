@@ -9,12 +9,55 @@ use std::{
 pub(crate) trait ByteValidator: Send + 'static {
     type Accepted: Send + 'static;
     fn validate(self, bytes: &[u8]) -> Result<Self::Accepted, String>;
+
+    /// Byte consumers keep their bounded read. File consumers may instead
+    /// validate incrementally and return ownership of the accepted staging.
+    fn validate_file(self, file: StagedFile) -> Result<Self::Accepted, String>
+    where
+        Self: Sized,
+    {
+        self.validate(&file.read_bytes()?)
+    }
+}
+
+/// Owns temporary bytes through validation and consumption. Returning this
+/// value from a validator transfers cleanup responsibility with the file;
+/// rejecting it or abandoning the accepted output removes staging.
+pub(crate) struct StagedFile {
+    _directory: tempfile::TempDir,
+    path: PathBuf,
+    max_bytes: u64,
+}
+impl StagedFile {
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn check(&self) -> Result<(), String> {
+        let metadata =
+            std::fs::symlink_metadata(&self.path).map_err(|_| "downloaded file is missing")?;
+        if !metadata.file_type().is_file() || metadata.len() > self.max_bytes {
+            return Err("downloaded file exceeds policy or is not a regular file".into());
+        }
+        Ok(())
+    }
+
+    fn read_bytes(&self) -> Result<Vec<u8>, String> {
+        let mut bytes = Vec::new();
+        File::open(&self.path)
+            .map_err(|_| "cannot read downloaded file")?
+            .take(self.max_bytes.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|_| "cannot read downloaded file")?;
+        if bytes.len() as u64 > self.max_bytes {
+            return Err("download exceeds byte limit".into());
+        }
+        Ok(bytes)
+    }
 }
 
 pub(crate) struct StagedDownload<V: ByteValidator> {
-    directory: tempfile::TempDir,
-    path: PathBuf,
-    max_bytes: u64,
+    file: StagedFile,
     validator: V,
 }
 impl<V: ByteValidator> StagedDownload<V> {
@@ -26,37 +69,23 @@ impl<V: ByteValidator> StagedDownload<V> {
             .map_err(|_| "cannot create download staging directory")?;
         let path = directory.path().join("resource");
         Ok(Self {
-            directory,
-            path,
-            max_bytes,
+            file: StagedFile {
+                _directory: directory,
+                path,
+                max_bytes,
+            },
             validator,
         })
     }
     pub(crate) fn path(&self) -> &Path {
-        &self.path
+        self.file.path()
     }
     pub(crate) fn finish(self, success: bool) -> Result<V::Accepted, String> {
         if !success {
             return Err("download failed or was cancelled".into());
         }
-        let metadata =
-            std::fs::symlink_metadata(&self.path).map_err(|_| "downloaded file is missing")?;
-        if !metadata.file_type().is_file() || metadata.len() > self.max_bytes {
-            return Err("downloaded file exceeds policy or is not a regular file".into());
-        }
-        let mut bytes = Vec::new();
-        File::open(&self.path)
-            .map_err(|_| "cannot read downloaded file")?
-            .take(self.max_bytes + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| "cannot read downloaded file")?;
-        if bytes.len() as u64 > self.max_bytes {
-            return Err("download exceeds byte limit".into());
-        }
-        let accepted = self.validator.validate(&bytes);
-        // TempDir is retained through validation and removes even rejected bytes.
-        drop(self.directory);
-        accepted
+        self.file.check()?;
+        self.validator.validate_file(self.file)
     }
 }
 
@@ -325,6 +354,64 @@ mod tests {
             assert!(!path.parent().unwrap().exists());
         }
     }
+    struct FileChecksum(&'static str);
+    impl ByteValidator for FileChecksum {
+        type Accepted = StagedFile;
+
+        fn validate(self, _: &[u8]) -> Result<StagedFile, String> {
+            panic!("file validation must not materialize the download")
+        }
+
+        fn validate_file(self, file: StagedFile) -> Result<StagedFile, String> {
+            use sha2::Digest;
+            let mut source = File::open(file.path()).map_err(|error| error.to_string())?;
+            let mut hash = sha2::Sha256::new();
+            std::io::copy(&mut source, &mut hash).map_err(|error| error.to_string())?;
+            if format!("{:x}", hash.finalize()) != self.0 {
+                return Err("checksum mismatch".into());
+            }
+            Ok(file)
+        }
+    }
+
+    #[test]
+    fn file_validation_transfers_staging_until_the_consumer_releases_it() {
+        let checksum = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let job = StagedDownload::new(FileChecksum(checksum), 16).unwrap();
+        let path = job.path().to_owned();
+        std::fs::write(&path, b"abc").unwrap();
+        let accepted = job.finish(true).unwrap();
+        assert_eq!(std::fs::read(accepted.path()).unwrap(), b"abc");
+        assert!(path.exists());
+
+        // The installer may move the accepted file without releasing its owner.
+        let installation = tempfile::tempdir().unwrap();
+        let installed = installation.path().join("model");
+        std::fs::rename(accepted.path(), &installed).unwrap();
+        drop(accepted);
+        assert!(!path.parent().unwrap().exists());
+        assert_eq!(std::fs::read(installed).unwrap(), b"abc");
+    }
+
+    #[test]
+    fn rejected_or_abandoned_accepted_files_release_staging() {
+        let checksum = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        for (bytes, success) in [(b"abc".as_slice(), true), (b"bad", true), (b"abc", false)] {
+            let job = StagedDownload::new(FileChecksum(checksum), 16).unwrap();
+            let directory = job.path().parent().unwrap().to_owned();
+            std::fs::write(job.path(), bytes).unwrap();
+            let accepted = job.finish(success);
+            assert_eq!(accepted.is_ok(), bytes == b"abc" && success);
+            if accepted.is_ok() {
+                assert!(directory.exists());
+            } else {
+                assert!(!directory.exists());
+            }
+            drop(accepted);
+            assert!(!directory.exists());
+        }
+    }
+
     #[test]
     fn rejects_oversize_and_cleans_abandoned_downloads() {
         let job = StagedDownload::new(Signature, 2).unwrap();

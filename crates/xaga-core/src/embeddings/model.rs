@@ -72,9 +72,8 @@ pub fn model_present() -> bool {
 /// from a previous failed attempt is removed before starting.
 ///
 /// **The caller must already hold the account-wide xaga resource right** (the flock on
-/// settings.json) across this call — the app via its in-process account lease, the CLI via a
-/// direct `fs::try_acquire_account_lock`. This function does NOT acquire it (xaga-core cannot
-/// name the app's lease guard). It re-checks `model_files_present` under the held right (a
+/// settings.json) across this call via its in-process account lease. This function
+/// does NOT acquire it (xaga-core cannot name the app's lease guard). It re-checks `model_files_present` under the held right (a
 /// raced contender may have finished between the caller's check and its acquire), then
 /// downloads + commits.
 pub async fn download_model(client: &reqwest::Client) -> Result<DownloadOutcome, EmbeddingsError> {
@@ -523,7 +522,7 @@ pub async fn load_default_embedder() -> Result<Arc<Embedder>, EmbeddingsError> {
     let model_dir = default_model_dir();
     if !model_files_present(&model_dir) {
         return Err(EmbeddingsError::Model(format!(
-            "model not found at {} — run `xaga-cli embeddings download-model`",
+            "model not found at {} — open the Xaga desktop app to download the search model",
             model_dir.display()
         )));
     }
