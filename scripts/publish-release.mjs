@@ -1,12 +1,13 @@
 // Push the verified source and finish its draft. Retrying uses the same package.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { releaseTagName } from "./release-tag.mjs";
 import { reportReleaseStatus } from "./release-status.mjs";
+
+import { verifyRetainedCompliance } from "./release-compliance.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 function run(command, args) {
@@ -62,17 +63,7 @@ function main() {
   for (const value of [state.start, state.commit, state.tree, state.tagObject])
     if (!/^[0-9a-f]{40}$/.test(value))
       throw new Error("Invalid Git object identity");
-  if (!Array.isArray(state.assets) || state.assets.length !== 2)
-    throw new Error("Expected app archive and disk image");
-  for (const asset of state.assets) {
-    if (!/^[A-Za-z0-9_.-]+$/.test(asset.name))
-      throw new Error("Invalid asset name");
-    const hash = createHash("sha256")
-      .update(readFileSync(join(directory, asset.name)))
-      .digest("hex");
-    if (hash !== asset.sha256)
-      throw new Error(`Artifact checksum mismatch: ${asset.name}`);
-  }
+  verifyRetainedCompliance(directory, state);
   const tagRef = `refs/tags/${state.tag}`;
   if (
     state.branch !==
@@ -196,6 +187,7 @@ function main() {
     state.tag,
     ...state.assets.map((asset) => join(directory, asset.name)),
     join(directory, "release.json"),
+    join(directory, "compliance.json"),
     "--repo",
     repo,
     "--clobber",

@@ -1,0 +1,11 @@
+{
+  "components": [
+    {
+      "id": "npm:qrcode-generator@2.0.4",
+      "content": "9f3541b93b3fc6c35921dca778fc608a0d78787f6fb7044119c080e04ade3eda",
+      "notices": ["compliance/notices/qrcode-generator-2.0.4.txt"],
+      "provenance": "Copyright and MIT declaration preserved verbatim from dist/qrcode.js in the locked qrcode-generator 2.0.4 package; standard MIT permission and disclaimer from the installed React LICENSE, excluding the React copyright."
+    }
+  ],
+  "native": []
+}

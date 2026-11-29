@@ -438,6 +438,13 @@ not establish live GitHub dispatch, repository permissions, PR
 creation, draft uploads, or failed-job recovery. Verify these against the
 repository settings when installing the workflows.
 
+## Dependency distribution material
+
+Every release package must pass the [dependency distribution checks](dependency_licenses.md)
+before draft creation or asset upload. The retained `compliance.json` binds the
+inventory and notice manifest to the exact app archive and DMG hashes. The
+verified draft still requires manual publication.
+
 ## Distribution boundary
 
 The automated build applies a local ad-hoc signature and verifies the completed application bundle. That signature supplies bundle integrity but no developer identity: GitHub holds no signing key, and Gatekeeper still requires the user to approve the application manually. Public distribution without that override requires a paid Apple Developer ID certificate and Apple notarization; those credentials are not currently part of the workflow.

@@ -1,0 +1,27 @@
+# Distribution license inputs
+
+See [dependency distribution material](../docs/development/dependency_licenses.md)
+for generation, supplement identities, and verification.
+
+The standard license texts are preserved from these exact installed packages:
+
+| File                      | Package input      | Original file    |
+| ------------------------- | ------------------ | ---------------- |
+| `licenses/MPL-2.0.txt`    | `avif-parse` 2.1.0 | `LICENSE`        |
+| `licenses/Apache-2.0.txt` | `bitreader` 0.3.11 | `LICENSE-APACHE` |
+
+Both packages are resolved in `Cargo.lock`; the source references are
+[avif-parse 2.1.0](https://crates.io/crates/avif-parse/2.1.0) and
+[bitreader 0.3.11](https://crates.io/crates/bitreader/0.3.11).
+These standard texts supplement declarations of the same license when a
+package omits the full text. Existing component-specific notices are still
+preserved. Matching MPL source includes all original source headers.
+
+`notices/qrcode-generator-2.0.4.txt` preserves the copyright, MIT declaration,
+and trademark attribution from the first 17 lines of the installed
+`qrcode-generator` 2.0.4 `dist/qrcode.js`. Its standard MIT permission and
+warranty clauses are copied from the installed React license, excluding the
+React copyright. `supplements.json` pins this notice to the complete installed
+qrcode-generator package content and records its provenance. The package's
+registry integrity and resolved download are recorded separately in the
+shipped inventory.

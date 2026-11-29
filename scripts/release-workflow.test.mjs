@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { fileManifest, writeJson } from "./license-materials.mjs";
 
 const source = dirname(fileURLToPath(import.meta.url));
 function fixture(t, version = "0.17.3-dev") {
@@ -35,6 +36,8 @@ function fixture(t, version = "0.17.3-dev") {
     "prepare-version-bump.mjs",
     "signed-commit.mjs",
     "publish-release.mjs",
+    "license-materials.mjs",
+    "release-compliance.mjs",
   ]) {
     mkdirSync(join(root, "scripts"), { recursive: true });
     copyFileSync(join(source, name), join(root, "scripts", name));
@@ -78,7 +81,7 @@ function fixture(t, version = "0.17.3-dev") {
       )
       .join("\n")
   );
-  write(".gitignore", "target/\n");
+  write(".gitignore", "target/\nsrc-tauri/resources/compliance/\n");
   write("application.txt", "original source\n");
   const git = (...args) =>
     execFileSync("git", args, {
@@ -182,6 +185,15 @@ fs.writeFileSync(path, JSON.stringify(state));
     '#!/bin/sh\nexit "${SIGNATURE_STATUS:-0}"\n',
     { mode: 0o755 }
   );
+  writeFileSync(
+    join(bin, "hdiutil"),
+    `#!/bin/sh
+if [ "$1" = "attach" ]; then
+  cp -R target/aarch64-apple-darwin/release/bundle/macos/Xaga.app "$5/Xaga.app"
+fi
+`,
+    { mode: 0o755 }
+  );
   const env = {
     ...process.env,
     PATH: `${bin}:${process.env.PATH}`,
@@ -210,6 +222,37 @@ fs.writeFileSync(path, JSON.stringify(state));
       "target/aarch64-apple-darwin/release/bundle/macos/Xaga.app/Contents/MacOS/Xaga",
       "fixture executable"
     );
+    const material = join(root, "target/compliance");
+    mkdirSync(material, { recursive: true });
+    rmSync(join(material, "manifest.json"), { force: true });
+    writeJson(join(material, "inventory.json"), {
+      schema: 1,
+      target: "aarch64-apple-darwin",
+      components: [
+        {
+          id: "fixture",
+          license: "MIT",
+          selected: ["MIT"],
+          source: "fixture",
+          content: "a".repeat(64),
+          notices: ["LICENSE.txt"],
+          sourceDirectory: null,
+        },
+      ],
+    });
+    writeFileSync(join(material, "LICENSE.txt"), "MIT License fixture");
+    writeFileSync(
+      join(material, "SOURCE-INSTRUCTIONS.txt"),
+      "Fixture instructions"
+    );
+    writeJson(join(material, "manifest.json"), fileManifest(material));
+    for (const destination of [
+      "src-tauri/resources/compliance",
+      "target/aarch64-apple-darwin/release/bundle/macos/Xaga.app/Contents/Resources/resources/compliance",
+    ]) {
+      mkdirSync(join(root, destination), { recursive: true });
+      execFileSync("cp", ["-R", material + "/", join(root, destination)]);
+    }
     write(
       "target/aarch64-apple-darwin/release/bundle/dmg/Xaga.dmg",
       "fixture disk image"
@@ -751,4 +794,32 @@ test("failure reporting without a prepared commit is a no-op", (t) => {
   const f = fixture(t);
   succeeds(f.status("failure", join(f.directory, "missing-state.json")));
   assert.equal(head(f, "main"), f.start);
+});
+
+test("sealing refuses a removed packaged notice before publication", (t) => {
+  const f = fixture(t);
+  succeeds(f.prepare());
+  f.build();
+  const refs = f.refs();
+  rmSync(
+    join(
+      f.root,
+      "target/aarch64-apple-darwin/release/bundle/macos/Xaga.app/Contents/Resources/resources/compliance/LICENSE.txt"
+    )
+  );
+  const result = f.seal();
+  fails(result);
+  assert.match(result.stderr, /file manifest/);
+  assert.equal(f.refs(), refs);
+  assert.equal(github(f).releases.length, 0);
+});
+
+test("publication requires a passing compliance record before updating refs or creating a draft", (t) => {
+  const f = fixture(t);
+  built(f);
+  const refs = f.refs();
+  rmSync(join(f.env.RELEASE_PACKAGE, "compliance.json"));
+  fails(f.publish());
+  assert.equal(f.refs(), refs);
+  assert.equal(github(f).releases.length, 0);
 });

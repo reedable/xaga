@@ -1,6 +1,6 @@
 // Shared GitHub release preparation. State and packages live outside the checkout.
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   appendFileSync,
   copyFileSync,
@@ -19,6 +19,13 @@ import {
   readVersionRecords,
   validateVersionRecords,
 } from "./release-tag.mjs";
+
+import {
+  findBaseline,
+  validateMaterials,
+  verifyPackages,
+} from "./release-compliance.mjs";
+import { materialDirectory, sha256 } from "./license-materials.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const versionFiles = [
@@ -234,16 +241,23 @@ function seal(statePath, directory) {
     throw new Error("Release commit does not match the built source tree");
   const assets = [archive, ...dmgs].map((name) => ({
     name,
-    sha256: createHash("sha256")
-      .update(readFileSync(join(directory, name)))
-      .digest("hex"),
+    sha256: sha256(readFileSync(join(directory, name))),
   }));
-  write(join(directory, "release.json"), {
+  const release = {
     ...state,
     commit,
     tagObject: git("rev-parse", `refs/tags/${state.tag}`),
     assets,
-  });
+  };
+  const expected = validateMaterials(join(root, materialDirectory));
+  const baseline = findBaseline(
+    process.env.GITHUB_REPOSITORY,
+    state.mode,
+    target
+  );
+  const compliance = verifyPackages(directory, release, { baseline, expected });
+  write(join(directory, "compliance.json"), compliance);
+  write(join(directory, "release.json"), release);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,

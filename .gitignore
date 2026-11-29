@@ -54,3 +54,7 @@ pnpm-debug.log*
 # Browser integration artifacts
 /test-results/
 /playwright-report/
+
+# Rebuilt license distribution material
+/src-tauri/resources/compliance/*
+!/src-tauri/resources/compliance/.gitkeep
