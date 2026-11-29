@@ -2290,6 +2290,7 @@ const TRAINING = {
           "Identify what untrusted callers can make a network request or native command do.",
         paragraphs: [
           "A network request starts with a destination hostname. DNS can return several IP addresses for it. Xaga’s proxy checks every address and refuses the whole destination if any is disallowed. It connects to a validated address without resolving the hostname again. These checks apply to requests reaching the proxy; native WebKit tests have shown loopback requests that bypass it.",
+          "Check the stage a resource limit applies to. In a native image recovery test, WebKit received an oversized image document before the loader's 8 MiB readback limit refused to send it to Rust. The loader deadline bounded waiting for a stalled response. Separate these observations when reviewing transfer size, validation, or cleanup.",
           "Destination checks do not make returned content safe. Captured article bodies are sanitized before saving: unsafe markup is removed. Stored content is checked again before display. Resource limits and model verification address other risks. A passing check at one step is not evidence for every other step.",
           "Native commands also need to restrict what the caller can choose. `command_registry.json` defines Tauri command registration and permissions, while window and library-write checks add separate restrictions. Keep a user-selected import path in Rust from file dialog through file operation. Letting JavaScript supply an arbitrary path could let it read or overwrite a different file.",
         ],
@@ -2348,6 +2349,10 @@ const TRAINING = {
           {
             title: "Fetching controls and gaps",
             path: "../architecture/security/fetching_remote_content.md",
+          },
+          {
+            title: "Observed image navigation and stall bounds",
+            path: "../architecture/security/fetching_remote_content.md#observed-image-navigation-and-stall-bounds",
           },
           {
             title: "Command surface",

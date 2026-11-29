@@ -98,6 +98,9 @@ pub(crate) async fn receive_html(
     if window.label() != format!("loader-{id}") {
         return Err(AppError::Unauthorized);
     }
+    // Wry's URL getter waits for the main thread. Loader IPC on that thread
+    // can take this same mutex, so read the URL before locking the requests.
+    let current_url = window.url().ok();
     let mut map = pending.lock().map_err(|e| e.to_string())?;
     let Some(mut request) = map.remove(&id) else {
         return Ok(false);
@@ -109,6 +112,7 @@ pub(crate) async fn receive_html(
     }
 
     if request.purpose == article_loader::LoaderPurpose::Image {
+        drop(map);
         let _ = request.tx.send(article_loader::LoaderCapture {
             download_error: Some("image URL returned a non-image document".into()),
             ..Default::default()
@@ -122,7 +126,7 @@ pub(crate) async fn receive_html(
     if request
         .favicon_source
         .as_ref()
-        .is_some_and(|source| window.url().is_ok_and(|current| current == *source))
+        .is_some_and(|source| current_url.as_ref() == Some(source))
     {
         map.insert(id, request);
         return Ok(false);
@@ -131,6 +135,7 @@ pub(crate) async fn receive_html(
     // A failed favicon navigation can load an HTML error document. Never
     // replace the already captured article with that document.
     if let Some(capture) = request.partial.take() {
+        drop(map);
         request.attempt.add_event(
             "native",
             "favicon",
@@ -170,9 +175,8 @@ pub(crate) async fn receive_html(
 
     if let Some(favicon_url) = favicon_target {
         request.attempt.add_started_event("favicon");
-        let source = window.url().ok();
         if window.navigate(favicon_url).is_ok() {
-            request.favicon_source = source;
+            request.favicon_source = current_url;
             // Deliberately neither resolves nor closes yet. This defers the
             // "kill after capture" close (see fetching_remote_content.md,
             // "Fetch-adjacent hardening in the loader") by one IPC round trip —
@@ -193,6 +197,7 @@ pub(crate) async fn receive_html(
         // Navigation refused: fall through and complete without favicon bytes.
     }
 
+    drop(map);
     let _ = request.tx.send(capture);
     if !request.keep_open {
         // Terminate the captured document immediately to stop untrusted scripts.

@@ -4,7 +4,7 @@ use std::{
     io::Cursor,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -37,7 +37,9 @@ pub(super) struct Response {
     before_headers: Option<Arc<Gate>>,
     after_first_byte: Option<Arc<Gate>>,
     pub(super) seen: AtomicBool,
-    pub(super) requests: std::sync::atomic::AtomicUsize,
+    pub(super) requests: AtomicUsize,
+    pub(super) body_bytes_written: AtomicUsize,
+    pub(super) first_body_bytes_written: AtomicUsize,
 }
 pub(super) struct Server {
     pub(super) address: std::net::SocketAddr,
@@ -77,7 +79,8 @@ impl Server {
                                 return;
                             };
                             response.seen.store(true, Ordering::SeqCst);
-                            response.requests.fetch_add(1, Ordering::SeqCst);
+                            let first = (response.requests.fetch_add(1, Ordering::SeqCst) == 0)
+                                .then_some(&response.first_body_bytes_written);
                             if let Some(gate) = &response.before_headers { gate.wait().await; }
                             if let Some(location) = &response.redirect {
                                 let headers = format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
@@ -87,11 +90,11 @@ impl Server {
                             let headers = format!("HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", response.mime, response.body.len());
                             if stream.write_all(headers.as_bytes()).await.is_err() { return; }
                             if let Some(gate) = &response.after_first_byte {
-                                if stream.write_all(&response.body[..1]).await.is_err() { return; }
+                                if !write_body(&mut stream, &response.body[..1], &response.body_bytes_written, first).await { return; }
                                 gate.wait().await;
-                                let _ = stream.write_all(&response.body[1..]).await;
+                                write_body(&mut stream, &response.body[1..], &response.body_bytes_written, first).await;
                             } else {
-                                let _ = stream.write_all(&response.body).await;
+                                write_body(&mut stream, &response.body, &response.body_bytes_written, first).await;
                             }
                         });
                     }
@@ -122,7 +125,9 @@ impl Server {
                 before_headers,
                 after_first_byte,
                 seen: AtomicBool::new(false),
-                requests: std::sync::atomic::AtomicUsize::new(0),
+                requests: AtomicUsize::new(0),
+                body_bytes_written: AtomicUsize::new(0),
+                first_body_bytes_written: AtomicUsize::new(0),
             },
         )
     }
@@ -136,7 +141,9 @@ impl Server {
                 before_headers: None,
                 after_first_byte: None,
                 seen: AtomicBool::new(false),
-                requests: std::sync::atomic::AtomicUsize::new(0),
+                requests: AtomicUsize::new(0),
+                body_bytes_written: AtomicUsize::new(0),
+                first_body_bytes_written: AtomicUsize::new(0),
             },
         )
     }
@@ -182,6 +189,29 @@ impl Server {
             transfer_gate,
         )
     }
+}
+
+// Count body bytes accepted by the server socket, including partial writes
+// when WebKit closes the connection. This does not measure WebKit memory.
+async fn write_body(
+    stream: &mut tokio::net::TcpStream,
+    mut body: &[u8],
+    written: &AtomicUsize,
+    first: Option<&AtomicUsize>,
+) -> bool {
+    while !body.is_empty() {
+        match stream.write(body).await {
+            Ok(n) if n != 0 => {
+                written.fetch_add(n, Ordering::SeqCst);
+                if let Some(first) = first {
+                    first.fetch_add(n, Ordering::SeqCst);
+                }
+                body = &body[n..];
+            }
+            _ => return false,
+        }
+    }
+    true
 }
 
 pub(super) fn list_staging_directories() -> Vec<std::path::PathBuf> {

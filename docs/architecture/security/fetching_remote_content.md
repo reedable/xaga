@@ -425,7 +425,10 @@ The cases verify article attribution, retained HTML and warning diagnostics on
 resource failure, discarded cancelled captures, and harmless cancellation after
 completion. Cleanup assertions check pending requests, native windows, session
 registrations, scoped-proxy ownership and listener closure, and temporary staging
-directories. Held responses are released after cancellation or timeout.
+directories. Held responses are released after cancellation or timeout. The capture handler
+reads the WebKit URL before locking pending requests. The URL getter can wait
+for the main thread, which handles other loader callbacks that need the same
+lock.
 
 On macOS 27.2.1 (26B131), the production loader followed same-origin HTTP
 redirects to valid PDF bytes, invalid PDF bytes, and a valid favicon. The PDF
@@ -491,7 +494,8 @@ files still follow the local reading-pane display path. Acquisition continues to
 the isolated loader; these byte checks do not disable publisher scripts during
 that preceding navigation.
 
-Acquisition and readback are capped at 8 MiB per resource; a recovery invocation
+Image readback and acceptance are capped at 8 MiB per resource. WebKit
+can transfer a larger image document before readback starts. A recovery invocation
 uses the existing 24 MiB decoded/32 MiB base64 transport budget and a shared
 loader-timeout budget. Duplicate URLs are requested once per invocation, and
 already-persisted resources for the same URL are reused locally. Native download
@@ -499,6 +503,28 @@ size monitoring remains sampled, not a hard disk quota. Favicon-specific
 thumbnailing and PDF validation remain separate consumers. Image recovery
 updates only image references through the entry writer; it does not save an
 article response or replace a PDF.
+
+### Observed image navigation and stall bounds
+
+Run the focused native cases with
+`XAGA_LOADER_RESOURCE_BOUNDS_ONLY=1 cargo test -p xaga --test loader_lifecycle_webview --locked`.
+The fixture uses the production loader and a controlled localhost endpoint.
+
+On macOS 27.2.1 (26B131), a 10,487,908-byte PNG with `Cache-Control: no-store`
+produced two requests, one for image-document navigation and one for image
+readback. The server socket accepted all 10,487,908 body bytes for the first
+request and 20,975,816 across both requests. The loader returned
+`image bytes unavailable` after about 414 ms. The readback reached Rust with
+no image payload to validate. These counts measure body bytes written to the
+server socket. They do not measure WebKit heap allocation, decoding work, or
+the exact bytes WebKit consumed for the cancelled readback.
+
+The before-headers and after-first-byte favicon stalls wrote zero and one body
+bytes respectively. They returned their captured articles after about five
+seconds, the configured loader deadline. The oversized-image and stall cases
+released the pending request, loader window, session, scoped proxy and staging.
+The observed deadline bounds these stalls, while the 8 MiB readback and
+validation limits leave the preceding WebKit transfer outside the size bound.
 
 ## Search model download
 
