@@ -9,7 +9,7 @@ use crate::embeddings::pipeline::{
     annotation_embedding_entry, embed_feed, reconcile_topic_membership,
 };
 use crate::embeddings::service::Senders;
-use crate::embeddings::{Embedder, EmbeddingEntry, EmbeddingsDb, Job, Tier};
+use crate::embeddings::{Embedder, EmbeddingEntry, EmbeddingsDb, EmbeddingsError, Job, Tier};
 use crate::types::{Article, Topic};
 
 use super::RepairSink;
@@ -45,8 +45,10 @@ impl<'a> DispatchSink<'a> {
     /// incremental (already enqueued during the walk). Topics first so they embed before articles.
     async fn flush(&mut self, db: &EmbeddingsDb) {
         if let Some((topics, articles)) = self.fresh.take() {
-            bulk_insert_topics(db, topics, self.senders).await;
-            bulk_insert_articles(db, articles, self.senders).await;
+            let write = async |rows| db.add_batch(rows).await;
+            let enqueue = |tier, job| self.senders.enqueue(tier, job);
+            bulk_insert_topics(topics, write, enqueue).await;
+            bulk_insert_articles(articles, write, enqueue).await;
         }
     }
 }
@@ -177,61 +179,226 @@ pub(crate) async fn dispatch_recovery(
 /// rows for these ids (a fresh post-reset recovery).
 const BULK_BATCH: usize = 1024;
 
-/// Bulk path for fresh recovery (entries): builds each article's row (plus a null-vector row per
-/// annotation) and inserts in batches, then queues the carried `Article` for the embed pass.
-async fn bulk_insert_articles(
-    db: &EmbeddingsDb,
-    articles: Vec<(Article, Vec<String>, crate::tags::AnnotationTagIds)>,
-    senders: &Senders,
+/// Append each source record as a unit before checking the threshold.
+async fn bulk_insert_rows<Record>(
+    records: Vec<Record>,
+    operation: &str,
+    mut write: impl AsyncFnMut(Vec<EmbeddingEntry>) -> Result<(), EmbeddingsError>,
+    mut append: impl FnMut(Record, &mut Vec<EmbeddingEntry>),
 ) {
-    let mut buf: Vec<EmbeddingEntry> = Vec::with_capacity(BULK_BATCH);
+    let mut rows = Vec::with_capacity(BULK_BATCH);
 
-    for (article, tags, annotation_tag_ids) in articles {
-        buf.push(EmbeddingEntry::from_article(&article, None, tags));
-
-        for annotation in &article.annotations {
-            let mut row = annotation_embedding_entry(&article, annotation, Vec::new(), None);
-            row.tags = annotation_tag_ids
-                .get(&annotation.id)
-                .cloned()
-                .unwrap_or_default();
-            buf.push(row);
-        }
-
-        senders.enqueue(Tier::Maintenance, Job::EmbedEntry { article });
-
-        if buf.len() >= BULK_BATCH {
-            if let Err(e) = db.add_batch(std::mem::take(&mut buf)).await {
-                log::error!("bulk_insert_articles: add_batch failed: {e}");
-            }
+    for record in records {
+        append(record, &mut rows);
+        if rows.len() >= BULK_BATCH {
+            flush_rows(&mut rows, operation, &mut write).await;
         }
     }
 
-    if let Err(e) = db.add_batch(buf).await {
-        log::error!("bulk_insert_articles: add_batch failed: {e}");
+    if !rows.is_empty() {
+        flush_rows(&mut rows, operation, &mut write).await;
     }
 }
 
-/// Bulk path for fresh recovery (topics): builds each topic's row and queues the carried `Topic`
-/// for the embed pass.
-async fn bulk_insert_topics(db: &EmbeddingsDb, topics: Vec<Topic>, senders: &Senders) {
-    let mut buf: Vec<EmbeddingEntry> = Vec::with_capacity(BULK_BATCH);
+async fn flush_rows(
+    rows: &mut Vec<EmbeddingEntry>,
+    operation: &str,
+    write: &mut impl AsyncFnMut(Vec<EmbeddingEntry>) -> Result<(), EmbeddingsError>,
+) {
+    if let Err(e) = write(std::mem::take(rows)).await {
+        log::error!("{operation}: add_batch failed: {e}");
+    }
+}
 
-    for topic in topics {
-        buf.push(EmbeddingEntry::from_topic(&topic, None));
-        // All topic embeddings are dispatched at Interactive priority, regardless of initiator,
-        // per the priority definitions in the embedding service's `run_loop` (T1). Recovery is
-        // system-initiated, but topic embedding is the documented exception that stays Interactive.
-        senders.enqueue(Tier::Interactive, Job::EmbedTopic { topic });
+/// Builds each article's row plus its pending annotation rows and queues the carried Article.
+async fn bulk_insert_articles(
+    articles: Vec<(Article, Vec<String>, crate::tags::AnnotationTagIds)>,
+    write: impl AsyncFnMut(Vec<EmbeddingEntry>) -> Result<(), EmbeddingsError>,
+    mut enqueue: impl FnMut(Tier, Job),
+) {
+    bulk_insert_rows(
+        articles,
+        "bulk_insert_articles",
+        write,
+        |(article, tags, annotation_tag_ids), rows| {
+            rows.push(EmbeddingEntry::from_article(&article, None, tags));
 
-        if buf.len() >= BULK_BATCH {
-            if let Err(e) = db.add_batch(std::mem::take(&mut buf)).await {
-                log::error!("bulk_insert_topics: add_batch failed: {e}");
+            for annotation in &article.annotations {
+                let mut row = annotation_embedding_entry(&article, annotation, Vec::new(), None);
+                row.tags = annotation_tag_ids
+                    .get(&annotation.id)
+                    .cloned()
+                    .unwrap_or_default();
+                rows.push(row);
             }
+
+            enqueue(Tier::Maintenance, Job::EmbedEntry { article });
+        },
+    )
+    .await;
+}
+
+/// Builds each Topic's row and queues the carried Topic.
+async fn bulk_insert_topics(
+    topics: Vec<Topic>,
+    write: impl AsyncFnMut(Vec<EmbeddingEntry>) -> Result<(), EmbeddingsError>,
+    mut enqueue: impl FnMut(Tier, Job),
+) {
+    bulk_insert_rows(topics, "bulk_insert_topics", write, |topic, rows| {
+        rows.push(EmbeddingEntry::from_topic(&topic, None));
+        // Topic embeddings stay Interactive even when scheduled by recovery.
+        enqueue(Tier::Interactive, Job::EmbedTopic { topic });
+    })
+    .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::types::{Annotation, Entry};
+
+    #[derive(Debug, PartialEq, Eq)]
+    enum Event {
+        Enqueue(Tier, String),
+        Write(Vec<String>),
+    }
+
+    #[tokio::test]
+    async fn topic_batches_keep_queue_order_and_flush_the_remainder_after_a_failed_write() {
+        let topics: Vec<_> = (0..=BULK_BATCH)
+            .map(|index| Topic {
+                id: format!("topic-{index}"),
+                title: "Topic".into(),
+                created_at: "2026-01-01T00:00:00Z".into(),
+                updated_at: None,
+                description: None,
+                threshold: None,
+                is_pinned: false,
+                entry_count: 0,
+                unread_count: 0,
+                members: vec![],
+            })
+            .collect();
+        let ids: Vec<_> = topics.iter().map(|topic| topic.id.clone()).collect();
+        let events = RefCell::new(Vec::new());
+
+        bulk_insert_topics(
+            topics,
+            async |rows| {
+                let result = if rows.len() >= BULK_BATCH {
+                    Err(EmbeddingsError::LanceDb("injected batch failure".into()))
+                } else {
+                    Ok(())
+                };
+                events
+                    .borrow_mut()
+                    .push(Event::Write(rows.into_iter().map(|row| row.id).collect()));
+                result
+            },
+            |tier, job| {
+                let Job::EmbedTopic { topic } = job else {
+                    panic!("expected a Topic embedding job");
+                };
+                events.borrow_mut().push(Event::Enqueue(tier, topic.id));
+            },
+        )
+        .await;
+
+        let (full, remainder) = ids.split_at(BULK_BATCH);
+        let mut expected: Vec<_> = full
+            .iter()
+            .map(|id| Event::Enqueue(Tier::Interactive, id.clone()))
+            .collect();
+        expected.push(Event::Write(full.to_vec()));
+        expected.push(Event::Enqueue(Tier::Interactive, remainder[0].clone()));
+        expected.push(Event::Write(remainder.to_vec()));
+        assert_eq!(events.into_inner(), expected);
+    }
+
+    fn article(id: &str) -> Article {
+        Article {
+            meta: Entry {
+                id: id.into(),
+                tags: None,
+                url: "https://example.test/article".into(),
+                title: "Article".into(),
+                created_at: "2026-01-01T00:00:00Z".into(),
+                updated_at: None,
+                published_at: None,
+                description: None,
+                is_unread: false,
+                is_pinned: false,
+                color: None,
+            },
+            content: String::new(),
+            annotations: vec![],
+            favicon: None,
         }
     }
 
-    if let Err(e) = db.add_batch(buf).await {
-        log::error!("bulk_insert_topics: add_batch failed: {e}");
+    #[tokio::test]
+    async fn article_batches_keep_annotations_together_and_enqueue_jobs_before_each_write() {
+        let first = article("first");
+        let mut annotated = article("annotated");
+        annotated.annotations = (0..BULK_BATCH)
+            .map(|index| Annotation {
+                id: format!("annotation-{index}"),
+                tags: vec![],
+                title: "Highlight".into(),
+                reference: annotated.meta.id.clone(),
+                text: vec![],
+                occurrence: vec![],
+                color: "yellow".into(),
+                content: String::new(),
+                created_at: annotated.meta.created_at.clone(),
+            })
+            .collect();
+        let last = article("last");
+        let batch_ids: Vec<_> = [first.meta.id.clone(), annotated.meta.id.clone()]
+            .into_iter()
+            .chain(
+                annotated
+                    .annotations
+                    .iter()
+                    .map(|annotation| annotation.id.clone()),
+            )
+            .collect();
+        let events = RefCell::new(Vec::new());
+
+        bulk_insert_articles(
+            vec![
+                (first, vec![], Default::default()),
+                (annotated, vec![], Default::default()),
+                (last, vec![], Default::default()),
+            ],
+            async |rows| {
+                events
+                    .borrow_mut()
+                    .push(Event::Write(rows.into_iter().map(|row| row.id).collect()));
+                Ok(())
+            },
+            |tier, job| {
+                let Job::EmbedEntry { article } = job else {
+                    panic!("expected an Article embedding job");
+                };
+                events
+                    .borrow_mut()
+                    .push(Event::Enqueue(tier, article.meta.id));
+            },
+        )
+        .await;
+
+        assert_eq!(
+            events.into_inner(),
+            vec![
+                Event::Enqueue(Tier::Maintenance, "first".into()),
+                Event::Enqueue(Tier::Maintenance, "annotated".into()),
+                Event::Write(batch_ids),
+                Event::Enqueue(Tier::Maintenance, "last".into()),
+                Event::Write(vec!["last".into()]),
+            ]
+        );
     }
 }

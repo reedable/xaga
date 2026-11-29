@@ -13,7 +13,6 @@ This is standard engineering practice (Don't Repeat Yourself: every piece of kno
 
 Current parallel implementations awaiting decisions include:
 
-- identical batch loops in `bulk_insert_articles` / `bulk_insert_topics` (`crates/xaga-core/src/recovery/dispatch.rs`);
 - three near-identical `*_embed_text` helpers.
 
 ## When consolidation changes behavior
