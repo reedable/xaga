@@ -123,6 +123,9 @@ jobs:
       - name: Set up Rust build dependencies
         uses: ./.github/actions/setup-rust-build
 
+      - name: Fetch resolved Cargo sources for notice generation
+        run: cargo fetch --locked --target aarch64-apple-darwin
+
       - name: Build distributable
         # Use committed release icons; regeneration can rewrite tracked assets.
         timeout-minutes: 30
@@ -134,6 +137,7 @@ jobs:
 
       - name: Verify signature and preserve release identity
         env:
+          GH_TOKEN: ${{ github.token }}
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           RELEASE_STATE: ${{ runner.temp }}/prepared-release/release-state.json

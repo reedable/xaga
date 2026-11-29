@@ -15,3 +15,5 @@
 6. [Verification workflow](verification.md) — discover requirements, independently review story readiness, and verify completion
 
 [Onboarding](../onboarding/index.md) — human operator instructions for provisioning AI assistant accounts. Read only for account provisioning or signing setup tasks.
+
+[Dependency distribution material](dependency_licenses.md) — generated licenses, matching source, and final-package release gates.

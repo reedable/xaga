@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "licenses:generate": "node scripts/license-materials.mjs",
+    "licenses:verify": "node scripts/release-compliance.mjs --full",
     "verify:completion": "node scripts/verify-completion.mjs",
     "clean": "rm -rf dist target",
     "dev": "node scripts/dev.mjs",
