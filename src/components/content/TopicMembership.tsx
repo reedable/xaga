@@ -297,7 +297,8 @@ export function TopicMembership({ entity }: { entity: Entry | Annotation }) {
     });
   }, [sortedTopics, filterText, memberIds, sortBy, similarityMap]);
 
-  if (!hasLoaded || membershipState === "loading") {
+  // Membership refreshes must not unmount an open draft or cancel its check.
+  if (!creating && (!hasLoaded || membershipState === "loading")) {
     return (
       <Typography className={css.Filter} role="status" variant="body2">
         Loading Topics…
@@ -305,7 +306,7 @@ export function TopicMembership({ entity }: { entity: Entry | Annotation }) {
     );
   }
 
-  if (membershipState === "unavailable") {
+  if (!creating && membershipState === "unavailable") {
     return (
       <Alert
         severity="warning"

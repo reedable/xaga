@@ -1109,6 +1109,11 @@ export class MockPlatform implements Platform {
           }
         );
       });
+      window.dispatchEvent(
+        new CustomEvent("xaga-capture-topic-check-settled", {
+          detail: signal.aborted,
+        })
+      );
     }
     const draft = [title, description].map((text) => text.trim().toLowerCase());
     return this.data.topics

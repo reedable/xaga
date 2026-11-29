@@ -95,14 +95,13 @@ test("an unavailable similarity check requires explicit confirmation", async ({
   ).toHaveCount(1);
 });
 
-// Temporarily disabled because this case fails intermittently on CI.
-/*
 async function startInline(page: Page, article: string, draft: string) {
   await openArticle(page, article);
   await control(page, "tab", "inspector-topics").click();
   await control(page, "textbox", "filter-topics").fill("New draft");
   await control(page, "button", "create-topic").click();
   await title(page).fill(draft);
+  await expect(title(page)).toHaveValue(draft);
 }
 
 test("inline confirmation creates a separate Topic with the requested member and pin", async ({
@@ -133,7 +132,6 @@ test("inline confirmation creates a separate Topic with the requested member and
     shortcuts.getByRole("button", { name: existing, exact: true })
   ).toHaveCount(2);
 });
-*/
 
 test("a failed save after confirmation leaves the draft available for retry", async ({
   page,
@@ -154,8 +152,6 @@ test("a failed save after confirmation leaves the draft available for retry", as
   ).toHaveCount(2);
 });
 
-// Temporarily disabled after a failure on CI.
-/*
 test("changing articles discards a pending inline check and repeated submissions", async ({
   page,
 }) => {
@@ -173,15 +169,26 @@ test("changing articles discards a pending inline check and repeated submissions
   await expect(
     page.getByRole("checkbox", { name: "New article draft", exact: true })
   ).toBeChecked();
-  await page.evaluate(() =>
-    window.dispatchEvent(new Event("xaga-capture-complete-topic-check"))
-  );
+  const completedChecks = await page.evaluate(async () => {
+    const aborted: boolean[] = [];
+    const checks = new AbortController();
+    window.addEventListener(
+      "xaga-capture-topic-check-settled",
+      (event) => aborted.push((event as CustomEvent<boolean>).detail),
+      { signal: checks.signal }
+    );
+    window.dispatchEvent(new Event("xaga-capture-complete-topic-check"));
+    // The held requests settle in microtasks triggered by the event above.
+    await new Promise(requestAnimationFrame);
+    checks.abort();
+    return aborted;
+  });
+  expect(completedChecks).toEqual([true]);
   await expect(warning(page)).toHaveCount(0);
   await expect(
     topics(page).getByRole("button", { name: existing, exact: true })
   ).toHaveCount(1);
 });
-*/
 
 test("read-only libraries refuse both Topic creation entry points", async ({
   page,
