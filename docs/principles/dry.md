@@ -13,8 +13,6 @@ This is standard engineering practice (Don't Repeat Yourself: every piece of kno
 
 Current parallel implementations awaiting decisions include:
 
-- `sync_entry_row` / `sync_topic_row` — near-identical read → compare checksum → preserve existing fields → upsert (`crates/xaga-core/src/embeddings/pipeline.rs`);
-- parallel row builders `from_article` / `from_topic` / `from_feed` with the same field set (`crates/xaga-core/src/embeddings/row.rs`);
 - three near-identical `*_embed_text` helpers.
 
 ## When consolidation changes behavior

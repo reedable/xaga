@@ -190,11 +190,43 @@ fn read_verified_model_files(
         let bytes = std::fs::read(model_dir.join(name))
             .map_err(|e| EmbeddingsError::Model(format!("{name}: {e}")))?;
         let digest = hex::encode(sha2::Sha256::digest(&bytes));
-        verify_checksum_value(name, expected_sha256, &digest)
-            .map_err(|message| EmbeddingsError::Model(format!("{message} — refusing to load")))?;
+        verify_checksum_value(name, expected_sha256, &digest).map_err(|detail| {
+            EmbeddingsError::InvalidModelFile {
+                filename: name.to_owned(),
+                detail,
+            }
+        })?;
         files.insert(name.to_owned(), bytes);
     }
     Ok(files)
+}
+
+/// Reverify the installed file under the caller's account-wide resource right.
+pub async fn remove_invalid_model_file(filename: String) -> Result<bool, EmbeddingsError> {
+    tokio::task::spawn_blocking(move || {
+        remove_invalid_file(&default_model_dir(), MODEL_FILES, &filename)
+    })
+    .await
+    .map_err(|error| EmbeddingsError::Model(error.to_string()))?
+}
+
+fn remove_invalid_file(
+    directory: &Path,
+    manifest: &[(&str, &str)],
+    filename: &str,
+) -> Result<bool, EmbeddingsError> {
+    let Some(entry) = manifest.iter().find(|(name, _)| *name == filename) else {
+        return Err(EmbeddingsError::Model(
+            "file is outside the model manifest".into(),
+        ));
+    };
+    match read_verified_model_files(directory, std::slice::from_ref(entry)) {
+        Err(EmbeddingsError::InvalidModelFile { .. }) => {
+            std::fs::remove_file(directory.join(filename))?;
+            Ok(true)
+        }
+        result => result.map(|_| false),
+    }
 }
 
 /// A pull-source of response body chunks. Abstracts `reqwest::Response` so
@@ -383,6 +415,33 @@ mod tests {
         assert!(message.contains("checksum mismatch"));
         assert!(message.contains("refusing to load"));
         assert_eq!(std::fs::read(path).unwrap(), b"substituted model");
+    }
+
+    #[test]
+    fn cleanup_removes_only_a_still_invalid_manifest_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("model.onnx");
+        let sibling = directory.path().join("tokenizer.json");
+        let manifest = [(
+            "model.onnx",
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        )];
+        std::fs::write(&path, b"wrong bytes").unwrap();
+        assert!(matches!(
+            read_verified_model_files(directory.path(), &manifest),
+            Err(EmbeddingsError::InvalidModelFile { .. })
+        ));
+        std::fs::write(&path, b"abc").unwrap();
+        assert!(!remove_invalid_file(directory.path(), &manifest, "model.onnx").unwrap());
+        assert_eq!(std::fs::read(&path).unwrap(), b"abc");
+
+        for (name, _) in MODEL_FILES {
+            std::fs::write(directory.path().join(name), b"wrong bytes").unwrap();
+        }
+        assert!(model_files_present(directory.path()));
+        assert!(remove_invalid_file(directory.path(), &manifest, "model.onnx").unwrap());
+        assert!(!model_files_present(directory.path()));
+        assert_eq!(std::fs::read(sibling).unwrap(), b"wrong bytes");
     }
 
     /// Manual release-mode measurement of the incremental hashing work. Reads

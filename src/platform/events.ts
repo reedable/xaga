@@ -28,6 +28,7 @@ export const DOMAIN_EVENT = [
 export type DomainEvent = (typeof DOMAIN_EVENT)[number];
 
 export const APP_EVENT = [
+  "embedding:startup-changed", // payload: EmbeddingStartupState
   "app:error", // payload: AppError (optional diagnosticId)
   "settings:theme", // payload: string
   "settings:sidebar-sort", // payload: SidebarSortMode

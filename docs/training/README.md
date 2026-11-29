@@ -1,8 +1,8 @@
 # Xaga training
 
 Open [index.html](index.html) to choose a track. The product track has twelve lessons:
-four introductory, five applied, and three advanced. Interface and engineering
-each have ten lessons: three introductory, four applied, and three advanced. Each lesson includes an
+four introductory, five applied, and three advanced. Interface has ten lessons: three introductory, four applied, and three advanced.
+Engineering has eleven lessons: three introductory, four applied, and four advanced. Each lesson includes an
 objective, explanation, Xaga example, references, and two retryable questions
 with answer-specific feedback. Lessons are freely navigable; correct answers
 record progress rather than locking access to later material.

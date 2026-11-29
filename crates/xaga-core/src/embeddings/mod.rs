@@ -16,6 +16,8 @@ pub enum EmbeddingsError {
     ModelDownload(String),
     #[error("Model error: {0}")]
     Model(String),
+    #[error("Installed model file {filename} failed verification: {detail} — refusing to load")]
+    InvalidModelFile { filename: String, detail: String },
     #[error("Tokenization error: {0}")]
     Tokenize(String),
     #[error("LanceDB error: {0}")]
@@ -34,7 +36,9 @@ impl EmbeddingsError {
         match self {
             EmbeddingsError::Io(_) => "embeddings:io",
             EmbeddingsError::ModelDownload(_) => "embeddings:model-download",
-            EmbeddingsError::Model(_) => "embeddings:model",
+            EmbeddingsError::Model(_) | EmbeddingsError::InvalidModelFile { .. } => {
+                "embeddings:model"
+            }
             EmbeddingsError::Tokenize(_) => "embeddings:tokenize",
             EmbeddingsError::LanceDb(_) => "embeddings:lancedb",
             EmbeddingsError::Arrow(_) => "embeddings:arrow",
@@ -48,7 +52,9 @@ impl EmbeddingsError {
         match self {
             EmbeddingsError::Io(_) => "Couldn't read or write search data.",
             EmbeddingsError::ModelDownload(_) => "Couldn't download the search model.",
-            EmbeddingsError::Model(_) => "The search model failed.",
+            EmbeddingsError::Model(_) | EmbeddingsError::InvalidModelFile { .. } => {
+                "The search model failed."
+            }
             EmbeddingsError::Tokenize(_) => "Couldn't process text for search.",
             EmbeddingsError::LanceDb(_) | EmbeddingsError::Arrow(_) => {
                 "The search database failed."

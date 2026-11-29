@@ -147,6 +147,12 @@ export interface Platform {
 
   // Startup
   embeddingStartupState(): Promise<EmbeddingStartupState>;
+  requestModelDownload(): Promise<void>;
+  onEmbeddingStartupChanged(
+    callback: (state: EmbeddingStartupState) => void
+  ): Promise<UnlistenFn>;
+  getModelDownloadPrompt(): Promise<boolean>;
+  setModelDownloadPrompt(value: boolean): Promise<void>;
 
   // Entries
   listEntries(
@@ -518,6 +524,15 @@ export interface Platform {
 export type EmbeddingStartupState =
   | "loading"
   | "awaiting_library_choice"
+  | "missing"
+  | "downloading"
+  | "download_failed"
+  | "download_busy"
+  | "initializing"
+  | "invalid_removed"
+  | "invalid_busy"
+  | "invalid_retained"
+  | "invalid_replaced"
   | "available"
   | "unavailable";
 

@@ -26,6 +26,7 @@ pub(crate) const DEFAULT_IMPORT_MAX_BYTES: u64 = 64 * 1024 * 1024;
 pub(crate) struct UserSettings {
     pub(crate) library: Option<String>,
     pub(crate) theme: Option<String>,
+    pub(crate) model_download_prompt: Option<bool>,
     pub(crate) refresh_on_startup: Option<bool>,
     /// Maximum seconds to wait for a loader webview to deliver its HTML before
     /// the webview is force-closed. Lower values shrink the window available to
@@ -384,6 +385,7 @@ pub(crate) fn refresh_state_from_settings(state: &AppState, s: &UserSettings) {
     *state.easyprivacy_refresh_days.write().unwrap() = s.easyprivacy_refresh_days();
     let s = s.clone();
     *state.theme.write().unwrap() = s.theme.unwrap_or_else(|| "auto".to_string());
+    *state.model_download_prompt.write().unwrap() = s.model_download_prompt.unwrap_or(true);
     *state.refresh_on_startup.write().unwrap() = s.refresh_on_startup.unwrap_or(false);
     *state.loader_timeout_secs.write().unwrap() =
         s.loader_timeout_secs.unwrap_or(DEFAULT_LOADER_TIMEOUT_SECS);

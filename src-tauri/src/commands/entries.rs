@@ -63,6 +63,70 @@ pub fn embedding_startup_state(state: State<'_, AppState>) -> EmbeddingStartupSt
 }
 
 #[tauri::command]
+pub(crate) fn request_model_download(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    admit_model_download(&state)?;
+    crate::startup::emit_embedding_startup(&app, EmbeddingStartupState::Downloading);
+    state.model_download_requested.notify_one();
+    Ok(())
+}
+
+fn admit_model_download(state: &AppState) -> Result<(), AppError> {
+    let mut startup = state.embedding_startup_state.write().unwrap();
+    if state
+        .shutdown_started
+        .load(std::sync::atomic::Ordering::SeqCst)
+        || !matches!(
+            *startup,
+            EmbeddingStartupState::Missing
+                | EmbeddingStartupState::DownloadFailed
+                | EmbeddingStartupState::DownloadBusy
+        )
+    {
+        return Err(AppError::Message(
+            "model download is not available in this state".into(),
+        ));
+    }
+    *startup = EmbeddingStartupState::Downloading;
+    Ok(())
+}
+
+#[cfg(test)]
+mod model_download_tests {
+    use super::*;
+
+    #[test]
+    fn download_requires_a_pending_choice_and_only_one_request_is_admitted() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = crate::test_app_state::test_state(directory.path().to_path_buf());
+        for unavailable in [
+            EmbeddingStartupState::AwaitingLibraryChoice,
+            EmbeddingStartupState::Loading,
+            EmbeddingStartupState::Available,
+            EmbeddingStartupState::InvalidRemoved,
+        ] {
+            *state.embedding_startup_state.write().unwrap() = unavailable;
+            assert!(admit_model_download(&state).is_err());
+        }
+        for retryable in [
+            EmbeddingStartupState::Missing,
+            EmbeddingStartupState::DownloadFailed,
+            EmbeddingStartupState::DownloadBusy,
+        ] {
+            *state.embedding_startup_state.write().unwrap() = retryable;
+            admit_model_download(&state).unwrap();
+            assert!(admit_model_download(&state).is_err());
+            assert_eq!(
+                *state.embedding_startup_state.read().unwrap(),
+                EmbeddingStartupState::Downloading
+            );
+        }
+    }
+}
+
+#[tauri::command]
 pub async fn get_all_entities_counts(
     state: State<'_, AppState>,
 ) -> Result<Option<xaga_core::embeddings::AllEntitiesCounts>, AppError> {

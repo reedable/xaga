@@ -70,39 +70,19 @@ by load-time verification and excludes disk reads and ONNX initialization. Re-ru
 `measure_installed_model_hashing` in release mode when the model set or hashing
 implementation changes.
 
-## Runtime failure behavior
+## Download consent and startup
 
-Embedding startup has three states shared with the frontend: `loading`,
-`available`, and `unavailable`. The main application waits only while startup is
-`loading`. A model-verification or embeddings-database failure moves startup to
-`unavailable`: the diagnostic cause is logged, the application shell opens, and
-ordinary library workflows remain usable. Semantic search, related-entity lookup,
-and relevance ranking are withheld and the UI explains that embedding features
-are unavailable without exposing technical details.
+After the library startup gate permits initialization, Xaga checks the model files locally. A set with any required file missing is treated as missing. Xaga offers a download when launch prompts are enabled. Declining saves the preference, which can be re-enabled in Settings. The main window also offers a manual download when prompts are disabled.
 
-The model and database must both initialize before startup becomes `available`.
-Read-write instances obtain the query model from `EmbeddingService`; read-only
-instances load a query-only model alongside their read-only database handle, so
-their existing embedding reads and semantic search remain available without
-starting a writer service.
+Each download or retry requires confirmation. The prompt names Hugging Face, the approximate 91 MB download, local execution, unavailable features, and disclosure of the request IP address and timing. The account resource right is held across download and installation. Another process holding the right or a failed download leaves the user able to choose a later retry. One process accepts only one request at a time.
 
-Library write permission and embedding readiness are independent. Library mode selects the
-initialization path, but either mode begins with embeddings `loading` and can end
-with them `available` or `unavailable`:
+The desktop and frontend share the embedding startup status. Missing, downloading, and download failure states leave file-backed workflows available. Once installation completes, Xaga initializes the model and database in the same session. Read-write instances start the writer service. Read-only instances initialize a query model with a read-only database handle. Only successful initialization makes semantic search and related items available.
 
-| Library mode | Embedding state | Runtime capability                                                                                                            |
-| ------------ | --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Read-write   | `loading`       | Library writes are permitted; embedding resources are initializing and embedding-backed reads are not yet available.          |
-| Read-write   | `available`     | Library writes and embedding-backed reads are available.                                                                      |
-| Read-write   | `unavailable`   | Library writes remain available; embedding-backed reads are unavailable.                                                      |
-| Read-only    | `loading`       | Library writes are refused; query-only embedding resources are initializing and embedding-backed reads are not yet available. |
-| Read-only    | `available`     | Library writes are refused; embedding-backed reads are available from the read-only database and query model.                 |
-| Read-only    | `unavailable`   | Library writes and embedding-backed reads are unavailable.                                                                    |
+## Installed checksum failure
 
-Non-embedding, file-backed reads remain available in every combination. An
-embedding failure therefore does not change the library's read-write/read-only
-mode, and library mode alone does not determine whether embedding-backed reads
-are available.
+When all required files are present, Xaga verifies the bytes it passes to the model parser. A checksum mismatch blocks normal startup with an explanation. Xaga attempts to acquire the account resource right and rechecks the named manifest file under that right before removing it. A valid replacement is preserved. The blocking message reports removal, contention, or inability to confirm removal. The next launch treats a missing file as an incomplete set, even if another file in that set would also fail verification. It never starts a replacement download automatically.
+
+Other model and database initialization failures leave embedding features unavailable while preserving the library's access mode.
 
 ## Origin of the pinned hashes
 
@@ -118,7 +98,4 @@ For a model upgrade, obtain and compare hashes using the same procedure, then up
 ## Limits
 
 - **The checksum does not prove parser safety.** onnxruntime parses the selected model natively. Checking its bytes does not establish that parsing them is safe.
-- **Verification is refusal, not recovery.** A missing or mismatched installed file
-  makes embedding-model loading fail. The failed files remain unchanged for
-  diagnosis; this path neither deletes them nor obtains a replacement. The app
-  continues in embedding-unavailable mode.
+- **Verification precedes loading.** The core loader leaves files untouched. Desktop startup coordinates invalid-file removal separately under the account resource right. The CLI may report the verification failure without applying desktop recovery policy.

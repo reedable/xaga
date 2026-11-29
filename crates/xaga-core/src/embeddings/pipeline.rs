@@ -276,6 +276,18 @@ where
     Ok(())
 }
 
+/// Carries forward relationships maintained by reconciliation and any vector that
+/// still represents the replacement row's content.
+fn preserve_indexed_fields(row: &mut EmbeddingEntry, existing: Option<&EmbeddingEntry>) {
+    if let Some(existing) = existing {
+        row.topics.clone_from(&existing.topics);
+        row.entities.clone_from(&existing.entities);
+        if existing.checksum == row.checksum {
+            row.vector.clone_from(&existing.vector);
+        }
+    }
+}
+
 /// Fast path (entry): brings the row's metadata, tags, and denormalized state in sync with the
 /// carried `Article` *without* running the embedder. The vector is preserved when the content is
 /// unchanged, or left `None` (pending) when the row is new or its content changed. Annotation rows
@@ -313,18 +325,6 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
     let id = article.meta.id.clone();
 
     let existing = db.get_entry(&id).await?;
-    let new_checksum = checksum(&article.meta.title, article_embed_text(article));
-    let content_unchanged =
-        existing.as_ref().map(|e| e.checksum.as_str()) == Some(new_checksum.as_str());
-
-    // Preserve the existing vector only when content is unchanged; otherwise leave it
-    // pending so the embed pass recomputes it.
-    let vector = if content_unchanged {
-        existing.as_ref().and_then(|e| e.vector.clone())
-    } else {
-        None
-    };
-
     let tags = if let Some(ids) = resolved_tags {
         ids.to_vec()
     } else {
@@ -336,7 +336,7 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
                 .unwrap_or_default(),
         }
     };
-    let mut row = EmbeddingEntry::from_article(article, vector, tags);
+    let mut row = EmbeddingEntry::from_article(article, None, tags);
     if let Some(changes) = tag_changes {
         for (id, assigned) in changes {
             row.tags.retain(|existing| existing != id);
@@ -350,7 +350,7 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
     let changed = match &existing {
         None => true,
         Some(e) => {
-            !content_unchanged
+            e.checksum != row.checksum
                 || e.tags != row.tags
                 || e.color != row.color
                 || e.is_unread != row.is_unread
@@ -360,17 +360,7 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
     };
 
     if changed {
-        // Carry the existing row's topics + items forward so this write never clobbers the reverse
-        // index or the recorded annotation membership — for entry rows `items` holds that membership,
-        // owned by the annotation reconcile path, not this one.
-        row.topics = existing
-            .as_ref()
-            .map(|e| e.topics.clone())
-            .unwrap_or_default();
-        row.entities = existing
-            .as_ref()
-            .map(|e| e.entities.clone())
-            .unwrap_or_default();
+        preserve_indexed_fields(&mut row, existing.as_ref());
         db.upsert(row).await?;
         emit_entry_changes(&article.meta, existing.as_ref(), unread_tx, bookmarked_tx);
     }
@@ -392,22 +382,12 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
 /// Fast path (topic): syncs the topic's row from the carried `Topic` (embedder-free).
 pub async fn sync_topic_row(topic: &Topic, db: &EmbeddingsDb) -> Result<(), EmbeddingsError> {
     let existing = db.get_entry(&topic.id).await?;
-    let new_checksum = checksum(&topic.title, topic_embed_text(topic));
-    let content_unchanged =
-        existing.as_ref().map(|e| e.checksum.as_str()) == Some(new_checksum.as_str());
-
-    let vector = if content_unchanged {
-        existing.as_ref().and_then(|e| e.vector.clone())
-    } else {
-        None
-    };
-
-    let mut row = EmbeddingEntry::from_topic(topic, vector);
+    let mut row = EmbeddingEntry::from_topic(topic, None);
 
     let changed = match &existing {
         None => true,
         Some(e) => {
-            !content_unchanged
+            e.checksum != row.checksum
                 || e.tags != row.tags
                 || e.summary != row.summary
                 || e.is_pinned != row.is_pinned
@@ -415,14 +395,7 @@ pub async fn sync_topic_row(topic: &Topic, db: &EmbeddingsDb) -> Result<(), Embe
     };
 
     if changed {
-        row.topics = existing
-            .as_ref()
-            .map(|e| e.topics.clone())
-            .unwrap_or_default();
-        row.entities = existing
-            .as_ref()
-            .map(|e| e.entities.clone())
-            .unwrap_or_default();
+        preserve_indexed_fields(&mut row, existing.as_ref());
         db.upsert(row).await?;
     }
 
@@ -992,6 +965,109 @@ mod tests {
             annotations,
             favicon: None,
         }
+    }
+
+    #[tokio::test]
+    async fn entry_sync_retains_indexed_fields_and_invalidates_stale_vectors() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let mut source = article(vec![]);
+        let (unread, unread_changes) = flume::unbounded();
+        let (bookmarked, _) = flume::unbounded();
+        let (annotations, _) = flume::unbounded();
+        let id = source.meta.id.clone();
+
+        sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
+            .await
+            .unwrap();
+        let row = db.get_entry(&id).await.unwrap().unwrap();
+        assert!(row.vector.is_none());
+        assert!(row.topics.is_empty());
+        assert!(row.entities.is_empty());
+
+        source.annotations.push(annotation("note", "yellow"));
+        source.meta.is_unread = true;
+        sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
+            .await
+            .unwrap();
+        assert!(unread_changes.try_recv().unwrap().is_unread);
+        let mut row = db.get_entry(&id).await.unwrap().unwrap();
+        assert_eq!(row.checksum, checksum(&source.meta.title, &source.content));
+        assert!(row.vector.is_none());
+        assert_eq!(row.entities, ["note"]);
+        row.topics = vec!["parent-topic".into()];
+        row.vector = Some(vec![0.25; 384]);
+        db.upsert(row).await.unwrap();
+
+        source.meta.is_pinned = true;
+        sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
+            .await
+            .unwrap();
+        let row = db.get_entry(&id).await.unwrap().unwrap();
+        assert!(row.is_pinned);
+        assert_eq!(row.vector, Some(vec![0.25; 384]));
+        assert_eq!(row.topics, ["parent-topic"]);
+        assert_eq!(row.entities, ["note"]);
+
+        source.content.push_str(" edited");
+        sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
+            .await
+            .unwrap();
+        let edited = db.get_entry(&id).await.unwrap().unwrap();
+        assert_ne!(edited.checksum, row.checksum);
+        assert!(edited.vector.is_none());
+        assert_eq!(edited.topics, row.topics);
+        assert_eq!(edited.entities, row.entities);
+    }
+
+    #[tokio::test]
+    async fn topic_sync_retains_indexed_fields_and_invalidates_stale_vectors() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let mut topic = Topic {
+            id: "topic".into(),
+            title: "Topic".into(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            updated_at: None,
+            description: None,
+            threshold: None,
+            is_pinned: false,
+            entry_count: 0,
+            unread_count: 0,
+            members: vec![],
+        };
+
+        sync_topic_row(&topic, &db).await.unwrap();
+        let row = db.get_entry(&topic.id).await.unwrap().unwrap();
+        assert!(row.vector.is_none());
+        assert!(row.topics.is_empty());
+        assert!(row.entities.is_empty());
+
+        topic.is_pinned = true;
+        sync_topic_row(&topic, &db).await.unwrap();
+        let mut row = db.get_entry(&topic.id).await.unwrap().unwrap();
+        assert!(row.is_pinned);
+        assert!(row.vector.is_none());
+        row.topics = vec!["parent-topic".into()];
+        row.entities = vec!["member".into()];
+        row.vector = Some(vec![0.5; 384]);
+        db.upsert(row).await.unwrap();
+
+        topic.is_pinned = false;
+        sync_topic_row(&topic, &db).await.unwrap();
+        let row = db.get_entry(&topic.id).await.unwrap().unwrap();
+        assert!(!row.is_pinned);
+        assert_eq!(row.vector, Some(vec![0.5; 384]));
+        assert_eq!(row.topics, ["parent-topic"]);
+        assert_eq!(row.entities, ["member"]);
+
+        topic.title.push_str(" edited");
+        sync_topic_row(&topic, &db).await.unwrap();
+        let edited = db.get_entry(&topic.id).await.unwrap().unwrap();
+        assert_ne!(edited.checksum, row.checksum);
+        assert!(edited.vector.is_none());
+        assert_eq!(edited.topics, row.topics);
+        assert_eq!(edited.entities, row.entities);
     }
 
     #[tokio::test]

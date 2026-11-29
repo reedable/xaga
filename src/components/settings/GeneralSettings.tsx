@@ -2,6 +2,7 @@ import { SettingsControlLabel } from "./SettingsControlLabel";
 import {
   Button,
   Checkbox,
+  Switch,
   FormControlLabel,
   TextField,
   Typography,
@@ -106,6 +107,8 @@ export function GeneralSettings() {
         description="Connection, response, and body reading. Default: 10 seconds."
       />
 
+      <ModelDownloadPromptSetting />
+
       <div className={css.RefreshSection}>
         <FormControlLabel
           data-testid="inline-pdf-reader"
@@ -205,6 +208,56 @@ function ImportSizeSetting() {
         if (saved) setSavedBytes(bytes);
         return saved;
       }}
+    />
+  );
+}
+
+function ModelDownloadPromptSetting() {
+  const platform = usePlatform();
+  const { pushError } = useErrorSink();
+  const [enabled, setEnabled] = useState<boolean>();
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void platform
+      .getModelDownloadPrompt()
+      .then((value) => {
+        if (!cancelled) setEnabled(value);
+      })
+      .catch((error) => {
+        if (!cancelled) pushError(error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [platform, pushError]);
+
+  async function update(value: boolean) {
+    setSaving(true);
+    try {
+      await platform.setModelDownloadPrompt(value);
+      setEnabled(value);
+    } catch (error) {
+      pushError(error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <FormControlLabel
+      label="Ask to download the search model at launch"
+      control={
+        <Switch
+          checked={enabled ?? false}
+          disabled={enabled === undefined || saving}
+          onChange={(event) => void update(event.target.checked)}
+          slotProps={{
+            input: { name: "model-download-prompt", role: "switch" },
+          }}
+        />
+      }
     />
   );
 }

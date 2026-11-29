@@ -118,7 +118,7 @@ also detects changes by external programs that did not acquire the lock.
 
 - Every app settings write through `update_settings`.
 - EasyPrivacy installation on launch or when enabling the preference.
-- Model download from app startup and `xaga-cli embeddings download-model`.
+- User-requested model downloads and desktop startup removal of an invalid model file. The CLI also holds the right for `xaga-cli embeddings download-model`.
 - Future operations on account resources, using this same lock.
 
 ## Limits
