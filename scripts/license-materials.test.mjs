@@ -238,3 +238,35 @@ test("standard library replacements at the same compiler version change the inve
     .components.find((component) => component.id === first.id);
   assert.notDeepEqual(next.source, first.source);
 });
+
+test("owner-authorized proprietary material is preserved and content pinned", (t) => {
+  const f = fixture(t);
+  f.write(
+    "node_modules/frontend/package.json",
+    JSON.stringify({ name: "frontend", version: "1" })
+  );
+  rmSync(join(f.root, "node_modules/frontend/LICENSE"));
+  f.write(
+    "compliance/owner-notice.txt",
+    "Copyright Reedable. Proprietary. Bundling authorized by owner."
+  );
+  f.supplements.components.push({
+    id: "npm:frontend@1",
+    content: contentIdentity(join(f.root, "node_modules/frontend")),
+    license: "LicenseRef-Reedable-Proprietary",
+    notices: ["compliance/owner-notice.txt"],
+  });
+  writeJson(join(f.root, "compliance/supplements.json"), f.supplements);
+  const inventory = f.generate();
+  const component = inventory.components.find(
+    (item) => item.id === "npm:frontend@1"
+  );
+  assert.deepEqual(component.selected, ["LicenseRef-Reedable-Proprietary"]);
+  assert.equal(
+    readFileSync(join(f.output, component.notices[0]), "utf8"),
+    readFileSync(join(f.root, "compliance/owner-notice.txt"), "utf8")
+  );
+  assert.deepEqual(validateMaterials(f.output).inventory, inventory);
+  f.write("node_modules/frontend/changed.css", "body {}");
+  assert.throws(f.generate, /Supplement does not match installed content/);
+});

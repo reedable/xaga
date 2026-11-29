@@ -54,6 +54,7 @@ const noticeName =
 // Unknown terms fail closed. OR selects one supported alternative; AND retains all obligations.
 const supported = new Set([
   "MIT",
+  "LicenseRef-Reedable-Proprietary",
   "Apache-2.0",
   "BSD-2-Clause",
   "BSD-3-Clause",

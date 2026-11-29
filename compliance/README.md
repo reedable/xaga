@@ -25,3 +25,9 @@ React copyright. `supplements.json` pins this notice to the complete installed
 qrcode-generator package content and records its provenance. The package's
 registry integrity and resolved download are recorded separately in the
 shipped inventory.
+
+Additional component notices under `notices/` preserve upstream license files
+from the exact revisions recorded in the installed Cargo packages. Each entry
+in `supplements.json` records its immutable provenance and installed content
+identity. The lliwio-css notice preserves Reedable proprietary terms under the
+owner’s authorization to bundle the component with Xaga.
