@@ -588,15 +588,6 @@ fn is_path_inode(_file: &File, _path: &Path) -> bool {
     true
 }
 
-/// The account-wide xaga resource lock. The lock file is `settings.json`
-/// under [`data_root`]: holding its flock grants the right to write
-/// settings.json, download the embedding model, and use any future
-/// account-wide resource. Non-blocking: `None` means another live process
-/// holds it (or the data root is undeterminable).
-pub fn try_acquire_account_lock() -> Option<FileLock> {
-    FileLock::try_acquire(data_root()?.join("settings.json"))
-}
-
 /// Writes `bytes` to `path` while holding `held` — the lock on `path`'s
 /// current inode — and returns the lock on the *new* inode, so the caller's
 /// exclusive hold survives the replacement without a gap.

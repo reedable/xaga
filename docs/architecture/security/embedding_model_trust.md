@@ -117,7 +117,8 @@ loader attempt ID and open the existing loading-diagnostics dialog from
 **Details → Download diagnostics**. The model becomes available only after the query model or writer service starts.
 
 Run `cargo test -p xaga --test model_download_webview --locked` in a macOS desktop
-session. Its pinned `config.json` fixture is stored as `model-config.bin` to
+session. A reserved external-hostname fixture verifies that the native direct
+download actually reaches its configured proxy. Its pinned `config.json` fixture is stored as `model-config.bin` to
 preserve the exact manifest bytes through repository formatting. Controlled
 responses cover JSON acquisition, initial and redirect User-Agent observations,
 checksum rejection, HTTP failure, destination refusal before connection, known

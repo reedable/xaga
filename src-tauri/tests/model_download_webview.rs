@@ -6,6 +6,127 @@ include!("../src/lib.rs");
 mod resource_server;
 
 #[cfg(target_os = "macos")]
+async fn verify_native_proxy_routing(app: &tauri::AppHandle) {
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    async fn head(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        while !bytes.ends_with(b"\r\n\r\n") && bytes.len() < 16384 {
+            bytes.push(stream.read_u8().await.unwrap());
+        }
+        bytes
+    }
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tauri::async_runtime::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = head(&mut stream).await;
+        if request.starts_with(b"CONNECT ") {
+            stream
+                .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                .await
+                .unwrap();
+            request.extend(head(&mut stream).await);
+        }
+        let body = include_bytes!("fixtures/model-config.bin");
+        stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes()).await.unwrap();
+        stream.write_all(body).await.unwrap();
+        request
+    });
+    let id = "native-model-proxy".to_string();
+    let label = format!("loader-{id}");
+    let url = "http://native-model-proxy.example.invalid/config.json".to_string();
+    let attempt = app
+        .state::<article_diagnostics::ArticleDiagnostics>()
+        .create_attempt("model_proxy_routing");
+    let file = xaga_core::embeddings::model::model_download_files()
+        .find(|file| file.name() == "config.json")
+        .unwrap();
+    let pending = app
+        .state::<article_loader::PendingRequests>()
+        .inner()
+        .clone();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    pending.lock().unwrap().insert(
+        id.clone(),
+        article_loader::PendingRequest {
+            tx,
+            keep_open: false,
+            acquire_images: false,
+            purpose: article_loader::LoaderPurpose::Model(file),
+            attempt: attempt.clone(),
+            diagnostic_event_count: 0,
+            download_active: false,
+            partial: None,
+            favicon_source: None,
+        },
+    );
+    let downloads = loader_download::LoaderDownloads::new(pending.clone(), id.clone(), attempt);
+    // This low-level fixture tests proxy propagation into WKDownload without a
+    // public endpoint. Initial/redirect policy decisions are tested through
+    // the production loader below. An unexpected redirect is denied here.
+    let policy = Arc::new(
+        network_proxy::start_scoped(network_proxy::ProxyConfig::deny_all())
+            .await
+            .unwrap(),
+    );
+    let build_app = app.clone();
+    let (built_tx, built_rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let window = tauri::WebviewWindowBuilder::new(
+            &build_app,
+            &label,
+            tauri::WebviewUrl::External("about:blank".parse().unwrap()),
+        )
+        .with_webview_configuration(webview_policy::loader_configuration(None).unwrap())
+        .proxy_url(network_proxy::proxy_url(port).parse().unwrap())
+        .disable_javascript()
+        .visible(false)
+        .build()
+        .unwrap();
+        let cleanup = downloads.clone();
+        let cleanup_id = id.clone();
+        window.on_window_event(move |event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                model_download_native::cancel(&cleanup_id);
+                cleanup.cancel();
+                pending.lock().unwrap().remove(&cleanup_id);
+            }
+        });
+        model_download_native::start(&window, id, url, downloads, policy).unwrap();
+        let _ = built_tx.send(window);
+    })
+    .unwrap();
+    let window = built_rx.await.unwrap();
+    let capture = tokio::time::timeout(Duration::from_secs(10), rx)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        capture.download_error.is_none(),
+        "proxy routing: {:?}",
+        capture.download_error
+    );
+    let accepted = capture
+        .model_file
+        .expect("proxy must deliver the pinned bytes");
+    assert_eq!(
+        std::fs::read(accepted.path()).unwrap(),
+        include_bytes!("fixtures/model-config.bin")
+    );
+    drop(accepted);
+    let request = tokio::time::timeout(Duration::from_secs(5), server)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&request).contains("native-model-proxy.example.invalid"));
+    window.destroy().unwrap();
+    eprintln!(
+        "PASS: native WebKit model download uses its configured proxy for a reserved external hostname"
+    );
+}
+
+#[cfg(target_os = "macos")]
 async fn model_checks(app: tauri::AppHandle) {
     use resource_server::{Gate, Server, list_staging_directories};
     use std::{sync::atomic::Ordering, time::Duration};
@@ -19,6 +140,7 @@ async fn model_checks(app: tauri::AppHandle) {
     .visible(false)
     .build()
     .unwrap();
+    verify_native_proxy_routing(&app).await;
     let before = list_staging_directories();
     let server = Server::new().await;
     let file = xaga_core::embeddings::model::model_download_files()
