@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { EmbeddingStartupState } from "../platform/Platform";
+import { useEffect, useState, type ReactNode } from "react";
+import type { EmbeddingStartupStatus } from "../platform/Platform";
 import { usePlatform } from "../platform/Platform";
-import EmbeddingStartupContext from "./EmbeddingStartupContext";
+import EmbeddingStartupContext, {
+  EmbeddingStartupStatusContext,
+} from "./EmbeddingStartupContext";
 
 export function EmbeddingStartupProvider({
   children,
@@ -9,7 +11,9 @@ export function EmbeddingStartupProvider({
   children: ReactNode;
 }) {
   const platform = usePlatform();
-  const [state, setState] = useState<EmbeddingStartupState>("loading");
+  const [state, setState] = useState<EmbeddingStartupStatus>({
+    state: "loading",
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -32,16 +36,18 @@ export function EmbeddingStartupProvider({
           if (beforeRead !== revision) return;
           setState(next);
           const checking =
-            next === "loading" || next === "awaiting_library_choice";
+            next.state === "loading" ||
+            next.state === "awaiting_library_choice";
           if (listening && !checking) return;
           if (
-            next === "available" ||
-            next === "unavailable" ||
-            next.startsWith("invalid_")
+            next.state === "available" ||
+            next.state === "unavailable" ||
+            next.state.startsWith("invalid_")
           )
             return;
         } catch {
-          if (!cancelled && beforeRead === revision) setState("unavailable");
+          if (!cancelled && beforeRead === revision)
+            setState({ state: "unavailable" });
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -55,10 +61,11 @@ export function EmbeddingStartupProvider({
     };
   }, [platform]);
 
-  const value = useMemo(() => state, [state]);
   return (
-    <EmbeddingStartupContext.Provider value={value}>
-      {children}
+    <EmbeddingStartupContext.Provider value={state.state}>
+      <EmbeddingStartupStatusContext.Provider value={state}>
+        {children}
+      </EmbeddingStartupStatusContext.Provider>
     </EmbeddingStartupContext.Provider>
   );
 }

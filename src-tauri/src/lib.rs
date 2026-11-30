@@ -17,7 +17,7 @@ use settings::{
 use shutdown::{
     begin_shutdown, drain_and_release_writer, handle_run_event, install_signal_handler,
 };
-use startup::EmbeddingStartupState;
+use startup::{EmbeddingStartupState, EmbeddingStartupStatus};
 use theme::{theme_background_color, theme_bootstrap_script, update_theme_checkmarks};
 
 mod article_diagnostics;
@@ -34,6 +34,9 @@ mod loader_identity;
 mod loader_image_policy;
 #[cfg(target_os = "macos")]
 mod loader_rule_store;
+mod model_download;
+#[cfg(target_os = "macos")]
+mod model_download_native;
 mod native;
 mod resource_download;
 mod shortcuts_menu;
@@ -95,7 +98,7 @@ pub(crate) struct AppState {
     pub(crate) embedding_query_model: Arc<Mutex<Option<Arc<Embedder>>>>,
     pub(crate) model_download_requested: Arc<tokio::sync::Notify>,
     pub(crate) model_download_prompt: Arc<RwLock<bool>>,
-    pub(crate) embedding_startup_state: Arc<RwLock<EmbeddingStartupState>>,
+    pub(crate) embedding_startup_state: Arc<RwLock<EmbeddingStartupStatus>>,
     /// Read-only LanceDB handle for command reads. Distinct connection from
     /// the embedding service's writer; reads must `reload()` to see the service's writes.
     pub(crate) embeddings_read: Arc<Mutex<Option<EmbeddingsDb>>>,
@@ -271,7 +274,6 @@ pub fn run() {
     let gate_library = Arc::clone(&startup.state.library);
     let gate_layout = Arc::clone(&startup.layout_gate);
     let setup_gate_layout = Arc::clone(&startup.layout_gate);
-    let model_download_client = startup.model_download_client;
     let app = tauri::Builder::default()
         .manage(startup.state)
         .manage(article_loader::PendingRequests::default())
@@ -300,7 +302,7 @@ pub fn run() {
         .on_menu_event(menus::on_event)
         .setup(move |app| {
             let state = app.state::<AppState>();
-            startup::initialize(app, &state, model_download_client, setup_gate_layout)
+            startup::initialize(app, &state, setup_gate_layout)
         })
         .invoke_handler({
             // Central IPC gate: a single allowlist check runs before dispatch,

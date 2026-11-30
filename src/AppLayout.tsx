@@ -2,7 +2,6 @@ import { Close } from "@mui/icons-material";
 import { ReadingPaneContext } from "./providers/ReadingPaneContext";
 import { getLayoutWidth } from "./utils/layoutWidth";
 import {
-  Alert,
   Modal,
   IconButton,
   Tooltip,
@@ -14,7 +13,6 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
-  Snackbar,
 } from "@mui/material";
 import {
   useCallback,
@@ -44,7 +42,6 @@ import { useFeeds } from "./hooks/useFeeds";
 import useRouter from "./hooks/useRouter";
 import { useTopics } from "./hooks/useTopics";
 import { usePlatform } from "./platform/Platform";
-import { useEmbeddingStartupState } from "./hooks/useEmbeddingStartupState";
 import { useSettings } from "./hooks/useSettings";
 import { useSidebarFilter } from "./hooks/useSidebarFilter";
 import { type Feed, type Topic, type Site, type Filter } from "./types";
@@ -97,7 +94,6 @@ export function AppLayout({
   const [autoHideSidebar] = useState(false);
   const { showSidebar } = useAppearance();
   const { library } = useSettings();
-  const embeddingStartupState = useEmbeddingStartupState();
   const [sidebarFilter, setSidebarFilter] = useSidebarFilter(library);
 
   const platform = usePlatform();
@@ -226,16 +222,6 @@ export function AppLayout({
       <div className={css.Root}>
         <ShortcutsMenu />
         <TitleBar className={css.TitleBar} />
-
-        <Snackbar
-          open={embeddingStartupState === "unavailable"}
-          anchorOrigin={{ vertical: "top", horizontal: "center" }}
-        >
-          <Alert severity="warning" variant="filled">
-            Embedding features are unavailable. Search and related items are
-            disabled. Restart Xaga to retry.
-          </Alert>
-        </Snackbar>
 
         <div ref={appRef} className={css.App}>
           {showSidebar && !autoHideSidebar && (

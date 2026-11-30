@@ -5,15 +5,14 @@ use super::EmbeddingsError;
 
 const MODEL_DOWNLOAD_BASE: &str = "https://huggingface.co";
 
-/// Per-file cap on downloaded bytes, counted after decompression (the client
-/// negotiates gzip; chunks arrive inflated). Bounds what a hostile server can
-/// write to the staging dir. Largest legitimate file is model.onnx ≈ 90 MB.
-const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+/// Per-file validation cap. WebKit's transfer size monitoring is sampled;
+/// this is not a pre-write disk quota. Largest legitimate file is ≈ 90 MB.
+pub const MODEL_MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
 
 // Security-critical: every downloaded model file is verified against these
 // pinned values. Before changing them, read
 // docs/architecture/security/embedding_model_trust.md.
-pub const DEFAULT_MODEL_REPO: &str = "Qdrant/all-MiniLM-L6-v2-onnx";
+const DEFAULT_MODEL_REPO: &str = "Qdrant/all-MiniLM-L6-v2-onnx";
 const MODEL_REVISION: &str = "5f1b8cd78bc4fb444dd171e59b18f3a3af89a079";
 const MODEL_FILES: &[(&str, &str)] = &[
     (
@@ -40,7 +39,7 @@ const MODEL_FILES: &[(&str, &str)] = &[
 
 /// Returns the platform-appropriate directory for storing downloaded models.
 /// e.g. ~/Library/Application Support/xaga/models on macOS.
-pub fn default_model_dir() -> PathBuf {
+fn default_model_dir() -> PathBuf {
     crate::fs::data_root()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("models")
@@ -48,103 +47,125 @@ pub fn default_model_dir() -> PathBuf {
 }
 
 /// Returns true if all required model files are present in `model_dir`.
-pub fn model_files_present(model_dir: &Path) -> bool {
+fn model_files_present(model_dir: &Path) -> bool {
     MODEL_FILES
         .iter()
         .all(|(name, _)| model_dir.join(name).is_file())
 }
 
-/// How [`download_model`] concluded. (The "another process holds the account lock" outcome
-/// is handled by the caller, which owns the acquire, so it isn't a variant here.)
-pub enum DownloadOutcome {
-    /// The model files are present (already there, or downloaded just now).
-    Ready,
+/// One file from the compiled model manifest. Remote names never construct it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelFile {
+    name: &'static str,
+    sha256: &'static str,
 }
 
-/// Whether the model files are present — the caller's outer check before deciding to acquire
-/// the account right and download.
+pub fn model_download_files() -> impl Iterator<Item = ModelFile> {
+    MODEL_FILES
+        .iter()
+        .map(|&(name, sha256)| ModelFile { name, sha256 })
+}
+
+impl ModelFile {
+    pub fn name(self) -> &'static str {
+        self.name
+    }
+
+    pub fn download_url(self) -> String {
+        format!(
+            "{MODEL_DOWNLOAD_BASE}/{DEFAULT_MODEL_REPO}/resolve/{MODEL_REVISION}/{}",
+            self.name
+        )
+    }
+
+    /// Incremental verification: model downloads never need a whole-file buffer.
+    pub fn verify_download(self, path: &Path) -> Result<(), EmbeddingsError> {
+        use sha2::Digest;
+        use std::io::Read;
+        let metadata = std::fs::symlink_metadata(path)?;
+        if !metadata.is_file() || metadata.len() > MODEL_MAX_FILE_BYTES {
+            return Err(EmbeddingsError::ModelDownload(format!(
+                "{}: invalid file or exceeds byte limit",
+                self.name
+            )));
+        }
+        let mut source = std::fs::File::open(path)?.take(MODEL_MAX_FILE_BYTES + 1);
+        let mut hash = sha2::Sha256::new();
+        let count = std::io::copy(&mut source, &mut hash)?;
+        if count > MODEL_MAX_FILE_BYTES {
+            return Err(EmbeddingsError::ModelDownload(format!(
+                "{}: exceeds byte limit",
+                self.name
+            )));
+        }
+        verify_checksum(self.name, self.sha256, &hex::encode(hash.finalize()))
+    }
+}
+
+/// A complete model set staged on the destination filesystem. The caller holds
+/// the account lease until commit or drop; abandonment removes all staged files.
+pub struct ModelInstallation {
+    directory: tempfile::TempDir,
+    model_dir: PathBuf,
+    manifest: &'static [(&'static str, &'static str)],
+}
+
+impl ModelInstallation {
+    pub fn new() -> Result<Self, EmbeddingsError> {
+        Self::at(default_model_dir(), MODEL_FILES)
+    }
+
+    fn at(
+        model_dir: PathBuf,
+        manifest: &'static [(&'static str, &'static str)],
+    ) -> Result<Self, EmbeddingsError> {
+        let parent = model_dir.parent().ok_or_else(|| {
+            EmbeddingsError::ModelDownload("model directory has no parent".into())
+        })?;
+        std::fs::create_dir_all(parent)?;
+        let directory = tempfile::Builder::new()
+            .prefix(".model-install-")
+            .tempdir_in(parent)?;
+        Ok(Self {
+            directory,
+            model_dir,
+            manifest,
+        })
+    }
+
+    pub fn accept_file(&mut self, file: ModelFile, source: &Path) -> Result<(), EmbeddingsError> {
+        if !self.manifest.contains(&(file.name, file.sha256)) {
+            return Err(EmbeddingsError::ModelDownload(
+                "file is outside the model manifest".into(),
+            ));
+        }
+        file.verify_download(source)?;
+        std::fs::copy(source, self.directory.path().join(file.name))?;
+        Ok(())
+    }
+
+    pub fn commit(self) -> Result<(), EmbeddingsError> {
+        // Revalidate the complete copied set before the installation can change.
+        for &(name, sha256) in self.manifest {
+            ModelFile { name, sha256 }.verify_download(&self.directory.path().join(name))?;
+        }
+        // Another holder may have installed the model before this attempt acquired
+        // its account right. Never replace an existing complete installation.
+        if self
+            .manifest
+            .iter()
+            .all(|(name, _)| self.model_dir.join(name).is_file())
+        {
+            return Ok(());
+        }
+        crate::fs::replace_dir_atomic(self.directory.path(), &self.model_dir)?;
+        Ok(())
+    }
+}
+
+/// Local-only availability check, including immediately after acquiring a lease.
 pub fn model_present() -> bool {
     model_files_present(&default_model_dir())
-}
-
-/// Downloads the model into a staging directory and atomically renames it into
-/// place only once all files have been fetched.  A leftover staging directory
-/// from a previous failed attempt is removed before starting.
-///
-/// **The caller must already hold the account-wide xaga resource right** (the flock on
-/// settings.json) across this call via its in-process account lease. This function
-/// does NOT acquire it (xaga-core cannot name the app's lease guard). It re-checks `model_files_present` under the held right (a
-/// raced contender may have finished between the caller's check and its acquire), then
-/// downloads + commits.
-pub async fn download_model(client: &reqwest::Client) -> Result<DownloadOutcome, EmbeddingsError> {
-    let model_dir = default_model_dir();
-
-    // Re-check under the caller's held right: a raced contender may have completed the
-    // download between the caller's outer check and its acquire.
-    if model_files_present(&model_dir) {
-        return Ok(DownloadOutcome::Ready);
-    }
-
-    let parent = model_dir
-        .parent()
-        .ok_or_else(|| EmbeddingsError::ModelDownload("model_dir has no parent".into()))?;
-
-    let staging_dir = {
-        let name = model_dir.file_name().unwrap_or_default().to_string_lossy();
-        parent.join(format!("{name}-download"))
-    };
-
-    if staging_dir.exists() {
-        std::fs::remove_dir_all(&staging_dir).map_err(|e| {
-            EmbeddingsError::ModelDownload(format!("remove stale staging dir: {e}"))
-        })?;
-    }
-
-    std::fs::create_dir_all(&staging_dir)
-        .map_err(|e| EmbeddingsError::ModelDownload(format!("create staging dir: {e}")))?;
-
-    if let Err(e) = fetch_all_files(client, &staging_dir).await {
-        let _ = std::fs::remove_dir_all(&staging_dir);
-        return Err(e);
-    }
-
-    // An existing model_dir here is a partial set (the complete-set check above
-    // returned), so the removal window inside the swap never takes away a dir
-    // readers consider valid.
-    crate::fs::replace_dir_atomic_async(staging_dir, model_dir.clone())
-        .await
-        .map_err(|e| EmbeddingsError::ModelDownload(format!("rename staging to model dir: {e}")))?;
-
-    log::info!("embedding model ready at {}", model_dir.display());
-    Ok(DownloadOutcome::Ready)
-}
-
-async fn fetch_all_files(client: &reqwest::Client, dir: &Path) -> Result<(), EmbeddingsError> {
-    for &(filename, expected_sha256) in MODEL_FILES {
-        let url = format!(
-            "{MODEL_DOWNLOAD_BASE}/{DEFAULT_MODEL_REPO}/resolve/{MODEL_REVISION}/{filename}"
-        );
-        log::info!("downloading {filename}");
-        let mut response = client
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| EmbeddingsError::ModelDownload(format!("{filename}: {e}")))?
-            .error_for_status()
-            .map_err(|e| EmbeddingsError::ModelDownload(format!("{filename}: {e}")))?;
-
-        // Streamed to disk: peak memory is one chunk, not the whole file
-        // (model.onnx ≈ 90 MB). Durability of the written bytes is the commit
-        // step's job (`replace_dir_atomic` fsyncs the staged files).
-        let mut file = tokio::fs::File::create(dir.join(filename))
-            .await
-            .map_err(|e| EmbeddingsError::ModelDownload(format!("{filename}: write: {e}")))?;
-        let (written, digest) =
-            write_capped(&mut response, &mut file, filename, MAX_FILE_BYTES).await?;
-        verify_checksum(filename, expected_sha256, &digest)?;
-        log::info!("downloaded {filename} ({written} bytes, sha256 verified)");
-    }
-    Ok(())
 }
 
 /// Compares a downloaded file's digest against its manifest entry. A mismatch
@@ -228,127 +249,157 @@ fn remove_invalid_file(
     }
 }
 
-/// A pull-source of response body chunks. Abstracts `reqwest::Response` so
-/// [`write_capped`] is unit-testable without network I/O (no network calls
-/// from unit tests). Errors are the source's own text; [`write_capped`] adds
-/// the per-file context.
-trait ChunkSource {
-    async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, String>;
-}
-
-impl ChunkSource for reqwest::Response {
-    async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, String> {
-        self.chunk().await.map_err(|e| e.to_string())
-    }
-}
-
-/// Streams `source` to `file`, refusing before any write that would take the
-/// total past `cap`. At the reqwest boundary chunks arrive *decompressed*
-/// (pinned for reqwest by `persistence::feeds`'s
-/// `gzip_cap_counts_decompressed_bytes`), so the cap bounds a decompression
-/// bomb. Every chunk is also fed to a SHA-256 incrementally (no extra read
-/// pass for checksum verification). Returns the byte count written and the
-/// digest as lowercase hex.
-async fn write_capped(
-    source: &mut impl ChunkSource,
-    file: &mut tokio::fs::File,
-    filename: &str,
-    cap: u64,
-) -> Result<(u64, String), EmbeddingsError> {
-    use sha2::Digest;
-    use tokio::io::AsyncWriteExt;
-
-    let mut hasher = sha2::Sha256::new();
-    let mut written: u64 = 0;
-    while let Some(chunk) = source
-        .next_chunk()
-        .await
-        .map_err(|e| EmbeddingsError::ModelDownload(format!("{filename}: {e}")))?
-    {
-        if written + chunk.len() as u64 > cap {
-            return Err(EmbeddingsError::ModelDownload(format!(
-                "{filename}: response exceeds the {cap}-byte cap"
-            )));
-        }
-        file.write_all(&chunk)
-            .await
-            .map_err(|e| EmbeddingsError::ModelDownload(format!("{filename}: write: {e}")))?;
-        hasher.update(&chunk);
-        written += chunk.len() as u64;
-    }
-    // tokio's File buffers: without this, drop completes the remaining write
-    // in the background with no ordering guarantee against the commit step's
-    // open-by-path fsync (`replace_dir_atomic`) — a truncated file could be
-    // committed. Flush awaits completion of every buffered write.
-    file.flush()
-        .await
-        .map_err(|e| EmbeddingsError::ModelDownload(format!("{filename}: write: {e}")))?;
-    Ok((written, hex::encode(hasher.finalize())))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Scripted chunk source: yields the queued chunks, then `None`.
-    struct Chunks(std::collections::VecDeque<bytes::Bytes>);
-
-    impl ChunkSource for Chunks {
-        async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, String> {
-            Ok(self.0.pop_front())
-        }
+    const TEST_MANIFEST: &[(&str, &str)] = &[
+        (
+            "first",
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        ),
+        (
+            "second",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        ),
+    ];
+    fn test_installation(root: &Path) -> ModelInstallation {
+        ModelInstallation::at(root.join("installed"), TEST_MANIFEST).unwrap()
     }
-
-    fn chunks(parts: &[&[u8]]) -> Chunks {
-        Chunks(
-            parts
-                .iter()
-                .map(|p| bytes::Bytes::copy_from_slice(p))
-                .collect(),
-        )
-    }
-
-    async fn temp_file(dir: &tempfile::TempDir) -> tokio::fs::File {
-        tokio::fs::File::create(dir.path().join("out"))
-            .await
-            .unwrap()
-    }
-
-    #[tokio::test]
-    async fn under_cap_writes_everything_and_reports_the_count() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut file = temp_file(&dir).await;
-        let (written, _) = write_capped(&mut chunks(&[b"aaaa", b"bb"]), &mut file, "f", 10)
-            .await
+    fn supply(installation: &mut ModelInstallation, root: &Path, name: &str, bytes: &[u8]) {
+        let source = root.join("source");
+        std::fs::write(&source, bytes).unwrap();
+        let &(name, sha256) = TEST_MANIFEST
+            .iter()
+            .find(|(entry, _)| *entry == name)
             .unwrap();
-        assert_eq!(written, 6);
-        drop(file);
-        assert_eq!(std::fs::read(dir.path().join("out")).unwrap(), b"aaaabb");
-    }
-
-    #[tokio::test]
-    async fn exactly_at_cap_is_allowed() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut file = temp_file(&dir).await;
-        let (written, _) = write_capped(&mut chunks(&[b"aaaa", b"bbbb"]), &mut file, "f", 8)
-            .await
+        installation
+            .accept_file(ModelFile { name, sha256 }, &source)
             .unwrap();
-        assert_eq!(written, 8);
     }
-
-    /// The digest is the SHA-256 of the concatenated chunks: "abc" split
-    /// across chunks hashes to the well-known test vector.
-    #[tokio::test]
-    async fn digest_is_sha256_of_the_stream() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut file = temp_file(&dir).await;
-        let (_, digest) = write_capped(&mut chunks(&[b"ab", b"c"]), &mut file, "f", 10)
-            .await
-            .unwrap();
+    #[test]
+    fn installs_only_a_complete_verified_set_and_cleans_staging() {
+        let root = tempfile::tempdir().unwrap();
+        let mut installation = test_installation(root.path());
+        let staging = installation.directory.path().to_owned();
+        supply(&mut installation, root.path(), "first", b"abc");
+        supply(&mut installation, root.path(), "second", b"");
+        installation.commit().unwrap();
+        assert!(!staging.exists());
         assert_eq!(
-            digest,
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            std::fs::read(root.path().join("installed/first")).unwrap(),
+            b"abc"
         );
+        assert_eq!(
+            std::fs::read(root.path().join("installed/second")).unwrap(),
+            b""
+        );
+    }
+    #[test]
+    fn rejection_interruption_and_incomplete_sets_preserve_installations() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("installed")).unwrap();
+        std::fs::write(root.path().join("installed/first"), b"previous model").unwrap();
+        for tamper in [false, true] {
+            let mut installation = test_installation(root.path());
+            let staging = installation.directory.path().to_owned();
+            supply(&mut installation, root.path(), "first", b"abc");
+            if tamper {
+                supply(&mut installation, root.path(), "second", b"");
+                std::fs::write(installation.directory.path().join("first"), b"changed").unwrap();
+            }
+            assert!(installation.commit().is_err());
+            assert!(!staging.exists());
+            assert_eq!(
+                std::fs::read(root.path().join("installed/first")).unwrap(),
+                b"previous model"
+            );
+        }
+        let mut installation = test_installation(root.path());
+        let staging = installation.directory.path().to_owned();
+        supply(&mut installation, root.path(), "first", b"abc");
+        drop(installation);
+        assert!(!staging.exists());
+        let source = root.path().join("bad");
+        std::fs::write(&source, b"unverified").unwrap();
+        let mut installation = test_installation(root.path());
+        assert!(
+            installation
+                .accept_file(
+                    ModelFile {
+                        name: TEST_MANIFEST[0].0,
+                        sha256: TEST_MANIFEST[0].1
+                    },
+                    &source
+                )
+                .is_err()
+        );
+        assert_eq!(
+            std::fs::read(root.path().join("installed/first")).unwrap(),
+            b"previous model"
+        );
+    }
+    #[test]
+    fn a_complete_existing_installation_is_not_replaced() {
+        let root = tempfile::tempdir().unwrap();
+        let mut first = test_installation(root.path());
+        supply(&mut first, root.path(), "first", b"abc");
+        supply(&mut first, root.path(), "second", b"");
+        first.commit().unwrap();
+        let marker = root.path().join("installed/retained");
+        std::fs::write(&marker, b"previous installation").unwrap();
+        let mut retry = test_installation(root.path());
+        supply(&mut retry, root.path(), "first", b"abc");
+        supply(&mut retry, root.path(), "second", b"");
+        retry.commit().unwrap();
+        assert!(marker.exists());
+
+        let bad = root.path().join("rejected");
+        std::fs::write(&bad, b"unverified replacement").unwrap();
+        let mut failed = test_installation(root.path());
+        assert!(
+            failed
+                .accept_file(
+                    ModelFile {
+                        name: TEST_MANIFEST[0].0,
+                        sha256: TEST_MANIFEST[0].1
+                    },
+                    &bad
+                )
+                .is_err()
+        );
+        drop(failed);
+        assert_eq!(
+            std::fs::read(root.path().join("installed/first")).unwrap(),
+            b"abc"
+        );
+        assert_eq!(
+            std::fs::read(root.path().join("installed/second")).unwrap(),
+            b""
+        );
+        assert!(marker.exists());
+    }
+    #[test]
+    fn installation_io_failure_cleans_staging_and_preserves_the_destination() {
+        let root = tempfile::tempdir().unwrap();
+        let mut installation = test_installation(root.path());
+        let staging = installation.directory.path().to_owned();
+        supply(&mut installation, root.path(), "first", b"abc");
+        supply(&mut installation, root.path(), "second", b"");
+        std::fs::write(root.path().join("installed"), b"existing destination").unwrap();
+        assert!(installation.commit().is_err());
+        assert!(!staging.exists());
+        assert_eq!(
+            std::fs::read(root.path().join("installed")).unwrap(),
+            b"existing destination"
+        );
+    }
+    #[test]
+    fn file_verification_rejects_oversize_before_reading() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        file.as_file().set_len(MODEL_MAX_FILE_BYTES + 1).unwrap();
+        let manifest = model_download_files().next().unwrap();
+        assert!(manifest.verify_download(file.path()).is_err());
     }
 
     #[test]
@@ -473,46 +524,6 @@ mod tests {
             samples[0],
             samples[samples.len() - 1]
         );
-    }
-
-    #[tokio::test]
-    async fn over_cap_refuses_before_the_offending_write() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut file = temp_file(&dir).await;
-        let err = write_capped(
-            &mut chunks(&[b"aaaa", b"bbbb", b"cc"]),
-            &mut file,
-            "model.onnx",
-            9,
-        )
-        .await
-        .expect_err("third chunk would exceed the cap");
-        let msg = err.to_string();
-        assert!(msg.contains("model.onnx"), "names the file: {msg}");
-        assert!(msg.contains("9-byte cap"), "names the cap: {msg}");
-        // The refusal happened before the offending write: only the first two
-        // chunks are on disk. (Error path returns without flushing; flush here
-        // so the read below observes the completed writes.)
-        use tokio::io::AsyncWriteExt;
-        file.flush().await.unwrap();
-        drop(file);
-        assert_eq!(std::fs::read(dir.path().join("out")).unwrap(), b"aaaabbbb");
-    }
-
-    #[tokio::test]
-    async fn source_error_carries_the_file_context() {
-        struct Failing;
-        impl ChunkSource for Failing {
-            async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, String> {
-                Err("connection reset".into())
-            }
-        }
-        let dir = tempfile::tempdir().unwrap();
-        let mut file = temp_file(&dir).await;
-        let err: EmbeddingsError = write_capped(&mut Failing, &mut file, "tokenizer.json", 10)
-            .await
-            .expect_err("source error must propagate");
-        assert!(err.to_string().contains("tokenizer.json: connection reset"));
     }
 }
 

@@ -146,10 +146,10 @@ export interface Platform {
   ): Promise<Entry[]>;
 
   // Startup
-  embeddingStartupState(): Promise<EmbeddingStartupState>;
+  embeddingStartupState(): Promise<EmbeddingStartupStatus>;
   requestModelDownload(): Promise<void>;
   onEmbeddingStartupChanged(
-    callback: (state: EmbeddingStartupState) => void
+    callback: (status: EmbeddingStartupStatus) => void
   ): Promise<UnlistenFn>;
   getModelDownloadPrompt(): Promise<boolean>;
   setModelDownloadPrompt(value: boolean): Promise<void>;
@@ -525,6 +525,8 @@ export type EmbeddingStartupState =
   | "loading"
   | "awaiting_library_choice"
   | "missing"
+  | "validating"
+  | "installing"
   | "downloading"
   | "download_failed"
   | "download_busy"
@@ -535,6 +537,15 @@ export type EmbeddingStartupState =
   | "invalid_replaced"
   | "available"
   | "unavailable";
+
+export interface EmbeddingStartupStatus {
+  state: EmbeddingStartupState;
+  filename?: string | null;
+  bytesReceived?: number;
+  totalBytes?: number | null;
+  error?: string | null;
+  diagnosticId?: string | null;
+}
 
 export const PlatformContext = createContext<Platform | null>(null);
 

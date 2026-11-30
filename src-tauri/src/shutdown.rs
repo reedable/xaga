@@ -63,7 +63,7 @@ async fn shutdown_library(state: &AppState, restart: bool) -> ShutdownReason {
     state.model_download_requested.notify_one();
     let initialization = state.embedding_initialization.lock().unwrap().take();
     if let Some(initialization) = initialization {
-        if *state.embedding_startup_state.read().unwrap()
+        if state.embedding_startup_state.read().unwrap().state
             == crate::EmbeddingStartupState::AwaitingLibraryChoice
         {
             // A read-only startup may be waiting indefinitely for the user's choice.
@@ -207,7 +207,7 @@ mod library_mode_tests {
         let dir = tempfile::tempdir().unwrap();
         let state = crate::test_app_state::test_state(dir.path().to_path_buf());
         *state.embedding_startup_state.write().unwrap() =
-            crate::EmbeddingStartupState::AwaitingLibraryChoice;
+            crate::EmbeddingStartupState::AwaitingLibraryChoice.into();
         *state.embedding_initialization.lock().unwrap() =
             Some(tauri::async_runtime::spawn(std::future::pending()));
         assert!(matches!(

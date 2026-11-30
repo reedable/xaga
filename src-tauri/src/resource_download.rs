@@ -23,6 +23,7 @@ pub(crate) trait ByteValidator: Send + 'static {
 /// Owns temporary bytes through validation and consumption. Returning this
 /// value from a validator transfers cleanup responsibility with the file;
 /// rejecting it or abandoning the accepted output removes staging.
+#[derive(Debug)]
 pub(crate) struct StagedFile {
     _directory: tempfile::TempDir,
     path: PathBuf,
@@ -470,5 +471,20 @@ impl ByteValidator for PdfValidator {
     fn validate(self, bytes: &[u8]) -> Result<Vec<u8>, String> {
         xaga_core::persistence::pdfs::validate(bytes)?;
         Ok(bytes.to_vec())
+    }
+}
+
+/// The native model purpose carries its compiled manifest entry.
+pub(crate) struct ModelValidator(pub(crate) xaga_core::embeddings::model::ModelFile);
+impl ByteValidator for ModelValidator {
+    type Accepted = StagedFile;
+    fn validate(self, _: &[u8]) -> Result<StagedFile, String> {
+        Err("model validation requires an owned staged file".into())
+    }
+    fn validate_file(self, file: StagedFile) -> Result<StagedFile, String> {
+        self.0
+            .verify_download(file.path())
+            .map_err(|error| error.to_string())?;
+        Ok(file)
     }
 }

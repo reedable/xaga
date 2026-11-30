@@ -10,8 +10,9 @@ use crate::article_diagnostics::{ArticleDiagnosticOutcome, ArticleLoadAttempt};
 /// loader is the only context permitted to fetch remote content: anything the
 /// app must not fetch later has to travel back on this payload. The favicon
 /// bytes ride here alongside the page HTML for exactly that reason.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct LoaderCapture {
+    pub(crate) model_file: Option<crate::resource_download::StagedFile>,
     pub pdf_bytes: Option<Vec<u8>>,
     pub image_data: Option<String>,
     pub download_error: Option<String>,
@@ -28,6 +29,7 @@ pub struct LoaderCapture {
 pub enum LoaderPurpose {
     Article,
     Image,
+    Model(xaga_core::embeddings::model::ModelFile),
 }
 
 /// One in-flight loader request.
@@ -60,6 +62,35 @@ fn capture_on_close(request: Option<&PendingRequest>, closing: &AtomicBool) -> b
 #[cfg(test)]
 #[path = "article_loader_close_tests.rs"]
 mod close_tests;
+
+/// Aborting model initialization drops the receiver as well as its native
+/// loader. This guard also covers shutdown while waiting for headers or DNS.
+struct ModelLoaderLifetime {
+    app: AppHandle,
+    pending: PendingRequests,
+    downloads: crate::loader_download::LoaderDownloads,
+    id: String,
+    label: String,
+}
+impl Drop for ModelLoaderLifetime {
+    fn drop(&mut self) {
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.id);
+        self.downloads.cancel();
+        let app = self.app.clone();
+        let id = self.id.clone();
+        let label = self.label.clone();
+        let _ = self.app.run_on_main_thread(move || {
+            #[cfg(target_os = "macos")]
+            crate::model_download_native::cancel(&id);
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.destroy();
+            }
+        });
+    }
+}
 
 static REQUEST_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -131,6 +162,16 @@ pub async fn load_via_webview(
     if attempt.is_cancelled() {
         return Err("load cancelled".into());
     }
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
+    let is_model = matches!(purpose, LoaderPurpose::Model(_));
+    if is_model {
+        let parsed = url
+            .parse::<tauri::Url>()
+            .map_err(|error| error.to_string())?;
+        tokio::time::timeout_at(deadline, proxy.validate_destination(&parsed))
+            .await
+            .map_err(|_| "model destination validation timed out")??;
+    }
     attempt.add_started_event("url_validation");
     let parsed: tauri::Url = url.parse().map_err(|e| format!("invalid URL: {e}"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
@@ -164,7 +205,6 @@ pub async fn load_via_webview(
         );
     }
 
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
     let id = REQUEST_COUNTER.fetch_add(1, Ordering::Relaxed).to_string();
     let label = format!("loader-{}", id);
 
@@ -199,10 +239,18 @@ pub async fn load_via_webview(
         timeout_ms = timeout_secs.saturating_mul(1000),
     );
 
-    let init_script = format!("{}\n{}", vars, include_str!("article_loader.js"));
+    let init_script = if is_model {
+        String::new()
+    } else {
+        format!("{}\n{}", vars, include_str!("article_loader.js"))
+    };
 
     let host = parsed.host_str().unwrap_or("");
-    let matched = find_matching_domain(host, allowed_domains);
+    let matched = if is_model {
+        None
+    } else {
+        find_matching_domain(host, allowed_domains)
+    };
     let identifier = matched
         .filter(|_| named_stores_supported)
         .map(domain_store_id);
@@ -227,9 +275,23 @@ pub async fn load_via_webview(
     let download_attempt = attempt.clone();
     let downloads =
         crate::loader_download::LoaderDownloads::new(pending.clone(), id.clone(), attempt.clone());
+    let model_app = app.clone();
+    let downloads = downloads
+        .with_model_status(move |status| crate::startup::emit_embedding_status(&model_app, status));
+    let _model_lifetime = is_model.then(|| ModelLoaderLifetime {
+        app: app.clone(),
+        pending: pending.clone(),
+        downloads: downloads.clone(),
+        id: id.clone(),
+        label: label.clone(),
+    });
     let download_handler = downloads.clone();
     let download_cleanup = downloads.clone();
     let build_attempt = attempt.clone();
+    let native_downloads = downloads.clone();
+    let native_url = url.to_owned();
+    let native_proxy = proxy.clone();
+    let native_id = id.clone();
     let build = move |configuration: Result<_, String>| {
         if build_attempt.is_cancelled() {
             build_pending
@@ -248,85 +310,90 @@ pub async fn load_via_webview(
         }
         let result = (|| {
             let configuration = configuration?;
-            let mut builder =
-                WebviewWindowBuilder::new(&build_app, &build_label, WebviewUrl::External(parsed))
-                    .initialization_script(&init_script)
-                    .on_download(move |webview, event| {
-                        use tauri::webview::DownloadEvent;
-                        let (requested, url, destination, success, accepted) = match event {
-                            DownloadEvent::Requested { url, destination } => {
-                                let result = download_handler.request(url.as_str());
-                                let accepted = match result {
-                                    Ok(path) => {
-                                        *destination = path;
-                                        true
-                                    }
-                                    Err(reason) => {
-                                        download_handler.rejected(reason);
-                                        false
-                                    }
-                                };
-                                (
-                                    true,
-                                    url,
-                                    Some(destination.to_string_lossy().into_owned()),
-                                    None,
-                                    accepted,
-                                )
+            let mut builder = WebviewWindowBuilder::new(
+                &build_app,
+                &build_label,
+                WebviewUrl::External(if is_model {
+                    "about:blank".parse().unwrap()
+                } else {
+                    parsed
+                }),
+            )
+            .initialization_script(&init_script)
+            .on_download(move |webview, event| {
+                use tauri::webview::DownloadEvent;
+                let (requested, url, destination, success, accepted) = match event {
+                    DownloadEvent::Requested { url, destination } => {
+                        let result = download_handler.request(url.as_str());
+                        let accepted = match result {
+                            Ok(path) => {
+                                *destination = path;
+                                true
                             }
-                            DownloadEvent::Finished { url, path, success } => {
-                                download_handler.finish(url.as_str(), success);
-                                (
-                                    false,
-                                    url,
-                                    path.map(|p| p.to_string_lossy().into_owned()),
-                                    Some(success),
-                                    false,
-                                )
+                            Err(reason) => {
+                                download_handler.rejected(reason);
+                                false
                             }
-                            _ => return false,
                         };
-                        download_attempt.record_download(
-                            requested,
+                        (
+                            true,
+                            url,
+                            Some(destination.to_string_lossy().into_owned()),
+                            None,
                             accepted,
-                            crate::article_diagnostics::DownloadDiagnostic::from_download(
-                                &webview,
-                                &download_source_url,
-                                &url,
-                                destination,
-                                success,
-                            ),
-                        );
-                        accepted
-                    })
-                    .on_navigation(move |_| {
-                        navigation_attempt.add_event(
-                            "native",
-                            "navigation",
-                            ArticleDiagnosticOutcome::Started,
-                            "",
-                            "navigation requested; not a verified redirect hop",
-                        );
-                        true
-                    })
-                    .on_page_load(move |_, payload| {
-                        page_attempt.add_event(
-                            "native",
-                            "navigation",
-                            match payload.event() {
-                                tauri::webview::PageLoadEvent::Started => {
-                                    ArticleDiagnosticOutcome::Started
-                                }
-                                tauri::webview::PageLoadEvent::Finished => {
-                                    ArticleDiagnosticOutcome::Succeeded
-                                }
-                            },
-                            "",
-                            &format!("{:?}", payload.event()),
-                        );
-                    })
-                    // Do not let remote content create unmanaged browser windows.
-                    .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+                        )
+                    }
+                    DownloadEvent::Finished { url, path, success } => {
+                        download_handler.finish(url.as_str(), success);
+                        (
+                            false,
+                            url,
+                            path.map(|p| p.to_string_lossy().into_owned()),
+                            Some(success),
+                            false,
+                        )
+                    }
+                    _ => return false,
+                };
+                download_attempt.record_download(
+                    requested,
+                    accepted,
+                    crate::article_diagnostics::DownloadDiagnostic::from_download(
+                        &webview,
+                        &download_source_url,
+                        &url,
+                        destination,
+                        success,
+                    ),
+                );
+                accepted
+            })
+            .on_navigation(move |_| {
+                navigation_attempt.add_event(
+                    "native",
+                    "navigation",
+                    ArticleDiagnosticOutcome::Started,
+                    "",
+                    "navigation requested; not a verified redirect hop",
+                );
+                true
+            })
+            .on_page_load(move |_, payload| {
+                page_attempt.add_event(
+                    "native",
+                    "navigation",
+                    match payload.event() {
+                        tauri::webview::PageLoadEvent::Started => ArticleDiagnosticOutcome::Started,
+                        tauri::webview::PageLoadEvent::Finished => {
+                            ArticleDiagnosticOutcome::Succeeded
+                        }
+                    },
+                    "",
+                    &format!("{:?}", payload.event()),
+                );
+            })
+            // Do not let remote content create unmanaged browser windows.
+            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
 
             let proxy = xaga_core::network_proxy::proxy_url(build_proxy.port)
                 .parse::<tauri::Url>()
@@ -366,10 +433,15 @@ pub async fn load_via_webview(
             sessions.register(build_label.clone(), source_url);
             // Keep the dedicated proxy alive until the native window is destroyed.
             let lifetime = Arc::new(Mutex::new(Some(build_proxy)));
+            let destroyed_native_id = native_id.clone();
             window.on_window_event(move |event| {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     lifetime.lock().unwrap_or_else(|e| e.into_inner()).take();
                     sessions.remove(&build_label);
+                    #[cfg(target_os = "macos")]
+                    if is_model {
+                        crate::model_download_native::cancel(&destroyed_native_id);
+                    }
                     download_cleanup.cancel();
                     build_pending
                         .lock()
@@ -377,6 +449,18 @@ pub async fn load_via_webview(
                         .remove(&build_id);
                 }
             });
+            if is_model {
+                #[cfg(target_os = "macos")]
+                crate::model_download_native::start(
+                    &window,
+                    native_id.clone(),
+                    native_url,
+                    native_downloads,
+                    native_proxy,
+                )?;
+                #[cfg(not(target_os = "macos"))]
+                return Err("WebKit model downloads are unavailable on this platform".into());
+            }
             Ok(window)
         })();
         if let Err(Ok(window)) = built_tx.send(result) {
@@ -475,7 +559,7 @@ pub async fn load_via_webview(
             .map_err(|e| e.to_string())?
             .get(&id)
             .is_some_and(|request| request.partial.is_some() || request.download_active);
-        if !has_partial {
+        if !has_partial && !is_model {
             attempt.add_failed_event(
                 "capture_wait",
                 "article:timeout",
@@ -523,6 +607,9 @@ pub async fn load_via_webview(
             Err("channel closed before HTML was received".into())
         }
         Err(_) => {
+            if is_model {
+                return Err("search model download timed out".into());
+            }
             let step = attempt.get_last_step();
             attempt.add_failed_event("capture_wait", "article:timeout", &format!("deadline expired waiting for HTML delivery; last observed milestone={step}; underlying browser cause unknown"));
             Err(format!(

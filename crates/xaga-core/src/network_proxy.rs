@@ -267,6 +267,14 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
+#[derive(Debug, thiserror::Error)]
+enum TargetRefusal {
+    #[error("plaintext HTTP is disabled")]
+    HttpBlocked,
+    #[error("{0}")]
+    Status(&'static str),
+}
+
 #[derive(Clone)]
 pub struct ProxyConfig {
     deny_all: bool,
@@ -331,6 +339,54 @@ impl ProxyConfig {
             observer(code, detail);
         }
     }
+    async fn target_address(&self, target: &Target) -> Result<SocketAddr, TargetRefusal> {
+        let (host, port, tls) = match target {
+            Target::Connect { host, port } => (host, *port, true),
+            Target::Http { host, port } => (host, *port, false),
+        };
+        if let Some((allowed, address)) = &self.local_endpoint {
+            if host == allowed && port == address.port() {
+                return Ok(*address);
+            }
+        }
+        if self.deny_all {
+            self.report("proxy:blocked", &format!("UI remote access disabled; destination={host}:{port}; refused before DNS or connection"));
+            return Err(TargetRefusal::Status("403 Forbidden"));
+        }
+        if tls && port != 443 && !*self.connect_nonstandard_ports_allowed.read().unwrap() {
+            self.report("proxy:port-blocked", "nonstandard CONNECT port disabled");
+            return Err(TargetRefusal::Status("403 Forbidden"));
+        }
+        if !tls && !*self.http_allowed.read().unwrap() {
+            self.report("proxy:http-blocked", "plaintext HTTP disabled");
+            return Err(TargetRefusal::HttpBlocked);
+        }
+        validate_target_async(
+            host.clone(),
+            port,
+            self.resolver.clone(),
+            self.is_blocked_fn,
+        )
+        .await
+        .map_err(|error| match error {
+            ProxyError::Blocked => {
+                self.report(
+                    if local_name(host) {
+                        "proxy:hostname-blocked"
+                    } else {
+                        "proxy:address-blocked"
+                    },
+                    "target refused before connection",
+                );
+                TargetRefusal::Status("403 Forbidden")
+            }
+            _ => {
+                self.report("proxy:dns", "resolution failed or returned no addresses");
+                TargetRefusal::Status("502 Bad Gateway")
+            }
+        })
+    }
+
     /// Production configuration: system DNS + the real address policy.
     pub fn new(
         http_allowed: Arc<std::sync::RwLock<bool>>,
@@ -373,7 +429,32 @@ pub async fn start(config: ProxyConfig) -> std::io::Result<u16> {
 /// Dropping it closes the listener and all tunnels, including hung requests.
 pub struct ScopedProxy {
     pub port: u16,
+    config: ProxyConfig,
     task: tokio::task::JoinHandle<()>,
+}
+impl ScopedProxy {
+    /// Apply the same destination policy before WebKit starts or redirects a
+    /// native download. The proxy revalidates and pins its actual connection.
+    pub async fn validate_destination(&self, url: &url::Url) -> Result<(), String> {
+        let host = url
+            .host_str()
+            .ok_or("destination has no hostname")?
+            .trim_matches(['[', ']'])
+            .to_owned();
+        let port = url
+            .port_or_known_default()
+            .ok_or("destination has no port")?;
+        let target = match url.scheme() {
+            "http" => Target::Http { host, port },
+            "https" => Target::Connect { host, port },
+            _ => return Err("only HTTP and HTTPS downloads are permitted".into()),
+        };
+        self.config
+            .target_address(&target)
+            .await
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
 }
 impl Drop for ScopedProxy {
     fn drop(&mut self) {
@@ -384,6 +465,7 @@ impl Drop for ScopedProxy {
 pub async fn start_scoped(config: ProxyConfig) -> std::io::Result<ScopedProxy> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let port = listener.local_addr()?.port();
+    let retained_config = config.clone();
     let task = tokio::spawn(async move {
         let mut connections = tokio::task::JoinSet::new();
         loop {
@@ -401,7 +483,11 @@ pub async fn start_scoped(config: ProxyConfig) -> std::io::Result<ScopedProxy> {
             }
         }
     });
-    Ok(ScopedProxy { port, task })
+    Ok(ScopedProxy {
+        port,
+        task,
+        config: retained_config,
+    })
 }
 
 /// The URL a client uses to dial the proxy listening on `port` — the single
@@ -409,15 +495,6 @@ pub async fn start_scoped(config: ProxyConfig) -> std::io::Result<ScopedProxy> {
 /// loader webview's `proxy_url`) derives it here.
 pub fn proxy_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
-}
-
-/// A reqwest client whose every request — including each redirect hop — dials
-/// through the proxy at `port`, so it inherits the proxy's address validation
-/// and plaintext-HTTP refusal.
-pub fn proxied_client(port: u16) -> reqwest::Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .proxy(reqwest::Proxy::all(proxy_url(port))?)
-        .build()
 }
 
 async fn write_status(stream: &mut TcpStream, status: &str) -> std::io::Result<()> {
@@ -460,58 +537,13 @@ async fn handle_conn(mut client: TcpStream, cfg: ProxyConfig) -> std::io::Result
         }
     };
 
-    let local_address = match (&cfg.local_endpoint, &target) {
-        (Some((allowed, address)), Target::Http { host, port })
-        | (Some((allowed, address)), Target::Connect { host, port })
-            if host == allowed && *port == address.port() =>
-        {
-            Some(*address)
-        }
-        _ => None,
+    let addr = match cfg.target_address(&target).await {
+        Ok(address) => address,
+        Err(TargetRefusal::HttpBlocked) => return write_http_blocked(&mut client).await,
+        Err(TargetRefusal::Status(status)) => return write_status(&mut client, status).await,
     };
-    if cfg.deny_all && local_address.is_none() {
-        let (host, port) = match &target {
-            Target::Http { host, port } | Target::Connect { host, port } => (host, port),
-        };
-        cfg.report("proxy:blocked", &format!("UI remote access disabled; destination={host}:{port}; refused before DNS or connection"));
-        return write_status(&mut client, "403 Forbidden").await;
-    }
     match target {
-        Target::Connect { host, port } => {
-            if local_address.is_none()
-                && port != 443
-                && !*cfg.connect_nonstandard_ports_allowed.read().unwrap()
-            {
-                cfg.report("proxy:port-blocked", "nonstandard CONNECT port disabled");
-                return write_status(&mut client, "403 Forbidden").await;
-            }
-            let addr = if let Some(address) = local_address {
-                address
-            } else {
-                match validate_target_async(
-                    host.clone(),
-                    port,
-                    cfg.resolver.clone(),
-                    cfg.is_blocked_fn,
-                )
-                .await
-                {
-                    Ok(addr) => addr,
-                    Err(ProxyError::Blocked) => {
-                        let code = if local_name(&host) {
-                            "proxy:hostname-blocked"
-                        } else {
-                            "proxy:address-blocked"
-                        };
-                        cfg.report(code, "target refused before connection");
-                        return write_status(&mut client, "403 Forbidden").await;
-                    }
-                    Err(_) => {
-                        cfg.report("proxy:dns", "resolution failed or returned no addresses");
-                        return write_status(&mut client, "502 Bad Gateway").await;
-                    }
-                }
-            };
+        Target::Connect { .. } => {
             let mut upstream = match TcpStream::connect(addr).await {
                 Ok(s) => s,
                 Err(error) => {
@@ -533,37 +565,6 @@ async fn handle_conn(mut client: TcpStream, cfg: ProxyConfig) -> std::io::Result
             Ok(())
         }
         Target::Http { host, port } => {
-            if local_address.is_none() && !*cfg.http_allowed.read().unwrap() {
-                cfg.report("proxy:http-blocked", "plaintext HTTP disabled");
-                return write_http_blocked(&mut client).await;
-            }
-            let addr = if let Some(address) = local_address {
-                address
-            } else {
-                match validate_target_async(
-                    host.clone(),
-                    port,
-                    cfg.resolver.clone(),
-                    cfg.is_blocked_fn,
-                )
-                .await
-                {
-                    Ok(addr) => addr,
-                    Err(ProxyError::Blocked) => {
-                        let code = if local_name(&host) {
-                            "proxy:hostname-blocked"
-                        } else {
-                            "proxy:address-blocked"
-                        };
-                        cfg.report(code, "target refused before connection");
-                        return write_status(&mut client, "403 Forbidden").await;
-                    }
-                    Err(_) => {
-                        cfg.report("proxy:dns", "resolution failed or returned no addresses");
-                        return write_status(&mut client, "502 Bad Gateway").await;
-                    }
-                }
-            };
             let mut upstream = match TcpStream::connect(addr).await {
                 Ok(s) => s,
                 Err(error) => {

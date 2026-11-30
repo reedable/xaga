@@ -518,16 +518,20 @@ mod lifecycle {
                     .push((code.to_owned(), detail.to_owned()));
             }));
         let proxy = network_proxy::start_scoped(config).await.unwrap();
-        let response = network_proxy::proxied_client(proxy.port)
-            .unwrap()
-            .get(format!(
-                "http://localhost:{}/proxy-refusal",
-                server.address.port()
-            ))
-            .timeout(Duration::from_secs(5))
-            .send()
-            .await
-            .unwrap();
+        let response = fetch_client::build(
+            proxy.port,
+            fetch_client::DEFAULT_MAX_REDIRECTS,
+            false,
+            false,
+        )
+        .get(format!(
+            "http://localhost:{}/proxy-refusal",
+            server.address.port()
+        ))
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .unwrap();
         assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
         assert_eq!(response.url().as_str(), refused);
         assert_eq!(redirect.requests.load(Ordering::SeqCst), 1);
@@ -795,8 +799,12 @@ mod lifecycle {
         assert!(capture.favicon_data.is_none());
         assert!(capture.pdf_bytes.is_none());
         assert!(capture.download_error.is_none());
-        assert_eq!(refusal.requests.load(Ordering::SeqCst), 1);
         let report = serde_json::to_value(load.attempt.get_diagnostic()).unwrap();
+        assert_eq!(
+            refusal.requests.load(Ordering::SeqCst),
+            1,
+            "favicon was not requested: {report}"
+        );
         assert!(
             report["events"].as_array().unwrap().iter().any(|event| {
                 event["source"] == "proxy"

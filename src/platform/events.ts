@@ -19,6 +19,7 @@ export const DOMAIN_EVENT = [
   "annotation:replaced", // payload: { oldId, entity: ListEntity }
   "annotation:removed", // payload: string (annotation id)
   "favicon:changed", // payload: Article (schema-minted)
+  "embedding:startup-changed", // payload: EmbeddingStartupStatus
   "embedding:changed", // payload: none
   "embedding:shutdown", // payload: none
   "feed:refreshed", // payload: Feed (schema-minted)
@@ -28,7 +29,6 @@ export const DOMAIN_EVENT = [
 export type DomainEvent = (typeof DOMAIN_EVENT)[number];
 
 export const APP_EVENT = [
-  "embedding:startup-changed", // payload: EmbeddingStartupState
   "app:error", // payload: AppError (optional diagnosticId)
   "settings:theme", // payload: string
   "settings:sidebar-sort", // payload: SidebarSortMode
