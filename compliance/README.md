@@ -25,3 +25,16 @@ React copyright. `supplements.json` pins this notice to the complete installed
 qrcode-generator package content and records its provenance. The package's
 registry integrity and resolved download are recorded separately in the
 shipped inventory.
+
+Additional component notices under `notices/` preserve upstream license files
+from the exact revisions recorded in the installed Cargo packages. Each entry
+in `supplements.json` records its immutable provenance and installed content
+identity. The lliwio-css notice preserves Reedable proprietary terms under the
+owner’s authorization to bundle the component with Xaga.
+
+The ONNX Runtime notices preserve the available upstream 1.18.1 license and
+third-party notice files. `DISTRIBUTION.txt` records the exact Pyke archive hash,
+its missing licensing and build provenance, upstream source references, and
+the limits of verified correspondence between those sources and the binary.
+The owner directed this explicit disclosure instead of requiring a new
+licensing statement from the publisher.

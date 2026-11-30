@@ -238,3 +238,63 @@ test("standard library replacements at the same compiler version change the inve
     .components.find((component) => component.id === first.id);
   assert.notDeepEqual(next.source, first.source);
 });
+
+test("owner-authorized proprietary material is preserved and content pinned", (t) => {
+  const f = fixture(t);
+  f.write(
+    "node_modules/frontend/package.json",
+    JSON.stringify({ name: "frontend", version: "1" })
+  );
+  rmSync(join(f.root, "node_modules/frontend/LICENSE"));
+  f.write(
+    "compliance/owner-notice.txt",
+    "Copyright Reedable. Proprietary. Bundling authorized by owner."
+  );
+  f.supplements.components.push({
+    id: "npm:frontend@1",
+    content: contentIdentity(join(f.root, "node_modules/frontend")),
+    license: "LicenseRef-Reedable-Proprietary",
+    notices: ["compliance/owner-notice.txt"],
+  });
+  writeJson(join(f.root, "compliance/supplements.json"), f.supplements);
+  const inventory = f.generate();
+  const component = inventory.components.find(
+    (item) => item.id === "npm:frontend@1"
+  );
+  assert.deepEqual(component.selected, ["LicenseRef-Reedable-Proprietary"]);
+  assert.equal(
+    readFileSync(join(f.output, component.notices[0]), "utf8"),
+    readFileSync(join(f.root, "compliance/owner-notice.txt"), "utf8")
+  );
+  assert.deepEqual(validateMaterials(f.output).inventory, inventory);
+  f.write("node_modules/frontend/changed.css", "body {}");
+  assert.throws(f.generate, /Supplement does not match installed content/);
+});
+
+test("unspecified native distribution terms require a packaged disclosure", (t) => {
+  const f = fixture(t);
+  const label = "LicenseRef-Unknown";
+  f.supplements.native[0].license = label;
+  f.write(
+    "compliance/disclosure.txt",
+    `${label}\nPublisher terms and binary source correspondence are unspecified.`
+  );
+  f.supplements.native[0].notices.push("compliance/disclosure.txt");
+  writeJson(join(f.root, "compliance/supplements.json"), f.supplements);
+  const inventory = f.generate();
+  validateMaterials(f.output);
+  const native = inventory.components.find(
+    (item) => item.id === "native:onnxruntime@1"
+  );
+  const disclosure = native.notices.find((path) =>
+    readFileSync(join(f.output, path), "utf8").includes(label)
+  );
+  writeFileSync(join(f.output, disclosure), "Generic upstream license only");
+  const manifest = fileManifest(f.output);
+  delete manifest["manifest.json"];
+  writeJson(join(f.output, "manifest.json"), manifest);
+  assert.throws(
+    () => validateMaterials(f.output),
+    /Missing distribution disclosure/
+  );
+});

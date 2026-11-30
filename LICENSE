@@ -5,6 +5,10 @@ This software and its associated source code, documentation, and other files
 
 Third-party components, their notices, and their covered source are excluded
 from these proprietary terms and remain under their respective licenses.
+The Pyke ONNX Runtime binary distribution supplies no separate licensing or
+build provenance material. Available upstream notices, source references, and
+the limits of their verified correspondence to that binary are disclosed in
+the bundled compliance notices. No additional third-party rights are implied.
 See resources/compliance/ in the application bundle for selected licenses,
 notices, and matching MPL-covered source. The EasyPrivacy resource under
 src-tauri/resources/easyprivacy/ has its own NOTICE.md and CC-BY-SA-3.0.txt.

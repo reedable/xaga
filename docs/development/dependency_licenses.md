@@ -30,12 +30,17 @@ notice paths, and any supplied source directory. SPDX `AND` retains all
 obligations; `OR` prefers an offered Apache-2.0 alternative and otherwise keeps
 the first supported alternative. Standard Apache-2.0 and MPL-2.0 texts are
 supplied from the versioned inputs recorded in `compliance/README.md`. Unsupported
-expressions, missing license declarations, missing notice files, stale reviewed
-supplements, and unreviewed native distributions fail generation. All discovered
+expressions, missing license declarations without a reviewed supplement, missing
+notice files, stale reviewed supplements, and unrecorded native distributions
+fail generation. The pinned Pyke archive uses
+`Unknown` to disclose missing publisher terms
+and binary provenance. Its preserved upstream notices and source references
+identify what is known and what has not been verified. This label supplies no
+license grant. Package verification requires the disclosure to be present. All discovered
 license, copying, copyright, attribution, and notice files are preserved,
 including nested vendored notices. License-file collection is a mechanical
-check; review that the preserved files cover the selected terms and bundled
-components before adding or updating a distribution input.
+check; review the preserved files and record any distribution uncertainty explicitly
+when adding or updating a distribution input.
 
 MPL source is copied from the exact installed package, including local
 modifications and existing source headers. Recipients receive these files in
@@ -62,6 +67,11 @@ A `components` record contains:
 - `license`: a reviewed declaration when the package omits its declaration.
 - `notices`: repository-relative paths to the required distribution material.
 
+`LicenseRef-Reedable-Proprietary` records Reedable-owned components distributed
+under the repository proprietary terms. The reviewed supplement for
+`@reedable/lliwio-css` 0.0.5 records the owner’s authorization to bundle it with
+Xaga and pins the notice to that installed package content.
+
 A `native` record contains `id`, `version`, `directory`, `content`, `source`,
 `license`, and `notices`. `directory` identifies the actual extracted build
 input, supports `${HOME}`, and must match the reviewed `content` identity.
@@ -75,9 +85,10 @@ archive and its bundled dependencies before adding a record.
 A failed generation writes all collected unresolved components to
 `target/compliance/unresolved.json` and removes the incomplete generated material, retaining only the empty
 directory marker.
-Resolve each reported item with matching upstream evidence or an explicit
-licensing decision. Obtain legal review before external distribution when the
-notice or source-distribution mechanism remains uncertain.
+Resolve missing distribution material by preserving available upstream evidence
+and explicitly disclosing undeclared publisher terms. A missing publisher
+license is recorded transparently in the packaged notices. Publishers need not
+issue a new licensing statement for this process.
 
 ## Final-package release gate
 

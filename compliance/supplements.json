@@ -5,7 +5,152 @@
       "content": "9f3541b93b3fc6c35921dca778fc608a0d78787f6fb7044119c080e04ade3eda",
       "notices": ["compliance/notices/qrcode-generator-2.0.4.txt"],
       "provenance": "Copyright and MIT declaration preserved verbatim from dist/qrcode.js in the locked qrcode-generator 2.0.4 package; standard MIT permission and disclaimer from the installed React LICENSE, excluding the React copyright."
+    },
+    {
+      "id": "cargo:alloc-stdlib@0.3.0",
+      "content": "d18ed7b2265611a83b09eaa525e7c38256d00a5952744383990fb63cae4fa085",
+      "notices": ["compliance/notices/alloc-stdlib-0.3.0/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/dropbox/rust-alloc-no-stdlib/blob/0a81fd6928ea3b33c8cd484aa4575d50ffb98012/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:jieba-macros@0.10.4",
+      "content": "017454701c297d2ffea5b5a0464e89a2b81382d58b36d8dff4da4258a8698481",
+      "notices": ["compliance/notices/jieba-macros-0.10.4/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/messense/jieba-rs/blob/9faccca490d8e797a14d6daffed2a96de9629df7/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:jieba-rs@0.10.4",
+      "content": "40761a13526ef8eb1cf4f6a15502dee2d4d683ba8a55cda90e00d43013ddee01",
+      "notices": ["compliance/notices/jieba-rs-0.10.4/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/messense/jieba-rs/blob/9faccca490d8e797a14d6daffed2a96de9629df7/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:kanaria@0.2.0",
+      "content": "c24720092eb8329c8bbee4d0a2240105bba9647698b3c3bde57b5b15e2245342",
+      "notices": ["compliance/notices/kanaria-0.2.0/LICENSE.txt"],
+      "provenance": "Preserved verbatim from https://github.com/sam-osamu/kanaria/blob/c994ccf06d179851a1c7c3285c3a408ccb6279ec/LICENSE.txt. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:lindera@3.0.7",
+      "content": "7b8ba661df6b5a6eb80811d6bfc53fc8d1131cb96fd54c4777476f510cff3101",
+      "notices": ["compliance/notices/lindera-3.0.7/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/lindera/lindera/blob/d135c2821f65eb1becbbd4835cf2c1a5d0c2045e/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:lindera-dictionary@3.0.7",
+      "content": "977944753476bcedff1ab82caba7f0b48050d0cb3b205675c7b9520b81b469a6",
+      "notices": ["compliance/notices/lindera-dictionary-3.0.7/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/lindera/lindera/blob/d135c2821f65eb1becbbd4835cf2c1a5d0c2045e/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:number_prefix@0.4.0",
+      "content": "3e7f610601a1442c8cfbd7823d99e1a6d5ab268e3bf6734bb6db8fa50210cc86",
+      "notices": ["compliance/notices/number_prefix-0.4.0/LICENCE"],
+      "provenance": "Preserved verbatim from https://github.com/ogham/rust-number-prefix/blob/eb6ebd215d50df1b199737f0356b988bebaedc84/LICENCE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:phf@0.10.1",
+      "content": "8d53df83a48adefe03332c15e3801fc310b058aea08ae1f97206a3456cbe7871",
+      "notices": ["compliance/notices/phf-0.10.1/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/sfackler/rust-phf/blob/bed01538ae576876f11189d541875d228acef9e8/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:phf@0.8.0",
+      "content": "d52c4e561158a17e648158c44e09f6640ec0dc485008762ec3bb736dc63b10ae",
+      "notices": ["compliance/notices/phf-0.8.0/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/sfackler/rust-phf/blob/81c7cc5b48649108428671d3b8ad151f6fbdb359/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:phf_generator@0.10.0",
+      "content": "dc61a31371960543598c1502743c194c07a372f4032d61987f595c87225bda9d",
+      "notices": ["compliance/notices/phf_generator-0.10.0/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/sfackler/rust-phf/blob/3ea14b2166553ad6e7b9afe7244144f5d661b6c6/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:phf_macros@0.10.0",
+      "content": "c4489f2b4159982c562a80eef80815a7b5f39f554d3fd2d6b5ce4955ba5f2557",
+      "notices": ["compliance/notices/phf_macros-0.10.0/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/sfackler/rust-phf/blob/3cc6f05cb07933af4cf886645d1170bdcb306b6b/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:phf_shared@0.10.0",
+      "content": "7739c25629fcdb966a0b41884f874aa72cd74cd2c28a01c31c5c498aa145b96c",
+      "notices": ["compliance/notices/phf_shared-0.10.0/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/sfackler/rust-phf/blob/3ea14b2166553ad6e7b9afe7244144f5d661b6c6/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:phf_shared@0.8.0",
+      "content": "f426f7dc1d18f367bcdebfc72c2ae2515578eeec8b688a7181e836d9966e0dc9",
+      "notices": ["compliance/notices/phf_shared-0.8.0/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/sfackler/rust-phf/blob/81c7cc5b48649108428671d3b8ad151f6fbdb359/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "npm:@reedable/lliwio-css@0.0.5",
+      "content": "ca256218172a9c67ccf4d9b2b82848bc7e54bda6240860aaad916e96cf5676a2",
+      "license": "LicenseRef-Reedable-Proprietary",
+      "notices": ["compliance/notices/lliwio-css-0.0.5.txt"],
+      "provenance": "Reedable owns this component. The owner authorized bundling with Xaga under Reedable proprietary terms on 2026-11-29. The notice preserves the repository LICENSE terms."
+    },
+    {
+      "id": "cargo:block2@0.6.2",
+      "content": "9f840fb02b9233567f824cb2cd7d3eb1eeaaa4fef956a9099754816c9a5d0b8c",
+      "notices": [
+        "compliance/notices/block2-0.6.2/LICENSE.txt",
+        "compliance/notices/block2-0.6.2/LICENSE-MIT.txt"
+      ],
+      "provenance": "License declaration preserved from https://github.com/madsmtm/objc2/blob/b4167b582b2f75f9a1be75495c41b765344fd03c/LICENSE.md. Full MIT terms and Steven Sheldon copyright preserved from https://github.com/madsmtm/objc2/blob/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt, the parent of cfb199226661ec6e4939fcd7cd7531b3c5453076 (Clarify the licensing)."
+    },
+    {
+      "id": "cargo:objc2@0.6.4",
+      "content": "1086c869399989bc143cff9be504cbeaf3c0b5f4dd1c5c78f85e9b99dc11b3d0",
+      "notices": [
+        "compliance/notices/objc2-0.6.4/LICENSE.txt",
+        "compliance/notices/objc2-0.6.4/LICENSE-MIT.txt"
+      ],
+      "provenance": "License declaration preserved from https://github.com/madsmtm/objc2/blob/8852b424193ca41602281b3d7540d7c8ed51e49a/LICENSE.md. Full MIT terms and Steven Sheldon copyright preserved from https://github.com/madsmtm/objc2/blob/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt, the parent of cfb199226661ec6e4939fcd7cd7531b3c5453076 (Clarify the licensing)."
+    },
+    {
+      "id": "cargo:objc2-encode@4.1.0",
+      "content": "5c72464373a59eea810105ff3becf0c52bf17143261e7b415bb2bfaa1349d08b",
+      "notices": [
+        "compliance/notices/objc2-encode-4.1.0/LICENSE.txt",
+        "compliance/notices/objc2-encode-4.1.0/LICENSE-MIT.txt"
+      ],
+      "provenance": "License declaration preserved from https://github.com/madsmtm/objc2/blob/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md. Full MIT terms and Steven Sheldon copyright preserved from https://github.com/madsmtm/objc2/blob/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt, the parent of cfb199226661ec6e4939fcd7cd7531b3c5453076 (Clarify the licensing)."
+    },
+    {
+      "id": "cargo:convert_case@0.4.0",
+      "content": "ca2a9d9e56f1d23ac00817c0bcfcc8869b26da74473966895261185b4df5b8f8",
+      "notices": ["compliance/notices/convert_case-0.4.0/LICENSE.txt"],
+      "provenance": "Package author attribution and MIT declaration preserved verbatim from Cargo.toml in https://crates.io/api/v1/crates/convert_case/0.4.0/download, resolved and checksum-pinned by Cargo.lock. Standard MIT permission and warranty text from the installed React LICENSE, excluding React copyright. No copyright statement is present in this package."
+    },
+    {
+      "id": "cargo:seahash@4.1.0",
+      "content": "9162b4a9fc425e568c0d78a8efbdcaa4a8d6325faa148e3e484ec14ff4271ccd",
+      "notices": ["compliance/notices/seahash-4.1.0/LICENSE.txt"],
+      "provenance": "Package author attribution and MIT declaration preserved verbatim from Cargo.toml in https://crates.io/api/v1/crates/seahash/4.1.0/download, resolved and checksum-pinned by Cargo.lock. Standard MIT permission and warranty text from the installed React LICENSE, excluding React copyright. No copyright statement is present in this package."
+    },
+    {
+      "id": "cargo:never@0.1.0",
+      "content": "a013b6983a5dfd23b9582716969fbb3bbb7e0bc0951093841701335fb91e9341",
+      "notices": ["compliance/notices/never-0.1.0/LICENSE.txt"],
+      "provenance": "BSD terms and The Fuchsia Authors copyright preserved from https://fuchsia.googlesource.com/fuchsia/+/83da87ee90d32964b2ad7d0632fbe51002c32957/LICENSE. The installed crate src/lib.rs preserves Copyright 2019 The Fuchsia Authors and refers to this project LICENSE; Cargo.toml declares BSD-3-Clause."
     }
   ],
-  "native": []
+  "native": [
+    {
+      "id": "onnxruntime",
+      "version": "1.18.1",
+      "directory": "${HOME}/Library/Caches/ort.pyke.io/dfbin/aarch64-apple-darwin/B42BE76AFB9495983A6D5D498D56D5E685B018F1011EF4C5B8C56124B192FD37/onnxruntime",
+      "content": "f3c7deb0ea0f040ae769713efab1fbffe2cc5fdf24109296428a45cea6513800",
+      "source": "https://parcel.pyke.io/v2/delivery/ortrs/packages/msort-binary/1.18.1/ortrs-msort_static-v1.18.1-aarch64-apple-darwin.tgz#sha256=b42be76afb9495983a6d5d498d56d5e685b018f1011ef4c5b8c56124b192fd37",
+      "license": "LicenseRef-Unknown",
+      "notices": [
+        "compliance/notices/onnxruntime-1.18.1/DISTRIBUTION.txt",
+        "compliance/notices/onnxruntime-1.18.1/LICENSE",
+        "compliance/notices/onnxruntime-1.18.1/ThirdPartyNotices.txt"
+      ],
+      "provenance": "Exact archive downloaded and SHA-256 verified. Preserves available upstream v1.18.1 notices and explicitly discloses missing publisher terms and binary source provenance, as directed by the owner. No additional publisher license is inferred."
+    }
+  ]
 }
