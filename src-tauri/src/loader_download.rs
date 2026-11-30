@@ -5,7 +5,8 @@ use crate::{
     article_diagnostics::{ArticleDiagnosticOutcome, ArticleLoadAttempt},
     article_loader::PendingRequests,
     resource_download::{
-        IMAGE_MAX_BYTES, ImageValidator, PdfValidator, StagedDownload, prepare_favicon,
+        IMAGE_MAX_BYTES, ImageValidator, ModelValidator, PdfValidator, StagedDownload, StagedFile,
+        prepare_favicon,
     },
 };
 use std::sync::{
@@ -14,11 +15,13 @@ use std::sync::{
 };
 
 enum DownloadJob {
+    Model(StagedDownload<ModelValidator>),
     Icon(StagedDownload<ImageValidator>),
     Image(StagedDownload<ImageValidator>),
     Pdf(StagedDownload<PdfValidator>),
 }
 enum Accepted {
+    Model(StagedFile),
     Icon(String),
     Image(String),
     Pdf(Vec<u8>),
@@ -26,6 +29,7 @@ enum Accepted {
 impl DownloadJob {
     fn path(&self) -> &std::path::Path {
         match self {
+            Self::Model(s) => s.path(),
             Self::Icon(s) => s.path(),
             Self::Image(s) => s.path(),
             Self::Pdf(s) => s.path(),
@@ -33,6 +37,7 @@ impl DownloadJob {
     }
     fn limit(&self) -> u64 {
         match self {
+            Self::Model(_) => xaga_core::embeddings::model::MODEL_MAX_FILE_BYTES,
             Self::Icon(_) => IMAGE_MAX_BYTES,
             Self::Image(_) => IMAGE_MAX_BYTES,
             Self::Pdf(_) => xaga_core::persistence::pdfs::MAX_PDF_BYTES,
@@ -40,6 +45,7 @@ impl DownloadJob {
     }
     fn finish(self, success: bool) -> Result<Accepted, String> {
         match self {
+            Self::Model(s) => s.finish(success).map(Accepted::Model),
             Self::Icon(s) => s
                 .finish(success)
                 .and_then(prepare_favicon)
@@ -52,6 +58,7 @@ impl DownloadJob {
 struct ActiveDownload {
     url: String,
     staging: DownloadJob,
+    last_progress: Option<(u64, Option<u64>)>,
 }
 #[derive(Debug)]
 pub(crate) enum DownloadRejection {
@@ -66,6 +73,7 @@ pub(crate) struct LoaderDownloads {
     pending: PendingRequests,
     id: String,
     attempt: ArticleLoadAttempt,
+    model_status: Option<Arc<dyn Fn(xaga_core::embeddings::EmbeddingStartupStatus) + Send + Sync>>,
 }
 impl LoaderDownloads {
     pub(crate) fn new(pending: PendingRequests, id: String, attempt: ArticleLoadAttempt) -> Self {
@@ -75,7 +83,107 @@ impl LoaderDownloads {
             pending,
             id,
             attempt,
+            model_status: None,
         }
+    }
+    pub(crate) fn with_model_status(
+        mut self,
+        callback: impl Fn(xaga_core::embeddings::EmbeddingStartupStatus) + Send + Sync + 'static,
+    ) -> Self {
+        self.model_status = Some(Arc::new(callback));
+        self
+    }
+    pub(crate) fn is_pending(&self) -> bool {
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(&self.id)
+    }
+    pub(crate) fn progress(&self, bytes: u64, total: Option<u64>) {
+        let mut active = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(job) = active.as_mut() else {
+            return;
+        };
+        if job.last_progress == Some((bytes, total)) {
+            return;
+        }
+        job.last_progress = Some((bytes, total));
+        // Finish takes this same lock before publishing validation, so a late
+        // progress tick cannot regress validation back to downloading.
+        self.model_state(
+            xaga_core::embeddings::EmbeddingStartupState::Downloading,
+            bytes,
+            total,
+        );
+    }
+    fn model_state(
+        &self,
+        state: xaga_core::embeddings::EmbeddingStartupState,
+        bytes: u64,
+        total: Option<u64>,
+    ) {
+        let filename = {
+            let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            match pending.get(&self.id).map(|r| r.purpose) {
+                Some(crate::article_loader::LoaderPurpose::Model(file)) => file.name(),
+                _ => return,
+            }
+        };
+        if let Some(callback) = &self.model_status {
+            callback(xaga_core::embeddings::EmbeddingStartupStatus {
+                state,
+                filename: Some(filename.into()),
+                bytes_received: bytes,
+                total_bytes: total,
+                error: None,
+                diagnostic_id: Some(self.attempt.get_id()),
+            });
+        }
+    }
+    pub(crate) fn fail(&self, reason: String) {
+        self.note("model:download-failed", &reason);
+        self.cancel();
+        self.complete(Err(reason));
+    }
+    pub(crate) fn observe_native(
+        &self,
+        requested: bool,
+        accepted: bool,
+        source: &str,
+        url: &str,
+        destination: Option<String>,
+        success: Option<bool>,
+    ) {
+        self.attempt.record_download(
+            requested,
+            accepted,
+            crate::article_diagnostics::DownloadDiagnostic {
+                loader_label: format!("loader-{}", self.id),
+                source_url: source.into(),
+                current_url: None,
+                download_url: url.into(),
+                destination,
+                success,
+            },
+        );
+    }
+    pub(crate) fn redirect(&self, url: &str) {
+        self.attempt.add_event(
+            "native",
+            "model_redirect",
+            ArticleDiagnosticOutcome::Started,
+            "model:redirect",
+            url,
+        );
+    }
+    fn note(&self, code: &str, detail: &str) {
+        self.attempt.add_event(
+            "native",
+            "model_download",
+            ArticleDiagnosticOutcome::Warning,
+            code,
+            detail,
+        );
     }
     pub(crate) fn request(&self, url: &str) -> Result<std::path::PathBuf, DownloadRejection> {
         let mut active = self.active.lock().unwrap_or_else(|e| e.into_inner());
@@ -90,7 +198,13 @@ impl LoaderDownloads {
             return Err(DownloadRejection::AlreadyClaimed);
         }
         // Native phase chooses the validator, never the callback URL or server filename.
-        let staging = if request.purpose == crate::article_loader::LoaderPurpose::Image {
+        let staging = if let crate::article_loader::LoaderPurpose::Model(file) = request.purpose {
+            StagedDownload::new(
+                ModelValidator(file),
+                xaga_core::embeddings::model::MODEL_MAX_FILE_BYTES,
+            )
+            .map(DownloadJob::Model)
+        } else if request.purpose == crate::article_loader::LoaderPurpose::Image {
             StagedDownload::new(ImageValidator, IMAGE_MAX_BYTES).map(DownloadJob::Image)
         } else if request.partial.is_some() {
             StagedDownload::new(ImageValidator, IMAGE_MAX_BYTES).map(DownloadJob::Icon)
@@ -105,6 +219,7 @@ impl LoaderDownloads {
         *active = Some(ActiveDownload {
             url: url.to_owned(),
             staging,
+            last_progress: None,
         });
         drop(active);
         let monitor = self.clone();
@@ -120,8 +235,8 @@ impl LoaderDownloads {
                         .is_ok_and(|m| m.len() > job.staging.limit())
                 };
                 if oversized {
-                    monitor.complete(Err("download exceeds byte limit".into()));
                     monitor.cancel();
+                    monitor.complete(Err("download exceeds byte limit".into()));
                     break;
                 }
                 if !monitor
@@ -144,6 +259,13 @@ impl LoaderDownloads {
         }
         let job = active.take().unwrap();
         drop(active);
+        self.model_state(
+            xaga_core::embeddings::EmbeddingStartupState::Validating,
+            std::fs::metadata(job.staging.path())
+                .map(|m| m.len())
+                .unwrap_or(0),
+            None,
+        );
         let this = self.clone();
         // Image decoding and disk reads must not block the native UI thread.
         tauri::async_runtime::spawn_blocking(move || {
@@ -176,6 +298,15 @@ impl LoaderDownloads {
         let is_icon = !is_image && request.partial.is_some();
         let mut capture = request.partial.take().unwrap_or_default();
         match result {
+            Ok(Accepted::Model(file))
+                if matches!(
+                    request.purpose,
+                    crate::article_loader::LoaderPurpose::Model(_)
+                ) =>
+            {
+                capture.model_file = Some(file);
+                self.attempt.add_succeeded_event("download_validation");
+            }
             Ok(Accepted::Image(data)) if is_image => {
                 capture.image_data = Some(data);
                 self.attempt.add_succeeded_event("download_validation");
@@ -403,6 +534,68 @@ mod tests {
         assert!(capture.pdf_bytes.is_none());
         assert!(capture.favicon_data.is_none());
         assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn model_consumer_uses_the_manifest_and_transfers_staging_ownership() {
+        for valid in [true, false] {
+            let (downloads, rx) = fixture();
+            let file = xaga_core::embeddings::model::model_download_files()
+                .find(|file| file.name() == "config.json")
+                .unwrap();
+            {
+                let mut pending = downloads.pending.lock().unwrap();
+                let request = pending.get_mut("1").unwrap();
+                request.purpose = crate::article_loader::LoaderPurpose::Model(file);
+                request.partial = None;
+            }
+            let path = downloads
+                .request("https://example.org/response-without-model-name")
+                .unwrap();
+            let bytes = if valid {
+                include_bytes!("../tests/fixtures/model-config.bin").as_slice()
+            } else {
+                b"%PDF-unverified"
+            };
+            std::fs::write(&path, bytes).unwrap();
+            downloads.finish("https://example.org/response-without-model-name", true);
+            let capture = tokio::time::timeout(std::time::Duration::from_secs(2), rx)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(capture.model_file.is_some(), valid);
+            assert_eq!(capture.download_error.is_some(), !valid);
+            assert!(capture.pdf_bytes.is_none());
+            assert!(capture.html.is_empty());
+            assert_eq!(path.exists(), valid);
+            drop(capture);
+            assert!(!path.parent().unwrap().exists());
+        }
+    }
+    #[tokio::test]
+    async fn model_size_monitor_rejects_and_releases_oversize_staging() {
+        let (downloads, rx) = fixture();
+        let file = xaga_core::embeddings::model::model_download_files()
+            .next()
+            .unwrap();
+        {
+            let mut pending = downloads.pending.lock().unwrap();
+            let request = pending.get_mut("1").unwrap();
+            request.purpose = crate::article_loader::LoaderPurpose::Model(file);
+            request.partial = None;
+        }
+        let path = downloads.request("https://example.org/model").unwrap();
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(xaga_core::embeddings::model::MODEL_MAX_FILE_BYTES + 1)
+            .unwrap();
+        let capture = tokio::time::timeout(std::time::Duration::from_secs(2), rx)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(capture.download_error.is_some());
+        assert!(capture.model_file.is_none());
+        assert!(!path.parent().unwrap().exists());
     }
 
     #[test]

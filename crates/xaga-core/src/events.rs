@@ -22,6 +22,7 @@ pub struct AnnotationReplacement {
 }
 
 pub enum DomainEvent {
+    EmbeddingStartupChanged(crate::embeddings::EmbeddingStartupStatus),
     TagsChanged(crate::tags::TagSnapshot),
     EntryTagsChanged(crate::tags::EntryTagChange),
     AnnotationTagsChanged(crate::tags::AnnotationTagChange),
@@ -70,6 +71,7 @@ impl DomainEvent {
     /// `src/platform/events.ts` (`DOMAIN_EVENT`).
     pub fn name(&self) -> &'static str {
         match self {
+            DomainEvent::EmbeddingStartupChanged(_) => "embedding:startup-changed",
             DomainEvent::AnnotationTagsChanged(_) => "annotation-tags:changed",
             DomainEvent::EntryTagsChanged(_) => "entry-tags:changed",
             DomainEvent::TagsChanged(_) => "tags:changed",
@@ -168,6 +170,9 @@ mod tests {
                 annotations: Vec::new(),
                 favicon: None,
             }),
+            DomainEvent::EmbeddingStartupChanged(
+                crate::embeddings::EmbeddingStartupStatus::default(),
+            ),
             DomainEvent::EmbeddingChanged,
             DomainEvent::EmbeddingShutdown,
             DomainEvent::FeedRefreshed(Feed {
@@ -210,6 +215,7 @@ mod tests {
                 "annotation:replaced",
                 "annotation:removed",
                 "favicon:changed",
+                "embedding:startup-changed",
                 "embedding:changed",
                 "embedding:shutdown",
                 "feed:refreshed",

@@ -16,6 +16,11 @@ There is no preliminary reqwest PDF request. Main and settings windows reject
 downloads; article loaders select the PDF consumer before HTML capture and the
 image consumer during favicon capture.
 
+Model acquisition uses the same loader lifecycle with a native WebKit direct
+download adapter. It does not navigate model responses or depend on Wry's MIME
+response-routing override. The Wry pin above remains the PDF and attachment
+routing patch. See [model acquisition](security/embedding_model_trust.md#webkit-acquisition-and-installation).
+
 ## Persistence and presentation
 
 Validated PDF bytes are committed through the library writer to

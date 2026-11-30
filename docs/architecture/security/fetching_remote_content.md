@@ -157,7 +157,7 @@ Every outbound consumer:
 1. **The article loader webview** (`article_loader.rs:104-110`). Each loader window is built with `WebviewWindowBuilder::proxy_url` pointing at the proxy. The proxy validates requests it receives; the WebKit loopback bypass described above remains outside that enforcement. Requires the `macos-proxy` feature to take effect on macOS.
 2. **Per-invocation fetch clients** (`fetch_client.rs`), reqwest clients whose `Proxy::all` points at the proxy. A client is built by the factory at each command invocation — feed commands build one per call — so settings changes apply on the next fetch without a relaunch. TLS is rustls. Used for:
    - **Feed XML** — all feed commands (`add_feed`, `refresh_all_feeds`, `import_feeds`) fetch through it (`commands/feeds.rs`). Feed URLs are normalized to https, so they use the CONNECT path.
-3. **The embedding model download** (`download_model`, `crates/xaga-core/src/embeddings/model.rs`). Its URL is a compile-time constant, but its redirect chain is server-controlled (`resolve/main` redirects to HF's CDN), so it dials through the proxy like everything else: the app passes a client built by `network_proxy::proxied_client` (`lib.rs`); the CLI's `download-model` command starts its own proxy instance with both settings at their secure defaults. Download verifies every streamed file against the pinned manifest before installation. Each later load re-verifies the already-read installed bytes before fastembed or ONNX Runtime receives them; mismatch fails locally without deleting files or initiating network recovery.
+3. **The embedding model download** uses the article loader's isolated WebKit view and scoped proxy (`src-tauri/src/model_download.rs`). A native adapter starts a direct `WKDownload`, so model responses never enter the page renderer. The initial URL and each redirect pass the proxy's destination policy before connecting; the proxy revalidates and pins its connection. The CLI uses installed models and directs acquisition to the desktop app. Every file and complete staged set is checked against the pinned manifest before installation. Later loads re-verify the installed bytes before fastembed or ONNX Runtime receives them; mismatch fails locally without initiating network recovery.
 
 **Atom retrieval stays on reqwest.** A feed publisher can observe repeated
 requests for the same feed URL and the network client's request signature.
@@ -337,15 +337,19 @@ The macOS native policy has a GUI smoke test: `cargo test -p xaga --test webview
 `resource_download.rs` owns app-generated temporary staging paths and the
 `ByteValidator` validation interface. It performs no network requests and no
 library writes. A consumer supplies a validator and a byte limit. Successful
-transport alone cannot release content: the staged regular file is read with a
-cap and the validator must return accepted output. Server filenames and callback
-completion paths do not choose which file is read. Each request retains its own
+transport alone cannot release content: staging checks that the assigned path
+contains a regular file within the consumer's limit before invoking the validator.
+Image and PDF validators retain the capped byte-read path. The validator can
+instead inspect the staged file incrementally and return its owner as accepted
+output, retaining temporary storage until the consumer moves or drops the file.
+Rejection and abandoned accepted output remove staging. Server filenames and
+callback completion paths do not choose which file is read. Each request retains its own
 assigned path, including on macOS where completion reports no path.
 
 `loader_download.rs` is the article-loader adapter. It accepts at most one
 resource per loader. The native request ID and pending capture phase choose
 the consumer: PDF before article HTML capture, favicon during favicon capture,
-or content image for an explicitly image-purpose request. Content images can
+content image for an explicitly image-purpose request, or model file for a native model purpose carrying a compiled manifest entry. Content images can
 start directly from an image URL without a preceding article capture. Downloads
 without a pending consumer are rejected. Renderer callbacks cannot replace a
 capture while its native download is active. The callback may report a redirected URL, as
@@ -386,11 +390,12 @@ just as publisher HTML can. Script execution there is intentional; byte validati
 is not an execution barrier. The confirmed loopback proxy-bypass limitation
 described above applies to this acquisition context too.
 
-Disk growth is checked every 50 ms during transfer. Crossing the consumer limit (8 MiB for icons, 64 MiB for PDFs) completes the
+Disk growth is checked every 50 ms during transfer. Crossing the consumer limit (8 MiB for images, 64 MiB for PDFs, 256 MiB for models) completes the
 capture with failure and lets the normal loader lifetime close the hidden window.
 This sampled guard is not a hard disk quota: writes can overshoot between checks.
-The existing overall loader deadline remains in force. No per-download cancel or
-progress API is exposed by the current Tauri callback. Temporary directories are
+The existing overall loader deadline remains in force. The ordinary Tauri download callback has no progress or cancel API. The native
+model adapter uses WebKit's direct download, redirect-decision, cancellation and
+progress interfaces while reusing this staging and completion path. Temporary directories are
 removed on normal completion, validation rejection, timeout, and window cleanup;
 process crashes may leave OS-temporary remnants. Automatic crash-recovery cleanup
 is not implemented. Decoding runs off the native UI thread; late results after a
@@ -530,6 +535,9 @@ validation limits leave the preceding WebKit transfer outside the size bound.
 
 Desktop startup checks only local model files after the library startup gate.
 A download or retry requires the user's confirmation. The request uses the
-proxied model client and the pinned manifest. Hugging Face receives the request
-IP address and can observe its timing. See [embedding model trust](embedding_model_trust.md)
+loader's WebKit downloader and the pinned manifest. Hugging Face receives the
+request IP address, WebKit's truthful request signature, and timing. The pinned
+revision, requested files and order can still distinguish Xaga; this does not
+establish indistinguishability from a browser. Model requests use fifteen-minute
+per-file deadlines and sampled size monitoring, with a 256 MiB acceptance limit. See [embedding model trust](embedding_model_trust.md)
 for installation, verification, and invalid-file removal.

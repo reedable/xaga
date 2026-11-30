@@ -212,18 +212,18 @@ export class TauriPlatform implements Platform {
   // Library -------------------------------------------------------------------
 
   async embeddingStartupState(): Promise<
-    import("./Platform").EmbeddingStartupState
+    import("./Platform").EmbeddingStartupStatus
   > {
     const name = "embedding_startup_state";
     const invoker = decorate(invoke).with(logged, { logger, name });
-    return invoker<import("./Platform").EmbeddingStartupState>(name);
+    return invoker<import("./Platform").EmbeddingStartupStatus>(name);
   }
 
   onEmbeddingStartupChanged(
-    callback: (state: import("./Platform").EmbeddingStartupState) => void
+    callback: (state: import("./Platform").EmbeddingStartupStatus) => void
   ): Promise<UnlistenFn> {
-    const name: AppEvent = "embedding:startup-changed";
-    return listen<import("./Platform").EmbeddingStartupState>(name, (event) =>
+    const name: DomainEvent = "embedding:startup-changed";
+    return listen<import("./Platform").EmbeddingStartupStatus>(name, (event) =>
       callback(event.payload)
     );
   }

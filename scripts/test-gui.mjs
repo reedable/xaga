@@ -32,6 +32,7 @@ for (const name of [
   "loader_loopback_webview",
   "feed_navigation_webview",
   "loader_lifecycle_webview",
+  "model_download_webview",
   "persisted_resources_webview",
 ]) {
   nativeTest(name);

@@ -32,6 +32,9 @@ impl Gate {
 
 pub(super) struct Response {
     body: Vec<u8>,
+    status: u16,
+    length_known: bool,
+    pub(super) headers: Mutex<Vec<String>>,
     mime: &'static str,
     redirect: Option<String>,
     before_headers: Option<Arc<Gate>>,
@@ -78,6 +81,7 @@ impl Server {
                                 let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
                                 return;
                             };
+                            response.headers.lock().unwrap().push(head.to_string());
                             response.seen.store(true, Ordering::SeqCst);
                             let first = (response.requests.fetch_add(1, Ordering::SeqCst) == 0)
                                 .then_some(&response.first_body_bytes_written);
@@ -87,7 +91,8 @@ impl Server {
                                 let _ = stream.write_all(headers.as_bytes()).await;
                                 return;
                             }
-                            let headers = format!("HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n", response.mime, response.body.len());
+                            let length = if response.length_known { format!("Content-Length: {}\r\n", response.body.len()) } else { String::new() };
+                            let headers = format!("HTTP/1.1 {} Fixture\r\nContent-Type: {}\r\n{length}Cache-Control: no-store\r\nConnection: close\r\n\r\n", response.status, response.mime);
                             if stream.write_all(headers.as_bytes()).await.is_err() { return; }
                             if let Some(gate) = &response.after_first_byte {
                                 if !write_body(&mut stream, &response.body[..1], &response.body_bytes_written, first).await { return; }
@@ -116,10 +121,33 @@ impl Server {
         before_headers: Option<Arc<Gate>>,
         after_first_byte: Option<Arc<Gate>>,
     ) -> Arc<Response> {
+        self.add_http_response(
+            path,
+            body,
+            mime,
+            200,
+            true,
+            before_headers,
+            after_first_byte,
+        )
+    }
+    pub(super) fn add_http_response(
+        &self,
+        path: &str,
+        body: Vec<u8>,
+        mime: &'static str,
+        status: u16,
+        length_known: bool,
+        before_headers: Option<Arc<Gate>>,
+        after_first_byte: Option<Arc<Gate>>,
+    ) -> Arc<Response> {
         self.add_route(
             path,
             Response {
                 body,
+                status,
+                length_known,
+                headers: Mutex::new(Vec::new()),
                 mime,
                 redirect: None,
                 before_headers,
@@ -136,6 +164,9 @@ impl Server {
             path,
             Response {
                 body: Vec::new(),
+                status: 302,
+                length_known: true,
+                headers: Mutex::new(Vec::new()),
                 mime: "text/plain",
                 redirect: Some(location.into()),
                 before_headers: None,

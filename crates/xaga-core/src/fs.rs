@@ -123,18 +123,6 @@ pub(crate) fn replace_dir_atomic(staging: &Path, dest: &Path) -> std::io::Result
     Ok(())
 }
 
-/// Async wrapper around [`replace_dir_atomic`], mirroring [`write_atomic_async`]:
-/// the blocking fsync/rename work runs on tokio's blocking thread pool.
-pub(crate) async fn replace_dir_atomic_async(
-    staging: PathBuf,
-    dest: PathBuf,
-) -> std::io::Result<()> {
-    match tokio::task::spawn_blocking(move || replace_dir_atomic(&staging, &dest)).await {
-        Ok(res) => res,
-        Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e)),
-    }
-}
-
 /// Fsyncs the contents of every file under `dir`, recursively. The durability
 /// half of [`replace_dir_atomic`]: without it, the rename can outlive a power
 /// loss that the file contents do not.
@@ -598,15 +586,6 @@ fn is_path_inode(file: &File, path: &Path) -> bool {
 #[cfg(not(unix))]
 fn is_path_inode(_file: &File, _path: &Path) -> bool {
     true
-}
-
-/// The account-wide xaga resource lock. The lock file is `settings.json`
-/// under [`data_root`]: holding its flock grants the right to write
-/// settings.json, download the embedding model, and use any future
-/// account-wide resource. Non-blocking: `None` means another live process
-/// holds it (or the data root is undeterminable).
-pub fn try_acquire_account_lock() -> Option<FileLock> {
-    FileLock::try_acquire(data_root()?.join("settings.json"))
 }
 
 /// Writes `bytes` to `path` while holding `held` — the lock on `path`'s

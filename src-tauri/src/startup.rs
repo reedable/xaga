@@ -61,33 +61,30 @@ pub(super) fn library_writer_for_startup(
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum EmbeddingStartupState {
-    Loading,
-    AwaitingLibraryChoice,
-    Missing,
-    Downloading,
-    DownloadFailed,
-    DownloadBusy,
-    Initializing,
-    InvalidRemoved,
-    InvalidBusy,
-    InvalidRetained,
-    InvalidReplaced,
-    Available,
-    Unavailable,
-}
+pub(crate) use xaga_core::embeddings::{EmbeddingStartupState, EmbeddingStartupStatus};
 
-pub(crate) fn emit_embedding_startup(app: &tauri::AppHandle, status: EmbeddingStartupState) {
+pub(crate) fn emit_embedding_status(app: &tauri::AppHandle, status: EmbeddingStartupStatus) {
+    if let Some(state) = app.try_state::<AppState>() {
+        *state.embedding_startup_state.write().unwrap() = status.clone();
+    }
     if let Some(main) = app.get_webview_window("main") {
-        events::emit_app(&main, events::AppEvent::EmbeddingStartupChanged(status));
+        events::emit_domain(
+            &main,
+            xaga_core::events::DomainEvent::EmbeddingStartupChanged(status),
+        );
     }
 }
 
-async fn await_library_choice(gate: &tokio::sync::Notify, startup: &RwLock<EmbeddingStartupState>) {
+pub(crate) fn emit_embedding_startup(app: &tauri::AppHandle, state: EmbeddingStartupState) {
+    emit_embedding_status(app, state.into());
+}
+
+async fn await_library_choice(
+    gate: &tokio::sync::Notify,
+    startup: &RwLock<EmbeddingStartupStatus>,
+) {
     gate.notified().await;
-    *startup.write().unwrap() = EmbeddingStartupState::Loading;
+    *startup.write().unwrap() = EmbeddingStartupState::Loading.into();
 }
 
 #[cfg(test)]
@@ -101,7 +98,7 @@ mod embedding_startup_state_tests {
             atomic::{AtomicBool, Ordering},
         };
         let gate = tokio::sync::Notify::new();
-        let startup = RwLock::new(EmbeddingStartupState::AwaitingLibraryChoice);
+        let startup = RwLock::new(EmbeddingStartupState::AwaitingLibraryChoice.into());
         let model_called = AtomicBool::new(false);
         let initialization = async {
             super::await_library_choice(&gate, &startup).await;
@@ -117,13 +114,16 @@ mod embedding_startup_state_tests {
         );
         assert!(!model_called.load(Ordering::SeqCst));
         assert_eq!(
-            *startup.read().unwrap(),
+            startup.read().unwrap().state,
             EmbeddingStartupState::AwaitingLibraryChoice
         );
         gate.notify_one();
         assert!(initialization.await.is_err());
         assert!(model_called.load(Ordering::SeqCst));
-        assert_eq!(*startup.read().unwrap(), EmbeddingStartupState::Loading);
+        assert_eq!(
+            startup.read().unwrap().state,
+            EmbeddingStartupState::Loading
+        );
         // A click arriving before the task waits is retained, not lost.
         gate.notify_one();
         super::await_library_choice(&gate, &startup).await;
@@ -148,7 +148,6 @@ mod embedding_startup_state_tests {
 pub(super) struct Startup {
     pub(super) state: AppState,
     pub(super) proxy_config: network_proxy::ProxyConfig,
-    pub(super) model_download_client: reqwest::Client,
     pub(super) layout_gate: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -176,12 +175,6 @@ pub(super) fn prepare() -> Startup {
         tauri::async_runtime::block_on(network_proxy::start(proxy_config.clone()))
             .expect("failed to start SSRF filtering proxy for the article loader");
 
-    // The model download dials through the proxy like every other outbound
-    // request (docs/architecture/security/fetching_remote_content.md,
-    // "Who dials through it").
-    let model_download_client = network_proxy::proxied_client(network_proxy_port)
-        .expect("failed to build the proxied model-download client");
-
     // Pre-created Arcs shared between .manage() and the .setup() closure.
     let library: Arc<RwLock<LibraryHandle>> = Arc::new(RwLock::new(LibraryHandle {
         path: PathBuf::new(),
@@ -205,7 +198,7 @@ pub(super) fn prepare() -> Startup {
     let sidebar_sort = Arc::new(RwLock::new(sidebar_sort::SidebarSort::default()));
     let embedding_service: Arc<Mutex<Option<EmbeddingService>>> = Arc::new(Mutex::new(None));
     let embedding_query_model: Arc<Mutex<Option<Arc<Embedder>>>> = Arc::new(Mutex::new(None));
-    let embedding_startup_state = Arc::new(RwLock::new(EmbeddingStartupState::Loading));
+    let embedding_startup_state = Arc::new(RwLock::new(EmbeddingStartupStatus::default()));
     let embeddings_read: Arc<Mutex<Option<EmbeddingsDb>>> = Arc::new(Mutex::new(None));
     let allowed_domains: Arc<RwLock<Vec<String>>> = Arc::new(RwLock::new(Vec::new()));
     let load_remote_image = Arc::new(RwLock::new(DEFAULT_LOAD_REMOTE_IMAGE));
@@ -263,7 +256,6 @@ pub(super) fn prepare() -> Startup {
     Startup {
         state,
         proxy_config,
-        model_download_client,
         layout_gate: Arc::new(std::sync::atomic::AtomicBool::new(true)),
     }
 }
@@ -287,7 +279,6 @@ pub(super) fn open_main_window(
 pub(super) fn initialize(
     app: &tauri::App,
     state: &AppState,
-    model_download_client: reqwest::Client,
     setup_gate_layout: Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let setup_account_lock = Arc::clone(&state.account_lock);
@@ -521,7 +512,7 @@ pub(super) fn initialize(
     let account_settings_path = settings_path.clone();
     if service_lock.is_none() {
         *setup_embedding_startup_state.write().unwrap() =
-            EmbeddingStartupState::AwaitingLibraryChoice;
+            EmbeddingStartupState::AwaitingLibraryChoice.into();
     }
     let initialization = tauri::async_runtime::spawn(async move {
         if service_lock.is_none() {
@@ -529,7 +520,6 @@ pub(super) fn initialize(
         }
         let state = app_handle.state::<AppState>();
         let publish = |status| {
-            *setup_embedding_startup_state.write().unwrap() = status;
             emit_embedding_startup(&app_handle, status);
         };
         let missing = !xaga_core::embeddings::model_present();
@@ -553,8 +543,11 @@ pub(super) fn initialize(
                     publish(EmbeddingStartupState::DownloadBusy);
                     continue;
                 };
-                let result = xaga_core::embeddings::download_model(&model_download_client).await;
-                drop(lease);
+                let result = if xaga_core::embeddings::model_present() {
+                    Ok(())
+                } else {
+                    crate::model_download::download(&app_handle, Arc::new(lease)).await
+                };
                 match result {
                     Ok(_) => {
                         publish(EmbeddingStartupState::Initializing);
@@ -562,7 +555,10 @@ pub(super) fn initialize(
                     }
                     Err(error) => {
                         log::error!("startup: model download failed: {error}");
-                        publish(EmbeddingStartupState::DownloadFailed);
+                        let mut status = state.embedding_startup_state.read().unwrap().clone();
+                        status.state = EmbeddingStartupState::DownloadFailed;
+                        status.error = Some(error.to_string());
+                        emit_embedding_status(&app_handle, status);
                     }
                 }
             }
@@ -591,7 +587,13 @@ pub(super) fn initialize(
             }
             Err(error) => {
                 log::error!("startup: model initialization failed: {error}");
-                publish(EmbeddingStartupState::Unavailable);
+                emit_embedding_status(
+                    &app_handle,
+                    EmbeddingStartupStatus {
+                        error: Some(error.to_string()),
+                        ..EmbeddingStartupState::Unavailable.into()
+                    },
+                );
                 return;
             }
         };
@@ -618,7 +620,7 @@ pub(super) fn initialize(
             // later commits appear after relaunch — same visibility rule as the
             // `.md` side (no live watcher; recovery-at-startup is the answer).
             let db = EmbeddingsDb::open_readonly(&lib_path).await;
-            let db_available = match db {
+            let (db_available, db_error) = match db {
                 Ok(db) => {
                     *setup_embeddings_read.lock().unwrap() = Some(db);
                     // A subsequent normal startup can recover a handle
@@ -633,19 +635,26 @@ pub(super) fn initialize(
                     {
                         *read_error = None;
                     }
-                    true
+                    (true, None)
                 }
                 Err(e) => {
                     log::error!("startup: read-only embeddings open failed: {e}");
-                    false
+                    (false, Some(e.to_string()))
                 }
             };
             *setup_embedding_query_model.lock().unwrap() = Some(model);
-            publish(if db_available {
-                EmbeddingStartupState::Available
-            } else {
-                EmbeddingStartupState::Unavailable
-            });
+            emit_embedding_status(
+                &app_handle,
+                EmbeddingStartupStatus {
+                    error: db_error,
+                    ..if db_available {
+                        EmbeddingStartupState::Available
+                    } else {
+                        EmbeddingStartupState::Unavailable
+                    }
+                    .into()
+                },
+            );
             return;
         };
 
@@ -741,7 +750,13 @@ pub(super) fn initialize(
             }
             Err(e) => {
                 log::error!("startup: embedding service failed: {e}");
-                publish(EmbeddingStartupState::Unavailable);
+                emit_embedding_status(
+                    &app_handle,
+                    EmbeddingStartupStatus {
+                        error: Some(e.to_string()),
+                        ..EmbeddingStartupState::Unavailable.into()
+                    },
+                );
             }
         }
     });
