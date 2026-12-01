@@ -89,7 +89,8 @@ export function buildEntryHtml(
   bodyHtml: string,
   title: string,
   style: HtmlReaderStyle,
-  annotations: SerializedAnnotation[] = []
+  annotations: SerializedAnnotation[] = [],
+  showReadingTime = false
 ): string {
   const { themeMode, fontFamily, fontSize, lineHeight } = style;
   const prefersDark = themeMode === "dark";
@@ -108,7 +109,6 @@ export function buildEntryHtml(
   // hash MUST be regenerated: run `node scripts/csp-hash.mjs` and paste the
   // printed value into app.security.csp (script-src) in src-tauri/tauri.conf.json.
   const annotationsJson = JSON.stringify(annotations).replace(/</g, "\\u003c");
-
   return `<!DOCTYPE html>
 <html>
   <head>
@@ -204,7 +204,7 @@ export function buildEntryHtml(
           z-index: -1;
         }
       }
-      article {
+      article, body > .xaga-reading-time {
         max-width: var(--article-width-max);
         margin: 1rlh auto;
       }
@@ -272,7 +272,7 @@ export function buildEntryHtml(
     </header>
     <!-- h1 spacer to keep the scroll position stable -->
     <h1 aria-hidden="true"><span class="xaga-reader-title">${escapeText(title)}</span></h1>
-    <article>${bodyHtml}</article>
+    <article${showReadingTime ? ' data-xaga-reading-time=""' : ""}>${bodyHtml}</article>
     <script type="application/json" id="__xaga_annotations__">${annotationsJson}</script><script>
     document.addEventListener('error', function(event) {
       const img = event.target;
@@ -292,6 +292,26 @@ export function buildEntryHtml(
     }, true);
     var __ANNOTATIONS__ = JSON.parse(document.getElementById('__xaga_annotations__').textContent || '[]');
     var __ARTICLE__ = document.querySelector('article');
+    let readingTime;
+
+    if (__ARTICLE__.hasAttribute('data-xaga-reading-time') &&
+        getComputedStyle(__ARTICLE__).display !== 'none') {
+      const words = new Intl.Segmenter(undefined, { granularity: 'word' });
+      let count = 0;
+      for (const segment of words.segment(__ARTICLE__.innerText)) {
+        if (segment.isWordLike) count++;
+      }
+      if (count) {
+        const minutes = Math.ceil(count / 200);
+        readingTime = document.createElement('p');
+        readingTime.className = 'xaga-reading-time';
+        const time = document.createElement('time');
+        time.dateTime = 'PT' + minutes + 'M';
+        time.textContent = 'About ' + minutes + (minutes === 1 ? ' minute' : ' minutes') + ' to read';
+        readingTime.append(time);
+        __ARTICLE__.before(readingTime);
+      }
+    }
 
     // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -304,7 +324,7 @@ export function buildEntryHtml(
           var p = node.parentElement;
           while (p && p !== root) {
             var tag = p.tagName ? p.tagName.toUpperCase() : '';
-            if (tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+            if (p === readingTime || tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
             if (p.getAttribute && p.getAttribute('aria-hidden') === 'true') return NodeFilter.FILTER_REJECT;
             if (tag === 'MARK' && p.dataset && p.dataset.annId) return NodeFilter.FILTER_REJECT;
             p = p.parentElement;

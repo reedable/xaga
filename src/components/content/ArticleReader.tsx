@@ -164,7 +164,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
               ?.content;
             if (content) article.content = content;
           }
-          const render = (value: string) =>
+          const render = (value: string, showReadingTime = false) =>
             attempt.runStep("render", async () =>
               buildEntryHtml(
                 await prepareEntryImages(
@@ -173,14 +173,16 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
                   (id, refs) => platform.readEntryImages(signal, id, refs)
                 ),
                 title,
-                htmlReaderStyle
+                htmlReaderStyle,
+                [],
+                showReadingTime
               )
             );
           // First display available local content, without waiting for remote recovery.
           const summaryHtml = article.description
             ? await render(article.description)
             : null;
-          const contentHtml = await render(article.content);
+          const contentHtml = await render(article.content, true);
           signal.throwIfAborted();
           setSummaryHtml(summaryHtml);
           setContentHtml(contentHtml);
@@ -206,7 +208,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
               ? updated.description
                 ? await render(updated.description)
                 : null
-              : await render(updated.content);
+              : await render(updated.content, true);
             signal.throwIfAborted();
             if (summary) setSummaryHtml(html);
             else setContentHtml(html);
@@ -245,7 +247,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       setAnnotationsFromArticle(article);
 
       const title = article.title ?? "Untitled";
-      const render = async (markdown: string) =>
+      const render = async (markdown: string, showReadingTime = false) =>
         buildEntryHtml(
           await prepareEntryImages(
             await markdownToHtml(markdown),
@@ -253,12 +255,14 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
             resolveEntryImages
           ),
           title,
-          htmlReaderStyle
+          htmlReaderStyle,
+          [],
+          showReadingTime
         );
       setSummaryHtml(
         article.description ? await render(article.description) : null
       );
-      setContentHtml(await render(article.content));
+      setContentHtml(await render(article.content, true));
     }, [
       entryId,
       htmlReaderStyle,

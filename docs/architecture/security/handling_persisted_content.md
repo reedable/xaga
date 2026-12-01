@@ -43,6 +43,12 @@ The rendering path applies its own controls and does not depend on ingest-time s
   titles may therefore end with a hard visual cutoff, while their complete text
   remains in the document for assistive technology. The duplicate layout spacer
   is `aria-hidden` and excluded from the reading pane's Find traversal.
+- **Estimated reading time is computed inside the reader document.** When
+  rendering the article body, the builder enables the estimate. The iframe
+  script segments the body's rendered text with `Intl.Segmenter` in word mode
+  and rounds up at 200 word-like segments per minute. It inserts the estimate
+  outside `<article>` and excludes it from Find. Feed summaries and bodies
+  without word-like text omit the estimate.
 - **Annotation identity is scoped to `<article>`.** Stored-highlight traversal,
   occurrence counting, and new-selection lookup exclude the sibling header.
   Selections wholly inside the header or crossing the header/article boundary
