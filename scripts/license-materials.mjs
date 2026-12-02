@@ -54,6 +54,8 @@ const noticeName =
 // Unknown terms fail closed. OR selects one supported alternative; AND retains all obligations.
 const supported = new Set([
   "MIT",
+  "LicenseRef-Reedable-Proprietary",
+  "LicenseRef-Unknown",
   "Apache-2.0",
   "BSD-2-Clause",
   "BSD-3-Clause",
@@ -392,7 +394,7 @@ export function generateMaterials(root, target = releaseTarget, execute = run) {
   writeJson(join(output, "inventory.json"), inventory);
   writeFileSync(
     join(output, "SOURCE-INSTRUCTIONS.txt"),
-    "Third-party licenses and source\n\nSee inventory.json for every included component, selected license, immutable content identity, and notice file. The inventory conservatively includes normal Rust dependencies (including code generation inputs), emitted frontend packages, and bundled resources.\n\nMPL-2.0 source is supplied beside these instructions in sources/. Each sourceDirectory in inventory.json identifies the exact installed source used for that component, including any modifications. You may use, modify, and distribute those files under MPL-2.0; the license and source notices remain applicable. These rights are not restricted by the Xaga license. No request, payment, or network access is needed to obtain the supplied source.\n\nAll other selected licenses and preserved upstream notices are in notices/.\n"
+    "Third-party licenses and source\n\nSee inventory.json for every included component, selected license, immutable content identity, and notice file. The inventory conservatively includes normal Rust dependencies (including code generation inputs), emitted frontend packages, and bundled resources.\n\nMPL-2.0 source is supplied beside these instructions in sources/. Each sourceDirectory in inventory.json identifies the exact installed source used for that component, including any modifications. You may use, modify, and distribute those files under MPL-2.0; the license and source notices remain applicable. These rights are not restricted by the Xaga license. No request, payment, or network access is needed to obtain the supplied source.\n\nAll other selected licenses and preserved upstream notices are in notices/. Unknown identifies missing publisher licensing and binary source provenance. Its DISTRIBUTION notice preserves available upstream terms and source references and explains the limits of their verified correspondence to the binary. It conveys no additional rights.\n"
   );
   writeJson(join(output, "manifest.json"), fileManifest(output));
   return inventory;

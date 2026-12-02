@@ -58,8 +58,8 @@ pub async fn mark_entry_unread(id: String, state: State<'_, AppState>) -> Result
 }
 
 #[tauri::command]
-pub fn embedding_startup_state(state: State<'_, AppState>) -> EmbeddingStartupState {
-    *state.embedding_startup_state.read().unwrap()
+pub fn embedding_startup_state(state: State<'_, AppState>) -> crate::EmbeddingStartupStatus {
+    state.embedding_startup_state.read().unwrap().clone()
 }
 
 #[tauri::command]
@@ -79,7 +79,7 @@ fn admit_model_download(state: &AppState) -> Result<(), AppError> {
         .shutdown_started
         .load(std::sync::atomic::Ordering::SeqCst)
         || !matches!(
-            *startup,
+            startup.state,
             EmbeddingStartupState::Missing
                 | EmbeddingStartupState::DownloadFailed
                 | EmbeddingStartupState::DownloadBusy
@@ -89,7 +89,7 @@ fn admit_model_download(state: &AppState) -> Result<(), AppError> {
             "model download is not available in this state".into(),
         ));
     }
-    *startup = EmbeddingStartupState::Downloading;
+    *startup = EmbeddingStartupState::Downloading.into();
     Ok(())
 }
 
@@ -107,7 +107,7 @@ mod model_download_tests {
             EmbeddingStartupState::Available,
             EmbeddingStartupState::InvalidRemoved,
         ] {
-            *state.embedding_startup_state.write().unwrap() = unavailable;
+            *state.embedding_startup_state.write().unwrap() = unavailable.into();
             assert!(admit_model_download(&state).is_err());
         }
         for retryable in [
@@ -115,11 +115,11 @@ mod model_download_tests {
             EmbeddingStartupState::DownloadFailed,
             EmbeddingStartupState::DownloadBusy,
         ] {
-            *state.embedding_startup_state.write().unwrap() = retryable;
+            *state.embedding_startup_state.write().unwrap() = retryable.into();
             admit_model_download(&state).unwrap();
             assert!(admit_model_download(&state).is_err());
             assert_eq!(
-                *state.embedding_startup_state.read().unwrap(),
+                state.embedding_startup_state.read().unwrap().state,
                 EmbeddingStartupState::Downloading
             );
         }

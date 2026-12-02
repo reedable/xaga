@@ -1,0 +1,28 @@
+ONNX Runtime 1.18.1 — Pyke static distribution
+
+Xaga links the aarch64-apple-darwin archive supplied by ort-sys 2.0.0-rc.4:
+https://parcel.pyke.io/v2/delivery/ortrs/packages/msort-binary/1.18.1/ortrs-msort_static-v1.18.1-aarch64-apple-darwin.tgz
+SHA-256 b42be76afb9495983a6d5d498d56d5e685b018f1011ef4c5b8c56124b192fd37
+
+The archive contains onnxruntime/lib/libonnxruntime.a. It supplies no separate
+license, third-party notices, source revision, patch list, or build manifest.
+License status: unknown (LicenseRef-Unknown).
+It conveys no additional permission or license grant.
+
+The accompanying LICENSE and ThirdPartyNotices.txt are preserved from the
+public ONNX Runtime v1.18.1 source revision 387127404e6c1d84b3468c387d864877ed1c67fe:
+https://github.com/pykeio/onnxruntime/tree/387127404e6c1d84b3468c387d864877ed1c67fe
+They include Microsoft's MIT terms and the upstream third-party attributions.
+They describe that upstream source. The precise correspondence of the Pyke
+binary to that source, including modifications and third-party revisions,
+has not been independently established.
+
+Upstream source is publicly available at the revision above. Its pinned build
+dependencies are listed in cmake/deps.txt, including Eigen under MPL-2.0:
+https://github.com/pykeio/onnxruntime/blob/387127404e6c1d84b3468c387d864877ed1c67fe/cmake/deps.txt
+Eigen source revision e7248b26a1ed53fa030c5c459f7ea095dfd276ac:
+https://gitlab.com/libeigen/eigen/-/tree/e7248b26a1ed53fa030c5c459f7ea095dfd276ac
+
+These upstream materials and any applicable rights remain separate from
+Reedable's proprietary terms. Xaga's license does not grant rights over
+third-party code or resolve the missing binary provenance.

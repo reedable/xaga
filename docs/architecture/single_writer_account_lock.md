@@ -109,16 +109,18 @@ also detects changes by external programs that did not acquire the lock.
 - Settings writers return an explicit error immediately if another process holds
   the lock.
 - A model download’s caller holds the lock across check, download, and commit
-  (`download_model`, `crates/xaga-core/src/embeddings/model.rs`). The app uses
-  an account lease; the CLI takes the flock directly. A caller that encounters
-  contention skips downloading and rechecks the files produced by the holder.
+  (`src-tauri/src/model_download.rs` and core `ModelInstallation`). The app uses
+  an account lease. Contention reports that downloading is unavailable and leaves
+  an explicit retry action. Every attempt rechecks local availability under the
+  acquired right. Blocking installation work retains its own lease reference
+  until it finishes, including when its async caller is cancelled.
 - Readers do not lock. Atomic rename ensures a complete old or new file is read.
 
 ## Who takes it
 
 - Every app settings write through `update_settings`.
 - EasyPrivacy installation on launch or when enabling the preference.
-- User-requested model downloads and desktop startup removal of an invalid model file. The CLI also holds the right for `xaga-cli embeddings download-model`.
+- User-requested model downloads and desktop startup removal of an invalid model file.
 - Future operations on account resources, using this same lock.
 
 ## Limits

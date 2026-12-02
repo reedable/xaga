@@ -9,8 +9,11 @@ import {
   LinearProgress,
   Snackbar,
 } from "@mui/material";
-import { useEffect, useId, useState } from "react";
+import { useContext, useEffect, useId, useState } from "react";
 import { type EmbeddingStartupState, usePlatform } from "../platform/Platform";
+
+import ArticleDiagnosticsDialog from "./dialogs/ArticleDiagnosticsDialog";
+import { EmbeddingStartupStatusContext } from "../providers/EmbeddingStartupContext";
 
 const invalidDetails = {
   invalid_removed:
@@ -29,8 +32,10 @@ export function ModelDownloadControl({
   state: EmbeddingStartupState;
 }) {
   const platform = usePlatform();
+  const status = useContext(EmbeddingStartupStatusContext);
   const titleId = useId();
   const descriptionId = useId();
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [showLaunchPrompt, setShowLaunchPrompt] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [pending, setPending] = useState(false);
@@ -78,8 +83,15 @@ export function ModelDownloadControl({
     state === "missing" ||
     state === "download_failed" ||
     state === "download_busy";
-  const working = state === "downloading" || state === "initializing";
-  if (!canDownload && !working) return null;
+  const working =
+    state === "downloading" ||
+    state === "validating" ||
+    state === "installing" ||
+    state === "initializing";
+  const failed = state === "unavailable";
+  const total = status.totalBytes;
+  const received = status.bytesReceived ?? 0;
+  if (!canDownload && !working && !failed) return null;
 
   const dismiss = async () => {
     setActionFailed(false);
@@ -113,10 +125,20 @@ export function ModelDownloadControl({
 
   return (
     <>
+      {status.diagnosticId && (
+        <ArticleDiagnosticsDialog
+          open={diagnosticsOpen}
+          diagnosticId={status.diagnosticId}
+          onClose={() => setDiagnosticsOpen(false)}
+        />
+      )}
       <Snackbar open anchorOrigin={{ vertical: "top", horizontal: "center" }}>
         <Alert
+          data-testid="model-setup-status"
+          data-state={state}
+          sx={{ overflowWrap: "anywhere" }}
           severity={
-            state === "download_failed" || state === "download_busy"
+            state === "download_failed" || state === "download_busy" || failed
               ? "warning"
               : "info"
           }
@@ -139,11 +161,44 @@ export function ModelDownloadControl({
           {state === "download_busy" &&
             "Another Xaga process holds the account lock. Retry when it is available."}
           {state === "downloading" && "Downloading the search model…"}
+          {state === "validating" && "Verifying the search model…"}
+          {state === "installing" && "Installing the search model…"}
+          {failed &&
+            "Embedding features are unavailable. Search and related items are disabled. Restart Xaga to retry."}
+          {(state === "download_failed" || failed) && status.error && (
+            <details>
+              <summary>Details</summary>
+              <p>{status.error}</p>
+              {status.diagnosticId && (
+                <Button
+                  data-testid="model-diagnostics"
+                  onClick={() => setDiagnosticsOpen(true)}
+                >
+                  Download diagnostics
+                </Button>
+              )}
+            </details>
+          )}
+          {state === "downloading" && (
+            <span data-testid="model-transfer-progress">
+              {" "}
+              {status.filename} · {received.toLocaleString()} bytes
+              {total != null && ` of ${total.toLocaleString()}`}
+            </span>
+          )}
           {state === "initializing" &&
             "Preparing semantic search and related items…"}
           {working && (
             <LinearProgress
               aria-label="Search model setup progress"
+              variant={
+                state === "downloading" && total
+                  ? "determinate"
+                  : "indeterminate"
+              }
+              value={
+                total ? Math.min(100, (received / total) * 100) : undefined
+              }
               sx={{
                 display: "none",
                 "@media (prefers-reduced-motion: no-preference)": {

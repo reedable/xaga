@@ -30,12 +30,17 @@ notice paths, and any supplied source directory. SPDX `AND` retains all
 obligations; `OR` prefers an offered Apache-2.0 alternative and otherwise keeps
 the first supported alternative. Standard Apache-2.0 and MPL-2.0 texts are
 supplied from the versioned inputs recorded in `compliance/README.md`. Unsupported
-expressions, missing license declarations, missing notice files, stale reviewed
-supplements, and unreviewed native distributions fail generation. All discovered
+expressions, missing license declarations without a reviewed supplement, missing
+notice files, stale reviewed supplements, and unrecorded native distributions
+fail generation. The pinned Pyke archive uses
+`Unknown` to disclose missing publisher terms
+and binary provenance. Its preserved upstream notices and source references
+identify what is known and what has not been verified. This label supplies no
+license grant. Package verification requires the disclosure to be present. All discovered
 license, copying, copyright, attribution, and notice files are preserved,
 including nested vendored notices. License-file collection is a mechanical
-check; review that the preserved files cover the selected terms and bundled
-components before adding or updating a distribution input.
+check; review the preserved files and record any distribution uncertainty explicitly
+when adding or updating a distribution input.
 
 MPL source is copied from the exact installed package, including local
 modifications and existing source headers. Recipients receive these files in
@@ -82,9 +87,10 @@ archive and its bundled dependencies before adding a record.
 A failed generation writes all collected unresolved components to
 `target/compliance/unresolved.json` and removes the incomplete generated material, retaining only the empty
 directory marker.
-Resolve each reported item with matching upstream evidence or an explicit
-licensing decision. Obtain legal review before external distribution when the
-notice or source-distribution mechanism remains uncertain.
+Resolve missing distribution material by preserving available upstream evidence
+and explicitly disclosing undeclared publisher terms. A missing publisher
+license is recorded transparently in the packaged notices. Publishers need not
+issue a new licensing statement for this process.
 
 ## Final-package release gate
 

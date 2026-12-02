@@ -6,4 +6,22 @@ This component is proprietary. Its copyright owner authorizes its inclusion
 and distribution as part of Xaga. This notice does not grant a standalone
 license to redistribute, modify, or sublicense the component.
 
-Third-party components retain their respective licenses and notices.
+This software and its associated source code, documentation, and other files
+(collectively, the "Software") are proprietary and confidential.
+
+Third-party components, their notices, and their covered source are excluded
+from these proprietary terms and remain under their respective licenses.
+See resources/compliance/ in the application bundle for selected licenses,
+notices, and matching MPL-covered source. The EasyPrivacy resource under
+src-tauri/resources/easyprivacy/ has its own NOTICE.md and CC-BY-SA-3.0.txt.
+
+No part of the Software may be copied, modified, distributed, sublicensed, or
+used, in whole or in part, in any form or by any means, without the prior
+written permission of the copyright holder.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING
+FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.

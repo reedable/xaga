@@ -26,6 +26,18 @@ qrcode-generator package content and records its provenance. The package's
 registry integrity and resolved download are recorded separately in the
 shipped inventory.
 
+Additional component notices under `notices/` preserve upstream license files
+from the exact revisions recorded in the installed Cargo packages. Each entry
+in `supplements.json` records its immutable provenance and installed content
+identity.
+
+The ONNX Runtime notices preserve the available upstream 1.18.1 license and
+third-party notice files. `DISTRIBUTION.txt` records the exact Pyke archive hash,
+its missing licensing and build provenance, upstream source references, and
+the limits of verified correspondence between those sources and the binary.
+The owner directed this explicit disclosure instead of requiring a new
+licensing statement from the publisher.
+
 `notices/lliwio-css-0.0.5.txt` records the copyright owner's authorization to
 include the proprietary lliwio-css component in Xaga while retaining all rights
 reserved. Its `LicenseRef-Reedable-Lliwio-All-Rights-Reserved` declaration is

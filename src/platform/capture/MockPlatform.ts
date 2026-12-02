@@ -69,6 +69,17 @@ export class MockPlatform implements Platform {
     if (this.scenario === "reader-overflow") {
       this.data.articles.push(...createReaderOverflowFixtures());
     }
+    if (
+      this.scenario === "reading-time" ||
+      this.scenario === "reading-time-summary"
+    ) {
+      this.view =
+        this.scenario === "reading-time-summary" ? "summary" : "reader";
+      this.article("garden").content =
+        `<p>Short <strong>article</strong>.</p><p style="display: none">${"hidden ".repeat(401)}</p>`;
+      this.article("water").content = "你好世界。".repeat(201);
+      this.article("wood").content = "![Workshop](../images/capture/wood.png)";
+    }
     if (this.scenario === "sidebar-height") {
       const fixture = createSidebarHeightFixtures();
       this.data.topics.push(...fixture.topics);
@@ -338,15 +349,18 @@ export class MockPlatform implements Platform {
   continueLibraryReadOnly: Platform["continueLibraryReadOnly"] = async () => {
     this.readOnlyContinued = true;
   };
-  private modelState: import("../Platform").EmbeddingStartupState = "missing";
+  private modelState: import("../Platform").EmbeddingStartupStatus = {
+    state: "missing",
+  };
   onEmbeddingStartupChanged: Platform["onEmbeddingStartupChanged"] = (
     callback
   ) => this.subscribe("onEmbeddingStartupChanged", callback);
   private setModelStartupState(
-    state: import("../Platform").EmbeddingStartupState
+    state: import("../Platform").EmbeddingStartupState,
+    detail: Partial<import("../Platform").EmbeddingStartupStatus> = {}
   ) {
-    this.modelState = state;
-    this.emit("onEmbeddingStartupChanged", state);
+    this.modelState = { state, ...detail };
+    this.emit("onEmbeddingStartupChanged", this.modelState);
   }
   private modelDownloadAttempts = 0;
   getModelDownloadPrompt: Platform["getModelDownloadPrompt"] = async () =>
@@ -357,27 +371,64 @@ export class MockPlatform implements Platform {
     sessionStorage.setItem("capture-model-download-prompt", String(value));
   };
   requestModelDownload: Platform["requestModelDownload"] = async () => {
-    this.setModelStartupState("downloading");
+    this.setModelStartupState("downloading", {
+      filename: "model.onnx",
+      bytesReceived: 0,
+    });
     this.modelDownloadAttempts += 1;
+    const step = this.scenario === "model-download-progress" ? 1000 : 150;
+    setTimeout(
+      () =>
+        this.setModelStartupState("downloading", {
+          filename: "model.onnx",
+          bytesReceived: 4096,
+          totalBytes: 8192,
+        }),
+      step
+    );
+    setTimeout(() => this.setModelStartupState("validating"), step * 2);
+    setTimeout(() => this.setModelStartupState("installing"), step * 3);
     setTimeout(() => {
-      this.setModelStartupState(
+      const failed =
         this.scenario === "model-download-failure" &&
-          this.modelDownloadAttempts === 1
+        this.modelDownloadAttempts === 1;
+      const startupFailed = this.scenario === "model-download-startup-failure";
+      const busy =
+        this.scenario === "model-download-busy" &&
+        this.modelDownloadAttempts === 1;
+      this.setModelStartupState(
+        failed
           ? "download_failed"
-          : "available"
+          : startupFailed
+            ? "unavailable"
+            : busy
+              ? "download_busy"
+              : "available",
+        failed
+          ? {
+              error: "Fixture model checksum rejection",
+              diagnosticId: "model-fixture",
+            }
+          : startupFailed
+            ? { error: "Fixture embedding service startup failure" }
+            : {}
       );
-    }, 250);
+    }, step * 4);
   };
   embeddingStartupState: Platform["embeddingStartupState"] = async () => {
     if ((await this.isLibraryReadOnly()) && !this.readOnlyContinued)
-      return "awaiting_library_choice";
-    if (this.scenario === "model-download-invalid") return "invalid_removed";
+      return { state: "awaiting_library_choice" };
+    if (this.scenario === "model-download-invalid")
+      return { state: "invalid_removed" };
     if (this.scenario?.startsWith("model-download-")) return this.modelState;
     if (this.scenario === "upgrade-model-delayed")
       await new Promise((resolve) => setTimeout(resolve, 500));
-    return this.scenario === "upgrade-model-unavailable"
-      ? "unavailable"
-      : "available";
+    return {
+      state:
+        this.scenario === "upgrade-model-unavailable"
+          ? "unavailable"
+          : "available",
+    };
   };
   setWindowTitle: Platform["setWindowTitle"] = async (title) => {
     document.title = title;
@@ -515,7 +566,26 @@ export class MockPlatform implements Platform {
     `capture-diagnostic-${++this.sequence}`;
   addArticleDiagnosticEvent: Platform["addArticleDiagnosticEvent"] =
     async () => {};
-  getArticleDiagnostic: Platform["getArticleDiagnostic"] = async () => null;
+  getArticleDiagnostic: Platform["getArticleDiagnostic"] = async (id) =>
+    id === "model-fixture"
+      ? {
+          id,
+          startedAtMs: 1,
+          mode: "model_download",
+          outcome: "failed",
+          events: [
+            {
+              elapsedMs: 10,
+              source: "native",
+              step: "download_validation",
+              outcome: "failed",
+              code: "model:checksum",
+              detail: "Fixture model checksum rejection",
+            },
+          ],
+          droppedEvents: 0,
+        }
+      : null;
   addAnnotation: Platform["addAnnotation"] = async (_signal, input) => {
     const article = this.article(input.reference);
     const existing = article.annotations.find((a) => a.id === input.id);
@@ -1040,6 +1110,15 @@ export class MockPlatform implements Platform {
     return null;
   };
   loadArticle: Platform["loadArticle"] = async (_signal, url) => {
+    if (
+      this.scenario === "reading-time" &&
+      url === this.article("garden").url
+    ) {
+      return {
+        mimeType: "text/html",
+        html: `<html><head><title>A garden for every season</title></head><body><article><p>${"Refreshed garden notes. ".repeat(100)}</p></article></body></html>`,
+      };
+    }
     if (!this.scenario?.startsWith("pdf-bookmarks") || url !== capturePdf.url)
       return this.unsupported("Downloading articles");
     if (!this.data.articles.some((entry) => entry.id === capturePdf.id))
@@ -1051,8 +1130,19 @@ export class MockPlatform implements Platform {
       pdfEntryId: capturePdf.id,
     };
   };
-  createArticle: Platform["createArticle"] = async () =>
-    this.unsupported("Creating articles from URLs");
+  createArticle: Platform["createArticle"] = async (signal, article) => {
+    if (this.scenario === "reading-time") {
+      const garden = this.article("garden");
+      if (article.url === garden.url) {
+        return this.saveArticle(signal, {
+          ...garden,
+          title: article.title,
+          content: article.content,
+        });
+      }
+    }
+    return this.unsupported("Creating articles from URLs");
+  };
   // Deterministic related results exercise populated Inspector layout without a model.
   queryByEntity: Platform["queryByEntity"] = async (
     signal,

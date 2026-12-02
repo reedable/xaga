@@ -38,7 +38,11 @@ Choose **Not now** to keep browsing and stop launch prompts. Use **Download
 model** in the main window to install it later, or turn on **Ask to download
 the search model at launch** in **Settings → General**. Semantic search,
 related items, and relevance ranking become available after installation
-and initialization succeed.
+and initialization succeed. During setup, Xaga shows download bytes when available,
+then reports verification and installation separately. If setup fails, open
+**Details** for the reported error. **Download diagnostics** opens the recent
+download record when one is available. A download failure or account-lock conflict
+leaves **Retry** available; retrying asks for confirmation again.
 
 If Xaga reports a model checksum failure, follow the message before reopening.
 If the damaged file was removed, the next launch offers the ordinary download
@@ -68,6 +72,11 @@ list, then click an article to open it in the reading pane.
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/reading-dark.png">
   <img src="images/user-guide/reading.png" alt="Xaga with All items on the left and A garden for every season open in the reading pane.">
 </picture>
+
+In Reader, the reading pane shows an estimated reading time above the article
+text. Xaga estimates 200 words per minute and rounds up to the next whole
+minute. The estimate appears when the article has readable body text. Summary
+view omits it.
 
 Opening an article marks it as read. To change that status, open **Share** in the
 reading pane's toolbar and choose **Mark as unread** or **Mark as read**. The

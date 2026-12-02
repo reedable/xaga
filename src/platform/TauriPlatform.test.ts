@@ -66,10 +66,10 @@ it("creates a topic with an existing member through one native command", async (
 });
 
 it("reads the embedding startup state from the native boundary", async () => {
-  invokeMock.mockResolvedValueOnce("unavailable");
-  await expect(new TauriPlatform().embeddingStartupState()).resolves.toBe(
-    "unavailable"
-  );
+  invokeMock.mockResolvedValueOnce({ state: "unavailable" });
+  await expect(new TauriPlatform().embeddingStartupState()).resolves.toEqual({
+    state: "unavailable",
+  });
   expect(invokeMock).toHaveBeenLastCalledWith("embedding_startup_state");
 });
 

@@ -26,7 +26,7 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
         embedding_query_model: Arc::new(Mutex::new(None)),
         model_download_requested: Default::default(),
         model_download_prompt: Arc::new(RwLock::new(true)),
-        embedding_startup_state: shared(EmbeddingStartupState::Unavailable),
+        embedding_startup_state: shared(EmbeddingStartupState::Unavailable.into()),
         embeddings_read: Arc::new(Mutex::new(None)),
         allowed_domains: shared(Vec::new()),
         named_stores_supported: true,

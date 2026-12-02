@@ -3,24 +3,19 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use clap::{Args, Subcommand};
-use xaga_core::embeddings::{
-    DEFAULT_MODEL_REPO, EmbeddingsDb, default_model_dir, load_default_embedder, model_files_present,
-};
+use xaga_core::embeddings::{EmbeddingsDb, load_default_embedder};
 use xaga_core::fs::FileLock;
 use xaga_core::library;
-use xaga_core::network_proxy;
 use xaga_core::recovery;
 
 use crate::die;
-
-const DOWNLOAD_CMD: &str = "xaga-cli embeddings download-model";
 
 async fn make_embedder() -> Arc<xaga_core::embeddings::Embedder> {
     match load_default_embedder().await {
         Ok(e) => e,
         Err(e) => {
             eprintln!("error: {e}");
-            eprintln!("       Run:  {DOWNLOAD_CMD}");
+            eprintln!("       Open the Xaga desktop app to download a missing search model.");
             std::process::exit(1);
         }
     }
@@ -49,12 +44,6 @@ pub enum EmbeddingsCommand {
     Embed {
         /// Path to the markdown file to embed
         path: PathBuf,
-    },
-    /// Download the embedding model from HuggingFace
-    DownloadModel {
-        /// Connect directly, bypassing Xaga's network proxy and address validation
-        #[arg(long)]
-        no_proxy: bool,
     },
     /// Sample pairwise similarities and print a histogram to help choose thresholds
     Calibrate {
@@ -206,10 +195,6 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
             }
         }
 
-        EmbeddingsCommand::DownloadModel { no_proxy } => {
-            download_model(no_proxy).await;
-        }
-
         EmbeddingsCommand::Calibrate { sample, min } => {
             let db = match EmbeddingsDb::open_readonly(data_dir).await {
                 Ok(db) => db,
@@ -282,66 +267,6 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
     }
 }
 
-async fn download_model(no_proxy: bool) {
-    let model_dir = default_model_dir();
-
-    if model_files_present(&model_dir) {
-        println!("Model already present at {}", model_dir.display());
-        return;
-    }
-
-    println!(
-        "Downloading model {DEFAULT_MODEL_REPO} into {} (this may take a while)…",
-        model_dir.display()
-    );
-
-    let client = if no_proxy {
-        // This explicit escape hatch also ignores system proxy environment
-        // variables. HTTPS remains mandatory, and downloaded files are still
-        // verified against the pinned manifest checksums before installation.
-        reqwest::Client::builder()
-            .no_proxy()
-            .https_only(true)
-            .build()
-            .unwrap_or_else(|e| die(e))
-    } else {
-        // Dial through the network proxy so redirect hops are address-validated
-        // and plaintext HTTP is refused. Both settings stay at their secure
-        // defaults (no plaintext, CONNECT to 443 only).
-        let http_allowed = Arc::new(std::sync::RwLock::new(false));
-        let connect_nonstandard_ports_allowed = Arc::new(std::sync::RwLock::new(false));
-        let proxy_port = network_proxy::start(network_proxy::ProxyConfig::new(
-            http_allowed,
-            connect_nonstandard_ports_allowed,
-        ))
-        .await
-        .unwrap_or_else(|e| die(e));
-        network_proxy::proxied_client(proxy_port).unwrap_or_else(|e| die(e))
-    };
-
-    if xaga_core::embeddings::model_present() {
-        println!("Done. You can now run:  {DOWNLOAD_CMD_DONE}");
-        return;
-    }
-    // Caller acquires the account right (a single CLI invocation → one holder, no
-    // self-contention); direct flock. Another process holding it → skip.
-    let Some(_account_lock) = xaga_core::fs::try_acquire_account_lock() else {
-        println!(
-            "Another xaga process holds the account lock (it may be \
-             downloading the model right now) — skipped."
-        );
-        return;
-    };
-    match xaga_core::embeddings::download_model(&client).await {
-        Ok(_) => {
-            println!("Done. You can now run:  {DOWNLOAD_CMD_DONE}");
-        }
-        Err(e) => die(e),
-    }
-}
-
-const DOWNLOAD_CMD_DONE: &str = "xaga-cli embeddings reindex";
-
 #[cfg(test)]
 mod tests {
     use clap::Parser;
@@ -355,20 +280,26 @@ mod tests {
     }
 
     #[test]
-    fn download_model_uses_proxy_by_default() {
-        let cli = TestCli::try_parse_from(["test", "download-model"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            EmbeddingsCommand::DownloadModel { no_proxy: false }
-        ));
+    fn model_acquisition_is_not_a_cli_command() {
+        for args in [
+            vec!["test", "download-model"],
+            vec!["test", "download-model", "--no-proxy"],
+            vec!["test", "status", "--no-proxy"],
+        ] {
+            assert!(TestCli::try_parse_from(args).is_err());
+        }
     }
 
     #[test]
-    fn download_model_accepts_explicit_proxy_bypass() {
-        let cli = TestCli::try_parse_from(["test", "download-model", "--no-proxy"]).unwrap();
+    fn installed_model_commands_remain_available() {
+        for command in ["status", "list", "recover", "reset", "reindex", "calibrate"] {
+            assert!(TestCli::try_parse_from(["test", command]).is_ok());
+        }
         assert!(matches!(
-            cli.command,
-            EmbeddingsCommand::DownloadModel { no_proxy: true }
+            TestCli::try_parse_from(["test", "embed", "article.md"])
+                .unwrap()
+                .command,
+            EmbeddingsCommand::Embed { .. }
         ));
     }
 }

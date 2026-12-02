@@ -64,6 +64,13 @@ export function validateMaterials(directory) {
       )
     )
       throw new Error(`Missing notice: ${component.id}`);
+    if (
+      component.selected.includes("LicenseRef-Unknown") &&
+      !component.notices.some((path) =>
+        readFileSync(join(directory, path), "utf8").includes("Unknown")
+      )
+    )
+      throw new Error(`Missing distribution disclosure: ${component.id}`);
     if (component.selected.includes("MPL-2.0")) {
       const source = component.sourceDirectory;
       if (
