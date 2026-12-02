@@ -42,6 +42,7 @@ function isSameNavigation(a: NavigationState, b: NavigationState) {
     a.articleScopeId === b.articleScopeId &&
     a.topicId === b.topicId &&
     a.feedId === b.feedId &&
+    a.openingFeedId === b.openingFeedId &&
     a.siteHostname === b.siteHostname &&
     a.shortcutId === b.shortcutId &&
     a.entryId === b.entryId &&
@@ -180,10 +181,11 @@ export default function useRouter() {
   );
 
   const selectEntry = useCallback(
-    (entry: Entry) => {
+    (entry: Entry, openingFeedId?: string) => {
       activateContent?.();
       const next: NavigationState = {
         ...state,
+        openingFeedId,
         entryId: entry.id,
         url: entry.url,
         annotationId: undefined,
@@ -201,6 +203,7 @@ export default function useRouter() {
       const sameArticle = state.entryId === annotation.reference;
       const next: NavigationState = {
         ...state,
+        openingFeedId: sameArticle ? state.openingFeedId : undefined,
         annotationId: annotation.id,
         entryId: annotation.reference,
         // Keep the resolved presentation when only the passage changes.
@@ -236,6 +239,7 @@ export default function useRouter() {
         ...state,
         url,
         entryId: undefined,
+        openingFeedId: undefined,
         annotationId: undefined,
         mimeType: undefined, // article_loader to determine mimeType
       };
@@ -283,10 +287,10 @@ export default function useRouter() {
   );
 
   const selectEntity = useCallback(
-    (entity: ManagedEntity | Collection) => {
+    (entity: ManagedEntity | Collection, openingFeedId?: string) => {
       if (isCollection(entity)) return selectCollection(entity);
       if (isShortcut(entity)) return selectShortcut(entity);
-      if (isEntry(entity)) return selectEntry(entity);
+      if (isEntry(entity)) return selectEntry(entity, openingFeedId);
       if (isAnnotation(entity) || isPartialAnnotation(entity))
         return selectAnnotation(entity);
       logger.error("Unknown entity type", entity);

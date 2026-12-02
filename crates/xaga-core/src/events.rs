@@ -176,6 +176,7 @@ mod tests {
             DomainEvent::EmbeddingChanged,
             DomainEvent::EmbeddingShutdown,
             DomainEvent::FeedRefreshed(Feed {
+                article_view: None,
                 id: String::new(),
                 url: String::new(),
                 title: String::new(),

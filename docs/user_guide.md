@@ -299,9 +299,22 @@ MiB that equal a whole number of bytes; timeouts accept whole seconds.
 ### Appearance
 
 Under **Reading**, **Default article view** selects **Summary** or **Reader**.
-Xaga starts in **Summary** and remembers your choice. **Summary** shows saved
-content. **Reader** fetches the publisher page if the body is missing. You can
-also request the page with **Refresh** or **Show Original Site**.
+Xaga starts in **Summary** and remembers your choice. **Summary** shows the
+saved summary. **Reader** shows the publisher page in the reading pane and
+fetches it if the body is missing. You can also request the page with
+**Refresh** or **Show Original Site**.
+
+To set a preference for one Feed, open **Edit Feed** and select **Summary** or
+**Reader** under **Default article view**. Choose **Use global default** to
+inherit the setting in Appearance. Xaga uses the preference of the Feed you
+opened the article from, including when you return with **Back** or **Forward**.
+Articles opened from **All items** use the global default.
+
+Use **Article view** in the reading pane to switch the current article between
+**Summary** and **Reader**. This choice lasts until you open another article or
+open the same article from a different Feed. You can switch views in a read-only
+library. Editing a Feed's default requires write access.
+
 The font, font size, and line height controls adjust the reading presentation.
 
 ### Privacy

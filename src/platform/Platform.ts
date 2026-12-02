@@ -134,7 +134,12 @@ export interface Platform {
     savedId?: string
   ): Promise<Feed>;
   refreshAllFeeds(signal: AbortSignal): Promise<FeedRefreshOutcome>;
-  renameFeed(signal: AbortSignal, feedId: string, title: string): Promise<Feed>;
+  updateFeedSettings(
+    signal: AbortSignal,
+    feedId: string,
+    title: string,
+    articleView: Feed["articleView"]
+  ): Promise<Feed>;
   removeFeed(signal: AbortSignal, feedUrl: string): Promise<string>;
 
   // Sites (derived from Entry URLs)

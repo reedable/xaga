@@ -87,12 +87,17 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
     [abortControllerRef, platform, setError]
   );
 
-  const renameFeed = useCallback(
-    async (feedId: string, title: string) => {
+  const updateFeedSettings = useCallback(
+    async (feedId: string, title: string, articleView: Feed["articleView"]) => {
       const signal = abortControllerRef.current.signal;
       setError(null);
       try {
-        return await platform.renameFeed(signal, feedId, title);
+        return await platform.updateFeedSettings(
+          signal,
+          feedId,
+          title,
+          articleView
+        );
       } catch (e) {
         setError(e);
         throw e;
@@ -133,7 +138,7 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
     requestFeeds,
     refreshAllFeeds,
     addFeed,
-    renameFeed,
+    updateFeedSettings,
     deleteFeed,
     setFeedPinned,
   };

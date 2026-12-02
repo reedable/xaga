@@ -83,7 +83,7 @@
     "commands::feeds::list_feeds",
     "commands::feeds::add_feed",
     "commands::feeds::refresh_all_feeds",
-    "commands::feeds::rename_feed",
+    "commands::feeds::update_feed_settings",
     "commands::feeds::remove_feed",
     "commands::feeds::list_entries",
     "commands::sites::list_sites",

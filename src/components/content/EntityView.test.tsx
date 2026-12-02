@@ -42,6 +42,8 @@ vi.stubGlobal(
 );
 vi.mock("@mui/material", () => ({
   useMediaQuery: () => false,
+  TextField: () => null,
+  MenuItem: () => null,
   Drawer: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
     open ? children : null,
   IconButton: ({ children }: { children: React.ReactNode }) => (

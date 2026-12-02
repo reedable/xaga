@@ -41,7 +41,7 @@ it.each(["Feed", "Topic"])(
                 url: "https://example.org",
               } as never
             }
-            onRename={save}
+            onUpdateSettings={save}
             onSaved={vi.fn()}
             onAdd={save}
             onDelete={save}
@@ -99,7 +99,7 @@ it.each(["Feed", "Topic"])(
                 url: "https://example.org",
               } as never
             }
-            onRename={save}
+            onUpdateSettings={save}
             onSaved={vi.fn()}
             onAdd={save}
             onDelete={save}

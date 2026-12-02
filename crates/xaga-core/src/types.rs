@@ -4,8 +4,8 @@
 use serde::Serialize;
 
 pub use crate::domain::{
-    Annotation, Article, COLOR_NAMES, Colorable, Countable, Document, Entity, Entry, Feed, Kind,
-    ManagedEntity, Note, Pinnable, Reference, Topic, WebResource,
+    Annotation, Article, ArticleView, COLOR_NAMES, Colorable, Countable, Document, Entity, Entry,
+    Feed, Kind, ManagedEntity, Note, Pinnable, Reference, Topic, WebResource,
 };
 
 // ── EntityFilter ────────────────────────────────────────────────────────────────

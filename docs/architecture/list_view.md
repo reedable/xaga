@@ -31,6 +31,14 @@ saved article and collection selections, discarding the temporary browsing
 selection. Article shortcuts open an article and therefore still push an article
 selection. Tag-selection history retains its existing behavior.
 
+When an article is opened from a Feed's ListView, the history entry records that
+Feed's ID as the opening context. The reader resolves the current saved Feed
+preference using that ID and inherits the global default if the Feed has no
+override or is unavailable. Opening through **All items**, search, a shortcut,
+or a URL uses the global default. The reading pane passes one effective article
+view to content loading and presentation. Its temporary view is held in
+presentation state and resets when the article or opening Feed changes.
+
 When Back/Forward restores a selection present in the filtered ListView, scroll
 that entity into view once, after the restored collection has loaded. Scrolling does not
 move keyboard focus. If the entity is excluded, leave the

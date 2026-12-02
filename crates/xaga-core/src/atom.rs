@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use chrono::{DateTime, FixedOffset, Utc};
 
-use crate::types::{Entry, Feed};
+use crate::types::{ArticleView, Entry, Feed};
 use crate::util::{feed_entry_id, normalize_url, url_hash12};
 
 /// Use atom_syndication for serializing and persisting Feed data in .atom (XML) format.
@@ -77,6 +77,40 @@ pub(crate) fn feed_created_at(atom: &Atom) -> Option<&str> {
 
 pub(crate) fn set_feed_created_at(atom: &mut Atom, created_at: &str) {
     set_local_field(atom, "created_at", created_at);
+}
+
+pub(crate) fn feed_article_view(atom: &Atom) -> Option<ArticleView> {
+    match local_fields(atom, "article_view")
+        .next()?
+        .value
+        .as_deref()?
+    {
+        "summary" => Some(ArticleView::Summary),
+        "reader" => Some(ArticleView::Reader),
+        _ => None,
+    }
+}
+
+pub(crate) fn set_feed_article_view(atom: &mut Atom, view: Option<ArticleView>) {
+    for (prefix, fields) in &mut atom.extensions {
+        if atom
+            .namespaces
+            .get(prefix)
+            .is_some_and(|uri| uri == XAGA_NAMESPACE)
+        {
+            fields.remove("article_view");
+        }
+    }
+    if let Some(view) = view {
+        set_local_field(
+            atom,
+            "article_view",
+            match view {
+                ArticleView::Summary => "summary",
+                ArticleView::Reader => "reader",
+            },
+        );
+    }
 }
 
 fn set_local_field(atom: &mut Atom, name: &str, value: &str) {
@@ -625,6 +659,7 @@ pub(crate) fn atom_to_feed(id: &str, feed: &Atom, unread_count: usize, created_a
             .expect("validated local Feed identity")
             .unwrap_or(id)
             .to_owned(),
+        article_view: feed_article_view(feed),
         url: self_link_url(feed).unwrap_or_default(),
         title: feed.title().value.clone(),
         description: feed.subtitle().map(|s| s.value.clone()),

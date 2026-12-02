@@ -257,6 +257,15 @@ This fixture uses the production native refresh command, IPC adapter, feed hook,
 and shared notification component together. A temporary library and controlled
 proxy supply one successful feed and one HTTP 403 failure. It checks the visible
 failure message, cleared loading, retry, and persistence of the successful feed.
+To verify the Feed article-view preference through the same native window
+without waiting for a visible notification, run the fixture in settings mode:
+
+```sh
+XAGA_TEST_FEED_SETTINGS_ONLY=1 cargo test -p xaga --test feed_refresh_webview --locked
+```
+
+This mode saves and clears the preference using the production settings command
+and checks the refresh response and the preference read from the saved Feed.
 It does not read or modify account settings or user libraries. The fixture page
 is test infrastructure and is not an application entry point.
 

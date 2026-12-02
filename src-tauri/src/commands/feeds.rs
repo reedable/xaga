@@ -2,7 +2,7 @@ use tauri::State;
 use xaga_core::embeddings::{Job, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::persistence::feeds;
-use xaga_core::types::{Entry, Feed};
+use xaga_core::types::{ArticleView, Entry, Feed};
 
 use super::parse_entity_filter;
 use crate::error::AppError;
@@ -203,30 +203,21 @@ pub async fn set_feed_pinned(
 }
 
 #[tauri::command]
-pub async fn rename_feed(
+pub async fn update_feed_settings(
     id: String,
     title: String,
+    article_view: Option<ArticleView>,
     state: State<'_, AppState>,
 ) -> Result<Feed, AppError> {
     let writer = crate::commands::require_writer(&state)?;
-    let (unread, bookmarked) = (
-        get_unread_ids(&state).await?,
-        get_bookmarked_ids(&state).await?,
-    );
+    let unread = get_unread_ids(&state).await?;
 
     let feed = writer
-        .rename_feed(
-            WriteTier::Interactive,
-            id.clone(),
-            title,
-            unread,
-            bookmarked,
-        )
+        .update_feed_settings(WriteTier::Interactive, id, title, article_view, unread)
         .await
         .map_err(AppError::from)?;
 
-    // Re-embed the feed row (title changed). `rename_feed` already returns the domain `Feed`;
-    // carry it on the job so the consumer embeds without touching the filesystem.
+    // Feed titles are indexed. The job reuses the vector when its inputs are unchanged.
     state.enqueue(Tier::Regular, Job::EmbedFeed { feed: feed.clone() });
 
     Ok(feed)

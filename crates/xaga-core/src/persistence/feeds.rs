@@ -13,7 +13,7 @@ use crate::{
         self_link_url, set_feed_created_at, set_title,
     },
     library_writer::{LibraryWriter, Tier as WriteTier, WriteToken},
-    types::{Article, Feed},
+    types::{Article, ArticleView, Feed},
     util::{normalize_url, url_hash12},
 };
 
@@ -174,7 +174,7 @@ pub async fn add_feed(
         };
 
     match commit_via_writer(writer, &id, &atom, new_entries, false).await {
-        Ok(created) => Ok((
+        Ok((atom, created)) => Ok((
             project_saved_feed(
                 library_dir,
                 atom_to_feed_with_unread(&id, &atom, unread, created_at(&path, &atom)),
@@ -203,6 +203,7 @@ fn fetch_url(raw: &str) -> Result<String> {
 
 fn seed_atom(id: String, url: String) -> Atom {
     feed_to_atom(&Feed {
+        article_view: None,
         id,
         url,
         title: String::new(),
@@ -250,14 +251,14 @@ async fn refresh_feed(
     let new_entries = fetch_and_merge(client, &mut existing, id, timeout_secs, max_body_bytes)
         .await
         .map_err(saved_refresh_error)?;
-    let created = commit_via_writer(writer, id, &existing, new_entries, true)
+    let (saved, created) = commit_via_writer(writer, id, &existing, new_entries, true)
         .await
         .map_err(saved_refresh_error)?;
 
     Ok((
         project_saved_feed(
             library_dir,
-            atom_to_feed_with_unread(id, &existing, unread, created_at),
+            atom_to_feed_with_unread(id, &saved, unread, created_at),
         )
         .await,
         created,
@@ -314,7 +315,7 @@ async fn commit_via_writer(
     atom: &Atom,
     new_entries: Vec<AtomEntry>,
     require_exists: bool,
-) -> Result<Vec<Article>> {
+) -> Result<(Atom, Vec<Article>)> {
     let mut created = Vec::new();
     for atom_entry in &new_entries {
         let entry = atom_to_entry(atom_entry);
@@ -338,7 +339,7 @@ async fn commit_via_writer(
             Err(e) => log::warn!("feed commit: entry {url}: {e}"),
         }
     }
-    writer
+    let saved = writer
         .write_feed_atom(
             WriteTier::Regular,
             id.to_string(),
@@ -347,7 +348,7 @@ async fn commit_via_writer(
         )
         .await
         .map_err(|e| FeedError::Writer(e.to_string()))?;
-    Ok(created)
+    Ok((saved.unwrap_or_else(|| atom.clone()), created))
 }
 
 /// Write a feed's `.atom` file. Invoked by the writer's `WriteFeedAtom` op, on the feed
@@ -362,12 +363,14 @@ pub(crate) async fn write_feed_atom(
     atom: &Atom,
     require_exists: bool,
     _token: WriteToken,
-) -> Result<()> {
+) -> Result<Option<Atom>> {
     if require_exists && !tokio::fs::try_exists(crate::library::feed_path(library_dir, id)).await? {
         log::info!("feed refresh: {id} was removed during fetch — not resurrecting");
-        return Ok(());
+        return Ok(None);
     }
-    write_atom_atomic(library_dir, id, atom).await
+    write_atom_atomic(library_dir, id, atom, true)
+        .await
+        .map(Some)
 }
 
 /// Re-fetch all feeds. Per-feed errors are collected rather than propagated early.
@@ -405,11 +408,12 @@ pub async fn refresh_all_feeds(
         let result: Result<(Feed, Vec<Article>)> = async {
             let new_entries =
                 fetch_and_merge(client, &mut existing, &id, timeout_secs, max_body_bytes).await?;
-            let created = commit_via_writer(writer, &id, &existing, new_entries, true).await?;
+            let (saved, created) =
+                commit_via_writer(writer, &id, &existing, new_entries, true).await?;
             Ok((
                 project_pin(
                     library_dir,
-                    atom_to_feed_with_unread(&id, &existing, unread, created_at),
+                    atom_to_feed_with_unread(&id, &saved, unread, created_at),
                 )
                 .await?,
                 created,
@@ -545,13 +549,13 @@ pub(crate) async fn read_feed(
     .await
 }
 
-/// Rename a feed by updating its `<title>` in the stored Atom file.
-pub(crate) async fn rename_feed(
+/// Update the title and article-view preference in one local Atom write.
+pub(crate) async fn update_feed_settings(
     library_dir: &Path,
     id: &str,
     new_title: &str,
+    article_view: Option<ArticleView>,
     unread: &HashSet<String>,
-    _bookmarked: &HashSet<String>,
     _token: WriteToken,
 ) -> Result<Feed> {
     validate_lookup(id)?;
@@ -564,7 +568,8 @@ pub(crate) async fn rename_feed(
     crate::atom::resolve_local_id(&feed, &path).map_err(FeedError::AtomParse)?;
     let created_at = created_at(&path, &feed);
     set_title(&mut feed, new_title);
-    write_atom_atomic(library_dir, id, &feed).await?;
+    crate::atom::set_feed_article_view(&mut feed, article_view);
+    let feed = write_atom_atomic(library_dir, id, &feed, false).await?;
     Ok(project_saved_feed(
         library_dir,
         atom_to_feed_with_unread(id, &feed, unread, created_at),
@@ -694,7 +699,12 @@ async fn fetch_xml(
     Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
-async fn write_atom_atomic(library_dir: &Path, id: &str, atom: &Atom) -> Result<()> {
+async fn write_atom_atomic(
+    library_dir: &Path,
+    id: &str,
+    atom: &Atom,
+    preserve_settings: bool,
+) -> Result<Atom> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
     let mut atom = atom.clone();
@@ -703,6 +713,16 @@ async fn write_atom_atomic(library_dir: &Path, id: &str, atom: &Atom) -> Result<
             let saved = parse_atom(&raw).map_err(FeedError::AtomParse)?;
             crate::atom::resolve_local_id(&saved, &path).map_err(FeedError::AtomParse)?;
             preserve_created_at(&path, feed_created_at(&saved), &mut atom)?;
+            if preserve_settings {
+                // The network fetch runs outside the Feed's writer lane.
+                if !saved.title().value.is_empty() {
+                    atom.set_title(saved.title().clone());
+                }
+                crate::atom::set_feed_article_view(
+                    &mut atom,
+                    crate::atom::feed_article_view(&saved),
+                );
+            }
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(e.into()),
@@ -710,7 +730,7 @@ async fn write_atom_atomic(library_dir: &Path, id: &str, atom: &Atom) -> Result<
     crate::atom::ensure_local_id(&mut atom, &path).map_err(FeedError::AtomParse)?;
     let buf = atom_to_xml(&atom).map_err(FeedError::AtomParse)?;
     crate::fs::write_atomic_async(crate::library::feed_path(library_dir, id), buf).await?;
-    Ok(())
+    Ok(atom)
 }
 
 #[cfg(test)]
@@ -718,6 +738,68 @@ mod tests {
     use super::*;
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
+
+    #[test]
+    fn feed_article_view_comes_from_the_local_atom_extension() {
+        let id = "feedid123456";
+        let mut atom = seed_atom(id.into(), "https://example.test/feed".into());
+        let article_view = |atom: &Atom| atom_to_feed(id, atom, 0, String::new()).article_view;
+        assert_eq!(article_view(&atom), None);
+
+        let incoming = r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:xaga="urn:xaga:atom">
+            <id>urn:example:feed</id><title>Example</title>
+            <updated>2026-01-01T00:00:00Z</updated>
+            <xaga:article_view>reader</xaga:article_view>
+        </feed>"#;
+        apply_incoming_xml(&mut atom, incoming, id).unwrap();
+        assert_eq!(article_view(&atom), None);
+
+        let saved_xml = incoming.replace(">reader<", ">summary<");
+        let mut saved = parse_atom(&saved_xml).unwrap();
+        apply_incoming_xml(&mut saved, incoming, id).unwrap();
+        assert_eq!(
+            article_view(&saved),
+            Some(crate::types::ArticleView::Summary),
+        );
+    }
+
+    #[tokio::test]
+    async fn feed_settings_survive_stale_refreshes_and_clearing_survives_reopening() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let id = "feedid123456";
+        tokio::fs::create_dir_all(crate::library::feeds_dir(library))
+            .await
+            .unwrap();
+        let atom = seed_atom(id.into(), "https://example.test/feed".into());
+        write_feed_atom(library, id, &atom, false, WriteToken::for_test())
+            .await
+            .unwrap();
+
+        let unread = HashSet::new();
+        let path = crate::library::feed_path(library, id);
+        let read = || read_feed(library, id, &unread, &unread);
+        for view in [Some(ArticleView::Reader), Some(ArticleView::Summary), None] {
+            let stale = parse_atom(&tokio::fs::read_to_string(&path).await.unwrap()).unwrap();
+            let updated = update_feed_settings(
+                library,
+                id,
+                "Example",
+                view,
+                &unread,
+                WriteToken::for_test(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(updated.article_view, view);
+            write_feed_atom(library, id, &stale, true, WriteToken::for_test())
+                .await
+                .unwrap();
+            assert_eq!(read().await.unwrap().article_view, view);
+        }
+        let saved = tokio::fs::read_to_string(&path).await.unwrap();
+        assert!(!saved.contains("article_view"));
+    }
 
     #[tokio::test]
     async fn failed_initial_refresh_reports_the_saved_subscription_for_retry() {
@@ -1005,11 +1087,11 @@ mod tests {
 
         let saved = parse_atom(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(feed_created_at(&saved), Some(initial_creation.as_str()));
-        let feed = rename_feed(
+        let feed = update_feed_settings(
             library,
             id,
             "Renamed",
-            &unread,
+            None,
             &unread,
             WriteToken::for_test(),
         )
@@ -1053,6 +1135,7 @@ mod tests {
             .await
             .unwrap();
         let atom = feed_to_atom(&Feed {
+            article_view: None,
             id: id.into(),
             url: "https://example.com/feed".into(),
             title: "T".into(),

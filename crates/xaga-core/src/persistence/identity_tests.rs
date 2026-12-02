@@ -269,11 +269,11 @@ async fn atom_writes_repair_missing_local_identity_and_reject_stale_conflicting_
     assert_eq!(feeds[0].id, "local");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), feed(""));
     writer
-        .rename_feed(
+        .update_feed_settings(
             Tier::Interactive,
             "local".into(),
             "Renamed".into(),
-            empty.clone(),
+            None,
             empty.clone(),
         )
         .await

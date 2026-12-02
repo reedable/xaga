@@ -152,6 +152,7 @@ export type ExportOutcome = {
 // ── Navigation ───────────────────────────────────────────────────────────────
 
 export type NavigationState = {
+  openingFeedId?: Feed["id"];
   /** Undefined: another scope; []: all Entries in Tags browsing. */
   tagIds?: string[];
   /** Selection-only identity update; list membership refresh waits for explicit navigation. */

@@ -39,7 +39,7 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "mark_entry_unread",
     "add_feed",
     "refresh_all_feeds",
-    "rename_feed",
+    "update_feed_settings",
     "remove_feed",
     "set_feed_pinned",
     "create_topic",

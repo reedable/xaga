@@ -111,7 +111,7 @@ export function AppLayout({
   const { requestTopics, createTopic, saveTopic, deleteTopic } =
     useTopics(abortControllerRef);
 
-  const { requestFeeds, addFeed, renameFeed, deleteFeed } =
+  const { requestFeeds, addFeed, updateFeedSettings, deleteFeed } =
     useFeeds(abortControllerRef);
 
   const closeEditTopic = useCallback(() => {
@@ -361,7 +361,7 @@ export function AppLayout({
           feed={editingFeed}
           onClose={closeEditFeed}
           onAdd={addFeed}
-          onRename={renameFeed}
+          onUpdateSettings={updateFeedSettings}
           onSaved={handleFeedSaved}
           onDelete={handleDeleteFeed}
         />
