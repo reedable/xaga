@@ -37,6 +37,7 @@ function fixture(t) {
     write(`${path}/LICENSE`, "MIT License fixture distribution terms");
   write("crate/lib.rs", "// MPL covered fixture source\n");
   write("crate/LICENSE", "Mozilla Public License Version 2.0");
+  write("crate/vendor/PATENTS", "Fixture patent distribution terms");
   write("compliance/licenses/Apache-2.0.txt", "Apache License Version 2.0");
   write(
     "compliance/licenses/MPL-2.0.txt",
@@ -143,6 +144,12 @@ test("generation preserves notices, selected licenses, exact MPL source, and sup
     readFileSync(join(f.root, "crate/lib.rs"), "utf8")
   );
   assert.ok(mpl.notices.length);
+  const patent = mpl.notices.find((path) => path.endsWith("/vendor/PATENTS"));
+  assert.ok(patent);
+  assert.equal(
+    readFileSync(join(f.output, patent), "utf8"),
+    "Fixture patent distribution terms"
+  );
   assert.deepEqual(validateMaterials(f.output).inventory, inventory);
   const before = fileManifest(f.output);
   f.generate();

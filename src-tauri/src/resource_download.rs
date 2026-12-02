@@ -172,6 +172,73 @@ fn validate_svg(bytes: &[u8]) -> Result<(), String> {
     }
 }
 
+/// Keep libavif's decoder and its borrowed input within one validation call.
+struct AvifDecoder(std::ptr::NonNull<libavif_sys::avifDecoder>);
+
+impl Drop for AvifDecoder {
+    fn drop(&mut self) {
+        // SAFETY: created by avifDecoderCreate, owned exclusively, destroyed once.
+        unsafe { libavif_sys::avifDecoderDestroy(self.0.as_ptr()) };
+    }
+}
+
+fn is_avif(bytes: &[u8]) -> bool {
+    let data = libavif_sys::avifROData {
+        data: bytes.as_ptr(),
+        size: bytes.len(),
+    };
+    // SAFETY: the read-only slice remains alive for this synchronous call.
+    unsafe { libavif_sys::avifPeekCompatibleFileType(&data) != 0 }
+}
+
+/// Decode each frame, without RGB conversion or collecting frame outputs.
+/// Count and dimensions are limited before decoding, and work is also bounded
+/// by cumulative frame pixels. Accepted bytes remain unchanged.
+fn validate_avif(bytes: &[u8]) -> Result<(), String> {
+    use libavif_sys::*;
+    const MAX_FRAME_PIXELS: u32 = 8 * 1024 * 1024;
+    const MAX_FRAMES: u32 = 256;
+    const MAX_TOTAL_PIXELS: u64 = 64 * 1024 * 1024;
+
+    // SAFETY: the decoder is exclusively owned by this scope. Its input borrows
+    // bytes, which outlives the decoder. Pointers returned by the library are
+    // checked before use; no Rust references survive a mutating library call.
+    unsafe {
+        let decoder = AvifDecoder(
+            std::ptr::NonNull::new(avifDecoderCreate()).ok_or("cannot create AVIF decoder")?,
+        );
+        let raw = decoder.0.as_ptr();
+        (*raw).maxThreads = 1;
+        (*raw).imageSizeLimit = MAX_FRAME_PIXELS;
+        (*raw).imageCountLimit = MAX_FRAMES;
+        (*raw).ignoreExif = AVIF_TRUE as _;
+        (*raw).ignoreXMP = AVIF_TRUE as _;
+        if avifDecoderSetIOMemory(raw, bytes.as_ptr(), bytes.len()) != AVIF_RESULT_OK
+            || avifDecoderParse(raw) != AVIF_RESULT_OK
+        {
+            return Err("invalid, unsupported, or oversized AVIF container".into());
+        }
+        let count = (*raw).imageCount;
+        let image = (*raw).image;
+        if image.is_null() || count <= 0 || count as u32 > MAX_FRAMES {
+            return Err("invalid AVIF frame count".into());
+        }
+        let pixels = u64::from((*image).width) * u64::from((*image).height);
+        if pixels == 0
+            || pixels > u64::from(MAX_FRAME_PIXELS)
+            || pixels * count as u64 > MAX_TOTAL_PIXELS
+        {
+            return Err("AVIF exceeds frame pixel budget".into());
+        }
+        for _ in 0..count {
+            if avifDecoderNextImage(raw) != AVIF_RESULT_OK {
+                return Err("invalid AVIF frame".into());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Content images retain their original encoding, dimensions and animation.
 /// The persistence read cap also bounds acquisition, so every accepted resource
 /// can subsequently be read by the reader.
@@ -185,20 +252,8 @@ impl ByteValidator for ImageValidator {
             return Err("image exceeds byte limit".into());
         }
         let format = image::guess_format(bytes).ok();
-        let media = if format == Some(image::ImageFormat::Avif) {
-            let avif = avif_parse::AvifData::from_reader(&mut Cursor::new(bytes))
-                .map_err(|_| "invalid AVIF container")?;
-            let metadata = avif
-                .primary_item_metadata()
-                .map_err(|_| "invalid AVIF image metadata")?;
-            avif.alpha_item_metadata()
-                .map_err(|_| "invalid AVIF alpha metadata")?;
-            if u64::from(metadata.max_frame_width.get())
-                * u64::from(metadata.max_frame_height.get())
-                > 8 * 1024 * 1024
-            {
-                return Err("oversized image".into());
-            }
+        let media = if is_avif(bytes) {
+            validate_avif(bytes)?;
             "image/avif"
         } else if format.is_none() {
             validate_svg(bytes)?;
@@ -308,26 +363,87 @@ mod tests {
     #[test]
     fn avif_uses_the_same_acceptance_for_download_callback_and_favicon() {
         use base64::Engine;
-        let bytes = include_bytes!("../tests/fixtures/color-profile.avif");
-        let accepted = ImageValidator.validate(bytes).unwrap();
-        assert!(accepted.starts_with("data:image/avif;base64,"));
-        assert_eq!(prepare_favicon(accepted.clone()).unwrap(), accepted);
-        assert_eq!(validate_image_data(&accepted).unwrap(), accepted);
-        assert_eq!(
-            base64::engine::general_purpose::STANDARD
-                .decode(accepted.split_once(',').unwrap().1)
-                .unwrap(),
-            bytes
-        );
-        let job = StagedDownload::new(ImageValidator, IMAGE_MAX_BYTES).unwrap();
-        std::fs::write(job.path(), bytes).unwrap();
-        assert_eq!(job.finish(true).unwrap(), accepted);
-        assert!(ImageValidator.validate(&bytes[..32]).is_err());
+        for bytes in [
+            include_bytes!("../tests/fixtures/color-profile.avif").as_slice(),
+            include_bytes!("../tests/fixtures/animated.avif").as_slice(),
+        ] {
+            let accepted = ImageValidator.validate(bytes).unwrap();
+            assert!(accepted.starts_with("data:image/avif;base64,"));
+            assert_eq!(prepare_favicon(accepted.clone()).unwrap(), accepted);
+            assert_eq!(validate_image_data(&accepted).unwrap(), accepted);
+            assert_eq!(
+                base64::engine::general_purpose::STANDARD
+                    .decode(accepted.split_once(',').unwrap().1)
+                    .unwrap(),
+                bytes
+            );
+            let job = StagedDownload::new(ImageValidator, IMAGE_MAX_BYTES).unwrap();
+            std::fs::write(job.path(), bytes).unwrap();
+            assert_eq!(job.finish(true).unwrap(), accepted);
+            assert!(ImageValidator.validate(&bytes[..32]).is_err());
+            assert!(ImageValidator.validate(&bytes[..bytes.len() - 1]).is_err());
+        }
         assert!(
             ImageValidator
                 .validate(&vec![0; IMAGE_MAX_BYTES as usize + 1])
                 .is_err()
         );
+    }
+
+    #[test]
+    fn animated_avif_validates_later_frames_and_cleans_rejected_staging() {
+        let bytes = include_bytes!("../tests/fixtures/animated.avif");
+        let mut corrupt = bytes.to_vec();
+        // This generated fixture's first stsz describes two color samples;
+        // its second color sample is the final media payload in the file.
+        let table = corrupt
+            .windows(4)
+            .position(|window| window == b"stsz")
+            .unwrap();
+        let last_size =
+            u32::from_be_bytes(corrupt[table + 20..table + 24].try_into().unwrap()) as usize;
+        let last_start = corrupt.len() - last_size;
+        corrupt[last_start..].fill(0);
+        // Establish that checking only the first frame would accept this file.
+        // SAFETY: exclusive decoder ownership, input alive until after Drop.
+        unsafe {
+            use libavif_sys::*;
+            let decoder = AvifDecoder(std::ptr::NonNull::new(avifDecoderCreate()).unwrap());
+            let raw = decoder.0.as_ptr();
+            (*raw).maxThreads = 1;
+            assert_eq!(
+                avifDecoderSetIOMemory(raw, corrupt.as_ptr(), corrupt.len()),
+                AVIF_RESULT_OK
+            );
+            assert_eq!(avifDecoderParse(raw), AVIF_RESULT_OK);
+            assert_eq!(avifDecoderNextImage(raw), AVIF_RESULT_OK);
+        }
+        assert!(ImageValidator.validate(&corrupt).is_err());
+        let job = StagedDownload::new(ImageValidator, IMAGE_MAX_BYTES).unwrap();
+        let path = job.path().to_owned();
+        std::fs::write(&path, corrupt).unwrap();
+        assert!(job.finish(true).is_err());
+        assert!(!path.parent().unwrap().exists());
+    }
+
+    #[test]
+    fn avif_rejects_frame_and_pixel_budgets() {
+        for bytes in [
+            include_bytes!("../tests/fixtures/avif-too-many-frames.avif").as_slice(),
+            include_bytes!("../tests/fixtures/avif-too-many-pixels.avif").as_slice(),
+            include_bytes!("../tests/fixtures/avif-oversized.avif").as_slice(),
+        ] {
+            assert!(ImageValidator.validate(bytes).is_err());
+        }
+        // Constant-sized samples can declare billions of frames in a small box.
+        let mut bytes = include_bytes!("../tests/fixtures/animated.avif").to_vec();
+        let table = bytes
+            .windows(4)
+            .position(|window| window == b"stsz")
+            .unwrap();
+        bytes[table + 8..table + 12].copy_from_slice(&1_u32.to_be_bytes());
+        bytes[table + 12..table + 16].copy_from_slice(&u32::MAX.to_be_bytes());
+        assert!(ImageValidator.validate(&bytes).is_err());
     }
 
     struct Signature;

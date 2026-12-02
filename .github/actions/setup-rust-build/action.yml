@@ -14,8 +14,8 @@ runs:
         workspaces: . -> target
         key: aarch64-apple-darwin
 
-    - name: Install Protocol Buffers compiler
+    - name: Install native build tools
       env:
         HOMEBREW_NO_AUTO_UPDATE: "1"
-      run: brew install protobuf && protoc --version
+      run: brew install protobuf cmake && protoc --version && cmake --version
       shell: bash

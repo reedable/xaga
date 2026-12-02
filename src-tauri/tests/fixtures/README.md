@@ -1,5 +1,18 @@
 # Image validation fixture
 
+`animated.avif` was generated for Xaga with Pillow 13.0.0 using two 16×16 RGBA
+frames, solid red `(255, 0, 0, 255)` and blue `(0, 0, 255, 128)`. Each lasts
+200 ms, loops indefinitely, and is saved with `quality=80` and `max_threads=1`.
+It exercises an `avis` sequence and a separate alpha track; it contains no
+third-party artwork.
+
+The same Pillow version generated three RGB red limit fixtures with
+`quality=1`, `speed=10`, `max_threads=1`, 200 ms per frame, and infinite looping:
+
+- `avif-too-many-frames.avif`: 257 frames of 1×1 pixels.
+- `avif-too-many-pixels.avif`: 65 frames of 1024×1024 pixels.
+- `avif-oversized.avif`: one 4096×4096 image.
+
 `color-profile.avif` is an unmodified copy of
 [red-at-12-oclock-with-color-profile-lossy.avif](https://github.com/link-u/avif-sample-images/blob/master/red-at-12-oclock-with-color-profile-lossy.avif).
 The source repository attributes the original image to Tony Payne

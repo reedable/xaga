@@ -39,6 +39,7 @@ for (const name of [
 }
 
 run(process.execPath, ["scripts/verify-svg-webview.mjs"]);
+nativeTest("persisted_resources_webview", { XAGA_PERSISTED_IMAGE: "avif" });
 
 for (const scenario of [
   "icon",
@@ -52,6 +53,9 @@ for (const scenario of [
   "avif",
   "avif-document",
   "avif-icon-document",
+  "animated-avif",
+  "animated-avif-document",
+  "animated-avif-icon-document",
   "pdf",
   "invalid-pdf",
   "favicon-pdf",

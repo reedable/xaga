@@ -492,9 +492,13 @@ therefore retained. This is not a claim that every animation frame was decoded
 by validation. SVG is checked with a non-rendering XML parser for a complete
 SVG root in the SVG namespace; validation does not execute scripts, resolve
 external entities, or fetch resources. It does not sanitize the original SVG.
-AVIF is checked using `avif-parse` for container structure and AV1 primary/alpha
-metadata, with a primary-image limit of 8 megapixels; this is not pixel decoding.
-The parser accepts still AVIF, not animated `avis` containers. Existing stored
+AVIF (including animated `avis` sequences) is detected with libavif's file-type
+probe and validated by libavif with the AOM decoder. Validation decodes every
+frame, including alpha, without converting to RGB or changing the original bytes.
+The decoder uses one thread, permits at most 256 frames and 8,388,608 pixels per
+frame, and rejects sequences exceeding 67,108,864 cumulative frame pixels before
+frame decoding. These limits bound work by input size, frame count, and pixels;
+they are not a wall-clock deadline or an exact decoder memory quota. Existing stored
 files still follow the local reading-pane display path. Acquisition continues to navigate in
 the isolated loader; these byte checks do not disable publisher scripts during
 that preceding navigation.
