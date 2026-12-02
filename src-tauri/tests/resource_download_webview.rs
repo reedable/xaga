@@ -75,6 +75,9 @@ fn main() {
             "avif",
             "avif-document",
             "avif-icon-document",
+            "animated-avif",
+            "animated-avif-document",
+            "animated-avif-icon-document",
             "pdf",
             "pdf-attachment",
             "invalid-pdf",
@@ -102,13 +105,15 @@ fn main() {
             | "svg-document"
             | "avif"
             | "avif-document"
+            | "animated-avif"
+            | "animated-avif-document"
     );
     let attachment = scenario.ends_with("-attachment");
     let malformed_image = scenario == "malformed-image-attachment";
     let html_as_image = scenario == "html-as-image-attachment";
     let missing_image = scenario == "missing-image";
     let svg = scenario.starts_with("svg");
-    let avif = scenario.starts_with("avif");
+    let avif = scenario.contains("avif");
     let image_document = scenario.ends_with("-document");
     let pdf = matches!(scenario.as_str(), "pdf" | "pdf-attachment" | "invalid-pdf");
     let favicon_pdf = scenario == "favicon-pdf";
@@ -206,7 +211,11 @@ fn main() {
     } else if svg {
         br#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="red"/></svg>"#.to_vec()
     } else if avif {
-        include_bytes!("fixtures/color-profile.avif").to_vec()
+        if scenario.starts_with("animated-") {
+            include_bytes!("fixtures/animated.avif").to_vec()
+        } else {
+            include_bytes!("fixtures/color-profile.avif").to_vec()
+        }
     } else if malformed_image {
         b"\x89PNG\r\n\x1a\n".to_vec()
     } else if html_as_image {

@@ -10,12 +10,18 @@ The standard license texts are preserved from these exact installed packages:
 | `licenses/MPL-2.0.txt`    | `avif-parse` 2.1.0 | `LICENSE`        |
 | `licenses/Apache-2.0.txt` | `bitreader` 0.3.11 | `LICENSE-APACHE` |
 
-Both packages are resolved in `Cargo.lock`; the source references are
+The texts were retrieved from these packages; the source references are
 [avif-parse 2.1.0](https://crates.io/crates/avif-parse/2.1.0) and
 [bitreader 0.3.11](https://crates.io/crates/bitreader/0.3.11).
 These standard texts supplement declarations of the same license when a
 package omits the full text. Existing component-specific notices are still
 preserved. Matching MPL source includes all original source headers.
+
+AVIF validation uses `libavif-sys` 0.18.0 (libavif 1.4.2) and `libaom-sys`
+0.18.1 (libaom 3.15.3), built from their packaged source with the AOM codec.
+Both declare BSD-2-Clause. Preserve their wrapper and vendored library notices,
+including libaom's `vendor/PATENTS` (Alliance for Open Media Patent License 1.0).
+The notice collector includes patent license files alongside copyright licenses.
 
 `notices/qrcode-generator-2.0.4.txt` preserves the copyright, MIT declaration,
 and trademark attribution from the first 17 lines of the installed

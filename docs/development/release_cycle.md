@@ -205,9 +205,10 @@ npm run build:alpha -- --no-bundle
 ```
 
 Rust compilation requires the Protocol Buffers compiler because Lance generates
-code during its build. On macOS, install it with `brew install protobuf` and
-verify it is available with `protoc --version`. The shared release pipeline installs
-this prerequisite before verification and building.
+code during its build, and CMake to build the bundled libavif and AOM image
+validator. On macOS, install them with `brew install protobuf cmake` and
+verify them with `protoc --version` and `cmake --version`. The shared release
+pipeline installs these prerequisites before verification and building.
 
 ## Prepare releases with GitHub Actions
 

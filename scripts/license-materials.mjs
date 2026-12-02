@@ -49,7 +49,7 @@ export function fileManifest(directory) {
 export const contentIdentity = (directory) =>
   sha256(JSON.stringify(fileManifest(directory)));
 const noticeName =
-  /^(licen[sc]es?|copying|copyright|notices?|authors|attributions?|third[-_]?party[-_]?notices)([._-]|$)/i;
+  /^(licen[sc]es?|copying|copyright|notices?|authors|attributions?|patents?|third[-_]?party[-_]?notices)([._-]|$)/i;
 
 // Unknown terms fail closed. OR selects one supported alternative; AND retains all obligations.
 const supported = new Set([

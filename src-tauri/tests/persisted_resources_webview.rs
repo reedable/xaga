@@ -29,13 +29,19 @@ async fn verify(app: tauri::AppHandle) {
 
     let server = resource_server::Server::new().await;
     let staging_before = resource_server::list_staging_directories();
+    let animated = std::env::var("XAGA_PERSISTED_IMAGE").as_deref() == Ok("avif");
     let mut png = std::io::Cursor::new(Vec::new());
     image::DynamicImage::new_rgba8(8, 8)
         .write_to(&mut png, image::ImageFormat::Png)
         .unwrap();
-    let bytes = png.into_inner();
+    let bytes = if animated {
+        include_bytes!("fixtures/animated.avif").to_vec()
+    } else {
+        png.into_inner()
+    };
     let expected_image = format!(
-        "data:image/png;base64,{}",
+        "data:{};base64,{}",
+        if animated { "image/avif" } else { "image/png" },
         base64::engine::general_purpose::STANDARD.encode(&bytes)
     );
     let redirect = server.add_redirect("/image", "/image-bytes");
@@ -187,6 +193,43 @@ async fn verify(app: tauri::AppHandle) {
     assert_eq!(redirect.requests.load(Ordering::SeqCst), 1);
     println!("PASS: known remote URL reuses local bytes without acquisition");
 
+    if animated {
+        let invalid = server.add_response(
+            "/invalid-avif",
+            bytes[..bytes.len() - 1].to_vec(),
+            "application/octet-stream",
+            None,
+            None,
+        );
+        let invalid_url = format!("http://localhost:{}/invalid-avif", server.address.port());
+        let invalid_source = format!("![invalid]({invalid_url})");
+        seed(&writer, &invalid_source, &local_summary).await;
+        let before = snapshot(&library);
+        let start = invalid_source.find(&invalid_url).unwrap();
+        let rejected = recover(
+            &app,
+            ImageRecovery {
+                summary: true,
+                expected: invalid_source.clone(),
+                patches: vec![ImagePatch {
+                    start,
+                    end: start + invalid_url.len(),
+                    original: invalid_url.clone(),
+                    url: invalid_url,
+                    css: false,
+                }],
+            },
+        )
+        .await;
+        assert_eq!(
+            rejected.meta.description.as_deref(),
+            Some(invalid_source.as_str())
+        );
+        assert_eq!(invalid.requests.load(Ordering::SeqCst), 1);
+        assert_eq!(snapshot(&library), before);
+        println!("PASS: truncated AVIF does not replace existing resources or commit references");
+    }
+
     let gate = Arc::new(resource_server::Gate::default());
     let stale_response = server.add_response(
         "/stale",
@@ -285,7 +328,13 @@ async fn verify(app: tauri::AppHandle) {
     })
     .await
     .expect("private download staging leaked");
+    if animated && std::env::var("XAGA_KEEP_AVIF_FIXTURE").as_deref() == Ok("1") {
+        seed(&writer, &local_summary, &local_summary).await;
+    }
     writer.shutdown().await;
+    if animated && std::env::var("XAGA_KEEP_AVIF_FIXTURE").as_deref() == Ok("1") {
+        println!("AVIF fixture library: {}", library.display());
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -294,12 +343,31 @@ fn main() {}
 #[cfg(target_os = "macos")]
 fn main() {
     let library = tempfile::tempdir().unwrap();
+    let keep = std::env::var("XAGA_KEEP_AVIF_FIXTURE").as_deref() == Ok("1");
+    if keep {
+        assert_eq!(std::env::var("XAGA_PERSISTED_IMAGE").as_deref(), Ok("avif"));
+        // Initialize only the explicitly retained fixture for bundled-app use.
+        let version = xaga_core::library::LibraryVersion::new(
+            env!("CARGO_PKG_VERSION_MAJOR").parse().unwrap(),
+            env!("CARGO_PKG_VERSION_MINOR").parse().unwrap(),
+        );
+        drop(
+            xaga_core::library::open(library.path(), version)
+                .unwrap()
+                .unwrap(),
+        );
+    }
+    let library_path = if keep {
+        library.keep()
+    } else {
+        library.path().to_path_buf()
+    };
     let passed = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let completed = passed.clone();
     let mut context = app_context();
     context.config_mut().app.windows.clear();
     tauri::Builder::default()
-        .manage(test_state(library.path().into()))
+        .manage(test_state(library_path))
         .manage(article_loader::PendingRequests::default())
         .manage(article_diagnostics::ArticleDiagnostics::default())
         .manage(loader_identity::LoaderSessions::default())

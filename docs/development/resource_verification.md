@@ -22,6 +22,26 @@ an edit during acquisition, read-only recovery and refused saves, and staging
 cleanup. Its local server and gates are shared with `loader_lifecycle_webview`.
 Both require a macOS desktop session.
 
+Run the same recovery checks with the animated AVIF fixture using:
+
+```sh
+XAGA_PERSISTED_IMAGE=avif cargo test -p xaga --test persisted_resources_webview --locked
+```
+
+This variant additionally checks that truncated AVIF leaves existing resources
+and references untouched. Both variants run in `npm run test:gui`.
+`e2e/animated-avif.spec.ts` checks animation of local bytes through the production
+Markdown, image-resolution, and reader HTML pipeline in Chromium, without image
+network requests. It does not establish bundled macOS WebKit playback.
+
+To prepare a disposable library for bundled playback verification, set
+`XAGA_KEEP_AVIF_FIXTURE=1` with `XAGA_PERSISTED_IMAGE=avif` in the native command.
+On success it prints the retained library path. Open that library in the bundled
+app and select **Article**; both Summary and Reader reference the recovered local
+animation. Observe the red and blue frames, quit, disconnect networking, and
+reopen it to verify offline animation. Record the app version/commit, macOS
+version, selected library, and observed playback before and after reopening.
+
 `loader_lifecycle_webview` also exercises WebKit-selected `srcset` and `<picture>`
 URLs with offline image capture disabled and enabled. It checks serialized
 selection metadata, successful capture pairings, alternative/title preservation,
@@ -68,6 +88,12 @@ removes staging. The fixture uses the loader WebKit configuration, a controlled 
 and a fixture download callback that calls the production validator.
 Image-document cases explicitly enable offline image capture, matching the
 production loader's enabled-capture initialization without reading user settings.
+
+The `animated-avif`, `animated-avif-document`, and `animated-avif-icon-document`
+cases check byte preservation for native content-image downloads, content-image
+callbacks, and favicon callbacks respectively. The matching `avif` cases retain
+still-image coverage. These cases run in `npm run test:gui`; the document cases
+use production loader JavaScript and shared validation in a fixture callback.
 
 ## Native image rendering smoke cases
 
