@@ -1,5 +1,12 @@
+import {
+  waitForCaptureReady,
+  articleButton,
+  control,
+  expect,
+  openArticle,
+  test,
+} from "./fixtures";
 import type { Page } from "@playwright/test";
-import { articleButton, control, expect, openArticle, test } from "./fixtures";
 
 const existing = "Everyday discoveries";
 const garden = "A garden for every season";
@@ -14,10 +21,7 @@ async function start(page: Page, scenario = "") {
   if (scenario === "read-only") {
     await control(page, "button", "continue-read-only").click();
   }
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await control(page, "button", "sidebar-topics-toggle").click();
 }
 

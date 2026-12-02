@@ -1,4 +1,5 @@
 import {
+  waitForCaptureReady,
   test,
   expect,
   startCapture,
@@ -101,10 +102,7 @@ test("allows collection tag filtering in a read-only library", async ({
     "button",
     "continue-read-only"
   ).click();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await control(page, "button", "filter-all").click();
   const input = page.getByTestId("filter-items").getByRole("combobox");
   await input.fill("Out");

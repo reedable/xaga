@@ -1,5 +1,7 @@
-import { control, setSidebarVisible } from "./fixtures";
 import {
+  waitForCaptureReady,
+  control,
+  setSidebarVisible,
   test,
   expect,
   startCapture,
@@ -323,10 +325,7 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
       ).xagaCapture!.reset()
     ),
   ]);
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await expect(page.getByTestId("reader-empty")).toBeVisible();
   await expect(
     control(page, "button", "sidebar-shortcuts-toggle")

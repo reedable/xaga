@@ -1,6 +1,14 @@
-import { expectSidebarSort, selectSidebarSort } from "./fixtures";
-import { control } from "./fixtures";
-import { test, expect, startCapture, openArticle } from "./fixtures";
+import {
+  waitForCaptureReady,
+  expectSidebarSort,
+  selectSidebarSort,
+  control,
+  test,
+  expect,
+  startCapture,
+  openArticle,
+} from "./fixtures";
+
 const additionalFeedUrl = "https://workshop.example/feed.xml";
 
 test("one keyboard-accessible sidebar sort choice applies across sections and survives restart", async ({
@@ -79,10 +87,7 @@ test("one keyboard-accessible sidebar sort choice applies across sections and su
   await expectSidebarSort(page, "alphabetical");
   await page.keyboard.press("Escape");
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await sort.click();
   await expectSidebarSort(page, "alphabetical");
   await selectSidebarSort(page, "unread");

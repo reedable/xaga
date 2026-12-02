@@ -1,4 +1,10 @@
-import { control, test, expect, openArticle } from "./fixtures";
+import {
+  waitForCaptureReady,
+  control,
+  test,
+  expect,
+  openArticle,
+} from "./fixtures";
 
 async function openChoice(
   page: import("@playwright/test").Page,
@@ -36,10 +42,7 @@ for (const theme of ["light", "dark"] as const) {
     });
     await control(dialog, "button", "continue-read-only").click();
     await expect(dialog).not.toBeVisible();
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-capture-ready",
-      "true"
-    );
+    await waitForCaptureReady(page);
     const badge = control(page, "button", "library-options-trigger");
     await expect(badge).toHaveAccessibleName(/\S/);
     await expect(badge).toHaveAttribute("aria-haspopup", "dialog");
@@ -196,10 +199,7 @@ for (const scenario of ["upgrade-model-delayed", "upgrade-model-unavailable"]) {
   }) => {
     const dialog = await openChoice(page, scenario);
     await control(dialog, "button", "continue-read-only").click();
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-capture-ready",
-      "true"
-    );
+    await waitForCaptureReady(page);
     await expect(dialog).not.toBeVisible();
     await expect(
       control(page, "button", "library-options-trigger")

@@ -1,5 +1,5 @@
-import type { Page } from "@playwright/test";
 import {
+  waitForCaptureReady,
   control,
   expect,
   openArticle,
@@ -7,6 +7,7 @@ import {
   shareAction,
   test,
 } from "./fixtures";
+import type { Page } from "@playwright/test";
 
 const additionalFeedUrl = "https://workshop.example/feed.xml";
 const garden = "A garden for every season";
@@ -16,10 +17,7 @@ const group = (page: Page, id: string) =>
   page.locator(`[data-shortcut-group="${id}"]`);
 async function start(page: Page, scenario = "shortcut-destination") {
   await page.goto(`/?scenario=${scenario}`);
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
 }
 const inGroup = (page: Page, id: string, title: string) =>
   group(page, id).getByRole("button", {

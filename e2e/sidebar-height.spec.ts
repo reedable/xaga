@@ -1,4 +1,5 @@
 import {
+  waitForCaptureReady,
   control,
   expect,
   openArticle,
@@ -7,6 +8,7 @@ import {
   scrollSidebarList,
   test,
 } from "./fixtures";
+
 import type { Page } from "@playwright/test";
 
 const selector = (page: Page) =>
@@ -181,10 +183,7 @@ test("long lists and depth five and twenty-four remain scrollable in compact mod
 }) => {
   await page.setViewportSize({ width: 1440, height: 480 });
   await page.goto("/?scenario=sidebar-height");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await expect(selector(page)).toBeVisible();
   const shortcuts = control(page, "list", "sidebar-shortcuts-list");
   for (const title of ["Collection 39", "Collection 79"]) {
@@ -216,10 +215,7 @@ test("compact read-only lists allow browsing and keep creation actions disabled"
     "button",
     "continue-read-only"
   ).click();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await chooseList(page, "SHORTCUTS");
   await expect(control(page, "button", "add-shortcut-group")).toBeDisabled();
   await chooseList(page, "TOPICS");

@@ -39,7 +39,15 @@ existing server so an unrelated app or native development server cannot silently
 supply the test UI. Startup failure fails the command.
 
 Each test receives a fresh browser context and page, starts a fresh in-memory
-mock dataset, and waits for `html[data-capture-ready="true"]`. Later steps wait
+mock dataset, and uses `waitForCaptureReady` to wait for `html[data-capture-ready="true"]`.
+Initial startup and reset use the test's existing total time budget, including
+capture module loading, provider initialization, fonts, and the first rendering
+frame. They do not use the five-second behavior-assertion deadline. A startup that
+never reaches the marker still fails at the test deadline; no retries or fixed
+startup sleeps are used. `e2e/capture-startup.spec.ts` holds the capture module
+request through an ordinary assertion's deadline, then releases it and requires
+startup to finish. The test rejects the previous short startup assertion.
+Later steps wait
 for visible UI results, including article headings, counts, highlights, and
 collection membership. Tests do not use fixed delays. Viewport, locale, timezone,
 color scheme, and motion preference are fixed in `playwright.config.ts`.

@@ -1,5 +1,12 @@
+import {
+  waitForCaptureReady,
+  control,
+  expect,
+  openArticle,
+  reader,
+  test,
+} from "./fixtures";
 import type { Page } from "@playwright/test";
-import { control, expect, openArticle, reader, test } from "./fixtures";
 
 const heading = (page: Page, id: string) =>
   page.locator(`[data-group-heading="${id}"]`);
@@ -16,10 +23,7 @@ async function start(
   await page.emulateMedia({ colorScheme: theme, reducedMotion: motion });
   await page.setViewportSize({ width: 1440, height });
   await page.goto(`/?scenario=sidebar-sticky&theme=${theme}`);
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await expect(heading(page, "sources")).toBeVisible();
 }
 async function scrollGroup(page: Page, id: string, distance: number) {
@@ -320,10 +324,7 @@ test("sticky group actions support creation, moving, drag and drop, and removal"
 async function startLegacyShortcutGroups(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?scenario=sidebar-sticky&legacyGroupPaths=true");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   const article = "A garden for every season";
   await openArticle(page, article);
   return { article, history: await page.evaluate(() => window.history.state) };
@@ -413,10 +414,7 @@ test("read-only shortcut groups retain expansion and sticky context", async ({
     "button",
     "continue-read-only"
   ).click();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await scrollGroup(page, "research", 300);
   await stacked(page, ["research", "background", "sources"]);
   await expect(

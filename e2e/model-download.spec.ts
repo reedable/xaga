@@ -1,4 +1,4 @@
-import { control, expect, test } from "./fixtures";
+import { waitForCaptureReady, control, expect, test } from "./fixtures";
 
 test("declining disables the launch prompt until enabled in Settings", async ({
   page,
@@ -9,17 +9,11 @@ test("declining disables the launch prompt until enabled in Settings", async ({
   await expect(prompt).toHaveAccessibleDescription(/\S/);
   await control(prompt, "button", "decline-model-download").click();
   await expect(prompt).toBeHidden();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await expect(control(page, "button", "open-model-download")).toBeEnabled();
 
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await expect(control(page, "button", "open-model-download")).toBeEnabled();
   await expect(prompt).toBeHidden();
 
@@ -60,10 +54,7 @@ test("an attempt and retry each require confirmation and success enables feature
   await expect(search).toBeEnabled();
   await expect(retry).toBeHidden();
   await expect(page.getByRole("progressbar")).toBeHidden();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
 });
 
 test("read-only startup waits for the library choice before prompting", async ({
