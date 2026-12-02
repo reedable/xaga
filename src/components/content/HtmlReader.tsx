@@ -368,6 +368,39 @@ export function HtmlReader({
     );
   }, [findQuery, findOpen]);
 
+  // Saved edits can originate in the Inspector as well as the tooltip. Update
+  // passage marks in the existing document so reading position is retained.
+  const previousAnnotations = useRef<Annotation[]>([]);
+  useEffect(() => {
+    const previous = previousAnnotations.current;
+    const current = annotations ?? [];
+    const changed = current.filter(
+      (annotation) =>
+        !previous.some((old) => old.id === annotation.id && old === annotation)
+    );
+    const removed = previous.filter(
+      (old) => !current.some((annotation) => annotation.id === old.id)
+    );
+    const frame = iframeRef.current?.contentWindow;
+    for (const annotation of [...removed, ...changed])
+      frame?.postMessage(
+        { type: "remove-highlight", annotationId: annotation.id },
+        "*"
+      );
+    if (changed.length)
+      frame?.postMessage(
+        {
+          type: "apply-highlights",
+          annotations: changed.map((annotation) => ({
+            ...annotation,
+            note: annotation.content,
+          })),
+        },
+        "*"
+      );
+    previousAnnotations.current = current;
+  }, [annotations]);
+
   // Reveal the annotation when it changes within an already-loaded article. The
   // initial load is handled by handleIframeLoad; a pre-load run here is a
   // harmless no-op (the message is dropped before the iframe doc is ready).

@@ -1,15 +1,66 @@
-import { useCallback, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { subscribe } from "./useEvents";
+import { useErrorSink } from "./useErrorSink";
 import { usePlatform } from "../platform/Platform";
 import type { Annotation, Article } from "../types";
 
 export function useAnnotations(abortControllerRef: RefObject<AbortController>) {
   const platform = usePlatform();
+  const { pushError } = useErrorSink();
+  const articleId = useRef<string | null>(null);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
 
   /** Called after readArticle() resolves to hydrate state from disk. */
   const setAnnotationsFromArticle = useCallback((article: Article) => {
+    articleId.current = article.id;
     setAnnotations(article.annotations ?? []);
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let revision = 0;
+    const refresh = async () => {
+      const id = articleId.current;
+      if (!id) return;
+      const request = ++revision;
+      try {
+        const article = await platform.readArticleScope(controller.signal, id);
+        if (
+          !controller.signal.aborted &&
+          articleId.current === id &&
+          request === revision
+        )
+          setAnnotations(article.annotations);
+      } catch (error) {
+        if (!controller.signal.aborted) pushError(error);
+      }
+    };
+    const cleanups = [
+      subscribe(() =>
+        platform.onAnnotationChanged((entity) => {
+          if ("reference" in entity && entity.reference === articleId.current)
+            void refresh();
+        })
+      ),
+      subscribe(() =>
+        platform.onAnnotationReplaced(({ entity }) => {
+          if ("reference" in entity && entity.reference === articleId.current)
+            void refresh();
+        })
+      ),
+      subscribe(() => platform.onAnnotationRemoved(() => void refresh())),
+    ];
+    return () => {
+      controller.abort();
+      cleanups.forEach((cleanup) => cleanup());
+    };
+  }, [platform, pushError]);
 
   /** Creates or updates an annotation. The caller owns the id. createdAt is set by the backend. */
   const saveAnnotation = useCallback(
