@@ -89,15 +89,19 @@ export async function scrollSidebarList(
   }, edge);
 }
 
+/** Startup shares the test's total budget; behavior assertions keep their own deadline. */
+export async function waitForCaptureReady(page: Page) {
+  await page
+    .locator('html[data-capture-ready="true"]')
+    .waitFor({ state: "attached" });
+}
+
 export async function startCapture(
   page: Page,
   theme: "light" | "dark" = "light"
 ) {
   await page.goto(theme === "dark" ? "/?theme=dark" : "/");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await expect(
     page.getByRole("button", {
       name: "A garden for every season",

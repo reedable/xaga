@@ -1,4 +1,10 @@
-import { control, expect, scrollSidebarList, test } from "./fixtures";
+import {
+  waitForCaptureReady,
+  control,
+  expect,
+  scrollSidebarList,
+  test,
+} from "./fixtures";
 
 for (const height of [900, 480]) {
   test(`virtual collections scroll, filter, select, and resize at ${height}px`, async ({
@@ -8,10 +14,7 @@ for (const height of [900, 480]) {
     await page.goto(
       `/?scenario=sidebar-height${height === 480 ? "&theme=dark" : ""}`
     );
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-capture-ready",
-      "true"
-    );
+    await waitForCaptureReady(page);
     const compactSelector = control(page, "combobox", "sidebar-list-selector");
     if (height === 480) {
       await compactSelector.click();
@@ -85,10 +88,7 @@ test("Tab and Shift+Tab traverse virtual rows and leave the list at its boundari
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 480 });
   await page.goto("/?scenario=sidebar-height");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   const selector = control(page, "combobox", "sidebar-list-selector");
   await selector.click();
   await page
@@ -136,10 +136,7 @@ test("tag rows retain Tab order between selection and actions", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await control(page, "button", "sidebar-tags-toggle").click();
   const list = control(page, "list", "sidebar-tags-list");
   const choices = list.getByRole("checkbox");

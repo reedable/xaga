@@ -1,4 +1,10 @@
+lliwio-css 0.0.5
+
 Copyright (c) 2026 Reedable. All rights reserved.
+
+This component is proprietary. Its copyright owner authorizes its inclusion
+and distribution as part of Xaga. This notice does not grant a standalone
+license to redistribute, modify, or sublicense the component.
 
 This software and its associated source code, documentation, and other files
 (collectively, the "Software") are proprietary and confidential.

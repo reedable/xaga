@@ -1,5 +1,5 @@
-import { control } from "./fixtures";
-import { test, expect } from "./fixtures";
+import { waitForCaptureReady, control, test, expect } from "./fixtures";
+
 for (const scenario of [
   "refresh-failure",
   "refresh-all-fail",
@@ -8,10 +8,7 @@ for (const scenario of [
 ]) {
   test(`${scenario}: shared error and retry cleanup`, async ({ page }) => {
     await page.goto(`/?scenario=${scenario}`);
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-capture-ready",
-      "true"
-    );
+    await waitForCaptureReady(page);
     const refresh = control(page, "button", "refresh").first();
     if (scenario !== "startup-refresh-failure") await refresh.click();
     const alert = page.getByRole("alert");
@@ -27,10 +24,7 @@ for (const scenario of [
 }
 test("no-new-article refresh succeeds without an error", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   const refresh = control(page, "button", "refresh").first();
   await refresh.click();
   await expect(refresh).toBeEnabled();
@@ -46,10 +40,7 @@ for (const theme of ["light", "dark"] as const) {
   }, testInfo) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto(`/?scenario=refresh-many-failures&theme=${theme}`);
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-capture-ready",
-      "true"
-    );
+    await waitForCaptureReady(page);
     const refresh = control(page, "button", "refresh").first();
     await refresh.click();
     const alert = page.getByRole("alert");

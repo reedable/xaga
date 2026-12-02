@@ -461,7 +461,8 @@ export interface Platform {
   listTagEntities(
     signal: AbortSignal,
     tagIds: string[],
-    filter?: Filter
+    filter?: Filter,
+    entityIds?: string[]
   ): Promise<ListEntity[]>;
   countTagUnread(signal: AbortSignal, tagIds: string[]): Promise<number>;
   readTagStatus(signal: AbortSignal): Promise<TagSnapshot>;

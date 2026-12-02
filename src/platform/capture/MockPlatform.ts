@@ -69,6 +69,17 @@ export class MockPlatform implements Platform {
     if (this.scenario === "reader-overflow") {
       this.data.articles.push(...createReaderOverflowFixtures());
     }
+    if (
+      this.scenario === "reading-time" ||
+      this.scenario === "reading-time-summary"
+    ) {
+      this.view =
+        this.scenario === "reading-time-summary" ? "summary" : "reader";
+      this.article("garden").content =
+        `<p>Short <strong>article</strong>.</p><p style="display: none">${"hidden ".repeat(401)}</p>`;
+      this.article("water").content = "你好世界。".repeat(201);
+      this.article("wood").content = "![Workshop](../images/capture/wood.png)";
+    }
     if (this.scenario === "sidebar-height") {
       const fixture = createSidebarHeightFixtures();
       this.data.topics.push(...fixture.topics);
@@ -877,14 +888,18 @@ export class MockPlatform implements Platform {
   listTagEntities: Platform["listTagEntities"] = async (
     signal,
     ids,
-    filter
+    filter,
+    entityIds
   ) => {
     const entities = await this.listAllEntities(
       signal,
       ids.length && filter === "unread" ? "all" : (filter ?? "unread")
     );
-    return entities.filter((entity) =>
-      ids.every((id) => this.data.assignments[entity.id]?.includes(id))
+    const scope = entityIds && new Set(entityIds);
+    return entities.filter(
+      (entity) =>
+        (!scope || scope.has(entity.id)) &&
+        ids.every((id) => this.data.assignments[entity.id]?.includes(id))
     );
   };
   countTagUnread: Platform["countTagUnread"] = async (signal, ids) => {
@@ -1099,6 +1114,15 @@ export class MockPlatform implements Platform {
     return null;
   };
   loadArticle: Platform["loadArticle"] = async (_signal, url) => {
+    if (
+      this.scenario === "reading-time" &&
+      url === this.article("garden").url
+    ) {
+      return {
+        mimeType: "text/html",
+        html: `<html><head><title>A garden for every season</title></head><body><article><p>${"Refreshed garden notes. ".repeat(100)}</p></article></body></html>`,
+      };
+    }
     if (!this.scenario?.startsWith("pdf-bookmarks") || url !== capturePdf.url)
       return this.unsupported("Downloading articles");
     if (!this.data.articles.some((entry) => entry.id === capturePdf.id))
@@ -1110,8 +1134,19 @@ export class MockPlatform implements Platform {
       pdfEntryId: capturePdf.id,
     };
   };
-  createArticle: Platform["createArticle"] = async () =>
-    this.unsupported("Creating articles from URLs");
+  createArticle: Platform["createArticle"] = async (signal, article) => {
+    if (this.scenario === "reading-time") {
+      const garden = this.article("garden");
+      if (article.url === garden.url) {
+        return this.saveArticle(signal, {
+          ...garden,
+          title: article.title,
+          content: article.content,
+        });
+      }
+    }
+    return this.unsupported("Creating articles from URLs");
+  };
   // Deterministic related results exercise populated Inspector layout without a model.
   queryByEntity: Platform["queryByEntity"] = async (
     signal,

@@ -1,4 +1,5 @@
 import {
+  waitForCaptureReady,
   control,
   expect,
   startCapture,
@@ -103,10 +104,7 @@ test("disabled responsive refresh keeps its tooltip and traffic-light clearance"
     "button",
     "continue-read-only"
   ).click();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await setSidebarVisible(page, false);
   await page.setViewportSize({ width: 720, height: 720 });
   const refresh = control(page, "button", "refresh-collection");

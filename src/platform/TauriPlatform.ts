@@ -1486,11 +1486,13 @@ export class TauriPlatform implements Platform {
   async listTagEntities(
     signal: AbortSignal,
     tagIds: string[],
-    filter: Filter = "unread"
+    filter: Filter = "unread",
+    entityIds?: string[]
   ): Promise<ListEntity[]> {
     const result = await invoke("list_tag_entities", {
       tagIds,
       entityFilter: filter,
+      entityIds,
     });
     signal.throwIfAborted();
     return ListEntitiesSchema.parse(result);

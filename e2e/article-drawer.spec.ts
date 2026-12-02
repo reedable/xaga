@@ -251,7 +251,7 @@ test("backdrop dismissal and virtualized focus return retain the reader", async 
   await openArticle(page, garden);
   // The selected article can be absent from the current list after a text filter.
   await close(page).click();
-  await page.getByRole("textbox").fill("no-matching-fixture");
+  await control(page, "combobox", "filter-items").fill("no-matching-fixture");
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(pane(page)).toHaveAttribute("data-presentation", "inline");
   await page.setViewportSize({ width: 800, height: 800 });

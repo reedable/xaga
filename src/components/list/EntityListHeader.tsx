@@ -1,7 +1,10 @@
+import { tagNameComparison } from "../../utils/tags";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
 import { Clear, Refresh, Settings } from "@mui/icons-material";
 import {
+  Autocomplete,
+  Chip,
   Checkbox,
   IconButton,
   InputAdornment,
@@ -75,6 +78,9 @@ export function EntityListHeader({
     setTopicSort,
     filterText,
     setFilterText,
+    filterTagIds,
+    setFilterTagIds,
+    tagFilteringAvailable,
   } = data;
   function shortcutOptions(
     nodes: ShortcutNode[],
@@ -370,39 +376,109 @@ export function EntityListHeader({
         </Select>
       )}
 
-      <TextField
-        data-testid="filter-items"
-        className={css.FilterInput}
-        size="small"
-        fullWidth
-        placeholder="Filter items…"
-        value={filterText}
-        onChange={(e) => setFilterText(e.target.value)}
-        variant="standard"
-        slotProps={{
-          input: {
-            endAdornment: filterText ? (
-              <InputAdornment position="end">
-                <Tooltip title="Clear Filter">
-                  <IconButton
-                    size="small"
-                    aria-label="Clear filter"
-                    onClick={() => setFilterText("")}
-                    edge="end"
-                  >
-                    <Clear fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ) : null,
-          },
-        }}
-        sx={{
-          "& .MuiInputBase-input": {
-            paddingLeft: "0 !important",
-          },
-        }}
-      />
+      {tagFilteringAvailable && !articleScopeId ? (
+        <Autocomplete
+          multiple
+          fullWidth
+          className={css.FilterInput}
+          options={tags.filter((tag) => !deleting.includes(tag.id))}
+          value={filterTagIds.map(
+            (id) =>
+              tags.find((tag) => tag.id === id) ?? {
+                id,
+                name: "Unavailable tag",
+              }
+          )}
+          getOptionLabel={(tag) => tag.name}
+          isOptionEqualToValue={(a, b) => a.id === b.id}
+          filterSelectedOptions
+          filterOptions={(options, { inputValue }) =>
+            options.filter((tag) =>
+              tagNameComparison(tag.name).includes(
+                tagNameComparison(inputValue)
+              )
+            )
+          }
+          clearOnBlur={false}
+          inputValue={filterText}
+          onInputChange={(_event, value, reason) => {
+            if (reason === "input" || reason === "clear") setFilterText(value);
+          }}
+          onChange={(_event, values, reason) => {
+            setFilterTagIds(values.map((tag) => tag.id));
+            if (reason === "selectOption" || reason === "clear")
+              setFilterText("");
+          }}
+          renderValue={(values, getItemProps) =>
+            values.map((tag, index) => {
+              const { key, ...props } = getItemProps({ index });
+              return (
+                <Chip
+                  key={key}
+                  {...props}
+                  label={tag.name}
+                  size="small"
+                  onKeyDown={(event) => {
+                    if (event.key === "Backspace" || event.key === "Delete")
+                      event.stopPropagation();
+                  }}
+                />
+              );
+            })
+          }
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              data-testid="filter-items"
+              size="small"
+              variant="standard"
+              placeholder="Filter items…"
+              slotProps={{
+                ...params.slotProps,
+                htmlInput: {
+                  ...params.slotProps.htmlInput,
+                  "aria-label": "Filter items",
+                  name: "list-filter",
+                },
+              }}
+            />
+          )}
+        />
+      ) : (
+        <TextField
+          data-testid="filter-items"
+          className={css.FilterInput}
+          size="small"
+          fullWidth
+          placeholder="Filter items…"
+          value={filterText}
+          onChange={(e) => setFilterText(e.target.value)}
+          variant="standard"
+          slotProps={{
+            input: {
+              endAdornment: filterText ? (
+                <InputAdornment position="end">
+                  <Tooltip title="Clear Filter">
+                    <IconButton
+                      size="small"
+                      aria-label="Clear filter"
+                      onClick={() => setFilterText("")}
+                      edge="end"
+                    >
+                      <Clear fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ) : null,
+            },
+          }}
+          sx={{
+            "& .MuiInputBase-input": {
+              paddingLeft: "0 !important",
+            },
+          }}
+        />
+      )}
     </div>
   );
 }

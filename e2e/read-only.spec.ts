@@ -1,6 +1,14 @@
-import { expectSidebarSort, selectSidebarSort } from "./fixtures";
-import { control } from "./fixtures";
-import { test, expect, openArticle, reader } from "./fixtures";
+import {
+  waitForCaptureReady,
+  expectSidebarSort,
+  selectSidebarSort,
+  control,
+  test,
+  expect,
+  openArticle,
+  reader,
+} from "./fixtures";
+
 for (const scenario of ["read-only", "read-only-delayed"]) {
   test(`${scenario}: browsing remains available while library writes are disabled`, async ({
     page,
@@ -11,10 +19,7 @@ for (const scenario of ["read-only", "read-only-delayed"]) {
       "button",
       "continue-read-only"
     ).click();
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-capture-ready",
-      "true"
-    );
+    await waitForCaptureReady(page);
     const refresh = control(page, "button", "refresh").first();
     await expect(refresh).toBeDisabled();
     await refresh.locator("..").hover();

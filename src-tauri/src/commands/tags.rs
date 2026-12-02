@@ -249,6 +249,7 @@ fn selected_groups(
 pub async fn list_tag_entities(
     tag_ids: Vec<String>,
     entity_filter: Option<String>,
+    entity_ids: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<Vec<xaga_core::types::ListEntity>, AppError> {
     let filter = super::parse_entity_filter(entity_filter)?;
@@ -262,7 +263,9 @@ pub async fn list_tag_entities(
         .clone()
         .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
     db.reload().await?;
-    Ok(db.list_tag_entity_groups(&ids, filter).await?)
+    Ok(db
+        .list_tag_entity_groups_in_scope(&ids, filter, entity_ids.as_deref())
+        .await?)
 }
 
 #[tauri::command]
