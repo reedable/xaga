@@ -37,8 +37,9 @@ network requests. It does not establish bundled macOS WebKit playback.
 To prepare a disposable library for bundled playback verification, set
 `XAGA_KEEP_AVIF_FIXTURE=1` with `XAGA_PERSISTED_IMAGE=avif` in the native command.
 On success it prints the retained library path. Open that library in the bundled
-app and select **Article**; both Summary and Reader reference the recovered local
-animation. Observe the red and blue frames, quit, disconnect networking, and
+app, select the **All** reading-state filter, and open **AVIF playback**. Both
+Summary and Reader reference the recovered local animation. Observe the red and
+blue frames, quit, disconnect networking, and
 reopen it to verify offline animation. Record the app version/commit, macOS
 version, selected library, and observed playback before and after reopening.
 
