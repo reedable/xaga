@@ -49,6 +49,7 @@ const mocks = vi.hoisted(() => {
     ),
     scrollIntoView: vi.fn(({ done }: { done?: () => void }) => done?.()),
     tagEntries: vi.fn(),
+    embeddingState: "unavailable",
     tagContext: {
       tags: [
         { id: "tag-a", name: "Research" },
@@ -78,6 +79,9 @@ const mocks = vi.hoisted(() => {
     shortcutHierarchy: [] as ShortcutNode[],
   };
 });
+vi.mock("../../hooks/useEmbeddingStartupState", () => ({
+  useEmbeddingStartupState: () => mocks.embeddingState,
+}));
 vi.mock("../../platform/Platform", () => ({ usePlatform: () => platform }));
 const platform = {
   readArticleScope: mocks.read,
@@ -197,6 +201,7 @@ async function selectFilter(filter: string) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.embeddingState = "unavailable";
   article = {
     __kind: "entry",
     id: "article",
@@ -1130,4 +1135,99 @@ it("does not scroll later when a history-restored selection was filtered out", a
   mocks.entries.listAllEntities.mockResolvedValue([article]);
   await selectFilter("all");
   expect(mocks.scrollIntoView).not.toHaveBeenCalled();
+});
+
+async function typeListFilter(value: string) {
+  const input = container.querySelector<HTMLInputElement>(
+    '[data-testid="filter-items"] input'
+  )!;
+  await act(async () => {
+    input.focus();
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+it("keeps text filtering available without indexing and makes no tag query", async () => {
+  mocks.entries.listAllEntities.mockResolvedValue([
+    article,
+    { ...article, id: "other", title: "Other" },
+  ]);
+  await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
+  await typeListFilter("Other");
+  expect(rows().map((row) => row.textContent)).toEqual(["Other"]);
+  expect(
+    container
+      .querySelector('[data-testid="filter-items"] input')
+      ?.getAttribute("role")
+  ).not.toBe("combobox");
+  expect(mocks.tagEntries).not.toHaveBeenCalled();
+});
+
+it("discards a scoped tag result after navigating to another collection", async () => {
+  mocks.embeddingState = "available";
+  const other = { ...article, id: "other", title: "Other" };
+  mocks.entries.listAllEntities.mockResolvedValue([article]);
+  mocks.feeds.feeds = [
+    {
+      __kind: "feed",
+      id: "feed",
+      title: "Feed",
+      url: "https://example.org/feed",
+      members: [],
+      createdAt: "2026-01-01",
+      entryCount: 1,
+      unreadCount: 1,
+      isPinned: false,
+    },
+  ];
+  mocks.entries.listEntries.mockResolvedValue([other]);
+  let resolveOld!: (value: ListEntity[]) => void;
+  mocks.tagEntries
+    .mockImplementationOnce(
+      () =>
+        new Promise<ListEntity[]>((resolve) => {
+          resolveOld = resolve;
+        })
+    )
+    .mockResolvedValue([other]);
+  await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
+  await typeListFilter("Res");
+  await act(async () => {
+    const option = document.querySelector<HTMLElement>('[role="option"]')!;
+    option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    option.click();
+  });
+  expect(mocks.tagEntries).toHaveBeenCalledWith(
+    expect.any(AbortSignal),
+    ["tag-a"],
+    "all",
+    [article.id]
+  );
+  await act(async () => route.selectCollection(mocks.feeds.feeds[0]));
+  expect(rows().map((row) => row.textContent)).toEqual(["Other"]);
+  await act(async () => resolveOld([article]));
+  expect(rows().map((row) => row.textContent)).toEqual(["Other"]);
+  expect(route.state.feedId).toBe("feed");
+});
+
+it("uses existing tag-name character handling for suggestions", async () => {
+  mocks.embeddingState = "available";
+  const original = mocks.tagContext.tags;
+  mocks.tagContext.tags = [{ id: "accented", name: "Résumé" }];
+  try {
+    mocks.entries.listAllEntities.mockResolvedValue([article]);
+    await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
+    await typeListFilter("Resume");
+    expect(document.querySelector('[role="option"]')).toBeNull();
+    await typeListFilter("rés");
+    expect(document.querySelector('[role="option"]')?.textContent).toBe(
+      "Résumé"
+    );
+  } finally {
+    mocks.tagContext.tags = original;
+  }
 });

@@ -1456,3 +1456,58 @@ async fn read_handle_visibility_across_connections() {
         "handle is pinned to its open-version until reloaded"
     );
 }
+
+#[tokio::test]
+async fn scoped_tag_queries_intersect_direct_assignments_and_escape_ids_across_batches() {
+    use crate::types::EntityFilter;
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let mut parent = sample("parent", "entry", None);
+    parent.tags = vec![TAG_A.into()];
+    let mut annotation = sample("annotation", "annotation", None);
+    annotation.reference = "parent".into();
+    annotation.tags = vec![TAG_B.into()];
+    let mut both = sample("quoted'id", "entry", None);
+    both.tags = vec![TAG_A.into(), TAG_B.into()];
+    let mut outside = sample("outside", "entry", None);
+    outside.tags = vec![TAG_A.into(), TAG_B.into()];
+    db.add_batch(vec![parent, annotation, both, outside])
+        .await
+        .unwrap();
+    let mut scope: Vec<String> = (0..1_024).map(|i| format!("missing-{i}")).collect();
+    scope.extend(["parent".into(), "annotation".into(), "quoted'id".into()]);
+    let groups = vec![vec![TAG_A.into()], vec![TAG_B.into()]];
+    let matches = db
+        .list_tag_entity_groups_in_scope(&groups, EntityFilter::All, Some(&scope))
+        .await
+        .unwrap();
+    assert_eq!(
+        matches
+            .iter()
+            .map(|entity| entity.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["quoted'id"]
+    );
+    assert!(
+        db.list_tag_entity_groups_in_scope(&groups, EntityFilter::All, Some(&[]))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let matches = db
+        .list_tag_entity_groups_in_scope(&[vec![TAG_B.into()]], EntityFilter::All, Some(&scope))
+        .await
+        .unwrap();
+    assert_eq!(matches.len(), 2);
+    assert!(matches.iter().any(|entity| entity.id == "annotation"));
+    assert!(!matches.iter().any(|entity| entity.id == "parent"));
+    let matches = db
+        .list_tag_entity_groups_in_scope(
+            &[vec![TAG_A.into(), TAG_B.into()]],
+            EntityFilter::All,
+            Some(&scope),
+        )
+        .await
+        .unwrap();
+    assert_eq!(matches.len(), 3);
+}

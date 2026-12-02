@@ -877,14 +877,18 @@ export class MockPlatform implements Platform {
   listTagEntities: Platform["listTagEntities"] = async (
     signal,
     ids,
-    filter
+    filter,
+    entityIds
   ) => {
     const entities = await this.listAllEntities(
       signal,
       ids.length && filter === "unread" ? "all" : (filter ?? "unread")
     );
-    return entities.filter((entity) =>
-      ids.every((id) => this.data.assignments[entity.id]?.includes(id))
+    const scope = entityIds && new Set(entityIds);
+    return entities.filter(
+      (entity) =>
+        (!scope || scope.has(entity.id)) &&
+        ids.every((id) => this.data.assignments[entity.id]?.includes(id))
     );
   };
   countTagUnread: Platform["countTagUnread"] = async (signal, ids) => {

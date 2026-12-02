@@ -68,6 +68,18 @@ your library. Click **All** to include material you have already read; **Unread*
 articles you have not read yet. Type in **Filter items…** to narrow the current
 list, then click an article to open it in the reading pane.
 
+To filter by tag, type a tag name in **Filter items…** and choose a matching
+suggestion. The tag appears as a removable pill. Add more tags or type free text
+to narrow the results further: each result must match every selected tag and the
+text, within your current Feed, Topic, Site, or All items list and its active
+All/Saved/Unread filter. Tags belong directly to each article or annotation;
+an article’s tags do not include its annotations, or vice versa.
+
+Use Up/Down and Enter to choose a suggestion. Remove a pill with its remove
+control, or press Backspace in the empty input to remove the last pill. Clearing
+the filter restores the current collection’s results. Tag filtering requires
+indexing; text filtering remains available when indexing is unavailable.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/reading-dark.png">
   <img src="images/user-guide/reading.png" alt="Xaga with All items on the left and A garden for every season open in the reading pane.">

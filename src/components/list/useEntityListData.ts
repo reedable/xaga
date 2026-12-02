@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useShortcutTargets } from "../../hooks/useShortcutTargets";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onTopicEntityAdded } from "../../events/topicMembership";
@@ -50,6 +51,14 @@ export function useEntityListData({
   readOnly,
   replaceAnnotationSelection,
 }: DataOptions) {
+  const tagFilteringAvailable = useEmbeddingStartupState() === "available";
+  const [filterTagIds, setFilterTagIds] = useState<string[]>([]);
+  const activeFilterTagIds = tagFilteringAvailable ? filterTagIds : [];
+  const filterTagKey = JSON.stringify(activeFilterTagIds);
+  const queryTagIds: string[] = useMemo(
+    () => JSON.parse(filterTagKey),
+    [filterTagKey]
+  );
   const listLoading = useRef(false);
   const tagSelectionKey = JSON.stringify(state.tagIds);
   const tagIds: string[] | undefined = useMemo(
@@ -187,14 +196,42 @@ export function useEntityListData({
   const [entities, setEntities] = useState<ManagedEntity[]>([]);
   const [filterText, setFilterText] = useState("");
   const [topicSort, setTopicSort] = useState<TopicSort>("relevance");
-  const allEntitiesMergeRef = useRef({ shortcutId, filter, filterText });
-  allEntitiesMergeRef.current = { shortcutId, filter, filterText };
+  const allEntitiesMergeRef = useRef({
+    shortcutId,
+    filter,
+    filterText,
+    hasTagFilter: !!queryTagIds.length,
+  });
+  allEntitiesMergeRef.current = {
+    shortcutId,
+    filter,
+    filterText,
+    hasTagFilter: !!queryTagIds.length,
+  };
 
   const displayEntities = useMemo(() => {
     return entities.filter((entity) =>
       entityMatchesTextFilter(entity, filterText)
     );
   }, [entities, filterText]);
+
+  const filterScopeTags = useCallback(
+    async <T extends ManagedEntity>(
+      signal: AbortSignal,
+      entries: T[]
+    ): Promise<T[]> => {
+      if (!queryTagIds.length || !entries.length) return entries;
+      const matches = await platform.listTagEntities(
+        signal,
+        queryTagIds,
+        "all",
+        entries.map((entity) => entity.id)
+      );
+      const ids = new Set(matches.map((entity) => entity.id));
+      return entries.filter((entity) => ids.has(entity.id));
+    },
+    [platform, queryTagIds]
+  );
 
   const requestArticleScope = useCallback(async () => {
     if (!articleScopeId) return;
@@ -245,7 +282,9 @@ export function useEntityListData({
       }
       const signal = abortControllerRef.current.signal;
       const request = ++listRequestRef.current;
-      const commit = (entries: ManagedEntity[]) => {
+      const commit = async (entries: ManagedEntity[]) => {
+        if (signal.aborted || request !== listRequestRef.current) return;
+        entries = await filterScopeTags(signal, entries);
         if (!signal.aborted && request === listRequestRef.current)
           setEntities(entries);
       };
@@ -259,23 +298,23 @@ export function useEntityListData({
             tagIds,
             filter ?? "unread"
           );
-          commit(entries);
+          await commit(entries);
         } else if (isFeed(selectedList)) {
           const entries = await listEntries(selectedList, filter);
-          if (entries) commit(entries);
+          if (entries) await commit(entries);
         } else if (isTopic(selectedList)) {
           const entities = await listTopicEntities(
             selectedList.id,
             filter ?? "unread",
             topicSort
           );
-          if (entities) commit(entities);
+          if (entities) await commit(entities);
         } else if (isSite(selectedList)) {
           const entries = await listSiteEntries(selectedList.id, filter);
-          if (entries) commit(entries);
+          if (entries) await commit(entries);
         } else {
           const entries = await listAllEntities(filter);
-          if (entries) commit(entries);
+          if (entries) await commit(entries);
         }
       } catch (error) {
         if (!signal.aborted && request === listRequestRef.current)
@@ -289,6 +328,7 @@ export function useEntityListData({
     },
     [
       tagIds,
+      filterScopeTags,
       platform,
       abortControllerRef,
       pushError,
@@ -341,6 +381,8 @@ export function useEntityListData({
   const mergeAddedTopicEntity = useCallback(
     async (changedTopicId: string, entityId: string) => {
       if (changedTopicId !== topicId) return;
+      const signal = abortControllerRef.current.signal;
+      const request = listRequestRef.current;
       const authoritative = await listTopicEntities(
         changedTopicId,
         filter ?? "unread",
@@ -348,18 +390,40 @@ export function useEntityListData({
       );
       if (
         !authoritative ||
+        signal.aborted ||
+        request !== listRequestRef.current ||
         !isTopic(selectedScopeRef.current) ||
         selectedScopeRef.current.id !== changedTopicId
       )
         return;
-      setEntities((current) =>
-        mergeTopicAddition(current, authoritative, entityId)
+      const filtered = await filterScopeTags(signal, authoritative).catch(
+        (error) => {
+          if (!signal.aborted) pushError(error);
+          return undefined;
+        }
       );
+      if (
+        !filtered ||
+        signal.aborted ||
+        request !== listRequestRef.current ||
+        selectedScopeRef.current.id !== changedTopicId
+      )
+        return;
+      setEntities((current) => mergeTopicAddition(current, filtered, entityId));
     },
-    [topicId, filter, topicSort, listTopicEntities]
+    [
+      topicId,
+      filter,
+      topicSort,
+      listTopicEntities,
+      filterScopeTags,
+      abortControllerRef,
+      pushError,
+    ]
   );
 
-  const tagTextFilter = tagIds !== undefined ? filterText : undefined;
+  const tagTextFilter =
+    tagIds !== undefined || queryTagIds.length ? filterText : undefined;
   const selectionRevision = useRef(state.tagSelectionRevision);
   useEffect(() => {
     abort();
@@ -436,7 +500,7 @@ export function useEntityListData({
         mergeAllEntitiesAnnotationChange(
           current,
           entity,
-          active.shortcutId === ALL_ENTITIES.id,
+          active.shortcutId === ALL_ENTITIES.id && !active.hasTagFilter,
           active.filter,
           active.filterText
         )
@@ -506,6 +570,9 @@ export function useEntityListData({
   );
 
   return {
+    filterTagIds,
+    setFilterTagIds,
+    tagFilteringAvailable,
     tagIds,
     hasSelectedTags,
     filter,

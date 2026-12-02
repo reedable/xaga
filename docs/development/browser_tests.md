@@ -280,3 +280,12 @@ The component test advances timers to verify persistence until dismissal; browse
 coverage checks fourteen failure rows, scrolling, both themes, dismissal and retry.
 The native feed-refresh fixture opens the production details dialog through the
 real refresh command and verifies the failing feed separately from saved successes.
+
+`e2e/list-tag-filter.spec.ts` checks combined text and tag pills, multiple-tag
+intersection, no matches, keyboard selection/removal, and collection-preserving
+Feed, Topic, and Site filtering with the existing reading-state controls. It uses
+the shared capture fixtures and direct article/annotation assignments. Component
+checks cover unavailable indexing and superseded scoped queries; Rust checks
+cover direct assignment intersection, active-merge groups, empty scopes, escaped
+IDs, and candidate batching. Browser tests do not establish native IPC or LanceDB
+query correctness.
