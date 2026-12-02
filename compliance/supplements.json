@@ -5,6 +5,14 @@
       "content": "9f3541b93b3fc6c35921dca778fc608a0d78787f6fb7044119c080e04ade3eda",
       "notices": ["compliance/notices/qrcode-generator-2.0.4.txt"],
       "provenance": "Copyright and MIT declaration preserved verbatim from dist/qrcode.js in the locked qrcode-generator 2.0.4 package; standard MIT permission and disclaimer from the installed React LICENSE, excluding the React copyright."
+    },
+    {
+      "id": "npm:@reedable/lliwio-css@0.0.5",
+      "content": "ca256218172a9c67ccf4d9b2b82848bc7e54bda6240860aaad916e96cf5676a2",
+      "license": "LicenseRef-Reedable-Lliwio-All-Rights-Reserved",
+      "distributionPermission": "copyright-owner",
+      "notices": ["compliance/notices/lliwio-css-0.0.5.txt"],
+      "provenance": "The copyright owner confirmed ownership and directed that lliwio-css remain all rights reserved while included in Xaga on 2026-11-29. This authorization is scoped to the exact installed 0.0.5 package content."
     }
   ],
   "native": []

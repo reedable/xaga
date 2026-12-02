@@ -62,6 +62,13 @@ A `components` record contains:
 - `license`: a reviewed declaration when the package omits its declaration.
 - `notices`: repository-relative paths to the required distribution material.
 
+The proprietary `@reedable/lliwio-css` component uses
+`LicenseRef-Reedable-Lliwio-All-Rights-Reserved`. Its content-pinned supplement
+must include `distributionPermission: "copyright-owner"` and the owner's
+distribution notice. This exception permits inclusion in Xaga while retaining
+all rights reserved; it grants no standalone redistribution license and does
+not apply to other packages. Changed package content requires a new review.
+
 A `native` record contains `id`, `version`, `directory`, `content`, `source`,
 `license`, and `notices`. `directory` identifies the actual extracted build
 input, supports `${HOME}`, and must match the reviewed `content` identity.

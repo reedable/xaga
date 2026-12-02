@@ -25,3 +25,10 @@ React copyright. `supplements.json` pins this notice to the complete installed
 qrcode-generator package content and records its provenance. The package's
 registry integrity and resolved download are recorded separately in the
 shipped inventory.
+
+`notices/lliwio-css-0.0.5.txt` records the copyright owner's authorization to
+include the proprietary lliwio-css component in Xaga while retaining all rights
+reserved. Its `LicenseRef-Reedable-Lliwio-All-Rights-Reserved` declaration is
+scoped to the content-pinned package and explicit `copyright-owner`
+distribution permission in `supplements.json`. It does not change the licensing
+of other dependencies or grant a standalone license to lliwio-css recipients.
