@@ -127,7 +127,13 @@ it("presents unavailable summary image text consistently across view switches", 
   expect(mocks.html).not.toContain('src="https://');
   mocks.appearance.htmlReaderView = "reader";
   await act(() => root.render(<ArticleReader />));
-  expect(mocks.html).toContain("<article><p>Full body</p></article>");
+  const readerDocument = new DOMParser().parseFromString(
+    mocks.html,
+    "text/html"
+  );
+  expect(readerDocument.querySelector("article")?.textContent).toBe(
+    "Full body"
+  );
   mocks.appearance.htmlReaderView = "summary";
   await act(() => root.render(<ArticleReader />));
   expectReaderTitle("Comic");

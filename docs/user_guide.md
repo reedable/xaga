@@ -73,6 +73,11 @@ list, then click an article to open it in the reading pane.
   <img src="images/user-guide/reading.png" alt="Xaga with All items on the left and A garden for every season open in the reading pane.">
 </picture>
 
+In Reader, the reading pane shows an estimated reading time above the article
+text. Xaga estimates 200 words per minute and rounds up to the next whole
+minute. The estimate appears when the article has readable body text. Summary
+view omits it.
+
 Opening an article marks it as read. To change that status, open **Share** in the
 reading pane's toolbar and choose **Mark as unread** or **Mark as read**. The
 unread counts beside collections update. An article can stay in the open list
