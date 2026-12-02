@@ -1,5 +1,13 @@
-import { control, setSidebarVisible } from "./fixtures";
-import { test, expect, startCapture, openArticle, reader } from "./fixtures";
+import {
+  waitForCaptureReady,
+  control,
+  setSidebarVisible,
+  test,
+  expect,
+  startCapture,
+  openArticle,
+  reader,
+} from "./fixtures";
 
 const garden = "A garden for every season";
 
@@ -54,10 +62,7 @@ test("shows annotation assignments read-only in the narrow drawer", async ({
     "button",
     "continue-read-only"
   ).click();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await setSidebarVisible(page, false);
   await control(page, "button", "filter-all").click();
   await openArticle(page, "Making room for a workshop");

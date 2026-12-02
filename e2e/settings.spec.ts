@@ -1,14 +1,10 @@
-import { control } from "./fixtures";
-import { test, expect } from "./fixtures";
+import { waitForCaptureReady, control, test, expect } from "./fixtures";
 
 test("Settings exposes fetch controls, preserves exact values, and retains panel organization", async ({
   page,
 }) => {
   await page.goto("/?window=settings");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await expect(control(page, "button", "switch-library")).toBeVisible();
   await expect(
     control(page, "checkbox", "inline-pdf-reader")
@@ -61,10 +57,7 @@ test("Settings exposes fetch controls, preserves exact values, and retains panel
       ).xagaCapture!.reset()
     ),
   ]);
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   await expect(timeout).toHaveValue("10");
 });
 
@@ -72,10 +65,7 @@ test("Publisher JavaScript starts disabled and saves both choices", async ({
   page,
 }) => {
   await page.goto("/?window=settings");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   const privacy = control(page, "button", "settings-privacy");
   const general = control(page, "button", "settings-general");
   await privacy.click();
@@ -149,10 +139,7 @@ test("live image permission is independent of offline saving", async ({
   page,
 }) => {
   await page.goto("/?window=settings");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   const privacy = control(page, "button", "settings-privacy");
   const general = control(page, "button", "settings-general");
   await privacy.click();
@@ -176,10 +163,7 @@ test("live image permission is independent of offline saving", async ({
 
 test("Settings retains refused numeric edits for retry", async ({ page }) => {
   await page.goto("/?window=settings&scenario=settings-save-failure");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   const timeout = control(page, "textbox", "feedTimeoutSecs");
   await expect(timeout).toHaveValue("10");
   await timeout.fill("35");
@@ -202,10 +186,7 @@ test("Settings fields follow the library entry layout", async ({
   await page.goto("/?window=settings&theme=dark");
   const field = control(page, "textbox", "feedMaxBodyBytes");
   await expect(field).toBeEnabled();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
   const fieldId = await field.getAttribute("id");
   const label = page.locator(`label[for="${fieldId}"]`);
   for (const name of ["inline-pdf-reader", "refresh-on-startup"]) {

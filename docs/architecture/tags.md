@@ -132,6 +132,11 @@ contracts. Read-only inspection shows assignments and disables writes and creati
 
 `listTagEntities(signal, tagIds, filter)` and `countTagUnread(signal, tagIds)`
 call native `list_tag_entities` and `count_tag_unread`. Both are read operations.
+`listTagEntities` also accepts optional `entityIds` to intersect direct tag
+assignments with an existing ListView scope. An omitted candidate set preserves
+library-wide tag browsing; an empty set matches nothing. Candidate predicates
+are batched in groups of at most 1,024 IDs. The caller retains collection ordering
+and its reading-state filter, using All for the tag intersection itself.
 Selection resolves through the library's current definitions and aliases before
 querying indexed UUIDs. A missing/deleting selected definition produces an empty
 result and zero count, preserving the caller's selected set. Query construction

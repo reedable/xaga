@@ -1,11 +1,12 @@
-import type { Page } from "@playwright/test";
 import {
+  waitForCaptureReady,
   articleButton,
   control,
   expect,
   setSidebarVisible,
   test,
 } from "./fixtures";
+import type { Page } from "@playwright/test";
 
 const title = "Field notes PDF";
 const url = "https://fieldnotes.example/field-notes.pdf";
@@ -18,10 +19,7 @@ async function start(page: Page, scenario: string) {
       "button",
       "continue-read-only"
     ).click();
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-capture-ready",
-    "true"
-  );
+  await waitForCaptureReady(page);
 }
 
 async function openPdf(page: Page, source = url) {

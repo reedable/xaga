@@ -111,6 +111,41 @@ debouncing; results from earlier selections are discarded.
 See [Tag query API](tags.md#tag-query-api) and
 [query scaling](design_scale.md#tag-query-scaling).
 
+## Filtering within a collection
+
+The ListView filter combines free text and removable tag pills without changing
+the selected collection or navigation history. Text retains its existing match
+rules. All selected tag identities intersect with the current All items, Feed,
+Topic, Site, or Tags browsing results and their effective reading-state filter.
+The collection query establishes membership and ordering first; the scoped tag
+query then retains only entities with every selected identity assigned directly
+to that indexed row. Parent article and Annotation assignments are independent.
+Topic relevance ordering survives this intersection.
+
+Pills and text are ListView component state and remain active across collection
+navigation, like the existing text filter. Choosing a suggestion clears the
+input text so additional text or tags can be entered. Up/Down and Enter select
+suggestions; pill controls and Backspace support keyboard removal. Tag filtering
+is available read-only. When indexing is unavailable, the existing text field
+remains usable and no scoped tag query runs. Article shortcuts retain their
+source-file list and text-only filter.
+
+Changing pills or text while pills are active establishes fresh membership from
+the current collection. Reading/color events continue to update retained results.
+Annotation edits cannot append an unrelated annotation to a tag-filtered list;
+Topic additions pass through the same scoped predicate. Aborted or superseded
+queries cannot replace a newer collection or filter result.
+
+The optional `entityIds` argument to `listTagEntities` restricts matches to the
+already selected collection. Core queries at most 1,024 candidate IDs per SQL
+predicate, escapes IDs as literals, and reuses tag validation and active-merge
+resolution. An explicitly empty candidate set returns no matches. This bounds
+individual query predicates, not whole-list memory: existing collection APIs
+materialize their results, and filtering additionally carries their IDs through
+IPC and retains a matching-ID set. End-to-end latency and memory for dense
+multi-million-entity lists with pills have not been measured. See
+[Design scale](design_scale.md).
+
 ## Article shortcuts
 
 An article shortcut sets which Article and its Annotations the list contains,

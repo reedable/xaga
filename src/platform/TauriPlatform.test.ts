@@ -413,6 +413,16 @@ it("queries tag intersections and counts over the native read boundary", async (
     tagIds: ids,
     entityFilter: "saved",
   });
+  invokeMock.mockResolvedValueOnce([]);
+  await platform.listTagEntities(new AbortController().signal, ids, "all", [
+    "entry-1",
+    "annotation-1",
+  ]);
+  expect(invokeMock).toHaveBeenLastCalledWith("list_tag_entities", {
+    tagIds: ids,
+    entityFilter: "all",
+    entityIds: ["entry-1", "annotation-1"],
+  });
   invokeMock.mockResolvedValueOnce(3);
   expect(await platform.countTagUnread(new AbortController().signal, ids)).toBe(
     3

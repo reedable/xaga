@@ -1,4 +1,11 @@
-import { test, expect, openArticle, reader, control } from "./fixtures";
+import {
+  waitForCaptureReady,
+  test,
+  expect,
+  openArticle,
+  reader,
+  control,
+} from "./fixtures";
 
 const garden = "A garden for every season";
 
@@ -13,10 +20,7 @@ for (const [width, height] of [
   }, testInfo) => {
     await page.setViewportSize({ width, height });
     await page.goto("/?scenario=reader-overflow");
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-capture-ready",
-      "true"
-    );
+    await waitForCaptureReady(page);
     await openArticle(page, garden);
     const inspector = page.locator("aside");
     const related = inspector
