@@ -70,6 +70,7 @@ const supported = new Set([
   "Unlicense",
   "CDLA-Permissive-2.0",
   "CC-BY-SA-3.0",
+  "LicenseRef-Reedable-Lliwio-All-Rights-Reserved",
 ]);
 export function selectLicense(expression) {
   if (typeof expression !== "string" || !expression.trim())
@@ -190,6 +191,15 @@ export function generateMaterials(root, target = releaseTarget, execute = run) {
         throw new Error("Supplement does not match installed content");
       license ||= supplement?.license;
       const selected = selectLicense(license);
+      if (
+        selected.includes("LicenseRef-Reedable-Lliwio-All-Rights-Reserved") &&
+        (kind !== "npm" ||
+          name !== "@reedable/lliwio-css" ||
+          supplement?.distributionPermission !== "copyright-owner")
+      )
+        throw new Error(
+          "Proprietary lliwio distribution requires explicit copyright-owner authorization and a content-pinned supplement"
+        );
       for (const identifier of selected) {
         if (["MPL-2.0", "Apache-2.0"].includes(identifier))
           extraNotices.push(

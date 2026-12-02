@@ -87,9 +87,10 @@
     {
       "id": "npm:@reedable/lliwio-css@0.0.5",
       "content": "ca256218172a9c67ccf4d9b2b82848bc7e54bda6240860aaad916e96cf5676a2",
-      "license": "LicenseRef-Reedable-Proprietary",
+      "license": "LicenseRef-Reedable-Lliwio-All-Rights-Reserved",
+      "distributionPermission": "copyright-owner",
       "notices": ["compliance/notices/lliwio-css-0.0.5.txt"],
-      "provenance": "Reedable owns this component. The owner authorized bundling with Xaga under Reedable proprietary terms on 2026-11-29. The notice preserves the repository LICENSE terms."
+      "provenance": "The copyright owner confirmed ownership and directed that lliwio-css remain all rights reserved while included in Xaga on 2026-11-29. This authorization is scoped to the exact installed 0.0.5 package content."
     },
     {
       "id": "cargo:block2@0.6.2",

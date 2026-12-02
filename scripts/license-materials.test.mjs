@@ -239,6 +239,86 @@ test("standard library replacements at the same compiler version change the inve
   assert.notDeepEqual(next.source, first.source);
 });
 
+test("owned proprietary lliwio can ship only with explicit, content-pinned permission", (t) => {
+  const f = fixture(t);
+  writeJson(join(f.root, "node_modules/frontend/package.json"), {
+    name: "@reedable/lliwio-css",
+    version: "0.0.5",
+  });
+  writeJson(join(f.root, "package-lock.json"), {
+    packages: {
+      "node_modules/frontend": {
+        version: "0.0.5",
+        resolved: "https://example.test/lliwio.tgz",
+        integrity: "fixture",
+      },
+    },
+  });
+  f.write(
+    "compliance/lliwio-notice.txt",
+    "Copyright Reedable. All rights reserved. Included in Xaga with copyright-owner permission."
+  );
+  const supplement = {
+    id: "npm:@reedable/lliwio-css@0.0.5",
+    content: contentIdentity(join(f.root, "node_modules/frontend")),
+    license: "LicenseRef-Reedable-Lliwio-All-Rights-Reserved",
+    distributionPermission: "copyright-owner",
+    notices: ["compliance/lliwio-notice.txt"],
+  };
+  f.supplements.components.push(supplement);
+  writeJson(join(f.root, "compliance/supplements.json"), f.supplements);
+  assert.ok(
+    f
+      .generate()
+      .components.some(
+        (component) =>
+          component.id === supplement.id &&
+          component.selected.includes(supplement.license)
+      )
+  );
+  assert.doesNotThrow(() => validateMaterials(f.output));
+  delete supplement.distributionPermission;
+  writeJson(join(f.root, "compliance/supplements.json"), f.supplements);
+  assert.throws(f.generate, /copyright-owner authorization/);
+  supplement.distributionPermission = "copyright-owner";
+  writeJson(join(f.root, "compliance/supplements.json"), f.supplements);
+  const notice = join(f.root, "compliance/lliwio-notice.txt");
+  rmSync(notice);
+  assert.throws(f.generate, /lliwio-notice/);
+  f.write(
+    "compliance/lliwio-notice.txt",
+    "Copyright Reedable. All rights reserved."
+  );
+  f.write("node_modules/frontend/changed.css", "body {}");
+  assert.throws(f.generate, /Supplement does not match/);
+});
+
+test("proprietary permission cannot authorize another package or replace a pinned supplement", (t) => {
+  const f = fixture(t);
+  const license = "LicenseRef-Reedable-Lliwio-All-Rights-Reserved";
+  const directory = join(f.root, "node_modules/frontend");
+  writeJson(join(directory, "package.json"), {
+    name: "frontend",
+    version: "1",
+    license,
+  });
+  f.supplements.components.push({
+    id: "npm:frontend@1",
+    content: contentIdentity(directory),
+    distributionPermission: "copyright-owner",
+    notices: [],
+  });
+  writeJson(join(f.root, "compliance/supplements.json"), f.supplements);
+  assert.throws(f.generate, /copyright-owner authorization/);
+
+  writeJson(join(directory, "package.json"), {
+    name: "@reedable/lliwio-css",
+    version: "1",
+    license,
+  });
+  assert.throws(f.generate, /copyright-owner authorization/);
+});
+
 test("owner-authorized proprietary material is preserved and content pinned", (t) => {
   const f = fixture(t);
   f.write(
