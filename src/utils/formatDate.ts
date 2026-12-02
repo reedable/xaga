@@ -44,13 +44,12 @@ export function getEntityDate(entity: ManagedEntity) {
   return stringToDate(entity.updatedAt, entity.createdAt);
 }
 
-// Returns the first dateString that is value and not UNIX epoch
+// Use the first valid timestamp, treating Unix epoch as unset.
 function stringToDate(...dateStrings: (string | undefined)[]): Date | null {
-  const ts = dateStrings.reduce((r: number, dateString) => {
-    if (!dateString) return r;
-    const date = new Date(dateString);
-    return date.getTime() || r;
-  }, 0);
-
-  return ts ? new Date(ts) : null;
+  for (const value of dateStrings) {
+    if (!value) continue;
+    const date = new Date(value);
+    if (date.getTime()) return date;
+  }
+  return null;
 }
