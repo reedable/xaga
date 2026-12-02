@@ -307,7 +307,7 @@ export function buildEntryHtml(
         readingTime.className = 'xaga-reading-time';
         const time = document.createElement('time');
         time.dateTime = 'PT' + minutes + 'M';
-        time.textContent = 'About ' + minutes + (minutes === 1 ? ' minute' : ' minutes') + ' to read';
+        time.textContent = 'Reading time: ' + minutes + (minutes === 1 ? ' minute' : ' minutes');
         readingTime.append(time);
         __ARTICLE__.before(readingTime);
       }
