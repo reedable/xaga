@@ -413,7 +413,16 @@ export function EntityListHeader({
             values.map((tag, index) => {
               const { key, ...props } = getItemProps({ index });
               return (
-                <Chip key={key} {...props} label={tag.name} size="small" />
+                <Chip
+                  key={key}
+                  {...props}
+                  label={tag.name}
+                  size="small"
+                  onKeyDown={(event) => {
+                    if (event.key === "Backspace" || event.key === "Delete")
+                      event.stopPropagation();
+                  }}
+                />
               );
             })
           }
