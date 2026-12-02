@@ -245,6 +245,7 @@ mod tests {
     #[test]
     fn feed_row_preserves_update_date_or_uses_index_write_time() {
         let mut feed = Feed {
+            article_view: None,
             id: "feed".into(),
             url: "https://example.com/feed".into(),
             title: "Feed".into(),

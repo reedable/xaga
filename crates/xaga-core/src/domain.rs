@@ -194,9 +194,17 @@ impl Colorable for Entry {
 
 // ── Feed ──────────────────────────────────────────────────────────────────────
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ArticleView {
+    Summary,
+    Reader,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Feed {
     pub id: String,
+    pub article_view: Option<ArticleView>,
     pub url: String,
     pub title: String,
     pub created_at: String,

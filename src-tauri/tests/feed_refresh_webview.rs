@@ -45,7 +45,7 @@ fn main() {
             } else {
                 (
                     "200 OK",
-                    r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>good</id><title>Working feed</title><updated>2026-01-01T00:00:00Z</updated></feed>"#,
+                    r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>good</id><title>Working feed</title><updated>2026-01-02T00:00:00Z</updated></feed>"#,
                 )
             };
             write!(stream, "HTTP/1.1 {status}\r\nContent-Type: application/atom+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
@@ -57,6 +57,7 @@ fn main() {
         library.path().into(),
         xaga_core::library::acquire_lock(library.path()).unwrap(),
     ));
+    let settings_only = std::env::var_os("XAGA_TEST_FEED_SETTINGS_ONLY").is_some();
     let mut context = app_context();
     context.config_mut().app.windows.clear();
     context.config_mut().build.dev_url = Some("http://127.0.0.1:1422".parse().unwrap());
@@ -72,21 +73,27 @@ fn main() {
         )
         .invoke_handler(tauri::generate_handler![
             commands::feeds::list_feeds,
+            commands::feeds::update_feed_settings,
             commands::feeds::refresh_all_feeds
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let library = app.state::<AppState>().library_path();
             let original_updated = ["good", "bad"].map(|id| {
-                let raw = std::fs::read_to_string(xaga_core::library::feed_path(&library, id)).unwrap();
-                xaga_core::atom::parse_atom(&raw).unwrap().updated().to_owned()
+                let raw =
+                    std::fs::read_to_string(xaga_core::library::feed_path(&library, id)).unwrap();
+                xaga_core::atom::parse_atom(&raw)
+                    .unwrap()
+                    .updated()
+                    .to_owned()
             });
-            let window = WebviewWindowBuilder::new(
-                app,
-                "main",
-                WebviewUrl::App("e2e/native-feed-refresh.html".into()),
-            )
-            .visible(true)
-            .build()?;
+            let fixture = if settings_only {
+                "e2e/native-feed-refresh.html?settings-only"
+            } else {
+                "e2e/native-feed-refresh.html"
+            };
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(fixture.into()))
+                .visible(true)
+                .build()?;
             window.set_focus()?;
             let watchdog = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -99,15 +106,33 @@ fn main() {
                 for _ in 0..450 {
                     let title = handle.get_webview_window("main").unwrap().title().unwrap();
                     if title.starts_with("PASS:") {
-                        assert!(title.contains("Unavailable feed"), "{title}");
+                        if !settings_only {
+                            assert!(title.contains("Unavailable feed"), "{title}");
+                        }
                         let state = handle.state::<AppState>();
-                        let good = std::fs::read_to_string(xaga_core::library::feed_path(&state.library_path(), "good")).unwrap();
-                        let bad = std::fs::read_to_string(xaga_core::library::feed_path(&state.library_path(), "bad")).unwrap();
+                        let good = std::fs::read_to_string(xaga_core::library::feed_path(
+                            &state.library_path(),
+                            "good",
+                        ))
+                        .unwrap();
+                        let bad = std::fs::read_to_string(xaga_core::library::feed_path(
+                            &state.library_path(),
+                            "bad",
+                        ))
+                        .unwrap();
                         let good = xaga_core::atom::parse_atom(&good).unwrap();
                         let bad = xaga_core::atom::parse_atom(&bad).unwrap();
-                        assert_ne!(good.updated(), &original_updated[0], "successful feed did not commit");
-                        assert_eq!(bad.updated(), &original_updated[1], "failed refresh changed the publisher timestamp");
-                        println!("PASS: production native failure displayed in shared UI; successful feed committed and retry enabled: {title}");
+                        assert_ne!(
+                            good.updated(),
+                            &original_updated[0],
+                            "successful feed did not commit"
+                        );
+                        assert_eq!(
+                            bad.updated(),
+                            &original_updated[1],
+                            "failed refresh changed the publisher timestamp"
+                        );
+                        println!("{title}");
                         handle.exit(0);
                         return;
                     }

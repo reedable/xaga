@@ -72,6 +72,14 @@ is reported separately from conversion success and permits restart retry. Normal
 startup rechecks compatibility and lock ownership; completion never enables writes
 in the old process. Opening a library still never upgrades it automatically.
 
+## Feed article-view preference in 0.19
+
+The 0.19 format adds the optional local Atom extension for
+[Feed article view](feed_refresh.md#feed-article-view). Existing Feed files
+inherit the global default, so they require no extension during upgrade.
+The explicit upgrade still advances the library manifest through the shared
+upgrade workflow.
+
 ## Runtime opening
 
 At startup the app reads the selected library's manifest before creating its main

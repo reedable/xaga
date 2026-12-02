@@ -9,7 +9,7 @@ vi.mock("@reedable/lliwio-css/index.css?inline", () => ({ default: "" }));
 
 const mocks = vi.hoisted(() => ({
   appearance: {
-    htmlReaderView: "summary",
+    htmlReaderView: "summary" as "summary" | "reader",
     themeMode: "light",
     htmlReaderFontFamily: "system",
     htmlReaderFontSize: 16,
@@ -121,12 +121,20 @@ function expectReaderTitle(title: string) {
 }
 
 it("presents unavailable summary image text consistently across view switches", async () => {
-  await act(() => root.render(<ArticleReader />));
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
   expectReaderTitle("Comic");
   expect(mocks.html).toContain('class="xaga-unavailable-image">Comic</span>');
   expect(mocks.html).not.toContain('src="https://');
   mocks.appearance.htmlReaderView = "reader";
-  await act(() => root.render(<ArticleReader />));
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
   const readerDocument = new DOMParser().parseFromString(
     mocks.html,
     "text/html"
@@ -135,7 +143,11 @@ it("presents unavailable summary image text consistently across view switches", 
     "Full body"
   );
   mocks.appearance.htmlReaderView = "summary";
-  await act(() => root.render(<ArticleReader />));
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
   expectReaderTitle("Comic");
   expect(mocks.html).toContain('class="xaga-unavailable-image">Comic</span>');
   expect(mocks.html).not.toContain('src="https://');
@@ -143,7 +155,11 @@ it("presents unavailable summary image text consistently across view switches", 
 });
 
 it("has no external title heading outside the iframe document", async () => {
-  await act(() => root.render(<ArticleReader />));
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
   expect(document.querySelector("h1")).toBeNull();
   expectReaderTitle("Comic");
 });
@@ -151,7 +167,11 @@ it("has no external title heading outside the iframe document", async () => {
 it("does not invent a remote URL to repair a missing hash-only local image", async () => {
   mocks.article.description = "![Missing image](../images/entry/0123456789ab)";
   mocks.platform.getLoadRemoteImage.mockResolvedValue(true);
-  await act(() => root.render(<ArticleReader />));
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
   expect(mocks.platform.readEntryImages).toHaveBeenCalledWith(
     expect.any(AbortSignal),
     "entry",
@@ -163,7 +183,11 @@ it("does not invent a remote URL to repair a missing hash-only local image", asy
 });
 it("reproduces the empty iframe document when URL ingestion has removed the saved summary", async () => {
   mocks.article.description = undefined;
-  await act(() => root.render(<ArticleReader />));
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
   expect(mocks.find).toHaveBeenCalled();
   expect(mocks.html).toBe("");
   expect(mocks.sink.pushError).not.toHaveBeenCalled();
@@ -201,7 +225,11 @@ it("offers an update on loader close and saves only after Update", async () => {
     title: "Updated",
     content: "Updated body",
   });
-  await act(() => root.render(<ArticleReader />));
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
   await closeLoader();
   expect(document.querySelector("[role=dialog]")).not.toBeNull();
   expect(mocks.save).not.toHaveBeenCalled();
@@ -215,7 +243,11 @@ it("keeps the saved article when Keep old is selected", async () => {
     markdown: "Updated body",
     favicon: null,
   });
-  await act(() => root.render(<ArticleReader />));
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
   await closeLoader();
   await act(() => clickDialogButton("keep-article"));
   expect(mocks.save).not.toHaveBeenCalled();
@@ -229,7 +261,11 @@ it("recovers a viewed summary then displays the saved local image", async () => 
     ...mocks.article,
     description: '<img src="../images/entry/123456789abc" alt="Comic">',
   });
-  await act(() => root.render(<ArticleReader />));
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
   expect(mocks.platform.recoverEntryImages).toHaveBeenCalledOnce();
   expect(mocks.platform.recoverEntryImages.mock.calls[0][2]).toMatchObject({
     summary: true,
@@ -243,14 +279,25 @@ it("recovers a viewed summary then displays the saved local image", async () => 
 
 it("does not request recovery when the setting is disabled", async () => {
   mocks.platform.getLoadRemoteImage.mockResolvedValue(false);
-  await act(() => root.render(<ArticleReader />));
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
   expect(mocks.platform.recoverEntryImages).not.toHaveBeenCalled();
   expect(mocks.html).toContain("Comic");
 });
 
 it("retains the mounted saved reader while imperative reload is pending or fails", async () => {
   const ref = createRef<ArticleReaderHandle>();
-  await act(() => root.render(<ArticleReader ref={ref} />));
+  await act(() =>
+    root.render(
+      <ArticleReader
+        ref={ref}
+        htmlReaderView={mocks.appearance.htmlReaderView}
+      />
+    )
+  );
   const original = mocks.html;
   expect(original).not.toBe("");
   let reject!: (error: Error) => void;

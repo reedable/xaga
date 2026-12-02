@@ -29,6 +29,20 @@ shortcut failures so it can resume the unfinished step. Adding or renaming a
 Feed returns the committed Feed even when reading shortcut state for its
 projection fails.
 
+## Feed article view
+
+The local Feed Atom document stores an optional `<xaga:article_view>` extension
+in `urn:xaga:atom`. The values are `summary` and `reader`. An absent extension
+inherits the account's global default. The serialized Feed settings write
+updates the title and preference together. Clearing the preference removes the
+extension. The Feed projection reads it from the Atom file. The embedding row
+has no copy of the preference.
+
+Publisher XML cannot set the extension. A refresh merges outside the Feed writer
+lane, then copies the current preference from the saved file on that lane before
+writing the refreshed document. This also preserves an override cleared during
+the fetch.
+
 ## Feed timestamps
 
 `Feed.created_at` records the saved `.atom` file's creation time. Before the first

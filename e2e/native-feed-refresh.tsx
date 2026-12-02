@@ -102,7 +102,41 @@ function visibleAlert() {
     Number(style.opacity) > 0
   );
 }
-try {
+async function verifyFeedSettings() {
+  const signal = new AbortController().signal;
+  const good = (await platform.listFeeds(signal))?.find(
+    ({ id }) => id === "good"
+  );
+  if (!good || good.articleView !== undefined)
+    throw new Error("Existing Feed should inherit the global view");
+  const saved = await platform.updateFeedSettings(
+    signal,
+    good.id,
+    good.title,
+    "summary"
+  );
+  if (saved.articleView !== "summary")
+    throw new Error("Feed settings response lacked the saved override");
+
+  const outcome = await platform.refreshAllFeeds(signal);
+  if (outcome.feeds.find(({ id }) => id === good.id)?.articleView !== "summary")
+    throw new Error("Refresh response lacked the saved override");
+  const readView = async () => {
+    const feed = (await platform.listFeeds(signal))?.find(
+      ({ id }) => id === good.id
+    );
+    if (!feed) throw new Error("The saved Feed is missing");
+    return feed.articleView;
+  };
+  if ((await readView()) !== "summary")
+    throw new Error("Refreshing did not preserve the saved Feed override");
+  await platform.updateFeedSettings(signal, good.id, good.title, undefined);
+  if ((await readView()) !== undefined)
+    throw new Error("Clearing the override did not restore inheritance");
+  return "Feed preference saved, refreshed, and cleared through native IPC";
+}
+
+async function verifyRefreshNotification() {
   await waitFor(() => document.querySelector("button"));
   const refresh = document.querySelector("button")!;
   refresh.click();
@@ -141,6 +175,13 @@ try {
   refresh.click();
   await waitFor(() => !refresh.disabled);
   await waitFor(visibleAlert);
+  return message;
+}
+
+try {
+  const message = new URLSearchParams(location.search).has("settings-only")
+    ? await verifyFeedSettings()
+    : await verifyRefreshNotification();
   await getCurrentWindow().setTitle("PASS: " + message);
 } catch (error) {
   console.error("Native refresh verification", error);

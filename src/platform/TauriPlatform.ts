@@ -314,15 +314,20 @@ export class TauriPlatform implements Platform {
     return FeedRefreshOutcomeSchema.parse(result);
   }
 
-  async renameFeed(
+  async updateFeedSettings(
     signal: AbortSignal,
     feedId: string,
-    title: string
+    title: string,
+    articleView: Feed["articleView"]
   ): Promise<Feed> {
     const invoker = decorate(invoke)
       .with(abortable, { signal })
-      .with(logged, { logger, name: "rename_feed" });
-    const result = await invoker("rename_feed", { id: feedId, title });
+      .with(logged, { logger, name: "update_feed_settings" });
+    const result = await invoker("update_feed_settings", {
+      id: feedId,
+      title,
+      articleView: articleView ?? null,
+    });
     return FeedSchema.transform(toFeed).parse(result);
   }
 

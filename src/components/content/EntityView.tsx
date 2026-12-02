@@ -2,6 +2,8 @@ import { getLayoutWidth } from "../../utils/layoutWidth";
 import { Close } from "@mui/icons-material";
 import {
   Drawer,
+  MenuItem,
+  TextField,
   IconButton,
   Tooltip,
   Typography,
@@ -9,6 +11,7 @@ import {
 } from "@mui/material";
 import {
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -29,7 +32,8 @@ import {
   type InspectorTarget,
 } from "./Inspector";
 import { useEvents } from "../../hooks/useEvents";
-import type { Annotation } from "../../types";
+import type { Annotation, HtmlReaderView } from "../../types";
+import FeedsContext from "../../providers/FeedsContext";
 import { Toolbar } from "./Toolbar";
 
 type EntityViewProps = {
@@ -41,8 +45,27 @@ const logger = Logger.getLogger("EntityView");
 
 export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   const { state } = useRouter();
-  const { htmlReaderView, htmlReaderViewReady } = useAppearance();
-  const { entryId, annotationId, url, mimeType } = state;
+  const { htmlReaderView: globalView, htmlReaderViewReady } = useAppearance();
+  const { entryId, annotationId, url, mimeType, openingFeedId } = state;
+  const feeds = useContext(FeedsContext);
+  const feedView = feeds?.feeds.find(
+    (feed) => feed.id === openingFeedId
+  )?.articleView;
+  const viewReady =
+    (!openingFeedId || !feeds || feeds.hasLoaded) &&
+    (feedView !== undefined || htmlReaderViewReady);
+  const target = url ?? entryId;
+  const [presentation, setPresentation] = useState<{
+    target: string | undefined;
+    openingFeedId: string | undefined;
+    view?: HtmlReaderView;
+  }>({ target, openingFeedId });
+  const sameTarget =
+    presentation.target === target &&
+    presentation.openingFeedId === openingFeedId;
+  if (!sameTarget) setPresentation({ target, openingFeedId });
+  const htmlReaderView =
+    (sameTarget ? presentation.view : undefined) ?? feedView ?? globalView;
 
   const currentRouteTarget = useRef({ entryId, annotationId });
   currentRouteTarget.current = { entryId, annotationId };
@@ -180,7 +203,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
   const completedLookup = useRef<string | null>(null);
   useEffect(() => {
-    if (!htmlReaderViewReady) return;
+    if (!viewReady) return;
     if (completedLookup.current === url) return;
     completedLookup.current = null;
     abort();
@@ -194,7 +217,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
         setResolvedUrl(url);
       });
     return abort;
-  }, [url, htmlReaderView, htmlReaderViewReady, abort, abortControllerRef]);
+  }, [url, htmlReaderView, viewReady, abort, abortControllerRef]);
 
   const [readerRevision, setReaderRevision] = useState(0);
   const articleReaderRef = useRef<ArticleReaderHandle>(null);
@@ -257,6 +280,25 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
           inspectorOpen={inspectorOpen}
         />
 
+        {(url || entryId) && !isPdf && !blocked && viewReady && (
+          <TextField
+            select
+            size="small"
+            label="Article view"
+            name="article-view"
+            data-testid="article-view"
+            value={htmlReaderView}
+            onChange={(event) => {
+              const view = event.target.value;
+              if (view === "summary" || view === "reader") {
+                setPresentation({ target, openingFeedId, view });
+              }
+            }}
+          >
+            <MenuItem value="summary">Summary</MenuItem>
+            <MenuItem value="reader">Reader</MenuItem>
+          </TextField>
+        )}
         <div className={css.ReaderAndInspector}>
           {isResolving ? (
             <div role="status" className={css.Placeholder}>
@@ -276,6 +318,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
           ) : entryId ? (
             <ArticleReader
               key={readerRevision}
+              htmlReaderView={htmlReaderView}
               ref={articleReaderRef}
               onOpenInspector={openAnnotationInspector}
               inspectedAnnotationId={

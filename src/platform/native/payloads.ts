@@ -69,6 +69,7 @@ const toManagedEntity = (
 });
 
 export const FeedSchema = ManagedEntitySchema.extend({
+  article_view: z.enum(["summary", "reader"]).nullish(),
   url: z.string(),
   entry_count: z.number(),
   unread_count: z.number(),
@@ -85,6 +86,7 @@ export const toFeed = (data: z.infer<typeof FeedSchema>): Feed => {
   return {
     ...toManagedEntity(data),
     __kind: "feed",
+    articleView: data.article_view ?? undefined,
     url: data.url,
     entryCount: data.entry_count,
     unreadCount: data.unread_count,

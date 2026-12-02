@@ -7,6 +7,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  MenuItem,
   TextField,
 } from "@mui/material";
 import {
@@ -29,7 +30,11 @@ type EditFeedDialogProps = {
   feed: Feed | null;
   onClose: () => void;
   onAdd: (url: string, savedId?: string) => Promise<Feed>;
-  onRename: (id: string, title: string) => Promise<Feed>;
+  onUpdateSettings: (
+    id: string,
+    title: string,
+    articleView: Feed["articleView"]
+  ) => Promise<Feed>;
   onSaved: (feed: Feed, added: boolean) => Promise<void>;
   onDelete: (feed: Feed) => Promise<void>;
 };
@@ -39,7 +44,7 @@ export default function EditFeedDialog({
   feed,
   onClose,
   onAdd,
-  onRename,
+  onUpdateSettings,
   onSaved,
   onDelete,
 }: EditFeedDialogProps) {
@@ -58,6 +63,7 @@ export default function EditFeedDialog({
 
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
+  const [articleView, setArticleView] = useState<Feed["articleView"]>();
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -74,6 +80,7 @@ export default function EditFeedDialog({
       resetShortcut();
       setTitle(feed?.title ?? "");
       setUrl(feed?.url ?? "");
+      setArticleView(feed?.articleView);
     }
     wasOpen.current = open;
   }, [open, feed, resetShortcut]);
@@ -113,16 +120,24 @@ export default function EditFeedDialog({
         }
       }
 
-      if (!entitySaved && title.trim() && title.trim() !== result.title) {
+      if (
+        !entitySaved &&
+        ((title.trim() && title.trim() !== result.title) ||
+          articleView !== result.articleView)
+      ) {
         try {
-          result = await onRename(result.id, title.trim());
+          result = await onUpdateSettings(
+            result.id,
+            title.trim() || result.title,
+            articleView
+          );
           saved.current = result;
         } catch (cause) {
           if (isAdding)
             throw {
               code: "app:error",
               message:
-                "The Feed was saved, but its name couldn't be saved. Retry to save the name.",
+                "The Feed was added, but its settings couldn’t be saved. Retry to save the settings.",
               detail: "",
             };
           throw cause;
@@ -245,6 +260,28 @@ export default function EditFeedDialog({
             onChange={shortcut.change}
             disabled={busy || readOnly}
           />
+          <TextField
+            select
+            name="feed-article-view"
+            data-testid="feed-article-view"
+            label="Default article view"
+            value={articleView ?? ""}
+            slotProps={{
+              select: { displayEmpty: true },
+              inputLabel: { shrink: true },
+            }}
+            onChange={(event) => {
+              const value = event.target.value;
+              setArticleView(
+                value === "summary" || value === "reader" ? value : undefined
+              );
+            }}
+            disabled={busy || readOnly || entitySaved}
+          >
+            <MenuItem value="">Use global default</MenuItem>
+            <MenuItem value="summary">Summary</MenuItem>
+            <MenuItem value="reader">Reader</MenuItem>
+          </TextField>
         </DialogContent>
 
         <DialogActions>

@@ -184,11 +184,11 @@ pub(super) enum Op {
         entity_id: String,
         resp: oneshot::Sender<Result<Topic, WriterError>>,
     },
-    RenameFeed {
+    UpdateFeedSettings {
         id: String,
         title: String,
+        article_view: Option<crate::types::ArticleView>,
         unread: HashSet<String>,
-        bookmarked: HashSet<String>,
         resp: oneshot::Sender<Result<Feed, WriterError>>,
     },
     RemoveFeed {
@@ -218,7 +218,7 @@ pub(super) enum Op {
         id: String,
         atom: Box<Atom>,
         require_exists: bool,
-        resp: oneshot::Sender<Result<(), WriterError>>,
+        resp: oneshot::Sender<Result<Option<Atom>, WriterError>>,
     },
 }
 
@@ -262,7 +262,7 @@ impl Op {
             | Op::AddTopicEntity { topic_id: id, .. }
             | Op::ReplaceTopicEntity { topic_id: id, .. }
             | Op::RemoveTopicEntity { topic_id: id, .. } => format!("topic/{id}"),
-            Op::RenameFeed { id, .. }
+            Op::UpdateFeedSettings { id, .. }
             | Op::RemoveFeed { id, .. }
             | Op::WriteFeedAtom { id, .. } => format!("feed/{id}"),
         }
@@ -300,7 +300,7 @@ impl Op {
             Op::AddTopicEntity { .. } => "add_topic_entity",
             Op::ReplaceTopicEntity { .. } => "replace_topic_entity",
             Op::RemoveTopicEntity { .. } => "remove_topic_entity",
-            Op::RenameFeed { .. } => "rename_feed",
+            Op::UpdateFeedSettings { .. } => "update_feed_settings",
             Op::RemoveFeed { .. } => "remove_feed",
             Op::WriteFeedEntry { .. } => "write_feed_entry",
             Op::WriteFeedAtom { .. } => "write_feed_atom",
@@ -345,7 +345,7 @@ impl Op {
             Op::AddTopicEntity { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::ReplaceTopicEntity { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::RemoveTopicEntity { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::RenameFeed { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::UpdateFeedSettings { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::RemoveFeed { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::WriteFeedEntry { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::WriteFeedAtom { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
@@ -799,16 +799,23 @@ impl Op {
                 let _ = resp.send(r);
             }
 
-            Op::RenameFeed {
+            Op::UpdateFeedSettings {
                 id,
                 title,
+                article_view,
                 unread,
-                bookmarked,
                 resp,
             } => {
-                let r = feeds::rename_feed(library_dir, &id, &title, &unread, &bookmarked, token)
-                    .await
-                    .map_err(WriterError::from);
+                let r = feeds::update_feed_settings(
+                    library_dir,
+                    &id,
+                    &title,
+                    article_view,
+                    &unread,
+                    token,
+                )
+                .await
+                .map_err(WriterError::from);
                 let _ = resp.send(r);
             }
             Op::RemoveFeed { id, resp } => {

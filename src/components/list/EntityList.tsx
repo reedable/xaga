@@ -252,14 +252,14 @@ export function EntityList({
 
       e.preventDefault();
       const next = displayEntities[nextIndex];
-      selectEntity(next);
+      selectEntity(next, state.feedId);
       virtuosoRef.current?.scrollIntoView({
         index: nextIndex,
         behavior: "auto",
         done: () => itemRefs.current.get(next.id)?.focus(),
       });
     },
-    [displayEntities, selectEntity]
+    [displayEntities, selectEntity, state.feedId]
   );
 
   const handleFilter = useCallback(
@@ -363,7 +363,7 @@ export function EntityList({
                   : -1
               }
               onKeyDown={handleEntityKeyDown}
-              onClick={() => selectEntity(entity)}
+              onClick={() => selectEntity(entity, state.feedId)}
             />
           )}
         />

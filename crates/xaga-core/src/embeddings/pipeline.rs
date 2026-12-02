@@ -894,6 +894,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
         let mut feed = Feed {
+            article_view: None,
             id: "feed-1".to_owned(),
             url: "https://example.com/feed".to_owned(),
             title: "Feed".to_owned(),

@@ -80,6 +80,17 @@ export class MockPlatform implements Platform {
       this.article("water").content = "你好世界。".repeat(201);
       this.article("wood").content = "![Workshop](../images/capture/wood.png)";
     }
+    if (this.scenario === "feed-article-view") {
+      this.view = "reader";
+      const first = this.data.feeds[0];
+      this.data.feeds.push({
+        ...first,
+        id: "garden-notes",
+        url: "https://garden.example/feed.xml",
+        title: "Garden notes",
+        articleView: "reader",
+      });
+    }
     if (this.scenario === "sidebar-height") {
       const fixture = createSidebarHeightFixtures();
       this.data.topics.push(...fixture.topics);
@@ -465,10 +476,16 @@ export class MockPlatform implements Platform {
     this.changed();
     return this.project(feed);
   };
-  renameFeed: Platform["renameFeed"] = async (_signal, id, title) => {
+  updateFeedSettings: Platform["updateFeedSettings"] = async (
+    _signal,
+    id,
+    title,
+    articleView
+  ) => {
     const feed = this.data.feeds.find((f) => f.id === id);
     if (!feed) return this.unsupported("Unknown feed");
     feed.title = title;
+    feed.articleView = articleView;
     return this.project(feed);
   };
   removeFeed: Platform["removeFeed"] = async (_signal, url) => {

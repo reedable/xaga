@@ -86,6 +86,7 @@ export type Entry = WebResource &
 export type Feed = ManagedCollection<Entry> &
   WebResource &
   Pinnable & {
+    articleView?: "summary" | "reader";
     readonly __kind: "feed"; // description? (from ManagedEntity) = the .atom subtitle
     // createdAt is the preserved creation time of the local .atom file.
   };

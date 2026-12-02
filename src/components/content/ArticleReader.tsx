@@ -42,6 +42,7 @@ export interface ArticleReaderHandle {
 }
 
 interface ArticleReaderProps {
+  htmlReaderView: import("../../types").HtmlReaderView;
   className?: string;
   onOpenInspector?: (
     annotation: Pick<Annotation, "id" | "reference">,
@@ -52,14 +53,13 @@ interface ArticleReaderProps {
 
 const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
   function ArticleReader(
-    { className, onOpenInspector, inspectedAnnotationId },
+    { className, htmlReaderView, onOpenInspector, inspectedAnnotationId },
     ref
   ) {
     const { selectUrl, replaceUrl, state } = useRouter();
     const { entryId, annotationId, url } = state;
 
     const {
-      htmlReaderView,
       themeMode,
       htmlReaderFontFamily,
       htmlReaderFontSize,

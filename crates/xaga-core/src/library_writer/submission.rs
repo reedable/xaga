@@ -613,20 +613,20 @@ impl LibraryWriter {
         self.submit(tier, op, rx).await
     }
 
-    pub async fn rename_feed(
+    pub async fn update_feed_settings(
         &self,
         tier: Tier,
         id: String,
         title: String,
+        article_view: Option<crate::types::ArticleView>,
         unread: HashSet<String>,
-        bookmarked: HashSet<String>,
     ) -> Result<Feed, WriterError> {
         let (resp, rx) = oneshot::channel();
-        let op = Op::RenameFeed {
+        let op = Op::UpdateFeedSettings {
             id,
             title,
+            article_view,
             unread,
-            bookmarked,
             resp,
         };
         self.submit(tier, op, rx).await
@@ -672,7 +672,7 @@ impl LibraryWriter {
         id: String,
         atom: Atom,
         require_exists: bool,
-    ) -> Result<(), WriterError> {
+    ) -> Result<Option<Atom>, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::WriteFeedAtom {
             id,
