@@ -696,3 +696,116 @@ async fn concurrent_submit_and_shutdown_never_hangs_and_stays_consistent() {
         "annotation count must match the number of accepted interactive writes"
     );
 }
+
+#[tokio::test]
+async fn article_comments_preserve_bookmarks_content_and_annotations_across_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = start_writer(dir.path());
+    seed_article(&writer, "saved").await;
+    let mut passage = annotation("highlight");
+    passage.content = "Passage comment".into();
+    writer
+        .add_annotation(Tier::Interactive, "saved".into(), passage)
+        .await
+        .unwrap();
+    let original = articles::read_article(dir.path(), "saved").await.unwrap();
+    assert_eq!(original.note, None);
+    let note = "First line\n第二行\r\n---\ncolor: red\n  Indented";
+    let (comment, bookmark) = tokio::join!(
+        writer.set_article_note(Tier::Interactive, "saved".into(), Some(note.into())),
+        writer.set_entry_color(Tier::Interactive, "saved".into(), Some("blue".into())),
+    );
+    comment.unwrap();
+    bookmark.unwrap();
+    writer.shutdown().await;
+    let writer = start_writer(dir.path());
+    let saved = articles::read_article(dir.path(), "saved").await.unwrap();
+    assert_eq!(saved.note.as_deref(), Some(note));
+    assert_eq!(saved.meta.color.as_deref(), Some("blue"));
+    assert_eq!(saved.content, original.content);
+    assert_eq!(saved.annotations[0].content, "Passage comment");
+    seed_article(&writer, "saved").await;
+    let mut passage = annotation("highlight");
+    passage.content = "Updated passage comment".into();
+    writer
+        .add_annotation(Tier::Interactive, "saved".into(), passage)
+        .await
+        .unwrap();
+    let refreshed = articles::read_article(dir.path(), "saved").await.unwrap();
+    assert_eq!(refreshed.note.as_deref(), Some(note));
+    assert_eq!(refreshed.meta.color.as_deref(), Some("blue"));
+    assert_eq!(refreshed.annotations[0].content, "Updated passage comment");
+    for color in [Some("green".into()), None] {
+        writer
+            .set_entry_color(Tier::Interactive, "saved".into(), color)
+            .await
+            .unwrap();
+        assert_eq!(
+            articles::read_article(dir.path(), "saved")
+                .await
+                .unwrap()
+                .note
+                .as_deref(),
+            Some(note)
+        );
+    }
+    let updated = writer
+        .set_article_note(Tier::Interactive, "saved".into(), Some("Updated".into()))
+        .await
+        .unwrap();
+    assert_eq!(updated.note.as_deref(), Some("Updated"));
+    assert_eq!(updated.meta.color, None);
+    writer
+        .set_entry_color(Tier::Interactive, "saved".into(), Some("violet".into()))
+        .await
+        .unwrap();
+    for cleared in [None, Some(String::new())] {
+        writer
+            .set_article_note(Tier::Interactive, "saved".into(), Some(note.into()))
+            .await
+            .unwrap();
+        let saved = writer
+            .set_article_note(Tier::Interactive, "saved".into(), cleared)
+            .await
+            .unwrap();
+        assert_eq!(saved.note, None);
+        assert_eq!(saved.meta.color.as_deref(), Some("violet"));
+        let raw = std::fs::read_to_string(crate::library::entry_path(dir.path(), "saved")).unwrap();
+        assert!(!crate::md::test_frontmatter_values(&raw).contains_key("note"));
+        assert_eq!(saved.content, original.content);
+        assert_eq!(saved.annotations[0].content, "Updated passage comment");
+    }
+    writer.shutdown().await;
+    assert!(matches!(
+        writer
+            .set_article_note(Tier::Interactive, "saved".into(), Some("Refused".into()))
+            .await,
+        Err(WriterError::ShuttingDown)
+    ));
+}
+
+#[tokio::test]
+async fn article_comment_refuses_invalid_missing_and_malformed_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = start_writer(dir.path());
+    for id in ["../outside", "missing"] {
+        assert!(
+            writer
+                .set_article_note(Tier::Interactive, id.into(), Some("Comment".into()))
+                .await
+                .is_err()
+        );
+    }
+    let path = crate::library::entry_path(dir.path(), "broken");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let raw = "---\nid: broken\nnote: [invalid]\n---\nBody\n";
+    std::fs::write(&path, raw).unwrap();
+    assert!(
+        writer
+            .set_article_note(Tier::Interactive, "broken".into(), None)
+            .await
+            .is_err()
+    );
+    assert_eq!(std::fs::read_to_string(path).unwrap(), raw);
+    writer.shutdown().await;
+}

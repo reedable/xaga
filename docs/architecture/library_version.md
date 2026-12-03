@@ -80,6 +80,14 @@ inherit the global default, so they require no extension during upgrade.
 The explicit upgrade still advances the library manifest through the shared
 upgrade workflow.
 
+## Article comments in 0.20
+
+The 0.20 format adds optional Entry frontmatter `note` for a whole-article comment,
+independent of bookmark color and passage annotation comments. Existing entries
+without the field have no comment. Explicit upgrade advances the manifest through
+the shared converter without rewriting existing entries solely to add a field.
+See the [comment storage contract](organization_model.md#reading-state-bookmarks-and-color).
+
 ## Runtime opening
 
 At startup the app reads the selected library's manifest before creating its main

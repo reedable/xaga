@@ -246,6 +246,18 @@ impl LibraryWriter {
         .await
     }
 
+    /// Set or clear an article comment without changing its bookmark color.
+    pub async fn set_article_note(
+        &self,
+        tier: Tier,
+        id: String,
+        note: Option<String>,
+    ) -> Result<Article, WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(tier, Op::SetArticleNote { id, note, resp }, rx)
+            .await
+    }
+
     pub async fn set_entry_color(
         &self,
         tier: Tier,

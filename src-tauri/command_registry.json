@@ -33,6 +33,7 @@
     "commands::loader_capture::get_article_diagnostic",
     "commands::articles::clear_webview_history",
     "commands::articles::save_article",
+    "commands::articles::set_article_note",
     "commands::articles::find_article",
     "commands::articles::read_article",
     "commands::articles::read_entry_images",

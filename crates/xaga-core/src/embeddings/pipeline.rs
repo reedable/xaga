@@ -949,6 +949,7 @@ mod tests {
 
     fn article(annotations: Vec<Annotation>) -> Article {
         Article {
+            note: None,
             meta: Entry {
                 tags: None,
                 id: "article-1".to_string(),

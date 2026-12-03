@@ -107,6 +107,7 @@ export type Site = Collection & {
 // A loaded, content-bearing entry — Entry & Document; __kind stays "entry" (an Article IS an Entry).
 export type Article = Entry &
   Document & {
+    note?: string;
     annotations: Annotation[];
     favicon?: string;
   };

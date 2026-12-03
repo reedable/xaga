@@ -1066,6 +1066,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn article_comment_upgrade_keeps_existing_entry_bytes_without_inventing_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = library::acquire_lock(dir.path()).unwrap();
+        fs::create_dir_all(dir.path().join("metadata")).unwrap();
+        library::LibraryManifest::begin_upgrade(
+            dir.path(),
+            library::LibraryVersion::new(0, 19),
+            &lock,
+        )
+        .unwrap()
+        .unwrap()
+        .complete()
+        .unwrap();
+        let path = library::entry_path(dir.path(), "saved");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let raw = "---\nid: saved\nsource: https://example.com/saved\ncolor: blue\ncustom: retained # comment\n---\n\nExact **body**\n\n";
+        fs::write(&path, raw).unwrap();
+        let report = run_upgrade(dir.path(), &lock).await;
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+        assert_eq!(
+            crate::persistence::articles::read_article(dir.path(), "saved")
+                .await
+                .unwrap()
+                .note,
+            None
+        );
+        assert!(
+            library::LibraryManifest::read(dir.path())
+                .unwrap()
+                .unwrap()
+                .matches_version(application_version())
+        );
+    }
+
+    #[tokio::test]
     async fn nested_pin_upgrade_preserves_flat_bytes_and_resumes_pending_metadata() {
         let dir = tempfile::tempdir().unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
