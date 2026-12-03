@@ -1,13 +1,16 @@
-#[path = "../src/library_menu.rs"]
-mod library_menu;
+//! Production File menu enablement in writable and read-only libraries.
+#![allow(dead_code, unused_imports)]
+#[cfg(target_os = "macos")]
+include!("../src/lib.rs");
+
 #[cfg(not(target_os = "macos"))]
 fn main() {}
 #[cfg(target_os = "macos")]
 fn main() {
-    use tauri::menu::{Menu, MenuItem};
-    let mut context = tauri::generate_context!();
+    let mut context = app_context();
     context.config_mut().app.windows.clear();
     let app = tauri::Builder::default()
+        .menu(menus::build)
         .setup(|app| {
             let ids = [
                 "import_feeds",
@@ -16,17 +19,18 @@ fn main() {
                 "export_bookmarks",
                 "open_library",
             ];
-            let controls: Vec<_> = ids
-                .iter()
-                .map(|id| MenuItem::with_id(app, *id, *id, true, None::<&str>).unwrap())
-                .collect();
-            let refs: Vec<&dyn tauri::menu::IsMenuItem<_>> =
-                controls.iter().map(|control| control as _).collect();
-            app.set_menu(Menu::with_items(app, &refs)?)?;
+            let Some(MenuItemKind::Submenu(file_menu)) =
+                app.menu().and_then(|menu| menu.get("file_menu"))
+            else {
+                panic!("File submenu missing");
+            };
             for writable in [false, true, false] {
                 library_menu::update_imports(app.handle(), writable)?;
-                for (index, control) in controls.iter().enumerate() {
-                    assert_eq!(control.is_enabled()?, index >= 2 || writable);
+                for (index, id) in ids.iter().enumerate() {
+                    let Some(MenuItemKind::MenuItem(control)) = file_menu.get(*id) else {
+                        panic!("File menu item missing: {id}");
+                    };
+                    assert_eq!(control.is_enabled()?, index >= 2 || writable, "{id}");
                 }
             }
             println!(
