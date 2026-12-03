@@ -303,4 +303,55 @@ mod tests {
         assert_eq!(result.updated[0].color.as_deref(), Some("blue"));
         writer.shutdown().await;
     }
+
+    #[tokio::test]
+    async fn imports_first_normalized_url_and_preserves_existing_article() {
+        use super::super::articles::read_article;
+
+        let dir = tempfile::tempdir().unwrap();
+        let url = "https://example.org/existing";
+        let id = crate::util::url_hash12(url);
+        let path = crate::library::entry_path(dir.path(), &id);
+        let original = format!(
+            "---\nid: {id}\nsource: {url}\ntitle: Original title\nannotations: [{{id: note, text: [passage], occurrence: [0], color: blue, reference: {id}, created_at: '2026-01-01'}}]\n---\n\nAn annotated passage.\n"
+        );
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, original).unwrap();
+        let before = read_article(dir.path(), &id).await.unwrap();
+        assert_eq!(before.annotations.len(), 1);
+        let lock = crate::library::acquire_lock(dir.path()).unwrap();
+        let writer = LibraryWriter::start(dir.path().to_owned(), lock);
+
+        let result = import_bookmarks(
+            &writer,
+            "<DL>
+             <DT><A HREF='https://example.org/new#first'>First title</A>
+             <DT><A HREF='https://example.org/new' COLOR='green'>Second title</A>
+             <DT><A HREF='https://example.org/existing' COLOR='green'>Replacement title</A>
+             </DL>",
+        )
+        .await
+        .unwrap();
+        assert!(result.failed.is_empty());
+        assert_eq!(result.added.len(), 1);
+        assert_eq!(result.added[0].meta.title, "First title");
+        assert_eq!(result.added[0].meta.color.as_deref(), Some("blue"));
+        assert_eq!(result.updated.len(), 1);
+        assert_eq!(result.updated[0].id, id);
+        assert_eq!(result.updated[0].color.as_deref(), Some("green"));
+        let saved = read_article(dir.path(), &id).await.unwrap();
+        assert_eq!(saved.meta.color.as_deref(), Some("green"));
+        assert_eq!(saved.meta.title, before.meta.title);
+        assert_eq!(saved.content, before.content);
+        assert_eq!(
+            serde_json::to_value(saved.annotations).unwrap(),
+            serde_json::to_value(before.annotations).unwrap()
+        );
+        let added = read_article(dir.path(), &result.added[0].meta.id)
+            .await
+            .unwrap();
+        assert_eq!(added.meta.title, "First title");
+        assert_eq!(added.meta.color.as_deref(), Some("blue"));
+        writer.shutdown().await;
+    }
 }
