@@ -74,8 +74,9 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(app, "quit", "Quit Xaga", true, Some("cmd+q"))?,
         ],
     )?;
-    let file_menu = Submenu::with_items(
+    let file_menu = Submenu::with_id_and_items(
         app,
+        "file_menu",
         "File",
         true,
         &[
