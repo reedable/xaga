@@ -475,3 +475,17 @@ pub fn clear_webview_history(app: AppHandle) -> Result<(), AppError> {
     }
     Ok(())
 }
+
+/// Store a whole-article comment; comments are not indexed or embedded.
+#[tauri::command]
+pub(crate) async fn set_article_note(
+    id: String,
+    note: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Article, AppError> {
+    let writer = crate::commands::require_writer(&state)?;
+    writer
+        .set_article_note(xaga_core::library_writer::Tier::Interactive, id, note)
+        .await
+        .map_err(AppError::from)
+}

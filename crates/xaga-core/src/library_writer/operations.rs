@@ -118,6 +118,11 @@ pub(super) enum Op {
         is_unread: bool,
         resp: oneshot::Sender<Result<Entry, WriterError>>,
     },
+    SetArticleNote {
+        id: String,
+        note: Option<String>,
+        resp: oneshot::Sender<Result<Article, WriterError>>,
+    },
     SetEntryColor {
         id: String,
         color: Option<String>,
@@ -245,6 +250,7 @@ impl Op {
             | Op::SetAnnotationTag { article_id: id, .. }
             | Op::SetEntryTag { id, .. }
             | Op::SetEntryUnread { id, .. }
+            | Op::SetArticleNote { id, .. }
             | Op::SetEntryColor { id, .. } => format!("entry/{id}"),
             Op::SavePdf { url, .. }
             | Op::BookmarkEntry { url, .. }
@@ -291,6 +297,7 @@ impl Op {
             Op::SetEntryTag { .. } => "set_entry_tag",
             Op::SetAnnotationTag { .. } => "set_annotation_tag",
             Op::SetEntryUnread { .. } => "set_entry_unread",
+            Op::SetArticleNote { .. } => "set_article_note",
             Op::SetEntryColor { .. } => "set_entry_color",
             Op::BookmarkEntry { .. } => "bookmark_entry",
             Op::SaveTopic { .. } => "save_topic",
@@ -334,6 +341,7 @@ impl Op {
             Op::SetEntryTag { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::SetAnnotationTag { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::SetEntryUnread { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::SetArticleNote { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::SetEntryColor { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::BookmarkEntry { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::SaveTopic { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
@@ -616,6 +624,12 @@ impl Op {
                 resp,
             } => {
                 let result = entries::set_entry_unread(library_dir, &id, is_unread, token)
+                    .await
+                    .map_err(WriterError::from);
+                let _ = resp.send(result);
+            }
+            Op::SetArticleNote { id, note, resp } => {
+                let result = articles::set_article_note(library_dir, &id, note, token)
                     .await
                     .map_err(WriterError::from);
                 let _ = resp.send(result);
