@@ -60,11 +60,27 @@ require both remote image loading and offline saving.
 
 ### Processing (capture → markdown)
 
-The loader webview returns a serialized snapshot of the page's DOM HTML. `processEntry` (`entryWorker.ts`) then:
+The loader sends the page snapshot to Rust. Rust starts a hidden, incognito
+`article_processor` webview for that capture. The processor reads the capture
+once through its own callback, runs `processEntry` from `entryWorker.ts`, and
+returns the title, Markdown, favicon URL, and captured image data to Rust.
 
-1. Parses it with `DOMParser` and runs Readability — both operate on an inert, non-rendered document; no scripts execute, no event handlers fire, no subresources load. (This inertness assumption is documented at the call site; if it ever stops holding, sanitization must move _before_ parsing.)
-2. **Sanitizes Readability's output with DOMPurify** — the step that removes unsafe markup from article bodies (`entryWorker.ts:68-79`). This strips `<script>`, event-handler attributes, `javascript:`/`data:` URIs, etc. The downstream HTML→markdown conversion is _not_ relied on to drop dangerous markup — that would be a side effect, not a guarantee, and a dependency upgrade could quietly change it.
-3. Converts the sanitized HTML to markdown (rehype→remark), which is what gets persisted.
+1. Parse the HTML with `DOMParser` and run Readability on the detached document.
+2. Restore the captured image references, then sanitize Readability’s output with
+   DOMPurify. The HTML-to-Markdown converter does not provide this guarantee.
+3. Convert the sanitized HTML to Markdown with rehype and remark.
+
+The processor page’s Content Security Policy admits app scripts and Tauri IPC.
+It blocks publisher resources, including images, styles, frames, and network
+connections. Native window policy restricts navigation to the processor page
+and refuses new windows and downloads. The development build serves the app
+scripts from the configured local development server.
+
+The main window receives processed content for normal loads and visible-loader
+updates. Rust discards a cancelled or timed-out processor request and destroys
+its webview. For a visible-loader update, the reader offers the result only if
+it saw processing begin for the same capture while displaying that article.
+The storage writer and Markdown rendering safeguards apply as before.
 
 ### Persistence
 
@@ -72,7 +88,8 @@ Article markdown is stored in the same `{hash12}.md` files as feed entries, with
 
 Before HTML leaves the loader, an inert document snapshot records each available
 browser-selected `img.currentSrc` in `data-xaga-selected-src`. Normal, deadline,
-visible capture-and-close, and SPA deliveries share this snapshot operation. It
+and visible capture-and-close deliveries share this snapshot operation. SPA
+page notifications report the current URL. The snapshot operation
 does not change live image sources or initiate resource acquisition.
 
 Before Readability, conversion uses the selected URL as `img src` when no

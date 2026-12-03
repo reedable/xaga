@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "processor",
+  "description": "Returns extraction results from local article processor windows.",
+  "windows": ["article_processor-*"],
+  "permissions": ["allow-processor-callbacks"]
+}

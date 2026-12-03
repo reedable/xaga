@@ -12,11 +12,9 @@ const mocks = vi.hoisted(() => ({
     getArticleDiagnostic: vi.fn(),
   },
   sink: { pushError: vi.fn() },
-  processEntry: vi.fn(),
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => mocks.platform }));
 vi.mock("./useErrorSink", () => ({ useErrorSink: () => mocks.sink }));
-vi.mock("../text/entryWorker", () => ({ processEntry: mocks.processEntry }));
 vi.mock("../utils/ArticleLoadAttempt", () => ({
   default: {
     create: async () => ({
@@ -32,14 +30,13 @@ let hook: ReturnType<typeof useArticles>;
 beforeEach(async () => {
   vi.resetAllMocks();
   mocks.platform.loadArticle.mockResolvedValue({
-    html: "<p>Body</p>",
     mimeType: "text/html",
-  });
-  mocks.processEntry.mockResolvedValue({
-    title: "Title",
-    markdown: "Body",
-    favicon: null,
-    imageData: {},
+    article: {
+      title: "Title",
+      markdown: "Body",
+      favicon: null,
+      imageData: {},
+    },
   });
   mocks.platform.createArticle.mockImplementation(async (_signal, article) => ({
     ...article,
@@ -127,5 +124,5 @@ it("does not emit recovered warnings when navigation cancels a pending diagnosti
   });
   expect(result).toHaveProperty("name", "AbortError");
   expect(mocks.sink.pushError).not.toHaveBeenCalled();
-  expect(mocks.processEntry).not.toHaveBeenCalled();
+  expect(mocks.platform.createArticle).not.toHaveBeenCalled();
 });

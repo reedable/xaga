@@ -22,6 +22,7 @@ use theme::{theme_background_color, theme_bootstrap_script, update_theme_checkma
 
 mod article_diagnostics;
 mod article_loader;
+mod article_processor;
 mod command_policy;
 mod commands;
 mod error;
@@ -277,6 +278,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(startup.state)
         .manage(article_loader::PendingRequests::default())
+        .manage(article_processor::PendingProcessors::default())
         .manage(loader_identity::LoaderSessions::default())
         .manage(article_diagnostics::ArticleDiagnostics::default())
         .manage(startup.proxy_config)

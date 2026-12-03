@@ -12,7 +12,6 @@ import ArticleLoadError from "./ArticleLoadError";
  */
 export default class ArticleLoadAttempt {
   private pending: Promise<void> = Promise.resolve();
-  private step: ArticleDiagnosticStep = "attempt";
   private readonly platform: Platform;
   readonly id: string;
   private readonly signal?: AbortSignal;
@@ -41,19 +40,10 @@ export default class ArticleLoadAttempt {
       .catch(() => {});
   }
 
-  /** Called inside extraction so its precise failing phase survives the catch. */
-  setStep = (step: ArticleDiagnosticStep) => {
-    if (this.step !== "attempt" && this.step !== "extract")
-      this.addEvent(this.step, "succeeded");
-    this.step = step;
-    this.addEvent(step, "started");
-  };
-
   async runStep<T>(
     step: ArticleDiagnosticStep,
     fn: () => T | Promise<T>
   ): Promise<T> {
-    this.step = step;
     this.addEvent(step, "started");
     try {
       if (this.signal?.aborted)
@@ -64,20 +54,20 @@ export default class ArticleLoadAttempt {
       const value = await fn();
       if (this.signal?.aborted)
         throw new DOMException("Cancelled", "AbortError");
-      this.addEvent(this.step, "succeeded");
-      if (this.step !== step) this.addEvent(step, "succeeded");
-      this.step = "attempt";
+      this.addEvent(step, "succeeded");
       return value;
     } catch (error) {
       if (error instanceof ArticleLoadError) throw error;
       const cancelled = isAbortError(error);
+      const failedStep =
+        errorCode(error) === "article:processing" ? "extract" : step;
       this.addEvent(
-        this.step,
+        failedStep,
         cancelled ? "cancelled" : "failed",
-        getErrorCode(error, this.step)
+        getErrorCode(error)
       );
       if (cancelled) throw error;
-      throw new ArticleLoadError(this.id, this.step, error);
+      throw new ArticleLoadError(this.id, failedStep, error);
     }
   }
 
@@ -87,24 +77,18 @@ export default class ArticleLoadAttempt {
   }
 }
 
-function getErrorCode(error: unknown, step: ArticleDiagnosticStep): string {
+function getErrorCode(error: unknown): string {
   if (isAbortError(error)) return "AbortError";
 
   const code = errorCode(error);
   if (code) return code;
 
-  // Exception messages may quote article content. Only this known extraction
-  // failure and standard error names are included in the diagnostic payload.
-  if (error instanceof Error) {
-    if (
-      step === "readability" &&
-      error.message === "Readability could not extract an entry"
-    ) {
-      return "article:no-readable-content";
-    }
-    if (["TypeError", "RangeError", "SyntaxError"].includes(error.name)) {
-      return error.name;
-    }
+  // Exception messages may quote article content. Include only standard names.
+  if (
+    error instanceof Error &&
+    ["TypeError", "RangeError", "SyntaxError"].includes(error.name)
+  ) {
+    return error.name;
   }
   return "article:unknown";
 }

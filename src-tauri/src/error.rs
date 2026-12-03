@@ -38,6 +38,8 @@ pub(crate) enum AppError {
     /// Downloaded bytes failed validation; the payload is log-only detail.
     #[error("Download format is unsupported: {0}")]
     UnsupportedDownload(String),
+    #[error("Article processing failed: {0}")]
+    ArticleProcessing(String),
     /// A settings write raced another xaga process; the in-memory mirrors were
     /// refreshed and the caller should retry.
     #[error("settings changed by another xaga process; view refreshed — retry")]
@@ -66,6 +68,7 @@ impl AppError {
             AppError::LibraryReadUnavailable => "library:read-unavailable",
             AppError::Unauthorized => "command:unauthorized",
             AppError::UnsupportedDownload(_) => "article:unsupported-download",
+            AppError::ArticleProcessing(_) => "article:processing",
             AppError::SettingsStaleView => "settings:stale-view",
             AppError::SettingsBusy => "settings:busy",
             AppError::ImportTooLarge => "import:too-large",
@@ -85,6 +88,9 @@ impl AppError {
             }
             AppError::Unauthorized => "This action isn't available here.",
             AppError::UnsupportedDownload(_) => "This download’s format isn’t supported.",
+            AppError::ArticleProcessing(_) => {
+                "Xaga couldn’t process this article. Try loading it again."
+            }
             AppError::SettingsStaleView => {
                 "Settings changed in another xaga window — please try again."
             }
@@ -211,6 +217,7 @@ mod tests {
         "library:read-unavailable",
         "command:unauthorized",
         "article:unsupported-download",
+        "article:processing",
         "settings:stale-view",
         "settings:busy",
         "import:too-large",

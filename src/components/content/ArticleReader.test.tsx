@@ -1,6 +1,7 @@
 import { act, createRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { LoaderClosed } from "../../platform/Platform";
 import ArticleReader, { type ArticleReaderHandle } from "./ArticleReader";
 
 // This test follows summary data through React; stylesheet bundling is checked
@@ -33,12 +34,10 @@ const mocks = vi.hoisted(() => ({
     setFindEnabled: vi.fn(),
     onUnreadChanged: () => () => {},
     onBookmarkChanged: () => () => {},
-    onLoaderClosed: vi.fn(
-      (callback: (event: typeof closedArticle) => Promise<void>) => {
-        void callback;
-        return () => {};
-      }
-    ),
+    onLoaderClosed: vi.fn((callback: (event: LoaderClosed) => void) => {
+      void callback;
+      return () => {};
+    }),
   },
   router: {
     state: { url: "https://example.org/comic", entryId: "entry" },
@@ -47,7 +46,6 @@ const mocks = vi.hoisted(() => ({
   },
   find: vi.fn(),
   load: vi.fn(),
-  extract: vi.fn(),
   save: vi.fn(),
   read: vi.fn(),
 }));
@@ -65,7 +63,6 @@ vi.mock("../../hooks/useArticles", async (importOriginal) => ({
   useArticles: () => ({
     findArticleByUrl: mocks.find,
     loadArticle: mocks.load,
-    extractArticleFromHtml: mocks.extract,
     saveExtractedArticle: mocks.save,
     readEntry: mocks.read,
   }),
@@ -193,16 +190,26 @@ it("reproduces the empty iframe document when URL ingestion has removed the save
   expect(mocks.sink.pushError).not.toHaveBeenCalled();
 });
 
-const closedArticle = {
-  loaderUrl: "https://example.org/comic",
-  samePage: true,
-  html: "<html>Updated article</html>",
-  mimeType: "text/html",
+const extracted = {
+  title: "Updated",
+  markdown: "Updated body",
   favicon: null,
-  faviconData: null,
+  imageData: {},
 };
+const closedArticle: LoaderClosed = {
+  loaderUrl: "https://example.org/comic",
+  pageUrl: "https://example.org/comic",
+  samePage: true,
+  captureId: "capture",
+  processing: false,
+  article: extracted,
+  error: null,
+};
+const processingArticle = { ...closedArticle, processing: true, article: null };
+const loaderListener = () => mocks.events.onLoaderClosed.mock.calls.at(-1)![0];
 async function closeLoader() {
-  const callback = mocks.events.onLoaderClosed.mock.calls.at(-1)![0];
+  const callback = loaderListener();
+  await act(() => callback(processingArticle));
   await act(() => callback(closedArticle));
 }
 function clickDialogButton(label: string) {
@@ -213,12 +220,6 @@ function clickDialogButton(label: string) {
   button.click();
 }
 it("offers an update on loader close and saves only after Update", async () => {
-  const extracted = {
-    title: "Updated",
-    markdown: "Updated body",
-    favicon: null,
-  };
-  mocks.extract.mockResolvedValue(extracted);
   mocks.read.mockResolvedValue(mocks.article);
   mocks.save.mockResolvedValue({
     ...mocks.article,
@@ -238,11 +239,6 @@ it("offers an update on loader close and saves only after Update", async () => {
   expectReaderTitle("Updated");
 });
 it("keeps the saved article when Keep old is selected", async () => {
-  mocks.extract.mockResolvedValue({
-    title: "Updated",
-    markdown: "Updated body",
-    favicon: null,
-  });
   await act(() =>
     root.render(
       <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
@@ -251,6 +247,39 @@ it("keeps the saved article when Keep old is selected", async () => {
   await closeLoader();
   await act(() => clickDialogButton("keep-article"));
   expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it("ignores a completed capture after leaving and returning to the article", async () => {
+  const render = () =>
+    act(() =>
+      root.render(
+        <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+      )
+    );
+  await render();
+  await act(() => loaderListener()(processingArticle));
+  mocks.router.state.url = "https://example.org/other";
+  try {
+    await render();
+  } finally {
+    mocks.router.state.url = closedArticle.loaderUrl;
+  }
+  await render();
+  await act(() => loaderListener()(closedArticle));
+  expect(document.querySelector("[role=dialog]")).toBeNull();
+});
+
+it("reports processing failure for the current capture", async () => {
+  const error = { code: "app:error", message: "fixture processing error" };
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
+    )
+  );
+  await act(() => loaderListener()(processingArticle));
+  await act(() => loaderListener()({ ...closedArticle, article: null, error }));
+  expect(mocks.sink.pushError).toHaveBeenCalledWith(error);
+  expect(document.querySelector("[role=dialog]")).toBeNull();
 });
 
 it("recovers a viewed summary then displays the saved local image", async () => {

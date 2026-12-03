@@ -169,7 +169,7 @@ it("uses the snapshot for deadline and visible-loader delivery", async () => {
   ).toContain('data-xaga-selected-src="https://site.test/selected.png"');
 });
 
-it("preserves the selected URL for normal and SPA delivery", async () => {
+it("preserves the selected URL on normal capture and closing after SPA navigation", async () => {
   const { window, img, invoke } = loader(
     '<img srcset="/selected.png 1x" alt="photo">',
     false,
@@ -193,8 +193,12 @@ it("preserves the selected URL for normal and SPA delivery", async () => {
   invoke.mockClear();
   window.history.pushState({}, "", "/next-article");
   await vi.waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("loader_page_loaded")
+  );
+  window.eval("window.__captureAndClose()");
+  await vi.waitFor(() =>
     expect(invoke).toHaveBeenCalledWith(
-      "loader_page_loaded",
+      "capture_and_close_loader",
       expect.objectContaining({
         html: expect.stringContaining(
           'data-xaga-selected-src="https://site.test/selected.png"'

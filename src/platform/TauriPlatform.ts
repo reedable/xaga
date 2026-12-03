@@ -87,7 +87,12 @@ import type {
 } from "../types";
 import { abortable, decorate, logged } from "../utils/Decorator";
 import Logger from "../utils/Logger";
-import type { CreateTopicInput, Platform } from "./Platform";
+import type {
+  ArticleLoadResult,
+  CreateTopicInput,
+  LoaderClosed,
+  Platform,
+} from "./Platform";
 
 const logger = Logger.getLogger("TauriPlatform");
 
@@ -496,14 +501,7 @@ export class TauriPlatform implements Platform {
     url: string,
     keepOpen?: boolean,
     diagnosticId?: string
-  ): Promise<{
-    mimeType: string;
-    html: string;
-    pdfBase64?: string | null;
-    pdfEntryId?: string;
-    favicon?: string | null;
-    faviconData?: string | null;
-  }> {
+  ): Promise<ArticleLoadResult> {
     const invoker = decorate(invoke)
       .with(abortable, { signal })
       .with(logged, { logger, name: "load_article" });
@@ -515,14 +513,7 @@ export class TauriPlatform implements Platform {
     signal.throwIfAborted();
     signal.addEventListener("abort", cancel, { once: true });
     try {
-      return await invoker<{
-        mimeType: string;
-        html: string;
-        pdfBase64?: string | null;
-        pdfEntryId?: string;
-        favicon?: string | null;
-        faviconData?: string | null;
-      }>("load_article", {
+      return await invoker<ArticleLoadResult>("load_article", {
         url,
         keepOpen: keepOpen ?? false,
         diagnosticId,
@@ -1348,70 +1339,22 @@ export class TauriPlatform implements Platform {
     return listen<boolean>(name, listener);
   }
 
-  onLoaderClosed(
-    callback: (data: {
-      loaderUrl: string;
-      pageUrl: string;
-      samePage: boolean;
-      html: string;
-      mimeType: string;
-      favicon?: string | null;
-      faviconData?: string | null;
-    }) => void
-  ): Promise<UnlistenFn> {
+  onLoaderClosed(callback: (data: LoaderClosed) => void): Promise<UnlistenFn> {
     const name: AppEvent = "loader:closed";
-    const listener = decorate(
-      (e: {
-        payload: {
-          loaderUrl: string;
-          pageUrl: string;
-          samePage: boolean;
-          html: string;
-          mimeType: string;
-          favicon?: string | null;
-          faviconData?: string | null;
-        };
-      }) => callback(e.payload)
+    const listener = decorate((event: { payload: LoaderClosed }) =>
+      callback(event.payload)
     ).with(logged, { logger, name });
-    return listen<{
-      loaderUrl: string;
-      pageUrl: string;
-      samePage: boolean;
-      html: string;
-      mimeType: string;
-      favicon?: string | null;
-      faviconData?: string | null;
-    }>(name, listener);
+    return listen<LoaderClosed>(name, listener, { target: "main" });
   }
 
   onLoaderPageLoaded(
-    callback: (data: {
-      url: string;
-      html: string;
-      mimeType: string;
-      favicon?: string | null;
-      faviconData?: string | null;
-    }) => void
+    callback: (data: { url: string }) => void
   ): Promise<UnlistenFn> {
     const name: AppEvent = "loader:page-loaded";
-    const listener = decorate(
-      (e: {
-        payload: {
-          url: string;
-          html: string;
-          mimeType: string;
-          favicon?: string | null;
-          faviconData?: string | null;
-        };
-      }) => callback(e.payload)
+    const listener = decorate((event: { payload: { url: string } }) =>
+      callback(event.payload)
     ).with(logged, { logger, name });
-    return listen<{
-      url: string;
-      html: string;
-      mimeType: string;
-      favicon?: string | null;
-      faviconData?: string | null;
-    }>(name, listener);
+    return listen<{ url: string }>(name, listener);
   }
 
   onFind(callback: () => void): Promise<UnlistenFn> {

@@ -1,8 +1,3 @@
-// TODO: Move this back into entry.worker.ts (Web Worker) once the
-// `ReferenceError: Can't find variable: document` in the remark-stringify
-// bundle chunk is resolved. Some package in the unified/rehype/remark pipeline
-// accesses the global `document` inside the worker context where it doesn't exist.
-
 import { Readability } from "@mozilla/readability";
 import DOMPurify from "dompurify";
 import rehypeParse from "rehype-parse";
