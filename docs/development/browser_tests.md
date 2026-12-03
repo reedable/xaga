@@ -298,6 +298,13 @@ coverage checks fourteen failure rows, scrolling, both themes, dismissal and ret
 The native feed-refresh fixture opens the production details dialog through the
 real refresh command and verifies the failing feed separately from saved successes.
 
+`e2e/inspector-color.spec.ts` checks Article palette synchronization with the
+bookmark toolbar and open list, Annotation recoloring through the narrow drawer,
+replacement passage selection, retained comments and reading document, and
+read-only color display for both targets. Component tests cover refused writes.
+The browser mock does not verify native IPC or file persistence; the change uses
+the existing bookmark and Annotation commands without changing their contracts.
+
 `e2e/list-tag-filter.spec.ts` checks combined text and tag pills, multiple-tag
 intersection, no matches, keyboard selection/removal, and collection-preserving
 Feed, Topic, and Site filtering with the existing reading-state controls. It uses

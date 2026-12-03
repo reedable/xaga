@@ -1,6 +1,6 @@
 # Inspector
 
-One shared Inspector implementation provides Related, Topics, and Tags views for
+One shared Inspector implementation provides Related, Topics, Tags, and Color views for
 Articles, stored PDFs with a resolved Entry, and Annotations. A PDF uses its Entry
 as the Inspector target in both inline and external presentation. The shared
 Inspector replaces the standalone Add to Topic button and its drawer. The Tags
@@ -117,6 +117,21 @@ its pending check.
 
 Results and pending membership writes from an earlier target cannot replace
 the current target's displayed state.
+
+## Color changes
+
+The Color view shows the explicit target's saved color using the shared palette.
+For Articles and resolved PDFs, assigning or removing a color uses the existing
+bookmark operations. For Annotations, recoloring reads the current saved passage
+and comment and uses the existing replacement operation. The replacement event
+updates inspection, passage selection, and the retained tooltip to the new ID.
+Removing an Annotation's marking deletes that Annotation and returns inspection
+to its parent Article. Failed writes retain the saved color and report the error.
+Read-only inspection shows the selected color with palette controls disabled.
+
+Bookmark events update an open Article palette. Annotation events refresh the
+reader's saved Annotations, and changed passage marks update within the existing
+reading document without reloading it. The open list retains its membership.
 
 ## Color palette layout
 

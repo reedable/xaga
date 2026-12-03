@@ -132,6 +132,13 @@ The color applies to the whole PDF. Use Xaga’s toolbar to change it while the
 PDF is open in your default viewer. Some legacy PDFs can be opened with
 bookmarking unavailable.
 
+You can also choose **Color** in **Article details** to change or remove an
+article or PDF bookmark. If the panel is hidden, click **Show article details**
+in the toolbar. For a passage, click its highlight, choose **Show annotation
+details**, then **Color**. Recoloring preserves the passage and its comment.
+Removing its marking deletes that annotation. In a read-only library, you can
+view colors but cannot change them.
+
 ## Keep a passage and a comment
 
 1. Select text in the reading pane.

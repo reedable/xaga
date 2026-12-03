@@ -1,15 +1,19 @@
 import { Tab, Typography } from "@mui/material";
 import { TabList, TabContext, TabPanel } from "@mui/lab";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
+import { v4 as uuidv4 } from "uuid";
+import { subscribe } from "../../hooks/useEvents";
+import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
+import { ColorSwatches } from "./ColorSwatches";
 import type { Annotation, Entry } from "../../types";
 import { RelatedEntityList } from "./RelatedEntityList";
 import { TopicMembership } from "./TopicMembership";
 import { EntityTags } from "./EntityTags";
 import css from "./Inspector.module.css";
 
-export type InspectorView = "related" | "topics" | "tags";
+export type InspectorView = "related" | "topics" | "tags" | "color";
 
 export type InspectorTarget = { entryId: string; annotationId?: string };
 
@@ -31,6 +35,11 @@ export function Inspector({
   const platform = usePlatform();
   const { pushError } = useErrorSink();
 
+  const readOnly = useLibraryReadOnly();
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
+
   const [lookup, setLookup] = useState<{
     targetKey: string;
     entity: Entry | Annotation | null;
@@ -39,7 +48,8 @@ export function Inspector({
   useEffect(() => {
     const controller = new AbortController();
 
-    const read =
+    let revision = 0;
+    const readTarget = () =>
       annotationId !== undefined
         ? platform
             .readArticleScope(controller.signal, entryId)
@@ -51,18 +61,95 @@ export function Inspector({
             )
         : platform.readEntry(controller.signal, entryId);
 
-    void read
-      .then((entity) => {
-        if (!controller.signal.aborted) setLookup({ targetKey, entity });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
+    const refresh = async () => {
+      const request = ++revision;
+      try {
+        const entity = await readTarget();
+        if (!controller.signal.aborted && request === revision)
+          setLookup({ targetKey, entity });
+      } catch (error) {
+        if (!controller.signal.aborted && request === revision) {
           setLookup({ targetKey, entity: null });
           pushError(error);
         }
-      });
-    return () => controller.abort();
+      }
+    };
+    const cleanups = [
+      subscribe(() =>
+        platform.onBookmarkChanged((entry) => {
+          if (
+            annotationId === undefined &&
+            entry.id === entryId &&
+            !controller.signal.aborted
+          ) {
+            ++revision;
+            setLookup({ targetKey, entity: entry });
+          }
+        })
+      ),
+      subscribe(() =>
+        platform.onAnnotationChanged((entity) => {
+          if (entity.id === annotationId) void refresh();
+        })
+      ),
+    ];
+    void refresh();
+    return () => {
+      controller.abort();
+      cleanups.forEach((cleanup) => cleanup());
+    };
   }, [entryId, annotationId, targetKey, platform, pushError]);
+
+  const entity = lookup?.targetKey === targetKey ? lookup.entity : null;
+  const changeColor = async (color: string | null) => {
+    if (!entity || readOnly || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    try {
+      const signal = new AbortController().signal;
+      let saved: Entry | Annotation | null;
+      if (annotationId !== undefined) {
+        if (color === entity.color) return;
+        // Read the current passage and comment before replacing its identity.
+        const article = await platform.readArticleScope(signal, entryId);
+        const annotation = article.annotations.find(
+          (item) => item.id === annotationId
+        );
+        if (!annotation) throw new Error("Annotation couldn’t be loaded.");
+        if (color === null) {
+          await platform.removeAnnotation(signal, annotation);
+          saved = null;
+        } else {
+          const id = uuidv4();
+          const updated = await platform.replaceAnnotation(
+            signal,
+            annotationId,
+            { ...annotation, id, color }
+          );
+          saved = updated.annotations.find((item) => item.id === id) ?? null;
+        }
+      } else {
+        const result =
+          color === null
+            ? await platform.removeBookmark(signal, entryId)
+            : await platform.addBookmark(signal, entryId, color);
+        saved = result.entry;
+        setPendingRemoval(
+          !result.indexUpdated && color === null ? entryId : null
+        );
+      }
+      setLookup((current) =>
+        current?.targetKey === targetKey
+          ? { targetKey, entity: saved }
+          : current
+      );
+    } catch (error) {
+      pushError(error);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
 
   return (
     <div className={css.Inspector}>
@@ -111,7 +198,33 @@ export function Inspector({
             value="tags"
             label="Tags"
           />
+          <Tab
+            data-testid="inspector-color"
+            disableRipple
+            value="color"
+            label="Color"
+          />
         </TabList>
+
+        <TabPanel className={css.View} value="color" tabIndex={0} keepMounted>
+          <div
+            className={css.Color}
+            data-testid="inspector-palette"
+            role="group"
+            aria-label={`${label} color`}
+            aria-busy={busy}
+          >
+            <ColorSwatches
+              key={targetKey}
+              color={entity?.color ?? null}
+              disabled={!entity || readOnly || busy}
+              allowRemove={
+                annotationId === undefined && pendingRemoval === entryId
+              }
+              onChange={(color) => void changeColor(color)}
+            />
+          </div>
+        </TabPanel>
 
         <TabPanel className={css.View} value="tags" tabIndex={0} keepMounted>
           <EntityTags
