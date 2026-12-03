@@ -1,4 +1,11 @@
-use std::{collections::HashMap, sync::Mutex, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
 
 use tauri::{AppHandle, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::oneshot;
@@ -7,6 +14,7 @@ use crate::{article_diagnostics::ArticleLoadAttempt, error::AppError};
 
 const PAGE: &str = "article_processor.html";
 const WINDOW_PREFIX: &str = "article_processor-";
+static PROCESSOR_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -110,7 +118,8 @@ async fn process<R: Runtime>(
     let page = tauri::Url::parse(origin)
         .and_then(|origin| origin.join(PAGE))
         .map_err(|error| AppError::ArticleProcessing(error.to_string()))?;
-    let label = format!("{WINDOW_PREFIX}{}", attempt.get_id());
+    let request_id = PROCESSOR_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let label = format!("{WINDOW_PREFIX}{}-{request_id}", attempt.get_id());
     let (tx, rx) = oneshot::channel();
     app.state::<PendingProcessors>()
         .0

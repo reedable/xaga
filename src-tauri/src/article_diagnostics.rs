@@ -172,17 +172,19 @@ impl ArticleLoadAttempt {
     pub(crate) fn cancel(&self) {
         let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
         state.cancelled = true;
-        state.cancel_signal.notify_one();
+        state.cancel_signal.notify_waiters();
     }
     pub(crate) async fn cancelled(&self) {
-        let signal = {
-            let state = self.0.lock().unwrap_or_else(|e| e.into_inner());
-            if state.cancelled {
-                return;
-            }
-            state.cancel_signal.clone()
-        };
-        signal.notified().await;
+        let signal = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .cancel_signal
+            .clone();
+        let notified = signal.notified();
+        if !self.is_cancelled() {
+            notified.await;
+        }
     }
     pub(crate) fn is_cancelled(&self) -> bool {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled

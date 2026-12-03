@@ -103,7 +103,7 @@ async fn verify(app: tauri::AppHandle) {
     let source_url = "https://fixture.example/posts/article";
     let diagnostics = app.state::<article_diagnostics::ArticleDiagnostics>();
     let attempt = diagnostics.create_attempt("load");
-    let label = format!("article_processor-{}", attempt.get_id());
+    let label_prefix = format!("article_processor-{}-", attempt.get_id());
     let body = format!(
         r#"<!doctype html><title>Processor fixture</title><link rel="icon" href="/favicon.png"><article>
         <h1>Processor fixture</h1><img src="{image_url}" alt="Fixture image">
@@ -129,7 +129,7 @@ async fn verify(app: tauri::AppHandle) {
     });
 
     tokio::time::timeout(Duration::from_secs(10), async {
-        while app.get_webview_window(&label).is_none() {
+        while !has_processor(&app, &label_prefix) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
@@ -180,7 +180,7 @@ async fn verify(app: tauri::AppHandle) {
     );
 
     let attempt = diagnostics.create_attempt("load");
-    let label = format!("article_processor-{}", attempt.get_id());
+    let label_prefix = format!("article_processor-{}-", attempt.get_id());
     let processor_app = app.clone();
     let processor_attempt = attempt.clone();
     let processing = tokio::spawn(async move {
@@ -195,7 +195,7 @@ async fn verify(app: tauri::AppHandle) {
         .await
     });
     tokio::time::timeout(Duration::from_secs(5), async {
-        while app.get_webview_window(&label).is_none() {
+        while !has_processor(&app, &label_prefix) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
@@ -208,12 +208,39 @@ async fn verify(app: tauri::AppHandle) {
         .unwrap();
     assert!(cancelled.is_err());
     tokio::time::timeout(Duration::from_secs(1), async {
-        while app.get_webview_window(&label).is_some() {
+        while has_processor(&app, &label_prefix) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await
     .expect("cancelled processor window did not close");
+
+    let attempt = diagnostics.create_attempt("load");
+    let first = article_processor::process_capture(
+        &app,
+        &attempt,
+        source_url,
+        "<title>First</title><p>First capture.</p>".into(),
+        None,
+        None,
+    );
+    let second = article_processor::process_capture(
+        &app,
+        &attempt,
+        source_url,
+        "<title>Second</title><p>Second capture.</p>".into(),
+        None,
+        None,
+    );
+    let (first, second) = tokio::join!(first, second);
+    assert_eq!(
+        serde_json::to_value(first.unwrap()).unwrap()["title"],
+        "First"
+    );
+    assert_eq!(
+        serde_json::to_value(second.unwrap()).unwrap()["title"],
+        "Second"
+    );
 
     let attempt = diagnostics.create_attempt("load");
     let outcome =
@@ -224,4 +251,11 @@ async fn verify(app: tauri::AppHandle) {
         "article:processing"
     );
     assert_eq!(attempt.get_last_step(), "readability");
+}
+
+#[cfg(target_os = "macos")]
+fn has_processor(app: &tauri::AppHandle, label_prefix: &str) -> bool {
+    app.webview_windows()
+        .keys()
+        .any(|label| label.starts_with(label_prefix))
 }
