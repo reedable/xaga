@@ -18,7 +18,33 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => {}),
 }));
 
+import { onDocumentConflict } from "../events/documentConflict";
 import { TauriPlatform } from "./TauriPlatform";
+
+it("reports an annotation save conflict for its parent entry and still rejects", async () => {
+  const error = {
+    code: "entry:external-edit",
+    message: "Fixture conflict",
+    detail: "",
+  };
+  invokeMock.mockRejectedValueOnce(error);
+  const listener = vi.fn();
+  const unsubscribe = onDocumentConflict(listener);
+  try {
+    await expect(
+      new TauriPlatform().removeAnnotation(new AbortController().signal, {
+        id: "annotation-1",
+        reference: "entry-1",
+      })
+    ).rejects.toBe(error);
+    expect(listener).toHaveBeenCalledExactlyOnceWith({
+      kind: "entry",
+      id: "entry-1",
+    });
+  } finally {
+    unsubscribe();
+  }
+});
 
 it("creates a topic with an existing member through one native command", async () => {
   invokeMock.mockResolvedValueOnce({

@@ -130,7 +130,14 @@ pub(crate) async fn save_article(
             updates.push((key, serde_json::json!(value)));
         }
     }
-    let rendered = super::documents::upsert(&path, &updates, Some(&body), token).await?;
+    let rendered = super::documents::upsert_from_snapshot(
+        &path,
+        &updates,
+        Some(&body),
+        existing.map(|(raw, _)| raw),
+        token,
+    )
+    .await?;
     let (fm, body) = parse_document(&rendered)?;
     let article = article_from_document(id, fm, body);
 
@@ -211,7 +218,7 @@ pub async fn read_annotation_tags_with_writer(
     annotation_id: &str,
     writer: Option<&crate::library_writer::LibraryWriter>,
 ) -> Result<Vec<String>, EntryError> {
-    let (_, annotations, index) =
+    let (_, _, annotations, index) =
         annotation_tag_target(library_dir, article_id, annotation_id, writer).await?;
     Ok(annotations[index].tags.clone())
 }
@@ -221,7 +228,7 @@ async fn annotation_tag_target(
     article_id: &str,
     annotation_id: &str,
     writer: Option<&crate::library_writer::LibraryWriter>,
-) -> Result<(std::path::PathBuf, Vec<Annotation>, usize), EntryError> {
+) -> Result<(std::path::PathBuf, String, Vec<Annotation>, usize), EntryError> {
     if !crate::persistence::entries::is_safe_id(article_id)
         || !crate::persistence::entries::is_safe_id(annotation_id)
     {
@@ -241,7 +248,7 @@ async fn annotation_tag_target(
     if matches.next().is_some() {
         return Err(EntryError::InvalidId);
     }
-    Ok((path, fm.annotations, index))
+    Ok((path, raw, fm.annotations, index))
 }
 
 pub(crate) async fn set_annotation_tag(
@@ -253,11 +260,11 @@ pub(crate) async fn set_annotation_tag(
     token: WriteToken,
 ) -> Result<crate::tags::AnnotationTagChange, crate::library_writer::WriterError> {
     let registry = crate::tags::Tags::read(library_dir).await?;
-    let (path, annotations, index) =
+    let (path, raw, annotations, index) =
         annotation_tag_target(library_dir, article_id, annotation_id, None).await?;
     let mut labels = annotations[index].tags.clone();
     let canonical_id = registry.set_assignment(&mut labels, tag_id, assigned)?;
-    super::documents::patch_annotation_tags(&path, index, &labels, token).await?;
+    super::documents::patch_annotation_tags(&path, index, &labels, raw, token).await?;
     Ok(crate::tags::AnnotationTagChange {
         entry_id: article_id.into(),
         annotation_id: annotation_id.into(),
@@ -304,7 +311,7 @@ pub(crate) async fn add_annotation(
 
     let favicon = fm.favicon.clone();
     let article = article_from_fm(article_id, fm, annotations, favicon, body);
-    super::documents::upsert(
+    super::documents::upsert_from_snapshot(
         &path,
         &[(
             "annotations",
@@ -317,6 +324,7 @@ pub(crate) async fn add_annotation(
             ),
         )],
         None,
+        Some(raw),
         _token,
     )
     .await?;
@@ -361,7 +369,7 @@ pub(crate) async fn replace_annotation(
 
     let favicon = fm.favicon.clone();
     let article = article_from_fm(article_id, fm, annotations, favicon, body);
-    super::documents::upsert(
+    super::documents::upsert_from_snapshot(
         &path,
         &[(
             "annotations",
@@ -374,6 +382,7 @@ pub(crate) async fn replace_annotation(
             ),
         )],
         None,
+        Some(raw),
         _token,
     )
     .await?;
@@ -402,7 +411,7 @@ pub(crate) async fn remove_annotation(
 
     let favicon = fm.favicon.clone();
     let article = article_from_fm(article_id, fm, annotations, favicon, body);
-    super::documents::upsert(
+    super::documents::upsert_from_snapshot(
         &path,
         &[(
             "annotations",
@@ -415,6 +424,7 @@ pub(crate) async fn remove_annotation(
             ),
         )],
         None,
+        Some(raw),
         _token,
     )
     .await?;

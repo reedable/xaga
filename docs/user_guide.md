@@ -95,6 +95,11 @@ reading pane's toolbar and choose **Mark as unread** or **Mark as read**. The
 unread counts beside collections update. An article can stay in the open list
 until you change views or filters, so reading does not make your place disappear.
 
+If another editor changes an article or Topic file while Xaga is saving it,
+Xaga keeps the other editor’s change and tells you the save was rejected. Xaga
+tries to reload the affected open view so you can review the saved content
+before trying again.
+
 Use **↑** and **↓** while an article in the list has keyboard focus to move
 between articles. In a narrow window, use **Browse collections and tags** above
 the list to navigate when the sidebar is hidden.

@@ -9,6 +9,7 @@ export type TopicsContextType = {
   setTopics: Dispatch<SetStateAction<Topic[]>>;
   setTopicPinned: (id: string, pinned: boolean) => void;
   setMembership: (topicId: string, entityId: string, present: boolean) => void;
+  setTopicMembers: (topicId: string, memberIds: ReadonlySet<string>) => void;
   getMemberships: (entityId: string, indexedIds: string[]) => string[];
 };
 

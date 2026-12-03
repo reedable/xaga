@@ -1,3 +1,4 @@
+import { onDocumentConflict } from "../../events/documentConflict";
 import { Tab, Typography } from "@mui/material";
 import { TabList, TabContext, TabPanel } from "@mui/lab";
 import { useEffect, useRef, useState } from "react";
@@ -75,6 +76,9 @@ export function Inspector({
       }
     };
     const cleanups = [
+      onDocumentConflict(({ kind, id }) => {
+        if (kind === "entry" && id === entryId) void refresh();
+      }),
       subscribe(() =>
         platform.onBookmarkChanged((entry) => {
           if (

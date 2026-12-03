@@ -13,6 +13,8 @@ use crate::{
 pub enum TopicsError {
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("document changed outside Xaga")]
+    ExternalEdit,
     #[error("Topic not found")]
     NotFound,
     #[error("malformed frontmatter: {0}")]
@@ -34,6 +36,7 @@ impl TopicsError {
     /// Stable code the UI matches on — mirrored in `src/platform/errors.ts`.
     pub fn code(&self) -> &'static str {
         match self {
+            TopicsError::ExternalEdit => "topic:external-edit",
             TopicsError::Io(_) => "topic:io",
             TopicsError::NotFound => "topic:not-found",
             TopicsError::Malformed(_) => "topic:malformed",
@@ -44,6 +47,9 @@ impl TopicsError {
     /// User-safe message. Full detail stays in `Display`.
     pub fn user_message(&self) -> &'static str {
         match self {
+            TopicsError::ExternalEdit => {
+                "This topic changed outside Xaga. Your change wasn’t saved."
+            }
             TopicsError::Io(_) => "Couldn't read or write this topic.",
             TopicsError::NotFound => "This topic could not be found.",
             TopicsError::Malformed(_) => "This topic's file is malformed and couldn't be read.",
@@ -72,22 +78,64 @@ pub(crate) async fn save_topic(
     _token: WriteToken,
 ) -> Result<Topic, TopicsError> {
     validate_lookup(id)?;
-    let dir = crate::library::topics_dir(library_dir);
-    tokio::fs::create_dir_all(&dir).await?;
+    let path = crate::library::topic_path(library_dir, id);
+    let snapshot = super::documents::read_snapshot(&path)
+        .await
+        .map_err(document_error)?;
+    save_topic_from_snapshot(
+        library_dir,
+        id,
+        title,
+        description,
+        threshold,
+        entities,
+        snapshot,
+        _token,
+    )
+    .await
+}
+
+pub(crate) async fn edit_topic_meta(
+    library_dir: &Path,
+    id: &str,
+    title: &str,
+    description: &str,
+    threshold: Option<f32>,
+    token: WriteToken,
+) -> Result<Topic, TopicsError> {
     validate_lookup(id)?;
     let path = crate::library::topic_path(library_dir, id);
+    let snapshot = crate::fs::read_md_capped(&path).await?;
+    let entities = crate::md::parse_indexed(&snapshot, &path)?.0.entities;
+    save_topic_from_snapshot(
+        library_dir,
+        id,
+        title,
+        description,
+        threshold,
+        entities,
+        Some(snapshot),
+        token,
+    )
+    .await
+}
 
-    let existing = if tokio::fs::try_exists(&path).await? {
-        let raw = crate::fs::read_md_capped(&path).await?;
-        let fm = crate::md::parse_indexed(&raw, &path)?.0;
-        Some((raw, fm))
-    } else {
-        None
+#[allow(clippy::too_many_arguments)]
+async fn save_topic_from_snapshot(
+    library_dir: &Path,
+    id: &str,
+    title: &str,
+    description: &str,
+    threshold: Option<f32>,
+    entities: Vec<Reference>,
+    snapshot: Option<String>,
+    token: WriteToken,
+) -> Result<Topic, TopicsError> {
+    let path = crate::library::topic_path(library_dir, id);
+    let created_at = match snapshot.as_deref() {
+        Some(raw) => crate::md::parse_indexed(raw, &path)?.0.created_at,
+        None => Utc::now().to_rfc3339(),
     };
-    let created_at = existing
-        .as_ref()
-        .map(|(_, fm)| fm.created_at.clone())
-        .unwrap_or_else(|| Utc::now().to_rfc3339());
     let is_pinned = crate::pins::Pins::read(library_dir)
         .await
         .map_err(std::io::Error::other)?
@@ -115,11 +163,11 @@ pub(crate) async fn save_topic(
         ("threshold", serde_json::json!(threshold)),
         ("items", stored_members),
     ];
-    if existing.is_none() {
+    if snapshot.is_none() {
         updates.push(("id", serde_json::json!(id)));
         updates.push(("created", serde_json::json!(topic.created_at)));
     }
-    super::documents::upsert(&path, &updates, None, _token)
+    super::documents::upsert_from_snapshot(&path, &updates, None, snapshot, token)
         .await
         .map_err(document_error)?;
     Ok(topic)
@@ -246,13 +294,14 @@ pub(crate) async fn add_topic_entity(
     let description = fm.summary.unwrap_or(body);
     let mut entities = fm.entities;
     entities.push(entity);
-    save_topic(
+    save_topic_from_snapshot(
         library_dir,
         topic_id,
         &fm.title,
         &description,
         fm.threshold,
         entities,
+        Some(raw),
         token,
     )
     .await
@@ -282,13 +331,14 @@ pub(crate) async fn replace_topic_entity(
     let description = fm.summary.unwrap_or(body);
     let mut entities = fm.entities;
     entities[pos] = new_entity;
-    save_topic(
+    save_topic_from_snapshot(
         library_dir,
         topic_id,
         &fm.title,
         &description,
         fm.threshold,
         entities,
+        Some(raw),
         token,
     )
     .await
@@ -315,13 +365,14 @@ pub(crate) async fn remove_topic_entity(
     let description = fm.summary.unwrap_or(body);
     let mut entities = fm.entities;
     entities.retain(|i| i.id() != entity_id);
-    save_topic(
+    save_topic_from_snapshot(
         library_dir,
         topic_id,
         &fm.title,
         &description,
         fm.threshold,
         entities,
+        Some(raw),
         token,
     )
     .await
@@ -333,6 +384,36 @@ mod tests {
     use crate::md::parse_frontmatter;
 
     const ORIGINAL: &str = "---\ntitle: Original\ncreated: '2026-01-01T00:00:00Z'\ntags: [pinned, research]\n# User metadata\ncustom: {keep: true}\n---\n\nUser-authored body\n\n";
+
+    #[tokio::test]
+    async fn topic_save_rejects_an_external_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crate::library::topic_path(dir.path(), "topic");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, ORIGINAL).unwrap();
+        let snapshot = crate::fs::read_md_capped(&path).await.unwrap();
+        let external = ORIGINAL.replace("title: Original", "title: External");
+        std::fs::write(&path, &external).unwrap();
+
+        let result = save_topic_from_snapshot(
+            dir.path(),
+            "topic",
+            "Attempted title",
+            "",
+            None,
+            vec![],
+            Some(snapshot),
+            WriteToken::for_test(),
+        )
+        .await;
+
+        assert!(matches!(result, Err(TopicsError::ExternalEdit)));
+        assert_eq!(
+            read_topic(dir.path(), "topic").await.unwrap().title,
+            "External"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+    }
 
     #[tokio::test]
     async fn editing_topic_with_block_entities_preserves_members() {
@@ -435,6 +516,7 @@ pub(crate) fn document_error(error: super::entries::EntryError) -> TopicsError {
         EntryError::Malformed(e) => TopicsError::Malformed(e),
         EntryError::TooLarge { max_bytes } => TopicsError::TooLarge { max_bytes },
         EntryError::NotFound => TopicsError::NotFound,
+        EntryError::ExternalEdit => TopicsError::ExternalEdit,
         other => TopicsError::Io(std::io::Error::other(other)),
     }
 }

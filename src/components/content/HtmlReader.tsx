@@ -1,3 +1,4 @@
+import { errorCode } from "../../platform/errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { isCaptureMode } from "../../platform/captureMode";
@@ -215,6 +216,9 @@ export function HtmlReader({
           prev ? { ...prev, annotationId: id, color, note } : null
         );
       } catch (error) {
+        if (errorCode(error) === "entry:external-edit") {
+          setTooltip((current) => (current === tooltip ? null : current));
+        }
         pushError(error);
       } finally {
         savingTooltip.current = false;
@@ -258,6 +262,9 @@ export function HtmlReader({
           setTooltip((current) => (current === tooltip ? null : current));
         return true;
       } catch (error) {
+        if (errorCode(error) === "entry:external-edit") {
+          setTooltip((current) => (current === tooltip ? null : current));
+        }
         pushError(error);
         return false;
       } finally {

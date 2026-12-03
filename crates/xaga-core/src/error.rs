@@ -115,6 +115,7 @@ mod tests {
         "entry:malformed",
         "entry:too-large",
         "entry:color-change-requires-replace",
+        "entry:external-edit",
         // FeedError
         "feed:invalid-url",
         "feed:http",
@@ -141,6 +142,7 @@ mod tests {
         "topic:not-found",
         "topic:malformed",
         "topic:too-large",
+        "topic:external-edit",
         // BookmarksError
         "bookmark:io",
         "bookmark:invalid-url",

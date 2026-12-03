@@ -1,11 +1,13 @@
 //! Filesystem helpers shared across the crate.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use fs2::FileExt;
+
+use crate::persistence::entries::EntryError;
 
 /// The per-user xaga data root, e.g. `~/Library/Application Support/xaga` on
 /// macOS. The single derivation of "platform data dir + app dir name": every
@@ -38,19 +40,61 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             "Markdown writes must use persistence::documents::upsert",
         ));
     }
-    write_atomic_bytes(path, bytes)
+    write_atomic_bytes(path, bytes, || Ok(()))
 }
 
 pub(crate) async fn write_markdown_async(
     path: PathBuf,
     document: crate::persistence::documents::ValidatedDocument,
-) -> std::io::Result<()> {
-    tokio::task::spawn_blocking(move || write_atomic_bytes(&path, document.as_bytes()))
-        .await
-        .map_err(std::io::Error::other)?
+    snapshot: Option<String>,
+) -> Result<(), EntryError> {
+    tokio::task::spawn_blocking(move || {
+        write_atomic_bytes(&path, document.as_bytes(), || {
+            if matches_snapshot(&path, snapshot.as_deref())? {
+                Ok(())
+            } else {
+                Err(EntryError::ExternalEdit)
+            }
+        })
+    })
+    .await
+    .map_err(std::io::Error::other)?
 }
 
-fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+fn matches_snapshot(path: &Path, snapshot: Option<&str>) -> std::io::Result<bool> {
+    let Some(snapshot) = snapshot else {
+        return match fs::symlink_metadata(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+            Err(error) => Err(error),
+            Ok(_) => Ok(false),
+        };
+    };
+    let mut file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let modified = file.metadata()?.modified().ok();
+    let mut buffer = [0; 8192];
+    for expected in snapshot.as_bytes().chunks(buffer.len()) {
+        let actual = &mut buffer[..expected.len()];
+        match file.read_exact(actual) {
+            Ok(()) if actual == expected => {}
+            Ok(()) => return Ok(false),
+            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(false),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(file.read(&mut buffer[..1])? == 0
+        && file.metadata()?.modified().ok() == modified
+        && is_path_inode(&file, path))
+}
+
+fn write_atomic_bytes<E: From<std::io::Error>>(
+    path: &Path,
+    bytes: &[u8],
+    before_rename: impl FnOnce() -> Result<(), E>,
+) -> Result<(), E> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
@@ -64,8 +108,8 @@ fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         f.sync_all()?; // fsync the temp file's contents to disk
     }
 
-    if let Err(e) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path); // best-effort cleanup on a failed rename
+    if let Err(e) = before_rename().and_then(|()| fs::rename(&tmp_path, path).map_err(E::from)) {
+        let _ = fs::remove_file(&tmp_path);
         return Err(e);
     }
 

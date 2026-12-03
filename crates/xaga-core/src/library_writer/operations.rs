@@ -740,21 +740,14 @@ impl Op {
             } => {
                 // Read the current items and rewrite with the edited metadata, all inside
                 // the lane — no item change made concurrently can be lost.
-                let r = async {
-                    let entities = topics::read_topic_entities(library_dir, &id)
-                        .await
-                        .unwrap_or_default();
-                    topics::save_topic(
-                        library_dir,
-                        &id,
-                        &title,
-                        &description,
-                        threshold,
-                        entities,
-                        token,
-                    )
-                    .await
-                }
+                let r = topics::edit_topic_meta(
+                    library_dir,
+                    &id,
+                    &title,
+                    &description,
+                    threshold,
+                    token,
+                )
                 .await
                 .map_err(WriterError::from);
                 let _ = resp.send(r);
