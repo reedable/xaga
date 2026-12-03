@@ -98,15 +98,16 @@ pub(crate) async fn apply(
     }
     // Preserve unrelated frontmatter and the exact body on summary-only updates.
     let saved = if recovery.summary {
-        super::documents::upsert(
+        super::documents::upsert_from_snapshot(
             &path,
             &[("summary", serde_json::json!(output))],
             None,
+            Some(raw),
             token,
         )
         .await?
     } else {
-        super::documents::upsert(&path, &[], Some(&output), token).await?
+        super::documents::upsert_from_snapshot(&path, &[], Some(&output), Some(raw), token).await?
     };
     let keep = images::referenced_image_hashes(id, &saved);
     images::gc_entry_images(library, id, &keep, token).await;

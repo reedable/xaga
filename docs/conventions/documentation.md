@@ -24,6 +24,15 @@ See the [Xaga Stories index](https://github.com/reedable/xaga-stories#xaga-stori
 for story organization, lifecycle, structure, filenames, readiness, and
 verification handoff.
 
+### Story completion
+
+A story is done when its remaining work is resolved, the
+[completion gate](../development/verification.md#completion-gate) has passed,
+and the story file has been deleted. For work delivered through a pull
+request, the pull request must be open or merged before deleting the story
+file. An open pull request satisfies this condition while review or merge is
+pending.
+
 ## Writing style
 
 Follow the [writing style guide](writing_style.md) for shared language,

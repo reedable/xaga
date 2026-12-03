@@ -53,7 +53,8 @@ import type {
   ShortcutMenuItem,
 } from "../pins";
 import type { ImageRecovery } from "../text/imageReferences";
-import type { AppError as SerializedAppError } from "./errors";
+import { errorCode, type AppError as SerializedAppError } from "./errors";
+import { emitDocumentConflict } from "../events/documentConflict";
 import { invoke as nativeInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -156,6 +157,7 @@ async function invoke<T>(...call: Parameters<typeof nativeInvoke>): Promise<T> {
         values.id ??
         values.url ??
         values.entryId ??
+        values.articleId ??
         values.feedId ??
         (record && typeof record === "object"
           ? ((record as { id?: unknown; url?: unknown }).id ??
@@ -169,6 +171,19 @@ async function invoke<T>(...call: Parameters<typeof nativeInvoke>): Promise<T> {
     }
     throw error;
   }
+}
+
+function documentSave(kind: "entry" | "topic", id: string): typeof invoke {
+  return async (...args) => {
+    try {
+      return await invoke(...args);
+    } catch (error) {
+      if (errorCode(error) === `${kind}:external-edit`) {
+        emitDocumentConflict({ kind, id });
+      }
+      throw error;
+    }
+  };
 }
 
 export class TauriPlatform implements Platform {
@@ -471,7 +486,7 @@ export class TauriPlatform implements Platform {
   }
 
   async markEntryRead(signal: AbortSignal, id: string): Promise<Entry> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("entry", id))
       .with(abortable, { signal })
       .with(logged, { logger, name: "mark_entry_read" });
 
@@ -480,7 +495,7 @@ export class TauriPlatform implements Platform {
   }
 
   async markEntryUnread(signal: AbortSignal, id: string): Promise<Entry> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("entry", id))
       .with(abortable, { signal })
       .with(logged, { logger, name: "mark_entry_unread" });
 
@@ -596,7 +611,7 @@ export class TauriPlatform implements Platform {
     imageData: Record<string, string> = {},
     diagnosticId?: string
   ): Promise<Article> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("entry", article.id))
       .with(abortable, { signal })
       .with(logged, { logger, name: "save_article" });
 
@@ -662,7 +677,7 @@ export class TauriPlatform implements Platform {
     id: string,
     diagnosticId?: string
   ): Promise<Article> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("entry", id))
       .with(abortable, { signal })
       .with(logged, { logger, name: "read_article" });
 
@@ -676,7 +691,9 @@ export class TauriPlatform implements Platform {
     recovery: ImageRecovery,
     diagnosticId?: string
   ): Promise<Article> {
-    const invoker = decorate(invoke).with(abortable, { signal });
+    const invoker = decorate(documentSave("entry", id)).with(abortable, {
+      signal,
+    });
     const cancel = () => {
       if (diagnosticId)
         void invoke("cancel_article_load", { diagnosticId }).catch(() => {});
@@ -745,7 +762,7 @@ export class TauriPlatform implements Platform {
     signal: AbortSignal,
     annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">
   ): Promise<Article> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("entry", annotation.reference))
       .with(abortable, { signal })
       .with(logged, { logger, name: "add_annotation" });
 
@@ -766,7 +783,7 @@ export class TauriPlatform implements Platform {
     oldId: string,
     annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">
   ): Promise<Article> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("entry", annotation.reference))
       .with(abortable, { signal })
       .with(logged, { logger, name: "replace_annotation" });
 
@@ -787,7 +804,7 @@ export class TauriPlatform implements Platform {
     signal: AbortSignal,
     annotation: Pick<Annotation, "id" | "reference">
   ): Promise<Article> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("entry", annotation.reference))
       .with(abortable, { signal })
       .with(logged, { logger, name: "remove_annotation" });
 
@@ -849,7 +866,7 @@ export class TauriPlatform implements Platform {
   }
 
   async saveTopic(signal: AbortSignal, topic: Topic): Promise<Topic> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("topic", topic.id))
       .with(abortable, { signal })
       .with(logged, { logger, name: "save_topic" });
 
@@ -918,7 +935,7 @@ export class TauriPlatform implements Platform {
     topicId: string,
     entity: Entry | Annotation
   ): Promise<Topic> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("topic", topicId))
       .with(abortable, { signal })
       .with(logged, { logger, name: "add_topic_entity" });
     const result = await invoker<unknown>("add_topic_entity", {
@@ -933,7 +950,7 @@ export class TauriPlatform implements Platform {
     topicId: string,
     entityId: string
   ): Promise<Topic> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("topic", topicId))
       .with(abortable, { signal })
       .with(logged, { logger, name: "remove_topic_entity" });
     const result = await invoker<unknown>("remove_topic_entity", {
@@ -974,7 +991,7 @@ export class TauriPlatform implements Platform {
     id: string,
     color: string
   ): Promise<{ entry: Entry; indexUpdated: boolean }> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("entry", id))
       .with(abortable, { signal })
       .with(logged, { logger, name: "add_bookmark" });
 
@@ -986,7 +1003,7 @@ export class TauriPlatform implements Platform {
     signal: AbortSignal,
     id: string
   ): Promise<{ entry: Entry; indexUpdated: boolean }> {
-    const invoker = decorate(invoke)
+    const invoker = decorate(documentSave("entry", id))
       .with(abortable, { signal })
       .with(logged, { logger, name: "remove_bookmark" });
 
@@ -1500,7 +1517,7 @@ export class TauriPlatform implements Platform {
     assigned: boolean
   ): Promise<AnnotationTagChange> {
     return annotationTagChangeSchema.parse(
-      await invoke("set_annotation_tag", {
+      await documentSave("entry", entryId)("set_annotation_tag", {
         entryId,
         annotationId,
         tagId,
@@ -1530,7 +1547,7 @@ export class TauriPlatform implements Platform {
     assigned: boolean
   ): Promise<EntryTagChange> {
     return entryTagChangeSchema.parse(
-      await invoke("set_entry_tag", { id, tagId, assigned })
+      await documentSave("entry", id)("set_entry_tag", { id, tagId, assigned })
     );
   }
 

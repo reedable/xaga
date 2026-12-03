@@ -766,7 +766,14 @@ pub(crate) async fn patch_file(
         }
     }
     if !updates.is_empty() {
-        crate::persistence::documents::upsert(&path, &updates, None, token).await?;
+        crate::persistence::documents::upsert_from_snapshot(
+            &path,
+            &updates,
+            None,
+            Some(raw),
+            token,
+        )
+        .await?;
     }
     Ok(())
 }

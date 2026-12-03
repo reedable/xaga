@@ -27,9 +27,24 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
   }, []);
   // File-committed membership intent wins over the asynchronous reverse index.
   // This projection lasts for the library session, including picker remounts.
+  // A conflict reload has the complete file-backed membership of this Topic.
+  // Use it for the picker while the reverse index still reflects the old file.
+  const reloadedTopicMembers = useRef(new Map<string, Set<string>>());
+  const setTopicMembers = useCallback(
+    (topicId: string, memberIds: ReadonlySet<string>) => {
+      reloadedTopicMembers.current.set(topicId, new Set(memberIds));
+    },
+    []
+  );
   const membershipChanges = useRef(new Map<string, Map<string, boolean>>());
   const setMembership = useCallback(
     (topicId: string, entityId: string, present: boolean) => {
+      const members = reloadedTopicMembers.current.get(topicId);
+      if (members) {
+        if (present) members.add(entityId);
+        else members.delete(entityId);
+        return;
+      }
       const changes =
         membershipChanges.current.get(entityId) ?? new Map<string, boolean>();
       changes.set(topicId, present);
@@ -44,6 +59,10 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
         entityId
       ) ?? []) {
         if (present) ids.add(topicId);
+        else ids.delete(topicId);
+      }
+      for (const [topicId, members] of reloadedTopicMembers.current) {
+        if (members.has(entityId)) ids.add(topicId);
         else ids.delete(topicId);
       }
       return [...ids];
@@ -96,6 +115,7 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
       setTopics,
       setTopicPinned,
       setMembership,
+      setTopicMembers,
       getMemberships,
     }),
     [
@@ -105,6 +125,7 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
       setTopics,
       setTopicPinned,
       setMembership,
+      setTopicMembers,
       getMemberships,
     ]
   );

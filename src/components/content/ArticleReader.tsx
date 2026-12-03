@@ -1,3 +1,4 @@
+import { onDocumentConflict } from "../../events/documentConflict";
 import {
   Button,
   Collapse,
@@ -14,6 +15,7 @@ import {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import useAbortController from "../../hooks/useAbortController";
@@ -71,6 +73,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     const [abort, abortControllerRef] = useAbortController();
     const [summaryHtml, setSummaryHtml] = useState<string | null>(null);
     const [contentHtml, setContentHtml] = useState<string | null>(null);
+    const contentRevision = useRef(0);
 
     const html = useMemo(() => {
       if (htmlReaderView === "summary") {
@@ -137,10 +140,11 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     // before navigating here, so this only reads + renders (and reloads the
     // body from the network only when an explicit reload was requested).
     const requestContent = useCallback(
-      async (reload = false) => {
+      async (reload = false, conflictedId?: string) => {
         if (!url) return;
         const signal = abortControllerRef.current.signal;
-        if (!reload) {
+        const revision = ++contentRevision.current;
+        if (!reload && !conflictedId) {
           setSummaryHtml(null);
           setContentHtml(null);
         }
@@ -153,13 +157,14 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         );
         let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
         try {
-          const article = await findArticleByUrl(url, attempt);
+          const article = conflictedId
+            ? await platform.readArticleScope(signal, conflictedId)
+            : await findArticleByUrl(url, attempt);
           if (!article) return;
           signal.throwIfAborted();
 
           const title = article.title ?? "Untitled";
 
-          setAnnotationsFromArticle(article);
           if (reload) {
             const content = (await loadArticle(article, false, attempt))
               ?.content;
@@ -185,8 +190,11 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
             : null;
           const contentHtml = await render(article.content, true);
           signal.throwIfAborted();
+          if (revision !== contentRevision.current) return;
+          setAnnotationsFromArticle(article);
           setSummaryHtml(summaryHtml);
           setContentHtml(contentHtml);
+          if (conflictedId) return;
           const enabled = await platform.getLoadRemoteImage();
           signal.throwIfAborted();
           if (enabled) {
@@ -211,12 +219,26 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
                 : null
               : await render(updated.content, true);
             signal.throwIfAborted();
+            if (revision !== contentRevision.current) return;
             if (summary) setSummaryHtml(html);
             else setContentHtml(html);
           }
         } catch (error) {
           outcome = isAbortError(error) ? "cancelled" : "failed";
-          pushError(error);
+          if (
+            !signal.aborted &&
+            (!conflictedId || revision === contentRevision.current)
+          ) {
+            pushError(
+              conflictedId
+                ? {
+                    code: "app:error",
+                    message: "Couldn’t reload the article from its saved file.",
+                    detail: String(error),
+                  }
+                : error
+            );
+          }
         } finally {
           await attempt.complete(outcome);
         }
@@ -287,6 +309,17 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       requestContent();
       return abort;
     }, [abort, requestContent]);
+
+    useEffect(
+      () =>
+        onDocumentConflict(({ kind, id }) => {
+          if (kind === "entry" && id === entryId) {
+            setPendingUpdate(null);
+            void requestContent(false, id);
+          }
+        }),
+      [entryId, requestContent]
+    );
 
     // ID-only annotation navigation needs a URL lookup. List rows already carry
     // the parent's URL, and same-article selections retain the resolved URL;

@@ -28,6 +28,7 @@ export const ERROR_CODE = [
   "entry:malformed",
   "entry:too-large",
   "entry:color-change-requires-replace",
+  "entry:external-edit",
   "entry:invalid-color",
   // DomainError — FeedError
   "feed:invalid-url",
@@ -55,6 +56,7 @@ export const ERROR_CODE = [
   "topic:not-found",
   "topic:malformed",
   "topic:too-large",
+  "topic:external-edit",
   // DomainError — BookmarksError
   "bookmark:io",
   "bookmark:invalid-url",

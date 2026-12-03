@@ -26,6 +26,8 @@ pub enum EntryError {
     TooLarge { max_bytes: u64 },
     #[error("a color change is delete/create — use replace_annotation")]
     ColorChangeRequiresReplace,
+    #[error("document changed outside Xaga")]
+    ExternalEdit,
     #[error("unknown article color")]
     InvalidColor,
 }
@@ -44,6 +46,7 @@ impl EntryError {
     /// See `crate::error::DomainError` for the funnel that carries it.
     pub fn code(&self) -> &'static str {
         match self {
+            EntryError::ExternalEdit => "entry:external-edit",
             EntryError::InvalidColor => "entry:invalid-color",
             EntryError::Io(_) => "entry:io",
             EntryError::InvalidUrl(_) => "entry:invalid-url",
@@ -59,6 +62,7 @@ impl EntryError {
     /// text stays in `Display`, which the funnel logs as the error's detail.
     pub fn user_message(&self) -> &'static str {
         match self {
+            EntryError::ExternalEdit => "This item changed outside Xaga. Your change wasn’t saved.",
             EntryError::InvalidColor => "Choose a color from the swatch palette.",
             EntryError::Io(_) => "Couldn't read or write this item.",
             EntryError::InvalidUrl(_) => "This item's address is invalid.",
@@ -194,7 +198,7 @@ async fn write_initial_entry(
                 updates.push((key, serde_json::json!(value)));
             }
         }
-        super::documents::upsert(&path, &updates, None, _token).await?;
+        super::documents::upsert_from_snapshot(&path, &updates, None, None, _token).await?;
         path
     };
     super::documents::repair_identity(&path, _token).await?;
@@ -270,9 +274,25 @@ pub(crate) async fn set_entry_tag(
     token: WriteToken,
 ) -> Result<crate::tags::EntryTagChange, crate::library_writer::WriterError> {
     let registry = crate::tags::Tags::read(library_dir).await?;
-    let mut names = read_entry_tags(library_dir, id).await?;
+    let path = find_entry_path(library_dir, id)
+        .await?
+        .ok_or(EntryError::NotFound)?;
+    let raw = crate::fs::read_md_capped(&path)
+        .await
+        .map_err(EntryError::from)?;
+    let mut names = crate::md::parse_indexed(&raw, &path)
+        .map_err(EntryError::from)?
+        .0
+        .tags;
     let canonical_id = registry.set_assignment(&mut names, tag_id, assigned)?;
-    set_entry_tags(library_dir, id, names, token).await?;
+    super::documents::upsert_from_snapshot(
+        &path,
+        &[("tags", serde_json::json!(names))],
+        None,
+        Some(raw),
+        token,
+    )
+    .await?;
     Ok(crate::tags::EntryTagChange {
         entry_id: id.into(),
         tag_id: canonical_id,
@@ -281,6 +301,7 @@ pub(crate) async fn set_entry_tag(
 }
 
 /// Replaces only readable assignments; all other frontmatter and body bytes survive.
+#[cfg(test)]
 pub(crate) async fn set_entry_tags(
     library_dir: &Path,
     id: &str,
@@ -315,9 +336,15 @@ pub(crate) async fn set_entry_color(
     let pins = crate::pins::Pins::read(library_dir)
         .await
         .map_err(std::io::Error::other)?;
-    let rendered =
-        super::documents::upsert(&path, &[("color", serde_json::json!(color))], None, token)
-            .await?;
+    let raw = crate::fs::read_md_capped(&path).await?;
+    let rendered = super::documents::upsert_from_snapshot(
+        &path,
+        &[("color", serde_json::json!(color))],
+        None,
+        Some(raw),
+        token,
+    )
+    .await?;
     let fm = crate::md::parse_indexed(&rendered, &path)?.0;
     let mut entry = md_to_entry(Markdown {
         id: id.to_owned(),
@@ -338,10 +365,12 @@ pub(crate) async fn set_entry_unread(
     let path = find_entry_path(library_dir, id)
         .await?
         .ok_or(EntryError::NotFound)?;
-    let rendered = super::documents::upsert(
+    let raw = crate::fs::read_md_capped(&path).await?;
+    let rendered = super::documents::upsert_from_snapshot(
         &path,
         &[("is_unread", serde_json::json!(is_unread))],
         None,
+        Some(raw),
         token,
     )
     .await?;

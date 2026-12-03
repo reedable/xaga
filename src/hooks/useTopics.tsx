@@ -19,6 +19,7 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
     setTopics,
     setTopicPinned,
     setMembership,
+    setTopicMembers,
     getMemberships,
   } = ctx;
 
@@ -58,6 +59,27 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
       return await platform.saveTopic(signal, topic);
     },
     [abortControllerRef, platform]
+  );
+
+  const reloadTopic = useCallback(
+    async (id: string) => {
+      const signal = abortControllerRef.current.signal;
+      const topic = await platform.readTopic(signal, id);
+      signal.throwIfAborted();
+      setTopicMembers(id, new Set(topic.members.map((member) => member.id)));
+      setTopics((previous) =>
+        previous.map((value) =>
+          value.id === id
+            ? {
+                ...topic,
+                entryCount: value.entryCount,
+                unreadCount: value.unreadCount,
+              }
+            : value
+        )
+      );
+    },
+    [abortControllerRef, platform, setTopicMembers, setTopics]
   );
 
   const deleteTopic = useCallback(
@@ -169,6 +191,7 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
     createTopic,
     createTopicWithMember,
     saveTopic,
+    reloadTopic,
     deleteTopic,
     listTopicEntities,
     addTopicEntity,
