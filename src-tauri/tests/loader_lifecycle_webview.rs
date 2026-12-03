@@ -1033,9 +1033,12 @@ fn main() {
     context.config_mut().app.windows.clear();
     tauri::Builder::default()
         .manage(article_loader::PendingRequests::default())
+        .manage(article_processor::PendingProcessors::default())
         .manage(article_diagnostics::ArticleDiagnostics::default())
         .manage(loader_identity::LoaderSessions::default())
         .invoke_handler(tauri::generate_handler![
+            article_processor::read_processor_capture,
+            article_processor::receive_processed_article,
             commands::loader_capture::receive_html,
             commands::loader_capture::capture_and_close_loader,
             commands::loader_capture::receive_favicon,
