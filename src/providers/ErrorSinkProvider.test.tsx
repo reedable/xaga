@@ -394,7 +394,10 @@ it("keeps refresh failures until dismissal and presents each failure separately"
 it("retains accepted errors, suppresses aborts and duplicate favicons, and opens the retained group", async () => {
   let push: (error: unknown) => void = () => {};
   function Capture() {
-    push = useErrorSink().pushError;
+    const nextPush = useErrorSink().pushError;
+    useEffect(() => {
+      push = nextPush;
+    }, [nextPush]);
     return null;
   }
   const retain = vi.fn(async () => "retained-group");
@@ -441,7 +444,10 @@ it("retains accepted errors, suppresses aborts and duplicate favicons, and opens
 it("retains each failed feed and opens a batch without selecting an arbitrary feed", async () => {
   let push: (error: unknown) => void = () => {};
   function Capture() {
-    push = useErrorSink().pushError;
+    const nextPush = useErrorSink().pushError;
+    useEffect(() => {
+      push = nextPush;
+    }, [nextPush]);
     return null;
   }
   const retain = vi.fn(async () => "retained-group");
