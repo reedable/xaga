@@ -20,8 +20,15 @@ pub(crate) async fn set_article_note(
         .await?
         .ok_or(EntryError::NotFound)?;
     let note = note.filter(|value| !value.is_empty());
-    let rendered =
-        super::documents::upsert(&path, &[("note", serde_json::json!(note))], None, token).await?;
+    let snapshot = crate::fs::read_md_capped(&path).await?;
+    let rendered = super::documents::upsert_from_snapshot(
+        &path,
+        &[("note", serde_json::json!(note))],
+        None,
+        Some(snapshot),
+        token,
+    )
+    .await?;
     let (fm, body) = crate::md::parse_indexed(&rendered, &path)?;
     project_pin(library_dir, article_from_document(id, fm, body)).await
 }
