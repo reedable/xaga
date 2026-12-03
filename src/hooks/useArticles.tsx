@@ -1,24 +1,11 @@
 import { useCallback, useState, type RefObject } from "react";
 import { usePlatform } from "../platform/Platform";
 import { errorCode } from "../platform/errors";
-import { processEntry, type LoaderFavicon } from "../text/entryWorker";
 import { isAbortError, type Entry } from "../types";
 import ArticleLoadAttempt from "../utils/ArticleLoadAttempt";
 import ArticleLoadError from "../utils/ArticleLoadError";
 import FaviconLoadError from "../utils/FaviconLoadError";
 import { useErrorSink } from "./useErrorSink";
-
-/**
- * Pairs the loader's favicon URL with its bytes, or null when the loader did not
- * come back with both. Only a complete pair is usable: the URL is what the
- * backend hashes, and the bytes are what it writes.
- */
-export function toLoaderFavicon(
-  url?: string | null,
-  dataUri?: string | null
-): LoaderFavicon | null {
-  return url && dataUri ? { url, dataUri } : null;
-}
 
 /** Decode base64 (PDF bytes from the Rust inline-PDF path) into a byte array. */
 export function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
@@ -97,11 +84,9 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
       try {
         const {
           mimeType,
-          html,
+          article: processed,
           pdfBase64,
           pdfEntryId,
-          favicon: faviconUrl,
-          faviconData,
         } = await attempt.runStep("fetch", () =>
           platform.loadArticle(signal, url, keepOpen, attempt.id)
         );
@@ -116,16 +101,9 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
           return { article: null, mimeType, pdfBytes, pdfEntryId };
         }
 
-        const { title, markdown, favicon, imageData } = await attempt.runStep(
-          "extract",
-          () =>
-            processEntry(
-              url,
-              html,
-              toLoaderFavicon(faviconUrl, faviconData),
-              attempt.setStep
-            )
-        );
+        if (!processed)
+          throw new Error("The article processor returned no content.");
+        const { title, markdown, favicon, imageData } = processed;
 
         const article = await attempt.runStep("create", () =>
           platform.createArticle(
@@ -188,29 +166,18 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
         ));
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
-        const {
-          html,
-          mimeType,
-          favicon: faviconUrl,
-          faviconData,
-        } = await attempt.runStep("fetch", () =>
-          platform.loadArticle(signal, entry.url, keepOpen, attempt.id)
+        const { mimeType, article: processed } = await attempt.runStep(
+          "fetch",
+          () => platform.loadArticle(signal, entry.url, keepOpen, attempt.id)
         );
         signal.throwIfAborted();
-        // PDF bytes are already persisted by native ingestion. Never save the
-        // empty HTML field over an existing article or remove its stored PDF.
+        // Native ingestion already persisted the PDF. The Markdown save path
+        // would replace it with an article.
         if (mimeType === "application/pdf") return;
         await reportRecoveredTimeout(attempt, entry.url, signal);
-        const { title, markdown, favicon, imageData } = await attempt.runStep(
-          "extract",
-          () =>
-            processEntry(
-              entry.url,
-              html,
-              toLoaderFavicon(faviconUrl, faviconData),
-              attempt.setStep
-            )
-        );
+        if (!processed)
+          throw new Error("The article processor returned no content.");
+        const { title, markdown, favicon, imageData } = processed;
 
         const article = await attempt.runStep("readback", () =>
           platform.readArticle(signal, entry.id, attempt.id)
@@ -304,29 +271,6 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
     [abortControllerRef, loadArticle, platform, pushError]
   );
 
-  const extractArticleFromHtml = useCallback(
-    async (url: string, html: string, loaderFavicon?: LoaderFavicon | null) => {
-      const attempt = await ArticleLoadAttempt.create(platform, "extract");
-      try {
-        const result = await attempt.runStep("extract", () =>
-          processEntry(url, html, loaderFavicon, attempt.setStep)
-        );
-        if (!result.markdown) {
-          attempt.addEvent("extract", "warning", "article:empty");
-          await attempt.complete("warning");
-          return null;
-        }
-        await attempt.complete();
-        return result;
-      } catch (error) {
-        await attempt.complete("failed");
-        pushError(error);
-        return null;
-      }
-    },
-    [platform, pushError]
-  );
-
   const saveExtractedArticle = useCallback(
     async (
       entry: Entry,
@@ -405,51 +349,6 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
     [abortControllerRef, platform, pushError]
   );
 
-  const createArticleFromHtml = useCallback(
-    async (url: string, html: string, loaderFavicon?: LoaderFavicon | null) => {
-      const signal = abortControllerRef.current.signal;
-      setError(null);
-      setLoading(true);
-
-      const attempt = await ArticleLoadAttempt.create(
-        platform,
-        "extract",
-        signal
-      );
-      let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
-      try {
-        const { title, markdown, favicon, imageData } = await attempt.runStep(
-          "extract",
-          () => processEntry(url, html, loaderFavicon, attempt.setStep)
-        );
-        const article = await attempt.runStep("create", () =>
-          platform.createArticle(
-            signal,
-            {
-              title,
-              content: markdown,
-              url,
-              annotations: [],
-              favicon: favicon ?? undefined,
-            },
-            imageData,
-            attempt.id
-          )
-        );
-        return await attempt.runStep("readback", () =>
-          platform.readArticle(signal, article.id, attempt.id)
-        );
-      } catch (e) {
-        outcome = isAbortError(e) ? "cancelled" : "failed";
-        pushError(e);
-      } finally {
-        await attempt.complete(outcome);
-        setLoading(false);
-      }
-    },
-    [abortControllerRef, platform, pushError]
-  );
-
   return {
     error,
     loading,
@@ -458,8 +357,6 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
     loadArticle,
     loadArticleByUrl,
     findArticleByUrl,
-    createArticleFromHtml,
-    extractArticleFromHtml,
     saveExtractedArticle,
   };
 }

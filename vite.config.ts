@@ -39,5 +39,10 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
   },
+  build: {
+    rolldownOptions: {
+      input: ["index.html", "article_processor.html"],
+    },
+  },
   clearScreen: false,
 });

@@ -306,9 +306,12 @@ uniqueness. Raw measurements contain machine characteristics and remain in /tmp.
 ## Visible loader: offer to update on close
 
 A user-opened article loader remains open after its initial capture. When the
-user closes it, capture the current page again and deliver `loader:closed` before
-closing the window. Completing the initial capture removes the pending request;
-that absence must not suppress the close capture or the update prompt.
+user closes it, the loader sends the current capture to Rust and closes. Rust
+checks the loader’s current URL before processing the capture. For a matching
+HTML page, it sends the main window a `loader:closed` processing notice and then
+a result with the same capture ID. Completing the initial capture removes the
+pending loader request. The registered loader session remains available for
+the close capture.
 
 For the current article, when native attribution confirms the same page and HTML
 extraction produces Markdown, Xaga must offer **Update article?** with

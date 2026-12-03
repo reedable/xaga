@@ -15,11 +15,11 @@ impl LoaderSessions {
             .insert(label, source_url);
     }
 
-    pub fn remove(&self, label: &str) {
+    pub fn remove(&self, label: &str) -> Option<String> {
         self.0
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .remove(label);
+            .remove(label)
     }
 
     pub fn source_url(&self, invoking_label: &str) -> Option<String> {

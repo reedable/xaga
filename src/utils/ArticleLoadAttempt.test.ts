@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Platform } from "../platform/Platform";
-import { processEntry } from "../text/entryWorker";
 import ArticleLoadAttempt from "./ArticleLoadAttempt";
 import ArticleLoadError from "./ArticleLoadError";
 
@@ -15,31 +14,28 @@ function harness() {
 }
 
 describe("article diagnostics", () => {
-  it("records the actual extraction failure without HTML or URL contents", async () => {
+  it("records native processor failures as extraction failures without copying error detail", async () => {
     const { platform, record } = harness();
     const attempt = await ArticleLoadAttempt.create(platform, "load");
     const error = await attempt
-      .runStep("extract", () =>
-        processEntry(
-          "https://user:secret@example.com/?token=secret",
-          "<html></html>",
-          null,
-          attempt.setStep
-        )
-      )
-      .catch((e) => e);
+      .runStep("fetch", () => {
+        throw {
+          code: "article:processing",
+          message: "Processing failed.",
+          detail: "private capture",
+        };
+      })
+      .catch((error) => error);
     expect(error).toBeInstanceOf(ArticleLoadError);
-    expect(error.step).toBe("readability");
+    expect(error.step).toBe("extract");
     await attempt.complete("failed");
     expect(record).toHaveBeenCalledWith(
-      "attempt-1",
-      "readability",
+      attempt.id,
+      "extract",
       "failed",
-      "article:no-readable-content"
+      "article:processing"
     );
-    expect(JSON.stringify(record.mock.calls)).not.toMatch(
-      /secret|<html>|https:/
-    );
+    expect(JSON.stringify(record.mock.calls)).not.toContain("private capture");
   });
 
   it("keeps interleaved attempts separate and preserves typed storage failures", async () => {

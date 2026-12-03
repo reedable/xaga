@@ -37,9 +37,10 @@ shared diagnostic payloads live in `src/types.ts`, and the `Platform` interface 
 `ArticleDiagnosticsDialog` owns presentation and copying under `components/dialogs`.
 
 `useContentLoader`, `useArticles`, and `ArticleReader` identify lookup, fetch,
-extraction, save/readback, and reading-pane preparation steps. `entryWorker.ts`
-reports its parse, Readability, image restoration, sanitization, and Markdown
-phases. Fresh retries receive new IDs.
+save/readback and reading-pane preparation steps. Loading captured HTML includes
+a native extraction step. The processor reports the parse, Readability, image
+restoration, sanitization, and Markdown phases with its result. Fresh retries
+receive new IDs.
 
 Each record contains an ID, start time, operation mode, and an ordered sequence
 of events: elapsed milliseconds at receipt, source, step, outcome, stable reason
@@ -54,13 +55,14 @@ page-reported capture progress, delivery, and image/favicon problems. Image
 problems are aggregated by reason with counts. A favicon failure is a warning;
 already captured article HTML is preserved if favicon navigation stalls or
 returns an HTML error document. Cancellation ends the matching pending capture
-and destroys its loader. Download callbacks do not expose HTTP response headers.
+and destroys its loader or processor. Download callbacks do not expose HTTP
+response headers.
 
 Native storage errors retain their typed code and available cause chain.
 Frontmatter parser fragments and arbitrary JavaScript exception messages are
-excluded; a failed Readability extraction has its own reason code. Unknown
-frontend errors retain their phase and a generic code rather than copying
-potential article content out of an exception.
+excluded. Processor failures identify the last phase reached and carry the
+`article:processing` code. Unknown frontend errors use a generic code and retain
+their step.
 
 The history holds the latest 32 attempts, with at most 128 events per attempt.
 On overflow, the first event is retained and older non-image events are evicted

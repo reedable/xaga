@@ -8,6 +8,10 @@
     "commands::loader_capture::capture_and_close_loader",
     "commands::loader_capture::add_loader_diagnostic_event"
   ],
+  "processor": [
+    "article_processor::read_processor_capture",
+    "article_processor::receive_processed_article"
+  ],
   "trusted": [
     "ui_network::take_ui_errors",
     "set_find_enabled",

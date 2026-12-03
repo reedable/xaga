@@ -27,7 +27,13 @@ fn check_matrix(with_native_gate: bool) {
         assert!(!command_policy::LOADER_COMMANDS.contains(command));
     }
 
-    for label in ["loader-7", "main", "settings", "unknown"] {
+    for label in [
+        "loader-7",
+        "article_processor-7",
+        "main",
+        "settings",
+        "unknown",
+    ] {
         let window = WebviewWindowBuilder::new(&app, label, WebviewUrl::default())
             .build()
             .unwrap();
@@ -41,6 +47,7 @@ fn check_matrix(with_native_gate: bool) {
             for command in command_policy::LOADER_COMMANDS
                 .iter()
                 .chain(command_policy::TRUSTED_COMMANDS)
+                .chain(command_policy::PROCESSOR_COMMANDS)
                 .chain([&"unregistered_command"])
             {
                 let response = tauri::test::get_ipc_response(
@@ -59,6 +66,8 @@ fn check_matrix(with_native_gate: bool) {
                     "tauri://localhost" => {
                         matches!(label, "main" | "settings")
                             && command_policy::TRUSTED_COMMANDS.contains(command)
+                            || label == "article_processor-7"
+                                && command_policy::PROCESSOR_COMMANDS.contains(command)
                     }
                     origin if origin.starts_with("http:") || origin.starts_with("https:") => {
                         label == "loader-7" && command_policy::LOADER_COMMANDS.contains(command)
@@ -109,4 +118,12 @@ fn loader_authority_remains_the_reviewed_callbacks() {
             "unregistered_command"
         ));
     }
+}
+
+#[test]
+fn processor_authority_is_limited_to_its_capture_and_result() {
+    assert_eq!(
+        command_policy::PROCESSOR_COMMANDS,
+        &["read_processor_capture", "receive_processed_article"]
+    );
 }

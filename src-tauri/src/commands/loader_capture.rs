@@ -37,21 +37,11 @@ pub(crate) async fn loader_will_unload<R: tauri::Runtime>(
 pub(crate) async fn loader_page_loaded<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
     sessions: State<'_, crate::loader_identity::LoaderSessions>,
-    html: String,
-    mime_type: String,
-    favicon: Option<String>,
-    favicon_data: Option<String>,
 ) -> Result<(), AppError> {
     let (_, url) = loader_identity(&window, &sessions)?;
     crate::events::emit_app(
         window.app_handle(),
-        crate::events::AppEvent::LoaderPageLoaded(crate::events::LoaderPageLoaded {
-            url,
-            html,
-            mime_type,
-            favicon,
-            favicon_data,
-        }),
+        crate::events::AppEvent::LoaderPageLoaded(crate::events::LoaderPageLoaded { url }),
     );
     Ok(())
 }
@@ -67,21 +57,55 @@ pub(crate) async fn capture_and_close_loader<R: tauri::Runtime>(
 ) -> Result<(), AppError> {
     let (loader_url, page_url) = loader_identity(&window, &sessions)?;
     let same_page = crate::loader_identity::same_page(&loader_url, &page_url);
-    crate::events::emit_app(
-        window.app_handle(),
-        crate::events::AppEvent::LoaderClosed(crate::events::LoaderClosed {
-            loader_url,
-            page_url,
-            same_page,
-            html,
-            mime_type,
-            favicon,
-            favicon_data,
-        }),
-    );
+    // Remove the session before closing so duplicate callbacks cannot start
+    // another processor for the same loader.
+    sessions
+        .remove(window.label())
+        .ok_or(AppError::Unauthorized)?;
     window
         .close()
-        .map_err(|e| AppError::Message(e.to_string()))?;
+        .map_err(|error| AppError::Message(error.to_string()))?;
+
+    let app = window.app_handle();
+    let mut event = crate::events::LoaderClosed {
+        loader_url,
+        page_url,
+        same_page,
+        capture_id: None,
+        processing: false,
+        article: None,
+        error: None,
+    };
+    if same_page && mime_type != "application/pdf" {
+        let attempt = app.state::<ArticleDiagnostics>().create_attempt("extract");
+        event.capture_id = Some(attempt.get_id());
+        event.processing = true;
+        crate::events::emit_app(app, crate::events::AppEvent::LoaderClosed(event.clone()));
+        let result = crate::article_processor::process_capture(
+            app,
+            &attempt,
+            &event.page_url,
+            html,
+            favicon,
+            favicon_data,
+        )
+        .await;
+        event.processing = false;
+        match result {
+            Ok(article) => {
+                attempt.add_succeeded_event("attempt");
+                event.article = Some(article);
+            }
+            Err(error) => {
+                attempt.add_failed_event("attempt", error.code(), "");
+                event.error = Some(crate::error::SerializedError {
+                    diagnostic_id: event.capture_id.clone(),
+                    ..error.serialized()
+                });
+            }
+        }
+    }
+    crate::events::emit_app(app, crate::events::AppEvent::LoaderClosed(event));
     Ok(())
 }
 
@@ -519,10 +543,13 @@ mod loader_security_tests {
         )
         .build()
         .unwrap();
+        let main = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
         let events = Arc::new(Mutex::new(Vec::new()));
         for name in ["loader:will-unload", "loader:page-loaded", "loader:closed"] {
             let events = events.clone();
-            app.listen(name, move |event| {
+            main.listen(name, move |event| {
                 events.lock().unwrap().push((
                     name,
                     serde_json::from_str::<serde_json::Value>(event.payload()).unwrap(),
@@ -546,10 +573,14 @@ mod loader_security_tests {
         let captured = events.lock().unwrap();
         assert_eq!(captured.len(), 3);
         assert_eq!(captured[0].1, "https://redirect.example/page");
-        assert_eq!(captured[1].1["url"], "https://redirect.example/page");
+        assert_eq!(
+            captured[1].1,
+            serde_json::json!({"url": "https://redirect.example/page"})
+        );
         assert_eq!(captured[2].1["loaderUrl"], "https://source.example/article");
         assert_eq!(captured[2].1["pageUrl"], "https://redirect.example/page");
         assert_eq!(captured[2].1["samePage"], false);
+        assert!(captured[2].1.get("html").is_none());
         drop(captured);
         sessions.remove("loader-7");
         assert!(invoke("loader_will_unload").is_err());

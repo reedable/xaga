@@ -68,6 +68,23 @@ Local-only WebKit presentation under the exact configured app CSP is separately
 covered by the SVG probe in `test:gui`; component tests alone cannot establish
 that browser policy.
 
+## Article processor
+
+On a macOS desktop session, build the frontend and run the processor against
+the embedded assets:
+
+```sh
+npm run ui:build
+cargo test -p xaga --features tauri/custom-protocol --test article_processor_webview --locked
+```
+
+The probe runs the production processor and the generated Tauri capability
+against a large synthetic capture. It checks Markdown output, a loopback
+fixture for unexpected subresource requests, and a separate WebKit view’s
+ability to respond while the processor is running. It also exercises
+cancellation and extraction failure. The browser capture platform supplies
+already-processed fixture data and cannot verify the native IPC or isolation.
+
 ## Native image attachment smoke cases
 
 The `image-attachment` and `malformed-image-attachment` cases of
