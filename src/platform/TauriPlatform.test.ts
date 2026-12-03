@@ -832,3 +832,30 @@ it("logs a rejected unread event without delivering it", async () => {
     warn.mockRestore();
   }
 });
+
+it("preserves a whole-article comment from native article data", async () => {
+  const data = {
+    id: "article",
+    title: "Fixture article",
+    url: "https://example.com/a",
+    created_at: "2026-12-03",
+    updated_at: null,
+    published_at: null,
+    description: null,
+    is_unread: false,
+    is_pinned: false,
+    color: null,
+    content: "Article body",
+    annotations: [],
+    note: "First line\nSecond line",
+  };
+  const platform = new TauriPlatform();
+  const signal = new AbortController().signal;
+  invokeMock.mockResolvedValueOnce(data);
+  expect((await platform.readArticle(signal, data.id)).note).toBe(data.note);
+  invokeMock.mockResolvedValueOnce({ ...data, note: null });
+  expect((await platform.readArticle(signal, data.id)).note).toBeUndefined();
+  const { note: _note, ...legacy } = data;
+  invokeMock.mockResolvedValueOnce(legacy);
+  expect((await platform.readArticle(signal, data.id)).note).toBeUndefined();
+});

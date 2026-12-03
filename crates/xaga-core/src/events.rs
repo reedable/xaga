@@ -165,6 +165,7 @@ mod tests {
             }),
             DomainEvent::AnnotationRemoved { id: String::new() },
             DomainEvent::FaviconChanged(crate::types::Article {
+                note: None,
                 meta: entry(),
                 content: String::new(),
                 annotations: Vec::new(),

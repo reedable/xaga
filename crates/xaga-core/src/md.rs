@@ -91,6 +91,12 @@ fn patch_fields(
     if cleanup && fields.get("color") == Some(&noyalib::Value::Null) {
         fields.remove("color");
     }
+    if updates
+        .iter()
+        .any(|(key, value)| *key == "note" && value.is_null())
+    {
+        fields.remove("note");
+    }
     // Unsupported image-map storage is omitted on every save (crash_consistency.md).
     if cleanup {
         fields.remove("images");
@@ -163,6 +169,7 @@ pub(crate) fn md_to_article(mut md: Markdown) -> Article {
     let mut annotations = std::mem::take(&mut md.fm.annotations);
     let content = std::mem::take(&mut md.body);
     let favicon = md.fm.favicon.take();
+    let note = md.fm.note.take();
     let meta = md_to_entry(md);
 
     for annotation in &mut annotations {
@@ -170,6 +177,7 @@ pub(crate) fn md_to_article(mut md: Markdown) -> Article {
     }
 
     Article {
+        note,
         meta,
         annotations,
         content,
@@ -207,6 +215,7 @@ pub struct Frontmatter {
     pub published_at: Option<String>,
     pub updated_at: Option<String>,
     pub summary: Option<String>,
+    pub note: Option<String>,
     pub annotations: Vec<Annotation>,
     pub threshold: Option<f32>,
     pub tags: Vec<String>,
@@ -287,6 +296,8 @@ struct FrontmatterRaw {
     updated: Option<String>,
     #[serde(default)]
     summary: Option<String>,
+    #[serde(default)]
+    note: Option<String>,
     #[serde(default)]
     annotations: Vec<FrontmatterAnnotation>,
     #[serde(default)]
@@ -440,6 +451,7 @@ pub(crate) fn parse_document_with_diagnostic(
             published_at: fm.published,
             updated_at: fm.updated,
             summary: fm.summary,
+            note: fm.note,
             annotations: fm.annotations.into_iter().map(Into::into).collect(),
             threshold: fm.threshold,
             tags: fm.tags,

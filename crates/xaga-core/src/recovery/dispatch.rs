@@ -319,6 +319,7 @@ mod tests {
 
     fn article(id: &str) -> Article {
         Article {
+            note: None,
             meta: Entry {
                 id: id.into(),
                 tags: None,
