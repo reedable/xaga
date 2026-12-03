@@ -214,6 +214,10 @@ pub(crate) fn is_layout_gate_allowed(command: &str) -> bool {
             | "set_library"
             | "embedding_startup_state"
             | "take_ui_errors"
+            | "retain_error_notification"
+            | "read_error_console"
+            | "open_error_console"
+            | "get_article_diagnostic"
             | "set_find_enabled"
             | "set_shortcuts_menu"
     ) || crate::command_policy::SETTINGS_COMMANDS.contains(&command)

@@ -1,0 +1,6 @@
+{
+  "identifier": "error-console",
+  "description": "Local error console window permissions.",
+  "windows": ["error-console"],
+  "permissions": ["core:default", "window-state:default"]
+}

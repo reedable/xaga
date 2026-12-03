@@ -9,3 +9,8 @@
   position: fixed;
   z-index: 9999;
 }
+
+.ErrorConsolePaper:global(.MuiDialog-paper) {
+  background-color: var(--lightest-gray, #fff);
+  color: var(--dark-gray, #333);
+}

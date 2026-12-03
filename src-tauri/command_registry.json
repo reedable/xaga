@@ -9,6 +9,9 @@
     "commands::loader_capture::add_loader_diagnostic_event"
   ],
   "trusted": [
+    "error_console::retain_error_notification",
+    "error_console::read_error_console",
+    "error_console::open_error_console",
     "ui_network::take_ui_errors",
     "set_find_enabled",
     "shortcuts_menu::set_shortcuts_menu",

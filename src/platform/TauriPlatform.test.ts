@@ -806,3 +806,57 @@ it("logs a rejected unread event without delivering it", async () => {
     warn.mockRestore();
   }
 });
+
+it("preserves the failing command and entity without creating another notification", async () => {
+  const platform = new TauriPlatform();
+  const error = {
+    code: "entry:io",
+    message: "fixture refusal",
+    detail: "fixture technical detail",
+  };
+  invokeMock.mockRejectedValueOnce(error);
+  await expect(
+    platform.markEntryRead(new AbortController().signal, "article-one")
+  ).rejects.toMatchObject({
+    ...error,
+    operation: "mark_entry_read",
+    target: "article-one",
+  });
+});
+
+it("reads validated console groups and opens the requested retained group", async () => {
+  const platform = new TauriPlatform();
+  const snapshot = {
+    revision: 3,
+    selectedId: "group",
+    groups: [
+      {
+        id: "group",
+        code: "fixture:error",
+        operation: "save",
+        target: "article",
+        message: "fixture failure",
+        severity: "error",
+        detail: "",
+        diagnosticId: null,
+        feedFailure: null,
+        count: 2,
+        firstAt: 1,
+        lastAt: 2,
+        truncated: false,
+      },
+    ],
+  };
+  invokeMock.mockResolvedValueOnce(snapshot);
+  expect(await platform.readErrorConsole()).toEqual(snapshot);
+  invokeMock.mockResolvedValueOnce(undefined);
+  await platform.openErrorConsole("group");
+  expect(invokeMock).toHaveBeenLastCalledWith("open_error_console", {
+    groupId: "group",
+  });
+  invokeMock.mockResolvedValueOnce({
+    ...snapshot,
+    groups: [{ ...snapshot.groups[0], severity: "unrecognized" }],
+  });
+  await expect(platform.readErrorConsole()).rejects.toThrow();
+});

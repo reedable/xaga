@@ -128,3 +128,7 @@ harness = false
 [[test]]
 name = "model_download_webview"
 harness = false
+
+[[test]]
+name = "error_console_window"
+harness = false

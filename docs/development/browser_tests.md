@@ -313,3 +313,15 @@ checks cover unavailable indexing and superseded scoped queries; Rust checks
 cover direct assignment intersection, active-merge groups, empty scopes, escaped
 IDs, and candidate batching. Browser tests do not establish native IPC or LanceDB
 query correctness.
+
+## Error console
+
+`e2e/error-console.spec.ts` uses the existing capture platform to open retained
+errors through the toast, revisit per-Feed Details, preserve the full-batch toast
+action, close and reopen history, group repeats, select the referenced group,
+and clear history after a session reset. Both themes have attached screenshots.
+Capture uses a dialog to represent the separate native window without replacing
+the underlying application. `cargo test -p xaga --test error_console_window --locked`
+verifies the production native menu/window lifecycle and real history IPC against
+an isolated blank local page. Native retention tests establish the count and byte
+limits; browser fixtures do not establish native memory bounds.

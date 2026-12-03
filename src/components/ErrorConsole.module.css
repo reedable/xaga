@@ -1,0 +1,20 @@
+.Console {
+  padding: 1rem;
+  height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.Groups {
+  list-style: none;
+  padding: 0;
+}
+.Group {
+  padding: 0.75rem;
+  margin-block: 0.5rem;
+  border: 0.0625rem solid currentColor;
+  overflow-wrap: anywhere;
+}
+.Group[data-selected="true"] {
+  outline: 0.125rem solid currentColor;
+  outline-offset: 0.125rem;
+}

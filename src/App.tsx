@@ -1,3 +1,5 @@
+import { Button, Dialog } from "@mui/material";
+import ErrorConsole from "./components/ErrorConsole";
 import LibraryUpgradeControl from "./components/sidebar/LibraryUpgradeControl";
 import { useLibraryReadOnly } from "./hooks/useLibraryReadOnly";
 import { SidebarSortProvider } from "./providers/SidebarSortProvider";
@@ -29,6 +31,13 @@ import { SitesProvider } from "./providers/SitesProvider";
 
 export default function App({ entryPoint }: { entryPoint: string }) {
   const platform = usePlatform();
+  const [captureConsole, setCaptureConsole] = useState(false);
+  useEffect(() => {
+    if (!isCaptureMode) return;
+    const open = () => setCaptureConsole(true);
+    window.addEventListener("capture:open-error-console", open);
+    return () => window.removeEventListener("capture:open-error-console", open);
+  }, []);
   const { library } = useSettings();
   const embeddingStartupState = useEmbeddingStartupState();
   const isLibraryReadOnly = useLibraryReadOnly();
@@ -41,10 +50,11 @@ export default function App({ entryPoint }: { entryPoint: string }) {
   const [shuttingDown, setShuttingDown] = useState(false);
 
   useEffect(() => {
+    if (entryPoint !== "main") return;
     const name = library ? library.split("/").pop() || "Xaga" : null;
     const title = name ? `Xaga — ${name}` : "Xaga";
     platform.setWindowTitle(title);
-  }, [library, platform]);
+  }, [library, platform, entryPoint]);
 
   useEffect(() => {
     const unlisten = platform.onShutdown(() => setShuttingDown(true));
@@ -59,7 +69,32 @@ export default function App({ entryPoint }: { entryPoint: string }) {
         <div className={css.ShutdownOverlay}>Saving data, please wait…</div>
       )}
 
-      {entryPoint === "settings" ? (
+      {captureConsole && (
+        <Dialog
+          open
+          fullScreen
+          transitionDuration={0}
+          slotProps={{
+            backdrop: { transitionDuration: 0 },
+            paper: { className: css.ErrorConsolePaper },
+          }}
+          onClose={() => setCaptureConsole(false)}
+        >
+          <Button
+            data-testid="close-error-console"
+            onClick={() => setCaptureConsole(false)}
+          >
+            Close error console
+          </Button>
+          <ErrorConsole />
+        </Dialog>
+      )}
+      {entryPoint === "error-console" ? (
+        <>
+          <ErrorConsole />
+          {isCaptureMode && <CaptureReady settingsOnly />}
+        </>
+      ) : entryPoint === "settings" ? (
         <MemoryRouter initialEntries={["/general"]}>
           <Settings />
           {isCaptureMode && <CaptureReady settingsOnly />}

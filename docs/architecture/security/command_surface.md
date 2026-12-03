@@ -6,7 +6,7 @@ A compromised renderer may be restricted by its iframe sandbox, CSP, and safe HT
 
 ## Keep caller-selected filesystem access out of the invoke API
 
-Tauri 2.12 enforces capability checks for custom commands from remote origins before Xaga's invoke handler runs. `src-tauri/command_registry.json` is the single registration and classification source. `build.rs` generates the handler expression, native command lists, and application permissions in `OUT_DIR`; duplicate command names fail the build. `capabilities/loader.json` grants only loader callbacks to HTTP/HTTPS origins in `loader-*` windows; `capabilities/trusted-ui.json` grants application commands only to local `main` and `settings` windows. Neither grants remote pages access to application commands. Rust still checks the window label and library-write permission after Tauri’s capability check. It rejects unknown commands even in trusted windows.
+Tauri 2.12 enforces capability checks for custom commands from remote origins before Xaga's invoke handler runs. `src-tauri/command_registry.json` is the single registration and classification source. `build.rs` generates the handler expression, native command lists, and application permissions in `OUT_DIR`; duplicate command names fail the build. `capabilities/loader.json` grants only loader callbacks to HTTP/HTTPS origins in `loader-*` windows; `capabilities/trusted-ui.json` grants application commands only to local `main`, `settings`, and `error-console` windows. Neither grants remote pages access to application commands. Rust still checks the window label and library-write permission after Tauri’s capability check. It rejects unknown commands even in trusted windows.
 
 Add or remove a command in the registry, not generated files or a separate handler list. Review its classification and, independently, whether it belongs in the library-write check. `src-tauri/tests/loader_acl.rs` exercises every registered command and an unknown command across loader, trusted, and unknown windows, with HTTP, HTTPS, app-local, file, and data origins. It tests Tauri's ACL alone and in combination with the production window-label check. A separate assertion lists the seven reviewed loader callbacks; allowing remote callers more commands requires an explicit test change. An empty loader capability blocks capture and diagnostic IPC, producing a timeout even when navigation finishes successfully.
 
@@ -38,6 +38,15 @@ Use `native/` for app-shell operations that act on a resource selected through n
 ## Review new commands for caller-controlled access
 
 Do not route import/export through JavaScript merely to match other operations. Before registering a command, check whether an argument lets its caller choose a file or other resource the backend would access without independent validation. Paths, URLs used directly as output paths, and unchecked identifiers can grant that access. Keep operations requiring native resource selection in `src-tauri/src/native/`.
+
+## Error console history
+
+`retain_error_notification`, `read_error_console`, and `open_error_console` are
+trusted-UI commands for process-local history. They accept no filesystem path,
+perform no library writes, and remain available during library layout conversion.
+The native window constructor applies the existing UI proxy, WebKit policy,
+download refusal, and new-window refusal before loading the local application.
+Remote loaders cannot access these commands. See [Error console](../error_console.md).
 
 ## UI error delivery
 

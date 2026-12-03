@@ -1,6 +1,7 @@
 import type { ZodType } from "zod";
 import {
   isNativeAppError,
+  ErrorConsoleSnapshotSchema,
   ArticleDiagnosticSchema,
   FeedRefreshOutcomeSchema,
   DiagnosticIdSchema,
@@ -53,7 +54,7 @@ import type {
 } from "../pins";
 import type { ImageRecovery } from "../text/imageReferences";
 import type { AppError as SerializedAppError } from "./errors";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as nativeInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -133,7 +134,61 @@ listen<string>("loader:will-unload" satisfies AppEvent, (e) => {
   console.log("[diagnostic] loader:will-unload", e.payload);
 });
 
+// Preserve the command and its existing target when a native failure reaches
+// the shared sink. No new notifications are created here.
+async function invoke<T>(...call: Parameters<typeof nativeInvoke>): Promise<T> {
+  const [command, args] = call;
+  try {
+    return await nativeInvoke<T>(...call);
+  } catch (error) {
+    if (isNativeAppError(error)) {
+      const values =
+        args && !Array.isArray(args) && !(args instanceof ArrayBuffer)
+          ? (args as Record<string, unknown>)
+          : {};
+      const record =
+        values.entry ??
+        values.article ??
+        values.feed ??
+        values.topic ??
+        values.annotation;
+      const id =
+        values.id ??
+        values.url ??
+        values.entryId ??
+        values.feedId ??
+        (record && typeof record === "object"
+          ? ((record as { id?: unknown; url?: unknown }).id ??
+            (record as { url?: unknown }).url)
+          : undefined);
+      throw {
+        ...error,
+        operation: command,
+        ...(typeof id === "string" ? { target: id } : {}),
+      };
+    }
+    throw error;
+  }
+}
+
 export class TauriPlatform implements Platform {
+  async retainErrorNotification(
+    notification: import("../errorConsole").ErrorNotification
+  ) {
+    return invoke<string>("retain_error_notification", { notification });
+  }
+  async readErrorConsole() {
+    return ErrorConsoleSnapshotSchema.parse(await invoke("read_error_console"));
+  }
+  async openErrorConsole(groupId: string | null = null) {
+    await invoke("open_error_console", { groupId });
+  }
+  async onErrorConsoleChanged(callback: () => void) {
+    return listen("error-console:changed" satisfies AppEvent, callback, {
+      target: { kind: "WebviewWindow", label: getCurrentWindow().label },
+    });
+  }
+
   async onError(
     callback: (error: SerializedAppError) => void
   ): Promise<UnlistenFn> {

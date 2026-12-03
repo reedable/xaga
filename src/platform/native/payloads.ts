@@ -444,3 +444,32 @@ export const BookmarkResultSchema = z.object({
   entry: EntrySchema.transform(toEntry),
   indexUpdated: z.boolean(),
 });
+
+export const ErrorConsoleSnapshotSchema = z.object({
+  revision: z.number(),
+  selectedId: z.string().nullable(),
+  groups: z.array(
+    z.object({
+      id: z.string(),
+      code: z.string(),
+      operation: z.string().nullable(),
+      target: z.string().nullable(),
+      message: z.string(),
+      severity: z.enum(["error", "warning"]),
+      detail: z.string(),
+      diagnosticId: z.string().nullable(),
+      feedFailure: z
+        .object({
+          id: z.string(),
+          title: z.string(),
+          code: z.enum(ERROR_CODE).catch("app:error"),
+          message: z.string(),
+        })
+        .nullable(),
+      count: z.number(),
+      firstAt: z.number(),
+      lastAt: z.number(),
+      truncated: z.boolean(),
+    })
+  ),
+});

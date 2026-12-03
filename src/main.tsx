@@ -25,16 +25,14 @@ const platform =
       )
     : new (await import("./platform/TauriPlatform")).TauriPlatform();
 const entryPoint = isCaptureMode
-  ? new URLSearchParams(location.search).get("window") === "settings"
-    ? "settings"
-    : "main"
+  ? (new URLSearchParams(location.search).get("window") ?? "main")
   : getCurrentWindow().label;
 if (isCaptureMode) {
   const scenario = new URLSearchParams(location.search).get("scenario");
   history.replaceState(
     null,
     "",
-    `/?${new URLSearchParams({ ...(scenario ? { scenario } : {}), ...(entryPoint === "settings" ? { window: "settings" } : {}) })}`
+    `/?${new URLSearchParams({ ...(scenario ? { scenario } : {}), ...(entryPoint !== "main" ? { window: entryPoint } : {}) })}`
   );
   Object.assign(window, {
     xagaCapture: {
@@ -68,7 +66,7 @@ createRoot(root!).render(
   <PlatformContext.Provider value={platform}>
     <ErrorSinkProvider subscribeErrors={platform.onError}>
       <SettingsProvider>
-        <AppearanceProvider>
+        <AppearanceProvider handleMenuActions={entryPoint !== "error-console"}>
           <EmbeddingStartupProvider>
             <App entryPoint={entryPoint} />
           </EmbeddingStartupProvider>

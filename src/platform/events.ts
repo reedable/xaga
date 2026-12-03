@@ -29,6 +29,7 @@ export const DOMAIN_EVENT = [
 export type DomainEvent = (typeof DOMAIN_EVENT)[number];
 
 export const APP_EVENT = [
+  "error-console:changed",
   "app:error", // payload: AppError (optional diagnosticId)
   "settings:theme", // payload: string
   "settings:sidebar-sort", // payload: SidebarSortMode

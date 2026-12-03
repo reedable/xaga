@@ -1574,6 +1574,7 @@ const TRAINING = {
         paragraphs: [
           "If an article reload fails, keep the saved article visible and explain the failure. Details opens a diagnostic record for that specific attempt. Its ID connects the UI and Rust records, and Copy diagnostics copies the record as plain-text JSON rather than executable HTML.",
           "Keep later notifications separate. A warning about a website icon joins the queue instead of replacing the current notification or its Details link. A notification with diagnostics stays until dismissed; opening or closing Details does not dismiss it.",
+          "Open error console revisits the notification after its toast disappears. View → Error console opens the same session history. Closing that window keeps history; quitting Xaga clears it. Repeated errors group by type, operation, and target, while a multi-Feed refresh keeps each failed Feed separate. Diagnostic records can expire before their retained error summaries.",
           "Loading state also belongs to a specific attempt. Navigating from Article A to Article B cancels A’s frontend attempt; a late result from A must not clear B’s loading indicator. Read diagnostic messages literally: “image capture enabled” reports a setting, not that a download started or succeeded. History is size-limited, so a missing event is not proof that work never happened.",
         ],
         example:

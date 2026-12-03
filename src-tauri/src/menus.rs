@@ -189,6 +189,13 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 None::<&str>,
             )?,
             &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(
+                app,
+                "open_error_console",
+                "Error console",
+                true,
+                None::<&str>,
+            )?,
             &PredefinedMenuItem::fullscreen(app, Some("Enter Full Screen"))?,
         ],
     )?;
@@ -230,6 +237,13 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
 pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
     match event.id().as_ref() {
+        "open_error_console" => {
+            if let Err(error) =
+                crate::error_console::open_error_console(app.clone(), app.state(), None)
+            {
+                log::error!("error console: {error}");
+            }
+        }
         "open_library" => {
             events::emit_app(app, events::AppEvent::MenuOpenLibrary);
         }

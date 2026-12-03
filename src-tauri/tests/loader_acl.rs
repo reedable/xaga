@@ -27,7 +27,7 @@ fn check_matrix(with_native_gate: bool) {
         assert!(!command_policy::LOADER_COMMANDS.contains(command));
     }
 
-    for label in ["loader-7", "main", "settings", "unknown"] {
+    for label in ["loader-7", "main", "settings", "error-console", "unknown"] {
         let window = WebviewWindowBuilder::new(&app, label, WebviewUrl::default())
             .build()
             .unwrap();
@@ -57,7 +57,7 @@ fn check_matrix(with_native_gate: bool) {
                 );
                 let expected = match origin {
                     "tauri://localhost" => {
-                        matches!(label, "main" | "settings")
+                        matches!(label, "main" | "settings" | "error-console")
                             && command_policy::TRUSTED_COMMANDS.contains(command)
                     }
                     origin if origin.starts_with("http:") || origin.starts_with("https:") => {

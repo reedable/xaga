@@ -23,7 +23,13 @@ function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-export function AppearanceProvider({ children }: { children: ReactNode }) {
+export function AppearanceProvider({
+  children,
+  handleMenuActions = true,
+}: {
+  children: ReactNode;
+  handleMenuActions?: boolean;
+}) {
   const platform = usePlatform();
   const { saveSettings, refreshVersion } = useSettings();
   const { pushError } = useErrorSink();
@@ -165,8 +171,9 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener("change", handler);
   }, []);
 
-  // Menu event subscriptions.
+  // The console follows saved appearance but does not duplicate menu writes.
   useEffect(() => {
+    if (!handleMenuActions) return;
     const unlistens = [
       platform.onSetTheme((t) => changeThemeSetting(t as ThemeSetting)),
       platform.onHtmlReaderView((v) => changeHtmlReaderView(v)),
@@ -176,7 +183,13 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     return () => {
       unlistens.forEach((p) => p.then((fn) => fn()));
     };
-  }, [platform, changeThemeSetting, changeHtmlReaderView, setShowSidebar]);
+  }, [
+    platform,
+    changeThemeSetting,
+    changeHtmlReaderView,
+    setShowSidebar,
+    handleMenuActions,
+  ]);
 
   // Settings window sync — update state directly (Rust already persisted the value).
   useEffect(() => {

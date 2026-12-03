@@ -55,3 +55,5 @@ Architecture of the security-critical paths, in [security/](security/). These de
 [Feed refresh](feed_refresh.md) — partial outcomes, safe reporting, retry, and startup behavior.
 
 [Library directory layout](library_layout.md) — visible persistent data, internal runtime files, and the 0.17 conversion.
+
+[Error console](error_console.md) — shared session error history, retention, window actions, and verification.

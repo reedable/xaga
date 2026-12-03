@@ -85,6 +85,7 @@ pub(crate) enum AppEvent {
     MenuHtmlReaderView(String),
     MenuClearHistory,
     MenuFind,
+    ErrorConsoleChanged,
     MenuShortcut(String),
     FeedsImported(Outcome<ImportResult>),
     FeedsExported(Outcome<()>),
@@ -116,6 +117,7 @@ impl AppEvent {
             AppEvent::MenuHtmlReaderView(_) => "menu:html-reader-view",
             AppEvent::MenuClearHistory => "menu:clear-history",
             AppEvent::MenuFind => "menu:find",
+            AppEvent::ErrorConsoleChanged => "error-console:changed",
             AppEvent::MenuShortcut(_) => "menu:shortcut",
             AppEvent::FeedsImported(_) => "feeds:imported",
             AppEvent::FeedsExported(_) => "feeds:exported",
@@ -184,9 +186,10 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
             target.emit(name, v)
         }
         AppEvent::SettingsAllowedDomains(v) => target.emit(name, v),
-        AppEvent::MenuOpenLibrary | AppEvent::MenuClearHistory | AppEvent::MenuFind => {
-            target.emit(name, ())
-        }
+        AppEvent::MenuOpenLibrary
+        | AppEvent::MenuClearHistory
+        | AppEvent::MenuFind
+        | AppEvent::ErrorConsoleChanged => target.emit(name, ()),
         AppEvent::FeedsImported(v) => target.emit(name, v),
         AppEvent::FeedsExported(v) | AppEvent::BookmarksExported(v) => target.emit(name, v),
         AppEvent::BookmarksImported(v) => target.emit(name, v),
@@ -227,6 +230,7 @@ mod tests {
             AppEvent::MenuHtmlReaderView(String::new()),
             AppEvent::MenuClearHistory,
             AppEvent::MenuFind,
+            AppEvent::ErrorConsoleChanged,
             AppEvent::MenuShortcut(String::new()),
             AppEvent::FeedsImported(outcome()),
             AppEvent::FeedsExported(outcome()),
@@ -299,6 +303,7 @@ mod tests {
                 "menu:html-reader-view",
                 "menu:clear-history",
                 "menu:find",
+                "error-console:changed",
                 "menu:shortcut",
                 "feeds:imported",
                 "feeds:exported",
@@ -330,5 +335,17 @@ pub(crate) fn emit_error<R: Runtime>(
         ) {
             log::warn!("error notification failed: {error}");
         }
+    }
+}
+
+/// History changes are delivered only to the console webview.
+pub(crate) fn emit_error_console_changed(window: &tauri::WebviewWindow) {
+    let event = AppEvent::ErrorConsoleChanged;
+    if let Err(error) = window.emit_to(
+        tauri::EventTarget::webview_window(window.label()),
+        event.name(),
+        (),
+    ) {
+        log::warn!("error history notification failed: {error}");
     }
 }
