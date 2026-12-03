@@ -126,6 +126,20 @@ serializes database writes. Recovery relies on those saved files.
 (`crates/xaga-core/src/fs.rs`). Readers see a complete old or new file rather
 than partially written bytes; a crash before replacement leaves the old file.
 
+Entry and Topic Markdown saves compare the destination with the bytes used to
+prepare the save, after syncing the temporary file and immediately before
+renaming it. A changed, removed, or newly created destination causes the save
+to fail. This also applies to annotation edits and Entry records stored as PDF
+companions. Article refresh retains its original snapshot through image and
+favicon staging. A rejected save does not submit an index update for the
+rejected change. The app reloads the affected open view from saved content and
+reports the conflict. Startup recovery still reconciles external edits with
+the index.
+
+An external editor that does not participate in Xaga’s locking can still write
+between the final comparison and the rename. Atomic replacement prevents
+partial reads but cannot close that race.
+
 ### URL-associated PDFs
 
 `LibraryWriter::save_pdf` serializes PDF and Entry-format companion writes in

@@ -1,3 +1,4 @@
+import { emitDocumentConflict } from "../../events/documentConflict";
 import type { FetchSettings } from "../fetchSettings";
 import type { SidebarSortMode } from "../../sidebarSort";
 import type { Platform } from "../Platform";
@@ -28,6 +29,7 @@ export class MockPlatform implements Platform {
   private pins: PinNode[] = [{ type: "topic", id: "observations" }];
   private sequence = 0;
   private refuseNextTopic = true;
+  private annotationConflict = false;
   private refuseNextShortcut = true;
   private upgrade: import("../Platform").LibraryUpgrade = { state: "idle" };
   private upgradeAttempts = 0;
@@ -518,8 +520,16 @@ export class MockPlatform implements Platform {
       : this.counts(this.data.articles.map((a) => a.id));
   readEntry: Platform["readEntry"] = async (_signal, id) =>
     this.project(this.article(id));
-  readArticleScope: Platform["readArticleScope"] = async (_signal, id) =>
-    this.project(this.article(id));
+  readArticleScope: Platform["readArticleScope"] = async (_signal, id) => {
+    if (
+      id === "garden" &&
+      this.annotationConflict &&
+      this.scenario === "annotation-conflict-reload-failure"
+    ) {
+      throw new Error("Fixture could not read edited article.");
+    }
+    return this.project(this.article(id));
+  };
   readArticle: Platform["readArticle"] = async (_signal, id) =>
     this.scenario === "read-only" ||
     this.scenario === "read-only-delayed" ||
@@ -605,6 +615,20 @@ export class MockPlatform implements Platform {
       : null;
   addAnnotation: Platform["addAnnotation"] = async (_signal, input) => {
     const article = this.article(input.reference);
+    if (
+      article.id === "garden" &&
+      !this.annotationConflict &&
+      this.scenario?.startsWith("annotation-conflict")
+    ) {
+      this.annotationConflict = true;
+      article.content = "A new paragraph from the external editor.";
+      emitDocumentConflict({ kind: "entry", id: article.id });
+      throw {
+        code: "entry:external-edit",
+        message: "Fixture annotation save was rejected.",
+        detail: "",
+      };
+    }
     const existing = article.annotations.find((a) => a.id === input.id);
     const annotation: Annotation = {
       ...structuredClone(input),
@@ -703,6 +727,18 @@ export class MockPlatform implements Platform {
     return this.addTopicEntity(signal, topic.id, member);
   };
   saveTopic: Platform["saveTopic"] = async (signal, topic) => {
+    if (this.scenario === "topic-conflict" && this.refuseNextTopic) {
+      this.refuseNextTopic = false;
+      const saved = this.topic(topic.id);
+      saved.title = "Observations from the external editor";
+      saved.members = [{ __kind: "entry", id: "water" }];
+      emitDocumentConflict({ kind: "topic", id: topic.id });
+      throw {
+        code: "topic:external-edit",
+        message: "Fixture topic save was rejected.",
+        detail: "",
+      };
+    }
     Object.assign(this.topic(topic.id), structuredClone(topic));
     this.changed();
     return this.readTopic(signal, topic.id);

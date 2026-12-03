@@ -1,3 +1,4 @@
+import { onDocumentConflict } from "../../events/documentConflict";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useShortcutTargets } from "../../hooks/useShortcutTargets";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -275,7 +276,7 @@ export function useEntityListData({
   }, [articleScopeId, abortControllerRef, platform, pushError]);
 
   const requestEntities = useCallback(
-    async (selectedList: ManagedEntity | Site) => {
+    async (selectedList: ManagedEntity | Site, conflict = false) => {
       if (articleScopeId) {
         await requestArticleScope();
         return;
@@ -303,11 +304,18 @@ export function useEntityListData({
           const entries = await listEntries(selectedList, filter);
           if (entries) await commit(entries);
         } else if (isTopic(selectedList)) {
-          const entities = await listTopicEntities(
-            selectedList.id,
-            filter ?? "unread",
-            topicSort
-          );
+          const entities = conflict
+            ? await platform.listTopicEntities(
+                signal,
+                selectedList.id,
+                filter ?? "unread",
+                topicSort
+              )
+            : await listTopicEntities(
+                selectedList.id,
+                filter ?? "unread",
+                topicSort
+              );
           if (entities) await commit(entities);
         } else if (isSite(selectedList)) {
           const entries = await listSiteEntries(selectedList.id, filter);
@@ -318,7 +326,15 @@ export function useEntityListData({
         }
       } catch (error) {
         if (!signal.aborted && request === listRequestRef.current)
-          pushError(error);
+          pushError(
+            conflict
+              ? {
+                  code: "app:error",
+                  message: "Couldn’t reload the open topic.",
+                  detail: String(error),
+                }
+              : error
+          );
       } finally {
         if (!signal.aborted && request === listRequestRef.current) {
           listLoading.current = false;
@@ -454,6 +470,20 @@ export function useEntityListData({
     requestEntities,
     abort,
   ]);
+
+  useEffect(
+    () =>
+      onDocumentConflict(({ kind, id }) => {
+        if (kind === "entry" && id === articleScopeId) {
+          void requestArticleScope();
+        } else if (kind === "topic") {
+          const scope = selectedScopeRef.current;
+          if (isTopic(scope) && scope.id === id)
+            void requestEntities(scope, true);
+        }
+      }),
+    [articleScopeId, requestArticleScope, requestEntities]
+  );
 
   useEffect(() => {
     return onEmbeddingsChanged(() => {

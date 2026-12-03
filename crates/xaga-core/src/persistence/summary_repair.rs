@@ -133,10 +133,11 @@ pub(crate) async fn repair_summary(
     if md::has_summary_field(&raw)? || summary.trim().is_empty() {
         return Ok(false);
     }
-    documents::upsert(
+    documents::upsert_from_snapshot(
         &path,
         &[("summary", serde_json::json!(summary))],
         None,
+        Some(raw),
         token,
     )
     .await?;

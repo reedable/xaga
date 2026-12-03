@@ -224,7 +224,14 @@ pub(crate) async fn save(
                     ("created", serde_json::json!(Utc::now().to_rfc3339())),
                     ("tags", serde_json::json!([])),
                 ];
-                super::documents::upsert(&paths.companion, &updates, None, token).await?;
+                super::documents::upsert_from_snapshot(
+                    &paths.companion,
+                    &updates,
+                    None,
+                    None,
+                    token,
+                )
+                .await?;
             }
         }
 

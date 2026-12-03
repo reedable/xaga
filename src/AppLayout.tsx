@@ -1,3 +1,4 @@
+import { onDocumentConflict } from "./events/documentConflict";
 import { Close } from "@mui/icons-material";
 import { ReadingPaneContext } from "./providers/ReadingPaneContext";
 import { getLayoutWidth } from "./utils/layoutWidth";
@@ -108,7 +109,7 @@ export function AppLayout({
   const [editingFeed, setEditingFeed] = useState<Feed | null>(null);
   const [isAddingFeed, setIsAddingFeed] = useState(false);
 
-  const { requestTopics, createTopic, saveTopic, deleteTopic } =
+  const { requestTopics, createTopic, saveTopic, reloadTopic, deleteTopic } =
     useTopics(abortControllerRef);
 
   const { requestFeeds, addFeed, updateFeedSettings, deleteFeed } =
@@ -119,6 +120,25 @@ export function AppLayout({
     setIsAddingTopic(false);
     setAddTopicTitle("");
   }, []);
+
+  useEffect(
+    () =>
+      onDocumentConflict(({ kind, id }) => {
+        if (kind !== "topic") return;
+        void reloadTopic(id)
+          .then(() => {
+            setEditingTopic((current) => (current?.id === id ? null : current));
+          })
+          .catch((error: unknown) => {
+            pushError({
+              code: "app:error",
+              message: "Couldn’t reload the topic from its saved file.",
+              detail: String(error),
+            });
+          });
+      }),
+    [reloadTopic, pushError]
+  );
 
   const handleSaveSearchAsTopic = useCallback((title: string) => {
     setAddTopicTitle(title);

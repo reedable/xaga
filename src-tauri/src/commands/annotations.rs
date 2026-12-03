@@ -114,7 +114,7 @@ pub(crate) async fn replace_annotation(
         }
     };
     for topic_id in topic_ids {
-        let _ = writer
+        if writer
             .replace_topic_entity(
                 WriteTier::Interactive,
                 topic_id.clone(),
@@ -124,7 +124,11 @@ pub(crate) async fn replace_annotation(
                     article_id: Some(article_id.clone()),
                 },
             )
-            .await;
+            .await
+            .is_err()
+        {
+            continue;
+        }
         state.enqueue(
             Tier::Interactive,
             Job::RemoveMember {
@@ -204,13 +208,17 @@ pub(crate) async fn remove_annotation(
         }
     };
     for topic_id in topic_ids {
-        let _ = writer
+        if writer
             .remove_topic_entity(
                 WriteTier::Interactive,
                 topic_id.clone(),
                 annotation_id.clone(),
             )
-            .await;
+            .await
+            .is_err()
+        {
+            continue;
+        }
         state.enqueue(
             Tier::Interactive,
             Job::RemoveMember {

@@ -7,7 +7,10 @@ import type { Entry } from "../types";
 
 const mocks = vi.hoisted(() => ({
   platform: {
-    listEntryTopics: vi.fn(async () => [] as string[]),
+    readTopic: vi.fn(),
+    listEntryTopics: vi.fn(
+      async (_signal: AbortSignal, _entityId: string) => [] as string[]
+    ),
     addTopicEntity: vi.fn(),
     removeTopicEntity: vi.fn(),
     createTopicWithMember: vi.fn(),
@@ -72,4 +75,23 @@ it("retains committed additions and removals over stale index results across pic
   expect(await hook.listEntryTopics("article")).toEqual([]);
   // Another article's indexed memberships are untouched.
   expect(await hook.listEntryTopics("other")).toEqual(["topic"]);
+});
+
+it("projects the reloaded Topic membership over stale reverse index results", async () => {
+  const topic = { id: "topic", members: [{ __kind: "entry", id: "external" }] };
+  mocks.platform.readTopic.mockResolvedValue(topic);
+  mocks.platform.listEntryTopics.mockImplementation(async (_signal, entityId) =>
+    entityId === "previous" ? ["topic"] : []
+  );
+  root = createRoot(document.createElement("div"));
+  await act(() =>
+    root.render(
+      <TopicsProvider>
+        <Consumer />
+      </TopicsProvider>
+    )
+  );
+  await act(() => hook.reloadTopic("topic"));
+  expect(await hook.listEntryTopics("previous")).toEqual([]);
+  expect(await hook.listEntryTopics("external")).toEqual(["topic"]);
 });

@@ -17,20 +17,35 @@ impl ValidatedDocument {
 /// Call under the library writer's per-file lane. Omitted fields and body survive.
 /// An absent file starts as an empty document and receives the same patch.
 /// Invalid/unreadable existing data aborts without writing.
-pub(crate) async fn upsert(
+#[cfg(test)]
+pub(super) async fn upsert(
     path: &Path,
     updates: &[(&str, serde_json::Value)],
     body: Option<&str>,
     _token: WriteToken,
 ) -> Result<String, EntryError> {
-    let raw = match crate::fs::read_md_capped(path).await {
-        Ok(raw) => raw,
-        Err(crate::fs::ReadMdError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-            "---\n{}\n---\n".to_owned()
-        }
-        Err(e) => return Err(e.into()),
-    };
-    let fm = parse_document(&raw)?.0;
+    let snapshot = read_snapshot(path).await?;
+    upsert_from_snapshot(path, updates, body, snapshot, _token).await
+}
+
+pub(super) async fn read_snapshot(path: &Path) -> Result<Option<String>, EntryError> {
+    match crate::fs::read_md_capped(path).await {
+        Ok(raw) => Ok(Some(raw)),
+        Err(crate::fs::ReadMdError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Apply a patch to the snapshot already used to prepare the save.
+pub(crate) async fn upsert_from_snapshot(
+    path: &Path,
+    updates: &[(&str, serde_json::Value)],
+    body: Option<&str>,
+    snapshot: Option<String>,
+    _token: WriteToken,
+) -> Result<String, EntryError> {
+    let raw = snapshot.as_deref().unwrap_or("---\n{}\n---\n");
+    let fm = parse_document(raw)?.0;
     let id = crate::md::resolve_identity(&fm, path)?;
     if updates
         .iter()
@@ -44,9 +59,14 @@ pub(crate) async fn upsert(
     if fm.id.is_none() {
         updates.push(("id", serde_json::json!(id)));
     }
-    let rendered = patch_document(&raw, &updates, body)?;
+    let rendered = patch_document(raw, &updates, body)?;
     crate::md::parse_indexed(&rendered, path)?;
-    crate::fs::write_markdown_async(path.to_owned(), ValidatedDocument(rendered.clone())).await?;
+    crate::fs::write_markdown_async(
+        path.to_owned(),
+        ValidatedDocument(rendered.clone()),
+        snapshot,
+    )
+    .await?;
     Ok(rendered)
 }
 
@@ -99,7 +119,8 @@ pub(crate) async fn repair_identity(path: &Path, _token: WriteToken) -> Result<(
     let raw = crate::fs::read_md_capped(path).await?;
     let rendered = identity_document(&raw, path)?;
     if raw != rendered {
-        crate::fs::write_markdown_async(path.to_owned(), ValidatedDocument(rendered)).await?;
+        crate::fs::write_markdown_async(path.to_owned(), ValidatedDocument(rendered), Some(raw))
+            .await?;
     }
     Ok(())
 }
@@ -147,11 +168,10 @@ pub(super) async fn patch_annotation_tags(
     path: &Path,
     index: usize,
     tags: &[String],
+    snapshot: String,
     _token: WriteToken,
 ) -> Result<(), EntryError> {
-    let raw = crate::fs::read_md_capped(path).await?;
-    crate::md::parse_indexed(&raw, path)?;
-    let raw = identity_document(&raw, path)?;
+    let raw = identity_document(&snapshot, path)?;
     let trimmed = raw.trim_start();
     let prefix = &raw[..raw.len() - trimmed.len()];
     let rest = trimmed
@@ -330,7 +350,8 @@ pub(super) async fn patch_annotation_tags(
         )
         .into());
     }
-    crate::fs::write_markdown_async(path.to_owned(), ValidatedDocument(rendered)).await?;
+    crate::fs::write_markdown_async(path.to_owned(), ValidatedDocument(rendered), Some(snapshot))
+        .await?;
     Ok(())
 }
 
@@ -338,6 +359,51 @@ pub(super) async fn patch_annotation_tags(
 mod tests {
     use super::*;
     const ORIGINAL: &str = "---\nsource: https://example.com/a\ntitle: Original\nsummary: Saved summary\ntags: [research]\ncolor: blue\nannotations:\n  - id: note\n    text: [selection]\n    occurrence: [0]\n    color: yellow\n    note: Irreplaceable\n    created_at: '2026-01-01'\ncustom: {nested: [one, two]}\n---\n\nOriginal body\n\n";
+
+    #[tokio::test]
+    async fn stale_snapshot_preserves_external_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("entry.md");
+        std::fs::write(&path, ORIGINAL).unwrap();
+        let snapshot = read_snapshot(&path).await.unwrap();
+        let external = ORIGINAL.replace("Original body", "External edit");
+        std::fs::write(&path, &external).unwrap();
+
+        let result = upsert_from_snapshot(
+            &path,
+            &[("title", serde_json::json!("Attempted change"))],
+            None,
+            snapshot,
+            WriteToken::for_test(),
+        )
+        .await;
+
+        assert!(matches!(result, Err(EntryError::ExternalEdit)));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn annotation_tag_save_rejects_an_external_edit_to_the_parent() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("entry.md");
+        std::fs::write(&path, ORIGINAL).unwrap();
+        let snapshot = crate::fs::read_md_capped(&path).await.unwrap();
+        let external = ORIGINAL.replace("Irreplaceable", "Edited outside Xaga");
+        std::fs::write(&path, &external).unwrap();
+
+        let result = patch_annotation_tags(
+            &path,
+            0,
+            &["attempted".into()],
+            snapshot,
+            WriteToken::for_test(),
+        )
+        .await;
+
+        assert!(matches!(result, Err(EntryError::ExternalEdit)));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+    }
 
     #[tokio::test]
     async fn same_field_patch_creates_and_updates_a_document() {

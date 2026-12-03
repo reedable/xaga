@@ -111,6 +111,10 @@ a member, addition, and removal. Lookups combine these saved changes with the
 LanceDB reverse index, which can lag behind file writes. This in-memory state
 survives picker remounts and is discarded when the library session ends; it is
 not saved as another membership store. Failed writes do not change membership selection.
+After a rejected Topic save, the reloaded Topic file supplies the checkbox
+state for that Topic for the rest of the library session. Successful membership
+changes update that state. Startup recovery reconciles the reverse index.
+
 An open inline Topic draft and its similarity check stay mounted while membership
 refreshes for the same target. Switching targets discards the draft and aborts
 its pending check.

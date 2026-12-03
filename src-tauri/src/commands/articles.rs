@@ -411,9 +411,20 @@ pub async fn read_article(
         let Some(writer) = state.writer() else {
             return Ok(article);
         };
-        let _ = writer
+        if let Err(error) = writer
             .set_entry_unread(WriteTier::Interactive, id.clone(), false)
-            .await;
+            .await
+        {
+            if matches!(
+                error,
+                xaga_core::library_writer::WriterError::Entry(
+                    xaga_core::persistence::entries::EntryError::ExternalEdit
+                )
+            ) {
+                return Err(error.into());
+            }
+            return Ok(article);
+        }
 
         state.enqueue(
             Tier::Interactive,

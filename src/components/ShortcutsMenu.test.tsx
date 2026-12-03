@@ -122,6 +122,7 @@ async function render() {
                   setTopics: vi.fn(),
                   setTopicPinned: vi.fn(),
                   setMembership: vi.fn(),
+                  setTopicMembers: vi.fn(),
                   getMemberships: (_id, ids) => ids,
                 }}
               >
