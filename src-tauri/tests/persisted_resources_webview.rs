@@ -329,7 +329,57 @@ async fn verify(app: tauri::AppHandle) {
     .await
     .expect("private download staging leaked");
     if animated && std::env::var("XAGA_KEEP_AVIF_FIXTURE").as_deref() == Ok("1") {
-        seed(&writer, &local_summary, &local_summary).await;
+        // Normal app navigation resolves URLs through create_article's identity.
+        // Keep the synthetic test entry separate from this playback fixture.
+        let playback_url = "https://example.org/avif-playback";
+        let playback = writer
+            .create_article(
+                Tier::Interactive,
+                playback_url.into(),
+                "AVIF playback".into(),
+                None,
+                None,
+                Some(source.clone()),
+                None,
+                source.clone(),
+                HashMap::from([(url.clone(), expected_image.clone())]),
+            )
+            .await
+            .unwrap();
+        let start = source.find(&url).unwrap();
+        let playback = writer
+            .recover_images(
+                playback.meta.id.clone(),
+                ImageRecovery {
+                    summary: true,
+                    expected: source.clone(),
+                    patches: vec![ImagePatch {
+                        start,
+                        end: start + url.len(),
+                        original: url.clone(),
+                        url: url.clone(),
+                        css: false,
+                    }],
+                },
+                HashMap::from([(url.clone(), expected_image.clone())]),
+            )
+            .await
+            .unwrap();
+        assert!(
+            playback
+                .meta
+                .description
+                .as_deref()
+                .unwrap()
+                .contains("../images/")
+        );
+        let found = articles::find_article_with_writer(&library, playback_url, Some(&writer))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.meta.id, playback.meta.id);
+        assert!(found.content.contains("../images/"));
+        assert!(!found.content.contains(&url));
     }
     writer.shutdown().await;
     if animated && std::env::var("XAGA_KEEP_AVIF_FIXTURE").as_deref() == Ok("1") {
