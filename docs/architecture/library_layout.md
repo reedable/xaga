@@ -42,7 +42,7 @@ owning `library` API. Callers, including tests, must not hardcode library paths,
 repeat the directory list, or implement their own location precedence. Keep
 new-file destination construction distinct from resolution of an existing Entry
 so creation does not bypass an existing PDF companion. See
-[DRY](../principles/dry.md).
+[DRY](https://github.com/reedable/reedable/blob/main/docs/principles/dry.md).
 
 Recovery, bookmark export, summary repair, and library conversions use the
 same streaming traversal. Missing roots are empty. Errors leave the scan

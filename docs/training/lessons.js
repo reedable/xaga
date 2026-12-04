@@ -2603,7 +2603,7 @@ const TRAINING = {
           },
           {
             title: "Consolidation and DRY",
-            path: "../principles/dry.md",
+            path: "../principles/index.md",
           },
           {
             title: "Development checks",

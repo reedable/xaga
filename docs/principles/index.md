@@ -8,4 +8,4 @@ Engineering principles and the decisions they govern.
 4. [Single Source of Truth](single_source_of_truth.md) — identify the authoritative data and the permitted paths that update its rebuildable copies.
 5. [Carry Intent End-to-End](carry_intent_end_to_end.md) — commands pass typed actions and saved values to consumers rather than making them infer changes from file events.
 6. [Definition of Priority](definition_of_priority.md) — assign precedence by importance and urgency, not by cost or size.
-7. [DRY — Consolidate Parallel Implementations](dry.md) — share implementations of the same logic or document retained duplication and its location.
+7. [DRY — Don't Repeat Yourself](https://github.com/reedable/reedable/blob/main/docs/principles/dry.md) — give shared knowledge one authoritative representation.
