@@ -32,6 +32,10 @@ Architecture rules and subsystem documentation.
 
 15. [App layout](app_layout.md) — independent column resizing, Sidebar visibility, and conditional Search presentation.
 
+16. [Carry Intent End-to-End](carry_intent_end_to_end.md) — typed commands and jobs carry saved actions to downstream consumers.
+
+17. [Definition of Priority](definition_of_priority.md) — priority tiers and scheduling for background work.
+
 [Persisted entity identity](persisted_entity_identity.md) — saved local IDs, filename lookup indexes, validation, and serialized incremental repair.
 
 ## Security

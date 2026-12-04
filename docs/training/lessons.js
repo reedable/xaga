@@ -1800,7 +1800,7 @@ const TRAINING = {
           },
           {
             title: "Carry intent end-to-end",
-            path: "../principles/carry_intent_end_to_end.md",
+            path: "../architecture/carry_intent_end_to_end.md",
           },
           {
             title: "Bookmark orchestration",
@@ -2036,7 +2036,7 @@ const TRAINING = {
         references: [
           {
             title: "Priority definition",
-            path: "../principles/definition_of_priority.md",
+            path: "../architecture/definition_of_priority.md",
           },
           {
             title: "Embedding queue and jobs",

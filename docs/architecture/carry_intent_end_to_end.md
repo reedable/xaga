@@ -9,6 +9,9 @@ added an annotation, or changed Topic membership. A generic “a file changed”
 loses that distinction. A consumer would have to reread the file and infer the
 change, adding work and delaying the visible result.
 
+See [Definition of Priority](definition_of_priority.md) for how jobs are
+assigned to scheduling tiers.
+
 ## Application in this app
 
 - **Commands queue work after saving.** The Tauri command writes through core,
