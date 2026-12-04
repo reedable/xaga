@@ -9,7 +9,7 @@ Code: `crates/xaga-core/src/network_proxy.rs` (the proxy), `src-tauri/src/articl
 Three invariants govern every outbound request:
 
 1. **Containment** — a fetch can only reach globally-routable addresses, no matter what URLs, redirects, or subresources an attacker supplies.
-2. **Minimal, truthful disclosure** — a fetch reveals as little as possible about the app and the user, and everything it does reveal is true. Privacy is achieved by withholding information, never by misrepresenting it.
+2. **Minimal, truthful disclosure** — a fetch reveals only what it needs to about the app and the user, and everything it reveals is true. This applies Reedable's [User Privacy principle](https://github.com/reedable/reedable/blob/main/docs/principles/user_privacy.md) to network requests.
 3. **Bounded resources** — no response can exhaust the app's memory or stall it indefinitely.
 
 Where an invariant is at odds with UX, the resolution is a user-controllable trade-off whose default is the secure state under [Secure by Default](https://github.com/reedable/reedable/blob/main/docs/principles/secure_by_default.md); see "User-controllable trade-offs".
