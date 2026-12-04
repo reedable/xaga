@@ -1,10 +1,7 @@
 # Verification workflow
 
-Before editing, follow the root `AGENTS.md`: read the
-[engineering principles](../principles/index.md) first, then the architecture,
-conventions, and development indexes. Follow their links to the documents
-applicable to the work. The absence of a requirement in an individual task does
-not waive the shared rules.
+Before editing, follow the [repository instructions](../../AGENTS.md) to find
+the engineering principles and Xaga documentation applicable to the work.
 
 Choose checks using `package.json`, the relevant development documentation, and
 the shared release pipeline in `.github/workflows/release-pipeline.yml`. A generic Git whitespace

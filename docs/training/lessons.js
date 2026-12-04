@@ -71,8 +71,8 @@ const TRAINING = {
             path: "../../README.md",
           },
           {
-            title: "Engineering principles and Secure by Default link",
-            path: "../principles/index.md",
+            title: "Secure defaults and user-controllable trade-offs",
+            path: "../architecture/security/fetching_remote_content.md#user-controllable-trade-offs",
           },
         ],
       },
@@ -914,8 +914,8 @@ const TRAINING = {
         ],
         references: [
           {
-            title: "Engineering principles and Decision Ownership link",
-            path: "../principles/index.md",
+            title: "Shared Reedable principles",
+            path: "../index.md#durable",
           },
           {
             title: "Documentation conventions",
@@ -2606,8 +2606,8 @@ const TRAINING = {
             path: "../conventions/visibility.md",
           },
           {
-            title: "Consolidation and DRY",
-            path: "../principles/index.md",
+            title: "Library path ownership and shared resolution",
+            path: "../architecture/library_layout.md#entry-location-contract",
           },
           {
             title: "Development checks",

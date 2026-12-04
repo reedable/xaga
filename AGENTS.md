@@ -1,6 +1,6 @@
 # Repository instructions
 
-Start with [engineering principles](docs/principles/index.md), then read the
+Start with the [Reedable engineering principles](https://github.com/reedable/reedable/tree/main/docs/principles), then read the
 [architecture](docs/architecture/index.md),
 [conventions](docs/conventions/index.md), and
 [development](docs/development/index.md) indexes. Follow their links to read and
