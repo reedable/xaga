@@ -274,6 +274,7 @@ const toEmbeddedAnnotationResult = (
 });
 
 export const ArticleSchema = EntrySchema.extend({
+  note: z.string().nullish(),
   content: z.string(),
   annotations: z.array(AnnotationSchema).default([]),
   favicon: z.string().nullable().optional(),
@@ -281,6 +282,7 @@ export const ArticleSchema = EntrySchema.extend({
 
 export const toArticle = (data: z.infer<typeof ArticleSchema>): Article => ({
   ...toEntry(data),
+  note: data.note ?? undefined,
   content: data.content,
   annotations: data.annotations.map(toAnnotation),
   favicon: data.favicon ?? undefined,

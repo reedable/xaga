@@ -101,6 +101,7 @@ pub(crate) struct ArticleDiagnostic {
 
 struct ArticleLoadState {
     cancelled: bool,
+    cancel_signal: Arc<tokio::sync::Notify>,
     started: Instant,
     diagnostic: ArticleDiagnostic,
 }
@@ -137,6 +138,7 @@ impl ArticleDiagnostics {
             .as_millis();
         let attempt = ArticleLoadAttempt(Arc::new(Mutex::new(ArticleLoadState {
             cancelled: false,
+            cancel_signal: Arc::new(tokio::sync::Notify::new()),
             started: Instant::now(),
             diagnostic: ArticleDiagnostic {
                 id: format!(
@@ -168,7 +170,21 @@ impl ArticleDiagnostics {
 }
 impl ArticleLoadAttempt {
     pub(crate) fn cancel(&self) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled = true;
+        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        state.cancelled = true;
+        state.cancel_signal.notify_waiters();
+    }
+    pub(crate) async fn cancelled(&self) {
+        let signal = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .cancel_signal
+            .clone();
+        let notified = signal.notified();
+        if !self.is_cancelled() {
+            notified.await;
+        }
     }
     pub(crate) fn is_cancelled(&self) -> bool {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled
@@ -239,7 +255,7 @@ impl ArticleLoadAttempt {
         download: Option<DownloadDiagnostic>,
     ) {
         let mut attempt = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if source == "frontend"
+        if matches!(source, "frontend" | "native")
             && step == "attempt"
             && !matches!(outcome, ArticleDiagnosticOutcome::Started)
         {

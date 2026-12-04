@@ -39,6 +39,18 @@ for (const name of [
   nativeTest(name);
 }
 
+run("npm", ["run", "ui:build"]);
+run("cargo", [
+  "test",
+  "-p",
+  "xaga",
+  "--features",
+  "tauri/custom-protocol",
+  "--test",
+  "article_processor_webview",
+  "--locked",
+]);
+
 run(process.execPath, ["scripts/verify-svg-webview.mjs"]);
 nativeTest("persisted_resources_webview", { XAGA_PERSISTED_IMAGE: "avif" });
 

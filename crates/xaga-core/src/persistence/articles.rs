@@ -9,6 +9,30 @@ use crate::{
     util::{normalize_url, url_hash12},
 };
 
+/// Set or clear a whole-article comment within the serialized Entry lane.
+pub(crate) async fn set_article_note(
+    library_dir: &Path,
+    id: &str,
+    note: Option<String>,
+    token: WriteToken,
+) -> Result<Article, EntryError> {
+    let path = find_entry_path(library_dir, id)
+        .await?
+        .ok_or(EntryError::NotFound)?;
+    let note = note.filter(|value| !value.is_empty());
+    let snapshot = crate::fs::read_md_capped(&path).await?;
+    let rendered = super::documents::upsert_from_snapshot(
+        &path,
+        &[("note", serde_json::json!(note))],
+        None,
+        Some(snapshot),
+        token,
+    )
+    .await?;
+    let (fm, body) = crate::md::parse_indexed(&rendered, &path)?;
+    project_pin(library_dir, article_from_document(id, fm, body)).await
+}
+
 // ── Public API ────────────────────────────────────────────────────────────────
 
 /// Writes full content to the item's file wherever it lives, preserving `created_at`

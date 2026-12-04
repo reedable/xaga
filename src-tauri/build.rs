@@ -5,7 +5,7 @@ fn main() {
         serde_json::from_str(&fs::read_to_string("command_registry.json").unwrap()).unwrap();
     assert_eq!(
         registry.as_object().unwrap().len(),
-        2,
+        3,
         "unexpected command group"
     );
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
@@ -15,6 +15,11 @@ fn main() {
     let mut constants = String::new();
     for (group, constant, permission) in [
         ("loader", "LOADER_COMMANDS", "allow-loader-callbacks"),
+        (
+            "processor",
+            "PROCESSOR_COMMANDS",
+            "allow-processor-callbacks",
+        ),
         ("trusted", "TRUSTED_COMMANDS", "allow-trusted-ui-commands"),
     ] {
         let commands: Vec<_> = registry[group]

@@ -350,15 +350,9 @@ window.addEventListener("load", function () {
   var debounceTimer = null;
   var sent = false;
 
-  function notifyPageLoaded(url, html, mimeType) {
+  function notifyPageLoaded() {
     try {
-      window.__TAURI_INTERNALS__.invoke("loader_page_loaded", {
-        html: html,
-        mimeType: mimeType,
-        // URL only, for the same reason as capture_and_close_loader.
-        favicon: __xagaFaviconUrl(),
-        faviconData: null,
-      });
+      window.__TAURI_INTERNALS__.invoke("loader_page_loaded");
     } catch (e) {}
   }
 
@@ -409,9 +403,9 @@ window.addEventListener("load", function () {
             .then(function (consumed) {
               // For subsequent page loads (consumed=false), the pending request
               // was already resolved by a prior load, so notify the main window
-              // directly with the captured URL and HTML.
+              // of the current page URL.
               if (window.__LOADER_KEEP_OPEN__ && !consumed) {
-                notifyPageLoaded(window.location.href, html, mimeType);
+                notifyPageLoaded();
               }
             })
             .catch(function () {
@@ -445,14 +439,7 @@ window.addEventListener("load", function () {
     var spaTimer = null;
     function notifySpaNavigation() {
       clearTimeout(spaTimer);
-      spaTimer = setTimeout(function () {
-        var spaMimeType = document.contentType || "text/html";
-        notifyPageLoaded(
-          window.location.href,
-          spaMimeType === "application/pdf" ? "" : __xagaSnapshotHtml(),
-          spaMimeType
-        );
-      }, 300);
+      spaTimer = setTimeout(notifyPageLoaded, 300);
     }
 
     var origPush = history.pushState.bind(history);

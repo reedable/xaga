@@ -52,7 +52,7 @@ export const APP_EVENT = [
   "bookmarks:imported", // payload: BookmarkImportOutcome
   "bookmarks:exported", // payload: ExportOutcome
   "loader:will-unload", // payload: string (url)
-  "loader:page-loaded", // payload: { url, html, mimeType }
-  "loader:closed", // payload: { loaderUrl, pageUrl, samePage, html, mimeType }
+  "loader:page-loaded", // payload: { url }
+  "loader:closed", // payload: LoaderClosed
 ] as const;
 export type AppEvent = (typeof APP_EVENT)[number];

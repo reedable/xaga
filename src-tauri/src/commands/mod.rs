@@ -31,6 +31,7 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "set_entry_tag",
     "set_annotation_tag",
     "save_article",
+    "set_article_note",
     "create_article",
     "add_annotation",
     "replace_annotation",
@@ -135,6 +136,14 @@ mod tests {
         assert!(!is_invoke_allowed("evil", "read_article"));
         assert!(!is_invoke_allowed("evil", "receive_html"));
         assert!(!is_invoke_allowed("", "get_library"));
+    }
+
+    #[test]
+    fn article_comment_write_requires_trusted_window_and_writable_library() {
+        assert!(is_invoke_allowed("main", "set_article_note"));
+        assert!(!is_invoke_allowed("loader", "set_article_note"));
+        assert!(is_write_refused("set_article_note", true));
+        assert!(!is_write_refused("set_article_note", false));
     }
 
     #[test]

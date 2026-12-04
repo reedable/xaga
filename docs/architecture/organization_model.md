@@ -111,7 +111,14 @@ under the [ListView contract](list_view.md). Annotation presentation is unchange
 Every color-marked Entry is eligible for bookmark export,
 including formats unable to carry color. Saved includes marked articles, stored PDFs,
 and annotations. Article marking uses swatch interaction without comment input;
-whole-article comments remain a separate idea. Annotation color retains its
+whole-article comments are stored independently in optional Entry frontmatter `note`.
+A missing field means no comment. Setting a nonempty comment stores its exact text;
+clearing with null or an empty string removes the field. Recoloring and removing a
+bookmark preserve the comment; editing or clearing the comment preserves color,
+article body, and passage annotations. Loaded `Article.note` carries the comment.
+The trusted `set_article_note` command uses the serialized Entry writer lane and
+requires a writable library. Comments are not copied into LanceDB or embedded.
+Inspector comment editing is separate UI work. Annotation color retains its
 existing passage and comment context.
 
 ## Tags

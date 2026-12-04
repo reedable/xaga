@@ -538,6 +538,7 @@ mod tests {
             let db = EmbeddingsDb::open(dir.path()).await.unwrap();
             let row = EmbeddingEntry::from_article(
                 &Article {
+                    note: None,
                     meta: crate::types::Entry {
                         id: "absent".into(),
                         url: "https://example.org/a".into(),

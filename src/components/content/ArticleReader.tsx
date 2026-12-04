@@ -21,7 +21,7 @@ import {
 import useAbortController from "../../hooks/useAbortController";
 import { useAnnotations } from "../../hooks/useAnnotations";
 import { useAppearance } from "../../hooks/useAppearance";
-import { toLoaderFavicon, useArticles } from "../../hooks/useArticles";
+import { useArticles } from "../../hooks/useArticles";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useEvents } from "../../hooks/useEvents";
 import useRouter from "../../hooks/useRouter";
@@ -124,7 +124,6 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       readEntry,
       loadArticle,
       findArticleByUrl,
-      extractArticleFromHtml,
       saveExtractedArticle,
     } = useArticles(abortControllerRef);
 
@@ -357,33 +356,25 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     }, [onBookmarkChanged]);
 
     useEffect(() => {
-      return onLoaderClosed(
-        async ({
-          loaderUrl,
-          samePage,
-          html: loaderHtml,
-          mimeType,
-          favicon,
-          faviconData,
-        }) => {
-          if (url !== loaderUrl) return;
-          // The captured html belongs to pageUrl; when the loader was
-          // redirected or navigated to a different page, it must not be
-          // offered as an update for this article.
-          if (!samePage) return;
-          if (mimeType === "application/pdf") return;
-
-          const extracted = await extractArticleFromHtml(
-            url,
-            loaderHtml,
-            toLoaderFavicon(favicon, faviconData)
-          );
-          if (!extracted?.markdown) return;
-
-          setPendingUpdate(extracted);
+      let active = true;
+      let pendingCapture: string | null = null;
+      setPendingUpdate(null);
+      const unsubscribe = onLoaderClosed((capture) => {
+        if (!active || capture.loaderUrl !== url || !capture.samePage) return;
+        if (capture.processing) {
+          pendingCapture = capture.captureId;
+          return;
         }
-      );
-    }, [onLoaderClosed, extractArticleFromHtml, url]);
+        if (!capture.captureId || pendingCapture !== capture.captureId) return;
+        pendingCapture = null;
+        if (capture.error) pushError(capture.error);
+        if (capture.article?.markdown) setPendingUpdate(capture.article);
+      });
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    }, [entryId, onLoaderClosed, pushError, url]);
 
     return (
       <>

@@ -33,15 +33,6 @@ pub(crate) struct Outcome<T: Serialize + Clone> {
 #[derive(Serialize, Clone)]
 pub(crate) struct LoaderPageLoaded {
     pub(crate) url: String,
-    pub(crate) html: String,
-    #[serde(rename = "mimeType")]
-    pub(crate) mime_type: String,
-    /// Favicon the loader resolved and fetched for this page. Carried here
-    /// because the loader is the only context allowed to fetch it — see
-    /// `docs/architecture/security/fetching_remote_content.md`.
-    pub(crate) favicon: Option<String>,
-    #[serde(rename = "faviconData")]
-    pub(crate) favicon_data: Option<String>,
 }
 
 /// Payload of `loader:closed`.
@@ -55,17 +46,14 @@ pub(crate) struct LoaderClosed {
     #[serde(rename = "pageUrl")]
     pub(crate) page_url: String,
     /// Whether `pageUrl` still denotes the same page as `loaderUrl` under
-    /// `normalize_url` — the captured `html` belongs to `pageUrl`, so a
-    /// mismatch means it must not be treated as content for `loaderUrl`.
+    /// `normalize_url`. A mismatch cannot provide a replacement article.
     #[serde(rename = "samePage")]
     pub(crate) same_page: bool,
-    pub(crate) html: String,
-    #[serde(rename = "mimeType")]
-    pub(crate) mime_type: String,
-    /// See `LoaderPageLoaded::favicon`.
-    pub(crate) favicon: Option<String>,
-    #[serde(rename = "faviconData")]
-    pub(crate) favicon_data: Option<String>,
+    #[serde(rename = "captureId")]
+    pub(crate) capture_id: Option<String>,
+    pub(crate) processing: bool,
+    pub(crate) article: Option<crate::article_processor::ProcessedArticle>,
+    pub(crate) error: Option<crate::error::SerializedError>,
 }
 
 pub(crate) enum AppEvent {
@@ -194,7 +182,9 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
         AppEvent::FeedsExported(v) | AppEvent::BookmarksExported(v) => target.emit(name, v),
         AppEvent::BookmarksImported(v) => target.emit(name, v),
         AppEvent::LoaderPageLoaded(v) => target.emit(name, v),
-        AppEvent::LoaderClosed(v) => target.emit(name, v),
+        AppEvent::LoaderClosed(v) => {
+            target.emit_to(tauri::EventTarget::webview_window("main"), name, v)
+        }
     };
     if let Err(e) = result {
         log::warn!("emit {name} failed: {e}");
@@ -237,21 +227,15 @@ mod tests {
             AppEvent::BookmarksImported(outcome()),
             AppEvent::BookmarksExported(outcome()),
             AppEvent::LoaderWillUnload(String::new()),
-            AppEvent::LoaderPageLoaded(LoaderPageLoaded {
-                url: String::new(),
-                html: String::new(),
-                mime_type: String::new(),
-                favicon: None,
-                favicon_data: None,
-            }),
+            AppEvent::LoaderPageLoaded(LoaderPageLoaded { url: String::new() }),
             AppEvent::LoaderClosed(LoaderClosed {
                 loader_url: String::new(),
                 page_url: String::new(),
                 same_page: false,
-                html: String::new(),
-                mime_type: String::new(),
-                favicon: None,
-                favicon_data: None,
+                capture_id: None,
+                processing: false,
+                article: None,
+                error: None,
             }),
         ]
     }

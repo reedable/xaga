@@ -74,6 +74,7 @@ export const ERROR_CODE = [
   "library:read-unavailable",
   "command:unauthorized",
   "article:unsupported-download",
+  "article:processing",
   "settings:stale-view",
   "settings:busy",
   "import:too-large",

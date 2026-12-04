@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { usePlatform } from "../platform/Platform";
+import { usePlatform, type LoaderClosed } from "../platform/Platform";
 import type { Article, Entry, Feed, ListEntity } from "../types";
 import { debounced } from "../utils/Decorator";
 
@@ -76,30 +76,14 @@ export function useEvents() {
   );
 
   const onLoaderClosed = useCallback(
-    (
-      callback: (data: {
-        loaderUrl: string;
-        pageUrl: string;
-        samePage: boolean;
-        html: string;
-        mimeType: string;
-        favicon?: string | null;
-        faviconData?: string | null;
-      }) => void
-    ) => subscribe(() => platform.onLoaderClosed(callback)),
+    (callback: (data: LoaderClosed) => void) =>
+      subscribe(() => platform.onLoaderClosed(callback)),
     [platform]
   );
 
   const onLoaderPageLoaded = useCallback(
-    (
-      callback: (data: {
-        url: string;
-        html: string;
-        mimeType: string;
-        favicon?: string | null;
-        faviconData?: string | null;
-      }) => void
-    ) => subscribe(() => platform.onLoaderPageLoaded(callback)),
+    (callback: (data: { url: string }) => void) =>
+      subscribe(() => platform.onLoaderPageLoaded(callback)),
     [platform]
   );
 

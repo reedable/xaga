@@ -40,6 +40,30 @@ import type {
   ShortcutMenuItem,
 } from "../pins";
 
+export type ProcessedArticle = {
+  title: string;
+  markdown: string;
+  favicon: string | null;
+  imageData: Record<string, string>;
+};
+
+export type ArticleLoadResult = {
+  mimeType: string;
+  article?: ProcessedArticle | null;
+  pdfBase64?: string | null;
+  pdfEntryId?: string;
+};
+
+export type LoaderClosed = {
+  loaderUrl: string;
+  pageUrl: string;
+  samePage: boolean;
+  captureId: string | null;
+  processing: boolean;
+  article: ProcessedArticle | null;
+  error: unknown;
+};
+
 export type CreateTopicInput = Omit<
   Topic,
   | "id"
@@ -196,16 +220,7 @@ export interface Platform {
     url: string,
     keepOpen?: boolean,
     diagnosticId?: string
-  ): Promise<{
-    mimeType: string;
-    html: string;
-    pdfBase64?: string | null;
-    pdfEntryId?: string;
-    // The favicon the loader resolved and fetched for this page. Fetched there
-    // so the main window never issues the request itself.
-    favicon?: string | null;
-    faviconData?: string | null;
-  }>;
+  ): Promise<ArticleLoadResult>;
   findArticle(
     signal: AbortSignal,
     url: string,
@@ -401,25 +416,9 @@ export interface Platform {
   onEmbeddingsChanged(callback: () => void): Promise<UnlistenFn>;
   onSetTheme(callback: (theme: string) => void): Promise<UnlistenFn>;
   onShowSidebar(callback: (show: boolean) => void): Promise<UnlistenFn>;
-  onLoaderClosed(
-    callback: (data: {
-      loaderUrl: string;
-      pageUrl: string;
-      samePage: boolean;
-      html: string;
-      mimeType: string;
-      favicon?: string | null;
-      faviconData?: string | null;
-    }) => void
-  ): Promise<UnlistenFn>;
+  onLoaderClosed(callback: (data: LoaderClosed) => void): Promise<UnlistenFn>;
   onLoaderPageLoaded(
-    callback: (data: {
-      url: string;
-      html: string;
-      mimeType: string;
-      favicon?: string | null;
-      faviconData?: string | null;
-    }) => void
+    callback: (data: { url: string }) => void
   ): Promise<UnlistenFn>;
   onFind(callback: () => void): Promise<UnlistenFn>;
   setFindEnabled(enabled: boolean): Promise<void>;

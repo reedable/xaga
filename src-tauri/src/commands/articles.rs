@@ -12,20 +12,15 @@ use crate::error::AppError;
 use crate::{AppState, article_loader};
 
 #[derive(serde::Serialize)]
-pub struct LoadArticleResult {
+pub(crate) struct LoadArticleResult {
     #[serde(rename = "mimeType")]
     pub mime_type: String,
-    pub html: String,
+    article: Option<crate::article_processor::ProcessedArticle>,
     /// Base64-encoded validated PDF bytes for inline viewing.
     #[serde(rename = "pdfBase64")]
     pub pdf_base64: Option<String>,
     #[serde(rename = "pdfEntryId", skip_serializing_if = "Option::is_none")]
     pub pdf_entry_id: Option<String>,
-    /// The favicon URL the loader resolved for this page, and its bytes as a
-    /// `data:` URI. Fetched inside the loader so the main window never has to.
-    pub favicon: Option<String>,
-    #[serde(rename = "faviconData")]
-    pub favicon_data: Option<String>,
 }
 
 fn storage_error_detail(error: &AppError) -> String {
@@ -68,16 +63,14 @@ async fn stored_pdf_result(
     }
     Ok(Some(LoadArticleResult {
         mime_type: "application/pdf".into(),
-        html: String::new(),
+        article: None,
         pdf_base64: Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
         pdf_entry_id,
-        favicon: None,
-        favicon_data: None,
     }))
 }
 
 #[tauri::command]
-pub async fn read_stored_pdf(
+pub(crate) async fn read_stored_pdf(
     url: String,
     state: State<'_, AppState>,
 ) -> Result<Option<LoadArticleResult>, AppError> {
@@ -135,7 +128,7 @@ pub async fn cancel_article_load(
 }
 
 #[tauri::command]
-pub async fn load_article(
+pub(crate) async fn load_article(
     url: String,
     keep_open: bool,
     diagnostic_id: Option<String>,
@@ -224,18 +217,25 @@ pub async fn load_article(
                 "PDF bytes were not delivered by native download".into(),
             ));
         }
+        let article = crate::article_processor::process_capture(
+            &app,
+            &attempt,
+            &url,
+            capture.html,
+            capture.favicon,
+            capture.favicon_data,
+        )
+        .await?;
         Ok(LoadArticleResult {
             mime_type: capture.mime_type,
-            html: capture.html,
+            article: Some(article),
             pdf_base64: None,
             pdf_entry_id: None,
-            favicon: capture.favicon,
-            favicon_data: capture.favicon_data,
         })
     }
     .await;
     if let Err(ref error) = result {
-        if !attempt.is_failure_recorded() {
+        if !attempt.is_cancelled() && !attempt.is_failure_recorded() {
             attempt.add_failed_event(&attempt.get_last_step(), error.code(), &error.to_string());
         }
     }
@@ -485,4 +485,18 @@ pub fn clear_webview_history(app: AppHandle) -> Result<(), AppError> {
         std::fs::remove_dir_all(&webkit_dir).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Store a whole-article comment; comments are not indexed or embedded.
+#[tauri::command]
+pub(crate) async fn set_article_note(
+    id: String,
+    note: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Article, AppError> {
+    let writer = crate::commands::require_writer(&state)?;
+    writer
+        .set_article_note(xaga_core::library_writer::Tier::Interactive, id, note)
+        .await
+        .map_err(AppError::from)
 }

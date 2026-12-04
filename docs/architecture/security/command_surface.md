@@ -16,6 +16,14 @@ Native loader creation registers the original source URL against its window labe
 
 `receive_html`, `receive_favicon`, and `receive_image` retain their invoking-window/request-ID ownership checks. Loader diagnostics derive the request ID from the invoking window. Callback regression tests supply forged identity fields and verify native attribution and rejection after session removal; these tests use Tauri's mock runtime and do not replace a native webview smoke test.
 
+The local `article_processor-*` webview has only
+`read_processor_capture` and `receive_processed_article`. Rust uses the invoking
+label to associate both calls with one pending capture. The capture can be read
+once, and a result is accepted only after that read. Neither callback accepts
+a destination label or a capture ID. Completion, cancellation, and timeout
+remove the pending request. The processor cannot call loader or trusted UI
+commands. See [capture processing](handling_remote_content.md#processing-capture--markdown).
+
 - **Rust-derived paths can be used by invoke commands.** Rust calculates paths from app state, such as `library_dir` and `{hash12}` filenames or the settings path. The webview may select a feed but cannot choose an arbitrary disk path.
 - **Do not accept user-selected file paths through invoke.** A caller-selected path or unrestricted resource handle would let JavaScript choose the resource accessed. Keep the native file dialog and its authorized operation together in Rust (menu handler → native dialog → direct call). Do not send the selected path through JavaScript.
 

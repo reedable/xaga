@@ -1219,7 +1219,12 @@ export class MockPlatform implements Platform {
     ) {
       return {
         mimeType: "text/html",
-        html: `<html><head><title>A garden for every season</title></head><body><article><p>${"Refreshed garden notes. ".repeat(100)}</p></article></body></html>`,
+        article: {
+          title: "A garden for every season",
+          markdown: "Refreshed garden notes. ".repeat(100).trim(),
+          favicon: null,
+          imageData: {},
+        },
       };
     }
     if (!this.scenario?.startsWith("pdf-bookmarks") || url !== capturePdf.url)
@@ -1228,7 +1233,6 @@ export class MockPlatform implements Platform {
       this.data.articles.push(structuredClone(capturePdf));
     return {
       mimeType: "application/pdf",
-      html: "",
       pdfBase64: capturePdfBase64(),
       pdfEntryId: capturePdf.id,
     };
