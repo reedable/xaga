@@ -152,7 +152,7 @@ function main() {
   let summary = `Version bump PR: ${url}\n`;
   if (/^\d+\.\d+\.0-dev$/.test(next))
     summary +=
-      "\nReview docs/maintenance/index.md and select recurring maintenance work for the new development cycle.\n";
+      "\nReview docs/conventions/maintenance.md#review-trigger and select recurring maintenance work for the new development cycle.\n";
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);

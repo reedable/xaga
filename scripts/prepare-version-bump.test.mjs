@@ -193,8 +193,13 @@ for (const [bump, next] of [
     const [pr] = JSON.parse(readFileSync(f.state));
     assert.equal(pr.args[pr.args.indexOf("--base") + 1], "main");
     assert.equal(pr.args[pr.args.indexOf("--head") + 1], `version/${next}`);
-    if (bump !== "patch")
-      assert.match(readFileSync(f.summary, "utf8"), /maintenance/);
+    const summary = readFileSync(f.summary, "utf8");
+    const reviewTrigger = /docs\/conventions\/maintenance\.md#review-trigger/;
+    if (bump === "patch") {
+      assert.doesNotMatch(summary, reviewTrigger);
+    } else {
+      assert.match(summary, reviewTrigger);
+    }
   });
 }
 for (const [reason, setup, bump, extra, error] of [
