@@ -19,8 +19,9 @@ Library/
 └── images/
 ```
 
-Saved records own identity; filenames provide lookup indexes validated against
-the record. See [persisted entity identity](persisted_entity_identity.md).
+Entry and Topic Markdown IDs and local Feed `xaga:id` values own record
+identity. Filenames provide lookup indexes validated against the record.
+See [persisted entity identity](persisted_entity_identity.md).
 
 ## Entry location contract
 
@@ -48,15 +49,50 @@ Recovery, bookmark export, summary repair, and library conversions use the
 same streaming traversal. Missing roots are empty. Errors leave the scan
 incomplete, so recovery withholds deletions based on absent records.
 
-Back up every visible directory. `metadata/` contains authoritative format
-metadata, subscriptions and feed membership, pins, and tag definitions and pending
-transitions, as well as shared website icons. Article Markdown retains annotations
-and readable tag assignments; Topic Markdown retains ordered membership.
+Back up every visible directory, including `metadata/favicons/` for shared
+website icons. See [Data ownership and derived indexes](#data-ownership-and-derived-indexes)
+for the authoritative library records.
 
 With all library users closed, `.xaga/` may be omitted from a backup or deleted.
 Writable startup recreates its lock and missing database, and normal recovery
 rebuilds derived data. Rebuilding vectors requires the embedding model and time;
 read-only startup does not create a database. Do not delete an active lock file.
+
+## Data ownership and derived indexes
+
+Xaga applies the shared [Single Source of Truth principle](https://github.com/reedable/reedable/blob/main/docs/principles/dry.md#single-source-of-truth)
+through these storage contracts:
+
+- **`.atom` files** own feed membership (the entry id-set per feed).
+- **Entry `.md` files** own entry content and state (`is_unread` frontmatter,
+  optional article `color` and whole-article comment `note`, organizational tags, annotations and their direct readable-name tag assignments). Reading state is independent of organizational
+  tags: `is_unread: true` means unread; an absent field or explicit false means
+  read. Writers omit read state rather than persisting false. Collection unread
+  counts aggregate member Entry booleans.
+- **Topic `.md` files** own topic membership — ordered, typed, carrying the annotation `reference`. The membership write path writes only the topic file (`crates/xaga-core/src/persistence/topics.rs`).
+- **Pins** are owned by the library's ordered `pins.yaml` store of typed target
+  references. Feed categories, Topic/article tags, and LanceDB rows do not own
+  membership. Displayed pin state resolves central references against current
+  targets; unavailable references remain stored until explicitly unpinned.
+  See the [pin-store contract](pins.md).
+- **`library.yaml`** owns each library’s completed major/minor version and any
+  pending migration target, as well as the library’s document indexing preference. Core owns the file API; an application version is a
+  runtime input for comparison, never a replacement for reading the selected
+  library’s metadata. See [library version](library_version.md).
+- **`tags.yaml`** owns library tag identities, names, and pending rename/merge/delete
+  state. Entry files own readable assignments; indexed tag IDs derive from both.
+  See [Tag storage](tags.md).
+- **LanceDB** is the queryable read layer that mirrors the above. Every column must be reconstructible from the files. This makes LanceDB a cache rather than an independent source of saved data.
+
+Read forward Topic membership from Topic Markdown. The derived `topics` column
+supports only the reverse lookup from an Entry or annotation to its Topics
+(`list_entry_topics` in `src-tauri/src/commands/topics.rs`). Recovery rebuilds
+the reverse index even when no content needs re-embedding, because a membership
+change can leave Entry Markdown untouched.
+
+See [LanceDB write paths](single_writer_library_lock.md#lancedb-write-paths) for
+permitted producers and [Crash Consistency](crash_consistency.md) for write
+ordering and recovery.
 
 ## Conversion from the root layout
 

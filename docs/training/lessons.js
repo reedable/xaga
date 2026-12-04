@@ -1873,8 +1873,12 @@ const TRAINING = {
         ],
         references: [
           {
-            title: "Single source of truth",
-            path: "../principles/single_source_of_truth.md",
+            title: "Data ownership and derived indexes",
+            path: "../architecture/library_layout.md#data-ownership-and-derived-indexes",
+          },
+          {
+            title: "LanceDB write paths",
+            path: "../architecture/single_writer_library_lock.md#lancedb-write-paths",
           },
           {
             title: "Recovery overview",

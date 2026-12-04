@@ -115,12 +115,15 @@ from the source file.
   as Obsidian do not acquire it. Their changes are reconciled by startup recovery,
   not coordinated live.
 
-## Relation to the other rules
+## LanceDB write paths
 
-The process lock permits only one process to perform the two kinds of database
-updates described in [Single Source of Truth](../principles/single_source_of_truth.md).
+The process lock restricts database updates to one process. During normal operation, LanceDB has two permitted producers: command handlers, which apply saved user actions, and recovery, which reconciles the database with files. Adding another runtime database write path violates this rule. Explicit library upgrades use the shared core converter under the exclusive library lock, with ordinary runtime writers absent. This migration boundary reconciles derived rows from authoritative files before completing the manifest; app and CLI call the same implementation.
+
 Within that process, file lanes prevent lost updates and the embedding service
-serializes database writes. Recovery relies on those saved files.
+serializes database writes. See [Data ownership and derived indexes](library_layout.md#data-ownership-and-derived-indexes)
+for the authoritative inputs.
+
+## Relation to the other rules
 
 `write_atomic_async` uses a temporary file and atomic rename
 (`crates/xaga-core/src/fs.rs`). Readers see a complete old or new file rather

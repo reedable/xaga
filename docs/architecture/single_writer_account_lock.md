@@ -132,7 +132,7 @@ not prevent the external write itself.
 ## Relation to the other rules
 
 The single settings write function follows
-[Single Source of Truth](../principles/single_source_of_truth.md). The replacement
+[Single Source of Truth](https://github.com/reedable/reedable/blob/main/docs/principles/dry.md#single-source-of-truth). The replacement
 order preserves the file and lock across interruption, like the atomic file
 replacement described in [Crash Consistency](crash_consistency.md).
 
