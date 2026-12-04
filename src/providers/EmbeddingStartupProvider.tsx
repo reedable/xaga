@@ -41,6 +41,7 @@ export function EmbeddingStartupProvider({
           if (listening && !checking) return;
           if (
             next.state === "available" ||
+            next.state === "disabled" ||
             next.state === "unavailable" ||
             next.state.startsWith("invalid_")
           )

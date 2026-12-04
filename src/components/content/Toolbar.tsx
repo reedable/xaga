@@ -176,12 +176,23 @@ export function Toolbar({
       if (updated) {
         setLatestEntry(updated.entry);
         setPendingRemovalEntryId(
-          !updated.indexUpdated && color === null ? updated.entry.id : undefined
+          embeddingStartupState !== "disabled" &&
+            !updated.indexUpdated &&
+            color === null
+            ? updated.entry.id
+            : undefined
         );
         setBookmarkAnchor(null);
       }
     },
-    [entry, marking, isLibraryReadOnly, addBookmark, removeBookmark]
+    [
+      entry,
+      marking,
+      isLibraryReadOnly,
+      addBookmark,
+      removeBookmark,
+      embeddingStartupState,
+    ]
   );
   useEffect(() => {
     if (markingError) pushError(markingError);
@@ -446,26 +457,30 @@ export function Toolbar({
                 Show QR code
               </MenuItem>
               <Divider />
-              <MenuItem
-                data-testid="pin-toggle"
-                disabled={!entry || isLibraryReadOnly || pinning}
-                onClick={() => {
-                  setShareAnchor(null);
-                  if (!entry) return;
-                  if (entry.isPinned) void savePin(entry.id);
-                  else {
-                    setPinError(undefined);
-                    setPinDialog({ id: entry.id, selection: topLevel });
-                  }
-                }}
-              >
-                {entry?.isPinned ? (
-                  <PushPin fontSize="small" color="primary" sx={{ mr: 1 }} />
-                ) : (
-                  <PushPinOutlined fontSize="small" sx={{ mr: 1 }} />
-                )}
-                {entry?.isPinned ? "Remove from Shortcuts" : "Add to Shortcuts"}
-              </MenuItem>
+              {embeddingStartupState !== "disabled" && (
+                <MenuItem
+                  data-testid="pin-toggle"
+                  disabled={!entry || isLibraryReadOnly || pinning}
+                  onClick={() => {
+                    setShareAnchor(null);
+                    if (!entry) return;
+                    if (entry.isPinned) void savePin(entry.id);
+                    else {
+                      setPinError(undefined);
+                      setPinDialog({ id: entry.id, selection: topLevel });
+                    }
+                  }}
+                >
+                  {entry?.isPinned ? (
+                    <PushPin fontSize="small" color="primary" sx={{ mr: 1 }} />
+                  ) : (
+                    <PushPinOutlined fontSize="small" sx={{ mr: 1 }} />
+                  )}
+                  {entry?.isPinned
+                    ? "Remove from Shortcuts"
+                    : "Add to Shortcuts"}
+                </MenuItem>
+              )}
               <MenuItem
                 data-testid="toggle-read"
                 disabled={!entry || isLibraryReadOnly}
@@ -553,7 +568,7 @@ export function Toolbar({
           </div>
 
           <Dialog
-            open={pinDialog !== null}
+            open={embeddingStartupState !== "disabled" && pinDialog !== null}
             onClose={() => {
               if (!pinInFlight.current) setPinDialog(null);
             }}
@@ -627,27 +642,29 @@ export function Toolbar({
         </Collapse>
       </div>
 
-      <Collapse in={!isSearchOpen} orientation="horizontal" timeout={0}>
-        <Tooltip
-          title={
-            embeddingStartupState === "available"
-              ? "Show Search"
-              : "Search unavailable"
-          }
-        >
-          <span>
-            <IconButton
-              data-testid="search"
-              size="small"
-              onClick={handleSearchToggle}
-              aria-label="Show Search"
-              disabled={embeddingStartupState !== "available"}
-            >
-              <Search fontSize="small" />
-            </IconButton>
-          </span>
-        </Tooltip>
-      </Collapse>
+      {embeddingStartupState !== "disabled" && (
+        <Collapse in={!isSearchOpen} orientation="horizontal" timeout={0}>
+          <Tooltip
+            title={
+              embeddingStartupState === "available"
+                ? "Show Search"
+                : "Search unavailable"
+            }
+          >
+            <span>
+              <IconButton
+                data-testid="search"
+                size="small"
+                onClick={handleSearchToggle}
+                aria-label="Show Search"
+                disabled={embeddingStartupState !== "available"}
+              >
+                <Search fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        </Collapse>
+      )}
     </div>
   );
 }

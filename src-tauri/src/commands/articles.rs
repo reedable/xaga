@@ -388,6 +388,7 @@ pub async fn find_article(
 #[tauri::command]
 pub async fn read_article(
     id: String,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     diagnostic_id: Option<String>,
     diagnostics: State<'_, ArticleDiagnostics>,
@@ -411,18 +412,25 @@ pub async fn read_article(
         let Some(writer) = state.writer() else {
             return Ok(article);
         };
-        if let Err(error) = writer
+        let entry = match writer
             .set_entry_unread(WriteTier::Interactive, id.clone(), false)
             .await
         {
-            if matches!(
-                error,
-                xaga_core::library_writer::WriterError::Entry(
-                    xaga_core::persistence::entries::EntryError::ExternalEdit
-                )
-            ) {
-                return Err(error.into());
+            Ok(entry) => entry,
+            Err(error) => {
+                if matches!(
+                    error,
+                    xaga_core::library_writer::WriterError::Entry(
+                        xaga_core::persistence::entries::EntryError::ExternalEdit
+                    )
+                ) {
+                    return Err(error.into());
+                }
+                return Ok(article);
             }
+        };
+        if !state.document_indexing() {
+            crate::events::emit_domain(&app, xaga_core::events::DomainEvent::UnreadChanged(entry));
             return Ok(article);
         }
 

@@ -7,6 +7,7 @@ pub enum EmbeddingStartupState {
     Loading,
     AwaitingLibraryChoice,
     Missing,
+    Disabled,
     Downloading,
     Validating,
     Installing,

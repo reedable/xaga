@@ -15,6 +15,22 @@ Use the design target, rather than expected intake alone, when choosing and eval
 - **Performance analysis runs at the design target.** Costs that round to zero at the average do not at the target (a full-corpus embed takes hours; an unbounded in-memory queue of content-carrying jobs reaches tens of GB at the million scale).
 - **Record unverified choices.** Identify the assumption and its code location, such as an unmeasured batch size or sequential read loop. Leave severity and scheduling for an explicit decision instead of silently accepting or changing the choice.
 
+## File-backed browsing with indexing off
+
+One debug run on an Apple M1 Max with macOS 27.2.1 listed two million saved
+Entry files in 287.6 seconds and serialized the result into 269.8 MB of JSON
+in 10.3 seconds. The same run read a Feed's Atom membership and resolved its
+10,000 saved articles in 1.8 seconds. Neither path created a LanceDB index.
+
+Each synthetic article had a short body and basic frontmatter. The run reused
+files created for an earlier scan. The times cover the Rust read paths and
+serialization. Webview transfer, client filtering, and rendering were outside
+the measurement.
+
+```sh
+cargo test --locked -p xaga-core --lib file_backed_browsing_at_design_scale -- --ignored --nocapture
+```
+
 ## Feed conversion during recovery
 
 The measured implementation called `discover_feeds` with empty unread and

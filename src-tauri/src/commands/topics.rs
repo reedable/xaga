@@ -111,6 +111,7 @@ pub async fn set_topic_pinned(
 
 #[tauri::command]
 pub async fn list_topics(state: State<'_, AppState>) -> Result<Vec<Topic>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let data_dir = state.library_path();
     let mut topics = topics::list_topics_with_writer(&data_dir, state.writer().as_ref())
         .await
@@ -225,6 +226,7 @@ pub async fn list_topic_entities(
     sort: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<ListEntity>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let data_dir = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
     let sort = parse_entity_sort(sort)?;
@@ -244,6 +246,7 @@ pub async fn list_entry_topics(
     entry_id: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     crate::ensure_library_reads_available(&state)?;
     // Read the entry's topics from the LanceDB reverse index (the `topics` column,
     // maintained by the topic-membership reconcile) instead of scanning every topic file.
@@ -264,6 +267,7 @@ pub async fn rank_topics_by_entity(
     min_similarity: Option<f32>,
     state: State<'_, AppState>,
 ) -> Result<Vec<RankedEntity>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let data_dir = state.library_path();
     let entries = entities::list_embedded_entities(
         &data_dir,

@@ -52,7 +52,9 @@ export function useEntityListData({
   readOnly,
   replaceAnnotationSelection,
 }: DataOptions) {
-  const tagFilteringAvailable = useEmbeddingStartupState() === "available";
+  const startup = useEmbeddingStartupState();
+  const indexing = startup !== "disabled";
+  const tagFilteringAvailable = startup === "available";
   const [filterTagIds, setFilterTagIds] = useState<string[]>([]);
   const activeFilterTagIds = tagFilteringAvailable ? filterTagIds : [];
   const filterTagKey = JSON.stringify(activeFilterTagIds);
@@ -277,7 +279,7 @@ export function useEntityListData({
 
   const requestEntities = useCallback(
     async (selectedList: ManagedEntity | Site, conflict = false) => {
-      if (articleScopeId) {
+      if (indexing && articleScopeId) {
         await requestArticleScope();
         return;
       }
@@ -293,7 +295,7 @@ export function useEntityListData({
       listLoading.current = true;
 
       try {
-        if (tagIds !== undefined) {
+        if (indexing && tagIds !== undefined) {
           const entries = await platform.listTagEntities(
             signal,
             tagIds,
@@ -303,7 +305,7 @@ export function useEntityListData({
         } else if (isFeed(selectedList)) {
           const entries = await listEntries(selectedList, filter);
           if (entries) await commit(entries);
-        } else if (isTopic(selectedList)) {
+        } else if (indexing && isTopic(selectedList)) {
           const entities = conflict
             ? await platform.listTopicEntities(
                 signal,
@@ -317,7 +319,7 @@ export function useEntityListData({
                 topicSort
               );
           if (entities) await commit(entities);
-        } else if (isSite(selectedList)) {
+        } else if (indexing && isSite(selectedList)) {
           const entries = await listSiteEntries(selectedList.id, filter);
           if (entries) await commit(entries);
         } else {
@@ -343,6 +345,7 @@ export function useEntityListData({
       }
     },
     [
+      indexing,
       tagIds,
       filterScopeTags,
       platform,

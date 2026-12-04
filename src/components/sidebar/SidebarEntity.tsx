@@ -65,6 +65,7 @@ export default function SidebarEntity<T extends SidebarSummary>({
         data-testid={testId}
         className={cx(className)}
         selected={selected}
+        aria-current={selected || undefined}
         onClick={() => onSelectCollection(collection)}
       >
         <ListItemIcon className={css.ListItemIcon}>

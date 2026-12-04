@@ -19,6 +19,74 @@ fn start_writer(dir: &std::path::Path) -> LibraryWriter {
     LibraryWriter::start(dir.to_path_buf(), lock)
 }
 
+#[tokio::test]
+async fn document_indexing_defaults_to_enabled_and_survives_upgrade() {
+    use crate::library::{LibraryManifest, LibraryVersion, acquire_lock};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let version = LibraryVersion::new(0, 21);
+    let lock = acquire_lock(path).unwrap();
+    LibraryManifest::begin_upgrade(path, version, &lock)
+        .unwrap()
+        .unwrap()
+        .complete()
+        .unwrap();
+    let writer = LibraryWriter::start(path.to_path_buf(), lock);
+    assert!(
+        LibraryManifest::read(path)
+            .unwrap()
+            .unwrap()
+            .document_indexing()
+    );
+
+    writer.set_document_indexing(version, false).await.unwrap();
+    assert!(
+        !LibraryManifest::read(path)
+            .unwrap()
+            .unwrap()
+            .document_indexing()
+    );
+    seed_article(&writer, "saved-with-indexing-off").await;
+    let entities = crate::query::entities::list_entities_from_files(
+        path,
+        crate::types::EntityFilter::All,
+        Some(&writer),
+    )
+    .await;
+    assert!(
+        entities
+            .iter()
+            .any(|entry| entry.id == "saved-with-indexing-off")
+    );
+    assert!(!crate::library::index_path(path).exists());
+
+    let other_library = tempfile::tempdir().unwrap();
+    let other_path = other_library.path();
+    let _other_lock = crate::library::open(other_path, version).unwrap().unwrap();
+    assert!(
+        LibraryManifest::read(other_path)
+            .unwrap()
+            .unwrap()
+            .document_indexing()
+    );
+
+    writer.shutdown().await;
+
+    let lock = acquire_lock(path).unwrap();
+    LibraryManifest::begin_upgrade(path, LibraryVersion::new(0, 22), &lock)
+        .unwrap()
+        .unwrap()
+        .complete()
+        .unwrap();
+    assert!(
+        !LibraryManifest::read(path)
+            .unwrap()
+            .unwrap()
+            .document_indexing()
+    );
+}
+
 async fn seed_article(w: &LibraryWriter, id: &str) {
     w.save_article(
         Tier::Interactive,

@@ -40,6 +40,10 @@ fn main() {
             let window_menu = Submenu::with_id(app, "window", "Window", true)?;
             let menu = Menu::with_items(app, &[&history, &shortcuts, &window_menu])?;
             app.set_menu(menu)?;
+            shortcuts_menu::set_visible(app.handle(), false)?;
+            assert!(app.menu().unwrap().get("shortcuts_menu").is_none());
+            shortcuts_menu::set_visible(app.handle(), true)?;
+            assert!(app.menu().unwrap().get("shortcuts_menu").is_some());
             let main = WebviewWindowBuilder::new(
                 app,
                 "main",

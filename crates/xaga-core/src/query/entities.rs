@@ -151,6 +151,61 @@ pub async fn list_all_entities(
     Ok(entities)
 }
 
+/// List saved articles and annotations without opening the index.
+pub async fn list_entities_from_files(
+    library_dir: &Path,
+    entity_filter: EntityFilter,
+    writer: Option<&crate::library_writer::LibraryWriter>,
+) -> Vec<ListEntity> {
+    let mut entities = Vec::new();
+    crate::persistence::walk::for_each_entry(
+        library_dir,
+        &|mut md| {
+            let annotations = std::mem::take(&mut md.fm.annotations);
+            (crate::md::md_to_entry(md), annotations)
+        },
+        |(entry, annotations)| {
+            let include_entry = match entity_filter {
+                EntityFilter::All => true,
+                EntityFilter::Unread => entry.is_unread,
+                EntityFilter::Bookmarked | EntityFilter::Saved => entry.color.is_some(),
+            };
+            if matches!(entity_filter, EntityFilter::All | EntityFilter::Saved) {
+                entities.extend(annotations.into_iter().map(|annotation| ListEntity {
+                    id: annotation.id,
+                    title: annotation.title,
+                    created_at: annotation.created_at,
+                    url: entry.url.clone(),
+                    is_unread: false,
+                    is_pinned: false,
+                    reference: Some(entry.id.clone()),
+                    color: Some(annotation.color),
+                }));
+            }
+            if include_entry {
+                entities.push(ListEntity {
+                    id: entry.id,
+                    title: entry.title,
+                    created_at: entry.created_at,
+                    url: entry.url,
+                    is_unread: entry.is_unread,
+                    is_pinned: false,
+                    reference: None,
+                    color: entry.color,
+                });
+            }
+        },
+        writer,
+    )
+    .await;
+    entities.sort_unstable_by(|a, b| {
+        b.created_at
+            .cmp(&a.created_at)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    entities
+}
+
 /// Enriches raw LanceDB results from their authoritative files while preserving rank.
 /// Feed dates come from the index. Feed rows whose source `.atom` file cannot be read are
 /// omitted. Rows with no URL are
@@ -203,6 +258,76 @@ pub async fn enrich_embedded(
 mod tests {
     use super::*;
     use crate::types::Entry;
+
+    #[tokio::test]
+    #[ignore = "creates two million saved articles and a feed membership fixture"]
+    async fn file_backed_browsing_at_design_scale() {
+        use std::io::Write;
+
+        const ENTRY_COUNT: usize = 2_000_000;
+        const FEED_COUNT: usize = 10_000;
+        let existing = std::env::var_os("XAGA_FILE_BROWSING_FIXTURE").map(std::path::PathBuf::from);
+        let scratch = existing.is_none().then(|| tempfile::tempdir().unwrap());
+        let path = existing
+            .as_deref()
+            .unwrap_or_else(|| scratch.as_ref().unwrap().path());
+        let feed_url = "https://example.com/feed";
+        if scratch.is_some() {
+            let example = crate::library::entry_path(path, "fixture");
+            std::fs::create_dir_all(example.parent().unwrap()).unwrap();
+
+            let fixture_start = std::time::Instant::now();
+            for index in 0..ENTRY_COUNT {
+                let url = format!("https://example.com/{index}");
+                let id = crate::util::url_hash12(&url);
+                std::fs::write(
+                crate::library::entry_path(path, &id),
+                format!("---\nid: \"{id}\"\nsource: {url}\ntitle: Article {index}\ncreated_at: 2026-01-01T12:00:00Z\n---\nSaved article\n"),
+            ).unwrap();
+            }
+            eprintln!(
+                "Created {ENTRY_COUNT} article files in {:?}",
+                fixture_start.elapsed()
+            );
+
+            let feed_id = crate::persistence::feeds::url_to_feed_id(feed_url).unwrap();
+            let feed_path = crate::library::feed_path(path, &feed_id);
+            std::fs::create_dir_all(feed_path.parent().unwrap()).unwrap();
+            let mut feed = std::io::BufWriter::new(std::fs::File::create(feed_path).unwrap());
+            writeln!(feed, r#"<feed xmlns="http://www.w3.org/2005/Atom"><title>Fixture</title><id>{feed_id}</id><updated>2026-01-01T12:00:00Z</updated><link rel="self" href="{feed_url}"/>"#).unwrap();
+            for index in 0..FEED_COUNT {
+                writeln!(feed, r#"<entry><id>fixture-{index}</id><title>Article {index}</title><updated>2026-01-01T12:00:00Z</updated><link rel="alternate" href="https://example.com/{index}"/></entry>"#).unwrap();
+            }
+            writeln!(feed, "</feed>").unwrap();
+            feed.flush().unwrap();
+        }
+
+        let start = std::time::Instant::now();
+        let all = list_entities_from_files(path, EntityFilter::All, None).await;
+        assert_eq!(all.len(), ENTRY_COUNT);
+        eprintln!("Listed {ENTRY_COUNT} articles in {:?}", start.elapsed());
+        let start = std::time::Instant::now();
+        let payload = serde_json::to_vec(&all).unwrap();
+        eprintln!(
+            "Serialized {} bytes in {:?}",
+            payload.len(),
+            start.elapsed()
+        );
+        drop(payload);
+        drop(all);
+
+        let start = std::time::Instant::now();
+        let ids = crate::persistence::feeds::list_entry_ids(path, Some(feed_url))
+            .await
+            .unwrap();
+        let entries = crate::persistence::entries::list_entries_from_files(path, ids, None).await;
+        assert_eq!(entries.len(), FEED_COUNT);
+        eprintln!(
+            "Resolved {FEED_COUNT} feed articles in {:?}",
+            start.elapsed()
+        );
+        assert!(!crate::library::index_path(path).exists());
+    }
 
     fn embedded_entry(id: &str, kind: Kind, similarity: f32) -> EmbeddedEntry {
         EmbeddedEntry {

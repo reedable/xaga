@@ -1,6 +1,11 @@
 use super::*;
 
 pub(super) enum Op {
+    SetDocumentIndexing {
+        version: crate::library::LibraryVersion,
+        enabled: bool,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
     RepairIdentity {
         path: PathBuf,
         kind: crate::persistence::identity::Record,
@@ -232,6 +237,7 @@ impl Op {
     /// topic sharing an id string can never collide onto one lane.
     pub(super) fn lane_key(&self) -> String {
         match self {
+            Op::SetDocumentIndexing { .. } => "manifest".into(),
             Op::RepairIdentity { path, kind, .. } => kind.lane(path),
             #[cfg(test)]
             Op::DiscoverTags { .. } => "tags".into(),
@@ -277,6 +283,7 @@ impl Op {
     /// Short name for shutdown-drop logging.
     pub(super) fn label(&self) -> &'static str {
         match self {
+            Op::SetDocumentIndexing { .. } => "set_document_indexing",
             Op::RepairIdentity { .. } => "repair_identity",
             Op::CreateTag { .. } => "create_tag",
             Op::MutateTags { .. } => "mutate_tags",
@@ -317,6 +324,7 @@ impl Op {
     /// Refuse without executing (Regular backlog at shutdown).
     pub(super) fn refuse(self) {
         match self {
+            Op::SetDocumentIndexing { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::RepairIdentity { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::CreateTag { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::MutateTags { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
@@ -364,6 +372,19 @@ impl Op {
     /// Runs inside the op's lane: nothing else touches this file concurrently.
     pub(super) async fn execute(self, library_dir: &std::path::Path, token: WriteToken) {
         match self {
+            Op::SetDocumentIndexing {
+                version,
+                enabled,
+                resp,
+            } => {
+                let result = crate::library::LibraryManifest::set_document_indexing(
+                    library_dir,
+                    version,
+                    enabled,
+                    token,
+                );
+                let _ = resp.send(result.map_err(WriterError::from));
+            }
             Op::RepairIdentity { path, kind, resp } => {
                 let _ = resp.send(
                     crate::persistence::identity::repair(library_dir, &path, kind, token).await,

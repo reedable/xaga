@@ -65,12 +65,14 @@ export const ERROR_CODE = [
   // DomainError — WriterError (own)
   "writer:shutting-down",
   "writer:closed",
+  "writer:library-format",
   // DomainError — ProxyError
   "proxy:bad-request",
   "proxy:dns",
   "proxy:blocked",
   // AppError (src-tauri)
   "library:read-only",
+  "library:indexing-disabled",
   "library:read-unavailable",
   "command:unauthorized",
   "article:unsupported-download",

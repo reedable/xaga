@@ -247,6 +247,10 @@ export class TauriPlatform implements Platform {
     );
   }
 
+  async setDocumentIndexing(enabled: boolean): Promise<void> {
+    return invoke("set_document_indexing", { enabled });
+  }
+
   async requestModelDownload(): Promise<void> {
     return invoke("request_model_download");
   }

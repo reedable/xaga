@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { Add, RssFeed } from "@mui/icons-material";
 import { IconButton, Tooltip } from "@mui/material";
 import { useCallback, useMemo } from "react";
@@ -28,6 +29,7 @@ export default function FeedList({
   onAddFeed,
   onClickHeader,
 }: FeedListProps) {
+  const indexing = useEmbeddingStartupState() !== "disabled";
   const { selectFeed, state } = useRouter();
   const { feedId } = state;
   const [, abortControllerRef] = useAbortController();
@@ -77,7 +79,11 @@ export default function FeedList({
           loading={loadingFeedIds.has(feed.id)}
           selected={feedId === feed.id}
           onSelectCollection={handleSelectFeed}
-          renderSecondaryAction={() => <UnreadCount count={feed.unreadCount} />}
+          renderSecondaryAction={
+            indexing
+              ? () => <UnreadCount count={feed.unreadCount} />
+              : undefined
+          }
         />
       ))}
     </ExpandableList>

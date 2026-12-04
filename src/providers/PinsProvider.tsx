@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import {
   useEffect,
   useState,
@@ -19,9 +20,13 @@ import { PinsContext } from "./PinsContext";
 
 export default function PinsProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
+  const indexing = useEmbeddingStartupState() !== "disabled";
   const { pushError } = useErrorSink();
   const [tree, setPins] = useState<PinNode[]>([]);
-  const pins = useMemo(() => pinTargets(tree), [tree]);
+  const pins = useMemo(
+    () => (indexing ? pinTargets(tree) : []),
+    [indexing, tree]
+  );
   const requests = useRef({ generation: 0, active: false });
   const controller = useRef(new AbortController());
   const refresh = useCallback(async () => {
@@ -31,6 +36,7 @@ export default function PinsProvider({ children }: { children: ReactNode }) {
       setPins(result);
   }, [platform]);
   useEffect(() => {
+    if (!indexing) return;
     const state = requests.current;
     state.active = true;
     let active = true;
@@ -53,7 +59,7 @@ export default function PinsProvider({ children }: { children: ReactNode }) {
       ++state.generation;
       stop?.();
     };
-  }, [platform, refresh, pushError]);
+  }, [indexing, platform, refresh, pushError]);
   const setPin = useCallback(
     async (target: PinTarget, pinned: boolean, placement?: PinPlacement) => {
       if (placement) await platform.setPin(target, pinned, placement);
@@ -70,8 +76,14 @@ export default function PinsProvider({ children }: { children: ReactNode }) {
     [platform, refresh]
   );
   const value = useMemo(
-    () => ({ pins, tree, setPin, organizePins, refreshPins: refresh }),
-    [pins, tree, setPin, organizePins, refresh]
+    () => ({
+      pins,
+      tree: indexing ? tree : [],
+      setPin,
+      organizePins,
+      refreshPins: refresh,
+    }),
+    [indexing, pins, tree, setPin, organizePins, refresh]
   );
   return <PinsContext.Provider value={value}>{children}</PinsContext.Provider>;
 }

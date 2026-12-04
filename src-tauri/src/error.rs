@@ -30,6 +30,8 @@ pub(crate) enum AppError {
     /// A library write was refused because this instance has no library writer.
     #[error("this library is open in read-only mode")]
     ReadOnly,
+    #[error("document indexing is disabled")]
+    IndexingDisabled,
     #[error("library read handle unavailable")]
     LibraryReadUnavailable,
     /// A command was invoked from a window not permitted to call it.
@@ -65,6 +67,7 @@ impl AppError {
         match self {
             AppError::Domain(e) => e.code(),
             AppError::ReadOnly => "library:read-only",
+            AppError::IndexingDisabled => "library:indexing-disabled",
             AppError::LibraryReadUnavailable => "library:read-unavailable",
             AppError::Unauthorized => "command:unauthorized",
             AppError::UnsupportedDownload(_) => "article:unsupported-download",
@@ -83,6 +86,7 @@ impl AppError {
         match self {
             AppError::Domain(e) => e.user_message(),
             AppError::ReadOnly => "This library is open in read-only mode.",
+            AppError::IndexingDisabled => "Enable document indexing to use this feature.",
             AppError::LibraryReadUnavailable => {
                 "Library counts and memberships are unavailable. Retry the upgrade or reopen Xaga."
             }
@@ -214,6 +218,7 @@ mod tests {
     /// App-layer codes, in variant order. Mirrored in `src/platform/errors.ts`.
     const APP_CODES: &[&str] = &[
         "library:read-only",
+        "library:indexing-disabled",
         "library:read-unavailable",
         "command:unauthorized",
         "article:unsupported-download",

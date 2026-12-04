@@ -177,6 +177,7 @@ export interface Platform {
   // Startup
   embeddingStartupState(): Promise<EmbeddingStartupStatus>;
   requestModelDownload(): Promise<void>;
+  setDocumentIndexing(enabled: boolean): Promise<void>;
   onEmbeddingStartupChanged(
     callback: (status: EmbeddingStartupStatus) => void
   ): Promise<UnlistenFn>;
@@ -529,6 +530,7 @@ export interface Platform {
 export type EmbeddingStartupState =
   | "loading"
   | "awaiting_library_choice"
+  | "disabled"
   | "missing"
   | "validating"
   | "installing"

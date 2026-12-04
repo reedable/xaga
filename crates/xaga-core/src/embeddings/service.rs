@@ -146,7 +146,6 @@ pub enum Job {
     Reset {
         library_dir: PathBuf,
     },
-    Shutdown,
 }
 
 /// Priority tiers. A `Job` is enqueued onto exactly one tier; the loop drains
@@ -216,6 +215,7 @@ struct Events {
 pub struct EmbeddingService {
     senders: Senders,
     done_rx: flume::Receiver<()>,
+    shutdown: Arc<tokio::sync::Notify>,
     priority_drained_rx: flume::Receiver<()>,
     background_drained_rx: flume::Receiver<()>,
     unread_changed_rx: flume::Receiver<Entry>,
@@ -283,6 +283,8 @@ impl EmbeddingService {
         };
 
         let restart_requested = Arc::new(AtomicBool::new(false));
+        let shutdown = Arc::new(tokio::sync::Notify::new());
+        let loop_shutdown = Arc::clone(&shutdown);
         let (done_tx, done_rx) = flume::bounded::<()>(1);
 
         std::thread::Builder::new()
@@ -297,6 +299,7 @@ impl EmbeddingService {
                     log::info!("embedding service: run_loop starting");
 
                     run_loop(
+                        loop_shutdown,
                         control_rx,
                         interactive_rx,
                         regular_rx,
@@ -320,6 +323,7 @@ impl EmbeddingService {
         Ok(Self {
             senders,
             done_rx,
+            shutdown,
             priority_drained_rx,
             background_drained_rx,
             unread_changed_rx,
@@ -393,11 +397,11 @@ impl EmbeddingService {
         self.restart_requested.store(true, Ordering::SeqCst);
     }
 
-    /// Sends `Shutdown` through the service channel, waits for the run loop to finish the
-    /// current in-flight LanceDB write and exit, then returns the reason so the caller can
+    /// Signals shutdown ahead of queued jobs, waits for the active operation to finish,
+    /// then returns the reason so the caller can
     /// restart or exit cleanly.
     pub async fn shutdown(self) -> ShutdownReason {
-        self.senders.enqueue(Tier::Control, Job::Shutdown);
+        self.shutdown.notify_one();
         let _ = self.done_rx.recv_async().await;
         if self.restart_requested.load(Ordering::SeqCst) {
             ShutdownReason::Restart
@@ -439,6 +443,7 @@ impl CompactionInterval {
 
 #[allow(clippy::too_many_arguments)]
 async fn run_loop(
+    shutdown: Arc<tokio::sync::Notify>,
     control_rx: flume::Receiver<Job>,
     interactive_rx: flume::Receiver<Job>,
     regular_rx: flume::Receiver<Job>,
@@ -489,6 +494,8 @@ async fn run_loop(
         tokio::select! {
             biased;
 
+            _ = shutdown.notified() => break,
+
             // T0 — Control: App-wide commands (and commands only)
             //      StartRecovery, Reset, Shutdown, etc
             result = control_rx.recv_async() => match result {
@@ -509,10 +516,6 @@ async fn run_loop(
                     } else {
                         senders.enqueue(Tier::Control, Job::StartRecovery { library_dir: dir });
                     }
-                }
-                Ok(Job::Shutdown) => {
-                    log::info!("embedding service: shutdown requested — breaking");
-                    break;
                 }
                 Ok(_) => log::warn!("control tier: unexpected non-control job"),
                 Err(_) => { log::warn!("control tier: disconnected"); break; }
@@ -1082,7 +1085,7 @@ async fn handle_job(
             }
         }
         // Control variants never reach the work dispatcher (handled by the control arm).
-        Job::Shutdown | Job::Reset { .. } | Job::StartRecovery { .. } => {
+        Job::Reset { .. } | Job::StartRecovery { .. } => {
             log::warn!("handle_job: control job reached work dispatcher (ignored)");
         }
     }

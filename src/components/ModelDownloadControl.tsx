@@ -1,3 +1,4 @@
+import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import {
   Alert,
   Button,
@@ -32,6 +33,8 @@ export function ModelDownloadControl({
   state: EmbeddingStartupState;
 }) {
   const platform = usePlatform();
+  const readOnly = useLibraryReadOnly();
+  const [declined, setDeclined] = useState(false);
   const status = useContext(EmbeddingStartupStatusContext);
   const titleId = useId();
   const descriptionId = useId();
@@ -95,18 +98,17 @@ export function ModelDownloadControl({
 
   const dismiss = async () => {
     setActionFailed(false);
-    if (showLaunchPrompt) {
-      setPending(true);
-      try {
-        await platform.setModelDownloadPrompt(false);
-        setShowLaunchPrompt(false);
-      } catch {
-        setActionFailed(true);
-      } finally {
-        setPending(false);
-      }
+    setPending(true);
+    try {
+      if (!readOnly) await platform.setDocumentIndexing(false);
+      if (readOnly) setDeclined(true);
+      setShowLaunchPrompt(false);
+      setShowConfirmation(false);
+    } catch {
+      setActionFailed(true);
+    } finally {
+      setPending(false);
     }
-    setShowConfirmation(false);
   };
 
   const download = async () => {
@@ -210,7 +212,9 @@ export function ModelDownloadControl({
         </Alert>
       </Snackbar>
       <Dialog
-        open={canDownload && (showLaunchPrompt || showConfirmation)}
+        open={
+          canDownload && ((showLaunchPrompt && !declined) || showConfirmation)
+        }
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
       >
@@ -220,7 +224,11 @@ export function ModelDownloadControl({
             Xaga downloads approximately 91 MB from Hugging Face. Hugging Face
             receives your IP address and can see when you try to download. The
             model runs on this Mac and enables semantic search, related items,
-            and relevance ranking. You can keep browsing without it.
+            and relevance ranking. Indexing uses computation and makes browsing
+            faster.{" "}
+            {readOnly
+              ? "You can decline this download and keep the saved library preference."
+              : "If you turn indexing off for this library, browsing reads saved files and can take longer. Text Search, Topics, Sites, Tags, Shortcuts, and the Inspector are unavailable."}
           </DialogContentText>
           {actionFailed && (
             <Alert severity="error">
@@ -234,7 +242,7 @@ export function ModelDownloadControl({
             data-testid="decline-model-download"
             onClick={() => void dismiss()}
           >
-            Not now
+            {readOnly ? "Not now" : "Turn off indexing"}
           </Button>
           <Button
             disabled={pending}

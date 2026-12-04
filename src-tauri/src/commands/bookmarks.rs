@@ -42,6 +42,17 @@ async fn set_bookmark(
     let entry = writer
         .set_entry_color(WriteTier::Interactive, id.clone(), color)
         .await?;
+    let _indexing = state.indexing_reads.read().await;
+    if !state.document_indexing() {
+        crate::events::emit_domain(
+            app,
+            xaga_core::events::DomainEvent::BookmarkChanged(entry.clone()),
+        );
+        return Ok(BookmarkResult {
+            entry,
+            index_updated: false,
+        });
+    }
     let (response, receiver) = tokio::sync::oneshot::channel();
     state.enqueue(
         Tier::Interactive,

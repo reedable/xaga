@@ -23,6 +23,7 @@ pub async fn rename_tag(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     Ok(super::require_writer(&state)?.rename_tag(id, name).await?)
 }
 
@@ -32,6 +33,7 @@ pub async fn merge_tags(
     destination_id: String,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     merge_in_library(source_id, destination_id, state.writer(), |job| {
         state.enqueue(xaga_core::embeddings::Tier::Interactive, job);
     })
@@ -61,6 +63,7 @@ pub async fn delete_tag(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     delete_in_library(id, state.writer(), |id| {
         state.enqueue(
             xaga_core::embeddings::Tier::Interactive,
@@ -252,6 +255,7 @@ pub async fn list_tag_entities(
     entity_ids: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<Vec<xaga_core::types::ListEntity>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let filter = super::parse_entity_filter(entity_filter)?;
     let Some(ids) = selected_groups(&Tags::read(&state.library_path()).await?, &tag_ids)? else {
         return Ok(vec![]);
@@ -273,6 +277,7 @@ pub async fn count_tag_unread(
     tag_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<usize, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let Some(ids) = selected_groups(&Tags::read(&state.library_path()).await?, &tag_ids)? else {
         return Ok(0);
     };

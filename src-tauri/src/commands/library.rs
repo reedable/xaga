@@ -10,6 +10,52 @@ pub async fn get_library(state: State<'_, AppState>) -> Result<String, AppError>
     Ok(state.library_path().to_string_lossy().to_string())
 }
 
+#[tauri::command]
+pub(crate) async fn set_document_indexing(
+    enabled: bool,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    let _transition = state.indexing_transition.lock().await;
+    let _reads = state.indexing_reads.write().await;
+    if state
+        .shutdown_started
+        .load(std::sync::atomic::Ordering::SeqCst)
+    {
+        return Err(xaga_core::library_writer::WriterError::ShuttingDown.into());
+    }
+    let writer = super::require_writer(&state)?;
+    if state.document_indexing() == enabled {
+        return Ok(());
+    }
+    let settings_path = crate::settings::settings_path()?;
+    writer
+        .set_document_indexing(application_version(&app), enabled)
+        .await?;
+    state.library.write().unwrap().document_indexing = enabled;
+    if let Err(error) = crate::shortcuts_menu::set_visible(&app, enabled) {
+        log::warn!("update Shortcuts menu: {error}");
+    }
+    if enabled {
+        crate::startup::emit_embedding_startup(&app, crate::EmbeddingStartupState::Initializing);
+        crate::startup::start_document_indexing(&app, settings_path);
+    } else {
+        state.model_download_requested.notify_waiters();
+        let initialization = state.embedding_initialization.lock().unwrap().take();
+        if let Some(initialization) = initialization {
+            let _ = initialization.await;
+        }
+        let service = state.embedding_service.lock().unwrap().take();
+        if let Some(service) = service {
+            service.shutdown().await;
+        }
+        state.embeddings_read.lock().unwrap().take();
+        state.embedding_query_model.lock().unwrap().take();
+        crate::startup::emit_embedding_startup(&app, crate::EmbeddingStartupState::Disabled);
+    }
+    Ok(())
+}
+
 /// Whether this instance is read-only for the open library (another xaga process holds
 /// the library lock). Same name as the `AppState` accessor and the `library:mode-changed`
 /// event field — one concept, one name at every layer.
@@ -307,6 +353,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let selected = crate::LibraryHandle {
+            document_indexing: true,
             path: dir.path().into(),
             writer: None,
         };

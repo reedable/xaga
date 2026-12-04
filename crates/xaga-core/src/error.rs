@@ -151,6 +151,7 @@ mod tests {
         // WriterError (own)
         "writer:shutting-down",
         "writer:closed",
+        "writer:library-format",
         // ProxyError
         "proxy:bad-request",
         "proxy:dns",
