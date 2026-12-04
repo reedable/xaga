@@ -913,6 +913,42 @@ it("preserves a whole-article comment from native article data", async () => {
   expect((await platform.readArticle(signal, data.id)).note).toBe(data.note);
   invokeMock.mockResolvedValueOnce({ ...data, note: null });
   expect((await platform.readArticle(signal, data.id)).note).toBeUndefined();
+  invokeMock.mockResolvedValueOnce(data);
+  expect(
+    (await platform.setArticleNote(data.id, undefined, data.note)).note
+  ).toBe(data.note);
+  expect(invokeMock).toHaveBeenLastCalledWith("set_article_note", {
+    id: data.id,
+    annotationId: undefined,
+    note: data.note,
+  });
+  invokeMock.mockResolvedValueOnce({
+    ...data,
+    annotations: [
+      {
+        id: "passage",
+        reference: data.id,
+        title: "Article body",
+        text: ["Article body"],
+        occurrence: [0],
+        color: "blue",
+        content: "Passage comment",
+        created_at: data.created_at,
+      },
+    ],
+  });
+  const saved = await platform.setArticleNote(
+    data.id,
+    "passage",
+    "Passage comment"
+  );
+  expect(saved.annotations[0].content).toBe("Passage comment");
+  expect(saved.note).toBe(data.note);
+  expect(invokeMock).toHaveBeenLastCalledWith("set_article_note", {
+    id: data.id,
+    annotationId: "passage",
+    note: "Passage comment",
+  });
   const { note: _note, ...legacy } = data;
   invokeMock.mockResolvedValueOnce(legacy);
   expect((await platform.readArticle(signal, data.id)).note).toBeUndefined();

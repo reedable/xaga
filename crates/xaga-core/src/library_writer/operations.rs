@@ -74,6 +74,13 @@ pub(super) enum Op {
         article_id: String,
         old_id: String,
         annotation: Annotation,
+        preserve_note: bool,
+        resp: oneshot::Sender<Result<Article, WriterError>>,
+    },
+    SetAnnotationNote {
+        article_id: String,
+        annotation_id: String,
+        note: String,
         resp: oneshot::Sender<Result<Article, WriterError>>,
     },
     RemoveAnnotation {
@@ -245,6 +252,7 @@ impl Op {
             | Op::SaveArticle { id, .. }
             | Op::AddAnnotation { article_id: id, .. }
             | Op::ReplaceAnnotation { article_id: id, .. }
+            | Op::SetAnnotationNote { article_id: id, .. }
             | Op::RemoveAnnotation { article_id: id, .. }
             | Op::PatchTagLabels { id, .. }
             | Op::SetAnnotationTag { article_id: id, .. }
@@ -292,6 +300,7 @@ impl Op {
             Op::SaveArticle { .. } => "save_article",
             Op::AddAnnotation { .. } => "add_annotation",
             Op::ReplaceAnnotation { .. } => "replace_annotation",
+            Op::SetAnnotationNote { .. } => "set_annotation_note",
             Op::RemoveAnnotation { .. } => "remove_annotation",
             Op::PatchTagLabels { .. } => "patch_tag_labels",
             Op::SetEntryTag { .. } => "set_entry_tag",
@@ -336,6 +345,7 @@ impl Op {
             }
             Op::AddAnnotation { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::ReplaceAnnotation { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::SetAnnotationNote { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::RemoveAnnotation { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::PatchTagLabels { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::SetEntryTag { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
@@ -550,6 +560,7 @@ impl Op {
                 article_id,
                 old_id,
                 annotation,
+                preserve_note,
                 resp,
             } => {
                 let r = articles::replace_annotation(
@@ -557,11 +568,29 @@ impl Op {
                     &article_id,
                     &old_id,
                     annotation,
+                    preserve_note,
                     token,
                 )
                 .await
                 .map_err(WriterError::from);
                 let _ = resp.send(r);
+            }
+            Op::SetAnnotationNote {
+                article_id,
+                annotation_id,
+                note,
+                resp,
+            } => {
+                let result = articles::set_annotation_note(
+                    library_dir,
+                    &article_id,
+                    &annotation_id,
+                    note,
+                    token,
+                )
+                .await
+                .map_err(WriterError::from);
+                let _ = resp.send(result);
             }
             Op::RemoveAnnotation {
                 article_id,

@@ -277,7 +277,13 @@ export interface Platform {
   replaceAnnotation(
     signal: AbortSignal,
     oldId: string,
-    annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">
+    annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">,
+    preserveNote?: boolean
+  ): Promise<Article>;
+  setArticleNote(
+    id: string,
+    annotationId: string | undefined,
+    note: string
   ): Promise<Article>;
   removeAnnotation(
     signal: AbortSignal,

@@ -159,14 +159,49 @@ impl LibraryWriter {
         old_id: String,
         annotation: Annotation,
     ) -> Result<Article, WriterError> {
+        self.replace_annotation_with_note_policy(tier, article_id, old_id, annotation, false)
+            .await
+    }
+
+    /// When preserving the note, read it from the live annotation in the writer lane.
+    pub async fn replace_annotation_with_note_policy(
+        &self,
+        tier: Tier,
+        article_id: String,
+        old_id: String,
+        annotation: Annotation,
+        preserve_note: bool,
+    ) -> Result<Article, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::ReplaceAnnotation {
             article_id,
             old_id,
             annotation,
+            preserve_note,
             resp,
         };
         self.submit(tier, op, rx).await
+    }
+
+    pub async fn set_annotation_note(
+        &self,
+        tier: Tier,
+        article_id: String,
+        annotation_id: String,
+        note: String,
+    ) -> Result<Article, WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            tier,
+            Op::SetAnnotationNote {
+                article_id,
+                annotation_id,
+                note,
+                resp,
+            },
+            rx,
+        )
+        .await
     }
 
     pub async fn remove_annotation(

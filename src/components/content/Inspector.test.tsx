@@ -6,6 +6,7 @@ import { Inspector, type InspectorView } from "./Inspector";
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   readArticle: vi.fn(),
+  saveComment: vi.fn(),
   pushError: vi.fn(),
   readOnly: false,
   addBookmark: vi.fn(),
@@ -19,12 +20,15 @@ const mocks = vi.hoisted(() => ({
 const platform = {
   readEntry: mocks.read,
   readArticleScope: mocks.readArticle,
+  setArticleNote: mocks.saveComment,
   onBookmarkChanged: mocks.bookmarkChanged,
   addBookmark: mocks.addBookmark,
   removeBookmark: mocks.removeBookmark,
   replaceAnnotation: mocks.replaceAnnotation,
   removeAnnotation: mocks.removeAnnotation,
   onAnnotationChanged: async () => () => {},
+  onAnnotationRemoved: async () => () => {},
+  onAnnotationReplaced: async () => () => {},
 };
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => mocks.readOnly,
@@ -208,19 +212,20 @@ it("does not fall back to Article memberships when an Annotation is missing", as
 
 it("preserves both tab contents and avoids repeating the target lookup on tab switches", async () => {
   await act(async () => root.render(<Host articleId="article" />));
-  const panels = [
-    ...container.querySelectorAll<HTMLElement>('[role="tabpanel"]'),
-  ];
-  const relatedContent = panels[0].firstElementChild;
-  const topicContent = panels[1].firstElementChild;
+  const panel = (tabId: string) =>
+    document.getElementById(tab(tabId).getAttribute("aria-controls")!)!;
+  const related = panel("inspector-related");
+  const topics = panel("inspector-topics");
+  const relatedContent = related.firstElementChild;
+  const topicContent = topics.firstElementChild;
   expect(relatedContent).not.toBeNull();
   expect(topicContent).not.toBeNull();
   expect(mocks.read).toHaveBeenCalledTimes(1);
   await act(async () => tab("inspector-topics").click());
   await act(async () => tab("inspector-related").click());
   await act(async () => tab("inspector-topics").click());
-  expect(panels[0].firstElementChild).toBe(relatedContent);
-  expect(panels[1].firstElementChild).toBe(topicContent);
+  expect(related.firstElementChild).toBe(relatedContent);
+  expect(topics.firstElementChild).toBe(topicContent);
   expect(mocks.read).toHaveBeenCalledTimes(1);
 });
 
@@ -320,7 +325,8 @@ it("replaces the explicit Annotation using its latest saved passage and comment"
       ...annotation,
       id: expect.any(String),
       color: "red",
-    })
+    }),
+    true
   );
   expect(mocks.replaceAnnotation.mock.calls.at(-1)![2].id).not.toBe(
     annotation.id
@@ -396,4 +402,117 @@ it("does not publish an old target's completed color write over the new target",
   );
   expect(swatch("green").getAttribute("aria-pressed")).toBe("true");
   expect(swatch("red").getAttribute("aria-pressed")).toBe("false");
+});
+
+const commentField = () =>
+  container.querySelector<HTMLTextAreaElement>(
+    'textarea[name="inspector-comment"]'
+  )!;
+
+async function changeComment(value: string) {
+  await act(async () => {
+    const field = commentField();
+    field.focus();
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+it("commits a draft to the original target without replacing the new target's comment", async () => {
+  mocks.readArticle.mockImplementation(async (_signal, id) => ({
+    id,
+    note: id,
+    annotations: [],
+  }));
+  let finish!: () => void;
+  mocks.saveComment.mockImplementationOnce(
+    (id, _annotationId, note) =>
+      new Promise((resolve) => {
+        finish = () => resolve({ id, note, annotations: [] });
+      })
+  );
+  await act(async () => root.render(<Host articleId="first" />));
+  await act(async () => tab("inspector-comment").click());
+  await changeComment("Draft for first");
+  await act(async () => root.render(<Host articleId="second" />));
+  expect(commentField().value).toBe("second");
+  expect(mocks.saveComment).toHaveBeenCalledExactlyOnceWith(
+    "first",
+    undefined,
+    "Draft for first"
+  );
+  await act(async () => finish());
+  expect(commentField().value).toBe("second");
+});
+
+it("shows the last saved passage comment after a rejected edit", async () => {
+  const annotation = { id: "passage", content: "Committed comment" };
+  mocks.readArticle.mockResolvedValue({
+    id: "first",
+    annotations: [annotation],
+  });
+  const failure = new Error("Comment write refused");
+  mocks.saveComment.mockRejectedValueOnce(failure);
+  await act(async () =>
+    root.render(
+      <Inspector
+        target={{ entryId: "first", annotationId: "passage" }}
+        view="comment"
+        onViewChange={() => {}}
+      />
+    )
+  );
+  await changeComment("Rejected edit");
+  await act(async () => commentField().blur());
+  expect(mocks.saveComment).toHaveBeenCalledExactlyOnceWith(
+    "first",
+    "passage",
+    "Rejected edit"
+  );
+  expect(mocks.pushError).toHaveBeenCalledWith(failure);
+  expect(commentField().value).toBe(annotation.content);
+});
+
+it("keeps a newer draft while an earlier save is pending and commits it next", async () => {
+  const id = "article";
+  mocks.readArticle.mockResolvedValue({
+    id,
+    note: "Original",
+    annotations: [],
+  });
+  let finish!: () => void;
+  mocks.saveComment
+    .mockImplementationOnce(
+      (_id, _annotationId, note) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ id, note, annotations: [] });
+        })
+    )
+    .mockImplementationOnce(async (_id, _annotationId, note) => ({
+      id,
+      note,
+      annotations: [],
+    }));
+  await act(async () => root.render(<Host articleId={id} />));
+  await act(async () => tab("inspector-comment").click());
+  await changeComment("First save");
+  await act(async () => commentField().blur());
+  await changeComment("Second save");
+  await act(async () => commentField().blur());
+  expect(mocks.saveComment).toHaveBeenCalledExactlyOnceWith(
+    id,
+    undefined,
+    "First save"
+  );
+  expect(commentField().value).toBe("Second save");
+  await act(async () => finish());
+  expect(mocks.saveComment).toHaveBeenLastCalledWith(
+    id,
+    undefined,
+    "Second save"
+  );
+  expect(commentField().value).toBe("Second save");
 });

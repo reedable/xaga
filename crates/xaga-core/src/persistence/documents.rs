@@ -162,12 +162,13 @@ fn annotation_mapping(
     (node.kind() == noyalib::cst::SyntaxKind::BlockMapping).then_some((node, base))
 }
 
-/// Change only one annotation's tags, retaining unrelated source bytes.
+/// Change one field in one annotation, retaining unrelated source bytes.
 /// The caller owns the parent Entry writer lane.
-pub(super) async fn patch_annotation_tags(
+pub(super) async fn patch_annotation_field(
     path: &Path,
     index: usize,
-    tags: &[String],
+    key: &str,
+    value: Option<serde_json::Value>,
     snapshot: String,
     _token: WriteToken,
 ) -> Result<(), EntryError> {
@@ -181,8 +182,8 @@ pub(super) async fn patch_annotation_tags(
     let edit = || -> Result<String, noyalib::Error> {
         let mut document = noyalib::cst::parse_document(&rest[..end])?;
         let parent = format!("annotations[{index}]");
-        let field = format!("{parent}.tags");
-        let value = serde_json::to_string(tags).expect("string sequence serializes");
+        let field = format!("{parent}.{key}");
+        let encoded = value.as_ref().map(serde_json::Value::to_string);
         let parent_span = document
             .span_at(&parent)
             .ok_or_else(|| noyalib::Error::Parse("annotation mapping unavailable".into()))?;
@@ -191,8 +192,8 @@ pub(super) async fn patch_annotation_tags(
             .starts_with('{')
         {
             if let Some((start, end)) = document.span_at(&field) {
-                if !tags.is_empty() {
-                    document.set(&field, &value)?;
+                if let Some(value) = &encoded {
+                    document.set(&field, value)?;
                 } else {
                     use noyalib::cst::SyntaxKind;
                     let mut leaves = Vec::new();
@@ -207,7 +208,9 @@ pub(super) async fn patch_annotation_tags(
                         .rposition(|(kind, _, b)| {
                             *b <= start && *kind == SyntaxKind::ColonIndicator
                         })
-                        .ok_or_else(|| noyalib::Error::Parse("tags key unavailable".into()))?;
+                        .ok_or_else(|| {
+                            noyalib::Error::Parse("annotation field key unavailable".into())
+                        })?;
                     let key_start = leaves[colon - 1].1;
                     let source = document.source();
                     let tail = &source[end..parent_span.1];
@@ -217,12 +220,14 @@ pub(super) async fn patch_annotation_tags(
                     } else {
                         let comma =
                             source[parent_span.0..key_start].rfind(',').ok_or_else(|| {
-                                noyalib::Error::Parse("tags separator unavailable".into())
+                                noyalib::Error::Parse(
+                                    "annotation field separator unavailable".into(),
+                                )
                             })? + parent_span.0;
                         document.replace_span(comma, end, "")?;
                     }
                 }
-            } else if !tags.is_empty() {
+            } else if let Some(value) = &encoded {
                 let close = parent_span.0
                     + document.source()[parent_span.0..parent_span.1]
                         .rfind('}')
@@ -237,7 +242,7 @@ pub(super) async fn patch_annotation_tags(
                 } else {
                     ", "
                 };
-                document.replace_span(close, close, &format!("{separator}tags: {value}"))?;
+                document.replace_span(close, close, &format!("{separator}{key}: {value}"))?;
             }
         } else if document.span_at(&field).is_some() {
             // Locate the direct field in the Annotation mapping. A collection's
@@ -257,7 +262,7 @@ pub(super) async fn patch_annotation_tags(
                             .split_once(':')
                             .and_then(|(key, _)| noyalib::from_str::<String>(key.trim()).ok())
                             .as_deref()
-                            == Some("tags")
+                            == Some(key)
                         {
                             let mut leaves = Vec::new();
                             yaml_tokens(entry, offset, &mut leaves);
@@ -274,7 +279,9 @@ pub(super) async fn patch_annotation_tags(
                                 })
                                 .map(|(_, _, end)| *end)
                                 .ok_or_else(|| {
-                                    noyalib::Error::Parse("tags value unavailable".into())
+                                    noyalib::Error::Parse(
+                                        "annotation field value unavailable".into(),
+                                    )
                                 })?;
                             let end = document.source()[..end]
                                 .trim_end_matches([' ', '\t', '\r', '\n'])
@@ -286,16 +293,13 @@ pub(super) async fn patch_annotation_tags(
                 }
                 offset += child.text_len();
             }
-            let (start, end) =
-                range.ok_or_else(|| noyalib::Error::Parse("tags field unavailable".into()))?;
-            let fragment = if tags.is_empty() {
-                String::new()
-            } else {
-                format!("tags: {value}")
-            };
+            let (start, end) = range
+                .ok_or_else(|| noyalib::Error::Parse("annotation field unavailable".into()))?;
+            let fragment = encoded
+                .as_ref()
+                .map_or_else(String::new, |value| format!("{key}: {value}"));
             document.replace_span(start, end, &fragment)?;
-        } else if !tags.is_empty() {
-            let value = serde_json::to_string(tags).expect("string sequence serializes");
+        } else if let Some(value) = &encoded {
             // Insert after the last value in a block mapping. Keeping the
             // newline outside the mapping span avoids joining the next item.
             let source = document.source();
@@ -323,7 +327,7 @@ pub(super) async fn patch_annotation_tags(
             document.replace_span(
                 end,
                 end,
-                &format!("{prefix}{}tags: {value}\n", " ".repeat(indent)),
+                &format!("{prefix}{}{key}: {value}\n", " ".repeat(indent)),
             )?;
         }
         Ok(format!(
@@ -339,14 +343,14 @@ pub(super) async fn patch_annotation_tags(
         .and_then(|a| a.get_mut(index))
         .and_then(serde_json::Value::as_object_mut)
         .ok_or(EntryError::NotFound)?;
-    if tags.is_empty() {
-        target.remove("tags");
+    if let Some(value) = value {
+        target.insert(key.into(), value);
     } else {
-        target.insert("tags".into(), serde_json::json!(tags));
+        target.remove(key);
     }
     if crate::md::frontmatter_json(&rendered)? != expected {
         return Err(crate::md::MdError::Frontmatter(
-            "annotation tag patch changed unrelated fields".into(),
+            "annotation patch changed unrelated fields".into(),
         )
         .into());
     }
@@ -392,10 +396,11 @@ mod tests {
         let external = ORIGINAL.replace("Irreplaceable", "Edited outside Xaga");
         std::fs::write(&path, &external).unwrap();
 
-        let result = patch_annotation_tags(
+        let result = patch_annotation_field(
             &path,
             0,
-            &["attempted".into()],
+            "tags",
+            Some(serde_json::json!(["attempted"])),
             snapshot,
             WriteToken::for_test(),
         )
@@ -403,6 +408,55 @@ mod tests {
 
         assert!(matches!(result, Err(EntryError::ExternalEdit)));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+    }
+
+    #[tokio::test]
+    async fn annotation_note_patch_preserves_unknown_fields_and_can_clear_the_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("entry.md");
+        for mapping in [
+            "  - id: note\n    text: [selection]\n    occurrence: [0]\n    color: yellow\n    created_at: '2026-01-01'\n    custom: '001' # retain",
+            "  - {id: note, text: [selection], occurrence: [0], color: yellow, created_at: '2026-01-01', custom: '001'} # retain",
+        ] {
+            let original = format!(
+                "---\nsource: https://example.com/a\nannotations:\n{mapping}\n---\n\nExact body\n"
+            );
+            std::fs::write(&path, &original).unwrap();
+            let note = "Two lines\n第二行: --";
+            patch_annotation_field(
+                &path,
+                0,
+                "note",
+                Some(serde_json::json!(note)),
+                original,
+                WriteToken::for_test(),
+            )
+            .await
+            .unwrap();
+            let snapshot = crate::fs::read_md_capped(&path).await.unwrap();
+            assert!(snapshot.contains("custom: '001'"));
+            assert!(snapshot.contains("# retain"));
+            assert!(snapshot.ends_with("\nExact body\n"));
+            assert_eq!(
+                crate::md::parse_indexed(&snapshot, &path)
+                    .unwrap()
+                    .0
+                    .annotations[0]
+                    .content,
+                note
+            );
+            patch_annotation_field(&path, 0, "note", None, snapshot, WriteToken::for_test())
+                .await
+                .unwrap();
+            let cleared = crate::fs::read_md_capped(&path).await.unwrap();
+            assert!(cleared.contains("custom: '001'"));
+            assert!(cleared.contains("# retain"));
+            assert!(
+                crate::md::frontmatter_json(&cleared).unwrap()["annotations"][0]
+                    .get("note")
+                    .is_none()
+            );
+        }
     }
 
     #[tokio::test]

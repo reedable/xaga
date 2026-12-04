@@ -1,6 +1,6 @@
 # Inspector
 
-One shared Inspector implementation provides Related, Topics, Tags, and Color views for
+One shared Inspector implementation provides Related, Topics, Tags, Color, and Comment views for
 Articles, stored PDFs with a resolved Entry, and Annotations. A PDF uses its Entry
 as the Inspector target in both inline and external presentation. The shared
 Inspector replaces the standalone Add to Topic button and its drawer. The Tags
@@ -126,8 +126,8 @@ the current target's displayed state.
 
 The Color view shows the explicit target's saved color using the shared palette.
 For Articles and resolved PDFs, assigning or removing a color uses the existing
-bookmark operations. For Annotations, recoloring reads the current saved passage
-and comment and uses the existing replacement operation. The replacement event
+bookmark operations. For Annotations, recoloring uses the existing replacement operation and carries
+the current saved comment from the serialized writer. The replacement event
 updates inspection, passage selection, and the retained tooltip to the new ID.
 Removing an Annotation's marking deletes that Annotation and returns inspection
 to its parent Article. Failed writes retain the saved color and report the error.
@@ -136,6 +136,22 @@ Read-only inspection shows the selected color with palette controls disabled.
 Bookmark events update an open Article palette. Annotation events refresh the
 reader's saved Annotations, and changed passage marks update within the existing
 reading document without reloading it. The open list retains its membership.
+
+## Comments
+
+The Comment view shows the whole-article comment for an Article or resolved PDF
+Entry, or the passage comment for the explicit Annotation target. Read-only
+inspection shows the saved text. The reader tooltip and Inspector share draft
+and commit handling. Leaving the editor or changing targets commits the draft
+to its original target. Opening the Inspector from the tooltip waits for the
+save. Escape restores the value from when the editor received focus.
+
+A passage comment write uses the parent Entry's writer lane and requires the
+Annotation ID to still exist. It preserves annotation identity, color, and
+other saved fields. Recoloring carries the latest committed comment to the
+replacement. A failed save reports the error and shows the last committed
+comment. Successful passage edits update the reader without reloading its
+document or changing the selection.
 
 ## Color palette layout
 

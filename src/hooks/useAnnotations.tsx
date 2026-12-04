@@ -1,3 +1,4 @@
+import { onCommentSaved } from "../events/commentSaved";
 import {
   useCallback,
   useEffect,
@@ -42,6 +43,19 @@ export function useAnnotations(abortControllerRef: RefObject<AbortController>) {
       }
     };
     const cleanups = [
+      onCommentSaved((saved, annotationId) => {
+        if (annotationId === undefined || articleId.current !== saved.id)
+          return;
+        ++revision;
+        const updated = saved.annotations.find(({ id }) => id === annotationId);
+        setAnnotations((current) =>
+          current.map((annotation) => {
+            return annotation.id === annotationId && updated
+              ? { ...annotation, content: updated.content }
+              : annotation;
+          })
+        );
+      }),
       subscribe(() =>
         platform.onAnnotationChanged((entity) => {
           if ("reference" in entity && entity.reference === articleId.current)
@@ -85,7 +99,8 @@ export function useAnnotations(abortControllerRef: RefObject<AbortController>) {
       const updatedArticle = await platform.replaceAnnotation(
         signal,
         oldId,
-        annotation
+        annotation,
+        true
       );
       setAnnotations(updatedArticle.annotations);
     },

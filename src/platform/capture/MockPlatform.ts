@@ -690,6 +690,25 @@ export class MockPlatform implements Platform {
     this.changed();
     return this.project(article);
   };
+  setArticleNote: Platform["setArticleNote"] = async (
+    id,
+    annotationId,
+    note
+  ) => {
+    const article = this.article(id);
+    if (annotationId !== undefined) {
+      const annotation = article.annotations.find(
+        (value) => value.id === annotationId
+      );
+      if (!annotation) throw new Error("Annotation missing");
+      annotation.content = note;
+    } else {
+      article.note = note || undefined;
+    }
+    this.changed();
+    return this.project(article);
+  };
+
   removeAnnotation: Platform["removeAnnotation"] = async (_signal, input) => {
     const article = this.article(input.reference);
     article.annotations = article.annotations.filter((a) => a.id !== input.id);
@@ -704,11 +723,17 @@ export class MockPlatform implements Platform {
   replaceAnnotation: Platform["replaceAnnotation"] = async (
     _signal,
     oldId,
-    input
+    input,
+    preserveNote
   ) => {
     const article = this.article(input.reference);
+    const old = article.annotations.find(
+      (annotation) => annotation.id === oldId
+    );
+    if (preserveNote && !old) throw new Error("Annotation missing");
     const annotation: Annotation = {
       ...structuredClone(input),
+      content: preserveNote && old ? old.content : input.content,
       __kind: "annotation",
       createdAt: captureDate,
       updatedAt: captureDate,

@@ -772,7 +772,8 @@ export class TauriPlatform implements Platform {
   async replaceAnnotation(
     signal: AbortSignal,
     oldId: string,
-    annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">
+    annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">,
+    preserveNote = false
   ): Promise<Article> {
     const invoker = decorate(documentSave("entry", annotation.reference))
       .with(abortable, { signal })
@@ -786,8 +787,22 @@ export class TauriPlatform implements Platform {
       occurrence: annotation.occurrence,
       color: annotation.color,
       note: annotation.content || null,
+      ...(preserveNote && { preserveNote }),
     });
 
+    return ArticleSchema.transform(toArticle).parse(result);
+  }
+
+  async setArticleNote(
+    id: string,
+    annotationId: string | undefined,
+    note: string
+  ): Promise<Article> {
+    const result = await documentSave("entry", id)("set_article_note", {
+      id,
+      annotationId,
+      note,
+    });
     return ArticleSchema.transform(toArticle).parse(result);
   }
 

@@ -809,3 +809,68 @@ async fn article_comment_refuses_invalid_missing_and_malformed_entries() {
     assert_eq!(std::fs::read_to_string(path).unwrap(), raw);
     writer.shutdown().await;
 }
+
+#[tokio::test]
+async fn annotation_comment_requires_a_live_id_and_survives_recoloring() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = start_writer(dir.path());
+    seed_article(&writer, "saved").await;
+    let article = writer
+        .add_annotation(Tier::Interactive, "saved".into(), annotation("original"))
+        .await
+        .unwrap();
+    let original = &article.annotations[0];
+    let edited = writer
+        .set_annotation_note(
+            Tier::Interactive,
+            "saved".into(),
+            original.id.clone(),
+            "Latest comment".into(),
+        )
+        .await
+        .unwrap();
+    let mut expected = serde_json::to_value(original).unwrap();
+    expected["content"] = serde_json::json!("Latest comment");
+    assert_eq!(
+        serde_json::to_value(&edited.annotations[0]).unwrap(),
+        expected
+    );
+
+    let mut replacement = original.clone();
+    replacement.id = "replacement".into();
+    replacement.color = "blue".into();
+    let recolored = writer
+        .replace_annotation_with_note_policy(
+            Tier::Interactive,
+            "saved".into(),
+            original.id.clone(),
+            replacement,
+            true,
+        )
+        .await
+        .unwrap();
+    assert_eq!(recolored.annotations[0].content, "Latest comment");
+
+    for id in ["original", "replacement"] {
+        if id == "replacement" {
+            writer
+                .remove_annotation(Tier::Interactive, "saved".into(), id.into())
+                .await
+                .unwrap();
+        }
+        assert!(matches!(
+            writer
+                .set_annotation_note(
+                    Tier::Interactive,
+                    "saved".into(),
+                    id.into(),
+                    "Stale draft".into()
+                )
+                .await,
+            Err(WriterError::Entry(EntryError::AnnotationNotFound))
+        ));
+    }
+    let saved = articles::read_article(dir.path(), "saved").await.unwrap();
+    assert!(saved.annotations.is_empty());
+    writer.shutdown().await;
+}

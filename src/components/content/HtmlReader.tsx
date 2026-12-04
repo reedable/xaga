@@ -1,3 +1,4 @@
+import { useCommentEditor } from "./useCommentEditor";
 import { errorCode } from "../../platform/errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
@@ -95,6 +96,37 @@ export function HtmlReader({
   const isLibraryReadOnly = useLibraryReadOnly();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+  const tooltipAnnotationId = tooltip?.annotationId;
+  const savedComment = annotations?.find(
+    ({ id }) => id === tooltipAnnotationId
+  )?.content;
+  const comment = useCommentEditor(
+    tooltip?.color ? entryId : undefined,
+    tooltipAnnotationId,
+    tooltip?.note ?? "",
+    isLibraryReadOnly,
+    (article) => {
+      const saved = article.annotations.find(
+        ({ id }) => id === tooltipAnnotationId
+      );
+      if (saved)
+        setTooltip((current) =>
+          current?.annotationId === saved.id
+            ? { ...current, note: saved.content }
+            : current
+        );
+    }
+  );
+  useEffect(() => {
+    if (savedComment === undefined) return;
+    setTooltip((current) =>
+      current &&
+      current.annotationId === tooltipAnnotationId &&
+      current.note !== savedComment
+        ? { ...current, note: savedComment }
+        : current
+    );
+  }, [savedComment, tooltipAnnotationId]);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [findResult, setFindResult] = useState<{
@@ -162,6 +194,7 @@ export function HtmlReader({
         const id = isRecolor ? createAnnotationId() : tooltip.annotationId;
 
         if (isRecolor) {
+          if (!(await comment.commit())) return;
           await onReplaceAnnotation?.(tooltip.annotationId, {
             id,
             title: tooltip.text.join(" "),
@@ -213,11 +246,15 @@ export function HtmlReader({
         }
 
         setTooltip((prev) =>
-          prev ? { ...prev, annotationId: id, color, note } : null
+          prev?.annotationId === tooltip.annotationId
+            ? { ...prev, annotationId: id, color, note }
+            : prev
         );
       } catch (error) {
         if (errorCode(error) === "entry:external-edit") {
-          setTooltip((current) => (current === tooltip ? null : current));
+          setTooltip((current) =>
+            current?.annotationId === tooltip?.annotationId ? null : current
+          );
         }
         pushError(error);
       } finally {
@@ -232,6 +269,7 @@ export function HtmlReader({
       onReplaceAnnotation,
       onRemoveAnnotation,
       entryId,
+      comment,
     ]
   );
 
@@ -240,30 +278,17 @@ export function HtmlReader({
       if (savingTooltip.current) return false;
       savingTooltip.current = true;
       try {
-        if (tooltip && entryId && !isLibraryReadOnly) {
-          if (tooltip.color === null) {
-            await onRemoveAnnotation?.({
-              id: tooltip.annotationId,
-              reference: entryId,
-            });
-          } else {
-            await onSaveAnnotation?.({
-              id: tooltip.annotationId,
-              title: tooltip.text.join(" "),
-              reference: entryId,
-              text: tooltip.text,
-              occurrence: tooltip.occurrence,
-              color: tooltip.color,
-              content: tooltip.note ?? "",
-            });
-          }
-        }
+        if (!(await comment.commit())) return false;
         if (close)
-          setTooltip((current) => (current === tooltip ? null : current));
+          setTooltip((current) =>
+            current?.annotationId === tooltip?.annotationId ? null : current
+          );
         return true;
       } catch (error) {
         if (errorCode(error) === "entry:external-edit") {
-          setTooltip((current) => (current === tooltip ? null : current));
+          setTooltip((current) =>
+            current?.annotationId === tooltip?.annotationId ? null : current
+          );
         }
         pushError(error);
         return false;
@@ -271,14 +296,7 @@ export function HtmlReader({
         savingTooltip.current = false;
       }
     },
-    [
-      onRemoveAnnotation,
-      onSaveAnnotation,
-      entryId,
-      tooltip,
-      isLibraryReadOnly,
-      pushError,
-    ]
+    [comment, tooltip, pushError]
   );
 
   const handleCloseTooltip = useCallback(() => {
@@ -467,10 +485,7 @@ export function HtmlReader({
           );
           break;
         case SELECTION_CLEARED:
-          // SELECTION_CLEARED normally means "no text is selected", but when a
-          // tooltip is open it must be properly closed: saving if color is set,
-          // or calling remove again (harmlessly) if color was already cleared.
-          // handleCloseTooltip() handles both; setTooltip(null) would not.
+          // Closing the tooltip commits a pending comment.
           handleCloseTooltip();
           break;
         case HIGHLIGHT_CLICKED:
@@ -545,7 +560,7 @@ export function HtmlReader({
           position={tooltip.position}
           text={tooltip.text}
           color={tooltip.color}
-          note={tooltip.note}
+          comment={comment.field}
           onChange={handleChangeTooltip}
           onClose={handleCloseTooltip}
           onOpenInspector={handleOpenInspector}
