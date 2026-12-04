@@ -42,6 +42,6 @@ Retain this procedure for subsequent runs without accumulating run history here.
 
 ## References
 
-- [Decision ownership](../principles/decision_ownership.md)
+- [Decision ownership](https://github.com/reedable/reedable/blob/main/docs/principles/decision_ownership.md)
 - [Layer ownership](../architecture/layer_ownership.md)
 - [Story organization and lifecycle](https://github.com/reedable/xaga-stories#organization)

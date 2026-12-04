@@ -914,8 +914,8 @@ const TRAINING = {
         ],
         references: [
           {
-            title: "Decision ownership",
-            path: "../principles/decision_ownership.md",
+            title: "Engineering principles and Decision Ownership link",
+            path: "../principles/index.md",
           },
           {
             title: "Documentation conventions",
