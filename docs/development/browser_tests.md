@@ -298,12 +298,16 @@ coverage checks fourteen failure rows, scrolling, both themes, dismissal and ret
 The native feed-refresh fixture opens the production details dialog through the
 real refresh command and verifies the failing feed separately from saved successes.
 
-`e2e/inspector-color.spec.ts` checks Article palette synchronization with the
-bookmark toolbar and open list, Annotation recoloring through the narrow drawer,
-replacement passage selection, retained comments and reading document, and
-read-only color display for both targets. Component tests cover refused writes.
-The browser mock does not verify native IPC or file persistence; the change uses
-the existing bookmark and Annotation commands without changing their contracts.
+`e2e/article-comment.spec.ts` covers saving and clearing comments,
+separate article and passage targets, keyboard dismissal, and read-only
+pop-ups. `e2e/marking-colors.spec.ts` covers list updates and passage
+recoloring while preserving the reading document, selection, and comment.
+`e2e/pdf-bookmarks.spec.ts` covers the same article toolbar controls for
+stored PDFs, including refused bookmark writes. Component tests cover
+refused comment writes and navigation during a save. The native
+`stored_pdf_comment_survives_bookmark_changes_and_read_only_access` test uses
+Tauri’s command handlers and a real PDF companion to check persistence and
+read-only access.
 
 `e2e/list-tag-filter.spec.ts` checks combined text and tag pills, multiple-tag
 intersection, no matches, keyboard selection/removal, and collection-preserving

@@ -67,6 +67,11 @@
   transition: none;
 }
 
+.SwatchTarget :global(.Mui-focusVisible) {
+  outline: 0.125rem solid currentColor;
+  outline-offset: -0.125rem;
+}
+
 .RemovePending .SwatchTarget {
   margin: 0 -13px 0 0;
 }

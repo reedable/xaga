@@ -18,13 +18,11 @@ export function ColorSwatches({
   color,
   onChange,
   disabled = false,
-  autoFocus = false,
   allowRemove = false,
 }: {
   color: string | null;
   onChange: (color: string | null) => void;
   disabled?: boolean;
-  autoFocus?: boolean;
   allowRemove?: boolean;
 }) {
   const [pendingRemove, setPendingRemove] = useState(false);
@@ -73,7 +71,7 @@ export function ColorSwatches({
           </Button>
         </Collapse>
       </div>
-      {COLOR_NAMES.map((name, index) => (
+      {COLOR_NAMES.map((name) => (
         <div key={name} className={css.SwatchTarget}>
           <Tooltip title={name} slotProps={{ transition: { timeout: 0 } }}>
             <ButtonBase
@@ -82,9 +80,6 @@ export function ColorSwatches({
               data-color={name}
               aria-label={name}
               aria-pressed={color === name}
-              autoFocus={
-                autoFocus && (color === name || (color === null && index === 0))
-              }
               disabled={disabled}
               onClick={() => {
                 setPendingRemove(false);

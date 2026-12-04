@@ -1,6 +1,6 @@
 # Inspector
 
-One shared Inspector implementation provides Related, Topics, Tags, Color, and Comment views for
+One shared Inspector implementation provides Related, Topics, and Tags views for
 Articles, stored PDFs with a resolved Entry, and Annotations. A PDF uses its Entry
 as the Inspector target in both inline and external presentation. The shared
 Inspector replaces the standalone Add to Topic button and its drawer. The Tags
@@ -122,36 +122,27 @@ its pending check.
 Results and pending membership writes from an earlier target cannot replace
 the current target's displayed state.
 
-## Color changes
+## Comments and colors
 
-The Color view shows the explicit target's saved color using the shared palette.
-For Articles and resolved PDFs, assigning or removing a color uses the existing
-bookmark operations. For Annotations, recoloring uses the existing replacement operation and carries
-the current saved comment from the serialized writer. The replacement event
-updates inspection, passage selection, and the retained tooltip to the new ID.
-Removing an Annotation's marking deletes that Annotation and returns inspection
-to its parent Article. Failed writes retain the saved color and report the error.
-Read-only inspection shows the selected color with palette controls disabled.
+The reading pane’s bookmark button opens a pop-up with the whole-article
+comment above the bookmark palette. Both controls use the reading pane’s
+Entry, including stored PDFs in inline or external presentation. The comment
+is available with or without a bookmark. The palette uses the existing
+bookmark operations and follows bookmark events for that Entry.
 
-Bookmark events update an open Article palette. Annotation events refresh the
-reader's saved Annotations, and changed passage marks update within the existing
-reading document without reloading it. The open list retains its membership.
+The annotation pop-up edits the comment and color of its passage. Recoloring
+replaces the Annotation and preserves its saved comment. The replacement event
+updates the passage selection, retained pop-up, and any Inspector targeting the
+old Annotation. Removing the passage marking deletes that Annotation and returns
+inspection to the parent Article. The reader updates the marks in its existing
+document, and the open list retains its membership.
 
-## Comments
-
-The Comment view shows the whole-article comment for an Article or resolved PDF
-Entry, or the passage comment for the explicit Annotation target. Read-only
-inspection shows the saved text. The reader tooltip and Inspector share draft
-and commit handling. Leaving the editor or changing targets commits the draft
-to its original target. Opening the Inspector from the tooltip waits for the
-save. Escape restores the value from when the editor received focus.
-
-A passage comment write uses the parent Entry's writer lane and requires the
-Annotation ID to still exist. It preserves annotation identity, color, and
-other saved fields. Recoloring carries the latest committed comment to the
-replacement. A failed save reports the error and shows the last committed
-comment. Successful passage edits update the reader without reloading its
-document or changing the selection.
+Both comment fields use the same editor. Leaving the field or closing its
+pop-up commits the draft to the original target. Escape restores the value
+from when the field received focus. A passage comment write uses the parent
+Entry’s writer lane and requires the Annotation ID to still exist. Failed
+writes report the error and retain the saved value. In a read-only library,
+the pop-ups display saved comments and colors with writes disabled.
 
 ## Color palette layout
 

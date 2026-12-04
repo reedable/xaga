@@ -29,7 +29,15 @@ for (const scenario of ["read-only", "read-only-delayed"]) {
     await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
       "A garden for every season"
     );
-    await expect(control(page, "button", "bookmark-toggle")).toBeDisabled();
+    const bookmark = control(page, "button", "bookmark-toggle");
+    await bookmark.click();
+    const popover = control(page, "dialog", "bookmark-palette");
+    await expect(
+      control(popover, "textbox", "article-comment")
+    ).toHaveJSProperty("readOnly", true);
+    await expect(control(popover, "button", "blue")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(bookmark).toBeFocused();
     await expect(control(page, "button", "mark-all-read")).toBeDisabled();
     await control(page, "button", "share").click();
     await expect(control(page, "menuitem", "toggle-read")).toBeDisabled();

@@ -128,8 +128,8 @@ bookmark preserve the comment; editing or clearing the comment preserves color,
 article body, and passage annotations. Loaded `Article.note` carries the comment.
 The trusted `set_article_note` command uses the serialized Entry writer lane and
 requires a writable library. Whole-article comments are not copied into LanceDB
-or embedded. The [Inspector’s Comment view](../interface/article_inspector.md#comments)
-edits the comment for its explicit target. Passage comments are stored with
+or embedded. The [bookmark pop-up](../interface/article_inspector.md#comments-and-colors)
+edits the comment for the open article or stored PDF. Passage comments are stored with
 the Annotation and enter its embedding.
 
 ## Tags
