@@ -210,7 +210,8 @@ fn unique_tmp_path(path: &Path) -> PathBuf {
 /// these files") from an *incomplete* one ("the directory could not be read"). The distinction
 /// matters to any caller that deletes based on absence: recovery treats a walk as authoritative for
 /// pruning derived rows, so a permission/IO failure must never masquerade as "empty" — that would
-/// delete the rebuildable mirror it should be rebuilding from (Single Source of Truth).
+/// delete rows from the rebuildable mirror based on an incomplete view of the
+/// [Single Source of Truth](https://github.com/reedable/reedable/blob/main/docs/principles/dry.md#single-source-of-truth).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WalkOutcome {
     /// The directory was fully enumerated (it may legitimately hold zero matching files, or be
