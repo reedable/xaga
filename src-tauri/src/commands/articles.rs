@@ -487,14 +487,34 @@ pub fn clear_webview_history(app: AppHandle) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Store a whole-article comment; comments are not indexed or embedded.
+/// Store an article or passage comment. Only passage comments enter the annotation index.
 #[tauri::command]
 pub(crate) async fn set_article_note(
     id: String,
+    annotation_id: Option<String>,
     note: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let writer = crate::commands::require_writer(&state)?;
+    if let Some(annotation_id) = annotation_id {
+        let article = writer
+            .set_annotation_note(
+                xaga_core::library_writer::Tier::Interactive,
+                id,
+                annotation_id,
+                note.unwrap_or_default(),
+            )
+            .await
+            .map_err(AppError::from)?;
+        state.enqueue_annotations(article.clone()).await;
+        state.enqueue(
+            xaga_core::embeddings::Tier::Regular,
+            xaga_core::embeddings::Job::EmbedEntry {
+                article: article.clone(),
+            },
+        );
+        return Ok(article);
+    }
     writer
         .set_article_note(xaga_core::library_writer::Tier::Interactive, id, note)
         .await

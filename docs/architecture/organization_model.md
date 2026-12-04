@@ -117,9 +117,10 @@ clearing with null or an empty string removes the field. Recoloring and removing
 bookmark preserve the comment; editing or clearing the comment preserves color,
 article body, and passage annotations. Loaded `Article.note` carries the comment.
 The trusted `set_article_note` command uses the serialized Entry writer lane and
-requires a writable library. Comments are not copied into LanceDB or embedded.
-Inspector comment editing is separate UI work. Annotation color retains its
-existing passage and comment context.
+requires a writable library. Whole-article comments are not copied into LanceDB
+or embedded. The [Inspector’s Comment view](article_inspector.md#comments)
+edits the comment for its explicit target. Passage comments are stored with
+the Annotation and enter its embedding.
 
 ## Tags
 

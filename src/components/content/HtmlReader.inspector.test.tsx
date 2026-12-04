@@ -9,6 +9,7 @@ import type { Annotation } from "../../types";
 
 const mocks = vi.hoisted(() => ({
   save: vi.fn(),
+  saveComment: vi.fn(),
   open: vi.fn(),
   remove: vi.fn(),
   pushError: vi.fn(),
@@ -32,6 +33,8 @@ const events = {
     return () => {};
   },
 };
+const platform = { setArticleNote: mocks.saveComment };
+vi.mock("../../platform/Platform", () => ({ usePlatform: () => platform }));
 const sink = { pushError: mocks.pushError };
 vi.mock("../../hooks/useEvents", () => ({ useEvents: () => events }));
 vi.mock("../../hooks/useAppearance", () => ({
@@ -73,6 +76,9 @@ beforeEach(async () => {
   vi.clearAllMocks();
   mocks.readOnly = false;
   mocks.save.mockResolvedValue(undefined);
+  mocks.saveComment.mockImplementation(async (_entry, _id, content) => ({
+    annotations: [{ ...annotation, content }],
+  }));
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -100,42 +106,53 @@ async function highlight() {
     rect: { left: 0, top: 0, height: 10, width: 20 },
   });
 }
-it("saves the tooltip before handing its Annotation to the Inspector", async () => {
+async function editComment(value: string) {
+  const field = container.querySelector("textarea")!;
+  await act(async () => {
+    field.focus();
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value"
+    )!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+it("saves an edited comment before handing its Annotation to the Inspector", async () => {
   let finish!: () => void;
-  mocks.save.mockImplementationOnce(
+  mocks.saveComment.mockImplementationOnce(
     () =>
-      new Promise<void>((resolve) => {
-        finish = resolve;
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({ annotations: [{ ...annotation, content: "Edited" }] });
       })
   );
   await highlight();
+  await editComment("Edited");
   await act(async () => button("annotation-details").click());
   expect(mocks.open).not.toHaveBeenCalled();
-  expect(mocks.save).toHaveBeenCalledWith(
-    expect.objectContaining({
-      id: "annotation",
-      reference: "article",
-      content: "Saved note",
-    })
+  expect(mocks.saveComment).toHaveBeenCalledExactlyOnceWith(
+    "article",
+    "annotation",
+    "Edited"
   );
+  expect(mocks.save).not.toHaveBeenCalled();
   await act(async () => finish());
   expect(mocks.open).toHaveBeenCalledWith(
-    {
-      id: "annotation",
-      reference: "article",
-    },
+    { id: "annotation", reference: "article" },
     expect.any(HTMLButtonElement)
   );
-  expect(button("annotation-details")).not.toBeNull();
 });
-it("keeps a failed save visible and does not open the Inspector", async () => {
+
+it("restores the saved comment after a failed save and leaves the Inspector closed", async () => {
   const error = new Error("write failed");
-  mocks.save.mockRejectedValueOnce(error);
+  mocks.saveComment.mockRejectedValueOnce(error);
   await highlight();
+  await editComment("Rejected");
   await act(async () => button("annotation-details").click());
   expect(mocks.pushError).toHaveBeenCalledWith(error);
   expect(mocks.open).not.toHaveBeenCalled();
-  expect(button("annotation-details")).not.toBeNull();
+  expect(container.querySelector("textarea")?.value).toBe(annotation.content);
 });
 it("offers inspection only after a fresh selection has a color", async () => {
   await message({

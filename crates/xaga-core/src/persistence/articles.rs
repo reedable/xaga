@@ -288,7 +288,8 @@ pub(crate) async fn set_annotation_tag(
         annotation_tag_target(library_dir, article_id, annotation_id, None).await?;
     let mut labels = annotations[index].tags.clone();
     let canonical_id = registry.set_assignment(&mut labels, tag_id, assigned)?;
-    super::documents::patch_annotation_tags(&path, index, &labels, raw, token).await?;
+    let value = (!labels.is_empty()).then(|| serde_json::json!(labels));
+    super::documents::patch_annotation_field(&path, index, "tags", value, raw, token).await?;
     Ok(crate::tags::AnnotationTagChange {
         entry_id: article_id.into(),
         annotation_id: annotation_id.into(),
@@ -367,6 +368,7 @@ pub(crate) async fn replace_annotation(
     article_id: &str,
     old_id: &str,
     annotation: Annotation,
+    preserve_note: bool,
     _token: WriteToken,
 ) -> Result<Article, EntryError> {
     let path = find_entry_path(library_dir, article_id)
@@ -382,8 +384,15 @@ pub(crate) async fn replace_annotation(
         annotations[pos] = Annotation {
             created_at,
             tags,
+            content: if preserve_note {
+                annotations[pos].content.clone()
+            } else {
+                annotation.content
+            },
             ..annotation
         };
+    } else if preserve_note {
+        return Err(EntryError::AnnotationNotFound);
     } else {
         annotations.push(Annotation {
             created_at: chrono::Utc::now().to_rfc3339(),
@@ -411,6 +420,29 @@ pub(crate) async fn replace_annotation(
     )
     .await?;
     project_pin(library_dir, article).await
+}
+
+pub(crate) async fn set_annotation_note(
+    library_dir: &Path,
+    article_id: &str,
+    annotation_id: &str,
+    note: String,
+    token: WriteToken,
+) -> Result<Article, EntryError> {
+    let path = find_entry_path(library_dir, article_id)
+        .await?
+        .ok_or(EntryError::NotFound)?;
+    let raw = crate::fs::read_md_capped(&path).await?;
+    let (mut fm, body) = crate::md::parse_indexed(&raw, &path)?;
+    let index = fm
+        .annotations
+        .iter()
+        .position(|annotation| annotation.id == annotation_id)
+        .ok_or(EntryError::AnnotationNotFound)?;
+    let value = (!note.is_empty()).then(|| serde_json::json!(note));
+    super::documents::patch_annotation_field(&path, index, "note", value, raw, token).await?;
+    fm.annotations[index].content = note;
+    project_pin(library_dir, article_from_document(article_id, fm, body)).await
 }
 
 /// Removes an annotation by id. Returns the updated [`Article`].
@@ -645,6 +677,7 @@ Original body
             id,
             "new",
             annotation("replacement", "blue", "Recolored"),
+            false,
             WriteToken::for_test(),
         )
         .await
@@ -1272,6 +1305,7 @@ Original body
             "abcdef123456",
             "old-id",
             annotation("new-id", "red", "n"),
+            false,
             WriteToken::for_test(),
         )
         .await
@@ -1366,6 +1400,7 @@ Original body
             "abcdef123456",
             "never-existed",
             annotation("new-id", "red", ""),
+            false,
             WriteToken::for_test(),
         )
         .await

@@ -61,6 +61,7 @@ pub(crate) async fn replace_annotation(
     occurrence: Vec<u32>,
     color: String,
     note: Option<String>,
+    preserve_note: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let writer = crate::commands::require_writer(&state)?;
@@ -76,11 +77,12 @@ pub(crate) async fn replace_annotation(
         created_at: String::new(),
     };
     let article = writer
-        .replace_annotation(
+        .replace_annotation_with_note_policy(
             WriteTier::Interactive,
             article_id.clone(),
             old_id.clone(),
             annotation,
+            preserve_note.unwrap_or_default(),
         )
         .await
         .map_err(AppError::from)?;

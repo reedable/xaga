@@ -1,3 +1,4 @@
+import type { useCommentEditor } from "./useCommentEditor";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { InfoOutlined } from "@mui/icons-material";
 import {
@@ -7,7 +8,7 @@ import {
   IconButton,
   Tooltip,
 } from "@mui/material";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
 import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";
 import { ColorSwatches } from "./ColorSwatches";
@@ -15,7 +16,7 @@ import css from "./AnnotationTooltip.module.css";
 
 interface AnnotationTooltipProps {
   text: string[];
-  note?: string | null;
+  comment: ReturnType<typeof useCommentEditor>["field"];
   color: string | null;
   position: { x: number; y: number };
   onChange: (color: string | null, note: string) => void;
@@ -26,7 +27,7 @@ interface AnnotationTooltipProps {
 
 export function AnnotationTooltip({
   color,
-  note,
+  comment,
   position,
   onChange,
   onClose,
@@ -34,16 +35,6 @@ export function AnnotationTooltip({
   inspectorOpen,
 }: AnnotationTooltipProps) {
   const readOnly = useLibraryReadOnly();
-  const initialNote = note ?? "";
-  const [noteValue, setNoteValue] = useState(initialNote);
-
-  const handleNoteKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Escape") setNoteValue(initialNote);
-    },
-    [initialNote]
-  );
-
   useEffect(() => {
     window.addEventListener("blur", onClose);
     return () => window.removeEventListener("blur", onClose);
@@ -92,14 +83,9 @@ export function AnnotationTooltip({
               maxRows={6}
               size="small"
               variant="standard"
-              value={noteValue}
-              onChange={(e) => {
-                if (readOnly) return;
-                setNoteValue(e.target.value);
-                onChange(color, e.target.value);
-              }}
-              placeholder="Add a note…"
-              onKeyDown={handleNoteKeyDown}
+              {...comment}
+              placeholder="Add a comment…"
+              label="Comment"
               className={css.NoteField}
             />
           )}
@@ -108,7 +94,7 @@ export function AnnotationTooltip({
             <ColorSwatches
               disabled={readOnly}
               color={color}
-              onChange={(next) => onChange(next, noteValue)}
+              onChange={(next) => onChange(next, comment.value)}
             />
 
             {color !== null && (

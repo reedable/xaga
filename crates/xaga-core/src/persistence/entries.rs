@@ -20,6 +20,8 @@ pub enum EntryError {
     InvalidId,
     #[error("Entry not found")]
     NotFound,
+    #[error("Annotation not found")]
+    AnnotationNotFound,
     #[error("malformed frontmatter: {0}")]
     Malformed(#[from] crate::md::MdError),
     #[error("file too large (max {max_bytes} bytes)")]
@@ -52,6 +54,7 @@ impl EntryError {
             EntryError::InvalidUrl(_) => "entry:invalid-url",
             EntryError::InvalidId => "entry:invalid-id",
             EntryError::NotFound => "entry:not-found",
+            EntryError::AnnotationNotFound => "annotation:not-found",
             EntryError::Malformed(_) => "entry:malformed",
             EntryError::TooLarge { .. } => "entry:too-large",
             EntryError::ColorChangeRequiresReplace => "entry:color-change-requires-replace",
@@ -68,6 +71,7 @@ impl EntryError {
             EntryError::InvalidUrl(_) => "This item's address is invalid.",
             EntryError::InvalidId => "This item's identifier is invalid.",
             EntryError::NotFound => "This item could not be found.",
+            EntryError::AnnotationNotFound => "This annotation no longer exists.",
             EntryError::Malformed(_) => "This item's file is malformed and couldn't be read.",
             EntryError::TooLarge { .. } => "This item's file is too large to open.",
             EntryError::ColorChangeRequiresReplace => "Couldn't update the highlight color.",

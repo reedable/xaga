@@ -148,7 +148,7 @@ view colors but cannot change them.
 
 1. Select text in the reading pane.
 2. Choose a highlight color in the palette that appears.
-3. If you want to add a comment, type in **Add a note…**, then click outside the
+3. If you want to add a comment, type in **Comment**, then click outside the
    annotation controls to close them.
 
 <picture>
@@ -160,6 +160,13 @@ The highlight and optional comment form an annotation. Choose **All items →
 Saved**, then click the quoted passage in the list to return to its place in the
 article. Click the highlight to edit its comment or color. **Remove marking**,
 followed by **Remove**, removes the annotation.
+
+To add a whole-article comment, open **Article details** and choose **Comment**.
+To edit a passage comment in the Inspector, click the highlight, choose
+**Show annotation details**, then **Comment**. Xaga saves when you leave the
+field or switch to another article or annotation. Clear the field to remove
+the comment, or press Esc while editing to restore its opening value. A
+read-only library lets you view saved comments.
 
 ## Group material in Topics
 

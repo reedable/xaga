@@ -1,3 +1,4 @@
+import { waitForCommentWrites } from "./useCommentEditor";
 import { onDocumentConflict } from "../../events/documentConflict";
 import { Tab, Typography } from "@mui/material";
 import { TabList, TabContext, TabPanel } from "@mui/lab";
@@ -11,10 +12,11 @@ import { ColorSwatches } from "./ColorSwatches";
 import type { Annotation, Entry } from "../../types";
 import { RelatedEntityList } from "./RelatedEntityList";
 import { TopicMembership } from "./TopicMembership";
+import { InspectorComment } from "./InspectorComment";
 import { EntityTags } from "./EntityTags";
 import css from "./Inspector.module.css";
 
-export type InspectorView = "related" | "topics" | "tags" | "color";
+export type InspectorView = "related" | "topics" | "tags" | "color" | "comment";
 
 export type InspectorTarget = { entryId: string; annotationId?: string };
 
@@ -114,7 +116,8 @@ export function Inspector({
       let saved: Entry | Annotation | null;
       if (annotationId !== undefined) {
         if (color === entity.color) return;
-        // Read the current passage and comment before replacing its identity.
+        await waitForCommentWrites(platform, entryId);
+        // Read the passage before replacing its identity. The writer carries its saved comment.
         const article = await platform.readArticleScope(signal, entryId);
         const annotation = article.annotations.find(
           (item) => item.id === annotationId
@@ -128,7 +131,8 @@ export function Inspector({
           const updated = await platform.replaceAnnotation(
             signal,
             annotationId,
-            { ...annotation, id, color }
+            { ...annotation, id, color },
+            true
           );
           saved = updated.annotations.find((item) => item.id === id) ?? null;
         }
@@ -208,6 +212,12 @@ export function Inspector({
             value="color"
             label="Color"
           />
+          <Tab
+            data-testid="inspector-comment"
+            disableRipple
+            value="comment"
+            label="Comment"
+          />
         </TabList>
 
         <TabPanel className={css.View} value="color" tabIndex={0} keepMounted>
@@ -226,6 +236,17 @@ export function Inspector({
                 annotationId === undefined && pendingRemoval === entryId
               }
               onChange={(color) => void changeColor(color)}
+            />
+          </div>
+        </TabPanel>
+
+        <TabPanel className={css.View} value="comment" tabIndex={0}>
+          <div className={css.Comment}>
+            <InspectorComment
+              key={targetKey}
+              entryId={entryId}
+              annotationId={annotationId}
+              readOnly={readOnly}
             />
           </div>
         </TabPanel>
