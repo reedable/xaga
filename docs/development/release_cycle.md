@@ -356,12 +356,12 @@ have a 30-minute limit. Releases prepare source in a separate job, then each
 verification job and the packaging job restore the same prepared commit. The
 preparation artifact retains that commit and its release identity for 14 days.
 The packaging job depends on successful verification, and publication depends
-on successful packaging. The **Build distributable** step uses the committed
-release icons and enables Tauri's Finder automation to apply the configured DMG
-background and icon positions. The step has a 30-minute limit to bound a stalled
-build or Finder operation. After a successful build, the packaging job verifies
-the app signature and retains the app archive, disk image, checksums, and Git
-identity for 14 days.
+on successful packaging. The job uses the committed release icons and gives the
+frontend build 10 minutes, Apple Silicon compilation 60 minutes, and packaging
+30 minutes. Packaging runs the license-generation hook and enables Tauri's
+Finder automation to apply the configured DMG background and icon positions.
+After packaging succeeds, the job verifies the app signature and retains the
+app archive, disk image, checksums, and Git identity for 14 days.
 
 The PR workflow uses `pull_request` with `contents: read` and
 does not persist checkout credentials. It also runs for fork PRs, subject to

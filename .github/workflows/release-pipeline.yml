@@ -126,14 +126,22 @@ jobs:
       - name: Fetch resolved Cargo sources for notice generation
         run: cargo fetch --locked --target aarch64-apple-darwin
 
-      - name: Build distributable
+      - name: Build release frontend
         # Use committed release icons; regeneration can rewrite tracked assets.
+        timeout-minutes: 10
+        run: npm run ui:build
+
+      - name: Compile macOS Apple Silicon binary
+        timeout-minutes: 60
+        run: >-
+          npm run tauri -- build --target aarch64-apple-darwin --no-bundle
+          --config '{"build":{"beforeBuildCommand":""}}'
+
+      - name: Package macOS distributables
         timeout-minutes: 30
         env:
           TAURI_BUNDLER_DMG_IGNORE_CI: "true"
-        run: >-
-          npm run tauri -- build --target aarch64-apple-darwin
-          --config '{"build":{"beforeBuildCommand":"npm run ui:build"}}'
+        run: npm run tauri -- bundle --target aarch64-apple-darwin
 
       - name: Verify signature and preserve release identity
         env:
