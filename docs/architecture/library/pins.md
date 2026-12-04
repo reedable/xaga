@@ -84,7 +84,7 @@ includes Sites; **All items** is outside the sorted shortcuts.
 
 Site targets extend the library format to **0.12**, implemented by **0.12.0-dev**.
 Existing 0.11 libraries require the explicit
-[CLI upgrade](../library_upgrade.md#site-pins-012). Flat Entry/Feed/Topic pins
+[CLI upgrade](../../library_upgrade.md#site-pins-012). Flat Entry/Feed/Topic pins
 retain their representation and order. Older applications cannot edit 0.12
 libraries; their version mismatch selects read-only mode. No Site membership is
 persisted or converted, and Site references never create cache entity rows.
@@ -242,7 +242,7 @@ Groups display that unread count without a separate item count. Sorting never
 rewrites stored sequence order. The selectable navigation header shows the
 hierarchy when the sidebar is hidden; organization controls remain in the sidebar.
 
-The explicit [CLI upgrade](../library_upgrade.md#nested-pin-groups-015) validates
+The explicit [CLI upgrade](../../library_upgrade.md#nested-pin-groups-015) validates
 0.14 pin stores and advances library metadata without rewriting flat pins or
 scanning article files. Interrupted upgrades can be retried. Older libraries
 still run their required conversions before completion. Version mismatch keeps
@@ -275,7 +275,7 @@ The five-level cap is fixed. There is no adaptive heading selection or reserved
 space for shortcuts. A sufficiently short viewport or enlarged heading text can
 therefore fill the list viewport and obscure shortcuts. This limitation is
 available for hands-on review before choosing further overflow behavior. The
-[browser workflow](../development/browser_tests.md#sticky-group-headings) includes
+[browser workflow](../../development/browser_tests.md#sticky-group-headings) includes
 a reproduction and screenshot.
 
 ## Native menu

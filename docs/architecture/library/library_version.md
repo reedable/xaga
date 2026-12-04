@@ -75,7 +75,7 @@ in the old process. Opening a library still never upgrades it automatically.
 ## Feed article-view preference in 0.19
 
 The 0.19 format adds the optional local Atom extension for
-[Feed article view](feed_refresh.md#feed-article-view). Existing Feed files
+[Feed article view](../runtime/feed_refresh.md#feed-article-view). Existing Feed files
 inherit the global default, so they require no extension during upgrade.
 The explicit upgrade still advances the library manifest through the shared
 upgrade workflow.
@@ -153,4 +153,4 @@ Version 0.18 adds local Atom timestamp metadata. The explicit upgrade advances
 the library version and leaves existing Feed files readable. Feed writes preserve
 the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
-index-write time fallback. See [Feed refresh](feed_refresh.md#feed-timestamps).
+index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).

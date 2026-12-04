@@ -19,7 +19,7 @@ image consumer during favicon capture.
 Model acquisition uses the same loader lifecycle with a native WebKit direct
 download adapter. It does not navigate model responses or depend on Wry's MIME
 response-routing override. The Wry pin above remains the PDF and attachment
-routing patch. See [model acquisition](security/embedding_model_trust.md#webkit-acquisition-and-installation).
+routing patch. See [model acquisition](embedding_model_trust.md#webkit-acquisition-and-installation).
 
 ## Persistence and presentation
 
@@ -46,7 +46,7 @@ read-only library. Legacy PDFs without companions remain readable when the calle
 already knows their URL. Entry discovery includes companions under `pdfs/`, with
 canonical Entry precedence and saved-ID validation. Recovery indexes metadata-only
 PDF Entries for browsing without computing an Entry vector from their title or
-source URL. See [persisted entity identity](persisted_entity_identity.md).
+source URL. See [persisted entity identity](../library/persisted_entity_identity.md).
 
 The General setting **Show PDFs in the reading pane** controls presentation.
 It is off by default (`inline_pdf_reader` defaults to `false`). When enabled, the frontend displays validated bytes through a local Blob URL.

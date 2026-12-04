@@ -15,7 +15,7 @@ Use the design target, rather than expected intake alone, when choosing and eval
 - **Performance analysis runs at the design target.** Costs that round to zero at the average do not at the target (a full-corpus embed takes hours; an unbounded in-memory queue of content-carrying jobs reaches tens of GB at the million scale).
 - **Record unverified choices.** Identify the assumption and its code location, such as an unmeasured batch size or sequential read loop. Leave severity and scheduling for an explicit decision instead of silently accepting or changing the choice.
 
-See [Design-scale benchmarks](../development/verification.md#design-scale-benchmarks)
+See [Design-scale benchmarks](../../development/verification.md#design-scale-benchmarks)
 for reproduction commands.
 
 ## File-backed browsing with indexing off
@@ -37,9 +37,9 @@ bookmark ID sets. The shared `atom_to_feed` selected a link, normalized and
 hashed its URL, and collected an ID for every stored membership. It then scanned
 the IDs for both counts. Recovery always received an unread count of zero,
 and the computed bookmark count was discarded.
-[Recovery](../../crates/xaga-core/src/recovery/embeddings.rs) ·
-[Discovery](../../crates/xaga-core/src/persistence/feeds.rs) ·
-[Atom conversion](../../crates/xaga-core/src/atom.rs)
+[Recovery](../../../crates/xaga-core/src/recovery/embeddings.rs) ·
+[Discovery](../../../crates/xaga-core/src/persistence/feeds.rs) ·
+[Atom conversion](../../../crates/xaga-core/src/atom.rs)
 
 The measurement used a debug Rust build on an Apple M1 Max running macOS
 27.2.1. Each synthetic library contains two million Atom entry memberships.
@@ -71,13 +71,13 @@ Pin state comes from the library pin store. Since 0.18, recovery also compares
 Feed timestamps. The projected date lookup and index writes for Feeds without
 publisher dates are outside the measurements above and have not been measured at
 the design target. See [Feed timestamps](feed_refresh.md#feed-timestamps).
-[Pipeline](../../crates/xaga-core/src/embeddings/pipeline.rs) ·
-[Row projection](../../crates/xaga-core/src/embeddings/row.rs)
+[Pipeline](../../../crates/xaga-core/src/embeddings/pipeline.rs) ·
+[Row projection](../../../crates/xaga-core/src/embeddings/row.rs)
 
 The options considered below could reuse the parsed Atom document and the
 discovery outcome. Normal discovery reads and parses each file once. The existing
 identity-repair path may reread a legacy file whose local ID needs stamping.
-[Atom walk](../../crates/xaga-core/src/persistence/walk.rs)
+[Atom walk](../../../crates/xaga-core/src/persistence/walk.rs)
 
 | Option considered                         | Implementation and maintenance trade-off                                                                                                                                                                                                                                                                  |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

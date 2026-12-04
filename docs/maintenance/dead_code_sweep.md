@@ -34,7 +34,7 @@ procedure for subsequent runs.
 
 ## References
 
-- [Code visibility](../conventions/visibility.md)
+- [Code visibility](../conventions/code/visibility.md)
 - `crates/xaga-core/src/lib.rs`
 - `src/domain.ts`
 - `src/types.ts`

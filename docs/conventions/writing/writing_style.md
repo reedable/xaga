@@ -96,7 +96,7 @@ existing label already conforms.
   empty results, loading, and unavailable content. Unavailable does not mean deleted.
 - Progress names the operation in progress; claim completion only when success
   is known. Communicate status independently of animation, following the
-  [motion convention](motion.md).
+  [motion convention](../interface/motion.md).
 - Errors explain what failed, what is known about saved changes, and an available
   next step. Describe observed failure without guessing its cause or blaming the
   user or website. “We can’t find this topic” does not claim it was deleted.
@@ -105,6 +105,6 @@ existing label already conforms.
 ## Related conventions
 
 - [Documentation](documentation.md) defines organization, task lifecycle, and formats.
-- [Training maintenance](../training/README.md#writing-lessons) defines lesson and quiz guidance.
-- [Semantic vocabulary](vocabulary/semantic_vocabulary.md) and
-  [conventional vocabulary](vocabulary/conventional_vocabulary.md) define symbol naming.
+- [Training maintenance](../../training/README.md#writing-lessons) defines lesson and quiz guidance.
+- [Semantic vocabulary](../vocabulary/semantic_vocabulary.md) and
+  [conventional vocabulary](../vocabulary/conventional_vocabulary.md) define symbol naming.

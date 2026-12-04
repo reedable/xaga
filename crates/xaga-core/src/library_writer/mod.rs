@@ -1,5 +1,5 @@
 //! The library writer: the single component through which every library `.md` write
-//! flows in the one read-write instance (docs/architecture/single_writer_library_lock.md).
+//! flows in the one read-write instance (docs/architecture/runtime/single_writer_library_lock.md).
 //!
 //! Owns the library `FileLock` (no writer, no writes) and serializes writes per entity
 //! file — the whole read-modify-write runs inside a lane, so two operations on the same

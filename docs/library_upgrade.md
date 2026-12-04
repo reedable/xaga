@@ -96,7 +96,7 @@ upgrade, or restore the full backup to return to 0.9.
 ## Central pin format (0.11)
 
 Library version **0.11** stores all Entry, Feed, and Topic pins in
-[`pins.yaml`](architecture/pins.md), independently of entity content. This format
+[`pins.yaml`](architecture/library/pins.md), independently of entity content. This format
 was introduced in **0.11.0-dev** and is not 0.10-compatible.
 
 Using the CLI built with the central-pin implementation, close all library users,
@@ -195,7 +195,7 @@ Run the 0.14 CLI's `library upgrade` with the app closed. Definitions are durabl
 before cache conversion. An interrupted or failed upgrade retains its pending
 version; rerun the same command to reuse IDs and finish reconciliation. No app
 startup conversion is performed. The storage format includes rename, merge, and
-deletion records for subsequent tag functionality; see [Tag storage](architecture/tags.md).
+deletion records for subsequent tag functionality; see [Tag storage](architecture/library/tags.md).
 
 ## Nested pin groups (0.15)
 
@@ -238,7 +238,7 @@ transitions. Older applications open 0.16 libraries read-only.
 ## Library directory layout (0.17)
 
 The 0.17 upgrade moves supporting data into visible `metadata/` and runtime
-files into `.xaga/`. See [Library directory layout](architecture/library_layout.md)
+files into `.xaga/`. See [Library directory layout](architecture/library/library_layout.md)
 for the complete structure and backup contract. Existing database files move
 without discarding vectors. Shared favicon references are updated in Markdown;
 article body image references and primary content directory locations remain.

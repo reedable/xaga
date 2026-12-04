@@ -90,8 +90,8 @@ supports only the reverse lookup from an Entry or annotation to its Topics
 the reverse index even when no content needs re-embedding, because a membership
 change can leave Entry Markdown untouched.
 
-See [LanceDB write paths](single_writer_library_lock.md#lancedb-write-paths) for
-permitted producers and [Crash Consistency](crash_consistency.md) for write
+See [LanceDB write paths](../runtime/single_writer_library_lock.md#lancedb-write-paths) for
+permitted producers and [Crash Consistency](../runtime/crash_consistency.md) for write
 ordering and recovery.
 
 ## Conversion from the root layout

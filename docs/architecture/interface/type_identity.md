@@ -40,7 +40,7 @@ collection merely because it has counts.
 
 The platform adapter supplies Entry, Feed, Topic, Annotation, and Site kinds from
 validated native payloads. See
-[Collections and identity](organization_model.md#collections-and-identity) for
+[Collections and identity](../library/organization_model.md#collections-and-identity) for
 the type hierarchy.
 
 When `TauriPlatform` rejects an individual list or search item or a validated

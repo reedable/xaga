@@ -18,7 +18,7 @@ We defend against path traversal by never using remote data as a filename. Feeds
 
 Local Feed identity is stored separately in the `urn:xaga:atom` namespace
 (`xaga:id`). Publisher refresh cannot change it. Filenames index saved local
-identity and must agree with it; see [persisted entity identity](../persisted_entity_identity.md).
+identity and must agree with it; see [persisted entity identity](../library/persisted_entity_identity.md).
 
 `normalize_url` also upgrades `http://` to `https://` at add time, so a feed's canonical fetch URL is https.
 

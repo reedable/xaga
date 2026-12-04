@@ -88,7 +88,7 @@ Unpinning preserves the open list and reading pane context.
 ## Reading state, bookmarks, and color
 
 Unread is Entry reading state, separate from organizational Tags. Its lifecycle
-and storage are described in [the library upgrade guide](../library_upgrade.md).
+and storage are described in [the library upgrade guide](../../library_upgrade.md).
 Feed, Topic, and Site unread counts summarize member Entries rather than express
 reading state on those collections.
 
@@ -116,7 +116,7 @@ In the ListView, articles show their bookmark color as a full-height
 `0.25rem` left border with no top or bottom inset. Unmarked articles reserve the same horizontal space.
 Screen readers receive “Bookmarked, [color]” alongside the title. Assignment,
 recoloring, and removal update the indicator while preserving open-list membership
-under the [ListView contract](list_view.md). Annotation presentation is unchanged.
+under the [ListView contract](../interface/list_view.md). Annotation presentation is unchanged.
 
 Every color-marked Entry is eligible for bookmark export,
 including formats unable to carry color. Saved includes marked articles, stored PDFs,
@@ -128,7 +128,7 @@ bookmark preserve the comment; editing or clearing the comment preserves color,
 article body, and passage annotations. Loaded `Article.note` carries the comment.
 The trusted `set_article_note` command uses the serialized Entry writer lane and
 requires a writable library. Whole-article comments are not copied into LanceDB
-or embedded. The [Inspector’s Comment view](article_inspector.md#comments)
+or embedded. The [Inspector’s Comment view](../interface/article_inspector.md#comments)
 edits the comment for its explicit target. Passage comments are stored with
 the Annotation and enter its embedding.
 
@@ -166,7 +166,7 @@ The Inspector's Article and Annotation Tags views presents searchable selectable
 a chip immediately assigns/removes that tag; removal preserves its definition.
 An unmatched name offers Create “name”, which creates and assigns. No Save step
 is required. The shared Inspector handles Articles and Annotations; its
-presentation is specified in [Inspector](article_inspector.md). Annotation
+presentation is specified in [Inspector](../interface/article_inspector.md). Annotation
 assignment targets both the parent Entry ID and the Annotation ID.
 
 A Tags sidebar multi-select list browses articles and annotations directly
@@ -175,7 +175,7 @@ text and Unread/Saved/All filters. Saved includes annotations and color-marked
 articles. Selecting an annotation opens its parent at the passage.
 With tags selected, the Unread button is hidden and a retained/default Unread
 filter is treated as All; Saved and All remain available. Presentation and sorting
-are specified in [ListView behavior](list_view.md#tag-browsing).
+are specified in [ListView behavior](../interface/list_view.md#tag-browsing).
 Responsive access extends the existing selectable ListView header. The combined
 unread count counts unread Entries in the intersection once, not the sum of tag
 counts. State or assignment changes preserve the current list until explicit
@@ -251,6 +251,6 @@ Hold the library write lock and use writer serialization for saved changes.
 After a write succeeds, pass its action and saved values to the index and UI as
 typed data. Preserve read-only behavior
 and make library-wide operations safe to interrupt and retry at the declared
-[design scale](design_scale.md). See the
-[version lifecycle](../development/release_cycle.md#version-lifecycle) for
+[design scale](../runtime/design_scale.md). See the
+[version lifecycle](../../development/release_cycle.md#version-lifecycle) for
 releasing storage-format changes.

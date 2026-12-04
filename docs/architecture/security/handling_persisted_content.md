@@ -16,7 +16,7 @@ Later traversals can warn again if the problem persists.
 Valid records continue to be processed. A parse failure makes discovery
 incomplete, so recovery withholds absence-based deletions from the derived
 index. The warnings are diagnostic log entries. Identity conflicts follow the
-[persisted entity identity](../persisted_entity_identity.md) contract.
+[persisted entity identity](../library/persisted_entity_identity.md) contract.
 
 ## Rendering (markdown → reading pane)
 
@@ -115,7 +115,7 @@ previously saved image files for matching URLs.
 
 Capture diagnostics distinguish the preference from actual fetch attempts and
 explain skipped capture, including when the page exhausts the loader deadline
-before fetching begins. See [Article loading diagnostics](../article_loading_diagnostics.md#article-image-capture).
+before fetching begins. See [Article loading diagnostics](../runtime/article_loading_diagnostics.md#article-image-capture).
 
 The reading pane displays local content before waiting for recovery. Only the currently
 viewed field is recovered. Acquisition uses an isolated image-purpose loader;
@@ -263,7 +263,7 @@ indentation, and collections are delegated to the serializer. The framing code
 is `crates/xaga-core/src/md.rs::patch_document`.
 
 Existing entry and topic documents are validated before modification, including
-saved identity against the filename lookup index. See [persisted entity identity](../persisted_entity_identity.md). Malformed
+saved identity against the filename lookup index. See [persisted entity identity](../library/persisted_entity_identity.md). Malformed
 frontmatter aborts the operation; a parse failure must not trigger replacement
 with fresh defaults. Article saves validate before storing images as well.
 

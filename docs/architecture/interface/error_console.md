@@ -52,7 +52,7 @@ construction. The trusted command policy permits the local console alongside
 Main and Settings; remote loader windows cannot retain, read, or open console
 history. Session diagnostics remain available while library layout conversion
 blocks ordinary library commands. Network enforcement limits remain those
-[documented for trusted UI windows](security/fetching_remote_content.md#main-and-settings-network-policy).
+[documented for trusted UI windows](../security/fetching_remote_content.md#main-and-settings-network-policy).
 
 ## Verification
 

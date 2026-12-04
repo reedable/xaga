@@ -5,7 +5,7 @@
 //! / `export_feeds_dialog`) and calls these directly, so a compromised renderer
 //! has no invoke door to reach them (see docs/architecture/security/command_surface.md).
 //! The write-then-enqueue orchestration stays in this layer per
-//! docs/architecture/layer_ownership.md.
+//! docs/architecture/runtime/layer_ownership.md.
 
 use std::collections::HashSet;
 use std::path::Path;

@@ -71,4 +71,4 @@ assignments. Recovery loads those records before scanning article labels, uses t
 library writer to register unknown names, and resolves reserved names through
 active transitions. Tag-ID drift is compared separately from content checksums.
 A cache rebuild reuses registry identities rather than generating new ones. See
-[Tag storage](../../../../docs/architecture/tags.md).
+[Tag storage](../../../../docs/architecture/library/tags.md).

@@ -51,7 +51,7 @@ Library versions use the application's `major.minor` convention. Each library
 stores its own completed version in `library.yaml`; it is read at runtime and is
 advanced only by an explicit successful upgrade. Patch and prerelease changes do
 not alter the library version. Changing the app version does not relabel existing
-libraries. See [library version metadata](../architecture/library_version.md).
+libraries. See [library version metadata](../architecture/library/library_version.md).
 
 ## Starting development
 

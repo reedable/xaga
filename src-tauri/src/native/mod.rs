@@ -10,7 +10,7 @@
 //! failure, exactly as when the JS layer drove the call.
 //!
 //! See docs/architecture/security/command_surface.md (why) and
-//! docs/architecture/layer_ownership.md (why the orchestration stays here).
+//! docs/architecture/runtime/layer_ownership.md (why the orchestration stays here).
 
 pub(crate) mod bookmarks;
 pub(crate) mod feeds;

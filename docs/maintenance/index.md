@@ -1,7 +1,7 @@
 # Maintenance
 
 Permanent procedures for recurring engineering work, governed by the
-[documentation convention](../conventions/documentation.md).
+[documentation convention](../conventions/writing/documentation.md).
 
 ## Review trigger
 

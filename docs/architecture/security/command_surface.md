@@ -4,7 +4,7 @@ Any JavaScript running in a webview can attempt to invoke a registered command w
 
 A compromised renderer may be restricted by its iframe sandbox, CSP, and safe HTML rendering (see [handling_persisted_content.md](handling_persisted_content.md)). A permitted command accepting an unchecked filesystem path can bypass that restriction by letting the script read or overwrite files. Intended use by a menu does not restrict other callers.
 
-See [API boundaries](../layer_ownership.md#api-boundaries) for how the UI
+See [API boundaries](../runtime/layer_ownership.md#api-boundaries) for how the UI
 reaches the native layer.
 
 ## Keep caller-selected filesystem access out of the invoke API
@@ -57,7 +57,7 @@ trusted-UI commands for process-local history. They accept no filesystem path,
 perform no library writes, and remain available during library layout conversion.
 The native window constructor applies the existing UI proxy, WebKit policy,
 download refusal, and new-window refusal before loading the local application.
-Remote loaders cannot access these commands. See [Error console](../error_console.md).
+Remote loaders cannot access these commands. See [Error console](../interface/error_console.md).
 
 ## UI error delivery
 
