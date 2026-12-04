@@ -158,6 +158,25 @@ git switch main &&
   git switch -c enhancement__pdfs--whole-document-color-bookmarks
 ```
 
+### Deliver a story
+
+After verifying the story changes, deliver them in this order:
+
+1. Commit the changes on the story branch. Every commit for the story must
+   be signed. Use `git commit -S` and verify the signatures before pushing.
+2. Push the story branch to the remote.
+3. Open a pull request from the story branch into `main` and confirm it is open.
+   If the repository allows auto-merge and the story branch requires neither
+   a major nor a minor version bump, enable auto-merge immediately after
+   opening the pull request. In Xaga, use `gh pr merge <number> --auto --merge`.
+
+If the GPG signing key is locked or the session cannot access `gh`,
+`github.com`, or both, the AI assistant must ask the human operator for help.
+State which step is blocked and what access or action is needed. Resume from
+that step once the operator resolves the blocker. Keep the story open while
+delivery is blocked. Never disable signing, create an unsigned commit, or
+bypass the push, pull request, or applicable auto-merge requirement.
+
 ### Run the application locally
 
 Use the normal development command while changing the application:
