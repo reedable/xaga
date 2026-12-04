@@ -52,6 +52,26 @@ test("Feed defaults follow the opening context and temporary choices stay in the
   await chooseView(page, "article-view", "reader");
   await expect(article).toHaveText(body);
 
+  const viewControl = page.getByTestId("article-view").getByRole("combobox");
+  const reload = control(page.getByTestId("article-pane"), "button", "refresh");
+  await reload.focus();
+  await page.keyboard.press("Tab");
+  await expect(viewControl).toBeFocused();
+  await expect(viewControl).toHaveAccessibleName(/\S/);
+
+  await page.setViewportSize({ width: 320, height: 600 });
+  const address = page.locator('input[name="article-url"]');
+  await expect(address).toBeInViewport({ ratio: 1 });
+  await expect(reload).toBeInViewport({ ratio: 1 });
+  await expect(viewControl).toBeInViewport({ ratio: 1 });
+  await viewControl.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(viewControl).toBeFocused();
+  await expect(paneView).toHaveValue("summary");
+  await expect(article).not.toHaveText(body);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   await gardenNotes.click();
   await openArticle(page, garden);
   await expect(paneView).toHaveValue("reader");

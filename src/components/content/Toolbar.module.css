@@ -14,7 +14,7 @@
     color-mix(in srgb, currentColor 12%, transparent);
   display: flex;
   flex: 1;
-  height: 1.75rem;
+  min-height: 1.75rem;
   min-width: 0;
 
   input {
@@ -42,6 +42,33 @@
 :global(.MuiButtonBase-root.MuiMenuItem-root),
 :global(.MuiButtonBase-root.MuiMenuItem-root) svg {
   font-size: 0.8125rem;
+}
+
+.ReloadAndView {
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+}
+
+.ArticleView :global(.MuiSelect-select.MuiInputBase-input) {
+  font-size: 0.8125rem;
+  padding: 0.1875rem 1.5rem 0.1875rem 0.375rem;
+}
+
+@container item-view (width < 25rem) {
+  .Toolbar {
+    margin-inline: 0.5rem;
+    align-items: flex-start;
+  }
+
+  .AddressBar {
+    flex-wrap: wrap;
+  }
+
+  .AddressBar input[name="article-url"] {
+    flex-basis: 75%;
+    min-height: 1.75rem;
+  }
 }
 
 .Favicon {

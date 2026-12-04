@@ -3,8 +3,6 @@ import { getLayoutWidth } from "../../utils/layoutWidth";
 import { Close } from "@mui/icons-material";
 import {
   Drawer,
-  MenuItem,
-  TextField,
   IconButton,
   Tooltip,
   Typography,
@@ -285,27 +283,16 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               : undefined
           }
           inspectorOpen={inspectorOpen}
+          articleView={
+            (url || entryId) && !isPdf && !blocked && viewReady
+              ? {
+                  value: htmlReaderView,
+                  onChange: (view) =>
+                    setPresentation({ target, openingFeedId, view }),
+                }
+              : undefined
+          }
         />
-
-        {(url || entryId) && !isPdf && !blocked && viewReady && (
-          <TextField
-            select
-            size="small"
-            label="Article view"
-            name="article-view"
-            data-testid="article-view"
-            value={htmlReaderView}
-            onChange={(event) => {
-              const view = event.target.value;
-              if (view === "summary" || view === "reader") {
-                setPresentation({ target, openingFeedId, view });
-              }
-            }}
-          >
-            <MenuItem value="summary">Summary</MenuItem>
-            <MenuItem value="reader">Reader</MenuItem>
-          </TextField>
-        )}
         <div className={css.ReaderAndInspector}>
           {isResolving ? (
             <div role="status" className={css.Placeholder}>

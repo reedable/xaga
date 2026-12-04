@@ -366,7 +366,7 @@ inherit the setting in Appearance. Xaga uses the preference of the Feed you
 opened the article from, including when you return with **Back** or **Forward**.
 Articles opened from **All items** use the global default.
 
-Use **Article view** in the reading pane to switch the current article between
+Use the selector beside Reload in the article toolbar to switch between
 **Summary** and **Reader**. This choice lasts until you open another article or
 open the same article from a different Feed. You can switch views in a read-only
 library. Editing a Feed's default requires write access.
