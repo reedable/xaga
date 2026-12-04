@@ -17,7 +17,7 @@
   min-height: 1.75rem;
   min-width: 0;
 
-  input {
+  & > input[name="article-url"] {
     opacity: 0.6;
   }
 
@@ -25,7 +25,7 @@
     background: color-mix(in srgb, currentColor 3%, transparent);
     border-color: color-mix(in srgb, currentColor 40%, transparent);
 
-    input {
+    & > input[name="article-url"] {
       opacity: 1;
     }
   }
@@ -33,7 +33,7 @@
   &:hover:not(:focus-within) {
     border-color: color-mix(in srgb, currentColor 25%, transparent);
 
-    input {
+    & > input[name="article-url"] {
       opacity: 1;
     }
   }
@@ -51,8 +51,34 @@
 }
 
 .ArticleView :global(.MuiSelect-select.MuiInputBase-input) {
+  border-radius: 0.25rem;
   font-size: 0.8125rem;
   padding: 0.1875rem 1.5rem 0.1875rem 0.375rem;
+
+  &:hover {
+    background-color: color-mix(in srgb, currentColor 6%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 0.125rem solid currentColor;
+    outline-offset: -0.125rem;
+  }
+}
+
+.ArticleView .ArticleViewIcon {
+  display: none;
+  font-size: 1rem;
+  vertical-align: middle;
+}
+
+@container item-view (width < 32rem) {
+  .ArticleView .ArticleViewIcon {
+    display: inline-block;
+  }
+
+  .ArticleViewLabel {
+    display: none;
+  }
 }
 
 @container item-view (width < 25rem) {
@@ -65,7 +91,7 @@
     flex-wrap: wrap;
   }
 
-  .AddressBar input[name="article-url"] {
+  .AddressBar > input[name="article-url"] {
     flex-basis: 75%;
     min-height: 1.75rem;
   }

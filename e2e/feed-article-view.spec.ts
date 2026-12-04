@@ -55,15 +55,27 @@ test("Feed defaults follow the opening context and temporary choices stay in the
   const viewControl = page.getByTestId("article-view").getByRole("combobox");
   const reload = control(page.getByTestId("article-pane"), "button", "refresh");
   await reload.focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
   await expect(viewControl).toBeFocused();
+  await expect(viewControl).toHaveCSS("outline-style", "solid");
   await expect(viewControl).toHaveAccessibleName(/\S/);
+  await expect(paneView).toHaveCSS("opacity", "0");
+  const modeIcon = viewControl.locator('svg[aria-hidden="true"]');
+  await expect(modeIcon).toBeHidden();
+
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await expect(page.getByTestId("article-pane")).toHaveAttribute(
+    "data-presentation",
+    "inline"
+  );
+  await expect(modeIcon).toBeVisible();
 
   await page.setViewportSize({ width: 320, height: 600 });
   const address = page.locator('input[name="article-url"]');
   await expect(address).toBeInViewport({ ratio: 1 });
   await expect(reload).toBeInViewport({ ratio: 1 });
   await expect(viewControl).toBeInViewport({ ratio: 1 });
+  await expect(modeIcon).toBeVisible();
   await viewControl.press("Enter");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");

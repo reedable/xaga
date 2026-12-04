@@ -1,6 +1,7 @@
 import {
   ArrowBack,
   ArrowForward,
+  ArticleOutlined,
   Bookmark,
   Circle,
   CircleOutlined,
@@ -13,6 +14,7 @@ import {
   QrCode2,
   Refresh,
   Search,
+  ShortText,
 } from "@mui/icons-material";
 import {
   Alert,
@@ -344,6 +346,9 @@ export function Toolbar({
     [onUnreadChanged, entryId]
   );
 
+  const articleViewLabel =
+    articleView?.value === "reader" ? "Reader" : "Summary";
+
   return (
     <div className={css.Toolbar}>
       <Tooltip title="Back">
@@ -400,6 +405,46 @@ export function Toolbar({
             <AddressBar url={url ?? null} onNavigate={handleNavigate} />
 
             <div className={css.ReloadAndView}>
+              {articleView && (
+                <TextField
+                  select
+                  size="small"
+                  variant="standard"
+                  className={css.ArticleView}
+                  name="article-view"
+                  data-testid="article-view"
+                  value={articleView.value}
+                  slotProps={{
+                    input: { disableUnderline: true },
+                    select: {
+                      SelectDisplayProps: {
+                        "aria-label": `Article view, ${articleViewLabel}`,
+                      },
+                      renderValue: (value) => (
+                        <>
+                          {value === "reader" ? (
+                            <ArticleOutlined className={css.ArticleViewIcon} />
+                          ) : (
+                            <ShortText className={css.ArticleViewIcon} />
+                          )}
+                          <span className={css.ArticleViewLabel}>
+                            {articleViewLabel}
+                          </span>
+                        </>
+                      ),
+                    },
+                  }}
+                  onChange={(event) => {
+                    const view = event.target.value;
+                    if (view === "summary" || view === "reader") {
+                      articleView.onChange(view);
+                    }
+                  }}
+                >
+                  <MenuItem value="summary">Summary</MenuItem>
+                  <MenuItem value="reader">Reader</MenuItem>
+                </TextField>
+              )}
               <Tooltip
                 title={
                   isLibraryReadOnly
@@ -430,30 +475,6 @@ export function Toolbar({
               <span role="status" className={css.ScreenReaderOnly}>
                 {reloading ? "Reload in progress..." : ""}
               </span>
-              {articleView && (
-                <TextField
-                  select
-                  size="small"
-                  className={css.ArticleView}
-                  name="article-view"
-                  data-testid="article-view"
-                  value={articleView.value}
-                  slotProps={{
-                    select: {
-                      SelectDisplayProps: { "aria-label": "Article view" },
-                    },
-                  }}
-                  onChange={(event) => {
-                    const view = event.target.value;
-                    if (view === "summary" || view === "reader") {
-                      articleView.onChange(view);
-                    }
-                  }}
-                >
-                  <MenuItem value="summary">Summary</MenuItem>
-                  <MenuItem value="reader">Reader</MenuItem>
-                </TextField>
-              )}
             </div>
 
             <Tooltip title="Share">
