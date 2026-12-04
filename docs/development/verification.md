@@ -49,6 +49,41 @@ Apply the applicable native smoke procedures and the
 [least-visibility checklist](../conventions/visibility.md#operating-checklist).
 Compiler success alone cannot establish that a public symbol needs its visibility.
 
+## Design-scale benchmarks
+
+Select the benchmark that covers the affected behavior. The
+[design-scale architecture](../architecture/design_scale.md) records the target,
+fixture assumptions, results, and limits on extrapolation.
+
+```sh
+# File-backed browsing with indexing off
+cargo test --locked -p xaga-core --lib file_backed_browsing_at_design_scale -- --ignored --nocapture
+
+# Article color queries
+cargo test -p xaga-core -p xaga-cli --lib --bins --locked color_queries_at_design_scale -- --ignored --nocapture
+
+# Tag upgrade scaling point
+XAGA_TAG_SCALE_ROWS=65536 cargo test --workspace --lib --bins --locked tag_upgrade_scaling_point -- --ignored --nocapture
+
+# Tag browsing scaling curve
+cargo test --workspace --lib --bins --locked tag_browsing_scaling_curve -- --ignored --nocapture
+
+# Tag rename scaling curve
+cargo test --workspace --lib --bins --locked tag_rename_scaling_curve -- --ignored --nocapture
+
+# Tag merge at design scale
+cargo test -p xaga-core --lib tag_merge_at_design_scale --locked -- --ignored --nocapture
+
+# Annotation tag scaling
+cargo test -p xaga-core annotation_tag_scaling -- --ignored --nocapture
+```
+
+For the tag upgrade curve, run the scaling point with `XAGA_TAG_SCALE_ROWS`
+set to 2048, 4096, 8192, 16384, 32768, 65536, and 131072. To measure peak memory
+separately from compilation, run the emitted `xaga_cli` test executable under
+`/usr/bin/time -l` with `tag_upgrade_scaling_point --ignored --nocapture` and the
+same environment variable.
+
 ## Native shutdown verification
 
 `cargo test -p xaga --test window_shutdown --locked` runs the production

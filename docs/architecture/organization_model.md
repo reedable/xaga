@@ -4,6 +4,16 @@ This is the agreed target domain design. Refactors implementing it may still be
 outstanding; the definitions below do not claim every current type or storage
 path already conforms.
 
+## User data
+
+Xaga is a single-user system and follows
+[The User Owns the Data](https://github.com/reedable/reedable/blob/main/docs/principles/user_owns_data.md).
+Features preserve the meaning and spelling the user chose for saved content,
+names, and paths. Keep existing character handling. Introducing Unicode
+normalization for user-owned data requires an explicit user decision.
+Domain-specific identity rules, such as [Site hostname handling](sites.md),
+apply only within their documented scope.
+
 ## Collections and identity
 
 `Collection` is the shared browsing type for Feed, Topic, and Site. Its members
@@ -235,11 +245,12 @@ Remove a deleted tag from active selection without clearing the current list.
 The next explicit navigation/filter change refreshes membership. Removing an
 assignment in Inspector chips never deletes the tag definition.
 
-## Writing changes and releasing storage formats
+## Writing changes
 
 Hold the library write lock and use writer serialization for saved changes.
 After a write succeeds, pass its action and saved values to the index and UI as
 typed data. Preserve read-only behavior
 and make library-wide operations safe to interrupt and retry at the declared
-[design scale](design_scale.md). Storage-model changes require a minor-version
-increment during 0.x and an explicit CLI upgrade where conversion is needed.
+[design scale](design_scale.md). See the
+[version lifecycle](../development/release_cycle.md#version-lifecycle) for
+releasing storage-format changes.
