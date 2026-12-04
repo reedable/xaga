@@ -1,6 +1,6 @@
 # Development
 
-[Recurring maintenance](../maintenance/index.md) — permanent procedures for periodic engineering work.
+[Maintenance convention](../conventions/maintenance.md) — development-cycle review and sweep skills.
 
 1. [Development, Build, and Release Cycle](release_cycle.md) — version states, local builds, release candidates, final releases, and GitHub automation
 
