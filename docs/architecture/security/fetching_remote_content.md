@@ -12,7 +12,7 @@ Three invariants govern every outbound request:
 2. **Minimal, truthful disclosure** — a fetch reveals as little as possible about the app and the user, and everything it does reveal is true. Privacy is achieved by withholding information, never by misrepresenting it.
 3. **Bounded resources** — no response can exhaust the app's memory or stall it indefinitely.
 
-Where an invariant is at odds with UX, the resolution is a user-controllable trade-off whose default is the secure state (docs/principles/secure_by_default.md); see "User-controllable trade-offs".
+Where an invariant is at odds with UX, the resolution is a user-controllable trade-off whose default is the secure state under [Secure by Default](https://github.com/reedable/reedable/blob/main/docs/principles/secure_by_default.md); see "User-controllable trade-offs".
 
 ## Threat model
 
@@ -197,7 +197,7 @@ The body cap keeps its meaning under compression: reqwest inflates before `chunk
 
 ## User-controllable trade-offs
 
-Fetch behavior that trades an invariant against UX is exposed as a setting whose default is the secure state, per docs/principles/secure_by_default.md; enabling one is the user accepting the stated consequence.
+Fetch behavior that trades an invariant against UX is exposed as a setting whose default is the secure state, under [Secure by Default](https://github.com/reedable/reedable/blob/main/docs/principles/secure_by_default.md); enabling one is the user accepting the stated consequence.
 
 - **`http_allowed`** (default `false`) — allow plaintext `http://` fetches. Consequence: traffic to such feeds is readable and modifiable on path.
 - **`max_redirects`** (default 3, range 0–10; 10 is always in force, the user cannot exceed it) — redirect hops honored on the reqwest paths. Consequence of raising it: each permitted hop is another attacker-influenced URL the app will follow. The default itself is a recorded exception — see below.
@@ -240,7 +240,7 @@ and limits recorded above.
 
 ### Recorded exception to Secure by Default
 
-Every setting above defaults to its secure state, with one exception: **the `max_redirects` default is 3, not 0.** The most secure default is 0 — if a URL does not load in one shot, no redirect is followed. The default of 3 serves UX, not security, and violates docs/principles/secure_by_default.md. Any change to this default, or to the principle, must revisit this record.
+Every setting above defaults to its secure state, with one exception: **the `max_redirects` default is 3, not 0.** The most secure default is 0 — if a URL does not load in one shot, no redirect is followed. The default of 3 serves UX, not security, and is an exception to [Secure by Default](https://github.com/reedable/reedable/blob/main/docs/principles/secure_by_default.md). Any change to this default, or to the principle, must revisit this record.
 
 ## Additional loader protections
 
@@ -254,7 +254,7 @@ The proxy controls _where_ requests can go; the loader adds controls on _what_ g
 - **Injection-safe bootstrap**: the values prepended to the init script are emitted via `serde_json::to_string`, so special characters in the URL cannot break out of the script context (`article_loader.rs:69-78`).
 - **Hidden means hidden**: a hidden loader window re-hides itself on any focus event the remote page manages to trigger (`article_loader.rs:154-168`).
 - **Kill after capture (hidden loaders)**: once the page's HTML is delivered, the hidden webview is closed immediately so untrusted scripts cannot keep running or spam IPC (`receive_html`, `commands/loader_capture.rs`).
-- **Per-request timeout**: the whole load is bounded by the configurable `loader_timeout_secs`.
+- **Per-request timeout**: the whole load is bounded by the configurable `loader_timeout_secs` (default 10 seconds).
 - **PDF format validation**: the article download consumer requires a `%PDF-` prefix before persistence or presentation. Other formats produce `article:unsupported-download`; rejection does not imply a deceptive server.
 
 ### EasyPrivacy

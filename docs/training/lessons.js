@@ -71,8 +71,8 @@ const TRAINING = {
             path: "../../README.md",
           },
           {
-            title: "Secure by default",
-            path: "../principles/secure_by_default.md",
+            title: "Engineering principles and Secure by Default link",
+            path: "../principles/index.md",
           },
         ],
       },
@@ -760,8 +760,8 @@ const TRAINING = {
         ],
         references: [
           {
-            title: "Secure defaults",
-            path: "../principles/secure_by_default.md",
+            title: "Secure defaults and user-controllable trade-offs",
+            path: "../architecture/security/fetching_remote_content.md#user-controllable-trade-offs",
           },
           {
             title: "Resource lifetime and privacy",
