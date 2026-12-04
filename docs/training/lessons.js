@@ -1010,8 +1010,8 @@ const TRAINING = {
             path: "../../src/main.tsx",
           },
           {
-            title: "Least visibility",
-            path: "../principles/least_visibility_principle.md",
+            title: "Code visibility",
+            path: "../conventions/visibility.md",
           },
         ],
       },
@@ -1711,8 +1711,8 @@ const TRAINING = {
             path: "../architecture/article_inspector.md",
           },
           {
-            title: "Least visibility",
-            path: "../principles/least_visibility_principle.md",
+            title: "Code visibility",
+            path: "../conventions/visibility.md",
           },
           {
             title: "Semantic vocabulary",
@@ -2602,8 +2602,8 @@ const TRAINING = {
             path: "../architecture/crash_consistency.md",
           },
           {
-            title: "Least visibility",
-            path: "../principles/least_visibility_principle.md",
+            title: "Code visibility",
+            path: "../conventions/visibility.md",
           },
           {
             title: "Consolidation and DRY",

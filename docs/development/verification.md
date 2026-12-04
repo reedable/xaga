@@ -49,7 +49,7 @@ documentation warnings are errors throughout the command. It stops at the first
 failure and requires the documented macOS desktop test environment.
 
 Apply the applicable native smoke procedures and the
-[least-visibility checklist](../principles/least_visibility_principle.md#operating-checklist).
+[least-visibility checklist](../conventions/visibility.md#operating-checklist).
 Compiler success alone cannot establish that a public symbol needs its visibility.
 
 ## Native shutdown verification

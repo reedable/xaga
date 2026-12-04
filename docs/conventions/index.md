@@ -10,6 +10,10 @@ Conventions for code and documentation, as distinct from what the system is (arc
 
 [Documentation](documentation.md) — durable and transient documents, task lifecycle, structure, filenames, and labels.
 
+## Code visibility
+
+[Code visibility](visibility.md) — Rust and TypeScript access rules and review checks.
+
 ## Code formatting
 
 [Formatting](formatting.md) — format changes and pass the repository-wide check

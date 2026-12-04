@@ -4,6 +4,9 @@ Any JavaScript running in a webview can attempt to invoke a registered command w
 
 A compromised renderer may be restricted by its iframe sandbox, CSP, and safe HTML rendering (see [handling_persisted_content.md](handling_persisted_content.md)). A permitted command accepting an unchecked filesystem path can bypass that restriction by letting the script read or overwrite files. Intended use by a menu does not restrict other callers.
 
+See [API boundaries](../layer_ownership.md#api-boundaries) for how the UI
+reaches the native layer.
+
 ## Keep caller-selected filesystem access out of the invoke API
 
 Tauri 2.12 enforces capability checks for custom commands from remote origins before Xaga's invoke handler runs. `src-tauri/command_registry.json` is the single registration and classification source. `build.rs` generates the handler expression, native command lists, and application permissions in `OUT_DIR`; duplicate command names fail the build. `capabilities/loader.json` grants only loader callbacks to HTTP/HTTPS origins in `loader-*` windows; `capabilities/trusted-ui.json` grants application commands only to local `main`, `settings`, and `error-console` windows. Neither grants remote pages access to application commands. Rust still checks the window label and library-write permission after Tauri’s capability check. It rejects unknown commands even in trusted windows.

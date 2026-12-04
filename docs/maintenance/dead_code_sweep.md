@@ -34,7 +34,7 @@ procedure for subsequent runs.
 
 ## References
 
-- [Least visibility](../principles/least_visibility_principle.md)
+- [Code visibility](../conventions/visibility.md)
 - `crates/xaga-core/src/lib.rs`
 - `src/domain.ts`
 - `src/types.ts`

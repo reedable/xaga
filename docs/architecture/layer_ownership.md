@@ -20,6 +20,21 @@ Place a capability according to its responsibility, regardless of which caller f
 
 Code that prints per-file progress or applies CLI-specific early exits mixes logic with presentation. Separate those responsibilities before sharing the logic through core. If sharing requires progress callbacks or operating modes, assess that added API explicitly.
 
+## API boundaries
+
+Xaga applies [Least Visibility](https://github.com/reedable/reedable/blob/main/docs/principles/least_visibility.md)
+at its crate and platform boundaries.
+
+- Core exposes the operations and types Tauri and the CLI need through
+  deliberate re-exports such as `types.rs` and `embeddings/mod.rs`. The
+  embedding pipeline and row implementation stay within Core and are
+  accessible at most as `pub(crate)`.
+- UI components request native work through the `Platform` interface in
+  [`src/platform`](../../src/platform). `TauriPlatform` implements that interface
+  through the Tauri command API. UI components use that interface for native
+  work. Each additional `Platform` method expands the API. See the
+  [Tauri command surface](security/command_surface.md) for native access rules.
+
 ## Library version ownership
 
 Core owns `library.yaml`, its schema, parsing, serialization, migration-state
