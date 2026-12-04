@@ -2517,8 +2517,8 @@ const TRAINING = {
         ],
         references: [
           {
-            title: "Release trace and draft incident runbook",
-            path: "../development/release_supply_chain_assessment.md",
+            title: "Draft release supply chain incident runbook",
+            path: "../development/release_supply_chain_incident_runbook.md",
           },
           {
             title: "Shared release pipeline",
