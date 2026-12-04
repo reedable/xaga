@@ -124,6 +124,7 @@ async fn verify(app: tauri::AppHandle) {
             large_capture,
             None,
             None,
+            true,
         )
         .await
     });
@@ -191,6 +192,7 @@ async fn verify(app: tauri::AppHandle) {
             body,
             None,
             None,
+            true,
         )
         .await
     });
@@ -223,6 +225,7 @@ async fn verify(app: tauri::AppHandle) {
         "<title>First</title><p>First capture.</p>".into(),
         None,
         None,
+        true,
     );
     let second = article_processor::process_capture(
         &app,
@@ -231,6 +234,7 @@ async fn verify(app: tauri::AppHandle) {
         "<title>Second</title><p>Second capture.</p>".into(),
         None,
         None,
+        true,
     );
     let (first, second) = tokio::join!(first, second);
     assert_eq!(
@@ -243,9 +247,16 @@ async fn verify(app: tauri::AppHandle) {
     );
 
     let attempt = diagnostics.create_attempt("load");
-    let outcome =
-        article_processor::process_capture(&app, &attempt, source_url, String::new(), None, None)
-            .await;
+    let outcome = article_processor::process_capture(
+        &app,
+        &attempt,
+        source_url,
+        String::new(),
+        None,
+        None,
+        true,
+    )
+    .await;
     assert_eq!(
         outcome.err().expect("empty capture must fail").code(),
         "article:processing"

@@ -54,7 +54,8 @@ export async function processEntry(
   url: string,
   html: string,
   loaderFavicon?: LoaderFavicon | null,
-  phase?: (step: ArticleDiagnosticStep) => void
+  phase?: (step: ArticleDiagnosticStep) => void,
+  useDeclaredFavicon = true
 ): Promise<{
   title: string;
   markdown: string;
@@ -73,10 +74,11 @@ export async function processEntry(
   doc.head.prepend(base);
 
   // Prefer the loader's pair: that URL is the one whose bytes we actually hold,
-  // so it is the one the backend must hash. Without it we fall back to reading
-  // the declared `<link rel~=icon>`, which yields a URL and no bytes — the entry
-  // then stores the remote favicon URL.
-  const favicon = loaderFavicon?.url ?? extractFavicon(doc, url);
+  // so it is the one the backend must hash. When acquisition was skipped,
+  // the declared URL can identify an already persisted shared icon.
+  const favicon =
+    loaderFavicon?.url ??
+    (useDeclaredFavicon ? extractFavicon(doc, url) : null);
 
   // Pre-Readability: the loader inlined each fetched image as a `data:` src and
   // stashed the remote URL in `data-xaga-url`. Capture that pairing now, then

@@ -21,6 +21,8 @@ function loader(enabled = true) {
       contentType: "text/html",
       documentElement: { outerHTML: "<html>Available article</html>" },
       images: [],
+      baseURI: "https://example.org/article",
+      querySelectorAll: () => [],
     },
     MutationObserver: class {
       constructor(fn: () => void) {
@@ -29,6 +31,7 @@ function loader(enabled = true) {
       observe() {}
       disconnect() {}
     },
+    URL,
     setTimeout,
     clearTimeout,
   });
@@ -76,6 +79,7 @@ describe("favicon selection", () => {
   it("prefers 32x32 over 16x16 regardless of declaration order", () => {
     const { context } = loader();
     const link = (href: string, sizes: string) => ({
+      rel: "icon",
       getAttribute: (name: string) =>
         ({ href, sizes })[name as "href" | "sizes"],
     });
@@ -86,9 +90,42 @@ describe("favicon selection", () => {
       link("/favicon-32.png", "32x32"),
     ];
 
-    expect(runInContext("__xagaFaviconUrl()", context)).toBe(
-      "https://example.org/favicon-32.png"
-    );
+    expect(runInContext("__xagaFaviconCandidates()", context)).toEqual([
+      "https://example.org/favicon-32.png",
+      "https://example.org/favicon-16.png",
+    ]);
+  });
+  it("orders later ties first and resolves against the document base", () => {
+    const { context } = loader();
+    context.document.baseURI = "https://cdn.example.org/dir/";
+    context.document.querySelectorAll = () =>
+      [
+        { rel: "icon", href: "first.png", sizes: "32x32" },
+        { rel: "apple-touch-icon", href: "touch.png", sizes: "32x32" },
+        { rel: "manifest", href: "site.webmanifest", sizes: "" },
+        { rel: "icon", href: "second.png", sizes: "16x16 32x32" },
+        { rel: "ICON", href: "vector.svg", sizes: "any" },
+        { rel: "icon", href: "last.png", sizes: "32x32" },
+      ].map(({ rel, href, sizes }) => ({
+        rel,
+        getAttribute: (name: string) =>
+          ({ href, sizes })[name as "href" | "sizes"],
+      }));
+
+    expect(runInContext("__xagaFaviconCandidates()", context)).toEqual([
+      "https://cdn.example.org/dir/vector.svg",
+      "https://cdn.example.org/dir/last.png",
+      "https://cdn.example.org/dir/second.png",
+      "https://cdn.example.org/dir/first.png",
+    ]);
+  });
+
+  it("uses the base origin for the conventional icon when no icon is declared", () => {
+    const { context } = loader();
+    context.document.baseURI = "https://cdn.example.org/dir/";
+    expect(runInContext("__xagaFaviconCandidates()", context)).toEqual([
+      "https://cdn.example.org/favicon.ico",
+    ]);
   });
 });
 
@@ -98,7 +135,10 @@ describe("deadline snapshot", () => {
     const { context, invoke, listeners } = loader();
     context.document.images = [{ src: "https://example.org/image.png" }];
     context.fetch = vi.fn().mockRejectedValue(new Error("unavailable"));
-    runInContext("__xagaFaviconUrl = function() { return null; }", context);
+    runInContext(
+      "__xagaFaviconCandidates = function() { return []; }",
+      context
+    );
 
     listeners.load();
     listeners.load();
@@ -119,7 +159,10 @@ describe("deadline snapshot", () => {
   it("keeps normal settled-page capture working", async () => {
     vi.useFakeTimers();
     const { context, invoke, listeners } = loader();
-    runInContext("__xagaFaviconUrl = function() { return null; }", context);
+    runInContext(
+      "__xagaFaviconCandidates = function() { return []; }",
+      context
+    );
     listeners.load();
     await vi.advanceTimersByTimeAsync(300);
     expect(
@@ -183,7 +226,10 @@ describe("visible loader close", () => {
   it("captures the current page again after initial capture completes", async () => {
     vi.useFakeTimers();
     const { context, invoke, listeners } = loader();
-    runInContext("__xagaFaviconUrl = function() { return null; }", context);
+    runInContext(
+      "__xagaFaviconCandidates = function() { return []; }",
+      context
+    );
     listeners.load();
     await vi.advanceTimersByTimeAsync(300);
     expect(
@@ -243,7 +289,7 @@ describe("remote image preference", () => {
     const fetch = vi.fn();
     context.fetch = fetch;
     runInContext(
-      "document.images = [{ src: 'https://example.org/image.png' }]; __xagaFaviconUrl = function() { return null; }; window.__captureAndClose()",
+      "document.images = [{ src: 'https://example.org/image.png' }]; __xagaFaviconCandidates = function() { return []; }; window.__captureAndClose()",
       context
     );
     await new Promise((resolve) => setTimeout(resolve, 0));

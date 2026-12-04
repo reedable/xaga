@@ -22,6 +22,7 @@ pub struct LoaderCapture {
     pub favicon: Option<String>,
     /// That favicon's bytes as a `data:` URI, if the fetch succeeded.
     pub favicon_data: Option<String>,
+    pub(crate) favicon_candidates: Vec<String>,
 }
 
 /// Native purpose chooses the consumer, independently of page-reported MIME.
@@ -153,6 +154,108 @@ pub async fn load_via_webview(
     remote_images_allowed: bool,
     load_remote_image: bool,
     publisher_javascript_allowed: bool,
+    rules: Result<Option<RuleList>, String>,
+    allowed_domains: &[String],
+    named_stores_supported: bool,
+    proxy: Arc<xaga_core::network_proxy::ScopedProxy>,
+    attempt: ArticleLoadAttempt,
+) -> Result<LoaderCapture, String> {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
+    let use_easyprivacy = matches!(&rules, Ok(Some(_)));
+    let mut capture = load_one(
+        app,
+        pending,
+        url,
+        deadline,
+        false,
+        keep_open,
+        purpose,
+        remote_images_allowed,
+        load_remote_image,
+        publisher_javascript_allowed,
+        rules,
+        allowed_domains,
+        named_stores_supported,
+        proxy.clone(),
+        attempt.clone(),
+    )
+    .await?;
+
+    let candidates = std::mem::take(&mut capture.favicon_candidates);
+    if candidates.len() <= 1 {
+        return Ok(capture);
+    }
+
+    let mut candidates = candidates.into_iter().peekable();
+    while let Some(candidate) = candidates.next() {
+        if attempt.is_cancelled() || tokio::time::Instant::now() >= deadline {
+            break;
+        }
+        let candidate_deadline = if candidates.peek().is_some() {
+            let now = tokio::time::Instant::now();
+            now + deadline.saturating_duration_since(now) / (candidates.len() as u32 + 1)
+        } else {
+            deadline
+        };
+        attempt.add_started_event("favicon");
+        let resource = load_one(
+            app,
+            pending,
+            &candidate,
+            candidate_deadline,
+            true,
+            false,
+            LoaderPurpose::Image,
+            true,
+            true,
+            false,
+            easyprivacy_rules(use_easyprivacy),
+            &[],
+            false,
+            proxy.clone(),
+            attempt.clone(),
+        )
+        .await;
+        if let Some(data) = resource.ok().and_then(|resource| resource.image_data)
+            && let Ok(Ok(Ok(data))) = tokio::time::timeout_at(
+                deadline,
+                tauri::async_runtime::spawn_blocking(move || {
+                    crate::resource_download::prepare_favicon(data)
+                }),
+            )
+            .await
+        {
+            capture.favicon = Some(candidate);
+            capture.favicon_data = Some(data);
+            attempt.add_succeeded_event("favicon");
+            break;
+        }
+        attempt.add_event(
+            "native",
+            "favicon",
+            ArticleDiagnosticOutcome::Warning,
+            "article:favicon-unavailable",
+            "favicon candidate did not return usable bytes",
+        );
+    }
+
+    if attempt.is_cancelled() {
+        return Err("load cancelled".into());
+    }
+    Ok(capture)
+}
+
+async fn load_one(
+    app: &AppHandle,
+    pending: &PendingRequests,
+    url: &str,
+    deadline: tokio::time::Instant,
+    favicon_retry: bool,
+    keep_open: bool,
+    purpose: LoaderPurpose,
+    remote_images_allowed: bool,
+    load_remote_image: bool,
+    publisher_javascript_allowed: bool,
     easyprivacy_rules: Result<Option<RuleList>, String>,
     allowed_domains: &[String],
     named_stores_supported: bool,
@@ -162,7 +265,6 @@ pub async fn load_via_webview(
     if attempt.is_cancelled() {
         return Err("load cancelled".into());
     }
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
     let is_model = matches!(purpose, LoaderPurpose::Model(_));
     if is_model {
         let parsed = url
@@ -175,11 +277,13 @@ pub async fn load_via_webview(
     attempt.add_started_event("url_validation");
     let parsed: tauri::Url = url.parse().map_err(|e| format!("invalid URL: {e}"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        attempt.add_failed_event(
-            "url_validation",
-            "article:scheme",
-            "only HTTP and HTTPS are accepted",
-        );
+        if !favicon_retry {
+            attempt.add_failed_event(
+                "url_validation",
+                "article:scheme",
+                "only HTTP and HTTPS are accepted",
+            );
+        }
         return Err("refusing to load non-web URL scheme".into());
     }
     attempt.add_succeeded_event("url_validation");
@@ -236,7 +340,9 @@ pub async fn load_via_webview(
         keep_open = keep_open,
         image_only = purpose == LoaderPurpose::Image,
         load_remote_image = load_remote_image,
-        timeout_ms = timeout_secs.saturating_mul(1000),
+        timeout_ms = deadline
+            .saturating_duration_since(tokio::time::Instant::now())
+            .as_millis(),
     );
 
     let init_script = if is_model {
@@ -503,7 +609,13 @@ pub async fn load_via_webview(
             if let Some(window) = app.get_webview_window(&label) {
                 let _ = window.destroy();
             }
-            attempt.add_failed_event(&attempt.get_last_step(), "article:webview-create", &error);
+            if !favicon_retry {
+                attempt.add_failed_event(
+                    &attempt.get_last_step(),
+                    "article:webview-create",
+                    &error,
+                );
+            }
             return Err(error);
         }
     };
@@ -559,7 +671,7 @@ pub async fn load_via_webview(
             .map_err(|e| e.to_string())?
             .get(&id)
             .is_some_and(|request| request.partial.is_some() || request.download_active);
-        if !has_partial && !is_model {
+        if !has_partial && !is_model && !favicon_retry {
             attempt.add_failed_event(
                 "capture_wait",
                 "article:timeout",
@@ -599,16 +711,21 @@ pub async fn load_via_webview(
             Ok(capture)
         }
         Ok(Err(_)) => {
-            attempt.add_failed_event(
-                "capture_delivery",
-                "article:channel-closed",
-                "channel closed before HTML was received",
-            );
+            if !favicon_retry {
+                attempt.add_failed_event(
+                    "capture_delivery",
+                    "article:channel-closed",
+                    "channel closed before HTML was received",
+                );
+            }
             Err("channel closed before HTML was received".into())
         }
         Err(_) => {
             if is_model {
                 return Err("search model download timed out".into());
+            }
+            if favicon_retry {
+                return Err("favicon candidate timed out".into());
             }
             let step = attempt.get_last_step();
             attempt.add_failed_event("capture_wait", "article:timeout", &format!("deadline expired waiting for HTML delivery; last observed milestone={step}; underlying browser cause unknown"));

@@ -367,6 +367,26 @@ rejection returns the already captured article without favicon data. The origina
 requested favicon URL remains storage identity. Completion is matched to the accepted
 callback URL, ignoring fragments. Other backends need native verification.
 
+The isolated article loader orders page-declared HTTP(S) icons against the
+document base URL. Safari 27.2 macOS tabs preferred the SVG with `sizes="any"`,
+then a 32-by-32 raster over 16-, 64-, and 128-pixel alternatives. Later
+declarations won equal-size trials, and both missing and invalid declared
+icons fell back to another declared icon. Xaga uses declared square sizes to
+approximate this choice, trying the closest size to 32 first and treating
+`any` as scalable. With no eligible declarations, it tries `/favicon.ico` on
+the document base origin, including a cross-origin base. Safari tabs did not
+use touch or manifest icons in the controlled cases, even with a missing
+conventional icon. A manifest request alone did not supply a tab icon.
+
+Xaga tries up to eight distinct candidates. A single candidate uses the
+article loader's favicon phase. For multiple candidates, the article loader
+closes after delivering HTML. Each candidate uses a separate ephemeral
+image-purpose loader through the same scoped proxy and destination policy.
+The remaining load time is divided among remaining candidates so one stall can
+leave time for the next. The successful candidate's requested URL is the
+storage identity. If all candidates fail, the article capture carries no
+replacement favicon and the library writer retains the article's saved reference.
+
 Favicon and recovery responses use the same `ImageValidator`, for both native
 downloads and image-document callbacks. Image documents supply original bytes
 through the bounded same-origin fetch; favicon acquisition does not use a canvas
