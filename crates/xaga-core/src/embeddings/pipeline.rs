@@ -714,7 +714,16 @@ pub(crate) async fn apply_state(
     let new_unread = row.is_unread;
     let new_color = row.color.clone();
     let entry = entry_from_row(&row);
+    #[cfg(test)]
+    let started = std::time::Instant::now();
     db.upsert(row).await?;
+    #[cfg(test)]
+    if std::env::var_os("XAGA_BURST_ROWS").is_some() {
+        eprintln!(
+            "state_commit id={id} elapsed_ms={:.3}",
+            started.elapsed().as_secs_f64() * 1000.0
+        );
+    }
 
     if new_unread != old_unread {
         let _ = unread_tx.send(entry.clone());

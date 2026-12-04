@@ -132,3 +132,7 @@ harness = false
 [[test]]
 name = "article_processor_webview"
 harness = false
+
+[[test]]
+name = "interactive_read_state_webview"
+harness = false
