@@ -788,6 +788,44 @@ mod lifecycle {
         .await;
         println!("PASS: redirected favicon preserves the production article capture");
 
+        for (name, rejected, mime) in [
+            ("favicon-fallback-pdf", pdf.clone(), "application/pdf"),
+            (
+                "favicon-fallback-image",
+                b"invalid image".to_vec(),
+                "image/png",
+            ),
+        ] {
+            server.add_response(
+                &format!("/{name}"),
+                format!(
+                    r#"<!doctype html><title>Favicon retry</title>
+                       <link rel="icon" sizes="32x32" href="/favicon-destination/icon">
+                       <link rel="icon" sizes="32x32" href="/{name}/rejected">
+                       <article>original article HTML</article>"#
+                )
+                .into_bytes(),
+                "text/html",
+                None,
+                None,
+            );
+            let failed =
+                server.add_response(&format!("/{name}/rejected"), rejected, mime, None, None);
+            let mut load = start(&app, &server, name, 15).await;
+            let capture = load.result.take().unwrap().await.unwrap().unwrap();
+            assert!(capture.html.contains("original article HTML"));
+            assert_eq!(
+                capture.favicon.as_deref(),
+                Some(format!("{origin}/favicon-destination/icon").as_str())
+            );
+            assert!(capture.favicon_data.is_some());
+            assert!(capture.pdf_bytes.is_none());
+            assert!(capture.download_error.is_none());
+            assert!(failed.requests.load(Ordering::SeqCst) > 0);
+            assert_cleanup(&app, &load).await;
+            println!("PASS: {name} advances to a valid favicon");
+        }
+
         server.add_article("refused-favicon", None, None, None, true);
         let refusal = server.add_redirect(
             "/refused-favicon/icon",

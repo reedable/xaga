@@ -224,35 +224,52 @@ function __xagaFetchImages() {
 // bottom of this file can read it off a canvas. See the loader-navigation
 // section of docs/architecture/security/fetching_remote_content.md.
 // ---------------------------------------------------------------------------
-function __xagaFaviconUrl() {
-  // Same preference order as extractFavicon in entryWorker.ts.
-  var links = [].slice.call(document.querySelectorAll('link[rel~="icon"]'));
-  var preferred = null;
-  for (var i = 0; i < links.length && !preferred; i++) {
-    if (links[i].getAttribute("sizes") === "32x32") preferred = links[i];
-  }
-  for (var j = 0; j < links.length && !preferred; j++) {
-    if (links[j].getAttribute("sizes") === "16x16") preferred = links[j];
-  }
-  if (!preferred && links.length) preferred = links[0];
-
-  if (preferred) {
-    var href = preferred.getAttribute("href");
-    if (href) {
-      try {
-        return new URL(href, document.baseURI).href;
-      } catch (e) {
-        // Unparseable href: fall through to the conventional path.
+function __xagaFaviconCandidates() {
+  var candidates = [];
+  var links = document.querySelectorAll("link[rel][href]");
+  for (var i = 0; i < links.length; i++) {
+    var link = links[i];
+    if (!link.rel.toLowerCase().split(/\s+/).includes("icon")) continue;
+    if (!link.getAttribute("href").trim()) continue;
+    var url;
+    try {
+      url = new URL(link.getAttribute("href"), document.baseURI);
+    } catch (_) {
+      continue;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+    url.hash = "";
+    var sizes = (link.getAttribute("sizes") || "").toLowerCase().split(/\s+/);
+    var distance = Infinity;
+    for (var size of sizes) {
+      if (size === "any") {
+        distance = -1;
+        break;
+      }
+      var match = /^(\d+)x(\d+)$/.exec(size);
+      if (match && Number(match[1]) > 0 && match[1] === match[2]) {
+        distance = Math.min(distance, Math.abs(Number(match[1]) - 32));
       }
     }
+    candidates.push({ url: url.href, distance: distance, index: i });
   }
-  // The page declares none: try the conventional location, which is the guess
-  // the toolbar used to make from the main window.
-  try {
-    return new URL("/favicon.ico", document.baseURI).href;
-  } catch (e) {
-    return null;
+  if (candidates.length === 0) {
+    try {
+      return [new URL("/favicon.ico", document.baseURI).href];
+    } catch (_) {
+      return [];
+    }
   }
+  candidates.sort(function (a, b) {
+    return a.distance - b.distance || b.index - a.index;
+  });
+  return Array.from(
+    new Set(
+      candidates.map(function (candidate) {
+        return candidate.url;
+      })
+    )
+  ).slice(0, 8);
 }
 
 /** True when this document is the favicon itself, not an article. */
@@ -312,7 +329,7 @@ window.__captureAndClose = function () {
       mimeType: mimeType,
       // URL only: this window is visible and the user may be browsing it,
       // so it is never navigated away to read the favicon's bytes.
-      favicon: __xagaFaviconUrl(),
+      favicon: __xagaFaviconCandidates()[0] || null,
       faviconData: null,
     });
   });
@@ -386,7 +403,10 @@ window.addEventListener("load", function () {
         __xagaDiagnostic("images_finished");
         __xagaDiagnostic("capture_started");
         var html = __xagaSnapshotHtml();
-        var favicon = __xagaFaviconUrl();
+        var faviconCandidates =
+          __XAGA_FETCH_IMAGES__ && !window.__LOADER_KEEP_OPEN__
+            ? __xagaFaviconCandidates()
+            : [];
         try {
           __xagaDiagnostic("capture_sent");
           window.__TAURI_INTERNALS__
@@ -397,7 +417,7 @@ window.addEventListener("load", function () {
               // URL only. On the hidden single-shot path Rust navigates
               // this window to it next and the bytes come back through
               // receive_favicon; other paths keep the URL and no bytes.
-              favicon: favicon,
+              faviconCandidates: faviconCandidates,
               faviconData: null,
             })
             .then(function (consumed) {

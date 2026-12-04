@@ -27,6 +27,7 @@ pub(crate) struct ProcessedArticle {
 
 #[derive(serde::Serialize)]
 pub(crate) struct ProcessorCapture {
+    use_declared_favicon: bool,
     url: String,
     html: String,
     favicon: Option<ProcessorFavicon>,
@@ -78,8 +79,10 @@ pub(crate) async fn process_capture<R: Runtime>(
     html: String,
     favicon: Option<String>,
     favicon_data: Option<String>,
+    use_declared_favicon: bool,
 ) -> Result<ProcessedArticle, AppError> {
     let capture = ProcessorCapture {
+        use_declared_favicon,
         url: url.into(),
         html,
         favicon: favicon

@@ -224,6 +224,7 @@ pub(crate) async fn load_article(
             capture.html,
             capture.favicon,
             capture.favicon_data,
+            keep_open || !load_remote_image,
         )
         .await?;
         Ok(LoadArticleResult {

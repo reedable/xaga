@@ -117,6 +117,20 @@ describe("processEntry — favicon", () => {
     expect(favicon).toBe("https://site.test/declared.ico");
     expect(Object.keys(imageData)).toHaveLength(0);
   });
+  it("leaves the favicon absent when loader acquisition failed", async () => {
+    const { favicon, imageData } = await processEntry(
+      "https://site.test/a",
+      articleHtml("<p>text</p>").replace(
+        "<head>",
+        '<head><link rel="icon" href="/declared.ico">'
+      ),
+      null,
+      undefined,
+      false
+    );
+    expect(favicon).toBeNull();
+    expect(imageData).toEqual({});
+  });
 });
 
 // `extract_images` (Rust) rewrites exactly one shape: a markdown image

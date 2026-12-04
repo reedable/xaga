@@ -88,6 +88,7 @@ pub(crate) async fn capture_and_close_loader<R: tauri::Runtime>(
             html,
             favicon,
             favicon_data,
+            true,
         )
         .await;
         event.processing = false;
@@ -118,6 +119,7 @@ pub(crate) async fn receive_html(
     mime_type: String,
     favicon: Option<String>,
     favicon_data: Option<String>,
+    favicon_candidates: Option<Vec<String>>,
 ) -> Result<bool, AppError> {
     if window.label() != format!("loader-{id}") {
         return Err(AppError::Unauthorized);
@@ -171,12 +173,25 @@ pub(crate) async fn receive_html(
         let _ = window.close();
         return Ok(true);
     }
+    let mut favicon_candidates = favicon_candidates.unwrap_or_default();
+    favicon_candidates.truncate(8);
+    if !request.acquire_images || request.keep_open || mime_type == "application/pdf" {
+        favicon_candidates.clear();
+    }
+    // Multiple candidates use separate image-purpose views so an IPC callback
+    // from an earlier document cannot complete a later candidate.
+    let has_alternatives = favicon_candidates.len() > 1;
     request.attempt.add_succeeded_event("capture_delivery");
     let capture = article_loader::LoaderCapture {
         mime_type,
         html,
-        favicon,
-        favicon_data: favicon_data.filter(|_| request.acquire_images),
+        favicon: if has_alternatives {
+            None
+        } else {
+            favicon_candidates.first().cloned().or(favicon)
+        },
+        favicon_data: favicon_data.filter(|_| request.acquire_images && !has_alternatives),
+        favicon_candidates,
         ..Default::default()
     };
 
