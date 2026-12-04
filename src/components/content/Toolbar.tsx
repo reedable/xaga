@@ -427,6 +427,9 @@ export function Toolbar({
                   </IconButton>
                 </span>
               </Tooltip>
+              <span role="status" className={css.ScreenReaderOnly}>
+                {reloading ? "Reload in progress..." : ""}
+              </span>
               {articleView && (
                 <TextField
                   select
@@ -452,9 +455,6 @@ export function Toolbar({
                 </TextField>
               )}
             </div>
-            <span role="status" className={css.ScreenReaderOnly}>
-              {reloading ? "Reload in progress..." : ""}
-            </span>
 
             <Tooltip title="Share">
               <IconButton
