@@ -1,12 +1,14 @@
 import { Alert, Button, Snackbar } from "@mui/material";
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { PlatformContext } from "../platform/Platform";
 import { FeedRefreshError } from "../utils/feedRefreshError";
 import type { FeedRefreshFailure } from "../types";
 import FeedRefreshFailuresDialog from "../components/dialogs/FeedRefreshFailuresDialog";
@@ -35,6 +37,7 @@ export default function ErrorSinkProvider({
   children: ReactNode;
   subscribeErrors?: (callback: (error: unknown) => void) => Promise<() => void>;
 }) {
+  const platform = useContext(PlatformContext);
   const [notifications, setNotifications] = useState<
     {
       id: number;
@@ -43,6 +46,7 @@ export default function ErrorSinkProvider({
       diagnosticId: string | null;
       feedFailures?: readonly FeedRefreshFailure[];
       persistent: boolean;
+      groupId: Promise<string | null>;
     }[]
   >([]);
   const [detailsId, setDetailsId] = useState<string | null>(null);
@@ -60,41 +64,101 @@ export default function ErrorSinkProvider({
   };
   const reportedIcons = useRef(new Set<string>());
 
-  const pushError = useCallback((e: unknown) => {
-    // Aborts (navigation/unmount cancelling an in-flight request) are not
-    // failures — never surface them. Every catch can forward safely.
-    if (isAbortError(e)) return;
-    const favicon = e instanceof FaviconLoadError;
-    if (favicon) {
-      if (reportedIcons.current.has(e.articleUrl)) return;
-      reportedIcons.current.add(e.articleUrl);
-    }
-    const diagnosticId =
-      e instanceof ArticleLoadError || favicon
-        ? e.diagnosticId || null
-        : isAppError(e)
-          ? (e.diagnosticId ?? null)
-          : null;
-    if (!favicon && !(e instanceof ArticleLoadError)) {
-      if (isAppError(e)) console.error(`[${e.code}] ${e.detail}`);
-      else console.error(e);
-    }
-    const message =
-      e instanceof ArticleLoadError
-        ? `Article loading failed during ${e.step.replaceAll("_", " ")}. ${e.message}`
-        : favicon
-          ? e.message
-          : errorMessage(e);
-    const notification = {
-      id: nextId.current++,
-      message,
-      diagnosticId,
-      feedFailures: e instanceof FeedRefreshError ? e.failures : undefined,
-      persistent: !!diagnosticId || e instanceof FeedRefreshError,
-      severity: favicon ? ("warning" as const) : ("error" as const),
-    };
-    setNotifications((queue) => [...queue, notification]);
-  }, []);
+  const pushError = useCallback(
+    (e: unknown) => {
+      // Aborts (navigation/unmount cancelling an in-flight request) are not
+      // failures — never surface them. Every catch can forward safely.
+      if (isAbortError(e)) return;
+      const favicon = e instanceof FaviconLoadError;
+      if (favicon) {
+        if (reportedIcons.current.has(e.articleUrl)) return;
+        reportedIcons.current.add(e.articleUrl);
+      }
+      const diagnosticId =
+        e instanceof ArticleLoadError || favicon
+          ? e.diagnosticId || null
+          : isAppError(e)
+            ? (e.diagnosticId ?? null)
+            : null;
+      if (!favicon && !(e instanceof ArticleLoadError)) {
+        if (isAppError(e)) console.error(`[${e.code}] ${e.detail}`);
+        else console.error(e);
+      }
+      const message =
+        e instanceof ArticleLoadError
+          ? `Article loading failed during ${e.step.replaceAll("_", " ")}. ${e.message}`
+          : favicon
+            ? e.message
+            : errorMessage(e);
+      const metadata =
+        e && typeof e === "object"
+          ? (e as { operation?: string; target?: string })
+          : {};
+      const base = {
+        code:
+          e instanceof ArticleLoadError
+            ? isAppError(e.cause)
+              ? e.cause.code
+              : "article:load"
+            : favicon
+              ? "favicon:load"
+              : isAppError(e)
+                ? e.code
+                : e instanceof Error
+                  ? e.name
+                  : "unknown",
+        operation:
+          e instanceof ArticleLoadError
+            ? (e.operation ?? null)
+            : favicon
+              ? "favicon"
+              : (metadata.operation ?? null),
+        target: favicon ? e.articleUrl : (metadata.target ?? null),
+        message,
+        severity: favicon ? ("warning" as const) : ("error" as const),
+        diagnosticId,
+        detail: isAppError(e)
+          ? e.detail
+          : e instanceof ArticleLoadError && isAppError(e.cause)
+            ? e.cause.detail
+            : "",
+        feedFailure: null,
+      };
+      const retain = (
+        notification: import("../errorConsole").ErrorNotification
+      ) =>
+        platform?.retainErrorNotification?.(notification).catch((error) => {
+          console.error("Error history unavailable", error);
+          return null;
+        }) ?? Promise.resolve(null);
+      const groupId =
+        e instanceof FeedRefreshError && e.failures.length
+          ? Promise.all(
+              e.failures.map((failure) =>
+                retain({
+                  ...base,
+                  code: failure.code,
+                  operation: "refresh",
+                  target: failure.id,
+                  message: failure.message,
+                  feedFailure: failure,
+                })
+              )
+            ).then((ids) => (ids.length === 1 ? ids[0] : null))
+          : retain(base);
+      const notification = {
+        id: nextId.current++,
+        groupId,
+        message,
+        diagnosticId,
+        feedFailures: e instanceof FeedRefreshError ? e.failures : undefined,
+        persistent: !!diagnosticId || e instanceof FeedRefreshError,
+        severity: favicon ? ("warning" as const) : ("error" as const),
+      };
+      setNotifications((queue) => [...queue, notification]);
+    },
+    [platform]
+  );
 
   useEffect(() => {
     if (!subscribeErrors) return;
@@ -152,6 +216,21 @@ export default function ErrorSinkProvider({
           onClose={dismiss}
         >
           {message}
+          <Button
+            data-testid="open-error-console"
+            color="inherit"
+            size="small"
+            onClick={() => {
+              if (current && platform)
+                void current.groupId
+                  .then((id) => platform.openErrorConsole(id))
+                  .catch((error) =>
+                    console.error("Error console unavailable", error)
+                  );
+            }}
+          >
+            Open error console
+          </Button>
           {!!current?.feedFailures?.length && (
             <Button
               data-testid="feed-refresh-details"

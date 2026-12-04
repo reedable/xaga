@@ -33,6 +33,9 @@ connection. Each macOS UI window has its own nonpersistent WebKit data store,
 so its proxy configuration does not replace a loader's configuration. Local
 application protocols, data images and Blob presentation do not use this proxy.
 Application settings and library persistence remain native operations.
+The Error console uses this same UI construction policy. The measurements below
+cover Main and Settings unless explicitly stated; sharing configuration does not
+establish additional network enforcement evidence.
 
 Development permits only the configured loopback development server host and
 port, pinned to a loopback address. Bundled builds have no proxy exception.

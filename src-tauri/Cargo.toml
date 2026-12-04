@@ -130,5 +130,9 @@ name = "model_download_webview"
 harness = false
 
 [[test]]
+name = "error_console_window"
+harness = false
+
+[[test]]
 name = "article_processor_webview"
 harness = false

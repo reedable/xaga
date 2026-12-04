@@ -61,6 +61,18 @@ If feeds fail to refresh, a notification shows the number of failures. Choose
 **Details** to read each feed’s name and failure reason. The list scrolls, and the
 notification stays until you dismiss it. Use **Refresh** to try again.
 
+## Revisit an error
+
+Choose **View → Error console**, or **Open error console** in a notification,
+to revisit errors from this Xaga session. The console shows the affected target
+when known, repeat count, and first and last occurrence times. **Details** opens
+the available loading diagnostics or Feed failure information. Diagnostics can
+expire before their error summary; the dialog reports when they are unavailable.
+**Copy diagnostics**, where available, copies technical information for review.
+
+Closing the console keeps its history. Quitting Xaga clears it. History is
+limited to 500 groups and 5 MiB, so older groups can disappear as new errors arrive.
+
 ## Find and read an article
 
 Choose a feed, or choose **All items** at the top of the sidebar to browse across

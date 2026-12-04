@@ -390,3 +390,115 @@ it("keeps refresh failures until dismissal and presents each failure separately"
     vi.useRealTimers();
   }
 });
+
+it("retains accepted errors, suppresses aborts and duplicate favicons, and opens the retained group", async () => {
+  let push: (error: unknown) => void = () => {};
+  function Capture() {
+    const nextPush = useErrorSink().pushError;
+    useEffect(() => {
+      push = nextPush;
+    }, [nextPush]);
+    return null;
+  }
+  const retain = vi.fn(async () => "retained-group");
+  const open = vi.fn(async () => {});
+  const platform = {
+    retainErrorNotification: retain,
+    openErrorConsole: open,
+  } as unknown as Platform;
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div"))
+  );
+  mounted.push(root);
+  await act(() =>
+    root.render(
+      <PlatformContext.Provider value={platform}>
+        <ErrorSinkProvider>
+          <Capture />
+        </ErrorSinkProvider>
+      </PlatformContext.Provider>
+    )
+  );
+  await act(() => {
+    push(new DOMException("fixture cancellation", "AbortError"));
+    push(
+      new FaviconLoadError("https://fixture.test/article", false, "attempt")
+    );
+    push(new FaviconLoadError("https://fixture.test/article", true));
+  });
+  expect(retain).toHaveBeenCalledOnce();
+  expect(retain.mock.calls[0]).toEqual([
+    expect.objectContaining({
+      target: "https://fixture.test/article",
+      diagnosticId: "attempt",
+    }),
+  ]);
+  await act(() =>
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="open-error-console"]')!
+      .click()
+  );
+  expect(open).toHaveBeenCalledWith("retained-group");
+});
+
+it("retains each failed feed and opens a batch without selecting an arbitrary feed", async () => {
+  let push: (error: unknown) => void = () => {};
+  function Capture() {
+    const nextPush = useErrorSink().pushError;
+    useEffect(() => {
+      push = nextPush;
+    }, [nextPush]);
+    return null;
+  }
+  const retain = vi.fn(async () => "retained-group");
+  const open = vi.fn(async () => {});
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { feedRefreshError } = await import("../utils/feedRefreshError");
+  const failures = ["a", "b"].map((id) => ({
+    id,
+    title: id,
+    code: "feed:http" as const,
+    message: "fixture failure",
+  }));
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div"))
+  );
+  mounted.push(root);
+  try {
+    await act(() =>
+      root.render(
+        <PlatformContext.Provider
+          value={
+            {
+              retainErrorNotification: retain,
+              openErrorConsole: open,
+            } as unknown as Platform
+          }
+        >
+          <ErrorSinkProvider>
+            <Capture />
+          </ErrorSinkProvider>
+        </PlatformContext.Provider>
+      )
+    );
+    await act(() => push(feedRefreshError(failures)));
+    expect(retain).toHaveBeenCalledTimes(2);
+    failures.forEach((failure, index) =>
+      expect(retain.mock.calls[index]).toEqual([
+        expect.objectContaining({
+          target: failure.id,
+          operation: "refresh",
+          feedFailure: failure,
+        }),
+      ])
+    );
+    await act(() =>
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="open-error-console"]')!
+        .click()
+    );
+    expect(open).toHaveBeenCalledWith(null);
+  } finally {
+    log.mockRestore();
+  }
+});

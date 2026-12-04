@@ -32,6 +32,7 @@ fn check_matrix(with_native_gate: bool) {
         "article_processor-7",
         "main",
         "settings",
+        "error-console",
         "unknown",
     ] {
         let window = WebviewWindowBuilder::new(&app, label, WebviewUrl::default())
@@ -64,7 +65,7 @@ fn check_matrix(with_native_gate: bool) {
                 );
                 let expected = match origin {
                     "tauri://localhost" => {
-                        matches!(label, "main" | "settings")
+                        matches!(label, "main" | "settings" | "error-console")
                             && command_policy::TRUSTED_COMMANDS.contains(command)
                             || label == "article_processor-7"
                                 && command_policy::PROCESSOR_COMMANDS.contains(command)

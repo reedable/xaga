@@ -19,6 +19,11 @@ of display, rather than six seconds after enqueueing. Closing the current toast
 advances the queue. Opening Details keeps its toast current; closing the dialog
 does not dismiss the toast. Clicking outside a toast does not dismiss it.
 
+Every accepted notification also enters the shared [Error console](error_console.md).
+**Open error console** opens its retained group without dismissing the toast.
+Console summaries outlive toast dismissal and can outlive the bounded diagnostic
+records they reference.
+
 Refresh is always visible beside Bookmark. During reload, its title and SR-only
 status report “Reload in progress...”; its icon rotates only when the motion
 preference permits it, following the [motion convention](../conventions/motion.md).
@@ -227,10 +232,11 @@ URL without querying the webview's current URL.
 
 ## Trusted UI network refusals
 
-Main and settings proxy observers use the same bounded diagnostic store and
+Trusted UI proxy observers use the same bounded diagnostic store and
 serialized error shape as other application errors. `app:error` is targeted to
-the corresponding webview window; `ErrorSinkProvider` is mounted in both UI
-entry points. An optional `diagnosticId` gives the existing error toast its
+the corresponding webview window; `ErrorSinkProvider` is mounted in Main,
+Settings, and the Error console. An optional `diagnosticId` gives the existing
+error toast its
 Details action. No proxy-specific UI event payload is used.
 
 `take_ui_errors` drains up to eight retained notifications for the invoking
@@ -238,7 +244,7 @@ trusted window, covering errors before its listener is installed. The frontend
 subscribes before draining and deduplicates by diagnostic ID. A new native
 window clears retained notifications from its previous instance. A burst of
 refusals shares a diagnostic record and produces one notification, with a new
-record after a one-second idle interval. Records use `main-network` or
-`settings-network` as their mode; this grouping does not establish which
+record after a one-second idle interval. Records use `main-network`, `settings-network`, or
+`error-console-network` as their mode; this grouping does not establish which
 article, frame, or element initiated a request. Details contain destination
 host and port, without URL paths, query strings, or response bodies.

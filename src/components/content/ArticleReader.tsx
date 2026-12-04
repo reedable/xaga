@@ -151,7 +151,8 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         const attempt = await ArticleLoadAttempt.create(
           platform,
           reload ? "refresh" : "render",
-          signal
+          signal,
+          url
         );
         let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
         try {

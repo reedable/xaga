@@ -121,6 +121,12 @@ export type LibraryUpgrade =
     };
 
 export interface Platform {
+  retainErrorNotification(
+    notification: import("../errorConsole").ErrorNotification
+  ): Promise<string>;
+  readErrorConsole(): Promise<import("../errorConsole").ErrorConsoleSnapshot>;
+  openErrorConsole(groupId?: string | null): Promise<void>;
+  onErrorConsoleChanged(callback: () => void): Promise<UnlistenFn>;
   onError(
     callback: (error: import("./errors").AppError) => void
   ): Promise<UnlistenFn>;

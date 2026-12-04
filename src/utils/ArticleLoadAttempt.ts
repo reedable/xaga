@@ -15,6 +15,8 @@ export default class ArticleLoadAttempt {
   private readonly platform: Platform;
   readonly id: string;
   private readonly signal?: AbortSignal;
+  private target?: string;
+  private operation?: string;
 
   private constructor(platform: Platform, id: string, signal?: AbortSignal) {
     this.platform = platform;
@@ -22,9 +24,17 @@ export default class ArticleLoadAttempt {
     this.signal = signal;
   }
 
-  static async create(platform: Platform, mode: string, signal?: AbortSignal) {
+  static async create(
+    platform: Platform,
+    mode: string,
+    signal?: AbortSignal,
+    target?: string
+  ) {
     const id = await platform.createArticleDiagnostic(mode).catch(() => "");
-    return new ArticleLoadAttempt(platform, id, signal);
+    const attempt = new ArticleLoadAttempt(platform, id, signal);
+    attempt.target = target;
+    attempt.operation = mode;
+    return attempt;
   }
 
   addEvent(
@@ -67,7 +77,13 @@ export default class ArticleLoadAttempt {
         getErrorCode(error)
       );
       if (cancelled) throw error;
-      throw new ArticleLoadError(this.id, failedStep, error);
+      throw new ArticleLoadError(
+        this.id,
+        failedStep,
+        error,
+        this.target,
+        this.operation
+      );
     }
   }
 

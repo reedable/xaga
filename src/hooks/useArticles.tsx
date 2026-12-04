@@ -78,7 +78,8 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
         (await ArticleLoadAttempt.create(
           platform,
           keepOpen ? "visible" : "load",
-          signal
+          signal,
+          url
         ));
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
@@ -162,7 +163,8 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
         (await ArticleLoadAttempt.create(
           platform,
           keepOpen ? "visible" : "refresh",
-          signal
+          signal,
+          entry.url
         ));
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
@@ -219,7 +221,12 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
     async (entryId: Entry["id"]) => {
       const signal = abortControllerRef.current.signal;
       setError(null);
-      const attempt = await ArticleLoadAttempt.create(platform, "read", signal);
+      const attempt = await ArticleLoadAttempt.create(
+        platform,
+        "read",
+        signal,
+        entryId
+      );
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
         return await attempt.runStep("read", () =>
@@ -248,7 +255,12 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
       const signal = abortControllerRef.current.signal;
       setError(null);
 
-      const attempt = await ArticleLoadAttempt.create(platform, "read", signal);
+      const attempt = await ArticleLoadAttempt.create(
+        platform,
+        "read",
+        signal,
+        entryId
+      );
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
         const article = await attempt.runStep("readback", () =>
@@ -288,7 +300,8 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
       const attempt = await ArticleLoadAttempt.create(
         platform,
         "refresh",
-        signal
+        signal,
+        entry.url
       );
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
@@ -331,7 +344,8 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
       setLoading(true);
 
       const attempt =
-        parent ?? (await ArticleLoadAttempt.create(platform, "read", signal));
+        parent ??
+        (await ArticleLoadAttempt.create(platform, "read", signal, url));
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
         return await attempt.runStep("lookup", () =>

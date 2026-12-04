@@ -25,6 +25,52 @@ type EventValue<K extends EventName> = Parameters<
 >[0];
 
 export class MockPlatform implements Platform {
+  private errorConsole: import("../../errorConsole").ErrorConsoleSnapshot = {
+    groups: [],
+    selectedId: null,
+    revision: 0,
+  };
+  async retainErrorNotification(
+    notification: import("../../errorConsole").ErrorNotification
+  ) {
+    const existing = this.errorConsole.groups.find(
+      (g) =>
+        g.code === notification.code &&
+        g.operation === notification.operation &&
+        g.target === notification.target &&
+        ((g.operation !== null && g.target !== null) ||
+          g.message === notification.message)
+    );
+    const now = Date.now();
+    const group = {
+      ...notification,
+      id: existing?.id ?? String(++this.errorConsole.revision),
+      count: (existing?.count ?? 0) + 1,
+      firstAt: existing?.firstAt ?? now,
+      lastAt: now,
+      truncated: false,
+    };
+    this.errorConsole.groups = [
+      ...this.errorConsole.groups.filter((g) => g.id !== group.id),
+      group,
+    ].slice(-500);
+    this.errorConsole.revision++;
+    this.emit("onErrorConsoleChanged", undefined);
+    return group.id;
+  }
+  async readErrorConsole() {
+    return structuredClone(this.errorConsole);
+  }
+  async openErrorConsole(groupId: string | null = null) {
+    this.errorConsole.selectedId = groupId;
+    this.errorConsole.revision++;
+    this.emit("onErrorConsoleChanged", undefined);
+    // Capture presents the same console within the browser's single window.
+    window.dispatchEvent(new CustomEvent("capture:open-error-console"));
+  }
+  onErrorConsoleChanged: Platform["onErrorConsoleChanged"] = (callback) =>
+    this.subscribe("onErrorConsoleChanged", callback);
+
   private data = createFixtures();
   private pins: PinNode[] = [{ type: "topic", id: "observations" }];
   private sequence = 0;

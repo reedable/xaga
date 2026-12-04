@@ -26,6 +26,7 @@ mod article_processor;
 mod command_policy;
 mod commands;
 mod error;
+mod error_console;
 mod events;
 mod fetch_client;
 mod library_menu;
@@ -283,6 +284,7 @@ pub fn run() {
         .manage(article_diagnostics::ArticleDiagnostics::default())
         .manage(startup.proxy_config)
         .manage(ui_network::UiErrors::default())
+        .manage(error_console::ErrorConsole::default())
         .plugin(
             // Transient article-loader webviews (label "loader-{id}", see
             // article_loader.rs) are created and closed constantly; persisting

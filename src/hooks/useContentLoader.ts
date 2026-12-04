@@ -45,7 +45,8 @@ export function useContentLoader(
       const attempt = await ArticleLoadAttempt.create(
         platform,
         refresh ? "refresh" : "load",
-        signal
+        signal,
+        url
       );
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
