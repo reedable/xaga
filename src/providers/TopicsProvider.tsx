@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import { usePins } from "./PinsContext";
 import {
   useCallback,
@@ -18,6 +19,7 @@ import TopicsContext, { type TopicsContextType } from "./TopicsContext";
 
 export function TopicsProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
+  const indexing = useEmbeddingStartupState() !== "disabled";
   const { pushError } = useErrorSink();
   const [rawTopics, setRawTopics] = useState<Topic[] | undefined>();
   const setTopics = useCallback((update: SetStateAction<Topic[]>) => {
@@ -98,18 +100,20 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
   }, [platform, setTopics]);
 
   useEffect(() => {
+    if (!indexing) return;
     const refresh = debounced(refreshTopics, { wait: 1000 });
     return subscribe(() => platform.onUnreadChanged(refresh));
-  }, [platform, refreshTopics]);
+  }, [indexing, platform, refreshTopics]);
 
   useEffect(() => {
+    if (!indexing) return;
     const refresh = debounced(refreshTopics, { wait: 1000 });
     return subscribe(() => platform.onEmbeddingsChanged(refresh));
-  }, [platform, refreshTopics]);
+  }, [indexing, platform, refreshTopics]);
 
   const value = useMemo<TopicsContextType>(
     () => ({
-      topics,
+      topics: indexing ? topics : [],
       hasLoaded: rawTopics !== undefined,
       pinnedTopicIds,
       setTopics,
@@ -119,6 +123,7 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
       getMemberships,
     }),
     [
+      indexing,
       topics,
       rawTopics,
       pinnedTopicIds,

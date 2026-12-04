@@ -346,7 +346,9 @@ pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
             app.exit(0);
         }
         id => {
-            if let Some(key) = shortcuts_menu::selection(id) {
+            if let Some(key) = shortcuts_menu::selection(id)
+                && app.state::<AppState>().document_indexing()
+            {
                 // Native menus belong to the app; shortcut navigation belongs
                 // to its main window, including when Settings owns focus.
                 if let Some(window) = app.get_webview_window("main") {

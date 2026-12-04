@@ -17,7 +17,7 @@
   targets; unavailable references remain stored until explicitly unpinned.
   See the [pin-store contract](../architecture/pins.md).
 - **`library.yaml`** owns each library’s completed major/minor version and any
-  pending migration target. Core owns the file API; an application version is a
+  pending migration target, as well as the library’s document indexing preference. Core owns the file API; an application version is a
   runtime input for comparison, never a replacement for reading the selected
   library’s metadata. See [library version](../architecture/library_version.md).
 - **`tags.yaml`** owns library tag identities, names, and pending rename/merge/delete

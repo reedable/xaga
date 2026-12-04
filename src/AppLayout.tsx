@@ -1,3 +1,5 @@
+import { ALL_ENTITIES } from "./Shortcuts";
+import { useEmbeddingStartupState } from "./hooks/useEmbeddingStartupState";
 import { onDocumentConflict } from "./events/documentConflict";
 import { Close } from "@mui/icons-material";
 import { ReadingPaneContext } from "./providers/ReadingPaneContext";
@@ -54,7 +56,26 @@ export function AppLayout({
 }) {
   useStartupFeedRefresh();
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
-  const { selectTopic, selectFeed, search, clearSearch, state } = useRouter();
+  const {
+    selectTopic,
+    selectFeed,
+    selectShortcut,
+    search,
+    clearSearch,
+    state,
+  } = useRouter();
+  const indexing = useEmbeddingStartupState() !== "disabled";
+  useEffect(() => {
+    if (indexing) return;
+    if (search !== undefined) clearSearch();
+    if (
+      state.topicId ||
+      state.siteHostname ||
+      state.tagIds ||
+      state.articleScopeId
+    )
+      selectShortcut(ALL_ENTITIES);
+  }, [clearSearch, indexing, search, selectShortcut, state]);
   const [listFilter, setListFilter] = useState<Filter>("unread");
   const appRef = useRef<HTMLDivElement>(null);
   const readingSpaceRef = useRef<HTMLDivElement>(null);
@@ -240,7 +261,7 @@ export function AppLayout({
   return (
     <ReadingPaneContext.Provider value={readingPane}>
       <div className={css.Root}>
-        <ShortcutsMenu />
+        {indexing && <ShortcutsMenu />}
         <TitleBar className={css.TitleBar} />
 
         <div ref={appRef} className={css.App}>
@@ -339,29 +360,31 @@ export function AppLayout({
                 <EntityView className={css.EntityView} />
               </div>
             </Modal>
-            <Collapse
-              className={css.SearchFrame}
-              in={search !== undefined}
-              orientation="horizontal"
-              timeout={animate ? 300 : 0}
-              easing="cubic-bezier(0.4, 0, 0.2, 1)"
-            >
-              <SearchPanel
-                drawer={searchDrawer}
-                open={search !== undefined}
-                onClose={clearSearch}
+            {indexing && (
+              <Collapse
+                className={css.SearchFrame}
+                in={search !== undefined}
+                orientation="horizontal"
+                timeout={animate ? 300 : 0}
+                easing="cubic-bezier(0.4, 0, 0.2, 1)"
               >
-                <SearchResultList
-                  searchQuery={search ?? ""}
-                  onSaveAsTopic={handleSaveSearchAsTopic}
-                />
-              </SearchPanel>
-            </Collapse>
+                <SearchPanel
+                  drawer={searchDrawer}
+                  open={search !== undefined}
+                  onClose={clearSearch}
+                >
+                  <SearchResultList
+                    searchQuery={search ?? ""}
+                    onSaveAsTopic={handleSaveSearchAsTopic}
+                  />
+                </SearchPanel>
+              </Collapse>
+            )}
           </div>
         </div>
 
         <EditTopicDialog
-          open={editingTopic !== null || isAddingTopic}
+          open={indexing && (editingTopic !== null || isAddingTopic)}
           topic={editingTopic}
           initialTitle={addTopicTitle}
           onClose={closeEditTopic}

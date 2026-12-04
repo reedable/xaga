@@ -58,6 +58,7 @@ pub(crate) fn begin_shutdown(app: &tauri::AppHandle, restart: bool, overlay: boo
 }
 
 async fn shutdown_library(state: &AppState, restart: bool) -> ShutdownReason {
+    let _transition = state.indexing_transition.lock().await;
     // Startup can hold a writer/lock before installing the service. Join that
     // initialization before taking the service so no late service escapes shutdown.
     state.model_download_requested.notify_one();
@@ -230,6 +231,7 @@ mod library_mode_tests {
     fn handle_for(dir: &std::path::Path) -> Arc<RwLock<LibraryHandle>> {
         let (writer, _) = library_writer_for_startup(dir, "0.10".parse().unwrap());
         Arc::new(RwLock::new(LibraryHandle {
+            document_indexing: true,
             path: dir.to_path_buf(),
             writer,
         }))

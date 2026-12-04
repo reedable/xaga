@@ -36,7 +36,10 @@ if (isCaptureMode) {
   );
   Object.assign(window, {
     xagaCapture: {
-      reset: () => location.reload(),
+      reset: () => {
+        void platform.setDocumentIndexing(true);
+        location.reload();
+      },
       setShowSidebar: (show: boolean) => platform.setShowSidebar(show),
     },
     __XAGA_THEME_SETTING__: captureTheme,

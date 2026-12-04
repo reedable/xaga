@@ -1,3 +1,5 @@
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { SettingsControlLabel } from "./SettingsControlLabel";
 import {
   Button,
@@ -56,6 +58,8 @@ export function GeneralSettings() {
           </Button>
         </div>
       </div>
+
+      <DocumentIndexingSetting />
 
       <Typography
         component="h2"
@@ -259,5 +263,48 @@ function ModelDownloadPromptSetting() {
         />
       }
     />
+  );
+}
+
+function DocumentIndexingSetting() {
+  const platform = usePlatform();
+  const readOnly = useLibraryReadOnly();
+  const startup = useEmbeddingStartupState();
+  const { pushError } = useErrorSink();
+  const [pending, setPending] = useState(false);
+  const helpId = useId();
+
+  async function save(enabled: boolean) {
+    setPending(true);
+    try {
+      await platform.setDocumentIndexing(enabled);
+    } catch (error) {
+      pushError(error);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <FormControlLabel
+        label="Index documents"
+        control={
+          <Switch
+            checked={startup !== "disabled"}
+            disabled={readOnly || pending || startup === "loading"}
+            onChange={(_, checked) => void save(checked)}
+            slotProps={{
+              input: { name: "document-indexing", "aria-describedby": helpId },
+            }}
+          />
+        }
+      />
+      <Typography id={helpId} variant="body2" color="text.secondary">
+        Indexing uses computation and makes browsing faster. With indexing off,
+        Xaga reads saved files, which can take longer. Text Search, Topics,
+        Sites, Tags, Shortcuts, and the Inspector are unavailable.
+      </Typography>
+    </>
   );
 }

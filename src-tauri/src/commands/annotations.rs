@@ -64,6 +64,7 @@ pub(crate) async fn replace_annotation(
     preserve_note: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
+    let _indexing = state.indexing_reads.read().await;
     let writer = crate::commands::require_writer(&state)?;
     let annotation = xaga_core::types::Annotation {
         tags: vec![],
@@ -182,6 +183,7 @@ pub(crate) async fn remove_annotation(
     annotation_id: String,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
+    let _indexing = state.indexing_reads.read().await;
     let writer = crate::commands::require_writer(&state)?;
     let article = writer
         .remove_annotation(
@@ -246,6 +248,7 @@ pub(crate) async fn remove_annotation(
 pub(crate) async fn list_annotations(
     state: State<'_, AppState>,
 ) -> Result<Vec<PartialAnnotation>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let data_dir = state.library_path();
     let db = EmbeddingsDb::open_readonly(&data_dir)
         .await

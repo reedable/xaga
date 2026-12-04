@@ -68,6 +68,19 @@ pub struct LibraryManifest {
     format_version: Option<LibraryVersion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     migration: Option<Migration>,
+    #[serde(
+        default = "default_document_indexing",
+        skip_serializing_if = "is_enabled"
+    )]
+    document_indexing: bool,
+}
+
+fn default_document_indexing() -> bool {
+    true
+}
+
+fn is_enabled(enabled: &bool) -> bool {
+    *enabled
 }
 fn deserialize_version<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
@@ -88,6 +101,8 @@ pub enum LibraryFormatError {
     Invalid(String),
     #[error("library manifest changed during the upgrade")]
     Changed,
+    #[error("library manifest is missing or incompatible with the writer version")]
+    NotWritable,
 }
 
 impl LibraryFormatError {
@@ -96,6 +111,9 @@ impl LibraryFormatError {
             Self::Io(_) => "The library version metadata could not be read.",
             Self::Invalid(_) => "The library version metadata is malformed.",
             Self::Changed => "The library version metadata changed during the upgrade.",
+            Self::NotWritable => {
+                "The library version changed. Reopen the library before changing indexing."
+            }
         }
     }
 }
@@ -108,6 +126,27 @@ pub struct LibraryUpgrade<'a> {
     _lock: &'a FileLock,
 }
 impl LibraryManifest {
+    pub fn document_indexing(&self) -> bool {
+        self.document_indexing
+    }
+
+    pub(crate) fn set_document_indexing(
+        dir: &Path,
+        version: LibraryVersion,
+        enabled: bool,
+        _token: crate::library_writer::WriteToken,
+    ) -> Result<(), LibraryFormatError> {
+        let mut manifest = Self::read(dir)?.ok_or(LibraryFormatError::NotWritable)?;
+        if !manifest.matches_version(version) {
+            return Err(LibraryFormatError::NotWritable);
+        }
+        if manifest.document_indexing != enabled {
+            manifest.document_indexing = enabled;
+            manifest.write(dir)?;
+        }
+        Ok(())
+    }
+
     pub fn format_version(&self) -> Option<LibraryVersion> {
         self.format_version
     }
@@ -175,7 +214,7 @@ impl LibraryManifest {
     pub fn matches_version(&self, version: LibraryVersion) -> bool {
         self.migration.is_none() && self.format_version == Some(version)
     }
-    fn write(&self, dir: &Path, _lock: &FileLock) -> Result<(), LibraryFormatError> {
+    fn write(&self, dir: &Path) -> Result<(), LibraryFormatError> {
         self.validate()?;
         let yaml =
             noyalib::to_string_with_config(self, &SerializerConfig::new().block_scalars(false))
@@ -187,13 +226,14 @@ impl LibraryManifest {
     pub(super) fn initialize(
         dir: &Path,
         version: LibraryVersion,
-        lock: &FileLock,
+        _lock: &FileLock,
     ) -> Result<(), LibraryFormatError> {
         Self {
             format_version: Some(version),
             migration: None,
+            document_indexing: default_document_indexing(),
         }
-        .write(dir, lock)
+        .write(dir)
     }
     /// Persist the pending state before callers mutate source files or caches.
     /// None means this library already completed the current storage upgrade.
@@ -227,11 +267,14 @@ impl LibraryManifest {
                 .as_ref()
                 .and_then(|manifest| manifest.format_version),
             migration: Some(Migration { target_version }),
+            document_indexing: previous
+                .as_ref()
+                .is_none_or(LibraryManifest::document_indexing),
         };
         // Same-target retries reuse the marker. A newer app advances only the
         // pending target, retaining the original completed source version.
         if previous.as_ref() != Some(&pending) {
-            pending.write(dir, lock)?;
+            pending.write(dir)?;
         }
         Ok(Some(LibraryUpgrade {
             dir: dir.into(),
@@ -249,8 +292,9 @@ impl LibraryUpgrade<'_> {
         LibraryManifest {
             format_version: Some(self.pending.migration.as_ref().unwrap().target_version),
             migration: None,
+            document_indexing: self.pending.document_indexing,
         }
-        .write(&self.dir, self._lock)
+        .write(&self.dir)
     }
 }
 

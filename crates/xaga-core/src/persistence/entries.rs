@@ -220,21 +220,53 @@ pub async fn read_entry_with_writer(
     id: &str,
     writer: Option<&crate::library_writer::LibraryWriter>,
 ) -> Result<Entry, EntryError> {
-    let path = find_entry_path(library_dir, id)
-        .await?
-        .ok_or(EntryError::NotFound)?;
-    let raw = super::identity::read_markdown(&path, writer, super::identity::Record::Entry).await?;
-    let fm = crate::md::parse_indexed(&raw, &path)?.0;
-    let mut entry = md_to_entry(Markdown {
-        id: id.into(),
-        fm,
-        body: String::new(),
-    });
+    let mut entry = read_entry_file(library_dir, id, writer).await?;
     entry.is_pinned = crate::pins::Pins::read(library_dir)
         .await
         .map_err(std::io::Error::other)?
         .contains(&crate::pins::PinTarget::Entry { id: id.into() });
     Ok(entry)
+}
+
+async fn read_entry_file(
+    library_dir: &Path,
+    id: &str,
+    writer: Option<&crate::library_writer::LibraryWriter>,
+) -> Result<Entry, EntryError> {
+    let path = find_entry_path(library_dir, id)
+        .await?
+        .ok_or(EntryError::NotFound)?;
+    let raw = super::identity::read_markdown(&path, writer, super::identity::Record::Entry).await?;
+    let fm = crate::md::parse_indexed(&raw, &path)?.0;
+    Ok(md_to_entry(Markdown {
+        id: id.into(),
+        fm,
+        body: String::new(),
+    }))
+}
+
+/// Resolve stored membership IDs directly against saved Entry files.
+pub async fn list_entries_from_files(
+    library_dir: &Path,
+    ids: Vec<String>,
+    writer: Option<&crate::library_writer::LibraryWriter>,
+) -> Vec<Entry> {
+    use futures::{StreamExt, stream};
+    stream::iter(ids)
+        .map(|id| async move { read_entry_file(library_dir, &id, writer).await })
+        .buffered(16)
+        .filter_map(|result| async {
+            match result {
+                Ok(entry) => Some(entry),
+                Err(EntryError::NotFound) => None,
+                Err(error) => {
+                    log::warn!("Feed membership: could not read Entry: {error}");
+                    None
+                }
+            }
+        })
+        .collect()
+        .await
 }
 
 pub(crate) async fn read_entry_metadata(library_dir: &Path, id: &str) -> Result<Entry, EntryError> {

@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import {
   useCallback,
   useEffect,
@@ -17,17 +18,20 @@ export function AllEntitiesCountsProvider({
   children: ReactNode;
 }) {
   const platform = usePlatform();
+  const indexing = useEmbeddingStartupState() !== "disabled";
   const [counts, setCounts] = useState<AllEntitiesCounts | null>(null);
 
   const refresh = useCallback(async () => {
+    if (!indexing) return;
     try {
       setCounts(await platform.getAllEntitiesCounts());
     } catch {
       setCounts(null);
     }
-  }, [platform]);
+  }, [indexing, platform]);
 
   useEffect(() => {
+    if (!indexing) return;
     void platform.getAllEntitiesCounts().then(setCounts, () => setCounts(null));
     const refreshAfterChange = debounced(refresh, { wait: 400 });
     const stopUnread = subscribe(() =>
@@ -40,9 +44,9 @@ export function AllEntitiesCountsProvider({
       stopUnread();
       stopEmbeddings();
     };
-  }, [platform, refresh]);
+  }, [indexing, platform, refresh]);
 
-  const value = useMemo(() => counts, [counts]);
+  const value = useMemo(() => (indexing ? counts : null), [indexing, counts]);
   return (
     <AllEntitiesCountsContext.Provider value={value}>
       {children}

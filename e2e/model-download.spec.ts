@@ -1,6 +1,6 @@
 import { waitForCaptureReady, control, expect, test } from "./fixtures";
 
-test("declining disables the launch prompt until enabled in Settings", async ({
+test("declining turns off indexing for the library until re-enabled in Settings", async ({
   page,
 }) => {
   const url = "/?scenario=model-download-success";
@@ -10,15 +10,15 @@ test("declining disables the launch prompt until enabled in Settings", async ({
   await control(prompt, "button", "decline-model-download").click();
   await expect(prompt).toBeHidden();
   await waitForCaptureReady(page);
-  await expect(control(page, "button", "open-model-download")).toBeEnabled();
+  await expect(control(page, "button", "search")).toHaveCount(0);
 
   await page.reload();
   await waitForCaptureReady(page);
-  await expect(control(page, "button", "open-model-download")).toBeEnabled();
+  await expect(control(page, "button", "open-model-download")).toHaveCount(0);
   await expect(prompt).toBeHidden();
 
   await page.goto("/?window=settings");
-  const setting = control(page, "switch", "model-download-prompt");
+  const setting = page.locator('input[name="document-indexing"]');
   await expect(setting).toBeEnabled();
   await expect(setting).not.toBeChecked();
   await setting.check();
@@ -66,6 +66,15 @@ test("read-only startup waits for the library choice before prompting", async ({
   await expect(control(dialog, "button", "confirm-model-download")).toHaveCount(
     0
   );
+  await control(dialog, "button", "continue-read-only").click();
+  await expect(
+    control(dialog, "button", "confirm-model-download")
+  ).toBeVisible();
+  await control(dialog, "button", "decline-model-download").click();
+  await expect(dialog).toBeHidden();
+  await expect(control(page, "button", "open-model-download")).toBeEnabled();
+
+  await page.reload();
   await control(dialog, "button", "continue-read-only").click();
   await expect(
     control(dialog, "button", "confirm-model-download")

@@ -24,6 +24,7 @@ pub(crate) use crate::command_policy::is_invoke_allowed;
 /// `read_article` is not listed either: its incidental mark-read write is skipped
 /// in-command on a read-only instance so reading stays seamless.
 pub(crate) const WRITE_COMMANDS: &[&str] = &[
+    "set_document_indexing",
     "create_tag",
     "rename_tag",
     "merge_tags",
@@ -71,6 +72,52 @@ pub(crate) fn require_writer(
     state: &crate::AppState,
 ) -> Result<xaga_core::library_writer::LibraryWriter, crate::error::AppError> {
     state.writer().ok_or(crate::error::AppError::ReadOnly)
+}
+
+pub(crate) fn requires_document_indexing(command: &str) -> bool {
+    matches!(
+        command,
+        "request_model_download"
+            | "list_annotations"
+            | "get_all_entities_counts"
+            | "set_feed_pinned"
+            | "set_topic_pinned"
+            | "list_sites"
+            | "list_site_entries"
+            | "create_topic"
+            | "create_topic_with_member"
+            | "save_topic"
+            | "list_topics"
+            | "read_topic"
+            | "delete_topic"
+            | "add_topic_entity"
+            | "remove_topic_entity"
+            | "list_topic_entities"
+            | "list_entry_topics"
+            | "rank_topics_by_entity"
+            | "search_by_entity"
+            | "search_by_text"
+            | "search_similar_topics"
+            | "reset_embeddings"
+            | "set_entry_pinned"
+            | "list_pinned_entries"
+            | "read_article_scope"
+            | "list_pins"
+            | "set_pin"
+            | "organize_pins"
+            | "list_tags"
+            | "create_tag"
+            | "read_tag_status"
+            | "rename_tag"
+            | "merge_tags"
+            | "delete_tag"
+            | "read_entry_tags"
+            | "read_annotation_tags"
+            | "set_annotation_tag"
+            | "set_entry_tag"
+            | "list_tag_entities"
+            | "count_tag_unread"
+    )
 }
 
 pub(crate) fn parse_entity_filter(

@@ -10,6 +10,7 @@ use crate::{AppState, get_bookmarked_ids, get_unread_ids};
 
 #[tauri::command]
 pub async fn list_feeds(state: State<'_, AppState>) -> Result<Vec<Feed>, AppError> {
+    let _indexing = state.indexing_reads.read().await;
     let library = state.library_path();
     let unread = get_unread_ids(&state).await?;
     feeds::list_feeds_with_writer(&library, &unread, state.writer().as_ref())
@@ -50,10 +51,13 @@ pub async fn add_feed(
         *state.referer_allowed.read().unwrap(),
         *state.gzip_allowed.read().unwrap(),
     );
-    let (unread, bookmarked) = (
-        get_unread_ids(&state).await?,
-        get_bookmarked_ids(&state).await?,
-    );
+    let (unread, bookmarked) = {
+        let _indexing = state.indexing_reads.read().await;
+        (
+            get_unread_ids(&state).await?,
+            get_bookmarked_ids(&state).await?,
+        )
+    };
     let result = if let Some(id) = &saved_id {
         feeds::refresh_saved_feed(
             &client,
@@ -134,10 +138,13 @@ pub async fn refresh_all_feeds(
         *state.referer_allowed.read().unwrap(),
         *state.gzip_allowed.read().unwrap(),
     );
-    let (unread, bookmarked) = (
-        get_unread_ids(&state).await?,
-        get_bookmarked_ids(&state).await?,
-    );
+    let (unread, bookmarked) = {
+        let _indexing = state.indexing_reads.read().await;
+        (
+            get_unread_ids(&state).await?,
+            get_bookmarked_ids(&state).await?,
+        )
+    };
     let results = feeds::refresh_all_feeds(
         &client,
         &library,
@@ -209,6 +216,7 @@ pub async fn update_feed_settings(
     article_view: Option<ArticleView>,
     state: State<'_, AppState>,
 ) -> Result<Feed, AppError> {
+    let _indexing = state.indexing_reads.read().await;
     let writer = crate::commands::require_writer(&state)?;
     let unread = get_unread_ids(&state).await?;
 
@@ -243,21 +251,26 @@ pub async fn list_entries(
     let library = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
 
-    // The .atom is the source of truth for feed membership (the id-set); LanceDB
-    // returns those entries with their state. Reload the read handle so state reflects the
-    // service's latest writes, then filter/sort as before.
+    // Feed membership comes from the saved Atom file in both browsing modes.
     let ids = feeds::list_entry_ids_with_writer(&library, url.as_deref(), state.writer().as_ref())
         .await
         .map_err(AppError::from)?;
 
-    let db = state.embeddings_read.lock().unwrap().clone();
-    let Some(db) = db else {
-        return Err(AppError::Message(
-            "embeddings read handle unavailable".to_string(),
-        ));
+    let indexing = state.indexing_reads.read().await;
+    let entries = if state.document_indexing() {
+        let db = state.embeddings_read.lock().unwrap().clone();
+        let db =
+            db.ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+        db.list_entries_by_ids(&ids).await?
+    } else {
+        drop(indexing);
+        xaga_core::persistence::entries::list_entries_from_files(
+            &library,
+            ids,
+            state.writer().as_ref(),
+        )
+        .await
     };
-
-    let entries = db.list_entries_by_ids(&ids).await.map_err(AppError::from)?;
     let mut entities = xaga_core::query::filter::filter_entities(entries, &entity_filter)
         .await
         .map_err(|e| e.to_string())?;

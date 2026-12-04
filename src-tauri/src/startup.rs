@@ -8,6 +8,13 @@ fn select_library_path(default: PathBuf, configured: Option<&str>) -> std::io::R
     Ok(default)
 }
 
+fn library_document_indexing(path: &Path) -> bool {
+    xaga_core::library::LibraryManifest::read(path)
+        .ok()
+        .flatten()
+        .is_none_or(|manifest| manifest.document_indexing())
+}
+
 #[cfg(test)]
 mod library_path_tests {
     use super::*;
@@ -38,6 +45,25 @@ mod library_path_tests {
         assert_eq!(path, configured);
         assert!(!path.exists());
         assert!(!default.exists());
+    }
+
+    #[tokio::test]
+    async fn opening_another_library_reads_its_own_indexing_preference() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let version = LibraryVersion::new(0, 21);
+        let (writer, error) = library_writer_for_startup(first.path(), version);
+        assert!(error.is_none());
+        let writer = writer.unwrap();
+        writer.set_document_indexing(version, false).await.unwrap();
+        writer.shutdown().await;
+
+        let default = first.path().to_path_buf();
+        let other = select_library_path(default.clone(), second.path().to_str()).unwrap();
+        let _other_lock = library::open(&other, version).unwrap().unwrap();
+        assert!(library_document_indexing(&other));
+        let previous = select_library_path(default, first.path().to_str()).unwrap();
+        assert!(!library_document_indexing(&previous));
     }
 }
 
@@ -138,6 +164,7 @@ mod embedding_startup_state_tests {
                 "\"awaiting_library_choice\"",
             ),
             (EmbeddingStartupState::Available, "\"available\""),
+            (EmbeddingStartupState::Disabled, "\"disabled\""),
             (EmbeddingStartupState::Unavailable, "\"unavailable\""),
         ] {
             assert_eq!(serde_json::to_string(&state).unwrap(), expected);
@@ -177,6 +204,7 @@ pub(super) fn prepare() -> Startup {
 
     // Pre-created Arcs shared between .manage() and the .setup() closure.
     let library: Arc<RwLock<LibraryHandle>> = Arc::new(RwLock::new(LibraryHandle {
+        document_indexing: true,
         path: PathBuf::new(),
         writer: None,
     }));
@@ -215,6 +243,8 @@ pub(super) fn prepare() -> Startup {
     let state = AppState {
         shutdown_started: std::sync::atomic::AtomicBool::new(false),
         embedding_initialization: Mutex::new(None),
+        indexing_transition: tokio::sync::Mutex::new(()),
+        indexing_reads: tokio::sync::RwLock::new(()),
         read_only_startup,
         library_upgrade: Arc::new(Mutex::new(Default::default())),
         library,
@@ -281,8 +311,6 @@ pub(super) fn initialize(
     state: &AppState,
     setup_gate_layout: Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let setup_account_lock = Arc::clone(&state.account_lock);
-    let setup_embeddings_read = Arc::clone(&state.embeddings_read);
     let setup_allowed_domains = Arc::clone(&state.allowed_domains);
     let setup_load_remote_image = Arc::clone(&state.load_remote_image);
     let setup_remote_images_allowed = Arc::clone(&state.remote_images_allowed);
@@ -307,10 +335,6 @@ pub(super) fn initialize(
     let setup_reader_font_family = Arc::clone(&state.html_reader_font_family);
     let setup_reader_font_size = Arc::clone(&state.html_reader_font_size);
     let setup_reader_line_height = Arc::clone(&state.html_reader_line_height);
-    let setup_svc = Arc::clone(&state.embedding_service);
-    let setup_embedding_query_model = Arc::clone(&state.embedding_query_model);
-    let setup_read_only_startup = Arc::clone(&state.read_only_startup);
-    let setup_embedding_startup_state = Arc::clone(&state.embedding_startup_state);
     let setup_settings_baseline = Arc::clone(&state.settings_baseline);
 
     // Resolve settings before creating the webview so its document-start script can apply
@@ -370,29 +394,21 @@ pub(super) fn initialize(
         .layout_upgrade_required,
         std::sync::atomic::Ordering::SeqCst,
     );
+    let document_indexing = library_document_indexing(&lib_path);
     // The EmbeddingService shares the writer's lock for its lifetime.
     let service_lock = writer.as_ref().map(|w| w.lock());
-    let service_writer = writer.clone();
-    if let Some(rename_writer) = writer.clone() {
-        let updates = rename_writer.subscribe_to_tag_updates();
-        let rename_app = app.handle().clone();
+    if let Some(writer) = writer.as_ref() {
+        let updates = writer.subscribe_to_tag_updates();
+        let app = app.handle().clone();
         tauri::async_runtime::spawn(async move {
-            if let Err(error) = rename_writer.resume_tag_renames().await {
-                events::emit_error(
-                    &rename_app,
-                    "main",
-                    crate::error::AppError::from(error).serialized(),
-                );
-            }
-            drop(rename_writer);
             while let Ok(update) = updates.recv_async().await {
                 match update {
                     Ok(snapshot) => events::emit_domain(
-                        &rename_app,
+                        &app,
                         xaga_core::events::DomainEvent::TagsChanged(snapshot),
                     ),
                     Err(error) => events::emit_error(
-                        &rename_app,
+                        &app,
                         "main",
                         crate::error::AppError::from(error).serialized(),
                     ),
@@ -404,6 +420,7 @@ pub(super) fn initialize(
         log::warn!("startup: opening library in read-only mode");
     }
     *setup_library.write().unwrap() = LibraryHandle {
+        document_indexing,
         path: lib_path.clone(),
         writer,
     };
@@ -504,42 +521,127 @@ pub(super) fn initialize(
         let _ = main.show();
     }
 
-    // Start the EmbeddingService; startup recovery runs inside it.
-    // If another instance already holds the library lock, we skip the
-    // service entirely — embeddings are available for reading but this
-    // instance will not write to LanceDB.
-    let app_handle = app.handle().clone();
-    let account_settings_path = settings_path.clone();
+    shortcuts_menu::set_visible(app.handle(), document_indexing)?;
+    start_document_indexing(app.handle(), settings_path);
+
+    // Logging is installed in every build so recovery and startup diagnostics are captured.
+    // Targets are set explicitly (`.targets` replaces the plugin defaults) so the destination
+    // is deterministic: every build persists to
+    // the xaga log dir (macOS: ~/Library/Logs/xaga/Xaga.log — the plain `xaga` name,
+    // not Tauri's identifier-derived `app.xaga`, matching the data-root rule); dev
+    // additionally mirrors to stdout and the webview console. Release logs at Info
+    // (recovery's key lines are info!/warn!); dev stays at Debug.
+    //
+    // `lance` is pinned to Warn. At Info it logs one line per row during
+    // compaction (~1800 lines per pass), which fills the plugin's 40 KB
+    // default log file and rotates our startup/recovery lines away within
+    // seconds. The file cap is raised for the same reason.
+    {
+        use tauri_plugin_log::{Target, TargetKind};
+
+        let crate_level = if cfg!(debug_assertions) {
+            log::LevelFilter::Debug
+        } else {
+            log::LevelFilter::Info
+        };
+
+        // macOS: ~/Library/Logs/xaga. Other
+        // platforms: logs under the data root — no platform-native log
+        // dir convention is asserted for them (cross-platform spike).
+        let log_dir = if cfg!(target_os = "macos") {
+            dirs::home_dir().map(|h| h.join("Library/Logs/xaga"))
+        } else {
+            xaga_core::fs::data_root().map(|d| d.join("logs"))
+        }
+        .ok_or("cannot determine log directory")?;
+        let mut targets = vec![Target::new(TargetKind::Folder {
+            path: log_dir,
+            file_name: None,
+        })];
+        if cfg!(debug_assertions) {
+            targets.push(Target::new(TargetKind::Stdout));
+            targets.push(Target::new(TargetKind::Webview));
+        }
+
+        app.handle().plugin(
+            tauri_plugin_log::Builder::default()
+                .level(log::LevelFilter::Info)
+                .level_for("xaga_lib", crate_level)
+                .level_for("xaga_core", crate_level)
+                .level_for("lance", log::LevelFilter::Warn)
+                .max_file_size(5_000_000)
+                .targets(targets)
+                .build(),
+        )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_path: PathBuf) {
+    let state = app.state::<AppState>();
+    let lib_path = state.library_path();
+    let service_writer = state.writer();
+    let service_lock = service_writer.as_ref().map(|writer| writer.lock());
+    let app_handle = app.clone();
     if service_lock.is_none() {
-        *setup_embedding_startup_state.write().unwrap() =
+        *state.embedding_startup_state.write().unwrap() =
             EmbeddingStartupState::AwaitingLibraryChoice.into();
     }
+    if let Some(writer) = service_writer.clone().filter(|_| state.document_indexing()) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let state = app.state::<AppState>();
+            let Ok(_indexing) = state.require_document_indexing().await else {
+                return;
+            };
+            if let Err(error) = writer.resume_tag_renames().await {
+                events::emit_error(
+                    &app,
+                    "main",
+                    crate::error::AppError::from(error).serialized(),
+                );
+            }
+        });
+    }
+    let read_only_startup = Arc::clone(&state.read_only_startup);
+    let embedding_startup_state = Arc::clone(&state.embedding_startup_state);
     let initialization = tauri::async_runtime::spawn(async move {
         if service_lock.is_none() {
-            await_library_choice(&setup_read_only_startup, &setup_embedding_startup_state).await;
+            await_library_choice(&read_only_startup, &embedding_startup_state).await;
         }
         let state = app_handle.state::<AppState>();
         let publish = |status| {
             emit_embedding_startup(&app_handle, status);
         };
+        if !state.document_indexing() {
+            publish(EmbeddingStartupState::Disabled);
+            return;
+        }
         let missing = !xaga_core::embeddings::model_present();
         // Preserve existing derived reads even if the model is unavailable.
         if (missing || service_lock.is_none())
             && let Ok(db) = EmbeddingsDb::open_readonly(&lib_path).await
         {
-            *setup_embeddings_read.lock().unwrap() = Some(db);
+            *state.embeddings_read.lock().unwrap() = Some(db);
         }
         if missing {
             publish(EmbeddingStartupState::Missing);
             loop {
-                state.model_download_requested.notified().await;
-                if state
-                    .shutdown_started
-                    .load(std::sync::atomic::Ordering::SeqCst)
+                let request = state.model_download_requested.notified();
+                tokio::pin!(request);
+                request.as_mut().enable();
+                if !state.document_indexing() {
+                    return;
+                }
+                request.await;
+                if !state.document_indexing()
+                    || state
+                        .shutdown_started
+                        .load(std::sync::atomic::Ordering::SeqCst)
                 {
                     return;
                 }
-                let Some(lease) = account_lease(&setup_account_lock, &account_settings_path) else {
+                let Some(lease) = account_lease(&state.account_lock, &account_settings_path) else {
                     publish(EmbeddingStartupState::DownloadBusy);
                     continue;
                 };
@@ -567,7 +669,7 @@ pub(super) fn initialize(
             Ok(model) => model,
             Err(xaga_core::embeddings::EmbeddingsError::InvalidModelFile { filename, detail }) => {
                 log::error!("startup: invalid model: {detail}");
-                let status = match account_lease(&setup_account_lock, &account_settings_path) {
+                let status = match account_lease(&state.account_lock, &account_settings_path) {
                     Some(_lease) => {
                         match xaga_core::embeddings::model::remove_invalid_model_file(filename)
                             .await
@@ -597,9 +699,10 @@ pub(super) fn initialize(
                 return;
             }
         };
-        if state
-            .shutdown_started
-            .load(std::sync::atomic::Ordering::SeqCst)
+        if !state.document_indexing()
+            || state
+                .shutdown_started
+                .load(std::sync::atomic::Ordering::SeqCst)
         {
             return;
         }
@@ -622,7 +725,7 @@ pub(super) fn initialize(
             let db = EmbeddingsDb::open_readonly(&lib_path).await;
             let (db_available, db_error) = match db {
                 Ok(db) => {
-                    *setup_embeddings_read.lock().unwrap() = Some(db);
+                    *state.embeddings_read.lock().unwrap() = Some(db);
                     // A subsequent normal startup can recover a handle
                     // that the immediate post-conversion reopen lacked.
                     use commands::library::UpgradeState;
@@ -642,7 +745,7 @@ pub(super) fn initialize(
                     (false, Some(e.to_string()))
                 }
             };
-            *setup_embedding_query_model.lock().unwrap() = Some(model);
+            *state.embedding_query_model.lock().unwrap() = Some(model);
             emit_embedding_status(
                 &app_handle,
                 EmbeddingStartupStatus {
@@ -665,8 +768,8 @@ pub(super) fn initialize(
                 // The read handle shares the service's write handle (same underlying table
                 // state), so command reads see the service's writes — and the synchronous
                 // post-compaction reload — without any per-read reload.
-                *setup_embeddings_read.lock().unwrap() = Some(svc.read_handle());
-                *setup_embedding_query_model.lock().unwrap() = Some(svc.embedder());
+                *state.embeddings_read.lock().unwrap() = Some(svc.read_handle());
+                *state.embedding_query_model.lock().unwrap() = Some(svc.embedder());
 
                 let embeddings_app_handle = app_handle.clone();
                 let priority_drained_rx = svc.subscribe_to_priority_drained();
@@ -745,7 +848,7 @@ pub(super) fn initialize(
                 });
 
                 svc.trigger_recovery(lib_path.clone());
-                *setup_svc.lock().unwrap() = Some(svc);
+                *state.embedding_service.lock().unwrap() = Some(svc);
                 publish(EmbeddingStartupState::Available);
             }
             Err(e) => {
@@ -765,56 +868,4 @@ pub(super) fn initialize(
         .embedding_initialization
         .lock()
         .unwrap() = Some(initialization);
-
-    // Logging is installed in every build so recovery and startup diagnostics are captured.
-    // Targets are set explicitly (`.targets` replaces the plugin defaults) so the destination
-    // is deterministic: every build persists to
-    // the xaga log dir (macOS: ~/Library/Logs/xaga/Xaga.log — the plain `xaga` name,
-    // not Tauri's identifier-derived `app.xaga`, matching the data-root rule); dev
-    // additionally mirrors to stdout and the webview console. Release logs at Info
-    // (recovery's key lines are info!/warn!); dev stays at Debug.
-    //
-    // `lance` is pinned to Warn. At Info it logs one line per row during
-    // compaction (~1800 lines per pass), which fills the plugin's 40 KB
-    // default log file and rotates our startup/recovery lines away within
-    // seconds. The file cap is raised for the same reason.
-    {
-        use tauri_plugin_log::{Target, TargetKind};
-
-        let crate_level = if cfg!(debug_assertions) {
-            log::LevelFilter::Debug
-        } else {
-            log::LevelFilter::Info
-        };
-
-        // macOS: ~/Library/Logs/xaga. Other
-        // platforms: logs under the data root — no platform-native log
-        // dir convention is asserted for them (cross-platform spike).
-        let log_dir = if cfg!(target_os = "macos") {
-            dirs::home_dir().map(|h| h.join("Library/Logs/xaga"))
-        } else {
-            xaga_core::fs::data_root().map(|d| d.join("logs"))
-        }
-        .ok_or("cannot determine log directory")?;
-        let mut targets = vec![Target::new(TargetKind::Folder {
-            path: log_dir,
-            file_name: None,
-        })];
-        if cfg!(debug_assertions) {
-            targets.push(Target::new(TargetKind::Stdout));
-            targets.push(Target::new(TargetKind::Webview));
-        }
-
-        app.handle().plugin(
-            tauri_plugin_log::Builder::default()
-                .level(log::LevelFilter::Info)
-                .level_for("xaga_lib", crate_level)
-                .level_for("xaga_core", crate_level)
-                .level_for("lance", log::LevelFilter::Warn)
-                .max_file_size(5_000_000)
-                .targets(targets)
-                .build(),
-        )?;
-    }
-    Ok(())
 }

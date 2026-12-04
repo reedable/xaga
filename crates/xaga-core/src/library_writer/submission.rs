@@ -1,6 +1,24 @@
 use super::*;
 
 impl LibraryWriter {
+    pub async fn set_document_indexing(
+        &self,
+        version: crate::library::LibraryVersion,
+        enabled: bool,
+    ) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::SetDocumentIndexing {
+                version,
+                enabled,
+                resp,
+            },
+            rx,
+        )
+        .await
+    }
+
     pub(crate) async fn repair_identity(
         &self,
         path: PathBuf,

@@ -34,11 +34,11 @@ Choose **Download** to get the approximately 91 MB model from Hugging Face.
 The model runs on your Mac. Hugging Face sees your IP address and when you
 attempt the download.
 
-Choose **Not now** to keep browsing and stop launch prompts. Use **Download
-model** in the main window to install it later, or turn on **Ask to download
-the search model at launch** in **Settings → General**. Semantic search,
-related items, and relevance ranking become available after installation
-and initialization succeed. During setup, Xaga shows download bytes when available,
+Choose **Turn off indexing** to decline for this library. In a read-only
+session, **Not now** dismisses the prompt for the session and keeps the saved
+preference. To offer the download again, turn on **Index documents** in
+**Settings → General**. Semantic search, related items, and relevance ranking
+become available after installation and initialization succeed. During setup, Xaga shows download bytes when available,
 then reports verification and installation separately. If setup fails, open
 **Details** for the reported error. **Download diagnostics** opens the recent
 download record when one is available. A download failure or account-lock conflict
@@ -47,6 +47,19 @@ leaves **Retry** available; retrying asks for confirmation again.
 If Xaga reports a model checksum failure, follow the message before reopening.
 If the damaged file was removed, the next launch offers the ordinary download
 choice.
+
+## Index documents
+
+**Settings → General → Index documents** controls whether Xaga indexes the open
+library. Indexing is on by default, uses computation, and makes browsing faster.
+You can change the setting with or without the search model installed.
+
+With indexing off, you can browse saved articles in **All items** and Feeds and
+use the list's text **Filter**. Xaga reads saved files directly, which can take
+longer. Text Search, Topics, Sites, Tags, Shortcuts, the Inspector, and unread
+counts are unavailable. If your current view is unavailable, Xaga opens
+**All items**. Ordinary library changes still save. Xaga keeps the saved data and
+reconciles its index from the library when you turn indexing back on.
 
 ## Add a feed
 

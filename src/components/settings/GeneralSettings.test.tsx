@@ -8,6 +8,8 @@ import { GeneralSettings } from "./GeneralSettings";
 
 const MIB = 1024 * 1024;
 const platform = vi.hoisted(() => ({
+  isLibraryReadOnly: vi.fn().mockResolvedValue(false),
+  onLibraryModeChanged: vi.fn().mockResolvedValue(() => {}),
   onWindowCloseRequested: vi.fn().mockResolvedValue(() => {}),
   getFetchSettings: vi.fn().mockResolvedValue({
     refererAllowed: false,

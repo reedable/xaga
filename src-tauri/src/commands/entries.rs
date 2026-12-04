@@ -18,12 +18,23 @@ pub async fn read_entry(id: String, state: State<'_, AppState>) -> Result<Entry,
 }
 
 #[tauri::command]
-pub async fn mark_entry_read(id: String, state: State<'_, AppState>) -> Result<Entry, AppError> {
+pub async fn mark_entry_read(
+    id: String,
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<Entry, AppError> {
     let writer = crate::commands::require_writer(&state)?;
     let entry = writer
         .set_entry_unread(WriteTier::Interactive, id.clone(), false)
         .await
         .map_err(AppError::from)?;
+    if !state.document_indexing() {
+        crate::events::emit_domain(
+            &app,
+            xaga_core::events::DomainEvent::UnreadChanged(entry.clone()),
+        );
+        return Ok(entry);
+    }
     state.enqueue(
         Tier::Interactive,
         Job::SyncState {
@@ -38,12 +49,23 @@ pub async fn mark_entry_read(id: String, state: State<'_, AppState>) -> Result<E
 }
 
 #[tauri::command]
-pub async fn mark_entry_unread(id: String, state: State<'_, AppState>) -> Result<Entry, AppError> {
+pub async fn mark_entry_unread(
+    id: String,
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<Entry, AppError> {
     let writer = crate::commands::require_writer(&state)?;
     let entry = writer
         .set_entry_unread(WriteTier::Interactive, id.clone(), true)
         .await
         .map_err(AppError::from)?;
+    if !state.document_indexing() {
+        crate::events::emit_domain(
+            &app,
+            xaga_core::events::DomainEvent::UnreadChanged(entry.clone()),
+        );
+        return Ok(entry);
+    }
     state.enqueue(
         Tier::Interactive,
         Job::SyncState {
@@ -63,10 +85,11 @@ pub fn embedding_startup_state(state: State<'_, AppState>) -> crate::EmbeddingSt
 }
 
 #[tauri::command]
-pub(crate) fn request_model_download(
+pub(crate) async fn request_model_download(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
+    let _indexing = state.require_document_indexing().await?;
     admit_model_download(&state)?;
     crate::startup::emit_embedding_startup(&app, EmbeddingStartupState::Downloading);
     state.model_download_requested.notify_one();
@@ -130,6 +153,7 @@ mod model_download_tests {
 pub async fn get_all_entities_counts(
     state: State<'_, AppState>,
 ) -> Result<Option<xaga_core::embeddings::AllEntitiesCounts>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     crate::ensure_library_reads_available(&state)?;
     let db = state.embeddings_read.lock().unwrap().clone();
     let Some(db) = db else {
@@ -150,6 +174,16 @@ pub async fn list_all_entities(
     let data_dir = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
 
+    let indexing = state.indexing_reads.read().await;
+    if !state.document_indexing() {
+        drop(indexing);
+        return Ok(entities::list_entities_from_files(
+            &data_dir,
+            entity_filter,
+            state.writer().as_ref(),
+        )
+        .await);
+    }
     entities::list_all_entities(&data_dir, entity_filter)
         .await
         .map_err(AppError::from)

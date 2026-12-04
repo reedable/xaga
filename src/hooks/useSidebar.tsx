@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "./useEmbeddingStartupState";
 import { useCallback, useContext, useState, type RefObject } from "react";
 import { usePlatform } from "../platform/Platform";
 import ExpandedListContext from "../providers/ExpandedListContext";
@@ -7,6 +8,7 @@ export type { ListType } from "../providers/ExpandedListContext";
 
 export function useSidebar(abortControllerRef: RefObject<AbortController>) {
   const platform = usePlatform();
+  const indexing = useEmbeddingStartupState() !== "disabled";
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -37,6 +39,7 @@ export function useSidebar(abortControllerRef: RefObject<AbortController>) {
 
   const listTopics = useCallback(
     async (compare?: (a: Topic, b: Topic) => number) => {
+      if (!indexing) return;
       const signal = abortControllerRef.current.signal;
       setLoading(true);
 
@@ -49,7 +52,7 @@ export function useSidebar(abortControllerRef: RefObject<AbortController>) {
         setLoading(false);
       }
     },
-    [abortControllerRef, platform]
+    [abortControllerRef, indexing, platform]
   );
 
   return {

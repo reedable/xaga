@@ -413,7 +413,18 @@ export class MockPlatform implements Platform {
   };
   onEmbeddingStartupChanged: Platform["onEmbeddingStartupChanged"] = (
     callback
-  ) => this.subscribe("onEmbeddingStartupChanged", callback);
+  ) => {
+    const dispose = this.subscribe("onEmbeddingStartupChanged", callback);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== "capture-document-indexing") return;
+      this.applyDocumentIndexing(event.newValue !== "false");
+    };
+    window.addEventListener("storage", onStorage);
+    return dispose.then((unsubscribe) => () => {
+      window.removeEventListener("storage", onStorage);
+      unsubscribe();
+    });
+  };
   private setModelStartupState(
     state: import("../Platform").EmbeddingStartupState,
     detail: Partial<import("../Platform").EmbeddingStartupStatus> = {}
@@ -429,6 +440,22 @@ export class MockPlatform implements Platform {
   ) => {
     sessionStorage.setItem("capture-model-download-prompt", String(value));
   };
+  private documentIndexing =
+    localStorage.getItem("capture-document-indexing") !== "false";
+  setDocumentIndexing: Platform["setDocumentIndexing"] = async (enabled) => {
+    localStorage.setItem("capture-document-indexing", String(enabled));
+    this.applyDocumentIndexing(enabled);
+  };
+  private applyDocumentIndexing(enabled: boolean) {
+    this.documentIndexing = enabled;
+    this.setModelStartupState(
+      !enabled
+        ? "disabled"
+        : this.scenario?.startsWith("model-download-")
+          ? "missing"
+          : "available"
+    );
+  }
   requestModelDownload: Platform["requestModelDownload"] = async () => {
     this.setModelStartupState("downloading", {
       filename: "model.onnx",
@@ -477,6 +504,7 @@ export class MockPlatform implements Platform {
   embeddingStartupState: Platform["embeddingStartupState"] = async () => {
     if ((await this.isLibraryReadOnly()) && !this.readOnlyContinued)
       return { state: "awaiting_library_choice" };
+    if (!this.documentIndexing) return { state: "disabled" };
     if (this.scenario === "model-download-invalid")
       return { state: "invalid_removed" };
     if (this.scenario?.startsWith("model-download-")) return this.modelState;

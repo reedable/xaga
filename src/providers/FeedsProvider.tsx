@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import { usePins } from "./PinsContext";
 import {
   useCallback,
@@ -19,6 +20,7 @@ import FeedsContext, { type FeedsContextType } from "./FeedsContext";
 
 export default function FeedsProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
+  const indexing = useEmbeddingStartupState() !== "disabled";
   useBookmarkImportEvents();
   const { pushError } = useErrorSink();
   const [error, setError] = useState<unknown>(null);
@@ -73,9 +75,10 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    if (!indexing) return;
     const refresh = debounced(refreshFeeds, { wait: 1000 });
     return subscribe(() => platform.onUnreadChanged(refresh));
-  }, [platform, refreshFeeds]);
+  }, [indexing, platform, refreshFeeds]);
 
   // Import/export are orchestrated natively (no webview command — see
   // docs/architecture/security/command_surface.md); the outcome arrives by event. On

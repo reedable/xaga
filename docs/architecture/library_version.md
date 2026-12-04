@@ -88,6 +88,21 @@ without the field have no comment. Explicit upgrade advances the manifest throug
 the shared converter without rewriting existing entries solely to add a field.
 See the [comment storage contract](organization_model.md#reading-state-bookmarks-and-color).
 
+## Document indexing in 0.21
+
+The manifest stores a library's document indexing preference. The optional
+`document_indexing` field defaults to enabled, including for older manifests.
+The library writer serializes preference changes and preserves the setting
+through later format upgrades.
+
+With indexing off, the desktop app skips ordinary index startup and reads
+All items from the shared Entry discovery path. Feed lists resolve membership
+from Atom files and read the corresponding Entry files. The writer remains
+available for ordinary file changes. Disabling waits for in-flight index
+operations, drops queued jobs, and closes the command read handle and service. Enabling indexing starts the model and
+normal recovery against the existing cache. Explicit format upgrades still
+perform their required cache reconciliation.
+
 ## Runtime opening
 
 At startup the app reads the selected library's manifest before creating its main

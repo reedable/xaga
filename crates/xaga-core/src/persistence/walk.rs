@@ -155,17 +155,19 @@ where
 {
     let mut visit = visit;
     let mut outcome = WalkOutcome::Enumerated;
-    let paths = crate::library::scan_entry_paths(library);
-    futures::pin_mut!(paths);
-    while let Some(path) = paths.next().await {
-        let result = async {
+    // Overlap filesystem reads while keeping visitor order and bounding the
+    // amount of document content buffered during a large walk.
+    let entries = crate::library::scan_entry_paths(library)
+        .map(|path| async move {
             let path = path?;
             let raw = read_entry(&path, writer, "Entry discovery").await?;
             let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
             let id = crate::md::resolve_identity(&fm, &path)?;
             Ok::<_, super::entries::EntryError>(Markdown { id, fm, body })
-        }
-        .await;
+        })
+        .buffered(16);
+    futures::pin_mut!(entries);
+    while let Some(result) = entries.next().await {
         match result {
             Ok(markdown) => visit(parse(markdown)),
             Err(_) => outcome = WalkOutcome::Unreadable,

@@ -73,6 +73,8 @@ pub enum Tier {
 #[derive(Debug, thiserror::Error)]
 pub enum WriterError {
     #[error(transparent)]
+    LibraryFormat(#[from] crate::library::LibraryFormatError),
+    #[error(transparent)]
     Pins(#[from] crate::pins::PinsError),
     #[error(transparent)]
     Tags(#[from] crate::tags::TagsError),
@@ -97,6 +99,7 @@ impl WriterError {
     /// generic writer code. Mirrored in `src/platform/errors.ts`.
     pub fn code(&self) -> &'static str {
         match self {
+            WriterError::LibraryFormat(_) => "writer:library-format",
             WriterError::Tags(e) => e.code(),
             WriterError::Pins(e) => e.code(),
             WriterError::Entry(e) => e.code(),
@@ -110,6 +113,7 @@ impl WriterError {
     /// User-safe message. Full detail stays in `Display`.
     pub fn user_message(&self) -> &'static str {
         match self {
+            WriterError::LibraryFormat(e) => e.user_message(),
             WriterError::Tags(e) => e.user_message(),
             WriterError::Pins(e) => e.user_message(),
             WriterError::Entry(e) => e.user_message(),

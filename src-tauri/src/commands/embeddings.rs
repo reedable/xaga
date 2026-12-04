@@ -15,6 +15,7 @@ pub async fn search_by_entity(
     limit: Option<usize>,
     state: State<'_, AppState>,
 ) -> Result<Vec<EmbeddedEntry>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let library = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
     let result = entities::list_embedded_entities(
@@ -45,6 +46,7 @@ pub async fn search_by_text(
     limit: Option<usize>,
     state: State<'_, AppState>,
 ) -> Result<Vec<EmbeddedEntity>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let library = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
 
@@ -75,6 +77,7 @@ pub async fn search_similar_topics(
     description: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<Topic>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let library = state.library_path();
     let vector = embed_search_text(&state, title, description).await?;
     Ok(entities::search_similar_topics(&library, vector).await?)
@@ -101,6 +104,7 @@ async fn embed_search_text(
 
 #[tauri::command]
 pub async fn reset_embeddings(state: State<'_, AppState>) -> Result<(), AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let library = state.library_path();
     if let Some(svc) = state.embedding_service.lock().unwrap().as_ref() {
         svc.reset(library);

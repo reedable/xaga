@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { getLayoutWidth } from "../../utils/layoutWidth";
 import { Close } from "@mui/icons-material";
 import {
@@ -44,6 +45,7 @@ type EntityViewProps = {
 const logger = Logger.getLogger("EntityView");
 
 export function EntityView({ className, searchPanelRef }: EntityViewProps) {
+  const indexing = useEmbeddingStartupState() !== "disabled";
   const { state } = useRouter();
   const { htmlReaderView: globalView, htmlReaderViewReady } = useAppearance();
   const { entryId, annotationId, url, mimeType, openingFeedId } = state;
@@ -173,6 +175,11 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     observer.observe(document.documentElement);
     return () => observer.disconnect();
   }, [searchPanelRef]);
+  useEffect(() => {
+    if (indexing) return;
+    setInspectorOpen(false);
+    setDrawerTarget(null);
+  }, [indexing]);
   const inspectorHidden = narrow;
   const useInspectorDrawer = inspectorHidden || !!drawerTarget?.annotationId;
   useEffect(() => {
@@ -270,7 +277,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
           reloading={reloading}
           inspectorOpener={inspectorOpener}
           onOpenInspector={
-            inspectorHidden && entryId && !blocked
+            indexing && inspectorHidden && entryId && !blocked
               ? () => {
                   inspectorReturnFocus.current = inspectorOpener.current;
                   setInspectorOpen(true);
@@ -320,7 +327,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               key={readerRevision}
               htmlReaderView={htmlReaderView}
               ref={articleReaderRef}
-              onOpenInspector={openAnnotationInspector}
+              onOpenInspector={indexing ? openAnnotationInspector : undefined}
               inspectedAnnotationId={
                 inspectorOpen ? drawerTarget?.annotationId : undefined
               }
@@ -339,7 +346,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               </Typography>
             </div>
           )}
-          {entryId && !blocked && (
+          {indexing && entryId && !blocked && (
             <aside
               ref={inspectorPanel}
               inert={inspectorHidden}
@@ -360,54 +367,56 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
             </aside>
           )}
         </div>
-        <Drawer
-          data-inspector-drawer
-          disableRestoreFocus
-          anchor="right"
-          open={useInspectorDrawer && inspectorOpen && !!entryId && !blocked}
-          onClose={closeInspector}
-          transitionDuration={animate ? undefined : 0}
-          slotProps={{
-            paper: {
-              role: "dialog",
-              "aria-modal": true,
-              "aria-label": `${drawerTarget?.annotationId ? "Annotation" : "Article"} details`,
-              className: css.InspectorDrawer,
-            },
-            backdrop: { transitionDuration: animate ? undefined : 0 },
-          }}
-        >
-          <div className={css.InspectorHeader}>
-            <Typography component="h2" variant="subtitle2">
-              {drawerTarget?.annotationId ? "Annotation" : "Article"} details
-            </Typography>
-            <Tooltip title="Close details">
-              <IconButton
-                data-testid="close-details"
-                aria-label="Close details"
-                onClick={closeInspector}
-              >
-                <Close />
-              </IconButton>
-            </Tooltip>
-          </div>
-          {entryId && drawerTarget && useInspectorDrawer && inspectorOpen && (
-            <Inspector
-              target={drawerTarget}
-              showHeading={false}
-              view={
-                drawerTarget.annotationId
-                  ? annotationInspectorView
-                  : inspectorView
-              }
-              onViewChange={
-                drawerTarget.annotationId
-                  ? setAnnotationInspectorView
-                  : setInspectorView
-              }
-            />
-          )}
-        </Drawer>
+        {indexing && (
+          <Drawer
+            data-inspector-drawer
+            disableRestoreFocus
+            anchor="right"
+            open={useInspectorDrawer && inspectorOpen && !!entryId && !blocked}
+            onClose={closeInspector}
+            transitionDuration={animate ? undefined : 0}
+            slotProps={{
+              paper: {
+                role: "dialog",
+                "aria-modal": true,
+                "aria-label": `${drawerTarget?.annotationId ? "Annotation" : "Article"} details`,
+                className: css.InspectorDrawer,
+              },
+              backdrop: { transitionDuration: animate ? undefined : 0 },
+            }}
+          >
+            <div className={css.InspectorHeader}>
+              <Typography component="h2" variant="subtitle2">
+                {drawerTarget?.annotationId ? "Annotation" : "Article"} details
+              </Typography>
+              <Tooltip title="Close details">
+                <IconButton
+                  data-testid="close-details"
+                  aria-label="Close details"
+                  onClick={closeInspector}
+                >
+                  <Close />
+                </IconButton>
+              </Tooltip>
+            </div>
+            {entryId && drawerTarget && useInspectorDrawer && inspectorOpen && (
+              <Inspector
+                target={drawerTarget}
+                showHeading={false}
+                view={
+                  drawerTarget.annotationId
+                    ? annotationInspectorView
+                    : inspectorView
+                }
+                onViewChange={
+                  drawerTarget.annotationId
+                    ? setAnnotationInspectorView
+                    : setInspectorView
+                }
+              />
+            )}
+          </Drawer>
+        )}
       </div>
     </div>
   );

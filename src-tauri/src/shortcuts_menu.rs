@@ -84,6 +84,25 @@ pub(crate) fn set_shortcuts_menu(
     replace(&app, &items).map_err(|error| AppError::Message(error.to_string()))
 }
 
+pub(crate) fn set_visible(app: &tauri::AppHandle, visible: bool) -> tauri::Result<()> {
+    let Some(menu) = app.menu() else {
+        return Ok(());
+    };
+    let items = menu.items()?;
+    let position = items.iter().position(|item| item.id().as_ref() == MENU_ID);
+    match (position, visible) {
+        (Some(position), false) => {
+            menu.remove_at(position)?;
+        }
+        (None, true) => {
+            let shortcuts = build(app, &[])?;
+            menu.insert(&shortcuts, items.len().saturating_sub(1))?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 fn replace<R: Runtime>(app: &tauri::AppHandle<R>, items: &[ShortcutMenuItem]) -> tauri::Result<()> {
     let Some(menu) = app.menu() else {
         return Ok(());

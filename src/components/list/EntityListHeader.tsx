@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { tagNameComparison } from "../../utils/tags";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
@@ -53,6 +54,7 @@ export function EntityListHeader({
   handleCollectionChange,
   handleFilter,
 }: HeaderProps) {
+  const indexing = useEmbeddingStartupState() !== "disabled";
   const {
     selectedScope,
     tagIds,
@@ -229,7 +231,7 @@ export function EntityListHeader({
               }}
               onChange={handleCollectionChange}
             >
-              <ListSubheader>Shortcuts</ListSubheader>
+              {indexing && <ListSubheader>Shortcuts</ListSubheader>}
               {SHORTCUTS.map((s) => (
                 <MenuItem key={s.id} value={s.id}>
                   <Typography component="span" variant="body2">
@@ -237,7 +239,7 @@ export function EntityListHeader({
                   </Typography>
                 </MenuItem>
               ))}
-              {shortcutOptions(shortcutHierarchy)}
+              {indexing && shortcutOptions(shortcutHierarchy)}
               {articleScopeId &&
                 !articleOptions.some(
                   (entry) => entry.id === articleScopeId
@@ -246,31 +248,35 @@ export function EntityListHeader({
                     Loading article…
                   </MenuItem>
                 )}
-              {articleOptions
-                .filter(
-                  (entry) =>
-                    !shortcutTargets.some(
-                      (target) => isEntry(target) && target.id === entry.id
-                    )
-                )
-                .map((entry) => (
-                  <MenuItem
-                    key={`article:${entry.id}`}
-                    value={`article:${entry.id}`}
-                  >
+              {indexing &&
+                articleOptions
+                  .filter(
+                    (entry) =>
+                      !shortcutTargets.some(
+                        (target) => isEntry(target) && target.id === entry.id
+                      )
+                  )
+                  .map((entry) => (
+                    <MenuItem
+                      key={`article:${entry.id}`}
+                      value={`article:${entry.id}`}
+                    >
+                      <Typography component="span" variant="body2">
+                        {entry.title}
+                      </Typography>
+                    </MenuItem>
+                  ))}
+              {indexing && topics.length > 0 && (
+                <ListSubheader>Topics</ListSubheader>
+              )}
+              {indexing &&
+                topics.map((t) => (
+                  <MenuItem key={t.id} value={t.id}>
                     <Typography component="span" variant="body2">
-                      {entry.title}
+                      {t.title}
                     </Typography>
                   </MenuItem>
                 ))}
-              {topics.length > 0 && <ListSubheader>Topics</ListSubheader>}
-              {topics.map((t) => (
-                <MenuItem key={t.id} value={t.id}>
-                  <Typography component="span" variant="body2">
-                    {t.title}
-                  </Typography>
-                </MenuItem>
-              ))}
               {feeds.length > 0 && <ListSubheader>Feeds</ListSubheader>}
               {feeds.map((f) => (
                 <MenuItem key={f.id} value={f.id}>
@@ -279,48 +285,54 @@ export function EntityListHeader({
                   </Typography>
                 </MenuItem>
               ))}
-              <ListSubheader>Tags</ListSubheader>
-              <MenuItem value="tags:all">All items (Tags)</MenuItem>
-              {tagOptions.map((tag) => (
-                <MenuItem
-                  className="TagActionRow"
-                  key={`tag:${tag.id}`}
-                  value={`tag:${tag.id}`}
-                >
-                  <Checkbox
-                    checked={tagIds?.includes(tag.id) ?? false}
-                    tabIndex={-1}
-                    slotProps={{ input: { "aria-hidden": true } }}
-                  />
-                  <Typography
-                    component="span"
-                    variant="body2"
-                    sx={{ flexGrow: 1 }}
+              {indexing && <ListSubheader>Tags</ListSubheader>}
+              {indexing && (
+                <MenuItem value="tags:all">All items (Tags)</MenuItem>
+              )}
+              {indexing &&
+                tagOptions.map((tag) => (
+                  <MenuItem
+                    className="TagActionRow"
+                    key={`tag:${tag.id}`}
+                    value={`tag:${tag.id}`}
                   >
-                    {tag.name}
-                    {deleting.includes(tag.id)
-                      ? " — Deleting…"
-                      : merging.some((merge) => merge.survivorId === tag.id)
-                        ? " — Merging…"
-                        : renaming.includes(tag.id)
-                          ? " — Renaming…"
-                          : ""}
-                  </Typography>
-                  {tags.some((entity) => entity.id === tag.id) && (
-                    <TagActions tag={tag} />
-                  )}
-                </MenuItem>
-              ))}
-              {siteOptions.length > 0 && <ListSubheader>Sites</ListSubheader>}
-              {siteOptions.map((site) => (
-                <MenuItem key={site.id} value={site.id}>
-                  <Typography component="span" variant="body2">
-                    {site.title}
-                  </Typography>
-                </MenuItem>
-              ))}
+                    <Checkbox
+                      checked={tagIds?.includes(tag.id) ?? false}
+                      tabIndex={-1}
+                      slotProps={{ input: { "aria-hidden": true } }}
+                    />
+                    <Typography
+                      component="span"
+                      variant="body2"
+                      sx={{ flexGrow: 1 }}
+                    >
+                      {tag.name}
+                      {deleting.includes(tag.id)
+                        ? " — Deleting…"
+                        : merging.some((merge) => merge.survivorId === tag.id)
+                          ? " — Merging…"
+                          : renaming.includes(tag.id)
+                            ? " — Renaming…"
+                            : ""}
+                    </Typography>
+                    {tags.some((entity) => entity.id === tag.id) && (
+                      <TagActions tag={tag} />
+                    )}
+                  </MenuItem>
+                ))}
+              {indexing && siteOptions.length > 0 && (
+                <ListSubheader>Sites</ListSubheader>
+              )}
+              {indexing &&
+                siteOptions.map((site) => (
+                  <MenuItem key={site.id} value={site.id}>
+                    <Typography component="span" variant="body2">
+                      {site.title}
+                    </Typography>
+                  </MenuItem>
+                ))}
             </Select>
-            <MissingShortcutsButton targets={missingPins} />
+            {indexing && <MissingShortcutsButton targets={missingPins} />}
           </div>
         )}
       </div>

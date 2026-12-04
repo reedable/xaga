@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useContext, useEffect } from "react";
 import FeedsContext from "../../providers/FeedsContext";
 import TopicsContext from "../../providers/TopicsContext";
@@ -11,6 +12,7 @@ export function CaptureReady({
 }: {
   settingsOnly?: boolean;
 }) {
+  const indexing = useEmbeddingStartupState() !== "disabled";
   const feeds = useContext(FeedsContext);
   const topics = useContext(TopicsContext);
   const sites = useContext(SitesContext);
@@ -21,10 +23,11 @@ export function CaptureReady({
     settingsLoaded &&
     (settingsOnly ||
       (feeds?.hasLoaded &&
-        topics?.hasLoaded &&
-        sites?.hasLoaded &&
-        tags?.hasLoaded &&
-        counts !== null));
+        (!indexing ||
+          (topics?.hasLoaded &&
+            sites?.hasLoaded &&
+            tags?.hasLoaded &&
+            counts !== null))));
   useEffect(() => {
     let active = true;
     if (ready)

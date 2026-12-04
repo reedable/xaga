@@ -7,9 +7,15 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
     AppState {
         shutdown_started: std::sync::atomic::AtomicBool::new(false),
         embedding_initialization: Mutex::new(None),
+        indexing_transition: tokio::sync::Mutex::new(()),
+        indexing_reads: tokio::sync::RwLock::new(()),
         read_only_startup: Arc::new(tokio::sync::Notify::new()),
         library_upgrade: Arc::new(Mutex::new(Default::default())),
-        library: shared(LibraryHandle { path, writer: None }),
+        library: shared(LibraryHandle {
+            document_indexing: true,
+            path,
+            writer: None,
+        }),
         account_lock: Arc::new(Mutex::new(AccountLock::default())),
         theme: shared("light".into()),
         refresh_on_startup: shared(false),

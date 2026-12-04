@@ -1,3 +1,4 @@
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import SidebarSortControl from "./SidebarSortControl";
 import { Newspaper, Refresh } from "@mui/icons-material";
 import { IconButton, List, MenuItem, TextField, Tooltip } from "@mui/material";
@@ -52,6 +53,7 @@ export function Sidebar({
   const compactRef = useRef(false);
   const transferFocus = useRef(false);
   const [, abortControllerRef] = useAbortController();
+  const indexing = useEmbeddingStartupState() !== "disabled";
   const isLibraryReadOnly = useLibraryReadOnly();
 
   const { tags } = useTags();
@@ -92,7 +94,11 @@ export function Sidebar({
     [matchesFilter, sites]
   );
 
-  const selectedList = compact ? (expandedList ?? "SHORTCUTS") : expandedList;
+  const selectedList = !indexing
+    ? "FEEDS"
+    : compact
+      ? (expandedList ?? "SHORTCUTS")
+      : expandedList;
 
   useLayoutEffect(() => {
     const region = listsRef.current;
@@ -127,7 +133,7 @@ export function Sidebar({
     headers.forEach((header) => observer.observe(header));
     update();
     return () => observer.disconnect();
-  }, []);
+  }, [indexing]);
 
   useLayoutEffect(() => {
     if (!transferFocus.current) return;
@@ -245,23 +251,26 @@ export function Sidebar({
         )}
 
         <SidebarListLayoutContext.Provider value={{ compact, actions }}>
-          <ShortcutList
-            shortcuts={pinnedTargets}
-            hierarchy={hierarchy}
-            filter={filter}
-            missing={missingPins}
-            onClickHeader={() => handleExpandedList("SHORTCUTS")}
-            isExpanded={selectedList === "SHORTCUTS"}
-          />
+          {indexing && (
+            <>
+              <ShortcutList
+                shortcuts={pinnedTargets}
+                hierarchy={hierarchy}
+                filter={filter}
+                missing={missingPins}
+                onClickHeader={() => handleExpandedList("SHORTCUTS")}
+                isExpanded={selectedList === "SHORTCUTS"}
+              />
 
-          <TopicList
-            topics={filteredTopics}
-            addDisabled={isLibraryReadOnly}
-            onAddTopic={onAddTopic}
-            onClickHeader={() => handleExpandedList("TOPICS")}
-            isExpanded={selectedList === "TOPICS"}
-          />
-
+              <TopicList
+                topics={filteredTopics}
+                addDisabled={isLibraryReadOnly}
+                onAddTopic={onAddTopic}
+                onClickHeader={() => handleExpandedList("TOPICS")}
+                isExpanded={selectedList === "TOPICS"}
+              />
+            </>
+          )}
           <FeedList
             feeds={filteredFeeds}
             addDisabled={isLibraryReadOnly}
@@ -270,19 +279,23 @@ export function Sidebar({
             isExpanded={selectedList === "FEEDS"}
           />
 
-          <SiteList
-            sites={filteredSites}
-            onClickHeader={() => handleExpandedList("SITES")}
-            isExpanded={selectedList === "SITES"}
-          />
+          {indexing && (
+            <>
+              <SiteList
+                sites={filteredSites}
+                onClickHeader={() => handleExpandedList("SITES")}
+                isExpanded={selectedList === "SITES"}
+              />
 
-          <TagList
-            tags={tags.filter((tag) =>
-              tag.name.toLowerCase().includes(normalizedFilter)
-            )}
-            isExpanded={selectedList === "TAGS"}
-            onClickHeader={() => handleExpandedList("TAGS")}
-          />
+              <TagList
+                tags={tags.filter((tag) =>
+                  tag.name.toLowerCase().includes(normalizedFilter)
+                )}
+                isExpanded={selectedList === "TAGS"}
+                onClickHeader={() => handleExpandedList("TAGS")}
+              />
+            </>
+          )}
         </SidebarListLayoutContext.Provider>
       </div>
     </div>

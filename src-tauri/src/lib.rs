@@ -68,11 +68,15 @@ use xaga_core::network_proxy;
 /// the library's flock: this instance is read-only (`.md` files and LanceDB alike). The
 /// `EmbeddingService` shares the writer's lock (`writer.lock()`) for its own lifetime.
 pub(crate) struct LibraryHandle {
+    pub(crate) document_indexing: bool,
     pub(crate) path: PathBuf,
     pub(crate) writer: Option<xaga_core::library_writer::LibraryWriter>,
 }
 
 pub(crate) struct AppState {
+    // Hold across command-side index access so disabling can wait for existing reads.
+    pub(crate) indexing_reads: tokio::sync::RwLock<()>,
+    pub(crate) indexing_transition: tokio::sync::Mutex<()>,
     pub(crate) shutdown_started: std::sync::atomic::AtomicBool,
     pub(crate) embedding_initialization: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     pub(crate) read_only_startup: Arc<tokio::sync::Notify>,
@@ -146,6 +150,9 @@ impl AppState {
     /// service isn't present (e.g. another instance holds the library lock). The
     /// `flume` send is non-blocking and is never held across an `.await`.
     pub(crate) fn enqueue(&self, tier: Tier, job: Job) {
+        if !self.document_indexing() {
+            return;
+        }
         if let Some(svc) = self.embedding_service.lock().unwrap().as_ref() {
             svc.enqueue(tier, job);
         }
@@ -182,6 +189,9 @@ impl AppState {
     }
 
     pub(crate) async fn enqueue_annotations(&self, article: xaga_core::types::Article) {
+        if !self.document_indexing() {
+            return;
+        }
         let Some(writer) = self.writer() else {
             return;
         };
@@ -212,6 +222,21 @@ impl AppState {
     /// domain-event field.
     pub(crate) fn is_library_read_only(&self) -> bool {
         self.library.read().unwrap().writer.is_none()
+    }
+
+    pub(crate) fn document_indexing(&self) -> bool {
+        self.library.read().unwrap().document_indexing
+    }
+
+    async fn require_document_indexing(
+        &self,
+    ) -> Result<tokio::sync::RwLockReadGuard<'_, ()>, error::AppError> {
+        let read = self.indexing_reads.read().await;
+        if self.document_indexing() {
+            Ok(read)
+        } else {
+            Err(error::AppError::IndexingDisabled)
+        }
     }
 
     /// The library writer, if this instance is the writer (read-write mode). `None` in
@@ -248,6 +273,9 @@ pub(crate) async fn get_unread_ids(
     state: &AppState,
 ) -> Result<std::collections::HashSet<String>, error::AppError> {
     ensure_library_reads_available(state)?;
+    if !state.document_indexing() {
+        return Ok(Default::default());
+    }
     let db = state.embeddings_read.lock().unwrap().clone();
     let Some(db) = db else {
         return Ok(Default::default());
@@ -259,6 +287,9 @@ pub(crate) async fn get_bookmarked_ids(
     state: &AppState,
 ) -> Result<std::collections::HashSet<String>, error::AppError> {
     ensure_library_reads_available(state)?;
+    if !state.document_indexing() {
+        return Ok(Default::default());
+    }
     let db = state.embeddings_read.lock().unwrap().clone();
     let Some(db) = db else {
         return Ok(Default::default());
@@ -315,7 +346,7 @@ pub fn run() {
             let app_commands: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
                 Box::new(include!(concat!(env!("OUT_DIR"), "/command_handler.rs")));
             move |invoke: tauri::ipc::Invoke| {
-                let (allowed, write_refused) = {
+                let (allowed, write_refused, indexing_required) = {
                     let label = invoke.message.webview_ref().label();
                     let command = invoke.message.command();
                     if !matches!(
@@ -327,12 +358,14 @@ pub fn run() {
                     // Library-write gate: a read-only instance (no library lock) refuses
                     // every library-writing command at this single choke point — mode is
                     // derived from the held lock, never stored (see LibraryHandle).
-                    let is_library_read_only = gate_library.read().unwrap().writer.is_none();
+                    let library = gate_library.read().unwrap();
+                    let is_library_read_only = library.writer.is_none();
                     (
                         commands::is_invoke_allowed(label, command),
                         commands::is_write_refused(command, is_library_read_only)
                             || (gate_layout.load(std::sync::atomic::Ordering::SeqCst)
                                 && !commands::is_layout_gate_allowed(command)),
+                        !library.document_indexing && commands::requires_document_indexing(command),
                     )
                 };
                 if !allowed {
@@ -341,6 +374,12 @@ pub fn run() {
                 }
                 if write_refused {
                     invoke.resolver.reject(crate::error::AppError::ReadOnly);
+                    return true;
+                }
+                if indexing_required {
+                    invoke
+                        .resolver
+                        .reject(crate::error::AppError::IndexingDisabled);
                     return true;
                 }
                 app_commands(invoke)

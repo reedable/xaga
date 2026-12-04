@@ -6,6 +6,7 @@ use crate::{AppState, error::AppError};
 
 #[tauri::command]
 pub async fn list_sites(state: State<'_, AppState>) -> Result<Vec<SiteSummary>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let db = state
         .embeddings_read
         .lock()
@@ -23,6 +24,7 @@ pub async fn list_site_entries(
     entity_filter: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<Entry>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
     let entity_filter = parse_entity_filter(entity_filter)?;
     let db = state
         .embeddings_read
