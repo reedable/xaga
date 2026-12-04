@@ -30,10 +30,10 @@ at its crate and platform boundaries.
   embedding pipeline and row implementation stay within Core and are
   accessible at most as `pub(crate)`.
 - UI components request native work through the `Platform` interface in
-  [`src/platform`](../../src/platform). `TauriPlatform` implements that interface
+  [`src/platform`](../../../src/platform). `TauriPlatform` implements that interface
   through the Tauri command API. UI components use that interface for native
   work. Each additional `Platform` method expands the API. See the
-  [Tauri command surface](security/command_surface.md) for native access rules.
+  [Tauri command surface](../security/command_surface.md) for native access rules.
 
 ## Library version ownership
 
@@ -43,7 +43,7 @@ runtime major/minor and hold the library lock while calling the shared converter
 Core reports typed progress and results; dialogs, browser launching and controlled
 restart belong to the app, while terminal output belongs to the CLI. Conversion
 is explicit and is never part of normal startup. See
-[library version metadata](library_version.md).
+[library version metadata](../library/library_version.md).
 
 ## Internal implementation modules
 

@@ -10,7 +10,7 @@
 //!
 //! App-layer events (settings, menu, loader, import/export) are deliberately
 //! not here: their payload types and semantics belong to src-tauri (see
-//! `AppEvent` there and docs/architecture/layer_ownership.md).
+//! `AppEvent` there and docs/architecture/runtime/layer_ownership.md).
 
 use crate::types::{Article, Entry, Feed, ListEntity};
 

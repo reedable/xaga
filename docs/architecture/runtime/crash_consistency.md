@@ -172,7 +172,7 @@ retry atomically advances the pending target before mutation; older apps cannot
 lower it. Normal app startup opens mismatched, absent, incomplete or unreadable
 metadata read-only and never alters it. The app keeps ordinary writes disabled
 through conversion and restart. Restart failure does not undo the completed
-manifest, and reopening always rechecks compatibility and lock ownership. See [library version](library_version.md).
+manifest, and reopening always rechecks compatibility and lock ownership. See [library version](../library/library_version.md).
 
 ### Article color markings
 
@@ -212,7 +212,7 @@ Pending rename/merge/delete records retain reserved identities, names, and
 file/index checkpoints outside the cache. A pending batch precedes its writes;
 its checkpoint follows successful writes. Revision checks refuse stale checkpoint
 or finalization requests. Discovering more labels involved in an active operation invalidates the affected
-completion checks or query cursors. The [tag storage contract](tags.md#checkpoints-and-retirement)
+completion checks or query cursors. The [tag storage contract](../library/tags.md#checkpoints-and-retirement)
 specifies the records and the evidence required before retirement.
 
 Tag deletion commits its reservation before submitting indexed cleanup. Each batch
@@ -222,7 +222,7 @@ before label discovery, including pending files when the cache has been rebuilt.
 Completion releases the name without a source verification pass. Missed source
 labels can then create a new identity; an active deletion reservation prevents
 that recreation. Queued snapshots discard retired IDs and remove labels belonging to an active deletion before dropping the affected rows
-from its candidate set. See [runtime deletion](tags.md#runtime-deletion).
+from its candidate set. See [runtime deletion](../library/tags.md#runtime-deletion).
 
 ### Annotation tag assignments (0.16)
 

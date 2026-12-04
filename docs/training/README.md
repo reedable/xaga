@@ -61,7 +61,7 @@ Runtime display rotates option positions deterministically.
 
 ## Writing lessons
 
-Follow the [writing style guide](../conventions/writing_style.md), including
+Follow the [writing style guide](../conventions/writing/writing_style.md), including
 its audience guidance for product, interface, and engineering training. Quote
 actual UI labels in instructions; surrounding prose follows content guidance,
 while interface labels and controls follow UI copy guidance.

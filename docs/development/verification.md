@@ -6,7 +6,7 @@ the engineering principles and Xaga documentation applicable to the work.
 Choose checks using `package.json`, the relevant development documentation, and
 the shared release pipeline in `.github/workflows/release-pipeline.yml`. A generic Git whitespace
 check does not establish compliance with the repository formatter. Follow the
-shared [formatting requirements](../conventions/formatting.md) for every edit,
+shared [formatting requirements](../conventions/code/formatting.md) for every edit,
 and run behavior checks appropriate to the change.
 
 ## Completion gate
@@ -19,7 +19,7 @@ match the implementation.
 
 For prose-only documentation changes, including ideas, task documents, and
 repository instructions, review the content against the request and applicable
-requirements and follow the shared [formatting requirements](../conventions/formatting.md).
+requirements and follow the shared [formatting requirements](../conventions/code/formatting.md).
 That is the completion gate for these changes; do not run compilation,
 behavioral tests, or `npm run verify:completion`. Determine scope from the work
 being completed, not unrelated changes already present in the working tree.
@@ -46,13 +46,13 @@ documentation warnings are errors throughout the command. It stops at the first
 failure and requires the documented macOS desktop test environment.
 
 Apply the applicable native smoke procedures and the
-[least-visibility checklist](../conventions/visibility.md#operating-checklist).
+[least-visibility checklist](../conventions/code/visibility.md#operating-checklist).
 Compiler success alone cannot establish that a public symbol needs its visibility.
 
 ## Design-scale benchmarks
 
 Select the benchmark that covers the affected behavior. The
-[design-scale architecture](../architecture/design_scale.md) records the target,
+[design-scale architecture](../architecture/runtime/design_scale.md) records the target,
 fixture assumptions, results, and limits on extrapolation.
 
 ```sh

@@ -162,7 +162,7 @@ The app's shared navigation provider reads definitions from `tags.yaml`, refresh
 them on creation and index notifications, and discards stale count requests when
 selection changes. External edits remain visible through the existing recovery
 and registry refresh paths. Navigation/membership rules are documented in
-[ListView behavior](list_view.md#tag-browsing).
+[ListView behavior](../interface/list_view.md#tag-browsing).
 
 ## Mutation and indexing
 
@@ -275,7 +275,7 @@ same tag UUID, and pending batches remain crash-safe until indexed work finishes
 Startup resumes indexed work while holding the existing library write lock. Shutdown
 stops submissions, drains in-flight writes, waits for workers, and leaves
 unfinished checkpoints durable. Background failures use the main window’s existing error-notification handler. Bounds and measurements are in
-[index-first rename scaling](design_scale.md#tag-rename-scaling).
+[index-first rename scaling](../runtime/design_scale.md#tag-rename-scaling).
 
 ### Runtime deletion
 
@@ -333,7 +333,7 @@ without replacing the displayed list or reading pane selection. Definition event
 retained even if acceptance and completion arrive before a UI render. The next
 explicit navigation, filter change, or refresh queries the remaining selection;
 an empty selection queries all Entries under the existing filters. Bounds and
-scale assumptions are in [deletion scaling](design_scale.md#tag-deletion-scaling). An in-flight
+scale assumptions are in [deletion scaling](../runtime/design_scale.md#tag-deletion-scaling). An in-flight
 query for the superseded selection cannot replace the retained list.
 
 ### Runtime merge
@@ -374,7 +374,7 @@ committed merges, deduplicate, and retain the reading pane and current article l
 Subsequent explicit navigation or refresh includes assignments under either
 participating tag ID for the current merged selection. Inspector assignments follow the survivor and refresh from source on
 merge events and subsequent assignment events, avoiding late losing-ID deltas.
-Bounds and measured batch costs are in [merge scaling](design_scale.md#tag-merge-scaling).
+Bounds and measured batch costs are in [merge scaling](../runtime/design_scale.md#tag-merge-scaling).
 
 ### Merge and deletion records
 
@@ -462,7 +462,7 @@ its direct table handle out to the latest version so it cannot retain a version
 that maintenance pruned. Maintenance failure leaves the upgrade pending.
 
 Measured scaling and extrapolation assumptions are recorded in
-[Design scale](design_scale.md#tag-migration-scaling).
+[Design scale](../runtime/design_scale.md#tag-migration-scaling).
 
 ## Parent-file lifecycle batches (0.16)
 

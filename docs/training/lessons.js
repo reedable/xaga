@@ -143,11 +143,11 @@ const TRAINING = {
         references: [
           {
             title: "Organization model",
-            path: "../architecture/organization_model.md",
+            path: "../architecture/library/organization_model.md",
           },
           {
             title: "How articles are grouped by website",
-            path: "../architecture/sites.md",
+            path: "../architecture/library/sites.md",
           },
           {
             title: "Domain types",
@@ -219,11 +219,11 @@ const TRAINING = {
         references: [
           {
             title: "Read status, bookmarks, and color",
-            path: "../architecture/organization_model.md#reading-state-bookmarks-and-color",
+            path: "../architecture/library/organization_model.md#reading-state-bookmarks-and-color",
           },
           {
             title: "Tags",
-            path: "../architecture/organization_model.md#tags",
+            path: "../architecture/library/organization_model.md#tags",
           },
           {
             title: "Bookmark commands",
@@ -301,15 +301,15 @@ const TRAINING = {
           },
           {
             title: "Inspector keyboard and focus behavior",
-            path: "../architecture/article_inspector.md#responsive-presentation-and-keyboard-access",
+            path: "../architecture/interface/article_inspector.md#responsive-presentation-and-keyboard-access",
           },
           {
             title: "Tag button selected states",
-            path: "../architecture/tags.md#entry-assignment-api",
+            path: "../architecture/library/tags.md#entry-assignment-api",
           },
           {
             title: "Motion and static feedback",
-            path: "../conventions/motion.md",
+            path: "../conventions/interface/motion.md",
           },
         ],
       },
@@ -378,7 +378,7 @@ const TRAINING = {
         references: [
           {
             title: "ListView behavior",
-            path: "../architecture/list_view.md",
+            path: "../architecture/interface/list_view.md",
           },
           {
             title: "Navigation state",
@@ -454,11 +454,11 @@ const TRAINING = {
         references: [
           {
             title: "Pin storage rules",
-            path: "../architecture/pins.md",
+            path: "../architecture/library/pins.md",
           },
           {
             title: "Shortcuts to articles from a website",
-            path: "../architecture/sites.md#shortcuts",
+            path: "../architecture/library/sites.md#shortcuts",
           },
           {
             title: "Resolving shortcut destinations",
@@ -529,11 +529,11 @@ const TRAINING = {
         references: [
           {
             title: "Tag naming and transitions",
-            path: "../architecture/organization_model.md#tags",
+            path: "../architecture/library/organization_model.md#tags",
           },
           {
             title: "Tag storage",
-            path: "../architecture/tags.md",
+            path: "../architecture/library/tags.md",
           },
           {
             title: "Registry implementation",
@@ -610,7 +610,7 @@ const TRAINING = {
           },
           {
             title: "Library opening",
-            path: "../architecture/library_version.md#runtime-opening",
+            path: "../architecture/library/library_version.md#runtime-opening",
           },
           {
             title: "Startup provider",
@@ -837,11 +837,11 @@ const TRAINING = {
         references: [
           {
             title: "Design target and measurement limits",
-            path: "../architecture/design_scale.md",
+            path: "../architecture/runtime/design_scale.md",
           },
           {
             title: "Tag query scaling",
-            path: "../architecture/design_scale.md#tag-query-scaling",
+            path: "../architecture/runtime/design_scale.md#tag-query-scaling",
           },
           {
             title: "List rendering",
@@ -919,11 +919,11 @@ const TRAINING = {
           },
           {
             title: "Documentation conventions",
-            path: "../conventions/documentation.md",
+            path: "../conventions/writing/documentation.md",
           },
           {
             title: "Organization model",
-            path: "../architecture/organization_model.md",
+            path: "../architecture/library/organization_model.md",
           },
         ],
       },
@@ -1011,7 +1011,7 @@ const TRAINING = {
           },
           {
             title: "Code visibility",
-            path: "../conventions/visibility.md",
+            path: "../conventions/code/visibility.md",
           },
         ],
       },
@@ -1085,11 +1085,11 @@ const TRAINING = {
           },
           {
             title: "Type identity",
-            path: "../architecture/type_identity.md",
+            path: "../architecture/interface/type_identity.md",
           },
           {
             title: "Collections",
-            path: "../architecture/organization_model.md#collections-and-identity",
+            path: "../architecture/library/organization_model.md#collections-and-identity",
           },
           {
             title: "Sites sidebar component",
@@ -1160,7 +1160,7 @@ const TRAINING = {
         references: [
           {
             title: "Motion convention",
-            path: "../conventions/motion.md",
+            path: "../conventions/interface/motion.md",
           },
           {
             title: "Reload icon implementation",
@@ -1168,7 +1168,7 @@ const TRAINING = {
           },
           {
             title: "Inspector motion and focus",
-            path: "../architecture/article_inspector.md#responsive-presentation-and-keyboard-access",
+            path: "../architecture/interface/article_inspector.md#responsive-presentation-and-keyboard-access",
           },
         ],
       },
@@ -1237,7 +1237,7 @@ const TRAINING = {
         references: [
           {
             title: "List and article-shortcut behavior",
-            path: "../architecture/list_view.md",
+            path: "../architecture/interface/list_view.md",
           },
           {
             title: "Router",
@@ -1313,7 +1313,7 @@ const TRAINING = {
         references: [
           {
             title: "Inspector behavior",
-            path: "../architecture/article_inspector.md",
+            path: "../architecture/interface/article_inspector.md",
           },
           {
             title: "Inspector implementation",
@@ -1390,7 +1390,7 @@ const TRAINING = {
         references: [
           {
             title: "Showing saved Topic changes",
-            path: "../architecture/article_inspector.md#topic-membership",
+            path: "../architecture/interface/article_inspector.md#topic-membership",
           },
           {
             title: "Topics provider",
@@ -1402,7 +1402,7 @@ const TRAINING = {
           },
           {
             title: "Tag assignment API",
-            path: "../architecture/tags.md#entry-assignment-api",
+            path: "../architecture/library/tags.md#entry-assignment-api",
           },
         ],
       },
@@ -1473,11 +1473,11 @@ const TRAINING = {
         references: [
           {
             title: "Tags browsing behavior",
-            path: "../architecture/list_view.md#tag-browsing",
+            path: "../architecture/interface/list_view.md#tag-browsing",
           },
           {
             title: "Article queries and tag storage",
-            path: "../architecture/tags.md",
+            path: "../architecture/library/tags.md",
           },
           {
             title: "Router state",
@@ -1630,7 +1630,7 @@ const TRAINING = {
         references: [
           {
             title: "Article-loading diagnostics",
-            path: "../architecture/article_loading_diagnostics.md",
+            path: "../architecture/runtime/article_loading_diagnostics.md",
           },
           {
             title: "Frontend loading-attempt tracking",
@@ -1708,11 +1708,11 @@ const TRAINING = {
         references: [
           {
             title: "Inspector behavior",
-            path: "../architecture/article_inspector.md",
+            path: "../architecture/interface/article_inspector.md",
           },
           {
             title: "Code visibility",
-            path: "../conventions/visibility.md",
+            path: "../conventions/code/visibility.md",
           },
           {
             title: "Semantic vocabulary",
@@ -1796,11 +1796,11 @@ const TRAINING = {
         references: [
           {
             title: "Layer ownership",
-            path: "../architecture/layer_ownership.md",
+            path: "../architecture/runtime/layer_ownership.md",
           },
           {
             title: "Carry intent end-to-end",
-            path: "../architecture/carry_intent_end_to_end.md",
+            path: "../architecture/runtime/carry_intent_end_to_end.md",
           },
           {
             title: "Bookmark orchestration",
@@ -1874,11 +1874,11 @@ const TRAINING = {
         references: [
           {
             title: "Data ownership and derived indexes",
-            path: "../architecture/library_layout.md#data-ownership-and-derived-indexes",
+            path: "../architecture/library/library_layout.md#data-ownership-and-derived-indexes",
           },
           {
             title: "LanceDB write paths",
-            path: "../architecture/single_writer_library_lock.md#lancedb-write-paths",
+            path: "../architecture/runtime/single_writer_library_lock.md#lancedb-write-paths",
           },
           {
             title: "Recovery overview",
@@ -1956,11 +1956,11 @@ const TRAINING = {
         references: [
           {
             title: "Library lock and writer lanes",
-            path: "../architecture/single_writer_library_lock.md",
+            path: "../architecture/runtime/single_writer_library_lock.md",
           },
           {
             title: "Account lock and rotation",
-            path: "../architecture/single_writer_account_lock.md",
+            path: "../architecture/runtime/single_writer_account_lock.md",
           },
           {
             title: "Writer implementation",
@@ -2036,7 +2036,7 @@ const TRAINING = {
         references: [
           {
             title: "Priority definition",
-            path: "../architecture/definition_of_priority.md",
+            path: "../architecture/runtime/definition_of_priority.md",
           },
           {
             title: "Embedding queue and jobs",
@@ -2044,7 +2044,7 @@ const TRAINING = {
           },
           {
             title: "Writer admission and shutdown",
-            path: "../architecture/single_writer_library_lock.md#in-process-write-serialization",
+            path: "../architecture/runtime/single_writer_library_lock.md#in-process-write-serialization",
           },
         ],
       },
@@ -2114,11 +2114,11 @@ const TRAINING = {
         references: [
           {
             title: "Crash consistency",
-            path: "../architecture/crash_consistency.md",
+            path: "../architecture/runtime/crash_consistency.md",
           },
           {
             title: "Queued Annotation completion",
-            path: "../architecture/crash_consistency.md#queued-annotation-vector-completion",
+            path: "../architecture/runtime/crash_consistency.md#queued-annotation-vector-completion",
           },
           {
             title: "Persistence implementation",
@@ -2191,11 +2191,11 @@ const TRAINING = {
         references: [
           {
             title: "Tag storage and unfinished operations",
-            path: "../architecture/tags.md",
+            path: "../architecture/library/tags.md",
           },
           {
             title: "Checkpoint ordering",
-            path: "../architecture/crash_consistency.md#tag-definitions-and-transitions",
+            path: "../architecture/runtime/crash_consistency.md#tag-definitions-and-transitions",
           },
           {
             title: "Rename implementation",
@@ -2272,7 +2272,7 @@ const TRAINING = {
         references: [
           {
             title: "Library version rules",
-            path: "../architecture/library_version.md",
+            path: "../architecture/library/library_version.md",
           },
           {
             title: "Explicit upgrade",
@@ -2595,19 +2595,19 @@ const TRAINING = {
         references: [
           {
             title: "Design-scale evidence",
-            path: "../architecture/design_scale.md",
+            path: "../architecture/runtime/design_scale.md",
           },
           {
             title: "Crash consistency",
-            path: "../architecture/crash_consistency.md",
+            path: "../architecture/runtime/crash_consistency.md",
           },
           {
             title: "Code visibility",
-            path: "../conventions/visibility.md",
+            path: "../conventions/code/visibility.md",
           },
           {
             title: "Library path ownership and shared resolution",
-            path: "../architecture/library_layout.md#entry-location-contract",
+            path: "../architecture/library/library_layout.md#entry-location-contract",
           },
           {
             title: "Development checks",

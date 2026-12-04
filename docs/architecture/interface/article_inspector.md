@@ -6,7 +6,7 @@ as the Inspector target in both inline and external presentation. The shared
 Inspector replaces the standalone Add to Topic button and its drawer. The Tags
 view uses searchable selectable chips for
 immediate assignment/removal and creation with assignment, through the
-[Entry assignment API](tags.md#entry-assignment-api).
+[Entry assignment API](../library/tags.md#entry-assignment-api).
 
 ## Target and view state
 
@@ -89,7 +89,7 @@ The shared drawer slides in from the right only when
 animation. The tab indicator uses the MUI theme's transition when motion is
 permitted and switches without animation otherwise. Topic row rearrangement
 follows the same motion preference, per the
-[motion convention](../conventions/motion.md).
+[motion convention](../../conventions/interface/motion.md).
 
 ## Topic membership
 

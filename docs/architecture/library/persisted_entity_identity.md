@@ -62,7 +62,7 @@ follow the same rule under their exclusive library lock.
 Authoritative source writes precede derived index updates. Recovery treats rejected
 identities and unreadable Entry, Topic or Feed discovery as unreliable and withholds
 all absence-based deletions. Valid records can still be reconciled. A later reliable
-scan can remove genuinely absent cache rows. See [crash consistency](crash_consistency.md).
+scan can remove genuinely absent cache rows. See [crash consistency](../runtime/crash_consistency.md).
 
 ## Performance observation limits
 
@@ -71,5 +71,5 @@ Recovery and discovery await identity repair one record at a time through
 `recovery::embeddings`. A corpus with missing IDs can therefore require an atomic
 source-file replacement per record, with rereads for validation and serialization.
 Repair throughput and startup latency have not been measured at the
-[multi-million-Entry design target](design_scale.md). Correctness tests do not
+[multi-million-Entry design target](../runtime/design_scale.md). Correctness tests do not
 establish those costs.

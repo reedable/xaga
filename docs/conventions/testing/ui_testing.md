@@ -26,6 +26,6 @@ browser integration coverage in the same change.
 - When a UI or UX change needs no browser test changes, explain why the existing
   coverage remains sufficient or which other checks verify the affected behavior.
 
-See [Browser integration tests](../development/browser_tests.md) for setup,
+See [Browser integration tests](../../development/browser_tests.md) for setup,
 commands, coverage, and failure diagnostics. Browser tests supplement the
 existing component and native/backend checks.

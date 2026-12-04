@@ -121,7 +121,7 @@ Requests routed through the proxy are re-validated on every new connection, incl
 Article loads use a scoped listener built from the same proxy configuration, so
 network failures can be attributed to the load without adding outbound headers.
 Its lifetime follows the loader window; other consumers retain the shared
-startup listener. See [article loading diagnostics](../article_loading_diagnostics.md)
+startup listener. See [article loading diagnostics](../runtime/article_loading_diagnostics.md)
 for collection and observation limits.
 
 The proxy speaks two request forms (`parse_request_line`, `network_proxy.rs`): `CONNECT host:port` (HTTPS tunneling) and absolute-form `GET http://…` (plain HTTP).
@@ -414,7 +414,7 @@ The Wry override also routes HTTP attachment responses through download handlers
 when their MIME types are displayable. Attachment headers select routing only;
 the assigned consumer still validates the bytes before persistence.
 Local reuse, presentation, and the patch policy are described in
-`docs/architecture/wry_pdf_routing.md`. The PDF reqwest probe is removed.
+`docs/architecture/security/wry_pdf_routing.md`. The PDF reqwest probe is removed.
 WebKit navigation does not use the reqwest redirect-count setting; destination
 checks apply to requests that reach the proxy, subject to the loopback bypass
 described above, and the loader deadline bounds waiting.

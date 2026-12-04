@@ -415,7 +415,7 @@ pub(crate) async fn write_shared_favicon(
 
 // ── Disk I/O ──────────────────────────────────────────────────────────────────
 //
-// Ordering invariant (see docs/architecture/crash_consistency.md): images are
+// Ordering invariant (see docs/architecture/runtime/crash_consistency.md): images are
 // written BEFORE the entry `.md`, so a committed `../images/…` reference always
 // has durable bytes behind it. A crash between the two leaves at most orphan
 // image files, which are benign — invisible to every `.md`/`.atom` walk (the

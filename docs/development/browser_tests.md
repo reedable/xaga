@@ -5,7 +5,7 @@ The Playwright suite runs the actual React UI against the
 reset operation, and readiness marker. It requires no Rust build, personal
 library, or external network responses during the tests.
 
-Follow the [UI and UX testing convention](../conventions/ui_testing.md) when
+Follow the [UI and UX testing convention](../conventions/testing/ui_testing.md) when
 changing user-facing behavior or interaction.
 
 ## Run locally

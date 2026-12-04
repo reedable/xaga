@@ -19,14 +19,14 @@ of display, rather than six seconds after enqueueing. Closing the current toast
 advances the queue. Opening Details keeps its toast current; closing the dialog
 does not dismiss the toast. Clicking outside a toast does not dismiss it.
 
-Every accepted notification also enters the shared [Error console](error_console.md).
+Every accepted notification also enters the shared [Error console](../interface/error_console.md).
 **Open error console** opens its retained group without dismissing the toast.
 Console summaries outlive toast dismissal and can outlive the bounded diagnostic
 records they reference.
 
 Refresh is always visible beside Bookmark. During reload, its title and SR-only
 status report “Reload in progress...”; its icon rotates only when the motion
-preference permits it, following the [motion convention](../conventions/motion.md).
+preference permits it, following the [motion convention](../../conventions/interface/motion.md).
 The button remains enabled and additional activations are ignored until the
 attempt ends. Saved content stays displayed during retrieval and on retrieval
 failure, including unsupported replacement downloads. Navigation cancels the
@@ -95,7 +95,7 @@ they do not track the publisher page's ordinary image requests. Frontend `images
 success still describes extraction/processing, not a network download.
 
 The preference and its persistence semantics are documented in
-[Handling persisted content](security/handling_persisted_content.md). Favicon
+[Handling persisted content](../security/handling_persisted_content.md). Favicon
 acquisition is separate; these body-image decision codes do not establish
 whether favicon acquisition was attempted.
 
@@ -169,10 +169,10 @@ The native `loader_lifecycle_webview` harness additionally verifies cancellation
 at three capture/download stages alongside independent loads, concurrent favicon
 success, rejection and timeout, and warning attribution with retained article
 HTML. It checks window, session, pending-request, proxy-listener and staging
-cleanup. See the [native lifecycle coverage and its limits](security/fetching_remote_content.md#native-loader-lifecycle-verification).
+cleanup. See the [native lifecycle coverage and its limits](../security/fetching_remote_content.md#native-loader-lifecycle-verification).
 
 Native browser behavior must be smoke-tested in a bundled build, following
-[fetching remote content](security/fetching_remote_content.md): test an invalid
+[fetching remote content](../security/fetching_remote_content.md): test an invalid
 URL, blocked local target, unavailable server, stalled page, favicon failure,
 PDF download, and a visible loader. Verify the notification's copied record and
 the release log agree. A development-server run does not establish bundled

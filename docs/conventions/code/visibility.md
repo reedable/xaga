@@ -2,7 +2,7 @@
 
 Apply [Least Visibility](https://github.com/reedable/reedable/blob/main/docs/principles/least_visibility.md) to Rust
 and TypeScript. Start with the narrowest visibility that compiles and widen
-it only for callers that need access. See [Layer Ownership](../architecture/layer_ownership.md#api-boundaries)
+it only for callers that need access. See [Layer Ownership](../../architecture/runtime/layer_ownership.md#api-boundaries)
 for the interfaces each layer can use.
 
 ## Why narrow visibility matters
@@ -36,8 +36,8 @@ private (no modifier) → pub(super) / pub(in path) → pub(crate) → pub
   only when a consumer crate such as `xaga-cli` or `src-tauri` actually imports
   the item.
 - Prefer `pub(crate) mod` for internal modules and deliberate `pub use`
-  re-exports for the supported API. [`types.rs`](../../crates/xaga-core/src/types.rs)
-  and [`embeddings/mod.rs`](../../crates/xaga-core/src/embeddings/mod.rs) provide
+  re-exports for the supported API. [`types.rs`](../../../crates/xaga-core/src/types.rs)
+  and [`embeddings/mod.rs`](../../../crates/xaga-core/src/embeddings/mod.rs) provide
   these public exports. A public submodule would let callers bypass them.
 - Methods of a public trait are public with the trait. Set visibility on the
   trait; individual methods cannot be narrower.

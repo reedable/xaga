@@ -102,7 +102,7 @@ explicit Delete action removes the selected ID while retaining the current list
 and reading pane selection. A pending query for the previous selection is discarded. The next explicit
 navigation, filter change, or refresh queries the remaining set, or all items
 under the existing filters when it is empty. See the [deletion selection
-contract](organization_model.md#delete).
+contract](../library/organization_model.md#delete).
 
 Reading/color events update displayed articles without removing them. Assignment
 changes and index notifications do not reload Tags list membership. Changing
@@ -116,8 +116,8 @@ The count uses the intersection independently of reading-state and text filters,
 counting each matching Entry once. Index-drain and unread events refresh it with
 debouncing; results from earlier selections are discarded.
 
-See [Tag query API](tags.md#tag-query-api) and
-[query scaling](design_scale.md#tag-query-scaling).
+See [Tag query API](../library/tags.md#tag-query-api) and
+[query scaling](../runtime/design_scale.md#tag-query-scaling).
 
 ## Filtering within a collection
 
@@ -152,7 +152,7 @@ individual query predicates, not whole-list memory: existing collection APIs
 materialize their results, and filtering additionally carries their IDs through
 IPC and retains a matching-ID set. End-to-end latency and memory for dense
 multi-million-entity lists with pills have not been measured. See
-[Design scale](design_scale.md).
+[Design scale](../runtime/design_scale.md).
 
 ## Article shortcuts
 
@@ -184,4 +184,4 @@ Group headings retain hierarchy in the header; selecting a descendant uses its
 typed target identity and existing navigation behavior. The header provides
 navigation, while group creation and organization use the sidebar. Unavailable
 references retain the existing Retry/Remove shortcut access. See
-[nested pin groups](pins.md#nested-groups-015) for filtering, counts, and sorting.
+[nested pin groups](../library/pins.md#nested-groups-015) for filtering, counts, and sorting.

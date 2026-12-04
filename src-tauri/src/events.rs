@@ -4,7 +4,7 @@
 //! that pairs the payload with the event name: domain events in
 //! `xaga_core::events::DomainEvent`, app-layer events (settings, menu,
 //! loader, import/export) in [`AppEvent`] here — split per
-//! docs/architecture/layer_ownership.md.
+//! docs/architecture/runtime/layer_ownership.md.
 //!
 //! INVARIANT: `.emit(` appears only in this module. Raising an event
 //! anywhere else goes through [`emit_domain`] / [`emit_app`], so an event

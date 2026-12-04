@@ -120,7 +120,7 @@ from the source file.
 The process lock restricts database updates to one process. During normal operation, LanceDB has two permitted producers: command handlers, which apply saved user actions, and recovery, which reconciles the database with files. Adding another runtime database write path violates this rule. Explicit library upgrades use the shared core converter under the exclusive library lock, with ordinary runtime writers absent. This migration boundary reconciles derived rows from authoritative files before completing the manifest; app and CLI call the same implementation.
 
 Within that process, file lanes prevent lost updates and the embedding service
-serializes database writes. See [Data ownership and derived indexes](library_layout.md#data-ownership-and-derived-indexes)
+serializes database writes. See [Data ownership and derived indexes](../library/library_layout.md#data-ownership-and-derived-indexes)
 for the authoritative inputs.
 
 ## Relation to the other rules
@@ -167,7 +167,7 @@ before spawning; concurrent submissions and library switching are refused while
 it runs. The read-only app acquires a separate exclusive lock for conversion,
 without creating a runtime writer or enabling ordinary write commands. Existing
 readers remain possible, so the confirmation tells users to close library users. See the
-[upgrade contract](../library_upgrade.md) and [crash ordering](crash_consistency.md#article-reading-state-and-explicit-library-upgrades).
+[upgrade contract](../../library_upgrade.md) and [crash ordering](crash_consistency.md#article-reading-state-and-explicit-library-upgrades).
 
 ### Central pins
 
@@ -189,7 +189,7 @@ read-only. The existing read-only command check and controls apply
 regardless of whether the cause is a version state or lock contention. An absent
 cache is not created by read-only opening. Explicit app and CLI migrations hold
 the library lock and call the core manifest API before conversion and after
-successful reconciliation. See [library version](library_version.md).
+successful reconciliation. See [library version](../library/library_version.md).
 
 ### Directory layout conversion (0.17)
 
@@ -198,4 +198,4 @@ moving stores and the database. A live old-layout writer blocks conversion.
 Ordinary app and current-CLI library reads are also gated until this conversion
 finishes; the app restarts before opening the new layout. Completed new-layout
 libraries retain normal read-only operation when their write lock is unavailable.
-See [Library directory layout](library_layout.md) for retry and compatibility limits.
+See [Library directory layout](../library/library_layout.md) for retry and compatibility limits.
