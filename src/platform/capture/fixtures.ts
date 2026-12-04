@@ -76,6 +76,7 @@ export function createFixtures() {
     annotations: [],
   }));
   articles[2].color = "yellow";
+  articles[2].note = "Notes from the workshop visit.";
   articles[2].annotations.push({
     __kind: "annotation",
     id: "observation",

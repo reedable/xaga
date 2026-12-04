@@ -529,3 +529,95 @@ pub(crate) async fn set_article_note(
         .await
         .map_err(AppError::from)
 }
+
+#[cfg(test)]
+mod pdf_comment_tests {
+    use tauri::{
+        Manager, WebviewUrl, WebviewWindowBuilder, ipc::CallbackFn, webview::InvokeRequest,
+    };
+    use xaga_core::library_writer::{LibraryWriter, Tier};
+    use xaga_core::{library, persistence::pdfs};
+
+    #[test]
+    fn stored_pdf_comment_survives_bookmark_changes_and_read_only_access() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path();
+        let url = "https://example.org/field-notes.pdf";
+        let bytes = b"%PDF-fixture".to_vec();
+        let writer = LibraryWriter::start(path.into(), library::acquire_lock(path).unwrap());
+        tauri::async_runtime::block_on(writer.save_pdf(url.into(), Some(bytes.clone()))).unwrap();
+
+        let state = crate::test_app_state::test_state(path.into());
+        state.library.write().unwrap().writer = Some(writer.clone());
+        let app = tauri::test::mock_builder()
+            .manage(state)
+            .invoke_handler(tauri::generate_handler![
+                super::read_stored_pdf,
+                super::set_article_note,
+                super::super::entries::read_article_scope
+            ])
+            .build(crate::app_context())
+            .unwrap();
+        let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let invoke = |cmd: &str, body: serde_json::Value| {
+            tauri::test::get_ipc_response(
+                &window,
+                InvokeRequest {
+                    cmd: cmd.into(),
+                    callback: CallbackFn(0),
+                    error: CallbackFn(1),
+                    url: "tauri://localhost".parse().unwrap(),
+                    body: body.into(),
+                    headers: Default::default(),
+                    invoke_key: tauri::test::INVOKE_KEY.into(),
+                },
+            )
+        };
+        let pdf = invoke("read_stored_pdf", serde_json::json!({ "url": url }))
+            .unwrap()
+            .deserialize::<serde_json::Value>()
+            .unwrap();
+        let id = pdf["pdfEntryId"].as_str().unwrap().to_owned();
+        let read = || {
+            invoke("read_article_scope", serde_json::json!({ "id": id }))
+                .unwrap()
+                .deserialize::<serde_json::Value>()
+                .unwrap()
+        };
+        assert!(read()["note"].is_null());
+        let note = "Whole-PDF comment";
+        invoke(
+            "set_article_note",
+            serde_json::json!({ "id": id, "note": note }),
+        )
+        .unwrap();
+        for color in [Some("blue"), Some("red"), None] {
+            tauri::async_runtime::block_on(writer.set_entry_color(
+                Tier::Interactive,
+                id.clone(),
+                color.map(str::to_owned),
+            ))
+            .unwrap();
+            assert_eq!(read()["note"], note);
+        }
+
+        tauri::async_runtime::block_on(writer.shutdown());
+        app.state::<super::AppState>()
+            .library
+            .write()
+            .unwrap()
+            .writer = None;
+        assert_eq!(read()["note"], note);
+        assert!(
+            invoke(
+                "set_article_note",
+                serde_json::json!({ "id": id, "note": "Refused" })
+            )
+            .is_err()
+        );
+        assert_eq!(read()["note"], note);
+        assert_eq!(pdfs::read(path, url).unwrap().unwrap().1, bytes);
+    }
+}

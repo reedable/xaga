@@ -60,6 +60,7 @@ import { isArticle, type Entry } from "../../types";
 import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
 import { AddressBar } from "../AddressBar";
+import { ArticleComment } from "./ArticleComment";
 import { ColorSwatches } from "./ColorSwatches";
 import css from "./Toolbar.module.css";
 
@@ -103,9 +104,10 @@ export function Toolbar({
     loading: marking,
     error: markingError,
   } = useBookmarks(abortControllerRef);
-  const [bookmarkAnchor, setBookmarkAnchor] = useState<HTMLElement | null>(
-    null
-  );
+  const [bookmarkAnchor, setBookmarkAnchor] = useState<{
+    button: HTMLButtonElement;
+    entryId: string;
+  } | null>(null);
   const { markEntryRead, markEntryUnread } = useEntries(abortControllerRef);
   const { onBookmarkChanged, onUnreadChanged, onFaviconChanged } = useEvents();
   const { loadArticleByUrl, loading } = useArticles(abortControllerRef);
@@ -125,6 +127,7 @@ export function Toolbar({
   if (lastEntryId !== entryId) {
     setLastEntryId(entryId);
     setLatestEntry(null);
+    setBookmarkAnchor(null);
     setPendingRemovalEntryId(undefined);
     setFavicon(null);
   }
@@ -174,7 +177,9 @@ export function Toolbar({
           ? await removeBookmark(entry)
           : await addBookmark(entry, color);
       if (updated) {
-        setLatestEntry(updated.entry);
+        setLatestEntry((current) =>
+          current?.id === updated.entry.id ? updated.entry : current
+        );
         setPendingRemovalEntryId(
           embeddingStartupState !== "disabled" &&
             !updated.indexUpdated &&
@@ -182,7 +187,9 @@ export function Toolbar({
             ? updated.entry.id
             : undefined
         );
-        setBookmarkAnchor(null);
+        setBookmarkAnchor((current) =>
+          current === bookmarkAnchor ? null : current
+        );
       }
     },
     [
@@ -192,14 +199,12 @@ export function Toolbar({
       addBookmark,
       removeBookmark,
       embeddingStartupState,
+      bookmarkAnchor,
     ]
   );
   useEffect(() => {
     if (markingError) pushError(markingError);
   }, [markingError, pushError]);
-  useEffect(() => {
-    setBookmarkAnchor(null);
-  }, [entryId]);
   useEffect(() => {
     const close = () => setBookmarkAnchor(null);
     window.addEventListener("blur", close);
@@ -501,20 +506,24 @@ export function Toolbar({
               </MenuItem>
             </Menu>
 
-            <Tooltip
-              title={entry?.color ? "Change bookmark color" : "Add bookmark"}
-            >
+            <Tooltip title="Article comment and bookmark">
               <span>
                 <IconButton
                   data-testid="bookmark-toggle"
                   size="small"
-                  onClick={(event) => setBookmarkAnchor(event.currentTarget)}
-                  disabled={!entry || isLibraryReadOnly || marking}
-                  aria-label={
-                    entry?.color ? "Change bookmark color" : "Add bookmark"
-                  }
+                  onClick={(event) => {
+                    if (!entry) return;
+                    event.currentTarget.focus({ preventScroll: true });
+                    setBookmarkAnchor({
+                      button: event.currentTarget,
+                      entryId: entry.id,
+                    });
+                  }}
+                  disabled={!entry}
+                  aria-label="Article comment and bookmark"
                   aria-haspopup="dialog"
                   aria-expanded={!!bookmarkAnchor}
+                  className={css.BookmarkButton}
                 >
                   <Bookmark
                     fontSize="small"
@@ -528,26 +537,33 @@ export function Toolbar({
             </Tooltip>
             <Popover
               transitionDuration={0}
-              open={!!bookmarkAnchor && !!entry}
-              anchorEl={bookmarkAnchor}
+              open={!!bookmarkAnchor && bookmarkAnchor.entryId === entry?.id}
+              anchorEl={bookmarkAnchor?.button}
               onClose={() => setBookmarkAnchor(null)}
               anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
               transformOrigin={{ vertical: "top", horizontal: "center" }}
             >
-              <div
-                data-testid="bookmark-palette"
-                role="dialog"
-                aria-label="Bookmark color"
-                style={{ padding: 8 }}
-              >
-                <ColorSwatches
-                  color={entry?.color ?? null}
-                  onChange={changeBookmark}
-                  disabled={marking || isLibraryReadOnly}
-                  allowRemove={pendingRemovalEntryId === entryId && !!entryId}
-                  autoFocus
-                />
-              </div>
+              {bookmarkAnchor && entry?.id === bookmarkAnchor.entryId && (
+                <div
+                  data-testid="bookmark-palette"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Article comment and bookmark"
+                  className={css.BookmarkPopover}
+                >
+                  <ArticleComment
+                    key={entry.id}
+                    entryId={entry.id}
+                    readOnly={isLibraryReadOnly}
+                  />
+                  <ColorSwatches
+                    color={entry.color ?? null}
+                    onChange={changeBookmark}
+                    disabled={marking || isLibraryReadOnly}
+                    allowRemove={pendingRemovalEntryId === entry.id}
+                  />
+                </div>
+              )}
             </Popover>
 
             {onOpenInspector && (

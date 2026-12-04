@@ -92,27 +92,36 @@ try {
     await capture("reading");
 
     await page
-      .getByRole("button", { name: "Add bookmark", exact: true })
+      .getByRole("button", {
+        name: "Article comment and bookmark",
+        exact: true,
+      })
       .click();
     await page
-      .getByRole("dialog", { name: "Bookmark color" })
+      .getByRole("dialog", { name: "Article comment and bookmark" })
       .getByRole("button", { name: "blue", exact: true })
       .click();
     await page
-      .getByRole("button", { name: "Change bookmark color", exact: true })
+      .getByRole("button", {
+        name: "Article comment and bookmark",
+        exact: true,
+      })
       .click();
     await expect(
       page
-        .getByRole("dialog", { name: "Bookmark color" })
+        .getByRole("dialog", { name: "Article comment and bookmark" })
         .getByRole("button", { name: "blue", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.locator('textarea[name="article-comment"]')
+    ).toBeVisible();
     await capture("bookmark");
     await page.keyboard.press("Escape");
 
     await reader(page).locator("article p").first().click({ clickCount: 3 });
     await page.getByRole("button", { name: "violet", exact: true }).click();
     await page
-      .getByPlaceholder("Add a note…")
+      .getByPlaceholder("Add a comment…")
       .fill("Try this on my next walk.");
     await expect(
       reader(page).locator("mark").filter({ hasText: "Small changes" })

@@ -43,6 +43,8 @@ test("first PDF bookmark reaches Saved and removal preserves the viewer and list
   const palette = control(page, "dialog", "bookmark-palette");
   const blue = control(palette, "button", "blue");
   await toggle.click();
+  const comment = control(palette, "textbox", "article-comment");
+  await comment.fill("PDF field observations");
   await blue.click(); // This fixture rejects the first write.
   await expect(blue).toHaveAttribute("aria-pressed", "false");
   await blue.click();
@@ -57,6 +59,7 @@ test("first PDF bookmark reaches Saved and removal preserves the viewer and list
   await expect(viewer).toBeVisible();
 
   await toggle.click();
+  await expect(comment).toHaveValue("PDF field observations");
   await expect(blue).toHaveAttribute("aria-pressed", "true");
   await control(palette, "button", "red").click();
   await expect(row).toHaveAttribute("data-bookmark-color", "red");
@@ -106,7 +109,13 @@ test("read-only and legacy PDFs remain viewable with marking unavailable", async
   await control(page, "button", "filter-saved").click();
   await articleButton(page, title).click();
   await expect(page.getByTestId("pdf-reader")).toBeVisible();
-  await expect(toggle).toBeDisabled();
+  await toggle.click();
+  const dialog = control(page, "dialog", "bookmark-palette");
+  await expect(control(dialog, "textbox", "article-comment")).toHaveJSProperty(
+    "readOnly",
+    true
+  );
+  await expect(control(dialog, "button", "blue")).toBeDisabled();
 
   await start(page, "pdf-bookmarks");
   await openPdf(page, "https://fieldnotes.example/legacy.pdf");

@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   platform: {
     openUrl: vi.fn(),
     readArticle: vi.fn(),
+    readArticleScope: vi.fn(),
     readEntryImages: vi.fn(),
     setEntryPinned: vi.fn(),
     onEntryPinChanged: vi.fn().mockResolvedValue(() => {}),
@@ -92,6 +93,10 @@ beforeEach(() => {
     mocks.pins = pinned ? [target] : [];
   });
   mocks.platform.readArticle.mockResolvedValue(article);
+  mocks.platform.readArticleScope.mockResolvedValue({
+    ...article,
+    annotations: [],
+  });
   mocks.platform.readEntryImages.mockResolvedValue([null]);
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -279,7 +284,9 @@ it("assigns, recolors, and removes a bookmark without losing article context", a
   expect(
     document.querySelector('[role="dialog"][data-testid="bookmark-palette"]')
   ).not.toBeNull();
-  expect(document.activeElement).toBe(paletteButton("red"));
+  expect(
+    document.activeElement?.querySelector('[data-testid="bookmark-palette"]')
+  ).not.toBeNull();
   await act(async () => paletteButton("blue").click());
   expect(mocks.bookmarks.addBookmark).toHaveBeenLastCalledWith(
     expect.objectContaining({ id: "article" }),
@@ -318,7 +325,8 @@ it("reflects external color-to-color bookmark events", async () => {
 it("disables article color changes in read-only mode", async () => {
   mocks.readOnly = true;
   await render();
-  expect(button("bookmark-toggle").disabled).toBe(true);
+  await act(async () => button("bookmark-toggle").click());
+  expect(paletteButton("blue").disabled).toBe(true);
   expect(mocks.bookmarks.addBookmark).not.toHaveBeenCalled();
 });
 

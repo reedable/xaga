@@ -146,28 +146,26 @@ or click outside the drawer to close it and continue reading.
 
 ## Bookmark an article or PDF
 
-1. Open an article or stored PDF and click **Add bookmark** in Xaga's toolbar.
+1. Open an article or stored PDF and click **Article comment and bookmark** in Xaga's toolbar.
 2. Choose a color. For example, choose blue for something you want to revisit.
 3. Choose **All items**, then **Saved**, to find your bookmarked articles, PDFs,
    and annotations.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/bookmark-dark.png">
-  <img src="images/user-guide/bookmark.png" alt="The bookmark color palette open for A garden for every season, with blue selected.">
+  <img src="images/user-guide/bookmark.png" alt="The article bookmark pop-up for A garden for every season, with a comment field above the palette and blue selected.">
 </picture>
 
-To change the color, click **Change bookmark color**. To remove the bookmark,
-click **Remove marking**, then **Remove**. This keeps the article or PDF in your library.
-The color applies to the whole PDF. Use Xaga’s toolbar to change it while the
-PDF is open in your default viewer. Some legacy PDFs can be opened with
-bookmarking unavailable.
+To change the color, open **Article comment and bookmark** again. To remove the
+bookmark, click **Remove marking**, then **Remove**. The article or PDF and its
+comment stay in your library. For a PDF open in your default viewer, use the
+toolbar in Xaga. Some legacy PDFs open without these controls.
 
-You can also choose **Color** in **Article details** to change or remove an
-article or PDF bookmark. If the panel is hidden, click **Show article details**
-in the toolbar. For a passage, click its highlight, choose **Show annotation
-details**, then **Color**. Recoloring preserves the passage and its comment.
-Removing its marking deletes that annotation. In a read-only library, you can
-view colors but cannot change them.
+To add a whole-article comment, type in **Comment** in the same pop-up. You can
+do this before choosing a bookmark color. Xaga saves when you leave the field or
+close the pop-up. Clear the field to remove the comment, or press Esc while
+editing to restore its opening value. In a read-only library, you can view
+saved comments and colors.
 
 ## Keep a passage and a comment
 
@@ -185,13 +183,6 @@ The highlight and optional comment form an annotation. Choose **All items →
 Saved**, then click the quoted passage in the list to return to its place in the
 article. Click the highlight to edit its comment or color. **Remove marking**,
 followed by **Remove**, removes the annotation.
-
-To add a whole-article comment, open **Article details** and choose **Comment**.
-To edit a passage comment in the Inspector, click the highlight, choose
-**Show annotation details**, then **Comment**. Xaga saves when you leave the
-field or switch to another article or annotation. Clear the field to remove
-the comment, or press Esc while editing to restore its opening value. A
-read-only library lets you view saved comments.
 
 ## Group material in Topics
 
