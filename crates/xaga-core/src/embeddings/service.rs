@@ -428,11 +428,20 @@ impl CompactionInterval {
         }
 
         self.reset();
+        #[cfg(test)]
+        let started = std::time::Instant::now();
         db.compact_and_report(
             &format!("{tier} tier: {}-item interval — compacting", self.limit),
             &format!("{tier} tier: interval compact failed"),
         )
         .await;
+        #[cfg(test)]
+        if std::env::var_os("XAGA_BURST_ROWS").is_some() {
+            eprintln!(
+                "compaction tier={tier} elapsed_ms={:.3}",
+                started.elapsed().as_secs_f64() * 1000.0
+            );
+        }
         true
     }
 }
@@ -526,7 +535,14 @@ async fn run_loop(
                 Ok(job) => {
                     // Interactive has items — mark that a post-drain compact is needed.
                     compacted_after_drain = false;
+                    #[cfg(test)]
+                    let started = std::time::Instant::now();
                     handle_job(job, Tier::Interactive, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer).await;
+
+                    #[cfg(test)]
+                    if std::env::var_os("XAGA_BURST_ROWS").is_some() {
+                        eprintln!("interactive_job elapsed_ms={:.3} pending={}", started.elapsed().as_secs_f64() * 1000.0, interactive_rx.len());
+                    }
 
                     // Compact on the Interactive path itself: a sustained Interactive stream never
                     // yields to the Regular/Maintenance arms (biased select), so their compaction
@@ -1557,3 +1573,6 @@ mod annotation_assignment_queue_tests {
         writer.shutdown().await;
     }
 }
+
+#[cfg(test)]
+mod interactive_burst;
