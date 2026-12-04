@@ -28,6 +28,7 @@ import {
   Menu,
   MenuItem,
   Popover,
+  TextField,
   Tooltip,
 } from "@mui/material";
 import {
@@ -56,7 +57,7 @@ import ShortcutDestination, {
   shortcutPlacement,
   topLevel,
 } from "../dialogs/ShortcutDestination";
-import { isArticle, type Entry } from "../../types";
+import { isArticle, type Entry, type HtmlReaderView } from "../../types";
 import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
 import { AddressBar } from "../AddressBar";
@@ -70,6 +71,10 @@ interface ToolbarProps {
   inspectorOpener?: RefObject<HTMLButtonElement | null>;
   onOpenInspector?: () => void;
   inspectorOpen?: boolean;
+  articleView?: {
+    value: HtmlReaderView;
+    onChange: (view: HtmlReaderView) => void;
+  };
 }
 
 export function Toolbar({
@@ -78,6 +83,7 @@ export function Toolbar({
   inspectorOpener,
   onOpenInspector,
   inspectorOpen,
+  articleView,
 }: ToolbarProps) {
   const platform = usePlatform();
   const { pins, setPin } = usePins();
@@ -398,34 +404,62 @@ export function Toolbar({
 
             <AddressBar url={url ?? null} onNavigate={handleNavigate} />
 
-            <Tooltip
-              title={
-                isLibraryReadOnly
-                  ? "This library is read-only"
-                  : reloading
-                    ? "Reload in progress..."
-                    : "Refresh"
-              }
-            >
-              <span>
-                <IconButton
-                  data-testid="refresh"
-                  size="small"
-                  onClick={reloading ? undefined : (reload ?? undefined)}
-                  disabled={!reload || isLibraryReadOnly}
-                  title={reloading ? "Reload in progress..." : "Refresh"}
-                  aria-label={reloading ? "Reload in progress..." : "Refresh"}
-                >
-                  <Refresh
-                    fontSize="small"
-                    className={reloading ? css.ReloadIconBusy : css.ReloadIcon}
-                  />
-                </IconButton>
+            <div className={css.ReloadAndView}>
+              <Tooltip
+                title={
+                  isLibraryReadOnly
+                    ? "This library is read-only"
+                    : reloading
+                      ? "Reload in progress..."
+                      : "Refresh"
+                }
+              >
+                <span>
+                  <IconButton
+                    data-testid="refresh"
+                    size="small"
+                    onClick={reloading ? undefined : (reload ?? undefined)}
+                    disabled={!reload || isLibraryReadOnly}
+                    title={reloading ? "Reload in progress..." : "Refresh"}
+                    aria-label={reloading ? "Reload in progress..." : "Refresh"}
+                  >
+                    <Refresh
+                      fontSize="small"
+                      className={
+                        reloading ? css.ReloadIconBusy : css.ReloadIcon
+                      }
+                    />
+                  </IconButton>
+                </span>
+              </Tooltip>
+              <span role="status" className={css.ScreenReaderOnly}>
+                {reloading ? "Reload in progress..." : ""}
               </span>
-            </Tooltip>
-            <span role="status" className={css.ScreenReaderOnly}>
-              {reloading ? "Reload in progress..." : ""}
-            </span>
+              {articleView && (
+                <TextField
+                  select
+                  size="small"
+                  className={css.ArticleView}
+                  name="article-view"
+                  data-testid="article-view"
+                  value={articleView.value}
+                  slotProps={{
+                    select: {
+                      SelectDisplayProps: { "aria-label": "Article view" },
+                    },
+                  }}
+                  onChange={(event) => {
+                    const view = event.target.value;
+                    if (view === "summary" || view === "reader") {
+                      articleView.onChange(view);
+                    }
+                  }}
+                >
+                  <MenuItem value="summary">Summary</MenuItem>
+                  <MenuItem value="reader">Reader</MenuItem>
+                </TextField>
+              )}
+            </div>
 
             <Tooltip title="Share">
               <IconButton
