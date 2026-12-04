@@ -28,10 +28,9 @@ verification handoff.
 
 A story is done when its remaining work is resolved, the
 [completion gate](../development/verification.md#completion-gate) has passed,
-and the story file has been deleted. For work delivered through a pull
-request, the pull request must be open or merged before deleting the story
-file. An open pull request satisfies this condition while review or merge is
-pending.
+the changes have been [delivered](../development/release_cycle.md#deliver-a-story),
+and the story file has been deleted. An open pull request satisfies the delivery
+requirement while review or merge is pending.
 
 ## Writing style
 
