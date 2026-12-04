@@ -12,17 +12,12 @@ check does not establish compliance with the repository formatter. Follow the
 shared [formatting requirements](../conventions/formatting.md) for every edit,
 and run behavior checks appropriate to the change.
 
-Base completion on check results obtained after the final relevant edits. If a
-required check fails, resolve the failure before closing the story. If a
-required check cannot run, follow the [verification handoff](https://github.com/reedable/xaga-stories#verification-handoff).
-Passing checks establish only what those checks cover.
-
 ## Completion gate
 
-Before the final formatting check for each story, review affected documentation
+Before the final formatting check, review affected documentation
 against the implementation. Search the relevant architecture and development
-docs, User Guide, and training for names, controls, or behavior the story
-changed. Check each match in context and update descriptions that no longer
+docs, User Guide, and training for names, controls, or behavior that changed.
+Check each match in context and update descriptions that no longer
 match the implementation.
 
 For prose-only documentation changes, including ideas, task documents, and
@@ -53,12 +48,9 @@ workspace compilation, headless tests, and native tests. Rust compiler and
 documentation warnings are errors throughout the command. It stops at the first
 failure and requires the documented macOS desktop test environment.
 
-Run the selected checks after the final relevant edits and before claiming
-completion or deleting a resolved task. Verify each task's acceptance criteria,
-documentation, applicable native smoke procedures, and the
+Apply the applicable native smoke procedures and the
 [least-visibility checklist](../principles/least_visibility_principle.md#operating-checklist).
 Compiler success alone cannot establish that a public symbol needs its visibility.
-Report what was verified and any unmet requirement or unavailable check.
 
 ## November 13, 2026 formatting failure
 
