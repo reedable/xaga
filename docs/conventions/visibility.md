@@ -1,8 +1,9 @@
-# Least Visibility Principle
+# Code visibility
 
-**Give every symbol the narrowest visibility that compiles. Widen it one step
-only when an existing caller needs access. Reconsider visibility whenever a
-symbol moves; do not copy its old modifier without checking the new location.**
+Apply [Least Visibility](https://github.com/reedable/reedable/blob/main/docs/principles/least_visibility.md) to Rust
+and TypeScript. Start with the narrowest visibility that compiles and widen
+it only for callers that need access. See [Layer Ownership](../architecture/layer_ownership.md#api-boundaries)
+for the interfaces each layer can use.
 
 ## Why narrow visibility matters
 
@@ -38,8 +39,6 @@ private (no modifier) → pub(super) / pub(in path) → pub(crate) → pub
   re-exports for the supported API. [`types.rs`](../../crates/xaga-core/src/types.rs)
   and [`embeddings/mod.rs`](../../crates/xaga-core/src/embeddings/mod.rs) provide
   these public exports. A public submodule would let callers bypass them.
-- Keep embedding implementation details such as `embeddings::pipeline` and
-  `embeddings::row` at `pub(crate)`; do not re-export them as public API.
 - Methods of a public trait are public with the trait. Set visibility on the
   trait; individual methods cannot be narrower.
 - Unit tests in the same module can access private items. For cross-module test
@@ -56,10 +55,6 @@ well as exports.
 - Do not introduce broad `index.ts` re-export files. The project currently has
   none. If a directory needs a shared public API, export only the required
   symbols deliberately rather than re-exporting everything.
-- UI components request native work through [`src/platform`](../../src/platform):
-  the `Platform` interface, `TauriPlatform`, and the Tauri command API. They must
-  not bypass that interface to access core implementation details. Review a new
-  `Platform` method as an API expansion, just as a Rust `pub` change would be.
 - Keep class members `#private` or `private` unless callers need them. Use
   `readonly` when the value should not be reassigned.
 

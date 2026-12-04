@@ -71,8 +71,8 @@ const TRAINING = {
             path: "../../README.md",
           },
           {
-            title: "Secure by default",
-            path: "../principles/secure_by_default.md",
+            title: "Secure defaults and user-controllable trade-offs",
+            path: "../architecture/security/fetching_remote_content.md#user-controllable-trade-offs",
           },
         ],
       },
@@ -760,8 +760,8 @@ const TRAINING = {
         ],
         references: [
           {
-            title: "Secure defaults",
-            path: "../principles/secure_by_default.md",
+            title: "Secure defaults and user-controllable trade-offs",
+            path: "../architecture/security/fetching_remote_content.md#user-controllable-trade-offs",
           },
           {
             title: "Resource lifetime and privacy",
@@ -914,8 +914,8 @@ const TRAINING = {
         ],
         references: [
           {
-            title: "Decision ownership",
-            path: "../principles/decision_ownership.md",
+            title: "Shared Reedable principles",
+            path: "../index.md#durable",
           },
           {
             title: "Documentation conventions",
@@ -1010,8 +1010,8 @@ const TRAINING = {
             path: "../../src/main.tsx",
           },
           {
-            title: "Least visibility",
-            path: "../principles/least_visibility_principle.md",
+            title: "Code visibility",
+            path: "../conventions/visibility.md",
           },
         ],
       },
@@ -1711,8 +1711,8 @@ const TRAINING = {
             path: "../architecture/article_inspector.md",
           },
           {
-            title: "Least visibility",
-            path: "../principles/least_visibility_principle.md",
+            title: "Code visibility",
+            path: "../conventions/visibility.md",
           },
           {
             title: "Semantic vocabulary",
@@ -1800,7 +1800,7 @@ const TRAINING = {
           },
           {
             title: "Carry intent end-to-end",
-            path: "../principles/carry_intent_end_to_end.md",
+            path: "../architecture/carry_intent_end_to_end.md",
           },
           {
             title: "Bookmark orchestration",
@@ -1873,8 +1873,12 @@ const TRAINING = {
         ],
         references: [
           {
-            title: "Single source of truth",
-            path: "../principles/single_source_of_truth.md",
+            title: "Data ownership and derived indexes",
+            path: "../architecture/library_layout.md#data-ownership-and-derived-indexes",
+          },
+          {
+            title: "LanceDB write paths",
+            path: "../architecture/single_writer_library_lock.md#lancedb-write-paths",
           },
           {
             title: "Recovery overview",
@@ -2032,7 +2036,7 @@ const TRAINING = {
         references: [
           {
             title: "Priority definition",
-            path: "../principles/definition_of_priority.md",
+            path: "../architecture/definition_of_priority.md",
           },
           {
             title: "Embedding queue and jobs",
@@ -2517,8 +2521,8 @@ const TRAINING = {
         ],
         references: [
           {
-            title: "Release trace and draft incident runbook",
-            path: "../development/release_supply_chain_assessment.md",
+            title: "Draft release supply chain incident runbook",
+            path: "../development/release_supply_chain_incident_runbook.md",
           },
           {
             title: "Shared release pipeline",
@@ -2598,12 +2602,12 @@ const TRAINING = {
             path: "../architecture/crash_consistency.md",
           },
           {
-            title: "Least visibility",
-            path: "../principles/least_visibility_principle.md",
+            title: "Code visibility",
+            path: "../conventions/visibility.md",
           },
           {
-            title: "Consolidation and DRY",
-            path: "../principles/dry.md",
+            title: "Library path ownership and shared resolution",
+            path: "../architecture/library_layout.md#entry-location-contract",
           },
           {
             title: "Development checks",

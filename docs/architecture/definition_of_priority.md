@@ -31,5 +31,5 @@ on cost cannot handle that case correctly.
 A queue comment equated Interactive work with “cheap, no ONNX.” User-requested
 refresh and import work was then routed to the lowest tier. This made the app
 unusable for days; correcting the priorities restored responsiveness without
-adding capacity. [Decision Ownership](decision_ownership.md) records the
+adding capacity. [Decision Ownership](https://github.com/reedable/reedable/blob/main/docs/principles/decision_ownership.md) records the
 associated decision-making failures.

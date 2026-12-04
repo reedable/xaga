@@ -36,6 +36,8 @@ The version commands update the three Xaga workspace package entries in `Cargo.l
 
 While the major version is 0, minor versions signal significant compatibility
 changes. Every library storage-model change requires a minor-version increment.
+When a format change requires conversion, provide an explicit CLI library
+upgrade.
 The 0.10 reading-state format requires the [explicit library upgrade](../library_upgrade.md)
 before using a 0.9 library; patch versions do not carry this format transition.
 The 0.13 article-color format likewise requires an explicit upgrade and minor
@@ -138,44 +140,6 @@ recovery, but do not establish live dispatch, permissions, or required-check
 triggering. Verify those when installing the workflows.
 
 ## Development and local builds
-
-### Start a story
-
-Before creating the implementation branch, follow the
-[story claiming workflow](https://github.com/reedable/xaga-stories#claim-a-story)
-in `xaga-stories`.
-
-Before starting work on a story, switch to `main` and pull its latest changes.
-Once the pull succeeds, create and switch to a new branch from the updated
-`main`. Use the story Markdown filename exactly as written, dropping only the
-`.md` extension and retaining the category and separators.
-
-For `enhancement__pdfs--whole-document-color-bookmarks.md`, run:
-
-```sh
-git switch main &&
-  git pull --ff-only &&
-  git switch -c enhancement__pdfs--whole-document-color-bookmarks
-```
-
-### Deliver a story
-
-After verifying the story changes, deliver them in this order:
-
-1. Commit the changes on the story branch. Every commit for the story must
-   be signed. Use `git commit -S` and verify the signatures before pushing.
-2. Push the story branch to the remote.
-3. Open a pull request from the story branch into `main` and confirm it is open.
-   If the repository allows auto-merge and the story branch requires neither
-   a major nor a minor version bump, enable auto-merge immediately after
-   opening the pull request. In Xaga, use `gh pr merge <number> --auto --merge`.
-
-If the GPG signing key is locked or the session cannot access `gh`,
-`github.com`, or both, the AI assistant must ask the human operator for help.
-State which step is blocked and what access or action is needed. Resume from
-that step once the operator resolves the blocker. Keep the story open while
-delivery is blocked. Never disable signing, create an unsigned commit, or
-bypass the push, pull request, or applicable auto-merge requirement.
 
 ### Run the application locally
 

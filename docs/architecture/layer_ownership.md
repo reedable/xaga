@@ -7,7 +7,7 @@ This document records the standing layer rule.
 ## The layers
 
 - **`crates/xaga-core` — logic and file API.** Core’s file operations read and write entities without choosing jobs for the embedding queue. The command handler decides which downstream work to queue.
-- **`src-tauri` command handlers — coordination.** Each handler saves the entity through core, then queues a typed job with the saved values and appropriate priority (see `docs/principles/carry_intent_end_to_end.md`).
+- **`src-tauri` command handlers — coordination.** Each handler saves the entity through core, then queues a typed job with the saved values and appropriate priority (see [Carry Intent End-to-End](carry_intent_end_to_end.md)).
 - **`crates/xaga-cli` — presentation and database management.** The CLI does not own interactive CRUD. Its explicit upgrade command calls core’s shared converter; it also inspects and manages the database.
 
 ## What the rule decides
@@ -19,6 +19,21 @@ Place a capability according to its responsibility, regardless of which caller f
 ## Sharing logic without moving presentation into core
 
 Code that prints per-file progress or applies CLI-specific early exits mixes logic with presentation. Separate those responsibilities before sharing the logic through core. If sharing requires progress callbacks or operating modes, assess that added API explicitly.
+
+## API boundaries
+
+Xaga applies [Least Visibility](https://github.com/reedable/reedable/blob/main/docs/principles/least_visibility.md)
+at its crate and platform boundaries.
+
+- Core exposes the operations and types Tauri and the CLI need through
+  deliberate re-exports such as `types.rs` and `embeddings/mod.rs`. The
+  embedding pipeline and row implementation stay within Core and are
+  accessible at most as `pub(crate)`.
+- UI components request native work through the `Platform` interface in
+  [`src/platform`](../../src/platform). `TauriPlatform` implements that interface
+  through the Tauri command API. UI components use that interface for native
+  work. Each additional `Platform` method expands the API. See the
+  [Tauri command surface](security/command_surface.md) for native access rules.
 
 ## Library version ownership
 

@@ -18,9 +18,11 @@ Xaga has no account, no cloud, and no telemetry. Your library is a set of plain 
 
 Reading the open web means reaching servers you did not write and cannot trust. Xaga treats every one of them as hostile. It fetches carefully, discloses as little about you as the request allows, and refuses the covert tracking channels that ordinary readers leave open.
 
+This follows Reedable’s [User Privacy principle](https://github.com/reedable/reedable/blob/main/docs/principles/user_privacy.md).
+
 ### Accessibility
 
-Software should be usable by everyone, regardless of how they see, hear, or move. Xaga is built to that standard: keyboard navigation, screen reader support, and legible contrast are requirements, not enhancements.
+Software should be usable by everyone, regardless of how they see, hear, or move. Xaga is built to that standard: keyboard navigation, screen reader support, and legible contrast are requirements, not enhancements. See Reedable’s [Accessibility principle](https://github.com/reedable/reedable/blob/main/docs/principles/accessibility.md).
 
 ## You bring
 

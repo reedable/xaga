@@ -49,7 +49,7 @@ PDF Entries for browsing without computing an Entry vector from their title or
 source URL. See [persisted entity identity](persisted_entity_identity.md).
 
 The General setting **Show PDFs in the reading pane** controls presentation.
-When enabled, the frontend displays validated bytes through a local Blob URL.
+It is off by default (`inline_pdf_reader` defaults to `false`). When enabled, the frontend displays validated bytes through a local Blob URL.
 Otherwise, `open_stored_pdf` resolves and validates the library file from its
 source URL and asks the default application to open it. This trusted command
 does not accept a caller-supplied filesystem path. The setting does not change

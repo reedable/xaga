@@ -18,20 +18,6 @@ applicable verification and completion gate.
 Each durable documentation directory has an index. Keep indexes terse and focused
 on navigation. Place detailed guidance in the linked documents.
 
-## Stories and ideas
-
-See the [Xaga Stories index](https://github.com/reedable/xaga-stories#xaga-stories)
-for story organization, lifecycle, structure, filenames, readiness, and
-verification handoff.
-
-### Story completion
-
-A story is done when its remaining work is resolved, the
-[completion gate](../development/verification.md#completion-gate) has passed,
-the changes have been [delivered](../development/release_cycle.md#deliver-a-story),
-and the story file has been deleted. An open pull request satisfies the delivery
-requirement while review or merge is pending.
-
 ## Writing style
 
 Follow the [writing style guide](writing_style.md) for shared language,

@@ -12,8 +12,8 @@
 
 5. [Library upgrade verification](library_upgrade_verification.md) — automated boundaries and desktop smoke checklist
 
-6. [Verification workflow](verification.md) — discover requirements, independently review story readiness, and verify completion
+6. [Verification workflow](verification.md) — choose and run checks for repository changes
 
-[Onboarding](../onboarding/index.md) — human operator instructions for provisioning AI assistant accounts. Read only for account provisioning or signing setup tasks.
+[AI account onboarding](https://github.com/reedable/reedable/blob/main/docs/onboarding/index.md) — shared provisioning instructions for human operators.
 
 [Dependency distribution material](dependency_licenses.md) — generated licenses, matching source, and final-package release gates.

@@ -15,5 +15,4 @@
 //! of app identity with no better conceptual home — and even then, prefer a named
 //! concept module (e.g. `library`) over a generic "consts" dumping ground.
 //!
-//! See `docs/principles/least_visibility_principle.md` (Principle 2 — Least
-//! Visibility), and `docs/principles/index.md`.
+//! See `docs/conventions/visibility.md` and `docs/architecture/layer_ownership.md`.

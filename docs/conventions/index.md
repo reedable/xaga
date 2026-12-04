@@ -8,12 +8,16 @@ Conventions for code and documentation, as distinct from what the system is (arc
 
 ## Documentation
 
-[Documentation](documentation.md) — durable and transient documents, task lifecycle, structure, filenames, and labels.
+[Documentation](documentation.md) — organization and maintenance of durable documentation.
+
+## Code visibility
+
+[Code visibility](visibility.md) — Rust and TypeScript access rules and review checks.
 
 ## Code formatting
 
-[Formatting](formatting.md) — format changes and pass the repository-wide check
-before completing every story, including documentation-only work.
+[Formatting](formatting.md) — format changes and run the repository-wide check
+after final edits.
 
 [Rust formatting](rust_formatting.md) — apply `rustfmt` consistently across the
 Cargo workspace and keep `cargo fmt --all --check` passing.
@@ -34,11 +38,6 @@ change, update meaningful workflow tests, and verify native behavior separately.
 ## UI styling
 
 [UI styling](ui_styling.md) — rem lengths in decimal increments of one sixteenth.
-
-## User data
-
-[The user owns the data](user_owns_data.md) — respect the single user's ownership,
-meaning, and choices; distinguish their data from project vocabulary.
 
 ## Vocabulary
 

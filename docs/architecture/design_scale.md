@@ -15,6 +15,9 @@ Use the design target, rather than expected intake alone, when choosing and eval
 - **Performance analysis runs at the design target.** Costs that round to zero at the average do not at the target (a full-corpus embed takes hours; an unbounded in-memory queue of content-carrying jobs reaches tens of GB at the million scale).
 - **Record unverified choices.** Identify the assumption and its code location, such as an unmeasured batch size or sequential read loop. Leave severity and scheduling for an explicit decision instead of silently accepting or changing the choice.
 
+See [Design-scale benchmarks](../development/verification.md#design-scale-benchmarks)
+for reproduction commands.
+
 ## File-backed browsing with indexing off
 
 One debug run on an Apple M1 Max with macOS 27.2.1 listed two million saved
@@ -26,10 +29,6 @@ Each synthetic article had a short body and basic frontmatter. The run reused
 files created for an earlier scan. The times cover the Rust read paths and
 serialization. Webview transfer, client filtering, and rendering were outside
 the measurement.
-
-```sh
-cargo test --locked -p xaga-core --lib file_backed_browsing_at_design_scale -- --ignored --nocapture
-```
 
 ## Feed conversion during recovery
 
@@ -95,11 +94,7 @@ before this change.
 ## Article color query measurement
 
 On 2026-10-31, the `color_queries_at_design_scale` Rust test passed on macOS
-ARM64 with LanceDB 0.33.0 / lance-index 9.0.0 in a debug build. Reproduce with:
-
-```sh
-cargo test -p xaga-core -p xaga-cli --lib --bins --locked color_queries_at_design_scale -- --ignored --nocapture
-```
+ARM64 with LanceDB 0.33.0 / lance-index 9.0.0 in a debug build.
 
 The isolated synthetic cache contains two million rows: 1.8 million Entries and
 200,000 annotations. Initially 257,143 Entries are Blue; the rest are unmarked.
@@ -185,17 +180,6 @@ curve does not establish a hard memory ceiling at one or two million Entries.
 The converter's own retained pending work is batch-bounded; Lance's cache/index
 and compaction allocations contribute to process memory separately.
 
-Reproduce one point after building the test executable:
-
-```sh
-XAGA_TAG_SCALE_ROWS=65536 cargo test --workspace --lib --bins --locked tag_upgrade_scaling_point -- --ignored --nocapture
-```
-
-Use 2048, 4096, 8192, 16384, 32768, 65536 and 131072 for the curve. To measure peak
-memory independently of compilation, run the emitted `xaga_cli` test executable
-with `/usr/bin/time -l`, passing `tag_upgrade_scaling_point --ignored --nocapture`
-and the same environment variable.
-
 The separate `tag_registry_snapshot_costs` benchmark used 10,000 definitions
 (651,207 serialized bytes). Write took 127 ms; reading and building the lookup map
 153 ms; two million name resolutions 2,589 ms. OS maximum RSS was 38,944,768 bytes
@@ -241,12 +225,6 @@ at the design target therefore retain that list architecture's output-volume
 cost. The LabelList index avoids scanning all tag lists for selective queries;
 it does not remove the cost of returning millions of matching summaries.
 
-Reproduce the curve without article-file fixtures:
-
-```sh
-cargo test --workspace --lib --bins --locked tag_browsing_scaling_curve -- --ignored --nocapture
-```
-
 ## Tag rename scaling
 
 Rename queries indexed tag UUID assignments and fetches only candidate Entry IDs,
@@ -281,10 +259,6 @@ Rename finishes after its indexed batches commit. It does not add a source scan
 to verify completeness. Files missing from the index retain their old spelling;
 later recovery/discovery may register that name as a separate tag. There is no
 post-rename cleanup status or restart requirement for another rename.
-
-```sh
-cargo test --workspace --lib --bins --locked tag_rename_scaling_curve -- --ignored --nocapture
-```
 
 ## Tag deletion scaling
 
@@ -349,16 +323,9 @@ size, index freshness, and storage conditions affect cost. A live batch occupies
 the indexing consumer until it yields, so the measured seconds per batch also
 identify a possible wait for subsequent queued cache work.
 
-Reproduce in an isolated temporary library:
-
-```sh
-cargo test -p xaga-core --lib tag_merge_at_design_scale --locked -- --ignored --nocapture
-```
-
 ## Annotation tag scaling (0.16)
 
-`cargo test -p xaga-core annotation_tag_scaling -- --ignored --nocapture`
-creates an isolated two-million-row cache: 1.8 million Entries and 200,000
+The `annotation_tag_scaling` fixture creates an isolated two-million-row cache: 1.8 million Entries and 200,000
 Annotations. The selected two-tag intersection contains 20,000 articles and
 1,024 annotations sharing one parent. The explained mixed query uses the kind
 bitmap and tag LabelList indexes and projects summaries without vectors or content.

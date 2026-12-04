@@ -1,10 +1,7 @@
 # Verification workflow
 
-Before editing, follow the root `AGENTS.md`: read the
-[engineering principles](../principles/index.md) first, then the architecture,
-conventions, and development indexes. Follow their links to the documents
-applicable to the work. The absence of a requirement in an individual task does
-not waive the shared rules.
+Before editing, follow the [repository instructions](../../AGENTS.md) to find
+the engineering principles and Xaga documentation applicable to the work.
 
 Choose checks using `package.json`, the relevant development documentation, and
 the shared release pipeline in `.github/workflows/release-pipeline.yml`. A generic Git whitespace
@@ -12,17 +9,12 @@ check does not establish compliance with the repository formatter. Follow the
 shared [formatting requirements](../conventions/formatting.md) for every edit,
 and run behavior checks appropriate to the change.
 
-Base completion on check results obtained after the final relevant edits. If a
-required check fails, resolve the failure before closing the story. If a
-required check cannot run, follow the [verification handoff](https://github.com/reedable/xaga-stories#verification-handoff).
-Passing checks establish only what those checks cover.
-
 ## Completion gate
 
-Before the final formatting check for each story, review affected documentation
+Before the final formatting check, review affected documentation
 against the implementation. Search the relevant architecture and development
-docs, User Guide, and training for names, controls, or behavior the story
-changed. Check each match in context and update descriptions that no longer
+docs, User Guide, and training for names, controls, or behavior that changed.
+Check each match in context and update descriptions that no longer
 match the implementation.
 
 For prose-only documentation changes, including ideas, task documents, and
@@ -53,45 +45,44 @@ workspace compilation, headless tests, and native tests. Rust compiler and
 documentation warnings are errors throughout the command. It stops at the first
 failure and requires the documented macOS desktop test environment.
 
-Run the selected checks after the final relevant edits and before claiming
-completion or deleting a resolved task. Verify each task's acceptance criteria,
-documentation, applicable native smoke procedures, and the
-[least-visibility checklist](../principles/least_visibility_principle.md#operating-checklist).
+Apply the applicable native smoke procedures and the
+[least-visibility checklist](../conventions/visibility.md#operating-checklist).
 Compiler success alone cannot establish that a public symbol needs its visibility.
-Report what was verified and any unmet requirement or unavailable check.
 
-## November 13, 2026 formatting failure
+## Design-scale benchmarks
 
-A documentation edit added Markdown tables to the refactoring-hotspots idea.
-The edit was reported complete after `git diff --check`, without running the
-formatter or `npm run format:check`. The release formatting check subsequently
-rejected the table formatting. Running Oxfmt on the document corrected it, and
-the repository-wide check passed across 499 files.
+Select the benchmark that covers the affected behavior. The
+[design-scale architecture](../architecture/design_scale.md) records the target,
+fixture assumptions, results, and limits on extrapolation.
 
-The formatting convention already explicitly covered documentation and
-investigations at the time of the edit. It was linked from the conventions index
-and documentation conventions. The editing agent searched for `AGENTS.md`, but
-did not read the existing conventions before editing and reporting completion.
-The failure was therefore a requirements-discovery and completion-verification
-failure, rather than a missing formatter rule or unavailable tool. The available
-release check detected the defect; it did not prevent the premature local
-completion report.
+```sh
+# File-backed browsing with indexing off
+cargo test --locked -p xaga-core --lib file_backed_browsing_at_design_scale -- --ignored --nocapture
 
-The root `AGENTS.md` now directs agents to principles first, then the
-architecture, conventions, and development indexes, and requires reading and
-applying the relevant documents before acting. It requires verification against
-the applicable requirements before reporting completion. The initial correction
-singled out formatting in `AGENTS.md`; that duplicated an existing rule and was
-replaced with this general discovery process. Rules remain in their authoritative
-documents. This is an instruction-based control, not a guarantee that an agent
-will follow every requirement. The release formatting check remains an
-independent enforcement mechanism for formatting.
+# Article color queries
+cargo test -p xaga-core -p xaga-cli --lib --bins --locked color_queries_at_design_scale -- --ignored --nocapture
 
-The subsequent discussion also failed to establish these facts promptly:
-the agent offered unsupported explanations for its behavior and changed its
-interpretation of the user's question. Root-cause explanations should distinguish
-the observable sequence, documented requirements, and supported causal findings
-from speculation about internal motives.
+# Tag upgrade scaling point
+XAGA_TAG_SCALE_ROWS=65536 cargo test --workspace --lib --bins --locked tag_upgrade_scaling_point -- --ignored --nocapture
+
+# Tag browsing scaling curve
+cargo test --workspace --lib --bins --locked tag_browsing_scaling_curve -- --ignored --nocapture
+
+# Tag rename scaling curve
+cargo test --workspace --lib --bins --locked tag_rename_scaling_curve -- --ignored --nocapture
+
+# Tag merge at design scale
+cargo test -p xaga-core --lib tag_merge_at_design_scale --locked -- --ignored --nocapture
+
+# Annotation tag scaling
+cargo test -p xaga-core annotation_tag_scaling -- --ignored --nocapture
+```
+
+For the tag upgrade curve, run the scaling point with `XAGA_TAG_SCALE_ROWS`
+set to 2048, 4096, 8192, 16384, 32768, 65536, and 131072. To measure peak memory
+separately from compilation, run the emitted `xaga_cli` test executable under
+`/usr/bin/time -l` with `tag_upgrade_scaling_point --ignored --nocapture` and the
+same environment variable.
 
 ## Native shutdown verification
 
