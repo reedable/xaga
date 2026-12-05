@@ -1,6 +1,6 @@
 # The Tauri command surface: every registered command is webview-callable
 
-Any JavaScript running in a webview can attempt to invoke a registered command with arbitrary arguments. Tauri capabilities and Xaga’s native command checks decide which calls may proceed. Which UI elements invoke a command — a menu item, a button, nothing at all — does not restrict who can attempt the call. The caller must be assumed hostile, including for permitted loader callbacks.
+Any JavaScript running in a webview can attempt to invoke a registered command with arbitrary arguments. Tauri capabilities and Xaga’s native command checks decide which calls may proceed. Which UI elements invoke a command — a menu item, a button, nothing at all — does not restrict who can attempt the call. Article capture receives page-controlled content even when its caller is Xaga’s capture script.
 
 A compromised renderer may be restricted by its iframe sandbox, CSP, and safe HTML rendering (see [handling_persisted_content.md](handling_persisted_content.md)). A permitted command accepting an unchecked filesystem path can bypass that restriction by letting the script read or overwrite files. Intended use by a menu does not restrict other callers.
 
@@ -11,7 +11,18 @@ reaches the native layer.
 
 Tauri 2.12 enforces capability checks for custom commands from remote origins before Xaga's invoke handler runs. `src-tauri/command_registry.json` is the single registration and classification source. `build.rs` generates the handler expression, native command lists, and application permissions in `OUT_DIR`; duplicate command names fail the build. `capabilities/loader.json` grants only loader callbacks to HTTP/HTTPS origins in `loader-*` windows; `capabilities/trusted-ui.json` grants application commands only to local `main`, `settings`, and `error-console` windows. Neither grants remote pages access to application commands. Rust still checks the window label and library-write permission after Tauri’s capability check. It rejects unknown commands even in trusted windows.
 
-Add or remove a command in the registry, not generated files or a separate handler list. Review its classification and, independently, whether it belongs in the library-write check. `src-tauri/tests/loader_acl.rs` exercises every registered command and an unknown command across loader, trusted, and unknown windows, with HTTP, HTTPS, app-local, file, and data origins. It tests Tauri's ACL alone and in combination with the production window-label check. A separate assertion lists the seven reviewed loader callbacks; allowing remote callers more commands requires an explicit test change. An empty loader capability blocks capture and diagnostic IPC, producing a timeout even when navigation finishes successfully.
+On macOS, the loader’s capture script and its WebKit message handler run in
+WebKit’s default client world. The handler accepts requests from HTTP and HTTPS
+main frames and dispatches only commands in the loader classification. It uses
+the native frame URL for the Tauri capability check and adds a private
+authorization value on the Rust side. The Xaga invoke gate requires this value
+for loader commands, including when the call arrives through the page-visible
+Tauri bridge. Publisher JavaScript can still observe Tauri’s initialization
+objects and attempt calls through its regular IPC surface. It cannot access the
+isolated handler or supply the private authorization value. On other platforms,
+loader callbacks use the existing Tauri bridge and window-label policy.
+
+Add or remove a command in the registry, not generated files or a separate handler list. Review its classification and, independently, whether it belongs in the library-write check. `src-tauri/tests/loader_acl.rs` exercises every registered command and an unknown command across loader, trusted, and unknown windows, with HTTP, HTTPS, app-local, file, and data origins. It tests Tauri's ACL alone and in combination with the production window-label check. A separate assertion lists the seven reviewed loader callbacks; expanding the loader command allowlist requires an explicit test change. An empty loader capability blocks capture and diagnostic IPC, producing a timeout even when navigation finishes successfully.
 
 ## Loader callback ownership
 

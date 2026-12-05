@@ -118,6 +118,17 @@
       "__TAURI_INTERNALS__",
     ].filter((k) => k in window),
   };
+  result.captureMessageHandler = Boolean(
+    window.webkit?.messageHandlers?.xagaCapture
+  );
+  if (window.__TAURI_INTERNALS__) {
+    try {
+      await window.__TAURI_INTERNALS__.invoke("loader_page_loaded");
+      result.publisherCaptureInvoke = "resolved";
+    } catch (error) {
+      result.publisherCaptureInvoke = error;
+    }
+  }
   try {
     const a = new OfflineAudioContext(1, 4096, 44100),
       o = a.createOscillator(),

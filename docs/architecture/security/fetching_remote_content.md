@@ -278,20 +278,27 @@ The separate image policy and existing network controls still apply.
 
 ## Loader fingerprint exposure
 
-Ephemeral storage does not make the loader indistinguishable from Safari or
-remove stable device/browser characteristics. The native `fingerprint_webview`
-probe compares the same local page in ordinary Safari and two fresh loader data
-stores, using the production native policy and loader initialization script.
-Run `cargo test -p xaga --test fingerprint_webview --offline` in a macOS GUI
-session. It opens a Safari tab and saves measurements locally to
-`/tmp/xaga-fingerprint-comparison.json`; it contacts no public endpoint.
+The macOS loader injects its capture script into WebKit’s default client world
+at document start. The script shares the page DOM with publisher JavaScript and
+has separate globals and a separate message handler. Native close and timeout
+callbacks evaluate in the same client world. While a visible loader stays open,
+the capture script checks the shared document URL for in-page navigation.
+Tauri’s initialization objects
+remain visible to publisher scripts. See [Tauri command surface](command_surface.md)
+for the checks that restrict loader calls.
 
-The measured loader user agent omits Safari's `Version/... Safari/...` suffix
-in both JavaScript and request headers. WebRTC is unavailable in the loader but
-constructible in Safari. The hidden loader reports a different viewport and zero
-outer-window dimensions. Page scripts can see the loader's named globals,
-including `__xagaCaptureImage` and `__LOADER_ID__`, which provide a direct Xaga
-implementation signature beyond generic embedded-WebKit detection.
+Run `cargo test -p xaga --test fingerprint_webview --offline` in a macOS GUI
+session. The fixture compares a loader that injects its script into the page
+world with two loaders that use the isolated transport. It checks exposure of
+loader globals, access to the capture message handler, and rejection of a
+page-world capture invoke. It also opens a Safari tab for comparison and saves
+measurements locally to `/tmp/xaga-fingerprint-comparison.json`.
+
+In the original comparison, the loader user agent omitted Safari’s
+`Version/... Safari/...` suffix in JavaScript and request headers. WebRTC was
+unavailable in the loader and constructible in Safari. The hidden loader
+reported a different viewport and zero outer-window dimensions. The loader’s
+page-world globals included `__xagaCaptureImage` and `__LOADER_ID__`.
 
 On the tested machine, canvas and offline-audio hashes, sampled font widths,
 WebGL details, screen information, language, timezone, and hardware concurrency
@@ -300,8 +307,8 @@ stores. These results show stable observable signals, not a measured probability
 of identifying a person or matching them across devices.
 
 Scope: one machine, ordinary Safari with its existing preferences, and a
-loopback HTTP origin (a secure context). The fixture retains loader windows by
-acknowledging capture IPC and does not configure the network proxy. It measures
+loopback HTTP origin (a secure context). The fixture uses capture IPC stubs and loads the local page without configuring
+the network proxy. It measures
 page-visible characteristics and the received user agent, not remote-origin
 privacy behavior, TLS fingerprints, private Safari browsing, or population
 uniqueness. Raw measurements contain machine characteristics and remain in /tmp.

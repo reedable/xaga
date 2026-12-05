@@ -22,6 +22,8 @@ use theme::{theme_background_color, theme_bootstrap_script, update_theme_checkma
 
 mod article_diagnostics;
 mod article_loader;
+#[cfg(target_os = "macos")]
+mod article_loader_bridge;
 mod article_processor;
 mod command_policy;
 mod commands;
@@ -340,9 +342,7 @@ pub fn run() {
             startup::initialize(app, &state, setup_gate_layout)
         })
         .invoke_handler({
-            // Central IPC gate: a single allowlist check runs before dispatch,
-            // so loader (untrusted) webviews can reach only the loader callbacks
-            // and every other command is protected without a per-command guard.
+            // Apply the native command policy before dispatching any invoke.
             let app_commands: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
                 Box::new(include!(concat!(env!("OUT_DIR"), "/command_handler.rs")));
             move |invoke: tauri::ipc::Invoke| {
@@ -368,6 +368,8 @@ pub fn run() {
                         !library.document_indexing && commands::requires_document_indexing(command),
                     )
                 };
+                #[cfg(target_os = "macos")]
+                let allowed = allowed && article_loader_bridge::authorizes(&invoke.message);
                 if !allowed {
                     invoke.resolver.reject(crate::error::AppError::Unauthorized);
                     return true;

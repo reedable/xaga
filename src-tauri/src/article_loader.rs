@@ -331,12 +331,10 @@ async fn load_one(
 
     // Prepend window globals so the static init script can reference them.
     // serde_json::to_string produces valid JSON string literals, preventing
-    // any injection via special characters in id, label, or url.
+    // any injection via special characters in the ID.
     let vars = format!(
-        "window.__LOADER_ID__={id};window.__LOADER_LABEL__={label};window.__LOADER_URL__={url};window.__LOADER_KEEP_OPEN__={keep_open};window.__LOADER_TIMEOUT_MS__={timeout_ms};window.__LOADER_IMAGE_ONLY__={image_only};window.__LOAD_REMOTE_IMAGE__={load_remote_image};",
+        "window.__LOADER_ID__={id};window.__LOADER_KEEP_OPEN__={keep_open};window.__LOADER_TIMEOUT_MS__={timeout_ms};window.__LOADER_IMAGE_ONLY__={image_only};window.__LOAD_REMOTE_IMAGE__={load_remote_image};",
         id = serde_json::to_string(&id).unwrap_or_default(),
-        label = serde_json::to_string(&label).unwrap_or_default(),
-        url = serde_json::to_string(url).unwrap_or_default(),
         keep_open = keep_open,
         image_only = purpose == LoaderPurpose::Image,
         load_remote_image = load_remote_image,
@@ -425,7 +423,6 @@ async fn load_one(
                     parsed
                 }),
             )
-            .initialization_script(&init_script)
             .on_download(move |webview, event| {
                 use tauri::webview::DownloadEvent;
                 let (requested, url, destination, success, accepted) = match event {
@@ -513,6 +510,14 @@ async fn load_one(
                 if !publisher_javascript_allowed {
                     builder = builder.disable_javascript();
                 }
+                if !is_model {
+                    crate::article_loader_bridge::install(
+                        &configuration,
+                        build_app.clone(),
+                        build_label.clone(),
+                        &init_script,
+                    )?;
+                }
                 builder = builder.with_webview_configuration(configuration);
                 build_attempt.add_succeeded_event("webview_policy");
             }
@@ -520,6 +525,7 @@ async fn load_one(
             {
                 // Other webview engines have different JavaScript controls.
                 let _ = (configuration, publisher_javascript_allowed);
+                builder = builder.initialization_script(&init_script);
                 builder = match identifier {
                     Some(id) => builder.data_store_identifier(id),
                     None => builder.incognito(true),
@@ -647,7 +653,7 @@ async fn load_one(
                     return;
                 }
                 api.prevent_close();
-                close_handle.eval("window.__captureAndClose()").ok();
+                let _ = evaluate_capture_script(&close_handle, "window.__captureAndClose()");
             }
         });
     } else {
@@ -677,7 +683,7 @@ async fn load_one(
                 "article:timeout",
                 "capture deadline expired; attempting immediate snapshot of available content",
             );
-            if loader.eval("window.__xagaCaptureOnTimeout()").is_ok() {
+            if evaluate_capture_script(&loader, "window.__xagaCaptureOnTimeout()").is_ok() {
                 result = tokio::time::timeout(std::time::Duration::from_secs(1), &mut rx).await;
             }
         }
@@ -782,4 +788,14 @@ mod diagnostic_tests {
         assert_eq!(report["events"][0]["step"], "favicon");
         assert!(recover_favicon_timeout(None, &attempt).is_none());
     }
+}
+
+fn evaluate_capture_script(
+    window: &tauri::WebviewWindow,
+    script: &'static str,
+) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    return crate::article_loader_bridge::evaluate(window, script);
+    #[cfg(not(target_os = "macos"))]
+    window.eval(script)
 }
