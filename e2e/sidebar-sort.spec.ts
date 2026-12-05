@@ -79,6 +79,19 @@ test("one keyboard-accessible sidebar sort choice applies across sections and su
     "A workshop",
     "Everyday discoveries",
   ]);
+  await sort.click();
+  const unread = control(page, "checkbox", "filter-collections-unread");
+  await unread.check();
+  await page.keyboard.press("Escape");
+  await expect(shortcutOrder).toHaveText(["Everyday discoveries"]);
+  await control(page, "button", "sidebar-feeds-toggle").click();
+  await expect(feedOrder).toHaveText(["Field notes"]);
+  await sort.click();
+  await expectSidebarSort(page, "alphabetical");
+  await unread.uncheck();
+  await page.keyboard.press("Escape");
+  await expect(feedOrder).toHaveText(["A workshop", "Field notes"]);
+
   // Reading changes unread counts without changing the shared choice.
   await control(page, "button", "all-items").click();
   await control(page, "button", "filter-all").click();

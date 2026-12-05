@@ -19,6 +19,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -47,6 +48,7 @@ const DRAG_TYPE = "application/x-xaga-pin";
 type Props = {
   nodes: ShortcutNode[];
   filter: string;
+  unreadOnly?: boolean;
   createRequest: number;
   renderTarget: (node: ShortcutNode, unreadCount: ReactNode) => ReactNode;
 };
@@ -54,9 +56,14 @@ type Props = {
 export default function ShortcutTree({
   nodes,
   filter,
+  unreadOnly = false,
   createRequest,
   renderTarget,
 }: Props) {
+  const visibleNodes = useMemo(
+    () => filterPinTree(nodes, filter, unreadOnly),
+    [nodes, filter, unreadOnly]
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const { organizePins, setPin, tree } = usePins();
   const platform = usePlatform();
@@ -174,7 +181,7 @@ export default function ShortcutTree({
       observer.disconnect();
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
-  }, [nodes, filter, expanded]);
+  }, [visibleNodes, filter, expanded]);
 
   function expand(id: string, value: boolean) {
     setExpanded((current) => ({ ...current, [id]: value }));
@@ -390,7 +397,7 @@ export default function ShortcutTree({
         onDragOver={allowDrop}
         onDrop={(event) => drop(event, null)}
       >
-        {render(filterPinTree(nodes, filter))}
+        {render(visibleNodes)}
         {dragging && (
           <div className={css.RootDestination}>
             Move to top level of Shortcuts

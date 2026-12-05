@@ -61,11 +61,10 @@ export function projectPinTree(
   return visit(nodes);
 }
 
-export function filterPinTree(
+function filterPinTreeByName(
   nodes: ShortcutNode[],
-  filter: string
+  text: string
 ): ShortcutNode[] {
-  const text = filter.trim().toLocaleLowerCase();
   if (!text) return nodes;
   return nodes.flatMap((node) => {
     if (
@@ -75,7 +74,31 @@ export function filterPinTree(
         pinKey(node.reference).toLocaleLowerCase().includes(text))
     )
       return [node];
-    const children = node.children && filterPinTree(node.children, text);
+    const children = node.children && filterPinTreeByName(node.children, text);
     return children?.length ? [{ ...node, children }] : [];
   });
+}
+
+function filterUnreadShortcuts(nodes: ShortcutNode[]): ShortcutNode[] {
+  return nodes.flatMap((node) => {
+    if (node.children) {
+      const children = filterUnreadShortcuts(node.children);
+      return children.length ? [{ ...node, children }] : [];
+    }
+    return node.reference.type === "entry" || node.unreadCount > 0
+      ? [node]
+      : [];
+  });
+}
+
+export function filterPinTree(
+  nodes: ShortcutNode[],
+  filter: string,
+  unreadOnly = false
+): ShortcutNode[] {
+  const matching = filterPinTreeByName(
+    nodes,
+    filter.trim().toLocaleLowerCase()
+  );
+  return unreadOnly ? filterUnreadShortcuts(matching) : matching;
 }

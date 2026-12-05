@@ -1,6 +1,8 @@
 import { Clear, FilterList } from "@mui/icons-material";
 import {
   Badge,
+  Checkbox,
+  FormControlLabel,
   IconButton,
   InputAdornment,
   MenuItem,
@@ -18,18 +20,22 @@ export default function SidebarSortControl({
   menuAnchor,
   filter,
   onFilterChange,
+  unreadOnly,
+  onUnreadOnlyChange,
 }: {
   className?: string;
   menuAnchor: () => HTMLElement | null;
   filter: string;
   onFilterChange: (filter: string) => void;
+  unreadOnly: boolean;
+  onUnreadOnlyChange?: (value: boolean) => void;
 }) {
   const [sortMode, setSortMode] = useSidebarSort();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   const popupId = useId();
   const titleId = useId();
-  const active = !!filter.trim();
+  const active = !!filter.trim() || unreadOnly;
 
   const label = active
     ? "Sort and filter collections (filter active)"
@@ -130,6 +136,20 @@ export default function SidebarSortControl({
             },
           }}
         />
+        {onUnreadOnlyChange && (
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={unreadOnly}
+                onChange={(event) => onUnreadOnlyChange(event.target.checked)}
+                slotProps={{
+                  input: { name: "filter-collections-unread" },
+                }}
+              />
+            }
+            label="Show only collections with unread items"
+          />
+        )}
       </Popover>
     </>
   );

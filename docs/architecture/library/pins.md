@@ -93,12 +93,21 @@ persisted or converted, and Site references never create cache entity rows.
 
 The sidebar toolbar has one **Sort and filter collections** button immediately
 left of Refresh. It opens a popup beside the sidebar containing a **Sort collections**
-dropdown with **Sort by unread** and **Sort by name**, and a **Filter collections**
-text input. The filter applies immediately through the existing shared view state;
-closing the popup retains it. A dot on the toolbar button and its accessible name
-indicate an active nonblank filter. The popup includes **Clear collection filter**,
-supports keyboard dismissal, and returns focus to the trigger when closed. The
-inline sidebar filter input is removed; All items stays available above the lists.
+dropdown with **Sort by unread** and **Sort by name**, a **Filter collections**
+text input, and, when indexing is enabled, **Show only collections with unread items**.
+Both filters apply immediately and closing the popup retains them. A dot on the
+toolbar button and its accessible name indicate when either filter is active.
+**Clear collection filter** clears the text input. The popup supports keyboard
+dismissal and returns focus to the trigger when closed.
+
+The unread option keeps Feeds, Topics, Sites, and their shortcuts visible when
+their current unread count is positive. A matching shortcut group name admits
+its subtree to the name filter, then the unread filter removes collection
+shortcuts without a positive count, including unavailable collections. Article
+shortcuts admitted by name remain visible, and groups without visible children
+are hidden. Filtering preserves the existing order and unread totals. Count
+updates can hide an open collection in the sidebar while its list and reading
+pane stay open. All items stays available above the lists.
 
 Matching checked sort commands in the macOS View menu are grouped with
 **Show Sidebar**. The dropdown and native menu save through the same account-settings
