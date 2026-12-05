@@ -1,6 +1,6 @@
 [package]
 name = "xaga-core"
-version = "0.21.1"
+version = "0.22.0-dev"
 edition = "2024"
 
 [dependencies]
@@ -37,5 +37,7 @@ arrow-buffer        = "58"
 arrow-schema        = "58"
 
 [dev-dependencies]
+chrono-tz = "0.10"
+
 tokio               = { version = "1", features = ["rt-multi-thread", "macros"] }
 flate2              = "1"

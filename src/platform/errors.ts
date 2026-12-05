@@ -20,6 +20,10 @@ export const ERROR_CODE = [
   "pins:invalid-store",
   "pins:duplicate-group-path",
   "pins:destination-unavailable",
+  "smart-folder:invalid",
+  "smart-folder:not-found",
+  "smart-folder:missing-criteria",
+  "smart-folder:unavailable",
   // DomainError — EntryError
   "entry:io",
   "entry:invalid-url",

@@ -72,6 +72,24 @@ impl LibraryWriter {
         .await
     }
 
+    pub(crate) async fn remove_unreferenced_favicons(
+        &self,
+        generation: u64,
+        referenced: HashSet<String>,
+    ) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Regular,
+            Op::RemoveUnreferencedFavicons {
+                generation,
+                referenced,
+                resp,
+            },
+            rx,
+        )
+        .await
+    }
+
     pub async fn recover_images(
         &self,
         id: String,
@@ -591,6 +609,15 @@ impl LibraryWriter {
     ) -> Result<crate::tags::Tags, WriterError> {
         let (resp, rx) = oneshot::channel();
         self.submit(Tier::Interactive, Op::DiscoverTags { names, resp }, rx)
+            .await
+    }
+
+    pub async fn edit_smart_folder(
+        &self,
+        edit: crate::smart_folders::SmartFolderEdit,
+    ) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(Tier::Interactive, Op::EditSmartFolder { edit, resp }, rx)
             .await
     }
 

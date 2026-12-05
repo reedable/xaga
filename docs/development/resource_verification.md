@@ -6,7 +6,9 @@
 the Toolbar/ArticleReader presentation tests. Writer tests use temporary libraries
 and the real serialized writer, checking shared favicon replacement, failed
 acquisition, legacy-reference refresh, failed destination writes, and reopening
-after writer shutdown. Presentation tests check local-only favicon sources and
+after writer shutdown. Startup recovery tests cover removal after a manual
+Markdown edit, shared references, shadowed PDF companions, incomplete reads,
+read-only access, and concurrent saves. Presentation tests check local-only favicon sources and
 the unavailable presentation for missing hash-only images.
 
 `npm run test:gui` includes `persisted_resources_webview`. Run it alone with:

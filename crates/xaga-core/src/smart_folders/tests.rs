@@ -1,0 +1,289 @@
+use super::*;
+use crate::tags::{Progress, Tag, Transition};
+
+fn write(path: &Path, contents: impl AsRef<[u8]>) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, contents).unwrap();
+}
+
+async fn save(writer: &LibraryWriter, id: &str, criteria: Criteria) {
+    writer
+        .edit_smart_folder(SmartFolderEdit::Save {
+            folder: SmartFolder {
+                id: id.into(),
+                name: "  My folder  ".into(),
+                criteria,
+            },
+        })
+        .await
+        .unwrap();
+}
+
+async fn evaluate_saved(
+    dir: &Path,
+    id: &str,
+    include_entities: bool,
+    writer: Option<&LibraryWriter>,
+) -> Result<Evaluation, SmartFolderError> {
+    evaluate(dir, read(dir, id).await?, include_entities, writer).await
+}
+
+#[tokio::test]
+async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let url = "https://example.org/document";
+    let entry = "paper";
+    write(
+        &library::entry_path(dir, entry),
+        format!(
+            "---\nid: {entry}\nsource: {url}\ntitle: Paper\ncreated: 2026-01-01\npublished: 2026-02-01\nupdated: 2026-03-01\nis_unread: true\ncolor: red\ntags: [Research]\nannotations:\n  - id: note\n    text: [Passage]\n    occurrence: [0]\n    color: red\n    created_at: '2026-03-01'\n    tags: [Research]\n---\nBody\n"
+        ),
+    );
+    write(
+        &library::pdf_path(dir, &crate::util::url_hash12(url)),
+        b"%PDF-1.7\n",
+    );
+    for id in ["first", "second"] {
+        write(
+            &library::topic_path(dir, id),
+            format!(
+                "---\nid: {id}\ntitle: Original Topic\nitems:\n  - type: entry\n    id: paper\n  - type: annotation\n    id: note\n    reference: paper\n---\n"
+            ),
+        );
+    }
+    let tag = writer.create_tag("Research".into()).await.unwrap().tag;
+    let mut criteria = Criteria {
+        topic_ids: vec!["first".into(), "second".into()],
+        tag_ids: vec![tag.id.clone()],
+        colors: vec!["red".into(), "violet".into()],
+        date_range: Some(DateRange::Absolute {
+            first: NaiveDate::from_ymd_opt(2026, 2, 28).unwrap(),
+            last: NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+        }),
+        ..Criteria::default()
+    };
+    save(&writer, "folder", criteria.clone()).await;
+    let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
+    assert_eq!(found.unread_count, 1);
+    assert_eq!(
+        found
+            .entities
+            .iter()
+            .map(|row| row.entity.id.as_str())
+            .collect::<Vec<_>>(),
+        ["note", "paper"]
+    );
+    assert_eq!(found.topic_names["second"], "Original Topic");
+    assert_eq!(found.tag_names[&tag.id], "Research");
+    let effective = found.entities[1].effective_at.unwrap();
+    assert_eq!(effective.to_rfc3339(), "2026-03-01T00:00:00+00:00");
+
+    writer
+        .edit_topic_meta(
+            crate::library_writer::Tier::Interactive,
+            "second".into(),
+            "Renamed Topic".into(),
+            String::new(),
+            None,
+        )
+        .await
+        .unwrap();
+    let db = crate::embeddings::EmbeddingsDb::open_writer(dir, &writer.lock())
+        .await
+        .unwrap();
+    let article = crate::persistence::articles::read_article(dir, entry)
+        .await
+        .unwrap();
+    let (events, _) = flume::unbounded();
+    let (annotations, _) = flume::unbounded();
+    crate::embeddings::sync_entry_row(&article, &db, &events, &events, &annotations)
+        .await
+        .unwrap();
+    let updates = writer.subscribe_to_tag_updates();
+    writer
+        .rename_tag(tag.id.clone(), "Renamed Tag".into())
+        .await
+        .unwrap();
+
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        loop {
+            let update = updates.recv_async().await.unwrap().unwrap();
+            if update.renaming.is_empty()
+                && Tags::read(dir)
+                    .await
+                    .unwrap()
+                    .snapshot()
+                    .renaming
+                    .is_empty()
+            {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+
+    let count = evaluate_saved(dir, "folder", false, None).await.unwrap();
+    assert_eq!(count.unread_count, 1);
+    assert!(count.entities.is_empty());
+    assert_eq!(count.topic_names["second"], "Renamed Topic");
+    assert_eq!(count.tag_names[&tag.id], "Renamed Tag");
+
+    criteria.read_status = Some(ReadStatus::Read);
+    criteria.document_type = Some(DocumentType::Text);
+    save(&writer, "folder", criteria.clone()).await;
+    let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
+    assert_eq!(found.unread_count, 0);
+    assert_eq!(found.entities[0].entity.id, "note");
+    assert_eq!(found.entities.len(), 1);
+
+    criteria.read_status = Some(ReadStatus::Unread);
+    criteria.document_type = Some(DocumentType::Pdf);
+    save(&writer, "folder", criteria).await;
+    let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
+    assert_eq!(found.entities.len(), 1);
+    assert_eq!(found.entities[0].entity.id, "paper");
+    assert_eq!(found.unread_count, 1);
+
+    let path = library::smart_folders_path(dir);
+    let before = std::fs::read(&path).unwrap();
+    std::fs::remove_file(library::topic_path(dir, "second")).unwrap();
+    assert!(matches!(
+        evaluate_saved(dir, "folder", true, None).await,
+        Err(SmartFolderError::MissingCriteria { topic_ids, tag_ids })
+            if topic_ids == ["second"] && tag_ids.is_empty()
+    ));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert_eq!(
+        list_referencing(dir, Some("second"), None).await.unwrap()[0].name,
+        "  My folder  "
+    );
+    writer.shutdown().await;
+}
+
+#[tokio::test]
+async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let loser = "00000000-0000-4000-8000-000000000001";
+    let winner = "00000000-0000-4000-8000-000000000002";
+    let tags = Tags {
+        tags: vec![
+            Tag {
+                id: loser.into(),
+                name: "Old name".into(),
+            },
+            Tag {
+                id: winner.into(),
+                name: "Current name".into(),
+            },
+        ],
+        transitions: vec![Transition::Merge {
+            source_id: loser.into(),
+            destination_id: winner.into(),
+            survivor_id: winner.into(),
+            destination_name: "Current name".into(),
+            index: Progress::default(),
+            files: Progress::default(),
+            revision: 1,
+        }],
+    };
+    write(&library::tags_path(dir), tags.serialize().unwrap());
+    write(
+        &library::entry_path(dir, "article"),
+        "---\nid: article\nsource: https://example.org/\ntitle: Article\nis_unread: true\ntags: [Old name]\n---\n",
+    );
+    for id in [winner, loser] {
+        save(
+            &writer,
+            id,
+            Criteria {
+                tag_ids: vec![id.into()],
+                ..Criteria::default()
+            },
+        )
+        .await;
+    }
+    let resolved = evaluate_saved(dir, winner, false, None).await.unwrap();
+    assert_eq!(resolved.tag_names[winner], "Current name");
+    assert_eq!(resolved.unread_count, 1);
+    assert!(matches!(
+        evaluate_saved(dir, loser, false, None).await,
+        Err(SmartFolderError::MissingCriteria { topic_ids, tag_ids })
+            if tag_ids == [loser] && topic_ids.is_empty()
+    ));
+    assert_eq!(
+        list_referencing(dir, None, Some(loser))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    writer.shutdown().await;
+}
+
+#[test]
+fn local_days_use_midnight_boundaries_across_dst_and_rolling_days_use_elapsed_time() {
+    let zone = chrono_tz::America::New_York;
+    let day = NaiveDate::from_ymd_opt(2026, 3, 8).unwrap();
+    let now = Utc.with_ymd_and_hms(2026, 3, 9, 9, 0, 0).unwrap();
+    let (start, end) = DateRange::Absolute {
+        first: day,
+        last: day,
+    }
+    .bounds(now, &zone)
+    .unwrap();
+    assert_eq!(end - start, Duration::hours(23));
+    let criteria = Criteria::default();
+    assert!(criteria.matches(
+        false,
+        None,
+        Some(end - Duration::milliseconds(1)),
+        Some((start, end))
+    ));
+    assert!(!criteria.matches(false, None, Some(end), Some((start, end))));
+    assert_eq!(
+        DateRange::LastSevenDays.bounds(now, &zone).unwrap(),
+        (now - Duration::hours(168), now)
+    );
+}
+
+#[test]
+fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
+    let mut entry = crate::types::Entry {
+        id: "entry".into(),
+        url: "https://example.org".into(),
+        title: "Title".into(),
+        created_at: "2026-01-01".into(),
+        published_at: Some("2026-02-01".into()),
+        updated_at: Some("2026-03-01".into()),
+        description: None,
+        is_pinned: false,
+        is_unread: true,
+        color: None,
+        tags: None,
+    };
+    for (update, published, expected) in [
+        (
+            Some("2026-03-01"),
+            Some("2026-02-01"),
+            "2026-03-01T00:00:00Z",
+        ),
+        (Some("invalid"), Some("2026-02-01"), "2026-02-01T00:00:00Z"),
+        (Some("1970-01-01"), None, "2026-01-01T00:00:00Z"),
+    ] {
+        entry.updated_at = update.map(str::to_owned);
+        entry.published_at = published.map(str::to_owned);
+        assert_eq!(
+            domain::effective_at(&entry),
+            Some(expected.parse().unwrap())
+        );
+        assert_eq!(
+            serde_json::to_value(&entry).unwrap()["effective_at"],
+            expected
+        );
+    }
+}

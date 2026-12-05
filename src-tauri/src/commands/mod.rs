@@ -9,6 +9,7 @@ pub(crate) mod loader_capture;
 pub mod pins;
 pub mod settings;
 pub mod sites;
+pub mod smart_folders;
 pub mod tags;
 pub mod topics;
 
@@ -54,6 +55,7 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "set_entry_pinned",
     "set_pin",
     "organize_pins",
+    "edit_smart_folder",
     "add_bookmark",
     "remove_bookmark",
     "reset_embeddings",

@@ -85,6 +85,44 @@ manual removal action. Restoring a target makes the reference usable again.
 A Site with zero members is still a valid navigation target, with zero counts.
 Unpinning preserves the open list and reading pane context.
 
+## Smart Folder criteria
+
+Each library stores named Smart Folders under `metadata/smart-folders.json`.
+The library writer serializes edits and replaces the store atomically. Reads
+are available without a writer. The store saves IDs, names, and criteria.
+Evaluation returns members and unread counts without writing or caching them.
+
+Each supplied criterion must match. An entity must be in every selected Topic
+and have every selected Tag directly assigned. Topic selection uses the
+same membership query as Topic browsing and requires document indexing.
+Topic and Tag criteria use stable
+IDs and resolve their current names on evaluation. If a definition becomes
+unavailable, evaluation reports the affected criteria and preserves the saved
+IDs. During a committed Tag merge, both old labels resolve to the survivor
+while only the survivor remains available as a criterion. The reverse lookup
+finds folders with a saved reference even after the definition disappears.
+
+An Entry's read status and color come from its saved record. Its document
+type is PDF when the library has stored PDF bytes for its normalized URL.
+Annotations have their own color and tags and are always Read and Text.
+Unread counts include each matching unread Entry once, independently of
+temporary ListView filters.
+
+Rust uses the same effective timestamp for evaluation and date display.
+Entries use the first valid, non-epoch timestamp in updated, published,
+created order. Annotations use their saved creation date. Absolute ranges span
+local midnight on the first day up to midnight after the last day. Rolling
+ranges measure the previous 7 or 30 elapsed days when the folder is evaluated.
+
+The trusted desktop commands list and edit folders, find folders that
+reference a Topic or Tag, and evaluate a folder with or without its member list.
+Count requests skip list construction. Evaluation reads persisted Entries
+and annotations through the bounded Entry discovery path. It still scans the
+corpus for broad criteria. The
+[file-backed browsing measurements](../runtime/design_scale.md#file-backed-browsing-with-indexing-off)
+measure the baseline scan at two million Entries. Smart Folder latency at that
+scale has yet to be measured. Shortcuts integration is a separate story.
+
 ## Reading state, bookmarks, and color
 
 Unread is Entry reading state, separate from organizational Tags. Its lifecycle

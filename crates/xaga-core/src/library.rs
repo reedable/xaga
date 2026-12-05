@@ -129,6 +129,10 @@ pub fn pins_path(library_dir: &Path) -> PathBuf {
     library_dir.join(METADATA_SUBDIR).join(PINS_NAME)
 }
 
+pub(crate) fn smart_folders_path(library_dir: &Path) -> PathBuf {
+    library_dir.join(METADATA_SUBDIR).join("smart-folders.json")
+}
+
 const INDEX_NAME: &str = "embeddings.lance";
 
 /// The directory holding entry `.md` files.
@@ -175,6 +179,21 @@ pub(crate) fn resolve_entry_path_sync(
 pub(crate) fn scan_entry_paths(
     library_dir: &Path,
 ) -> impl futures::Stream<Item = std::io::Result<PathBuf>> {
+    use futures::StreamExt;
+    scan_entry_documents(library_dir).filter_map(|result| async move {
+        match result {
+            Ok((path, true)) => Some(Ok(path)),
+            Ok((_, false)) => None,
+            Err(error) => Some(Err(error)),
+        }
+    })
+}
+
+/// Walk both Markdown roots once. The flag marks the document selected by
+/// Entry lookup. Resource recovery also needs references in shadowed companions.
+pub(crate) fn scan_entry_documents(
+    library_dir: &Path,
+) -> impl futures::Stream<Item = std::io::Result<(PathBuf, bool)>> {
     let roots = entry_scan_dirs(library_dir).into_iter().enumerate();
     let library_dir = library_dir.to_owned();
     futures::stream::unfold(
@@ -213,7 +232,9 @@ pub(crate) fn scan_entry_paths(
                 if path.extension().is_none_or(|extension| extension != "md") {
                     continue;
                 }
-                if *root_index != 0 {
+                let selected = if *root_index == 0 {
+                    true
+                } else {
                     let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
                         let error = std::io::Error::other(format!(
                             "invalid Entry filename: {}",
@@ -222,12 +243,11 @@ pub(crate) fn scan_entry_paths(
                         return Some((Err(error), (roots, current, library_dir)));
                     };
                     match resolve_entry_path(&library_dir, id).await {
-                        Ok(Some(selected)) if selected == path => {}
-                        Ok(_) => continue,
+                        Ok(selected) => selected.as_ref() == Some(&path),
                         Err(error) => return Some((Err(error), (roots, current, library_dir))),
                     }
-                }
-                return Some((Ok(path), (roots, current, library_dir)));
+                };
+                return Some((Ok((path, selected)), (roots, current, library_dir)));
             }
         },
     )

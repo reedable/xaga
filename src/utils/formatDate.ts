@@ -38,6 +38,9 @@ function formatDateString(date: Date | null): string {
 }
 
 export function getEntityDate(entity: ManagedEntity) {
+  if (entity.effectiveAt !== undefined) {
+    return stringToDate(entity.effectiveAt ?? undefined);
+  }
   if (isEntry(entity)) {
     return stringToDate(entity.updatedAt, entity.publishedAt, entity.createdAt);
   }

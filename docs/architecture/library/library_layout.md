@@ -12,6 +12,7 @@ Library/
 │   ├── favicons/
 │   ├── feeds/
 │   ├── pins.yaml
+│   ├── smart-folders.json
 │   └── tags.yaml
 ├── entries/
 ├── topics/
@@ -82,6 +83,8 @@ through these storage contracts:
 - **`tags.yaml`** owns library tag identities, names, and pending rename/merge/delete
   state. Entry files own readable assignments; indexed tag IDs derive from both.
   See [Tag storage](tags.md).
+- **`smart-folders.json`** owns Smart Folder identities, user names, and criteria.
+  Members and unread counts are derived from the current library.
 - **LanceDB** is the queryable read layer that mirrors the above. Every column must be reconstructible from the files. This makes LanceDB a cache rather than an independent source of saved data.
 
 Read forward Topic membership from Topic Markdown. The derived `topics` column

@@ -76,6 +76,38 @@ fn check_directory(library: &Path) -> Result<bool, EntryError> {
     }
 }
 
+/// Inventory stored PDF bytes without loading the documents or their companions.
+pub(crate) async fn list_stored_stems(
+    library: &Path,
+) -> std::io::Result<std::collections::HashSet<String>> {
+    let directory = crate::library::pdfs_dir(library);
+    let mut stems = std::collections::HashSet::new();
+    match tokio::fs::symlink_metadata(&directory).await {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(stems),
+        Ok(metadata) if metadata.is_dir() => {}
+        Ok(_) => {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "invalid stored PDF directory",
+            ));
+        }
+        Err(error) => return Err(error),
+    }
+    let mut entries = tokio::fs::read_dir(directory).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        if let Some(stem) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.strip_suffix(".pdf"))
+        {
+            if valid_stem(stem) && entry.file_type().await?.is_file() {
+                stems.insert(stem.to_owned());
+            }
+        }
+    }
+    Ok(stems)
+}
+
 fn valid_stem(stem: &str) -> bool {
     stem.len() == 12
         && stem

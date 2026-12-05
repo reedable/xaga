@@ -56,6 +56,7 @@ const ManagedEntitySchema = z.object({
   id: z.string(),
   title: z.string(),
   created_at: z.string(),
+  effective_at: z.string().nullable().optional(),
   updated_at: z.string().nullable(),
 });
 
@@ -65,6 +66,9 @@ const toManagedEntity = (
   id: data.id,
   title: data.title,
   createdAt: data.created_at,
+  ...(data.effective_at === undefined
+    ? {}
+    : { effectiveAt: data.effective_at }),
   updatedAt: data.updated_at ?? undefined,
 });
 
@@ -189,6 +193,7 @@ const toAnnotation = (data: z.infer<typeof AnnotationSchema>): Annotation => ({
 });
 
 export const ListEntitySchema = z.object({
+  effective_at: z.string().nullable().optional(),
   id: z.string(),
   title: z.string(),
   created_at: z.string(),
@@ -210,6 +215,9 @@ export const toListEntity = (
         title: data.title,
         color: data.color ?? "",
         createdAt: data.created_at,
+        ...(data.effective_at === undefined
+          ? {}
+          : { effectiveAt: data.effective_at }),
         url: data.url,
       }
     : // bookmark row -> Entry
@@ -218,6 +226,9 @@ export const toListEntity = (
         id: data.id,
         title: data.title,
         createdAt: data.created_at,
+        ...(data.effective_at === undefined
+          ? {}
+          : { effectiveAt: data.effective_at }),
         url: data.url,
         isUnread: data.is_unread,
         isPinned: data.is_pinned ?? false,

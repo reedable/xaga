@@ -17,7 +17,10 @@ use scheduler::dispatch_loop;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
 use tokio::sync::oneshot;
 
@@ -75,6 +78,8 @@ pub enum WriterError {
     #[error(transparent)]
     LibraryFormat(#[from] crate::library::LibraryFormatError),
     #[error(transparent)]
+    SmartFolders(#[from] crate::smart_folders::SmartFolderError),
+    #[error(transparent)]
     Pins(#[from] crate::pins::PinsError),
     #[error(transparent)]
     Tags(#[from] crate::tags::TagsError),
@@ -101,6 +106,7 @@ impl WriterError {
         match self {
             WriterError::LibraryFormat(_) => "writer:library-format",
             WriterError::Tags(e) => e.code(),
+            WriterError::SmartFolders(e) => e.code(),
             WriterError::Pins(e) => e.code(),
             WriterError::Entry(e) => e.code(),
             WriterError::Topic(e) => e.code(),
@@ -115,6 +121,7 @@ impl WriterError {
         match self {
             WriterError::LibraryFormat(e) => e.user_message(),
             WriterError::Tags(e) => e.user_message(),
+            WriterError::SmartFolders(e) => e.user_message(),
             WriterError::Pins(e) => e.user_message(),
             WriterError::Entry(e) => e.user_message(),
             WriterError::Topic(e) => e.user_message(),
@@ -146,6 +153,15 @@ enum Msg {
     Shutdown(oneshot::Sender<()>),
 }
 
+// Article saves can publish favicon references across independent entry lanes.
+// A scan may authorize cleanup only if no save overlaps it, and deletion
+// must exclude new saves until it finishes.
+#[derive(Default)]
+struct FaviconWrites {
+    saves: tokio::sync::RwLock<()>,
+    generation: AtomicU64,
+}
+
 /// Handle to the running writer. Cloneable; all clones feed the one dispatcher.
 #[derive(Clone)]
 pub struct LibraryWriter {
@@ -159,6 +175,7 @@ pub struct LibraryWriter {
     lock: Arc<std::sync::Mutex<Option<Arc<FileLock>>>>,
     shutdown_guard: Arc<tokio::sync::Mutex<()>>,
     library_dir: PathBuf,
+    favicon_writes: Arc<FaviconWrites>,
     /// Set once `shutdown()` begins; makes `submit` refuse new work synchronously so
     /// nothing lands in the channel after the dispatcher stops draining it.
     shutting_down: Arc<std::sync::atomic::AtomicBool>,
@@ -174,6 +191,8 @@ impl LibraryWriter {
         let (tx, rx) = flume::unbounded::<Msg>();
 
         let dir = library_dir.clone();
+        let favicon_writes = Arc::new(FaviconWrites::default());
+        let writer_favicons = favicon_writes.clone();
         std::thread::Builder::new()
             .name("library-writer".into())
             .spawn(move || {
@@ -181,7 +200,7 @@ impl LibraryWriter {
                     .enable_all()
                     .build()
                     .expect("failed to build library writer runtime");
-                rt.block_on(dispatch_loop(dir, rx, WriteToken::new()));
+                rt.block_on(dispatch_loop(dir, rx, WriteToken::new(), writer_favicons));
             })
             .expect("failed to spawn library writer thread");
 
@@ -196,6 +215,7 @@ impl LibraryWriter {
             lock: Arc::new(std::sync::Mutex::new(Some(lock))),
             shutdown_guard: Default::default(),
             library_dir,
+            favicon_writes,
             shutting_down: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
@@ -215,6 +235,11 @@ impl LibraryWriter {
 
     pub(crate) fn library_dir(&self) -> &std::path::Path {
         &self.library_dir
+    }
+
+    pub(crate) fn favicon_scan_generation(&self) -> Option<u64> {
+        let _idle = self.favicon_writes.saves.try_write().ok()?;
+        Some(self.favicon_writes.generation.load(Ordering::Relaxed))
     }
 
     /// Graceful shutdown: Interactive backlog drains to disk, Regular backlog is refused
