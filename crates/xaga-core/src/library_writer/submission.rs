@@ -72,6 +72,24 @@ impl LibraryWriter {
         .await
     }
 
+    pub(crate) async fn remove_unreferenced_favicons(
+        &self,
+        generation: u64,
+        referenced: HashSet<String>,
+    ) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Regular,
+            Op::RemoveUnreferencedFavicons {
+                generation,
+                referenced,
+                resp,
+            },
+            rx,
+        )
+        .await
+    }
+
     pub async fn recover_images(
         &self,
         id: String,

@@ -31,6 +31,37 @@ async fn save(writer: &LibraryWriter, id: &str, icon: &str, bytes: Option<&str>)
 }
 
 #[tokio::test]
+async fn favicon_cleanup_skips_an_active_save_and_a_stale_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = start(dir.path());
+    let first = save(&writer, "first", ICON, Some(PNG)).await;
+    let reference = first.favicon.unwrap();
+    let hash = crate::library::parse_favicon_ref(&reference).unwrap();
+    let path = crate::library::favicon_path(dir.path(), hash);
+
+    let generation = writer.favicon_scan_generation().unwrap();
+    let saving = writer.favicon_writes.saves.read().await;
+    assert!(writer.favicon_scan_generation().is_none());
+    writer
+        .remove_unreferenced_favicons(generation, HashSet::new())
+        .await
+        .unwrap();
+    assert!(path.is_file());
+    drop(saving);
+
+    // A real save published a reference after the scan started, even though
+    // no save is in progress when the writer receives the cleanup request.
+    let second = save(&writer, "second", ICON, None).await;
+    assert_eq!(second.favicon.as_deref(), Some(reference.as_str()));
+    writer
+        .remove_unreferenced_favicons(generation, HashSet::new())
+        .await
+        .unwrap();
+    assert!(path.is_file());
+    writer.shutdown().await;
+}
+
+#[tokio::test]
 async fn shared_favicon_refresh_survives_writer_restart_and_failed_acquisition() {
     let dir = tempfile::tempdir().unwrap();
     let writer = start(dir.path());

@@ -19,6 +19,7 @@ pub(super) async fn dispatch_loop(
     library_dir: PathBuf,
     rx: flume::Receiver<Msg>,
     token: WriteToken,
+    favicon_writes: Arc<FaviconWrites>,
 ) {
     let mut lanes: HashMap<String, Lane> = HashMap::new();
     // Cross-lane priority: Interactive-headed lanes dispatch before Regular-headed ones.
@@ -72,8 +73,9 @@ pub(super) async fn dispatch_loop(
             let dir = library_dir.clone();
             let done = completion_tx.clone();
             let lane_key = key.clone();
+            let favicon_writes = favicon_writes.clone();
             tokio::spawn(async move {
-                op.execute(&dir, token).await;
+                op.execute(&dir, token, &favicon_writes).await;
                 let _ = done.send(lane_key);
             });
         }

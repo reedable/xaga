@@ -13,7 +13,7 @@ use crate::embeddings::{Embedder, EmbeddingEntry, EmbeddingsDb, EmbeddingsError,
 use crate::types::{Article, Topic};
 
 use super::RepairSink;
-use super::embeddings::repair_entity_embeddings;
+use super::embeddings::repair_startup_embeddings;
 
 /// Sink for the service path. Incremental recovery enqueues a per-entity `Upsert` as each entity is
 /// walked, so memory stays bounded. Fresh recovery (empty table) instead collects rows for the fast
@@ -87,7 +87,7 @@ impl RepairSink for DispatchSink<'_> {
 
 /// Walks the library and repairs the embeddings, streaming the corrections onto the service's tiers.
 /// Lives here (the bridge), not in `embeddings`, so the filesystem reads it performs
-/// (`repair_entity_embeddings`, `list_topics`) stay out of the indexing layer.
+/// (`repair_startup_embeddings`, `list_topics`) stay out of the indexing layer.
 /// Driven by the service's control loop via `Job::StartRecovery`.
 ///
 /// Topics are enqueued before articles so they index first. Recovery is system-initiated, so its
@@ -114,10 +114,10 @@ pub(crate) async fn dispatch_recovery(
 
     let mut sink = DispatchSink::new(fresh, senders);
 
-    let residue = match repair_entity_embeddings(library_dir, db, &mut sink, Some(writer)).await {
+    let residue = match repair_startup_embeddings(library_dir, db, &mut sink, writer).await {
         Ok(residue) => residue,
         Err(e) => {
-            log::error!("recovery: repair_entity_embeddings failed: {e}");
+            log::error!("recovery: repair_startup_embeddings failed: {e}");
             return;
         }
     };
@@ -149,7 +149,7 @@ pub(crate) async fn dispatch_recovery(
     );
 
     // Rebuild the member→topic reverse index from the topic files. Unconditional: a
-    // membership-only change doesn't alter a member's checksum, so repair_entity_embeddings
+    // membership-only change doesn't alter a member's checksum, so repair_startup_embeddings
     // would skip it. Bounded by drift via the topic-row `items` base.
     match crate::persistence::topics::list_topics(library_dir).await {
         Ok(topics) => {

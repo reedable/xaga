@@ -413,6 +413,46 @@ pub(crate) async fn write_shared_favicon(
     crate::fs::write_atomic_async(crate::library::favicon_path(library_dir, hash), bytes).await
 }
 
+/// Called by the library writer after a complete, uncontested reference scan.
+pub(crate) async fn remove_unreferenced_favicons(
+    library: &Path,
+    referenced: &HashSet<String>,
+    _token: WriteToken,
+) -> Result<(), super::entries::EntryError> {
+    let directory = crate::library::favicons_dir(library);
+    // Confine deletion to ordinary directories and files in the favicon store.
+    for path in [
+        directory.parent().expect("favicon directory has a parent"),
+        &directory,
+    ] {
+        match tokio::fs::symlink_metadata(path).await {
+            Ok(metadata) if metadata.is_dir() => {}
+            Ok(_) => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let mut entries = tokio::fs::read_dir(&directory).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let name = entry.file_name();
+        // Favicon URL hashes are ASCII. Preserve case aliases on libraries
+        // stored on case-insensitive volumes.
+        if name.to_str().is_some_and(|name| {
+            name.is_ascii()
+                && super::entries::is_safe_id(name)
+                && !referenced.contains(&name.to_ascii_lowercase())
+        }) && entry.file_type().await?.is_file()
+        {
+            match tokio::fs::remove_file(entry.path()).await {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    Ok(())
+}
+
 // ── Disk I/O ──────────────────────────────────────────────────────────────────
 //
 // Ordering invariant (see docs/architecture/runtime/crash_consistency.md): images are
