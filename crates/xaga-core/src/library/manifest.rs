@@ -97,6 +97,8 @@ struct Migration {
 pub enum LibraryFormatError {
     #[error("library manifest IO: {0}")]
     Io(#[from] std::io::Error),
+    #[error("library Trash recovery: {0}")]
+    TrashRecovery(#[source] std::io::Error),
     #[error("invalid library manifest: {0}")]
     Invalid(String),
     #[error("library manifest changed during the upgrade")]
@@ -109,6 +111,7 @@ impl LibraryFormatError {
     pub fn user_message(&self) -> &'static str {
         match self {
             Self::Io(_) => "The library version metadata could not be read.",
+            Self::TrashRecovery(_) => "Xaga could not finish a pending Trash operation.",
             Self::Invalid(_) => "The library version metadata is malformed.",
             Self::Changed => "The library version metadata changed during the upgrade.",
             Self::NotWritable => {

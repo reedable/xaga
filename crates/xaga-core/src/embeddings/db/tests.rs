@@ -690,6 +690,7 @@ async fn unread_summaries_and_sync_events_use_the_boolean_without_tags() {
     db.upsert(row).await.unwrap();
     assert!(db.list_entries().await.unwrap()[0].is_unread);
     let article = crate::types::Article {
+        is_trashed: false,
         note: None,
         meta: db.list_entries().await.unwrap().remove(0),
         content: "Body".into(),

@@ -177,6 +177,7 @@ pub(crate) fn md_to_article(mut md: Markdown) -> Article {
     }
 
     Article {
+        is_trashed: false,
         note,
         meta,
         annotations,

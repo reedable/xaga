@@ -1,4 +1,4 @@
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 import {
   isNativeAppError,
   ErrorConsoleSnapshotSchema,
@@ -636,6 +636,22 @@ export class TauriPlatform implements Platform {
       "list_pinned_entries"
     );
     return EntriesSchema.parse(result);
+  }
+
+  async listTrashedEntries(signal: AbortSignal): Promise<Entry[]> {
+    const result = await decorate(invoke).with(abortable, { signal })<unknown>(
+      "list_trashed_entries"
+    );
+    return EntriesSchema.parse(result);
+  }
+
+  async setArticleTrashed(id: string, trashed: boolean): Promise<Article> {
+    const result = await invoke("set_article_trashed", { id, trashed });
+    return ArticleSchema.transform(toArticle).parse(result);
+  }
+
+  async emptyTrash(ids: string[]): Promise<string[]> {
+    return z.array(z.string()).parse(await invoke("empty_trash", { ids }));
   }
 
   async readArticleScope(signal: AbortSignal, id: string): Promise<Article> {

@@ -180,6 +180,7 @@ async fn download_and_user_edits_preserve_persisted_metadata() {
     let id = crate::util::url_hash12(url);
     w.write_feed_entry(
         Tier::Interactive,
+        None,
         url.into(),
         "Feed title".into(),
         None,
@@ -233,6 +234,7 @@ async fn download_and_user_edits_preserve_persisted_metadata() {
     // A repeated feed discovery must not replace the downloaded/user data.
     w.write_feed_entry(
         Tier::Interactive,
+        None,
         url.into(),
         "Stale title".into(),
         None,
@@ -386,6 +388,7 @@ async fn concurrent_feed_entry_creates_for_same_url_create_once() {
         handles.push(tokio::spawn(async move {
             w.write_feed_entry(
                 Tier::Regular,
+                None,
                 url.to_string(),
                 "Title".to_string(),
                 None,
@@ -421,8 +424,16 @@ async fn bookmark_racing_feed_create_keeps_the_color() {
 
     let (wa, wb) = (w.clone(), w.clone());
     let feed = tokio::spawn(async move {
-        wa.write_feed_entry(Tier::Regular, url.to_string(), "T".into(), None, None, None)
-            .await
+        wa.write_feed_entry(
+            Tier::Regular,
+            None,
+            url.to_string(),
+            "T".into(),
+            None,
+            None,
+            None,
+        )
+        .await
     });
     let bookmark = tokio::spawn(async move {
         wb.bookmark_entry(

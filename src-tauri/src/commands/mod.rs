@@ -34,6 +34,8 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "set_annotation_tag",
     "save_article",
     "set_article_note",
+    "set_article_trashed",
+    "empty_trash",
     "create_article",
     "add_annotation",
     "replace_annotation",

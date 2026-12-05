@@ -119,6 +119,8 @@ mod tests {
         "entry:io",
         "entry:invalid-url",
         "entry:invalid-id",
+        "entry:restore-conflict",
+        "entry:in-trash",
         "entry:not-found",
         "entry:malformed",
         "entry:too-large",

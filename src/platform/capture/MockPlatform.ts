@@ -188,7 +188,10 @@ export class MockPlatform implements Platform {
           members: [],
         });
     }
-    if (localStorage.getItem("xaga-capture-sidebar-sort") === "alphabetical")
+    if (
+      globalThis.localStorage?.getItem("xaga-capture-sidebar-sort") ===
+      "alphabetical"
+    )
       this.sidebarSort = "alphabetical";
   }
   private sidebar = true;
@@ -441,9 +444,12 @@ export class MockPlatform implements Platform {
     sessionStorage.setItem("capture-model-download-prompt", String(value));
   };
   private documentIndexing =
-    localStorage.getItem("capture-document-indexing") !== "false";
+    globalThis.localStorage?.getItem("capture-document-indexing") !== "false";
   setDocumentIndexing: Platform["setDocumentIndexing"] = async (enabled) => {
-    localStorage.setItem("capture-document-indexing", String(enabled));
+    globalThis.localStorage?.setItem(
+      "capture-document-indexing",
+      String(enabled)
+    );
     this.applyDocumentIndexing(enabled);
   };
   private applyDocumentIndexing(enabled: boolean) {
@@ -583,7 +589,9 @@ export class MockPlatform implements Platform {
   listAllEntities: Platform["listAllEntities"] = async (_signal, filter) =>
     this.filter(
       [
-        ...this.data.articles.map((a) => this.project(a)),
+        ...this.data.articles
+          .filter((article) => !article.isTrashed)
+          .map((a) => this.project(a)),
         ...this.annotations(),
       ],
       filter
@@ -594,6 +602,27 @@ export class MockPlatform implements Platform {
       : this.counts(this.data.articles.map((a) => a.id));
   readEntry: Platform["readEntry"] = async (_signal, id) =>
     this.project(this.article(id));
+  listTrashedEntries: Platform["listTrashedEntries"] = async () =>
+    this.data.articles
+      .filter((article) => article.isTrashed)
+      .map((article) => this.project(article));
+
+  setArticleTrashed: Platform["setArticleTrashed"] = async (id, trashed) => {
+    const article = this.article(id);
+    article.isTrashed = trashed;
+    return this.project(article);
+  };
+
+  emptyTrash: Platform["emptyTrash"] = async (ids) => {
+    const deleted = this.data.articles
+      .filter((article) => article.isTrashed && ids.includes(article.id))
+      .map((article) => article.id);
+    this.data.articles = this.data.articles.filter(
+      (article) => !deleted.includes(article.id)
+    );
+    return deleted;
+  };
+
   readArticleScope: Platform["readArticleScope"] = async (_signal, id) => {
     if (
       id === "garden" &&
@@ -605,6 +634,7 @@ export class MockPlatform implements Platform {
     return this.project(this.article(id));
   };
   readArticle: Platform["readArticle"] = async (_signal, id) =>
+    this.article(id).isTrashed ||
     this.scenario === "read-only" ||
     this.scenario === "read-only-delayed" ||
     this.scenario === "pdf-bookmarks-read-only" ||
@@ -885,7 +915,9 @@ export class MockPlatform implements Platform {
     const ids = this.topic(id).members.map((m) => m.id);
     return this.filter(
       [
-        ...this.data.articles.map((a) => this.project(a)),
+        ...this.data.articles
+          .filter((article) => !article.isTrashed)
+          .map((a) => this.project(a)),
         ...this.annotations(),
       ].filter((a) => ids.includes(a.id)),
       filter
@@ -968,7 +1000,10 @@ export class MockPlatform implements Platform {
     return this.project(this.article(id));
   };
   listPinnedEntries: Platform["listPinnedEntries"] = async () =>
-    this.data.articles.map((a) => this.project(a)).filter((a) => a.isPinned);
+    this.data.articles
+      .filter((article) => !article.isTrashed)
+      .map((a) => this.project(a))
+      .filter((a) => a.isPinned);
   listTags: Platform["listTags"] = async () => structuredClone(this.data.tags);
   readTagStatus: Platform["readTagStatus"] = async () => ({
     tags: structuredClone(this.data.tags),
@@ -1107,13 +1142,16 @@ export class MockPlatform implements Platform {
           members: [],
         });
     }
-    if (localStorage.getItem("xaga-capture-sidebar-sort") === "alphabetical")
+    if (
+      globalThis.localStorage?.getItem("xaga-capture-sidebar-sort") ===
+      "alphabetical"
+    )
       this.sidebarSort = "alphabetical";
     this.emit("onThemeChangedFromSettings", theme);
   };
   getSidebarSort: Platform["getSidebarSort"] = async () => this.sidebarSort;
   setSidebarSort: Platform["setSidebarSort"] = async (value) => {
-    localStorage.setItem("xaga-capture-sidebar-sort", value);
+    globalThis.localStorage?.setItem("xaga-capture-sidebar-sort", value);
     this.sidebarSort = value;
     this.emit("onSidebarSortChanged", value);
   };

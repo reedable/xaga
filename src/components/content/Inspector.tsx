@@ -1,3 +1,4 @@
+import { onArticleMoved } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
 import { Tab, Typography } from "@mui/material";
 import { TabList, TabContext, TabPanel } from "@mui/lab";
@@ -36,30 +37,35 @@ export function Inspector({
   const [lookup, setLookup] = useState<{
     targetKey: string;
     entity: Entry | Annotation | null;
+    inTrash?: boolean;
   } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
 
     let revision = 0;
-    const readTarget = () =>
-      annotationId !== undefined
-        ? platform
-            .readArticleScope(controller.signal, entryId)
-            .then(
-              (article) =>
-                article.annotations.find(
-                  (annotation) => annotation.id === annotationId
-                ) ?? null
-            )
-        : platform.readEntry(controller.signal, entryId);
-
     const refresh = async () => {
       const request = ++revision;
       try {
-        const entity = await readTarget();
+        const result =
+          annotationId === undefined
+            ? await platform
+                .readEntry(controller.signal, entryId)
+                .then((entry) => ({
+                  entity: entry,
+                  inTrash: entry?.isTrashed,
+                }))
+            : await platform
+                .readArticleScope(controller.signal, entryId)
+                .then((article) => ({
+                  entity:
+                    article.annotations.find(
+                      (annotation) => annotation.id === annotationId
+                    ) ?? null,
+                  inTrash: article.isTrashed,
+                }));
         if (!controller.signal.aborted && request === revision)
-          setLookup({ targetKey, entity });
+          setLookup({ targetKey, ...result });
       } catch (error) {
         if (!controller.signal.aborted && request === revision) {
           setLookup({ targetKey, entity: null });
@@ -68,6 +74,17 @@ export function Inspector({
       }
     };
     const cleanups = [
+      onArticleMoved((article) => {
+        if (article.id !== entryId) return;
+        ++revision;
+        const entity =
+          annotationId === undefined
+            ? article
+            : (article.annotations.find(
+                (annotation) => annotation.id === annotationId
+              ) ?? null);
+        setLookup({ targetKey, entity, inTrash: article.isTrashed });
+      }),
       onDocumentConflict(({ kind, id }) => {
         if (kind === "entry" && id === entryId) void refresh();
       }),
@@ -146,19 +163,31 @@ export function Inspector({
         </TabList>
 
         <TabPanel className={css.View} value="tags" tabIndex={0} keepMounted>
-          <EntityTags
-            key={targetKey}
-            entryId={entryId}
-            annotationId={annotationId}
-          />
+          {lookup?.inTrash ? (
+            <Typography variant="body2">
+              Restore this article to edit its tags.
+            </Typography>
+          ) : (
+            <EntityTags
+              key={targetKey}
+              entryId={entryId}
+              annotationId={annotationId}
+            />
+          )}
         </TabPanel>
 
         <TabPanel className={css.View} value="related" tabIndex={0} keepMounted>
-          <RelatedEntityList key={targetKey} entityId={entityId} />
+          {!lookup?.inTrash && (
+            <RelatedEntityList key={targetKey} entityId={entityId} />
+          )}
         </TabPanel>
 
         <TabPanel className={css.View} value="topics" tabIndex={0} keepMounted>
-          {lookup?.targetKey === targetKey ? (
+          {lookup?.inTrash ? (
+            <Typography variant="body2">
+              Restore this article to edit its Topics.
+            </Typography>
+          ) : lookup?.targetKey === targetKey ? (
             lookup.entity ? (
               <TopicMembership key={targetKey} entity={lookup.entity} />
             ) : (

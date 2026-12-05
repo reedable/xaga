@@ -61,3 +61,16 @@ uses the current time for the row's `updated_at` when the publisher date is
 missing. Recovery reconciles Feed dates independently of vector inputs and
 regenerates fallback timestamps for undated feeds. Date and pin metadata changes
 reuse the existing vector when the title and description are unchanged.
+
+## Articles permanently deleted from a Feed
+
+Empty Trash marks only matching entries in saved Feeds with
+`<xaga:deleted>true</xaga:deleted>` in the `urn:xaga:atom` namespace.
+Feed membership and unread counts exclude marked entries. A refresh preserves
+the marker in its Feed and matches it by normalized article URL, including
+when the publisher changes the upstream Entry ID. Entry creation rechecks
+Feed suppression inside the Entry writer lane. Other Feeds can still discover
+the URL if they have no matching marker.
+
+Move to Trash and Restore preserve saved Feed memberships. Feed discovery keeps
+an article in Trash until the user restores or permanently deletes it.

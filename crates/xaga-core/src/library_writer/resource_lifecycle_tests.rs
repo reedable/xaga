@@ -43,7 +43,7 @@ async fn favicon_cleanup_skips_an_active_save_and_a_stale_scan() {
     let saving = writer.favicon_writes.saves.read().await;
     assert!(writer.favicon_scan_generation().is_none());
     writer
-        .remove_unreferenced_favicons(generation, HashSet::new())
+        .remove_unreferenced_favicons(generation, HashSet::new(), None)
         .await
         .unwrap();
     assert!(path.is_file());
@@ -54,7 +54,7 @@ async fn favicon_cleanup_skips_an_active_save_and_a_stale_scan() {
     let second = save(&writer, "second", ICON, None).await;
     assert_eq!(second.favicon.as_deref(), Some(reference.as_str()));
     writer
-        .remove_unreferenced_favicons(generation, HashSet::new())
+        .remove_unreferenced_favicons(generation, HashSet::new(), None)
         .await
         .unwrap();
     assert!(path.is_file());

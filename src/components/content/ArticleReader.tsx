@@ -1,3 +1,4 @@
+import { onArticleMoved } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
 import {
   Button,
@@ -72,6 +73,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     const { pushError } = useErrorSink();
     const [abort, abortControllerRef] = useAbortController();
     const [summaryHtml, setSummaryHtml] = useState<string | null>(null);
+    const [inTrash, setInTrash] = useState(false);
     const [contentHtml, setContentHtml] = useState<string | null>(null);
     const contentRevision = useRef(0);
 
@@ -127,6 +129,16 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       saveExtractedArticle,
     } = useArticles(abortControllerRef);
 
+    useEffect(
+      () =>
+        onArticleMoved((article) => {
+          if (article.id !== entryId) return;
+          ++contentRevision.current;
+          setInTrash(!!article.isTrashed);
+        }),
+      [entryId]
+    );
+
     const [pendingUpdate, setPendingUpdate] = useState<{
       title: string;
       markdown: string;
@@ -164,7 +176,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
 
           const title = article.title ?? "Untitled";
 
-          if (reload) {
+          if (reload && !article.isTrashed) {
             const content = (await loadArticle(article, false, attempt))
               ?.content;
             if (content) article.content = content;
@@ -190,10 +202,11 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           const contentHtml = await render(article.content, true);
           signal.throwIfAborted();
           if (revision !== contentRevision.current) return;
+          setInTrash(!!article.isTrashed);
           setAnnotationsFromArticle(article);
           setSummaryHtml(summaryHtml);
           setContentHtml(contentHtml);
-          if (conflictedId) return;
+          if (conflictedId || article.isTrashed) return;
           const enabled = await platform.getLoadRemoteImage();
           signal.throwIfAborted();
           if (enabled) {
@@ -374,7 +387,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         active = false;
         unsubscribe();
       };
-    }, [entryId, onLoaderClosed, pushError, url]);
+    }, [entryId, inTrash, onLoaderClosed, pushError, url]);
 
     return (
       <>
@@ -395,6 +408,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
               <HtmlReader
                 className={cx(className)}
                 html={html}
+                readOnly={inTrash}
                 entryId={entryId}
                 annotations={annotations}
                 annotationId={annotationId}

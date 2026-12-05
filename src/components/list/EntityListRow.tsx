@@ -8,6 +8,7 @@ import colorCss from "../../colors.module.css";
 
 type RowProps = {
   entity: ManagedEntity;
+  inTrash?: boolean;
   selected: boolean;
   tabIndex: number;
   rowRef: React.Ref<HTMLDivElement>;
@@ -16,6 +17,7 @@ type RowProps = {
 };
 export function EntityListRow({
   entity,
+  inTrash,
   selected,
   tabIndex,
   rowRef,
@@ -54,7 +56,12 @@ export function EntityListRow({
               )}
             </>
           }
-          secondary={<EntityStatus entity={entity} showBookmark={false} />}
+          secondary={
+            <>
+              <EntityStatus entity={entity} showBookmark={false} />
+              {inTrash && <span data-testid="article-in-trash"> In Trash</span>}
+            </>
+          }
           slotProps={{
             primary: { className: css.Primary },
             secondary: { className: css.Secondary },

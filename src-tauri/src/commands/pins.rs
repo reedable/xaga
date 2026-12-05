@@ -4,7 +4,7 @@ use xaga_core::pins::{PinPlacement, PinTarget, Pins};
 
 #[tauri::command]
 pub async fn list_pins(state: State<'_, AppState>) -> Result<Pins, AppError> {
-    Ok(Pins::read(&state.library_path()).await?)
+    Ok(Pins::read_visible(&state.library_path()).await?)
 }
 
 #[tauri::command]

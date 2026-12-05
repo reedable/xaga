@@ -1,7 +1,7 @@
 # Upgrading a library
 
 Use Xaga matching the library format you want to run. The current app and CLI
-use format **0.17**. Opening a library does not upgrade it automatically.
+use format **0.23**. Opening a library does not upgrade it automatically.
 
 ## Upgrade in Xaga
 
@@ -61,7 +61,7 @@ version metadata, or an incomplete upgrade select read-only mode at startup.
 
 1. Close Xaga and other processes using the library.
 2. Back up the library before changing its format.
-3. Run the CLI matching your destination app version (currently 0.17.0-dev):
+3. Run the CLI matching your destination app version:
 
    ```sh
    xaga-cli --data-dir /path/to/library library upgrade

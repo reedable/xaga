@@ -73,9 +73,12 @@ export function useContentLoader(
           }
           const existing = await findArticleByUrl(url, attempt);
           signal.throwIfAborted();
-          if (existing && (existing.content || !allowLiveLoad)) {
+          if (
+            existing &&
+            (existing.content || existing.isTrashed || !allowLiveLoad)
+          ) {
             replaceEntry(existing);
-            if (existing.content) return true;
+            if (existing.content || existing.isTrashed) return true;
           }
           if (!allowLiveLoad) return null;
         }

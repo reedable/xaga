@@ -267,7 +267,7 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
           platform.readArticle(signal, entryId, attempt.id)
         );
 
-        if (article.content) {
+        if (article.content || article.isTrashed) {
           return article;
         }
 

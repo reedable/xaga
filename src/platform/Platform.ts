@@ -243,6 +243,9 @@ export interface Platform {
   ): Promise<Article>;
   /** Reads article content and annotations without an incidental mark-read. */
   readArticleScope(signal: AbortSignal, id: string): Promise<Article>;
+  listTrashedEntries(signal: AbortSignal): Promise<Entry[]>;
+  setArticleTrashed(id: string, trashed: boolean): Promise<Article>;
+  emptyTrash(ids: string[]): Promise<string[]>;
   // Resolves an entry's stored `../images/…` references to `data:` URIs for
   // rendering, index-aligned with `refs`. A `null` at index i means that
   // reference did not resolve (missing/oversize/foreign) and its `src` should be

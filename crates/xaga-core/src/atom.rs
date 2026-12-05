@@ -113,9 +113,8 @@ pub(crate) fn set_feed_article_view(atom: &mut Atom, view: Option<ArticleView>) 
     }
 }
 
-fn set_local_field(atom: &mut Atom, name: &str, value: &str) {
-    let prefix = atom
-        .namespaces
+fn local_namespace_prefix(atom: &mut Atom) -> String {
+    atom.namespaces
         .iter()
         .find(|(_, uri)| uri.as_str() == XAGA_NAMESPACE)
         .map(|(prefix, _)| prefix.clone())
@@ -127,7 +126,11 @@ fn set_local_field(atom: &mut Atom, name: &str, value: &str) {
             atom.namespaces
                 .insert(prefix.clone(), XAGA_NAMESPACE.into());
             prefix
-        });
+        })
+}
+
+fn set_local_field(atom: &mut Atom, name: &str, value: &str) {
+    let prefix = local_namespace_prefix(atom);
     let field = atom_persistence::extension::Extension {
         name: format!("{prefix}:{name}"),
         value: Some(value.into()),
@@ -271,7 +274,8 @@ fn normalize_local_namespaces_at(
     let mut reader = NsReader::from_str(xml);
     let mut writer = Writer::new(Vec::new());
     let mut depth = 0usize;
-    let mut extension = false;
+    let mut extension_depth = None;
+    let mut in_entry = false;
     let mut ids = 0usize;
     let mut reading_id = false;
     let mut saved_id: Option<String> = None;
@@ -294,10 +298,19 @@ fn normalize_local_namespaces_at(
                 if reading_id {
                     return Err("local Feed identity must contain only text".into());
                 }
-                if depth == 1 {
-                    extension = uri
+                if depth == 1 && !empty {
+                    in_entry = element.local_name().as_ref() == b"entry"
+                        && uri
+                            .as_deref()
+                            .is_none_or(|uri| uri.as_bytes() == ATOM_NAMESPACE);
+                }
+                let starts_extension = (depth == 1
+                    && uri
                         .as_deref()
-                        .is_some_and(|uri| uri.as_bytes() != ATOM_NAMESPACE);
+                        .is_some_and(|uri| uri.as_bytes() != ATOM_NAMESPACE))
+                    || (depth == 2 && in_entry && owned);
+                if starts_extension && !empty {
+                    extension_depth = Some(depth);
                 }
                 if owned && depth == 1 && element.local_name().as_ref() == b"id" {
                     ids += 1;
@@ -308,7 +321,7 @@ fn normalize_local_namespaces_at(
                     saved_id = Some(String::new());
                 }
                 let mut element = element.into_owned();
-                if extension {
+                if starts_extension || extension_depth.is_some() {
                     // Resolved element names now use root declarations. The storage
                     // parser otherwise turns xmlns declarations into ordinary attributes.
                     let attributes = element
@@ -356,7 +369,7 @@ fn normalize_local_namespaces_at(
             }
             Event::End(element) => {
                 depth = depth.saturating_sub(1);
-                let event = if extension {
+                let event = if extension_depth.is_some() {
                     if let Some(prefix) = uri.as_ref().and_then(|uri| prefixes.get(uri)) {
                         Event::End(quick_xml::events::BytesEnd::new(format!(
                             "{prefix}:{}",
@@ -368,8 +381,11 @@ fn normalize_local_namespaces_at(
                 } else {
                     Event::End(element.into_owned())
                 };
+                if extension_depth == Some(depth) {
+                    extension_depth = None;
+                }
                 if depth == 1 {
-                    extension = false;
+                    in_entry = false;
                     reading_id = false;
                 }
                 event
@@ -624,33 +640,122 @@ pub(crate) fn set_self_link_url(feed: &mut Atom, url: &str) {
     feed.set_links(links);
 }
 
-/// The membership entry-ids of a feed (one id per `<entry>`), in document order.
-pub(crate) fn entry_ids(feed: &Atom) -> Vec<String> {
-    feed.entries().iter().map(|e| atom_to_entry(e).id).collect()
+fn entry_is_deleted(feed: &Atom, entry: &AtomEntry) -> bool {
+    entry.extensions().iter().any(|(prefix, fields)| {
+        feed.namespaces
+            .get(prefix)
+            .is_some_and(|uri| uri == XAGA_NAMESPACE)
+            && fields.get("deleted").is_some_and(|markers| {
+                markers
+                    .iter()
+                    .any(|marker| marker.value.as_deref() == Some("true"))
+            })
+    })
 }
 
-// ── Atom → domain (convert) ────────────────────────────────────────────────────
+fn mark_deleted(entry: &mut AtomEntry, prefix: &str) {
+    let marker = atom_persistence::extension::Extension {
+        name: format!("{prefix}:deleted"),
+        value: Some("true".into()),
+        ..Default::default()
+    };
+    entry
+        .extensions
+        .entry(prefix.to_owned())
+        .or_default()
+        .insert("deleted".into(), vec![marker]);
+}
 
-pub(crate) fn count_unread_feed_entries(
-    entries: &[AtomEntry],
-    unread_ids: &HashSet<String>,
-) -> usize {
-    entries
+pub(crate) fn deleted_urls(feed: &Atom) -> HashSet<String> {
+    feed.entries()
         .iter()
-        .filter(|entry| {
-            let url = entry
-                .links()
-                .iter()
-                .find(|link| link.rel() == "alternate")
-                .or_else(|| entry.links().first())
-                .map(|link| link.href())
-                .unwrap_or("");
-            let id = normalize_url(url)
-                .map(|normalized| url_hash12(&normalized))
-                .unwrap_or_else(|_| url_hash12(url));
-            unread_ids.contains(&id)
-        })
+        .filter(|entry| entry_is_deleted(feed, entry))
+        .filter_map(|entry| normalize_url(entry_url(entry)).ok())
+        .collect()
+}
+
+pub(crate) fn mark_articles_deleted(feed: &mut Atom, urls: &HashSet<String>) -> bool {
+    let matches =
+        |entry: &AtomEntry| normalize_url(entry_url(entry)).is_ok_and(|url| urls.contains(&url));
+    if !feed
+        .entries()
+        .iter()
+        .any(|entry| matches(entry) && !entry_is_deleted(feed, entry))
+    {
+        return false;
+    }
+    let prefix = local_namespace_prefix(feed);
+    for entry in feed.entries.iter_mut().filter(|entry| matches(entry)) {
+        mark_deleted(entry, &prefix);
+    }
+    true
+}
+
+pub(crate) fn preserve_deleted_entries(saved: &Atom, replacement: &mut Atom) {
+    let urls = deleted_urls(saved);
+    if urls.is_empty() {
+        return;
+    }
+    let prefix = local_namespace_prefix(replacement);
+    let mut represented = HashSet::new();
+    for entry in &mut replacement.entries {
+        if let Ok(url) = normalize_url(entry_url(entry))
+            && urls.contains(&url)
+        {
+            mark_deleted(entry, &prefix);
+            represented.insert(entry.id().to_owned());
+        }
+    }
+    for entry in saved
+        .entries()
+        .iter()
+        .filter(|entry| entry_is_deleted(saved, entry))
+    {
+        if represented.insert(entry.id().to_owned()) {
+            let mut entry = entry.clone();
+            mark_deleted(&mut entry, &prefix);
+            replacement.entries.push(entry);
+        }
+    }
+    replacement
+        .entries
+        .sort_by(|a, b| b.updated().cmp(a.updated()));
+}
+
+fn active_entries(feed: &Atom) -> impl Iterator<Item = &AtomEntry> {
+    feed.entries()
+        .iter()
+        .filter(|entry| !entry_is_deleted(feed, entry))
+}
+
+/// The membership entry-ids of a feed, in document order.
+pub(crate) fn entry_ids(feed: &Atom) -> Vec<String> {
+    active_entries(feed)
+        .map(|entry| entry_article_id(entry_url(entry)))
+        .collect()
+}
+
+pub(crate) fn count_unread_feed_entries(feed: &Atom, unread_ids: &HashSet<String>) -> usize {
+    active_entries(feed)
+        .filter(|entry| unread_ids.contains(&entry_article_id(entry_url(entry))))
         .count()
+}
+
+fn entry_url(entry: &AtomEntry) -> &str {
+    entry
+        .links()
+        .iter()
+        .find(|link| link.rel() == "alternate")
+        .or_else(|| entry.links().first())
+        .map(|link| link.href())
+        .unwrap_or("")
+}
+
+fn entry_article_id(url: &str) -> String {
+    match normalize_url(url) {
+        Ok(normalized) => url_hash12(&normalized),
+        Err(_) => url_hash12(url),
+    }
 }
 
 pub(crate) fn atom_to_feed(id: &str, feed: &Atom, unread_count: usize, created_at: String) -> Feed {
@@ -663,7 +768,7 @@ pub(crate) fn atom_to_feed(id: &str, feed: &Atom, unread_count: usize, created_a
         url: self_link_url(feed).unwrap_or_default(),
         title: feed.title().value.clone(),
         description: feed.subtitle().map(|s| s.value.clone()),
-        entry_count: feed.entries().len(),
+        entry_count: active_entries(feed).count(),
         unread_count,
         created_at,
         updated_at: local_fields(feed, "publisher_updated")
@@ -678,22 +783,14 @@ pub(crate) fn atom_to_entry(e: &AtomEntry) -> Entry {
     let title = e.title().value.clone();
     let updated_at = e.updated().to_rfc3339();
 
-    let url = e
-        .links()
-        .iter()
-        .find(|l| l.rel() == "alternate")
-        .or_else(|| e.links().first())
-        .map(|l| l.href().to_string())
-        .unwrap_or_default();
-
+    let url = entry_url(e);
     let summary = e.summary().map(|s| s.value.clone());
     let published_at = e.published().map(|d| d.to_rfc3339());
-    let normalized_url = normalize_url(&url).unwrap_or_else(|_| url.clone());
 
     Entry {
         tags: None,
-        id: url_hash12(&normalized_url),
-        url,
+        id: entry_article_id(url),
+        url: url.to_owned(),
         title,
         created_at: updated_at.clone(),
         published_at,
@@ -825,9 +922,14 @@ fn to_atom_entry(src: &atom_parser::model::Entry) -> AtomEntry {
 fn merge_entries(feed: &mut Atom, new_entries: Vec<AtomEntry>) -> Vec<AtomEntry> {
     let existing_ids: HashSet<String> = feed.entries().iter().map(|e| e.id().to_string()).collect();
 
+    let deleted_urls = deleted_urls(feed);
+
     let to_add: Vec<_> = new_entries
         .into_iter()
-        .filter(|e| !existing_ids.contains(e.id()))
+        .filter(|entry| !existing_ids.contains(entry.id()))
+        .filter(|entry| {
+            normalize_url(entry_url(entry)).map_or(true, |url| !deleted_urls.contains(&url))
+        })
         .collect();
 
     if !to_add.is_empty() {
@@ -838,4 +940,55 @@ fn merge_entries(feed: &mut Atom, new_entries: Vec<AtomEntry>) -> Vec<AtomEntry>
     }
 
     to_add
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn feed_deletion_survives_round_trip_and_changed_upstream_id() {
+        let saved = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <id>feed</id><title>Feed</title><updated>2026-01-01T00:00:00Z</updated>
+            <entry>
+                <id>old-id</id><title>Deleted</title><updated>2026-01-01T00:00:00Z</updated>
+                <link href="https://example.org/article"/>
+                <storage:deleted xmlns:storage="urn:xaga:atom">true</storage:deleted>
+            </entry>
+        </feed>"#;
+        let incoming = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <id>feed</id><title>Feed</title><updated>2026-01-02T00:00:00Z</updated>
+            <entry>
+                <id>new-id</id><title>Deleted</title><updated>2026-01-02T00:00:00Z</updated>
+                <link href="https://EXAMPLE.org/article"/>
+            </entry>
+        </feed>"#;
+
+        let atom = parse_atom(saved).unwrap();
+        let serialized = atom_to_xml(&atom).unwrap();
+        let mut reopened = parse_atom(std::str::from_utf8(&serialized).unwrap()).unwrap();
+        let added = apply_incoming_xml(&mut reopened, incoming, "feed").unwrap();
+        assert!(added.is_empty());
+        assert_eq!(reopened.entries()[0].id(), "old-id");
+        assert!(entry_ids(&reopened).is_empty());
+        assert_eq!(
+            atom_to_feed("feed", &reopened, 0, String::new()).entry_count,
+            0
+        );
+        let unread = HashSet::from([entry_article_id("https://example.org/article")]);
+        assert_eq!(count_unread_feed_entries(&reopened, &unread), 0);
+
+        let mut other_feed = Atom::default();
+        let added = apply_incoming_xml(&mut other_feed, incoming, "other").unwrap();
+        assert_eq!(added.len(), 1);
+        assert_eq!(entry_ids(&other_feed).len(), 1);
+        preserve_deleted_entries(&reopened, &mut other_feed);
+        assert!(entry_ids(&other_feed).is_empty());
+        assert!(
+            other_feed
+                .entries()
+                .iter()
+                .any(|entry| entry.id() == "old-id")
+        );
+    }
 }

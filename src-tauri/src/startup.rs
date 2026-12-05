@@ -363,13 +363,22 @@ pub(super) fn initialize(
     // mode, and the write-command gate derives from it. Writer/lock lifetime is
     // process-lifetime — `set_library` restarts the process, and the restart path
     // drops the writer (releasing the lock) before spawning the successor.
-    let (writer, metadata_error) = library_writer_for_startup(
+    let (mut writer, mut metadata_error) = library_writer_for_startup(
         &lib_path,
         xaga_core::library::LibraryVersion::new(
             app.package_info().version.major,
             app.package_info().version.minor,
         ),
     );
+    if let Some(active_writer) = &writer
+        && let Err(error) = tauri::async_runtime::block_on(active_writer.resume_trash_deletions())
+    {
+        log::error!("startup: could not resume Empty Trash: {error}");
+        metadata_error = Some(xaga_core::library::LibraryFormatError::TrashRecovery(
+            std::io::Error::other(error),
+        ));
+        writer = None;
+    }
     if let Some(error) = metadata_error {
         log::error!("startup: library metadata could not be read: {error}");
         use tauri_plugin_dialog::DialogExt;
@@ -378,7 +387,7 @@ pub(super) fn initialize(
                 "{} Check the library options before opening this library.",
                 error.user_message()
             ))
-            .title("Library metadata unavailable")
+            .title("Library could not open for writing")
             .kind(tauri_plugin_dialog::MessageDialogKind::Error)
             .blocking_show();
     }

@@ -104,6 +104,7 @@ export const EntrySchema = ManagedEntitySchema.extend({
   published_at: z.string().nullable(),
   description: z.string().nullable(),
   is_unread: z.boolean(),
+  is_trashed: z.boolean().optional(),
   is_pinned: z.boolean().optional(),
   color: z.string().nullable().optional(),
 });
@@ -139,6 +140,7 @@ export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
     publishedAt: data.published_at ?? undefined,
     description: data.description ?? undefined,
     isUnread: data.is_unread,
+    ...(data.is_trashed ? { isTrashed: true } : {}),
     isPinned: data.is_pinned ?? false,
     color: data.color ?? undefined,
   };

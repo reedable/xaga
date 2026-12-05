@@ -1,3 +1,4 @@
+import { onTrashEmptied } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useShortcutTargets } from "../../hooks/useShortcutTargets";
@@ -15,7 +16,7 @@ import { useSites } from "../../hooks/useSites";
 import { useTopics } from "../../hooks/useTopics";
 import { usePlatform } from "../../platform/Platform";
 import { useTags } from "../../providers/TagsContext";
-import { ALL_ENTITIES, SHORTCUTS } from "../../Shortcuts";
+import { ALL_ENTITIES, SHORTCUTS, TRASH } from "../../Shortcuts";
 import { emptySite } from "../../sites";
 import {
   isEntry,
@@ -287,7 +288,8 @@ export function useEntityListData({
       const request = ++listRequestRef.current;
       const commit = async (entries: ManagedEntity[]) => {
         if (signal.aborted || request !== listRequestRef.current) return;
-        entries = await filterScopeTags(signal, entries);
+        if (selectedList.id !== TRASH.id)
+          entries = await filterScopeTags(signal, entries);
         if (!signal.aborted && request === listRequestRef.current)
           setEntities(entries);
       };
@@ -295,7 +297,9 @@ export function useEntityListData({
       listLoading.current = true;
 
       try {
-        if (indexing && tagIds !== undefined) {
+        if (selectedList.id === TRASH.id) {
+          await commit(await platform.listTrashedEntries(signal));
+        } else if (indexing && tagIds !== undefined) {
           const entries = await platform.listTagEntities(
             signal,
             tagIds,
@@ -363,7 +367,7 @@ export function useEntityListData({
   );
 
   const handleRefresh = useCallback(async () => {
-    if (tagIds !== undefined) {
+    if (selectedScope.id === TRASH.id || tagIds !== undefined) {
       void requestEntities(selectedScope);
       return;
     }
@@ -385,14 +389,14 @@ export function useEntityListData({
   ]);
 
   const handleMarkEntriesRead = useCallback(async () => {
-    if (readOnly) return;
+    if (readOnly || selectedScope.id === TRASH.id) return;
     await Promise.all(
       displayEntities
         .filter(isEntry)
         .map((entry) => entry.id)
         .map(markEntryRead)
     );
-  }, [displayEntities, markEntryRead, readOnly]);
+  }, [displayEntities, markEntryRead, readOnly, selectedScope.id]);
 
   const selectedScopeRef = useRef(selectedScope);
   selectedScopeRef.current = selectedScope;
@@ -600,6 +604,21 @@ export function useEntityListData({
         await mergeAddedTopicEntity(changedTopicId, entityId);
       }),
     [mergeAddedTopicEntity]
+  );
+
+  useEffect(
+    () =>
+      onTrashEmptied((ids) => {
+        const removed = new Set(ids);
+        setEntities((current) =>
+          current.filter(
+            (entity) =>
+              !removed.has(entity.id) &&
+              !(isPartialAnnotation(entity) && removed.has(entity.reference))
+          )
+        );
+      }),
+    []
   );
 
   return {

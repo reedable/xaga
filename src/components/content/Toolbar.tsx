@@ -5,6 +5,7 @@ import {
   Bookmark,
   Circle,
   CircleOutlined,
+  DeleteOutlined,
   InfoOutlined,
   IosShare,
   Language,
@@ -53,6 +54,7 @@ import { subscribe, useEvents } from "../../hooks/useEvents";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import useRouter from "../../hooks/useRouter";
 import { errorMessage } from "../../platform/errors";
+import { announceArticleMoved, onArticleMoved } from "../../events/trash";
 import { usePlatform } from "../../platform/Platform";
 import { usePins } from "../../providers/PinsContext";
 import ShortcutDestination, {
@@ -89,7 +91,9 @@ export function Toolbar({
 }: ToolbarProps) {
   const platform = usePlatform();
   const { pins, setPin } = usePins();
-  const isLibraryReadOnly = useLibraryReadOnly();
+  const libraryReadOnly = useLibraryReadOnly();
+  const [movingArticle, setMovingArticle] = useState(false);
+  const [restoreOffer, setRestoreOffer] = useState<Entry | null>(null);
   const [pinning, setPinning] = useState(false);
   const embeddingStartupState = useEmbeddingStartupState();
   const { pushError } = useErrorSink();
@@ -151,6 +155,33 @@ export function Toolbar({
           }
         : null,
     [latestEntry, entryId, pins]
+  );
+
+  const inTrash = isArticle(entry) && !!entry.isTrashed;
+  const isLibraryReadOnly = libraryReadOnly || inTrash;
+  useEffect(
+    () =>
+      onArticleMoved((article) => {
+        if (article.id === entryId) setLatestEntry(article);
+      }),
+    [entryId]
+  );
+
+  const changeTrashLocation = useCallback(
+    async (id: string, trashed: boolean) => {
+      if (libraryReadOnly || movingArticle) return;
+      setMovingArticle(true);
+      try {
+        const article = await platform.setArticleTrashed(id, trashed);
+        announceArticleMoved(article);
+        return article;
+      } catch (error) {
+        pushError(error);
+      } finally {
+        setMovingArticle(false);
+      }
+    },
+    [libraryReadOnly, movingArticle, platform, pushError]
   );
 
   // Only persisted local references may supply an icon. Never render a stored
@@ -258,11 +289,26 @@ export function Toolbar({
   }, [entry, markEntryRead, markEntryUnread, isLibraryReadOnly]);
 
   const handleNavigate = useCallback(
-    (inputUrl: string) => {
+    async (inputUrl: string) => {
       if (!/^https?:\/\//i.test(inputUrl)) inputUrl = `https://${inputUrl}`;
+      if (!libraryReadOnly) {
+        try {
+          const saved = await platform.findArticle(
+            abortControllerRef.current.signal,
+            inputUrl
+          );
+          if (saved?.isTrashed) {
+            setRestoreOffer(saved);
+            return;
+          }
+        } catch (error) {
+          pushError(error);
+          return;
+        }
+      }
       selectUrl(inputUrl);
     },
-    [selectUrl]
+    [abortControllerRef, libraryReadOnly, platform, pushError, selectUrl]
   );
 
   const handleShowOriginalSite = useCallback(async () => {
@@ -388,7 +434,7 @@ export function Toolbar({
                 data-testid="original-site"
                 size="small"
                 onClick={handleShowOriginalSite}
-                disabled={!url}
+                disabled={!url || inTrash}
                 aria-label="Show Original Site"
               >
                 {displayFavicon ? (
@@ -408,6 +454,47 @@ export function Toolbar({
             </Tooltip>
 
             <AddressBar url={url ?? null} onNavigate={handleNavigate} />
+
+            <Dialog open={!!restoreOffer} onClose={() => setRestoreOffer(null)}>
+              <DialogTitle>Restore article?</DialogTitle>
+              <DialogContent>
+                This article is in Trash. Restore it and its annotations to save
+                it again.
+              </DialogContent>
+              <DialogActions>
+                <Button onClick={() => setRestoreOffer(null)}>Cancel</Button>
+                <Button
+                  disabled={libraryReadOnly || movingArticle}
+                  onClick={async () => {
+                    if (!restoreOffer) return;
+                    const restored = await changeTrashLocation(
+                      restoreOffer.id,
+                      false
+                    );
+                    if (restored) {
+                      setRestoreOffer(null);
+                      selectUrl(restored.url);
+                    }
+                  }}
+                >
+                  Restore
+                </Button>
+              </DialogActions>
+            </Dialog>
+
+            {inTrash && entry && (
+              <>
+                <span role="status">In Trash</span>
+                <Button
+                  size="small"
+                  data-testid="restore-article"
+                  disabled={libraryReadOnly || movingArticle}
+                  onClick={() => void changeTrashLocation(entry.id, false)}
+                >
+                  Restore
+                </Button>
+              </>
+            )}
 
             <div className={css.ReloadAndView}>
               {articleView && (
@@ -517,6 +604,19 @@ export function Toolbar({
                 Show QR code
               </MenuItem>
               <Divider />
+              {entry && !inTrash && (
+                <MenuItem
+                  data-testid="move-article-to-trash"
+                  disabled={libraryReadOnly || movingArticle}
+                  onClick={() => {
+                    setShareAnchor(null);
+                    void changeTrashLocation(entry.id, true);
+                  }}
+                >
+                  <DeleteOutlined fontSize="small" sx={{ mr: 1 }} />
+                  Move to Trash
+                </MenuItem>
+              )}
               {embeddingStartupState !== "disabled" && (
                 <MenuItem
                   data-testid="pin-toggle"

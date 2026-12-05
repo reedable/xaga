@@ -13,6 +13,7 @@ use crate::fs::FileLock;
 mod layout;
 mod manifest;
 mod status;
+pub(crate) mod trash;
 pub use status::{LibraryReadOnlyCause, LibraryStatus};
 mod upgrade;
 pub use manifest::{LibraryFormatError, LibraryManifest, LibraryUpgrade, LibraryVersion};
@@ -93,6 +94,7 @@ pub fn open(
             if app_version >= LibraryVersion::new(0, 17) {
                 retire_legacy_lock(library_dir);
             }
+            trash::recover(library_dir, &lock).map_err(LibraryFormatError::TrashRecovery)?;
             Ok(Some(lock))
         }
         None if is_empty()? => {
@@ -115,6 +117,16 @@ const FEEDS_SUBDIR: &str = "feeds";
 const IMAGES_SUBDIR: &str = "images";
 const FAVICONS_SUBDIR: &str = "favicons";
 const PDFS_SUBDIR: &str = "pdfs";
+const TRASH_SUBDIR: &str = "trash";
+const TRASH_JOURNAL_SUBDIR: &str = "trash-journal";
+
+pub(crate) fn trash_dir(library_dir: &Path) -> PathBuf {
+    library_dir.join(TRASH_SUBDIR)
+}
+
+fn trash_journal_dir(library_dir: &Path) -> PathBuf {
+    library_dir.join(METADATA_SUBDIR).join(TRASH_JOURNAL_SUBDIR)
+}
 const TAGS_NAME: &str = "tags.yaml";
 
 /// The library-scoped tag definitions and transition store.
@@ -144,6 +156,14 @@ fn entries_dir(library_dir: &Path) -> PathBuf {
 /// Ordered Markdown Entry discovery roots, matching direct lookup precedence.
 fn entry_scan_dirs(library_dir: &Path) -> [PathBuf; 2] {
     [entries_dir(library_dir), pdfs_dir(library_dir)]
+}
+
+pub(crate) fn check_trash_entry_roots(library_dir: &Path) -> std::io::Result<()> {
+    let root = trash_dir(library_dir);
+    for directory in entry_scan_dirs(&root) {
+        trash::check_parents(library_dir, &directory.join("root-check"))?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn resolve_entry_path(

@@ -181,6 +181,7 @@ mod tests {
     #[test]
     fn article_row_preserves_metadata_and_uses_the_body_without_a_summary() {
         let mut article = Article {
+            is_trashed: false,
             note: None,
             meta: Entry {
                 id: "entry".into(),

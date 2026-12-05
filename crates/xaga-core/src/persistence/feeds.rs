@@ -317,6 +317,7 @@ async fn commit_via_writer(
     require_exists: bool,
 ) -> Result<(Atom, Vec<Article>)> {
     let mut created = Vec::new();
+    let suppression = std::sync::Arc::new(crate::library_writer::FeedSuppression::new(id.into()));
     for atom_entry in &new_entries {
         let entry = atom_to_entry(atom_entry);
         let url = entry.url;
@@ -326,6 +327,7 @@ async fn commit_via_writer(
         match writer
             .write_feed_entry(
                 WriteTier::Regular,
+                Some(suppression.clone()),
                 url.clone(),
                 entry.title,
                 entry.published_at,
@@ -436,7 +438,7 @@ pub async fn list_feeds_with_writer(
     unread: &HashSet<String>,
     writer: Option<&LibraryWriter>,
 ) -> Result<Vec<Feed>> {
-    let summarize_unread = |entries: &[AtomEntry]| count_unread_feed_entries(entries, unread);
+    let summarize_unread = |atom: &Atom| count_unread_feed_entries(atom, unread);
     Ok(discover_feeds(
         library_dir,
         Some(&summarize_unread),
@@ -456,7 +458,7 @@ fn atom_to_feed_with_unread(
     atom_to_feed(
         id,
         atom,
-        count_unread_feed_entries(atom.entries(), unread),
+        count_unread_feed_entries(atom, unread),
         created_at,
     )
 }
@@ -489,7 +491,7 @@ pub(super) fn preserve_created_at(
     Ok(())
 }
 
-type FeedUnreadVisitor<'a> = dyn Fn(&[AtomEntry]) -> usize + Sync + 'a;
+type FeedUnreadVisitor<'a> = dyn Fn(&Atom) -> usize + Sync + 'a;
 
 pub(crate) async fn discover_feeds(
     library_dir: &Path,
@@ -504,7 +506,7 @@ pub(crate) async fn discover_feeds(
         operation,
         |path, atom_feed| {
             let id = crate::util::entity_id(&path);
-            let unread_count = summarize_unread.map_or(0, |visit| visit(atom_feed.entries()));
+            let unread_count = summarize_unread.map_or(0, |visit| visit(&atom_feed));
             feeds.push(atom_to_feed(
                 &id,
                 &atom_feed,
@@ -575,6 +577,46 @@ pub(crate) async fn update_feed_settings(
         atom_to_feed_with_unread(id, &feed, unread, created_at),
     )
     .await)
+}
+
+pub(crate) async fn read_deleted_urls(
+    library_dir: &Path,
+    feed_id: &str,
+) -> Result<HashSet<String>> {
+    validate_lookup(feed_id)?;
+    let path = crate::library::feed_path(library_dir, feed_id);
+    match tokio::fs::read_to_string(&path).await {
+        Ok(raw) => {
+            let atom = parse_atom(&raw).map_err(FeedError::AtomParse)?;
+            crate::atom::resolve_local_id(&atom, &path).map_err(FeedError::AtomParse)?;
+            Ok(crate::atom::deleted_urls(&atom))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(HashSet::new()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(crate) async fn mark_articles_deleted(
+    library_dir: &Path,
+    feed_id: &str,
+    urls: &HashSet<String>,
+    _token: WriteToken,
+) -> Result<bool> {
+    validate_lookup(feed_id)?;
+    let path = crate::library::feed_path(library_dir, feed_id);
+    let raw = match tokio::fs::read_to_string(&path).await {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    let mut atom = parse_atom(&raw).map_err(FeedError::AtomParse)?;
+    crate::atom::resolve_local_id(&atom, &path).map_err(FeedError::AtomParse)?;
+    if !crate::atom::mark_articles_deleted(&mut atom, urls) {
+        return Ok(false);
+    }
+    let contents = atom_to_xml(&atom).map_err(FeedError::AtomParse)?;
+    crate::fs::write_atomic_async(path, contents).await?;
+    Ok(true)
 }
 
 /// Remove a feed (deletes `{id}.atom`).
@@ -715,6 +757,7 @@ async fn write_atom_atomic(
             preserve_created_at(&path, feed_created_at(&saved), &mut atom)?;
             if preserve_settings {
                 // The network fetch runs outside the Feed's writer lane.
+                crate::atom::preserve_deleted_entries(&saved, &mut atom);
                 if !saved.title().value.is_empty() {
                     atom.set_title(saved.title().clone());
                 }
