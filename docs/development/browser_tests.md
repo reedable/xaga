@@ -159,8 +159,11 @@ the default dataset. Sticky group geometry and organization are covered separate
 `e2e/sidebar-controls.spec.ts` covers the combined sorting/filtering popup in both
 themes, focus entry and return, Tab navigation, retained filtering after Escape
 and backdrop dismissal, clearing, active-filter accessible feedback, and short
-windows with root text scaling. Read-only workflows verify both controls remain
-usable without library write access.
+windows with root text scaling. The suite also checks that the unread option combines with the name filter,
+prunes nested shortcuts, responds to read-status changes, and retains the open
+Topic and reader. The document indexing workflow verifies that disabling
+indexing hides the option and restores Feed visibility. Read-only workflows
+verify that sorting and filtering remain usable without library write access.
 
 `e2e/sidebar-virtualization.spec.ts` checks that long flat collection lists mount
 only a subset of rows, reach the last row by scrolling, retain selection, and

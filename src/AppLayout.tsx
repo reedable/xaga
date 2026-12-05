@@ -116,7 +116,7 @@ export function AppLayout({
   const [autoHideSidebar] = useState(false);
   const { showSidebar } = useAppearance();
   const { library } = useSettings();
-  const [sidebarFilter, setSidebarFilter] = useSidebarFilter(library);
+  const sidebarFilter = useSidebarFilter(library);
 
   const platform = usePlatform();
   const [clearHistoryOpen, setClearHistoryOpen] = useState(false);
@@ -273,8 +273,10 @@ export function AppLayout({
             >
               <Sidebar
                 libraryBadgeRef={libraryBadgeRef}
-                filter={sidebarFilter}
-                onFilterChange={setSidebarFilter}
+                filter={sidebarFilter.filter}
+                onFilterChange={sidebarFilter.setFilter}
+                unreadOnly={sidebarFilter.unreadOnly}
+                onUnreadOnlyChange={sidebarFilter.setUnreadOnly}
                 onAddFeed={() => setIsAddingFeed(true)}
                 onAddTopic={() => setIsAddingTopic(true)}
               />

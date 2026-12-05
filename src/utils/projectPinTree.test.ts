@@ -109,3 +109,30 @@ it("preserves unavailable references and loading state within their group", () =
     reference: { type: "topic", id: "missing" },
   });
 });
+
+it("keeps article shortcuts and existing group counts when filtering collections by name and unread count", () => {
+  const tree = projectPinTree(
+    pins,
+    targets.map((target) =>
+      target.__kind === "topic" ? { ...target, unreadCount: 0 } : target
+    ),
+    "alphabetical",
+    () => false
+  );
+
+  const [research] = filterPinTree(tree, "research", true);
+  expect(research.children?.map((node) => node.title)).toEqual([
+    "Article",
+    "Background",
+  ]);
+  expect(research.children?.[1].children?.map((node) => node.title)).toEqual([
+    "Feed",
+  ]);
+  expect(filterPinTree(tree, "topic", true)).toEqual([]);
+  expect(filterPinTree(tree, "", true).map((node) => node.title)).toEqual([
+    "Research",
+  ]);
+  expect(filterPinTree(tree, "article", true)[0].unreadCount).toBe(
+    research.unreadCount
+  );
+});

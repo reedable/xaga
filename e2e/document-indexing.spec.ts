@@ -13,6 +13,12 @@ test("turning off indexing while browsing a Topic returns to All items", async (
   const allItems = page.getByTestId("all-items").first();
   await expect(allItems).not.toHaveAttribute("aria-current", "true");
 
+  const sortAndFilter = control(page, "button", "sidebar-sort-trigger");
+  const unread = control(page, "checkbox", "filter-collections-unread");
+  await sortAndFilter.click();
+  await unread.check();
+  await page.keyboard.press("Escape");
+
   const settings = await context.newPage();
   await settings.goto("/?window=settings");
   await waitForCaptureReady(settings);
@@ -24,6 +30,15 @@ test("turning off indexing while browsing a Topic returns to All items", async (
   await expect(page.getByTestId("search")).toHaveCount(0);
   await expect(page.locator("[data-unread-count]")).toHaveCount(0);
   await expect(allItems).toHaveAttribute("aria-current", "true");
+  await sortAndFilter.click();
+  await expect(unread).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(
+    control(page, "list", "sidebar-feeds-list").getByRole("button", {
+      name: "Field notes",
+      exact: true,
+    })
+  ).toBeVisible();
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
   const textFilter = control(page, "textbox", "filter-items");
   await textFilter.fill("garden");

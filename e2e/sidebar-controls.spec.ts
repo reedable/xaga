@@ -1,5 +1,16 @@
-import { expectSidebarSort, selectSidebarSort } from "./fixtures";
-import { control, expect, startCapture, test } from "./fixtures";
+import {
+  articleButton,
+  control,
+  expect,
+  expectSidebarSort,
+  openArticle,
+  reader,
+  selectSidebarSort,
+  shareAction,
+  startCapture,
+  test,
+  waitForCaptureReady,
+} from "./fixtures";
 
 for (const theme of ["light", "dark"] as const) {
   test(`collection popup retains and clears filtering in ${theme} theme`, async ({
@@ -87,4 +98,100 @@ test("collection popup remains usable in a short window and scales with root tex
     body: await page.screenshot(),
     contentType: "image/png",
   });
+});
+
+test("unread collection filtering follows live counts and preserves the open Topic", async ({
+  page,
+}) => {
+  await page.goto("/?fixture=shortcut-groups");
+  await waitForCaptureReady(page);
+
+  const trigger = control(page, "button", "sidebar-sort-trigger");
+  const filter = control(page, "textbox", "filter-collections");
+  const unread = control(page, "checkbox", "filter-collections-unread");
+  const shortcuts = control(page, "list", "sidebar-shortcuts-list");
+  const topicTitle = "Everyday discoveries";
+  const topicShortcut = shortcuts.getByRole("button", {
+    name: topicTitle,
+    exact: true,
+  });
+  const emptyShortcut = shortcuts.getByRole("button", {
+    name: "Collection 00",
+    exact: true,
+  });
+  const unfilteredName = await trigger.getAttribute("aria-label");
+  await expect(emptyShortcut).toBeVisible();
+  await trigger.click();
+  await expect(unread).not.toBeChecked();
+  await expect(unread).toHaveAccessibleName(/\S/);
+  await unread.focus();
+  await page.keyboard.press("Space");
+  await expect(unread).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).not.toHaveAttribute("aria-label", unfilteredName!);
+  await expect(topicShortcut).toBeVisible();
+  await expect(emptyShortcut).toHaveCount(0);
+  await expect(
+    shortcuts.locator('[data-shortcut-group="methods"]')
+  ).toHaveCount(0);
+  await expect(control(page, "button", "all-items")).toBeVisible();
+
+  await trigger.click();
+  await filter.fill("Research");
+  await page.keyboard.press("Escape");
+  await expect(topicShortcut).toBeVisible();
+  await expect(emptyShortcut).toHaveCount(0);
+  await trigger.click();
+  await filter.fill("Collection 00");
+  await page.keyboard.press("Escape");
+  await expect(topicShortcut).toHaveCount(0);
+  await expect(emptyShortcut).toHaveCount(0);
+  await trigger.click();
+  await control(page, "button", "clear-collection-filter").click();
+  await expect(unread).toBeChecked();
+  await page.keyboard.press("Escape");
+
+  await control(page, "button", "sidebar-topics-toggle").click();
+  const topics = control(page, "list", "sidebar-topics-list");
+  const topic = topics.getByRole("button", { name: topicTitle, exact: true });
+  await expect(
+    topics.getByRole("button", { name: "Collection 00", exact: true })
+  ).toHaveCount(0);
+  await topic.click();
+  const garden = "A garden for every season";
+  await openArticle(page, garden);
+  const articleUrl = page.url();
+  await expect(topic).toHaveCount(0);
+  await expect(articleButton(page, "Following the water")).toHaveCount(0);
+  await expect(articleButton(page, garden)).toBeVisible();
+
+  await shareAction(page, "toggle-read");
+  await expect(topic).toHaveAttribute("aria-current", "true");
+  await shareAction(page, "toggle-read");
+  await expect(topic).toHaveCount(0);
+  await expect(page).toHaveURL(articleUrl);
+  await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
+    garden
+  );
+  await control(page, "button", "sidebar-shortcuts-toggle").click();
+  await expect(
+    shortcuts.locator('[data-shortcut-group="research"]')
+  ).toHaveCount(0);
+
+  await control(page, "button", "sidebar-sites-toggle").click();
+  const sites = control(page, "list", "sidebar-sites-list");
+  await expect(
+    sites.getByRole("button", { name: "fieldnotes.example", exact: true })
+  ).toBeVisible();
+  await expect(
+    sites.getByRole("button", { name: "workshop.example", exact: true })
+  ).toHaveCount(0);
+  await trigger.click();
+  await unread.uncheck();
+  await page.keyboard.press("Escape");
+  await expect(
+    sites.getByRole("button", { name: "workshop.example", exact: true })
+  ).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-label", unfilteredName!);
 });

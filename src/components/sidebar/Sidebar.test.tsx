@@ -140,6 +140,8 @@ it("applies one trimmed, case-insensitive filter to every collection section", a
   await act(async () => {
     root.render(
       <Sidebar
+        unreadOnly={false}
+        onUnreadOnlyChange={vi.fn()}
         filter="  ALPHA  "
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
@@ -174,6 +176,8 @@ it("keeps All items and every section available with zero matches", async () => 
   await act(async () => {
     root.render(
       <Sidebar
+        unreadOnly={false}
+        onUnreadOnlyChange={vi.fn()}
         filter="missing"
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
@@ -222,6 +226,8 @@ it("preserves All items selection and feed-loading feedback", async () => {
   const render = () =>
     root.render(
       <Sidebar
+        unreadOnly={false}
+        onUnreadOnlyChange={vi.fn()}
         filter=""
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
@@ -248,6 +254,8 @@ it("keeps the shared sort control available in a read-only library", async () =>
   await act(async () =>
     root.render(
       <Sidebar
+        unreadOnly={false}
+        onUnreadOnlyChange={vi.fn()}
         filter=""
         onFilterChange={vi.fn()}
         onAddFeed={vi.fn()}

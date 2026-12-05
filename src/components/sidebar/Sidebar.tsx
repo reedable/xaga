@@ -30,6 +30,8 @@ type SidebarProps = {
   className?: string;
   filter: string;
   onFilterChange: (filter: string) => void;
+  unreadOnly: boolean;
+  onUnreadOnlyChange: (value: boolean) => void;
   onAddFeed: () => void;
   onAddTopic: () => void;
   libraryBadgeRef?: (element: HTMLSpanElement | null) => void;
@@ -39,6 +41,8 @@ export function Sidebar({
   className,
   filter,
   onFilterChange,
+  unreadOnly,
+  onUnreadOnlyChange,
   onAddFeed,
   onAddTopic,
   libraryBadgeRef,
@@ -75,11 +79,13 @@ export function Sidebar({
 
   const { expandedList, setExpandedList } = useSidebar(abortControllerRef);
   const { sites } = useSites(abortControllerRef);
+  const filterUnread = indexing && unreadOnly;
   const normalizedFilter = filter.trim().toLocaleLowerCase();
   const matchesFilter = useCallback(
-    ({ title }: { title: string }) =>
-      title.toLocaleLowerCase().includes(normalizedFilter),
-    [normalizedFilter]
+    ({ title, unreadCount }: { title: string; unreadCount: number }) =>
+      title.toLocaleLowerCase().includes(normalizedFilter) &&
+      (!filterUnread || unreadCount > 0),
+    [filterUnread, normalizedFilter]
   );
   const filteredTopics = useMemo(
     () => topics.filter(matchesFilter),
@@ -198,6 +204,8 @@ export function Sidebar({
           menuAnchor={() => toolbarRef.current}
           filter={filter}
           onFilterChange={onFilterChange}
+          unreadOnly={filterUnread}
+          onUnreadOnlyChange={indexing ? onUnreadOnlyChange : undefined}
         />
         <Tooltip
           title={
@@ -257,6 +265,7 @@ export function Sidebar({
                 shortcuts={pinnedTargets}
                 hierarchy={hierarchy}
                 filter={filter}
+                unreadOnly={filterUnread}
                 missing={missingPins}
                 onClickHeader={() => handleExpandedList("SHORTCUTS")}
                 isExpanded={selectedList === "SHORTCUTS"}

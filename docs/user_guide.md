@@ -271,12 +271,19 @@ of the sidebar. In the **Sort collections** dropdown, choose **Sort by unread** 
 **Sort by name**. The same sorting choices are available in the macOS **View**
 menu, beside **Show Sidebar**.
 
-Type in **Filter collections** to narrow the sidebar lists. Closing the popup
-keeps your filter active; a dot on the toolbar button indicates filtering. Open
-it again to edit the filter or choose **Clear collection filter**. **All items**
-remains available regardless of the collection filter.
+Type in **Filter collections** to narrow the sidebar lists by name. With
+document indexing enabled, select **Show only collections with unread items**
+to show only Feeds, Topics, and Sites with unread items, including their
+shortcuts. When you use both filters, collections must pass both. Article
+shortcuts still follow the name filter. If a collection stops matching while
+you have it open, its article list and reading pane stay open.
 
-Your choice applies to Shortcuts, Topics, Feeds, and Sites, including nested
+Closing the popup keeps your filters active. A dot on the toolbar button
+indicates filtering. Open the popup again to change either filter.
+**Clear collection filter** clears the name filter. **All items** stays available
+above the sidebar lists.
+
+Your sort choice applies to Shortcuts, Topics, Feeds, and Sites, including nested
 shortcut groups, and is remembered when you reopen Xaga. Tags stay sorted by
 name. Sorting is also available when your library is read-only.
 

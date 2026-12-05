@@ -40,6 +40,7 @@ type ShortcutListProps = {
   missing?: PinTarget[];
   hierarchy?: ShortcutNode[];
   filter?: string;
+  unreadOnly?: boolean;
   isExpanded?: boolean;
   shortcuts: (Collection | (Entry & Countable))[];
   onClickHeader: () => void;
@@ -49,6 +50,7 @@ export default function ShortcutList({
   missing = [],
   hierarchy,
   filter = "",
+  unreadOnly = false,
   isExpanded = false,
   shortcuts,
   onClickHeader,
@@ -104,6 +106,7 @@ export default function ShortcutList({
           )
         }
         filter={filter}
+        unreadOnly={unreadOnly}
         createRequest={createRequest}
         renderTarget={(node, unreadCount) => {
           const shortcut = node.target;
