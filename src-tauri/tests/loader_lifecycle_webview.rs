@@ -19,6 +19,7 @@ mod lifecycle {
     use super::resource_server::{Gate, Server, list_staging_directories};
     use super::*;
     use std::{sync::atomic::Ordering, time::Duration};
+    use tauri::Listener;
 
     async fn until(message: &str, mut condition: impl FnMut() -> bool) {
         tokio::time::timeout(Duration::from_secs(10), async {
@@ -625,19 +626,13 @@ mod lifecycle {
 
         let baseline = list_staging_directories();
         let (width, height) = (2048, 1280);
-        let mut seed = 1u32;
-        let pixels: Vec<u8> = (0..width * height * 4)
-            .map(|_| {
-                seed ^= seed << 13;
-                seed ^= seed >> 17;
-                seed ^= seed << 5;
-                seed as u8
-            })
-            .collect();
+        // An uncompressed PNG exceeds the byte limit without generating and
+        // compressing random pixels during the native fixture.
+        let pixels = vec![0; (width * height * 4) as usize];
         let mut image = Vec::new();
         png::PngEncoder::new_with_quality(
             &mut image,
-            png::CompressionType::Fast,
+            png::CompressionType::Uncompressed,
             png::FilterType::NoFilter,
         )
         .write_image(&pixels, width, height, ExtendedColorType::Rgba8)
@@ -690,6 +685,105 @@ mod lifecycle {
         .await;
     }
 
+    async fn verify_capture_isolation(app: &tauri::AppHandle, server: &Server) {
+        server.add_response(
+            "/publisher-scripts",
+            br#"<!doctype html><title>Publisher scripts</title>
+                <article id="article"><p>Article text</p></article>
+                <script>
+                  const dataset = document.getElementById("article").dataset;
+                  dataset.executed = "yes";
+                  const globals = [
+                    "__LOADER_ID__", "__LOADER_LABEL__", "__LOADER_URL__",
+                    "__LOADER_KEEP_OPEN__", "__LOADER_TIMEOUT_MS__",
+                    "__LOADER_IMAGE_ONLY__", "__LOAD_REMOTE_IMAGE__",
+                    "__xagaCaptureImage", "__xagaCaptureOnTimeout", "__captureAndClose"
+                  ];
+                  dataset.captureVisible = String(globals.some(name => name in window) ||
+                    Boolean(window.webkit?.messageHandlers?.xagaCapture));
+                </script>"#
+                .to_vec(),
+            "text/html",
+            None,
+            None,
+        );
+        for allowed in [false, true] {
+            let mut load = start_with_proxy(
+                app,
+                server,
+                "publisher-scripts",
+                15,
+                ViewOptions {
+                    purpose: article_loader::LoaderPurpose::Article,
+                    easyprivacy_rules: None,
+                    keep_open: allowed,
+                    remote_images_allowed: true,
+                    save_images: false,
+                    publisher_javascript_allowed: allowed,
+                },
+                network_proxy::ProxyConfig::deny_all(),
+            )
+            .await;
+            let capture = load.result.take().unwrap().await.unwrap().unwrap();
+            assert!(capture.html.contains("<p>Article text</p>"));
+            assert_eq!(capture.html.contains("data-executed=\"yes\""), allowed);
+            if allowed {
+                assert!(capture.html.contains("data-capture-visible=\"false\""));
+                let window = app
+                    .get_webview_window(&load.label)
+                    .expect("visible loader remains open after capture");
+                let (changed, mut changes) = tokio::sync::mpsc::unbounded_channel();
+                let listener = app.listen("loader:page-loaded", move |event| {
+                    let _ = changed.send(event.payload().to_owned());
+                });
+                window
+                    .eval("history.pushState({}, '', '/publisher-changed-url')")
+                    .unwrap();
+                tokio::time::timeout(Duration::from_secs(5), async {
+                    while let Some(payload) = changes.recv().await {
+                        if payload.contains("/publisher-changed-url") {
+                            return;
+                        }
+                    }
+                    panic!("navigation listener closed");
+                })
+                .await
+                .expect("publisher History navigation did not reach the app");
+                app.unlisten(listener);
+                window.close().unwrap();
+            }
+            assert_cleanup(app, &load).await;
+        }
+
+        let stalled = server.add_response(
+            "/capture-deadline.png",
+            Vec::new(),
+            "image/png",
+            Some(Arc::new(Gate::default())),
+            None,
+        );
+        server.add_response(
+            "/capture-deadline",
+            br#"<!doctype html><p>available before load</p><img src="/capture-deadline.png">"#
+                .to_vec(),
+            "text/html",
+            None,
+            None,
+        );
+        let mut load =
+            start_with_options(app, server, "capture-deadline", 5, true, false, false).await;
+        until("the image request is stalled", || {
+            stalled.seen.load(Ordering::SeqCst)
+        })
+        .await;
+        let capture = load.result.take().unwrap().await.unwrap().unwrap();
+        assert!(capture.html.contains("available before load"));
+        assert_cleanup(app, &load).await;
+        println!(
+            "PASS: isolated capture, visible in-page navigation and close, and deadline snapshot"
+        );
+    }
+
     pub(super) async fn verify(app: tauri::AppHandle) {
         let server = Server::new().await;
         // Production's remote URL patterns cover default ports. Grant only
@@ -717,6 +811,7 @@ mod lifecycle {
             verify_stalled_resources(&app, &server).await;
             return;
         }
+        verify_capture_isolation(&app, &server).await;
         verify_proxy_redirect_refusal(&server).await;
         verify_rule_attachment(&app, &server).await;
         verify_easyprivacy_navigation_redirects(&app, &server).await;
@@ -821,7 +916,11 @@ mod lifecycle {
             assert!(capture.favicon_data.is_some());
             assert!(capture.pdf_bytes.is_none());
             assert!(capture.download_error.is_none());
-            assert!(failed.requests.load(Ordering::SeqCst) > 0);
+            assert!(
+                failed.requests.load(Ordering::SeqCst) > 0,
+                "{name} did not request the rejected candidate: {}",
+                serde_json::to_value(load.attempt.get_diagnostic()).unwrap()
+            );
             assert_cleanup(&app, &load).await;
             println!("PASS: {name} advances to a valid favicon");
         }
@@ -924,8 +1023,6 @@ mod lifecycle {
             println!("PASS: cancellation {stage}");
         }
 
-        verify_image_document_bounds(&app, &server).await;
-        verify_stalled_resources(&app, &server).await;
         // Exercise actual WebKit responsive selection through production HTML delivery.
         let mut png = std::io::Cursor::new(Vec::new());
         image::DynamicImage::new_rgba8(2, 2)
@@ -978,25 +1075,6 @@ mod lifecycle {
             assert_cleanup(&app, &load).await;
             println!("PASS: responsive URLs retained with image capture enabled={enabled}");
         }
-        server.add_response(
-            "/publisher-scripts",
-            br#"<!doctype html><title>Publisher scripts</title>
-                <article id="article"><p>Article text</p></article>
-                <script>document.getElementById("article").dataset.executed = "yes";</script>"#
-                .to_vec(),
-            "text/html",
-            None,
-            None,
-        );
-        for allowed in [false, true] {
-            let mut load =
-                start_with_options(&app, &server, "publisher-scripts", 15, true, false, allowed)
-                    .await;
-            let capture = load.result.take().unwrap().await.unwrap().unwrap();
-            assert!(capture.html.contains("<p>Article text</p>"));
-            assert_eq!(capture.html.contains("data-executed=\"yes\""), allowed);
-            assert_cleanup(&app, &load).await;
-        }
         let element =
             server.add_response("/blocked-element.png", Vec::new(), "image/png", None, None);
         let css = server.add_response("/blocked-css.png", Vec::new(), "image/png", None, None);
@@ -1046,6 +1124,10 @@ mod lifecycle {
                 .all(|event| event["step"] != "favicon")
         );
         assert_cleanup(&app, &load).await;
+        // Finish the responsive and image-policy checks before introducing
+        // stalled resource responses in this WebKit process.
+        verify_image_document_bounds(&app, &server).await;
+        verify_stalled_resources(&app, &server).await;
         until("all loader windows closed", || {
             app.webview_windows().is_empty()
         })
@@ -1069,22 +1151,29 @@ fn main() {
     let completed = passed.clone();
     let mut context = app_context();
     context.config_mut().app.windows.clear();
+    let handler: Box<tauri::ipc::InvokeHandler<tauri::Wry>> = Box::new(tauri::generate_handler![
+        article_processor::read_processor_capture,
+        article_processor::receive_processed_article,
+        commands::loader_capture::receive_html,
+        commands::loader_capture::capture_and_close_loader,
+        commands::loader_capture::receive_favicon,
+        commands::loader_capture::receive_image,
+        commands::loader_capture::add_loader_diagnostic_event,
+        commands::loader_capture::loader_will_unload,
+        commands::loader_capture::loader_page_loaded,
+    ]);
     tauri::Builder::default()
         .manage(article_loader::PendingRequests::default())
         .manage(article_processor::PendingProcessors::default())
         .manage(article_diagnostics::ArticleDiagnostics::default())
         .manage(loader_identity::LoaderSessions::default())
-        .invoke_handler(tauri::generate_handler![
-            article_processor::read_processor_capture,
-            article_processor::receive_processed_article,
-            commands::loader_capture::receive_html,
-            commands::loader_capture::capture_and_close_loader,
-            commands::loader_capture::receive_favicon,
-            commands::loader_capture::receive_image,
-            commands::loader_capture::add_loader_diagnostic_event,
-            commands::loader_capture::loader_will_unload,
-            commands::loader_capture::loader_page_loaded,
-        ])
+        .invoke_handler(move |invoke| {
+            if !article_loader_bridge::authorizes(&invoke.message) {
+                invoke.resolver.reject(error::AppError::Unauthorized);
+                return true;
+            }
+            handler(invoke)
+        })
         .setup(move |app| {
             let app = app.handle().clone();
             let watchdog = app.clone();

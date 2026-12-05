@@ -1,4 +1,13 @@
-//! Local, same-origin Safari/loader comparison. No public endpoints or user data.
+//! Compare page-visible values before and after capture isolation, with Safari
+//! as a reference. No public endpoints or user data.
+#[cfg(target_os = "macos")]
+#[path = "../src/article_loader_bridge.rs"]
+#[allow(dead_code)]
+mod article_loader_bridge;
+#[cfg(target_os = "macos")]
+#[path = "../src/command_policy.rs"]
+#[allow(dead_code)]
+mod command_policy;
 #[cfg(target_os = "macos")]
 #[path = "../src/webview_policy.rs"]
 #[allow(dead_code)]
@@ -13,7 +22,7 @@ fn main() {
         sync::{Arc, Mutex},
         time::Duration,
     };
-    use tauri::{WebviewUrl, WebviewWindowBuilder};
+    use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, ipc::CapabilityBuilder};
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let results = Arc::new(Mutex::new(serde_json::Map::new()));
@@ -69,27 +78,76 @@ fn main() {
     });
     let mut context = tauri::generate_context!();
     context.config_mut().app.windows.clear();
-    let app=tauri::Builder::default().invoke_handler(|i|{i.resolver.resolve(());true}).setup(move |app| {
-        for label in ["loader1","loader2"] {
-            WebviewWindowBuilder::new(app,label,WebviewUrl::External(format!("http://{address}/?{label}").parse()?))
-                .visible(false).position(-10000.0,-10000.0)
-                .with_webview_configuration(webview_policy::loader_configuration(None).unwrap())
-                .initialization_script(format!("window.__LOADER_ID__='probe';window.__LOADER_LABEL__='{label}';window.__LOADER_URL__='http://{address}/';window.__LOADER_KEEP_OPEN__=false;window.__LOADER_IMAGE_ONLY__=false;window.__LOAD_REMOTE_IMAGE__=true;\n{}",include_str!("../src/article_loader.js")))
-                .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny).build()?;
-        }
-        std::process::Command::new("open").args(["-a","Safari",&format!("http://{address}/?safari")]).status()?;
-        let handle=app.handle().clone();
-        tauri::async_runtime::spawn(async move {
-            for _ in 0..45 {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                let values=results.lock().unwrap();
-                if values.len()==3 {
-                    std::fs::write("/tmp/xaga-fingerprint-comparison.json",serde_json::to_string_pretty(&*values).unwrap()).unwrap();
-                    eprintln!("PASS: Safari and two fresh loader stores recorded in /tmp/xaga-fingerprint-comparison.json");handle.exit(0);return;
-                }
+    let app = tauri::Builder::default()
+        .invoke_handler(|invoke| {
+            if article_loader_bridge::authorizes(&invoke.message) {
+                invoke.resolver.resolve(());
+            } else {
+                invoke.resolver.reject("capture authorization required");
             }
-            eprintln!("FAIL: only received {:?}",results.lock().unwrap().keys());handle.exit(1);
-        });Ok(())
-    }).build(context).unwrap();
+            true
+        })
+        .setup(move |app| {
+            app.handle().add_capability(
+                CapabilityBuilder::new("fingerprint-fixture")
+                    .window("loader-*-probe")
+                    .remote(format!("http://{address}/*"))
+                    .permission("allow-loader-callbacks"),
+            )?;
+            for label in ["loader-before", "loader-first-probe", "loader-second-probe"] {
+                let config = webview_policy::loader_configuration(None)?;
+                let script = format!(
+                    "window.__LOADER_ID__='probe';window.__LOADER_LABEL__='{label}';window.__LOADER_URL__='http://{address}/';window.__LOADER_KEEP_OPEN__=false;window.__LOADER_IMAGE_ONLY__=false;window.__LOAD_REMOTE_IMAGE__=true;\n{}",
+                    include_str!("../src/article_loader.js")
+                );
+                let mut builder = WebviewWindowBuilder::new(
+                    app,
+                    label,
+                    WebviewUrl::External(format!("http://{address}/?{label}").parse()?),
+                )
+                .visible(false)
+                .position(-10000.0, -10000.0)
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+                if label == "loader-before" {
+                    builder = builder.initialization_script(script);
+                } else {
+                    article_loader_bridge::install(&config, app.handle().clone(), label.into(), &script)?;
+                }
+                builder.with_webview_configuration(config).build()?;
+            }
+            std::process::Command::new("open")
+                .args(["-a", "Safari", &format!("http://{address}/?safari")])
+                .status()?;
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                for _ in 0..45 {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    let values = results.lock().unwrap();
+                    if values.len() == 4 {
+                        std::fs::write(
+                            "/tmp/xaga-fingerprint-comparison.json",
+                            serde_json::to_string_pretty(&*values).unwrap(),
+                        ).unwrap();
+                        let before = &values["loader-before"];
+                        let passed = before["loaderGlobals"].as_array().unwrap().contains(&serde_json::json!("__LOADER_ID__"))
+                            && before["loaderGlobals"].as_array().unwrap().contains(&serde_json::json!("__xagaCaptureImage"))
+                            && ["loader-first-probe", "loader-second-probe"].into_iter().all(|label| {
+                                let probe = &values[label];
+                                probe["loaderGlobals"] == serde_json::json!(["__TAURI_INTERNALS__"])
+                                    && probe["captureMessageHandler"] == false
+                                    && probe["publisherCaptureInvoke"] == "capture authorization required"
+                            });
+                        eprintln!("{}: Safari and before/after loader values recorded in /tmp/xaga-fingerprint-comparison.json", if passed { "PASS" } else { "FAIL" });
+                        handle.exit(if passed { 0 } else { 1 });
+                        return;
+                    }
+                }
+                eprintln!("FAIL: only received {:?}", results.lock().unwrap().keys());
+                handle.exit(1);
+            });
+            Ok(())
+        })
+        .build(context)
+        .unwrap();
     app.run(|_, _| {});
 }

@@ -49,8 +49,9 @@ quick-xml = "0.37"
 wry = { version = "=0.57.0", default-features = false }
 objc2 = "0.6"
 block2 = "0.6"
+dispatch2 = "0.3"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSObject", "NSString", "NSUUID", "NSURL", "NSURLRequest", "NSURLResponse", "NSProgress", "NSData"] }
-objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKDownload", "WKDownloadDelegate", "WKWebView", "objc2-app-kit"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandlerWithReply", "WKUserScript", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKDownload", "WKDownloadDelegate", "WKWebView", "objc2-app-kit"] }
 
 [dev-dependencies]
 tauri = { version = "2.12.1", features = ["test"] }

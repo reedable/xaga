@@ -10465,6 +10465,7 @@ dependencies = [
  "block2",
  "ctrlc",
  "dirs 5.0.1",
+ "dispatch2",
  "flume",
  "image",
  "libavif-sys",

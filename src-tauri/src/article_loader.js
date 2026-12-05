@@ -453,9 +453,19 @@ window.addEventListener("load", function () {
 
   debounceTimer = setTimeout(send, 300);
 
-  // Intercept SPA navigation (pushState/replaceState/hashchange) so that
-  // in-page URL changes without a full reload also notify the main window.
-  if (window.__LOADER_KEEP_OPEN__) {
+  // An isolated script cannot intercept publisher calls to History methods.
+  // Read the shared document URL while a visible loader stays open.
+  if (window.__LOADER_KEEP_OPEN__ && window.__XAGA_ISOLATED_CAPTURE__) {
+    var pageUrl = window.location.href;
+    setInterval(function () {
+      var currentUrl = window.location.href;
+      if (currentUrl !== pageUrl) {
+        pageUrl = currentUrl;
+        notifyPageLoaded();
+      }
+    }, 300);
+  } else if (window.__LOADER_KEEP_OPEN__) {
+    // Other transports run in the page world and can intercept History calls.
     var spaTimer = null;
     function notifySpaNavigation() {
       clearTimeout(spaTimer);
