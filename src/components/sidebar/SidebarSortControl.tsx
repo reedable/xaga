@@ -43,7 +43,7 @@ export default function SidebarSortControl({
 
   return (
     <>
-      <Tooltip title={label}>
+      <Tooltip title={label} disableInteractive>
         <IconButton
           data-testid="sidebar-sort-trigger"
           className={className}

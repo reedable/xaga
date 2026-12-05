@@ -92,6 +92,8 @@ test("one keyboard-accessible sidebar sort choice applies across sections and su
   await page.keyboard.press("Escape");
   await expect(feedOrder).toHaveText(["A workshop", "Field notes"]);
 
+  await sort.hover();
+  await expect(page.getByRole("tooltip")).toBeVisible();
   // Reading changes unread counts without changing the shared choice.
   await control(page, "button", "all-items").click();
   await control(page, "button", "filter-all").click();
