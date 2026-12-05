@@ -1,6 +1,11 @@
 use super::*;
 
 pub(super) enum Op {
+    RemoveUnreferencedFavicons {
+        generation: u64,
+        referenced: HashSet<String>,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
     SetDocumentIndexing {
         version: crate::library::LibraryVersion,
         enabled: bool,
@@ -244,6 +249,7 @@ impl Op {
     /// topic sharing an id string can never collide onto one lane.
     pub(super) fn lane_key(&self) -> String {
         match self {
+            Op::RemoveUnreferencedFavicons { .. } => "favicons".into(),
             Op::SetDocumentIndexing { .. } => "manifest".into(),
             Op::RepairIdentity { path, kind, .. } => kind.lane(path),
             #[cfg(test)]
@@ -291,6 +297,7 @@ impl Op {
     /// Short name for shutdown-drop logging.
     pub(super) fn label(&self) -> &'static str {
         match self {
+            Op::RemoveUnreferencedFavicons { .. } => "remove_unreferenced_favicons",
             Op::SetDocumentIndexing { .. } => "set_document_indexing",
             Op::RepairIdentity { .. } => "repair_identity",
             Op::CreateTag { .. } => "create_tag",
@@ -333,6 +340,9 @@ impl Op {
     /// Refuse without executing (Regular backlog at shutdown).
     pub(super) fn refuse(self) {
         match self {
+            Op::RemoveUnreferencedFavicons { resp, .. } => {
+                drop(resp.send(Err(WriterError::ShuttingDown)))
+            }
             Op::SetDocumentIndexing { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::RepairIdentity { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::CreateTag { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
@@ -380,8 +390,35 @@ impl Op {
 
     /// Execute against `library_dir` and deliver the result through the responder.
     /// Runs inside the op's lane: nothing else touches this file concurrently.
-    pub(super) async fn execute(self, library_dir: &std::path::Path, token: WriteToken) {
+    pub(super) async fn execute(
+        self,
+        library_dir: &std::path::Path,
+        token: WriteToken,
+        favicon_writes: &FaviconWrites,
+    ) {
         match self {
+            Op::RemoveUnreferencedFavicons {
+                generation,
+                referenced,
+                resp,
+            } => {
+                let result = async {
+                    let Ok(_exclusive) = favicon_writes.saves.try_write() else {
+                        return Ok(());
+                    };
+                    if favicon_writes.generation.load(Ordering::Relaxed) == generation {
+                        crate::persistence::images::remove_unreferenced_favicons(
+                            library_dir,
+                            &referenced,
+                            token,
+                        )
+                        .await?;
+                    }
+                    Ok(())
+                }
+                .await;
+                let _ = resp.send(result);
+            }
             Op::SetDocumentIndexing {
                 version,
                 enabled,
@@ -541,6 +578,8 @@ impl Op {
                 url_data,
                 resp,
             } => {
+                let saving = favicon_writes.saves.read().await;
+                favicon_writes.generation.fetch_add(1, Ordering::Relaxed);
                 let r = articles::save_article(
                     library_dir,
                     &id,
@@ -565,6 +604,7 @@ impl Op {
                     }
                     Err(error) => Err(error),
                 };
+                drop(saving);
                 let _ = resp.send(r);
             }
             Op::AddAnnotation {

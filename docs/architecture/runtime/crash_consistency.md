@@ -59,8 +59,12 @@ the next run.
   `<library>/metadata/favicons/<normalized-url-hash>` atomically before its reference is
   saved. Failed acquisition or replacement preserves the previous reference and
   bytes. A crash before Markdown can leave unused resources; per-entry image
-  cleanup runs on the next save, while shared favicon cleanup is a separate
-  library-wide operation. Local reads do not fetch resources. Remote article
+  cleanup runs on the next save. Writable document index recovery collects
+  shared favicon references during its Entry walk, including PDF companions
+  shadowed by canonical Markdown. The library writer removes unreferenced
+  shared files only after a complete scan with no overlapping article save.
+  The writer excludes new article saves while it removes those files.
+  Local reads do not fetch resources. Remote article
   loads reacquire favicons for offline use when both image permissions are on.
   Read-only instances cannot replace them. Delete the
   Entry `.md` before its image directory (`save_article` and `persistence::images`).

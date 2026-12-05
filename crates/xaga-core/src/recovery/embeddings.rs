@@ -28,6 +28,25 @@ pub(crate) async fn repair_entity_embeddings<S: RepairSink>(
     sink: &mut S,
     writer: Option<&crate::library_writer::LibraryWriter>,
 ) -> Result<RepairResidue, EmbeddingsError> {
+    repair_embeddings(library_dir, db, sink, writer, false).await
+}
+
+pub(super) async fn repair_startup_embeddings<S: RepairSink>(
+    library_dir: &Path,
+    db: &EmbeddingsDb,
+    sink: &mut S,
+    writer: &crate::library_writer::LibraryWriter,
+) -> Result<RepairResidue, EmbeddingsError> {
+    repair_embeddings(library_dir, db, sink, Some(writer), true).await
+}
+
+async fn repair_embeddings<S: RepairSink>(
+    library_dir: &Path,
+    db: &EmbeddingsDb,
+    sink: &mut S,
+    writer: Option<&crate::library_writer::LibraryWriter>,
+    clean_favicons: bool,
+) -> Result<RepairResidue, EmbeddingsError> {
     if let Some(writer) = writer {
         crate::tags::conversion::resume(writer, db)
             .await
@@ -116,26 +135,52 @@ pub(crate) async fn repair_entity_embeddings<S: RepairSink>(
     let mut resolver = tags.resolver();
     let mut observed_transitions = HashSet::new();
     let mut entries_outcome = WalkOutcome::Enumerated;
-    let paths = library::scan_entry_paths(library_dir);
+    let mut favicon_scan = writer.filter(|_| clean_favicons).and_then(|writer| {
+        writer
+            .favicon_scan_generation()
+            .map(|generation| (writer, generation))
+    });
+    let mut favicons = HashSet::new();
+    let paths = library::scan_entry_documents(library_dir);
     futures::pin_mut!(paths);
     while let Some(path) = futures::StreamExt::next(&mut paths).await {
-        let path = match path {
-            Ok(path) => path,
+        let (path, selected) = match path {
+            Ok(document) => document,
             Err(error) => {
                 log::warn!("Entry discovery failed during recovery: {error}");
                 entries_outcome = WalkOutcome::Unreadable;
+                favicon_scan = None;
                 continue;
             }
         };
-        let raw = match crate::persistence::walk::read_entry(&path, writer, "Entry recovery").await
-        {
-            Ok(raw) => raw,
-            Err(_) => {
-                entries_outcome = WalkOutcome::Unreadable;
-                continue;
-            }
-        };
+        if !selected && favicon_scan.is_none() {
+            continue;
+        }
+        // A shadowed companion still owns its resource references, but should
+        // not be repaired or used as the indexed Entry.
+        let identity_writer = writer.filter(|_| selected);
+        let raw =
+            match crate::persistence::walk::read_entry(&path, identity_writer, "Entry recovery")
+                .await
+            {
+                Ok(raw) => raw,
+                Err(_) => {
+                    if selected {
+                        entries_outcome = WalkOutcome::Unreadable;
+                    }
+                    favicon_scan = None;
+                    continue;
+                }
+            };
         let (fm, body) = crate::md::parse_indexed(&raw, &path).expect("validated read");
+        if favicon_scan.is_some()
+            && let Some(hash) = fm.favicon.as_deref().and_then(library::parse_favicon_ref)
+        {
+            favicons.insert(hash.to_ascii_lowercase());
+        }
+        if !selected {
+            continue;
+        }
         let mut article = md_to_article(crate::md::Markdown {
             id: crate::util::entity_id(&path),
             fm,
@@ -263,6 +308,14 @@ pub(crate) async fn repair_entity_embeddings<S: RepairSink>(
         })
         .collect();
 
+    if let Some((writer, generation)) = favicon_scan
+        && let Err(error) = writer
+            .remove_unreferenced_favicons(generation, favicons)
+            .await
+    {
+        log::warn!("recovery: shared favicon cleanup failed: {error}");
+    }
+
     // A delete is only legitimate when the source was actually read: an id absent from `fs_ids` /
     // `feed_ids` means "gone from disk" only if the walk that built those sets was complete. If
     // either entity walk could not be fully observed (permission/IO failure — e.g. macOS TCC denying
@@ -345,6 +398,72 @@ mod tests {
             is_pinned: false,
             vector: Some(vec![0.5f32; 384]),
         }
+    }
+
+    #[tokio::test]
+    async fn startup_favicon_cleanup_preserves_shared_and_shadowed_references() {
+        use std::fs;
+
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let icon = |name| library::favicon_path(library, name);
+        fs::create_dir_all(library::favicons_dir(library)).unwrap();
+        for name in ["shared", "companion", "orphan"] {
+            fs::write(icon(name), name).unwrap();
+        }
+
+        let shadowed = library::pdf_entry_path(library, "first");
+        let document = |id, favicon: Option<&str>| {
+            let field = favicon
+                .map(|name| format!("favicon: {}\n", library::favicon_ref(name)))
+                .unwrap_or_default();
+            format!("---\nid: {id}\nsource: https://example.org/{id}\ntitle: Saved\n{field}---\n")
+        };
+        for (path, id, name) in [
+            (library::entry_path(library, "first"), "first", "shared"),
+            (library::entry_path(library, "second"), "second", "shared"),
+            (shadowed.clone(), "first", "COMPANION"),
+            (library::entry_path(library, "edited"), "edited", "orphan"),
+        ] {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, document(id, Some(name))).unwrap();
+        }
+        fs::write(
+            library::entry_path(library, "edited"),
+            document("edited", None),
+        )
+        .unwrap();
+
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        let mut sink = CollectingSink { articles: vec![] };
+        repair_entity_embeddings(library, &db, &mut sink, None)
+            .await
+            .unwrap();
+        assert!(icon("orphan").is_file());
+
+        let writer = crate::library_writer::LibraryWriter::start(
+            library.into(),
+            library::acquire_lock(library).unwrap(),
+        );
+        // A skipped companion still makes the reference scan incomplete if it cannot be read.
+        fs::write(&shadowed, [0xff]).unwrap();
+        repair_startup_embeddings(library, &db, &mut sink, &writer)
+            .await
+            .unwrap();
+        assert!(icon("orphan").is_file());
+        assert!(icon("companion").is_file());
+
+        fs::write(&shadowed, document("first", Some("COMPANION"))).unwrap();
+        sink.articles.clear();
+        repair_startup_embeddings(library, &db, &mut sink, &writer)
+            .await
+            .unwrap();
+        assert!(!icon("orphan").exists());
+        assert_eq!(fs::read_to_string(icon("shared")).unwrap(), "shared");
+        assert_eq!(fs::read_to_string(icon("companion")).unwrap(), "companion");
+        sink.articles.sort();
+        assert_eq!(sink.articles, ["edited", "first", "second"]);
+        writer.shutdown().await;
     }
 
     #[tokio::test]
