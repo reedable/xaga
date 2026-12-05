@@ -1,9 +1,9 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import SidebarSortControl from "./SidebarSortControl";
-import { Newspaper, Refresh } from "@mui/icons-material";
+import { DeleteOutlined, Newspaper, Refresh } from "@mui/icons-material";
 import { IconButton, List, MenuItem, TextField, Tooltip } from "@mui/material";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ALL_ENTITIES } from "../../Shortcuts";
+import { ALL_ENTITIES, TRASH } from "../../Shortcuts";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
 import useRouter from "../../hooks/useRouter";
 import SidebarEntity from "./SidebarEntity";
@@ -239,6 +239,13 @@ export function Sidebar({
               ? () => <UnreadCount count={counts.unreadCount} />
               : undefined
           }
+        />
+        <SidebarEntity
+          testId="trash"
+          icon={DeleteOutlined}
+          collection={TRASH}
+          selected={state.shortcutId === TRASH.id}
+          onSelectCollection={selectShortcutTarget}
         />
       </List>
 

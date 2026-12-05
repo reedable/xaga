@@ -308,12 +308,20 @@ async fn repair_embeddings<S: RepairSink>(
         })
         .collect();
 
-    if let Some((writer, generation)) = favicon_scan
-        && let Err(error) = writer
-            .remove_unreferenced_favicons(generation, favicons)
-            .await
-    {
-        log::warn!("recovery: shared favicon cleanup failed: {error}");
+    if let Some((writer, generation)) = favicon_scan {
+        match library::trash::collect_favicon_references(library_dir, false, &mut favicons).await {
+            Ok(()) => {
+                if let Err(error) = writer
+                    .remove_unreferenced_favicons(generation, favicons, None)
+                    .await
+                {
+                    log::warn!("recovery: shared favicon cleanup failed: {error}");
+                }
+            }
+            Err(error) => {
+                log::warn!("recovery: retaining favicons because Trash could not be read: {error}")
+            }
+        }
     }
 
     // A delete is only legitimate when the source was actually read: an id absent from `fs_ids` /
@@ -657,6 +665,7 @@ mod tests {
             let db = EmbeddingsDb::open(dir.path()).await.unwrap();
             let row = EmbeddingEntry::from_article(
                 &Article {
+                    is_trashed: false,
                     note: None,
                     meta: crate::types::Entry {
                         id: "absent".into(),

@@ -158,6 +158,25 @@ impl AppState {
         }
     }
 
+    pub(crate) async fn reconcile_article_trash(&self, id: String) {
+        let (response, done) = tokio::sync::oneshot::channel();
+        {
+            let service = self.embedding_service.lock().unwrap();
+            let Some(service) = service.as_ref() else {
+                return;
+            };
+            service.enqueue(
+                Tier::Interactive,
+                Job::ReconcileArticleTrash { id, response },
+            );
+        }
+        match done.await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => log::error!("could not reconcile Trash with search data: {error}"),
+            Err(error) => log::warn!("Trash search reconciliation interrupted: {error}"),
+        }
+    }
+
     /// Carry source-resolved assignments with content before a rename can retire its aliases.
     pub(crate) async fn enqueue_entry(&self, tier: Tier, article: xaga_core::types::Article) {
         if self.embedding_service.lock().unwrap().is_none() {

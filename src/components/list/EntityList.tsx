@@ -1,4 +1,6 @@
+import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { useEntityListData } from "./useEntityListData";
+import { EmptyTrashButton } from "./EmptyTrashButton";
 import { EntityListHeader } from "./EntityListHeader";
 import { EntityListRow } from "./EntityListRow";
 import { useReadingPane } from "../../providers/ReadingPaneContext";
@@ -24,11 +26,12 @@ import {
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useLocation, useNavigationType } from "react-router-dom";
 import useRouter from "../../hooks/useRouter";
-import { SHORTCUTS } from "../../Shortcuts";
+import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import {
   isFilter,
   isFeed,
   isManagedCollection,
+  isPartialAnnotation,
   isSite,
   isTopic,
   type Feed,
@@ -81,6 +84,7 @@ export function EntityList({
   const lastLocationKey = useRef(location.key);
   const pendingHistorySelection = useRef<string | undefined>(undefined);
   const {
+    clearDeletedArticle,
     selectEntity,
     selectCollection,
     selectShortcut,
@@ -91,6 +95,26 @@ export function EntityList({
     selectTags,
   } = useRouter();
   const [headerOpen, setHeaderOpen] = useState(false);
+  const [trashState, setTrashState] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const stopMoved = onArticleMoved((article) =>
+      setTrashState((current) => ({
+        ...current,
+        [article.id]: !!article.isTrashed,
+      }))
+    );
+    const stopEmptied = onTrashEmptied((ids) =>
+      setTrashState((current) => {
+        const next = { ...current };
+        for (const id of ids) delete next[id];
+        return next;
+      })
+    );
+    return () => {
+      stopMoved();
+      stopEmptied();
+    };
+  }, []);
   const selectedEntityId = state.annotationId ?? state.entryId;
   const data = useEntityListData({
     state,
@@ -311,6 +335,10 @@ export function EntityList({
         handleFilter={handleFilter}
       />
 
+      {selectedScope.id === TRASH.id && (
+        <EmptyTrashButton readOnly={readOnly} onDeleted={clearDeletedArticle} />
+      )}
+
       <div>
         <Collapse in={loading}>
           <LinearProgress
@@ -323,7 +351,12 @@ export function EntityList({
       {!loading && entities.length === 0 && (
         <div className={cx(css.List, css.Placeholder)}>
           <Typography component="div" variant="body2" color="text.disabled">
-            {getEmptyMessage(articleScopeId ? "all" : (filter ?? "unread"), "")}
+            {selectedScope.id === TRASH.id
+              ? "Trash is empty"
+              : getEmptyMessage(
+                  articleScopeId ? "all" : (filter ?? "unread"),
+                  ""
+                )}
           </Typography>
         </div>
       )}
@@ -348,6 +381,11 @@ export function EntityList({
           itemContent={(_index, entity) => (
             <EntityListRow
               entity={entity}
+              inTrash={
+                trashState[
+                  isPartialAnnotation(entity) ? entity.reference : entity.id
+                ] ?? selectedScope.id === TRASH.id
+              }
               selected={selectedEntityId === entity.id}
               rowRef={(node) => {
                 if (node) itemRefs.current.set(entity.id, node);
@@ -385,7 +423,7 @@ export function EntityList({
             <span>
               <Button
                 data-testid="mark-all-read"
-                disabled={readOnly}
+                disabled={readOnly || selectedScope.id === TRASH.id}
                 onClick={handleMarkEntriesRead}
               >
                 Mark all read

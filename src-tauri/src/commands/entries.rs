@@ -9,12 +9,35 @@ use super::parse_entity_filter;
 use crate::error::AppError;
 use crate::{AppState, EmbeddingStartupState};
 
+#[derive(serde::Serialize)]
+pub(crate) struct ReadEntryResult {
+    #[serde(flatten)]
+    entry: Entry,
+    is_trashed: bool,
+}
+
 #[tauri::command]
-pub async fn read_entry(id: String, state: State<'_, AppState>) -> Result<Entry, AppError> {
-    let data_dir = state.library_path();
-    entries::read_entry_with_writer(&data_dir, &id, state.writer().as_ref())
-        .await
-        .map_err(AppError::from)
+pub(crate) async fn read_entry(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<ReadEntryResult, AppError> {
+    use xaga_core::persistence::entries::EntryError;
+    let library = state.library_path();
+    let (entry, is_trashed) =
+        match xaga_core::persistence::articles::read_trashed_article(&library, &id).await {
+            Ok(article) => (article.meta, true),
+            Err(EntryError::NotFound) => (
+                xaga_core::persistence::entries::read_entry_with_writer(
+                    &library,
+                    &id,
+                    state.writer().as_ref(),
+                )
+                .await?,
+                false,
+            ),
+            Err(error) => return Err(error.into()),
+        };
+    Ok(ReadEntryResult { entry, is_trashed })
 }
 
 #[tauri::command]
@@ -230,6 +253,13 @@ pub async fn read_article_scope(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::types::Article, AppError> {
+    use xaga_core::persistence::{articles, entries::EntryError};
+    let library = state.library_path();
+    match articles::read_trashed_article(&library, &id).await {
+        Ok(article) => return Ok(article),
+        Err(EntryError::NotFound) => {}
+        Err(error) => return Err(error.into()),
+    }
     xaga_core::persistence::articles::read_article_with_writer(
         &state.library_path(),
         &id,

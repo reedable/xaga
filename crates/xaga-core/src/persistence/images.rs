@@ -417,6 +417,7 @@ pub(crate) async fn write_shared_favicon(
 pub(crate) async fn remove_unreferenced_favicons(
     library: &Path,
     referenced: &HashSet<String>,
+    candidates: Option<&HashSet<String>>,
     _token: WriteToken,
 ) -> Result<(), super::entries::EntryError> {
     let directory = crate::library::favicons_dir(library);
@@ -441,6 +442,7 @@ pub(crate) async fn remove_unreferenced_favicons(
             name.is_ascii()
                 && super::entries::is_safe_id(name)
                 && !referenced.contains(&name.to_ascii_lowercase())
+                && candidates.is_none_or(|hashes| hashes.contains(&name.to_ascii_lowercase()))
         }) && entry.file_type().await?.is_file()
         {
             match tokio::fs::remove_file(entry.path()).await {

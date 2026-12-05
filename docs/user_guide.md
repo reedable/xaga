@@ -54,7 +54,7 @@ choice.
 library. Indexing is on by default, uses computation, and makes browsing faster.
 You can change the setting with or without the search model installed.
 
-With indexing off, you can browse saved articles in **All items** and Feeds and
+With indexing off, you can browse saved articles in **All items**, Feeds, and **Trash**, and
 use the list's text **Filter**. Xaga reads saved files directly, which can take
 longer. Text Search, Topics, Sites, Tags, Shortcuts, the Inspector, and unread
 counts are unavailable. If your current view is unavailable, Xaga opens
@@ -128,6 +128,17 @@ before trying again.
 Use **↑** and **↓** while an article in the list has keyboard focus to move
 between articles. In a narrow window, use **Browse collections and tags** above
 the list to navigate when the sidebar is hidden.
+
+## Delete or restore articles
+
+Open an article and choose **Share → Move to Trash**. You can keep reading it
+where it is. While the article is in Trash, you can view its content and
+annotations and restore it before making edits.
+
+Choose **Trash** in the sidebar to browse articles you've moved there. Open
+one and choose **Restore** beside **In Trash** to return it to your library.
+Choose **Empty Trash** and review the count before confirming permanent
+deletion of the articles and their annotations.
 
 ## Adjust the columns and Search
 

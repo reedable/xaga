@@ -4,6 +4,7 @@ pub(super) enum Op {
     RemoveUnreferencedFavicons {
         generation: u64,
         referenced: HashSet<String>,
+        candidates: Option<HashSet<String>>,
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
     SetDocumentIndexing {
@@ -42,6 +43,10 @@ pub(super) enum Op {
     OrganizePins {
         edit: crate::pins::PinEdit,
         resp: oneshot::Sender<Result<crate::pins::Pins, WriterError>>,
+    },
+    RemoveDeletedPins {
+        ids: Arc<HashSet<String>>,
+        resp: oneshot::Sender<Result<(), WriterError>>,
     },
     SetPin {
         target: crate::pins::PinTarget,
@@ -139,6 +144,26 @@ pub(super) enum Op {
         is_unread: bool,
         resp: oneshot::Sender<Result<Entry, WriterError>>,
     },
+    BeginTrashDeletion {
+        id: String,
+        resp: oneshot::Sender<Result<crate::library::trash::PendingDeletion, WriterError>>,
+    },
+    FinishTrashDeletion {
+        id: String,
+        retire: bool,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
+    RemoveDeletedArticleReferences {
+        topic_id: String,
+        article_ids: Arc<std::collections::HashSet<String>>,
+        annotation_ids: Arc<std::collections::HashSet<String>>,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
+    MoveArticle {
+        id: String,
+        to_trash: bool,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
     SetArticleNote {
         id: String,
         note: Option<String>,
@@ -225,7 +250,15 @@ pub(super) enum Op {
     /// existence check and the write are atomic against every other write to the same entry
     /// file — a second feed carrying the same entry, or a user's mark-read on it. `None`
     /// means the entry already existed (left untouched); `Some` is the created Article.
+    MarkFeedArticlesDeleted {
+        id: String,
+        urls: Arc<std::collections::HashSet<String>>,
+        revision: Arc<std::sync::atomic::AtomicU64>,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
     WriteFeedEntry {
+        suppression: Option<Arc<FeedSuppression>>,
+        revision: Arc<std::sync::atomic::AtomicU64>,
         url: String,
         title: String,
         published_at: Option<String>,
@@ -263,7 +296,9 @@ impl Op {
             | Op::CreateTag { .. }
             | Op::MutateTags { .. } => "tags".into(),
             Op::EditSmartFolder { .. } => "smart_folders".into(),
-            Op::SetPin { .. } | Op::OrganizePins { .. } => "pins".into(),
+            Op::RemoveDeletedPins { .. } | Op::SetPin { .. } | Op::OrganizePins { .. } => {
+                "pins".into()
+            }
             Op::RecoverImages { id, .. }
             | Op::RepairSummary { id, .. }
             | Op::SaveArticle { id, .. }
@@ -275,6 +310,9 @@ impl Op {
             | Op::SetAnnotationTag { article_id: id, .. }
             | Op::SetEntryTag { id, .. }
             | Op::SetEntryUnread { id, .. }
+            | Op::BeginTrashDeletion { id, .. }
+            | Op::FinishTrashDeletion { id, .. }
+            | Op::MoveArticle { id, .. }
             | Op::SetArticleNote { id, .. }
             | Op::SetEntryColor { id, .. } => format!("entry/{id}"),
             Op::SavePdf { url, .. }
@@ -292,8 +330,10 @@ impl Op {
             | Op::DeleteTopic { id, .. }
             | Op::AddTopicEntity { topic_id: id, .. }
             | Op::ReplaceTopicEntity { topic_id: id, .. }
+            | Op::RemoveDeletedArticleReferences { topic_id: id, .. }
             | Op::RemoveTopicEntity { topic_id: id, .. } => format!("topic/{id}"),
             Op::UpdateFeedSettings { id, .. }
+            | Op::MarkFeedArticlesDeleted { id, .. }
             | Op::RemoveFeed { id, .. }
             | Op::WriteFeedAtom { id, .. } => format!("feed/{id}"),
         }
@@ -313,6 +353,7 @@ impl Op {
             Op::DiscoverTags { .. } => "discover_tags",
             Op::EditSmartFolder { .. } => "edit_smart_folder",
             Op::OrganizePins { .. } => "organize_pins",
+            Op::RemoveDeletedPins { .. } => "remove_deleted_pins",
             Op::SetPin { .. } => "set_pin",
             Op::RecoverImages { .. } => "recover_images",
             Op::RepairSummary { .. } => "repair_summary",
@@ -326,6 +367,10 @@ impl Op {
             Op::SetEntryTag { .. } => "set_entry_tag",
             Op::SetAnnotationTag { .. } => "set_annotation_tag",
             Op::SetEntryUnread { .. } => "set_entry_unread",
+            Op::BeginTrashDeletion { .. } => "begin_trash_deletion",
+            Op::FinishTrashDeletion { .. } => "finish_trash_deletion",
+            Op::RemoveDeletedArticleReferences { .. } => "remove_deleted_article_references",
+            Op::MoveArticle { .. } => "move_article",
             Op::SetArticleNote { .. } => "set_article_note",
             Op::SetEntryColor { .. } => "set_entry_color",
             Op::BookmarkEntry { .. } => "bookmark_entry",
@@ -338,6 +383,7 @@ impl Op {
             Op::RemoveTopicEntity { .. } => "remove_topic_entity",
             Op::UpdateFeedSettings { .. } => "update_feed_settings",
             Op::RemoveFeed { .. } => "remove_feed",
+            Op::MarkFeedArticlesDeleted { .. } => "mark_feed_article_deleted",
             Op::WriteFeedEntry { .. } => "write_feed_entry",
             Op::WriteFeedAtom { .. } => "write_feed_atom",
         }
@@ -346,6 +392,7 @@ impl Op {
     /// Refuse without executing (Regular backlog at shutdown).
     pub(super) fn refuse(self) {
         match self {
+            Op::RemoveDeletedPins { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::RemoveUnreferencedFavicons { resp, .. } => {
                 drop(resp.send(Err(WriterError::ShuttingDown)))
             }
@@ -376,6 +423,12 @@ impl Op {
             Op::SetEntryTag { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::SetAnnotationTag { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::SetEntryUnread { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::BeginTrashDeletion { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::FinishTrashDeletion { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::RemoveDeletedArticleReferences { resp, .. } => {
+                drop(resp.send(Err(WriterError::ShuttingDown)))
+            }
+            Op::MoveArticle { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::SetArticleNote { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::SetEntryColor { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::BookmarkEntry { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
@@ -390,6 +443,9 @@ impl Op {
             Op::RemoveTopicEntity { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::UpdateFeedSettings { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::RemoveFeed { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::MarkFeedArticlesDeleted { resp, .. } => {
+                drop(resp.send(Err(WriterError::ShuttingDown)))
+            }
             Op::WriteFeedEntry { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::WriteFeedAtom { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
         }
@@ -407,6 +463,7 @@ impl Op {
             Op::RemoveUnreferencedFavicons {
                 generation,
                 referenced,
+                candidates,
                 resp,
             } => {
                 let result = async {
@@ -417,6 +474,7 @@ impl Op {
                         crate::persistence::images::remove_unreferenced_favicons(
                             library_dir,
                             &referenced,
+                            candidates.as_ref(),
                             token,
                         )
                         .await?;
@@ -531,6 +589,11 @@ impl Op {
                     .await
                     .map_err(WriterError::from);
                 let _ = resp.send(result);
+            }
+            Op::RemoveDeletedPins { ids, resp } => {
+                let result =
+                    crate::pins::Pins::remove_deleted_entries(library_dir, &ids, token).await;
+                let _ = resp.send(result.map_err(WriterError::from));
             }
             Op::SetPin {
                 target,
@@ -725,6 +788,39 @@ impl Op {
                 resp,
             } => {
                 let result = entries::set_entry_unread(library_dir, &id, is_unread, token)
+                    .await
+                    .map_err(WriterError::from);
+                let _ = resp.send(result);
+            }
+            Op::BeginTrashDeletion { id, resp } => {
+                let result = crate::library::trash::begin_deletion(library_dir, &id, token).await;
+                let _ = resp.send(result.map_err(WriterError::from));
+            }
+            Op::FinishTrashDeletion { id, retire, resp } => {
+                let result =
+                    crate::library::trash::finish_deletion(library_dir, &id, retire, token).await;
+                let _ = resp.send(result.map_err(WriterError::from));
+            }
+            Op::RemoveDeletedArticleReferences {
+                topic_id,
+                article_ids,
+                annotation_ids,
+                resp,
+            } => {
+                let result = topics::remove_deleted_article_references(
+                    library_dir,
+                    &topic_id,
+                    &article_ids,
+                    &annotation_ids,
+                    token,
+                )
+                .await;
+                let _ = resp.send(result.map_err(WriterError::from));
+            }
+            Op::MoveArticle { id, to_trash, resp } => {
+                let _reference_change = favicon_writes.saves.read().await;
+                favicon_writes.generation.fetch_add(1, Ordering::Relaxed);
+                let result = crate::library::trash::move_article(library_dir, &id, to_trash, token)
                     .await
                     .map_err(WriterError::from);
                 let _ = resp.send(result);
@@ -932,7 +1028,25 @@ impl Op {
                     .map_err(WriterError::from);
                 let _ = resp.send(r);
             }
+            Op::MarkFeedArticlesDeleted {
+                id,
+                urls,
+                revision,
+                resp,
+            } => {
+                let result = feeds::mark_articles_deleted(library_dir, &id, &urls, token)
+                    .await
+                    .map(|changed| {
+                        if changed {
+                            revision.fetch_add(1, std::sync::atomic::Ordering::Release);
+                        }
+                    })
+                    .map_err(WriterError::from);
+                let _ = resp.send(result);
+            }
             Op::WriteFeedEntry {
+                suppression,
+                revision,
                 url,
                 title,
                 published_at,
@@ -945,7 +1059,19 @@ impl Op {
                 // cannot interleave. The shared Markdown upsert also preserves existing
                 // data if a creation caller encounters an existing file.
                 let r = async {
-                    let id = crate::util::url_hash12(&crate::util::normalize_url(&url)?);
+                    let normalized_url =
+                        crate::util::normalize_url(&url).map_err(EntryError::from)?;
+                    let id = crate::util::url_hash12(&normalized_url);
+                    if crate::library::trash::blocks_writes(library_dir, &id).await? {
+                        return Ok(None);
+                    }
+                    if let Some(suppression) = suppression
+                        && suppression
+                            .contains(library_dir, &normalized_url, &revision)
+                            .await?
+                    {
+                        return Ok(None);
+                    }
                     if let Some(path) = entries::find_entry_path(library_dir, &id).await? {
                         crate::persistence::documents::repair_identity(&path, token).await?;
                         Ok(None)
@@ -961,10 +1087,10 @@ impl Op {
                         )
                         .await
                         .map(Some)
+                        .map_err(WriterError::from)
                     }
                 }
-                .await
-                .map_err(WriterError::from);
+                .await;
                 let _ = resp.send(r);
             }
             Op::WriteFeedAtom {

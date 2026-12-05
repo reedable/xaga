@@ -1,0 +1,310 @@
+use super::*;
+use std::{collections::HashSet, io, path::Path};
+
+impl LibraryWriter {
+    /// Complete previously confirmed deletions before starting ordinary browsing.
+    pub async fn resume_trash_deletions(&self) -> Result<(), WriterError> {
+        let _guard = self.trash_deletion.lock().await;
+        let pending = crate::library::trash::pending_deletions(self.library_dir())
+            .map_err(EntryError::from)?;
+        self.delete_trash_items(pending).await.map(|_| ())
+    }
+
+    /// Permanently delete the Trash items included in the user's confirmation.
+    pub async fn empty_trash(
+        &self,
+        confirmed_ids: Vec<String>,
+    ) -> Result<Vec<String>, WriterError> {
+        let _guard = self.trash_deletion.lock().await;
+        let pending = crate::library::trash::pending_deletions(self.library_dir())
+            .map_err(EntryError::from)?;
+        let eligible: HashSet<_> = confirmed_ids.into_iter().chain(pending).collect();
+        self.delete_trash_items(eligible.into_iter().collect())
+            .await
+    }
+
+    async fn delete_trash_items(&self, ids: Vec<String>) -> Result<Vec<String>, WriterError> {
+        let mut articles = HashSet::new();
+        let mut urls = HashSet::new();
+        let mut annotation_ids = HashSet::new();
+        let mut favicon_candidates = HashSet::new();
+        for id in ids {
+            let (resp, rx) = oneshot::channel();
+            let result = self
+                .submit(
+                    Tier::Interactive,
+                    Op::BeginTrashDeletion {
+                        id: id.clone(),
+                        resp,
+                    },
+                    rx,
+                )
+                .await;
+            let plan = match result {
+                Ok(plan) => plan,
+                Err(WriterError::Entry(EntryError::NotFound)) => continue,
+                Err(error) => return Err(error),
+            };
+            urls.extend(plan.normalized_url);
+            favicon_candidates.extend(plan.favicon.map(|hash| hash.to_ascii_lowercase()));
+            annotation_ids.extend(plan.annotation_ids);
+            articles.insert(id);
+        }
+        if articles.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let library = self.library_dir();
+        let urls = Arc::new(urls);
+        if !urls.is_empty() {
+            for id in record_ids(&crate::library::feeds_dir(library), "atom").await? {
+                let (resp, rx) = oneshot::channel();
+                self.submit(
+                    Tier::Interactive,
+                    Op::MarkFeedArticlesDeleted {
+                        id,
+                        urls: urls.clone(),
+                        revision: self.feed_suppression_revision.clone(),
+                        resp,
+                    },
+                    rx,
+                )
+                .await?;
+            }
+        }
+        let articles = Arc::new(articles);
+        let annotation_ids = Arc::new(annotation_ids);
+        for topic_id in record_ids(&crate::library::topics_dir(library), "md").await? {
+            let (resp, rx) = oneshot::channel();
+            self.submit(
+                Tier::Interactive,
+                Op::RemoveDeletedArticleReferences {
+                    topic_id,
+                    article_ids: articles.clone(),
+                    annotation_ids: annotation_ids.clone(),
+                    resp,
+                },
+                rx,
+            )
+            .await?;
+        }
+
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::RemoveDeletedPins {
+                ids: articles.clone(),
+                resp,
+            },
+            rx,
+        )
+        .await?;
+        for id in articles.iter() {
+            self.finish_trash_deletion(id.clone(), false).await?;
+        }
+        if !favicon_candidates.is_empty()
+            && let Some(generation) = self.favicon_scan_generation()
+        {
+            let mut referenced = HashSet::new();
+            match crate::library::trash::collect_favicon_references(library, true, &mut referenced)
+                .await
+            {
+                Ok(()) => {
+                    self.remove_unreferenced_favicons(
+                        generation,
+                        referenced,
+                        Some(favicon_candidates),
+                    )
+                    .await?
+                }
+                Err(error) => log::warn!(
+                    "retaining candidate favicons after an incomplete reference scan: {error}"
+                ),
+            }
+        }
+        for id in articles.iter() {
+            self.finish_trash_deletion(id.clone(), true).await?;
+        }
+        Ok(articles.iter().cloned().collect())
+    }
+
+    async fn finish_trash_deletion(&self, id: String, retire: bool) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::FinishTrashDeletion { id, retire, resp },
+            rx,
+        )
+        .await
+    }
+}
+
+async fn record_ids(dir: &Path, extension: &str) -> Result<Vec<String>, EntryError> {
+    match tokio::fs::symlink_metadata(dir).await {
+        Ok(metadata) if metadata.is_dir() => {}
+        Ok(_) => {
+            return Err(
+                io::Error::new(io::ErrorKind::InvalidData, dir.display().to_string()).into(),
+            );
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    }
+    let mut records = tokio::fs::read_dir(dir).await?;
+    let mut ids = Vec::new();
+    while let Some(record) = records.next_entry().await? {
+        let path = record.path();
+        if path.extension().is_some_and(|value| value == extension) {
+            if !record.file_type().await?.is_file() {
+                return Err(
+                    io::Error::new(io::ErrorKind::InvalidData, path.display().to_string()).into(),
+                );
+            }
+            ids.push(crate::util::entity_id(&path));
+        }
+    }
+    Ok(ids)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn empty_trash_suppresses_only_matching_saved_feed_entries() {
+        let directory = tempfile::tempdir().unwrap();
+        let library = directory.path();
+        let lock = crate::library::acquire_lock(library).unwrap();
+        let writer = LibraryWriter::start(library.to_owned(), lock);
+        let url = "https://example.org/article";
+        let id = crate::util::url_hash12(url);
+        let feed_path = crate::library::feed_path(library, "same");
+        std::fs::create_dir_all(feed_path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &feed_path,
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>same</id><title>Same</title>
+              <updated>2026-01-01T00:00:00Z</updated>
+              <entry><id>old-id</id><title>Article</title><link href="https://example.org/article"/>
+                <updated>2026-01-01T00:00:00Z</updated></entry>
+            </feed>"#,
+        )
+        .unwrap();
+
+        let feed = Arc::new(FeedSuppression::new("same".into()));
+        let discover = |snapshot| {
+            writer.write_feed_entry(
+                Tier::Regular,
+                Some(snapshot),
+                url.into(),
+                "Article".into(),
+                None,
+                None,
+                None,
+            )
+        };
+        assert!(discover(feed.clone()).await.unwrap().is_some());
+        let target = crate::pins::PinTarget::Entry { id: id.clone() };
+        writer.set_pin(target.clone(), true).await.unwrap();
+        writer
+            .save_topic(
+                Tier::Interactive,
+                "topic".into(),
+                "Topic".into(),
+                "".into(),
+                None,
+                vec![crate::types::Reference::Entry { id: id.clone() }],
+            )
+            .await
+            .unwrap();
+        writer.move_article(id.clone(), true).await.unwrap();
+        let pins = crate::pins::Pins::read(library).await.unwrap();
+        assert!(pins.contains(&target));
+        assert!(
+            !crate::pins::Pins::read_visible(library)
+                .await
+                .unwrap()
+                .contains(&target)
+        );
+        assert!(discover(feed.clone()).await.unwrap().is_none());
+        assert_eq!(
+            crate::persistence::entries::list_trashed_entries(library)
+                .await
+                .unwrap()[0]
+                .id,
+            id
+        );
+        writer.empty_trash(vec![id.clone()]).await.unwrap();
+        assert!(
+            !crate::pins::Pins::read(library)
+                .await
+                .unwrap()
+                .contains(&target)
+        );
+        assert!(
+            crate::persistence::topics::read_topic(library, "topic")
+                .await
+                .unwrap()
+                .members
+                .is_empty()
+        );
+        assert!(
+            crate::library::trash::pending_deletions(library)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(discover(feed).await.unwrap().is_none());
+        assert!(
+            discover(Arc::new(FeedSuppression::new("other".into())))
+                .await
+                .unwrap()
+                .is_some()
+        );
+        writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn empty_trash_only_reclaims_unused_candidate_favicons_and_article_images() {
+        use crate::library;
+        let directory = tempfile::tempdir().unwrap();
+        let library = directory.path();
+        let lock = library::acquire_lock(library).unwrap();
+        let writer = LibraryWriter::start(library.to_owned(), lock);
+        let hash = "0123456789ab";
+        let unrelated = "0123456789aa";
+        let shared = library::favicon_ref(hash);
+        let article = |id: &str, favicon: &str| {
+            let entry = library::entry_path(library, id);
+            std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+            std::fs::write(
+                entry,
+                format!("---\nid: {id}\nsource: https://example.org/{id}\ntitle: Article\nfavicon: {favicon}\n---\n\nContent\n"),
+            ).unwrap();
+            let images = library::entry_images_dir(library, id);
+            std::fs::create_dir_all(&images).unwrap();
+            std::fs::write(images.join("asset.png"), b"local image").unwrap();
+        };
+        std::fs::create_dir_all(library::favicons_dir(library)).unwrap();
+        std::fs::write(library::favicon_path(library, hash), b"shared favicon").unwrap();
+        std::fs::write(
+            library::favicon_path(library, unrelated),
+            b"unrelated favicon",
+        )
+        .unwrap();
+        article("first", &shared);
+        article("second", &shared);
+        writer.move_article("first".into(), true).await.unwrap();
+        writer.move_article("second".into(), true).await.unwrap();
+        assert_eq!(
+            writer.empty_trash(vec!["first".into()]).await.unwrap(),
+            ["first"]
+        );
+        assert!(library::favicon_path(library, hash).is_file());
+        assert!(!library::entry_images_dir(library, "first").exists());
+        assert!(library::entry_images_dir(library, "second").is_dir());
+        writer.empty_trash(vec!["second".into()]).await.unwrap();
+        assert!(!library::favicon_path(library, hash).exists());
+        assert!(library::favicon_path(library, unrelated).is_file());
+        assert!(!library::entry_images_dir(library, "second").exists());
+        writer.shutdown().await;
+    }
+}

@@ -83,6 +83,11 @@ pub enum Job {
         color: Option<String>,
         response: tokio::sync::oneshot::Sender<Result<(), EmbeddingsError>>,
     },
+    /// Reconcile the index with the Article's current authoritative location.
+    ReconcileArticleTrash {
+        id: String,
+        response: tokio::sync::oneshot::Sender<Result<(), EmbeddingsError>>,
+    },
     /// Entry created/edited: sync the row from the carried `Article`, then defer an
     /// `EmbedEntry` follow-up (carrying the same object) if the checksum changed.
     /// The producer holds the domain object; merged tag identities may require
@@ -803,6 +808,82 @@ async fn sync_entry_tag(
     Ok(())
 }
 
+async fn reconcile_article_trash(
+    writer: &crate::library_writer::LibraryWriter,
+    db: &EmbeddingsDb,
+    events: &Events,
+    id: &str,
+) -> Result<Option<Article>, EmbeddingsError> {
+    use crate::persistence::{articles, entries::EntryError, topics};
+    let library = writer.library_dir();
+    if crate::library::trash::find_entry_path(library, id)
+        .await
+        .map_err(std::io::Error::other)?
+        .is_none()
+    {
+        match articles::read_article(library, id).await {
+            Ok(article) => {
+                let (_, tags) = writer
+                    .resolve_entry_tags(id.into())
+                    .await
+                    .map_err(std::io::Error::other)?;
+                let (_, annotation_tags) = writer
+                    .resolve_annotation_tags(id.into())
+                    .await
+                    .map_err(std::io::Error::other)?;
+                super::pipeline::sync_entry_row_with_tag_changes(
+                    &article,
+                    db,
+                    &events.unread,
+                    &events.bookmarked,
+                    &events.annotation,
+                    None,
+                    Some(&tags),
+                    Some(&annotation_tags),
+                )
+                .await?;
+                let ids: std::collections::HashSet<_> = std::iter::once(id)
+                    .chain(
+                        article
+                            .annotations
+                            .iter()
+                            .map(|annotation| annotation.id.as_str()),
+                    )
+                    .collect();
+                for topic in topics::list_topics(library)
+                    .await
+                    .map_err(std::io::Error::other)?
+                {
+                    for member in &topic.members {
+                        if ids.contains(member.id()) {
+                            add_topic_member(db, &topic.id, member.id()).await?;
+                        }
+                    }
+                }
+                return Ok(Some(article));
+            }
+            Err(EntryError::NotFound) => {}
+            Err(error) => return Err(std::io::Error::other(error).into()),
+        }
+    }
+    let ids = db.get_annotation_meta_for_article(id).await?;
+    let ids: Vec<_> = std::iter::once(id.to_owned())
+        .chain(ids.into_keys())
+        .collect();
+    db.delete_by_ids(&ids).await?;
+    Ok(None)
+}
+
+async fn can_sync_article(writer: &crate::library_writer::LibraryWriter, id: &str) -> bool {
+    match crate::library::resolve_entry_path(writer.library_dir(), id).await {
+        Ok(path) => path.is_some(),
+        Err(error) => {
+            log::warn!("could not resolve article {id} before indexing: {error}");
+            false
+        }
+    }
+}
+
 /// Executes a single work `Job`. The control-flow variants (Shutdown / Reset /
 /// StartRecovery) are handled by the loop's control arm, not here. `arrival` is the tier
 /// the job was dequeued from; deferred embeddings follow the existing tier policy,
@@ -926,11 +1007,27 @@ async fn handle_job(
             let result = sync_bookmark(writer.library_dir(), db, events, &id, color).await;
             let _ = response.send(result);
         }
+        Job::ReconcileArticleTrash { id, response } => {
+            let result = reconcile_article_trash(writer, db, events, &id)
+                .await
+                .map(|article| {
+                    if let Some(article) = article {
+                        senders.enqueue(arrival.embed_follow(), Job::EmbedEntry { article });
+                    } else {
+                        annotation_parents.remove(&id);
+                        tag_changes.remove(&id);
+                    }
+                });
+            let _ = response.send(result);
+        }
         Job::UpsertEntry {
             mut article,
             mut tag_ids,
             mut annotation_tag_ids,
         } => {
+            if !can_sync_article(writer, &article.meta.id).await {
+                return;
+            }
             if annotation_parents.contains(&article.meta.id) {
                 if let Err(error) =
                     refresh_annotation_snapshot(writer, &mut article, &mut annotation_tag_ids).await
@@ -1001,6 +1098,9 @@ async fn handle_job(
             senders.enqueue(Tier::Interactive, Job::EmbedTopic { topic });
         }
         Job::EmbedEntry { article } => {
+            if !can_sync_article(writer, &article.meta.id).await {
+                return;
+            }
             let result = async {
                 let metadata_only =
                     crate::persistence::pdfs::is_metadata_only(writer.library_dir(), &article)
@@ -1026,6 +1126,9 @@ async fn handle_job(
             mut article,
             mut annotation_tag_ids,
         } => {
+            if !can_sync_article(writer, &article.meta.id).await {
+                return;
+            }
             annotation_parents.insert(article.meta.id.clone());
             if let Err(error) =
                 refresh_annotation_snapshot(writer, &mut article, &mut annotation_tag_ids).await

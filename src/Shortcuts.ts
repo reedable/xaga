@@ -9,4 +9,11 @@ export const ALL_ENTITIES: Shortcut = {
   filter: "unread",
 };
 
-export const SHORTCUTS: Shortcut[] = [ALL_ENTITIES];
+export const TRASH: Shortcut = {
+  ...ALL_ENTITIES,
+  id: "__TRASH__",
+  title: "Trash",
+  filter: "all",
+};
+
+export const SHORTCUTS: Shortcut[] = [ALL_ENTITIES, TRASH];

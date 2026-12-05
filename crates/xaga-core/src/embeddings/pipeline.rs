@@ -958,6 +958,7 @@ mod tests {
 
     fn article(annotations: Vec<Annotation>) -> Article {
         Article {
+            is_trashed: false,
             note: None,
             meta: Entry {
                 tags: None,

@@ -52,6 +52,7 @@ interface TooltipState {
 }
 
 interface HtmlReaderProps {
+  readOnly?: boolean;
   annotations?: Annotation[];
   className?: string;
   entryId?: string;
@@ -76,6 +77,7 @@ interface HtmlReaderProps {
 }
 
 export function HtmlReader({
+  readOnly = false,
   annotations,
   className,
   entryId,
@@ -93,7 +95,8 @@ export function HtmlReader({
   const savingTooltip = useRef(false);
   const openingInspector = useRef(false);
   const { themeMode } = useAppearance();
-  const isLibraryReadOnly = useLibraryReadOnly();
+  const libraryReadOnly = useLibraryReadOnly();
+  const isLibraryReadOnly = libraryReadOnly || readOnly;
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const tooltipAnnotationId = tooltip?.annotationId;

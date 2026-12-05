@@ -38,7 +38,7 @@ impl LibraryWriter {
         self.submit(Tier::Interactive, Op::SavePdf { url, bytes, resp }, rx)
             .await
     }
-    async fn submit<T>(
+    pub(super) async fn submit<T>(
         &self,
         tier: Tier,
         op: Op,
@@ -76,13 +76,19 @@ impl LibraryWriter {
         &self,
         generation: u64,
         referenced: HashSet<String>,
+        candidates: Option<HashSet<String>>,
     ) -> Result<(), WriterError> {
         let (resp, rx) = oneshot::channel();
         self.submit(
-            Tier::Regular,
+            if candidates.is_some() {
+                Tier::Interactive
+            } else {
+                Tier::Regular
+            },
             Op::RemoveUnreferencedFavicons {
                 generation,
                 referenced,
+                candidates,
                 resp,
             },
             rx,
@@ -312,6 +318,17 @@ impl LibraryWriter {
                 is_unread,
                 resp,
             },
+            rx,
+        )
+        .await
+    }
+
+    /// Move the saved Article and its PDF representation between the library and Trash.
+    pub async fn move_article(&self, id: String, to_trash: bool) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::MoveArticle { id, to_trash, resp },
             rx,
         )
         .await
@@ -736,6 +753,7 @@ impl LibraryWriter {
     pub(crate) async fn write_feed_entry(
         &self,
         tier: Tier,
+        suppression: Option<Arc<FeedSuppression>>,
         url: String,
         title: String,
         published_at: Option<String>,
@@ -744,6 +762,8 @@ impl LibraryWriter {
     ) -> Result<Option<Article>, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::WriteFeedEntry {
+            suppression,
+            revision: self.feed_suppression_revision.clone(),
             url,
             title,
             published_at,

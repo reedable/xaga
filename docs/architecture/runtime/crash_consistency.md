@@ -106,6 +106,27 @@ a crash before removal can still leave both representations, and local lookup
 prefers the PDF. A successful HTML refresh removes those stale PDF resources.
 Download staging remains outside the library.
 
+### Article Trash
+
+The Entry lane records the direction and participating files in
+`metadata/trash-journal/` before moving an article. Each file receives its new
+name before the old name is removed. Both names can survive an interruption.
+Recovery recognizes them as the same file and completes the move without
+replacing an occupied destination. The move to Trash relocates the canonical Entry after any PDF companion.
+Restore places the canonical Entry before the companion to preserve lookup
+precedence during the move. The journal is removed only after the moves and
+directory updates are durable.
+
+Empty Trash records the confirmed articles and their relationship identities
+before changing saved Feeds, Topics, or pins. The existing writer lane for each
+store applies those changes. Repeating the changes preserves deletion markers
+and skips references already removed. The Entry lane then removes PDF bytes
+and Markdown, followed by the article-local image directory. The journal
+persists until these steps finish. Writable desktop startup finishes incomplete
+deletions before normal browsing and index recovery. A shared favicon is
+eligible for removal only after a complete reference scan that includes Trash.
+If an article save or move overlaps the scan, Xaga retains the candidate.
+
 ### Article reading state and explicit library upgrades
 
 Reading-state writes run in the entry's library-writer lane and atomically patch

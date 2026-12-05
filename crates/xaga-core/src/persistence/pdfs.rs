@@ -214,6 +214,21 @@ pub async fn read_with_writer(
     Ok(result)
 }
 
+/// Read the PDF kept with a trashed Article using its normalized URL.
+pub async fn read_trashed_pdf(
+    library: &Path,
+    url: &str,
+) -> Result<Option<(PathBuf, Vec<u8>)>, EntryError> {
+    let paths = pdf_paths(library, url)?;
+    if crate::library::trash::find_entry_path(library, &paths.stem)
+        .await?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    read_with_writer(&crate::library::trash_dir(library), url, None).await
+}
+
 fn remove_if_exists(path: &Path) -> Result<(), EntryError> {
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -229,6 +244,7 @@ pub(crate) async fn save(
     token: WriteToken,
 ) -> Result<(), EntryError> {
     let paths = pdf_paths(library, url)?;
+    super::entries::require_active_destination(library, &paths.stem).await?;
     if let Some(bytes) = bytes {
         validate(&bytes).map_err(invalid)?;
         if !check_directory(library)? {

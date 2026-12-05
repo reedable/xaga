@@ -18,6 +18,10 @@ pub enum EntryError {
     InvalidUrl(#[from] url::ParseError),
     #[error("Invalid id")]
     InvalidId,
+    #[error("Article is in Trash")]
+    InTrash,
+    #[error("a Restore destination is occupied")]
+    RestoreConflict,
     #[error("Entry not found")]
     NotFound,
     #[error("Annotation not found")]
@@ -54,6 +58,8 @@ impl EntryError {
             EntryError::InvalidUrl(_) => "entry:invalid-url",
             EntryError::InvalidId => "entry:invalid-id",
             EntryError::NotFound => "entry:not-found",
+            EntryError::InTrash => "entry:in-trash",
+            EntryError::RestoreConflict => "entry:restore-conflict",
             EntryError::AnnotationNotFound => "annotation:not-found",
             EntryError::Malformed(_) => "entry:malformed",
             EntryError::TooLarge { .. } => "entry:too-large",
@@ -71,6 +77,10 @@ impl EntryError {
             EntryError::InvalidUrl(_) => "This item's address is invalid.",
             EntryError::InvalidId => "This item's identifier is invalid.",
             EntryError::NotFound => "This item could not be found.",
+            EntryError::InTrash => "Restore this article from Trash before changing it.",
+            EntryError::RestoreConflict => {
+                "A file already occupies the restore destination. The article remains in Trash."
+            }
             EntryError::AnnotationNotFound => "This annotation no longer exists.",
             EntryError::Malformed(_) => "This item's file is malformed and couldn't be read.",
             EntryError::TooLarge { .. } => "This item's file is too large to open.",
@@ -100,6 +110,16 @@ pub(crate) async fn find_entry_path(
         return Err(EntryError::InvalidId);
     }
     Ok(crate::library::resolve_entry_path(library_dir, id).await?)
+}
+
+pub(crate) async fn require_active_destination(
+    library_dir: &Path,
+    id: &str,
+) -> Result<(), EntryError> {
+    if crate::library::trash::blocks_writes(library_dir, id).await? {
+        return Err(EntryError::InTrash);
+    }
+    Ok(())
 }
 
 /// Writes an Entry to `entries/{hash12}.md` with `is_unread: true`, returning its [`Article`].
@@ -178,6 +198,7 @@ async fn write_initial_entry(
     validate_color(color)?;
     let normalized = normalize_url(url)?;
     let hash12 = url_hash12(&normalized);
+    require_active_destination(library_dir, &hash12).await?;
     let existing = find_entry_path(library_dir, &hash12).await?;
     let path = if let Some(path) = existing {
         path
@@ -273,14 +294,40 @@ pub(crate) async fn read_entry_metadata(library_dir: &Path, id: &str) -> Result<
     let path = find_entry_path(library_dir, id)
         .await?
         .ok_or(EntryError::NotFound)?;
-    let raw = crate::fs::read_md_capped(&path).await?;
-    let fm = crate::md::parse_indexed(&raw, &path)?.0;
-    let entry = md_to_entry(Markdown {
-        id: id.to_string(),
+    read_entry_metadata_file(&path, id).await
+}
+
+async fn read_entry_metadata_file(path: &Path, id: &str) -> Result<Entry, EntryError> {
+    let raw = crate::fs::read_md_capped(path).await?;
+    let fm = crate::md::parse_indexed(&raw, path)?.0;
+    Ok(md_to_entry(Markdown {
+        id: id.to_owned(),
         fm,
         body: String::new(),
-    });
-    Ok(entry)
+    }))
+}
+
+/// List the current Trash contents from Markdown, even with indexing disabled.
+pub async fn list_trashed_entries(library_dir: &Path) -> Result<Vec<Entry>, EntryError> {
+    use futures::TryStreamExt as _;
+    crate::library::check_trash_entry_roots(library_dir)?;
+    let root = crate::library::trash_dir(library_dir);
+    crate::library::scan_entry_paths(&root)
+        .map_err(EntryError::from)
+        .and_then(|path| async move {
+            let metadata = tokio::fs::symlink_metadata(&path).await?;
+            if !metadata.is_file() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "invalid Trash record",
+                )
+                .into());
+            }
+            let id = crate::util::entity_id(&path);
+            read_entry_metadata_file(&path, &id).await
+        })
+        .try_collect()
+        .await
 }
 
 /// Returns an entry's frontmatter tags — a persistence detail, not on the domain `Entry`.

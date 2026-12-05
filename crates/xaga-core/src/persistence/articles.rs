@@ -56,6 +56,7 @@ pub(crate) async fn save_article(
         return Err(EntryError::InvalidId);
     }
     let normalized = normalize_url(url)?;
+    super::entries::require_active_destination(library_dir, id).await?;
 
     let (path, file_exists) = match find_entry_path(library_dir, id).await? {
         Some(p) => (p, true),
@@ -225,6 +226,32 @@ pub async fn read_article_with_writer(
     let raw = super::identity::read_markdown(&path, writer, super::identity::Record::Entry).await?;
     let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
     project_pin(library_dir, article_from_document(id, fm, body)).await
+}
+
+/// Read the authoritative copy in Trash without repairing identity or projecting pins.
+pub async fn read_trashed_article(library_dir: &Path, id: &str) -> Result<Article, EntryError> {
+    let path = crate::library::trash::find_entry_path(library_dir, id)
+        .await?
+        .ok_or(EntryError::NotFound)?;
+    let raw = super::identity::read_markdown(&path, None, super::identity::Record::Entry).await?;
+    let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
+    let mut article = article_from_document(id, fm, body);
+    article.is_trashed = true;
+    Ok(article)
+}
+
+/// Resolve an already saved Article by URL, including its Trash copy.
+pub async fn find_saved_article(
+    library: &Path,
+    url: &str,
+    writer: Option<&crate::library_writer::LibraryWriter>,
+) -> Result<Option<Article>, EntryError> {
+    let id = url_hash12(&normalize_url(url)?);
+    match read_trashed_article(library, &id).await {
+        Ok(article) => Ok(Some(article)),
+        Err(EntryError::NotFound) => find_article_with_writer(library, url, writer).await,
+        Err(error) => Err(error),
+    }
 }
 
 /// Reads direct annotation assignments from the source file, without requiring a cache.

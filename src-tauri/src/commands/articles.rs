@@ -51,14 +51,20 @@ async fn stored_pdf_result(
     writer: Option<&xaga_core::library_writer::LibraryWriter>,
     index_saved_entry: Option<&AppState>,
 ) -> Result<Option<LoadArticleResult>, AppError> {
-    let Some((_, bytes)) =
-        xaga_core::persistence::pdfs::read_with_writer(library, url, writer).await?
-    else {
+    use xaga_core::persistence::pdfs;
+    let saved = pdfs::read_with_writer(library, url, writer).await?;
+    let pdf = match saved {
+        Some(pdf) => Some(pdf),
+        None => pdfs::read_trashed_pdf(library, url).await?,
+    };
+    let Some((_, bytes)) = pdf else {
         return Ok(None);
     };
-    let article = articles::find_article_with_writer(library, url, writer).await?;
+    let article = articles::find_saved_article(library, url, writer).await?;
     let pdf_entry_id = article.as_ref().map(|article| article.meta.id.clone());
-    if let (Some(state), Some(article)) = (index_saved_entry, article) {
+    if let (Some(state), Some(article)) = (index_saved_entry, article)
+        && !article.is_trashed
+    {
         state.enqueue_entry(Tier::Interactive, article).await;
     }
     Ok(Some(LoadArticleResult {
@@ -86,11 +92,12 @@ pub async fn open_stored_pdf(
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let library = state.library_path();
-    let path =
-        xaga_core::persistence::pdfs::read_with_writer(&library, &url, state.writer().as_ref())
-            .await?
-            .map(|(path, _)| path)
-            .ok_or_else(|| AppError::Message("stored PDF is missing".into()))?;
+    use xaga_core::persistence::pdfs;
+    let pdf = match pdfs::read_with_writer(&library, &url, state.writer().as_ref()).await? {
+        Some(pdf) => Some(pdf),
+        None => pdfs::read_trashed_pdf(&library, &url).await?,
+    };
+    let (path, _) = pdf.ok_or_else(|| AppError::Message("stored PDF is missing".into()))?;
     use tauri_plugin_opener::OpenerExt;
     app.opener()
         .open_path(path.to_string_lossy().into_owned(), None::<&str>)
@@ -370,7 +377,7 @@ pub async fn find_article(
 ) -> Result<Option<Article>, AppError> {
     let result: Result<_, AppError> = async {
         let data_dir = state.library_path();
-        articles::find_article_with_writer(&data_dir, &url, state.writer().as_ref())
+        articles::find_saved_article(&data_dir, &url, state.writer().as_ref())
             .await
             .map_err(AppError::from)
     }
@@ -396,6 +403,12 @@ pub async fn read_article(
 ) -> Result<Article, AppError> {
     let result: Result<_, AppError> = async {
         let data_dir = state.library_path();
+        use xaga_core::persistence::entries::EntryError;
+        match articles::read_trashed_article(&data_dir, &id).await {
+            Ok(article) => return Ok(article),
+            Err(EntryError::NotFound) => {}
+            Err(error) => return Err(error.into()),
+        }
         let article = articles::read_article_with_writer(&data_dir, &id, state.writer().as_ref())
             .await
             .map_err(AppError::from)?;
@@ -554,6 +567,7 @@ mod pdf_comment_tests {
             .invoke_handler(tauri::generate_handler![
                 super::read_stored_pdf,
                 super::set_article_note,
+                super::set_article_trashed,
                 super::super::entries::read_article_scope
             ])
             .build(crate::app_context())
@@ -603,6 +617,33 @@ mod pdf_comment_tests {
             assert_eq!(read()["note"], note);
         }
 
+        invoke(
+            "set_article_trashed",
+            serde_json::json!({ "id": id, "trashed": true }),
+        )
+        .unwrap();
+        assert_eq!(read()["is_trashed"], true);
+        let trashed_pdf = invoke("read_stored_pdf", serde_json::json!({ "url": url }))
+            .unwrap()
+            .deserialize::<serde_json::Value>()
+            .unwrap();
+        assert_eq!(trashed_pdf["pdfEntryId"], pdf["pdfEntryId"]);
+        assert_eq!(trashed_pdf["pdfBase64"], pdf["pdfBase64"]);
+        assert!(
+            invoke(
+                "set_article_note",
+                serde_json::json!({ "id": id, "note": "Refused in Trash" }),
+            )
+            .is_err()
+        );
+        invoke(
+            "set_article_trashed",
+            serde_json::json!({ "id": id, "trashed": false }),
+        )
+        .unwrap();
+        assert_eq!(read()["is_trashed"], false);
+        assert_eq!(read()["note"], note);
+
         tauri::async_runtime::block_on(writer.shutdown());
         app.state::<super::AppState>()
             .library
@@ -620,4 +661,49 @@ mod pdf_comment_tests {
         assert_eq!(read()["note"], note);
         assert_eq!(pdfs::read(path, url).unwrap().unwrap().1, bytes);
     }
+}
+
+#[tauri::command]
+pub(crate) async fn list_trashed_entries(
+    state: State<'_, AppState>,
+) -> Result<Vec<xaga_core::types::Entry>, AppError> {
+    xaga_core::persistence::entries::list_trashed_entries(&state.library_path())
+        .await
+        .map_err(AppError::from)
+}
+
+#[tauri::command]
+pub(crate) async fn set_article_trashed(
+    id: String,
+    trashed: bool,
+    state: State<'_, AppState>,
+) -> Result<Article, AppError> {
+    let writer = super::require_writer(&state)?;
+    let library = state.library_path();
+    writer.move_article(id.clone(), trashed).await?;
+    state.reconcile_article_trash(id.clone()).await;
+    let article = if trashed {
+        match articles::read_trashed_article(&library, &id).await {
+            Ok(article) => article,
+            Err(xaga_core::persistence::entries::EntryError::NotFound) => {
+                articles::read_article(&library, &id).await?
+            }
+            Err(error) => return Err(error.into()),
+        }
+    } else {
+        articles::read_article(&library, &id).await?
+    };
+    Ok(article)
+}
+
+#[tauri::command]
+pub(crate) async fn empty_trash(
+    ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, AppError> {
+    let deleted = super::require_writer(&state)?.empty_trash(ids).await?;
+    for id in &deleted {
+        state.reconcile_article_trash(id.clone()).await;
+    }
+    Ok(deleted)
 }

@@ -1,3 +1,4 @@
+import { onArticleMoved, onTrashEmptied } from "../events/trash";
 import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import {
   useEffect,
@@ -53,11 +54,15 @@ export default function PinsProvider({ children }: { children: ReactNode }) {
     })().catch((error) => {
       if (active) pushError(error);
     });
+    const stopTrash = onArticleMoved(() => void refresh().catch(pushError));
+    const stopEmpty = onTrashEmptied(() => void refresh().catch(pushError));
     return () => {
       active = false;
       state.active = false;
       ++state.generation;
       stop?.();
+      stopTrash();
+      stopEmpty();
     };
   }, [indexing, platform, refresh, pushError]);
   const setPin = useCallback(

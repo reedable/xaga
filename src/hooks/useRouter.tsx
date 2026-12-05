@@ -232,6 +232,26 @@ export default function useRouter() {
     [logged_navigate, searchParams]
   );
 
+  const clearDeletedArticle = useCallback(
+    (ids: string[]) => {
+      const current = stateRef.current;
+      if (!current.entryId || !ids.includes(current.entryId)) return;
+      const next = {
+        ...current,
+        entryId: undefined,
+        annotationId: undefined,
+        url: undefined,
+        mimeType: undefined,
+      };
+      stateRef.current = next;
+      return logged_navigate(`/?${searchParams.toString()}`, {
+        replace: true,
+        state: next,
+      });
+    },
+    [logged_navigate, searchParams]
+  );
+
   const selectUrl = useCallback(
     (url: string) => {
       activateContent?.();
@@ -327,6 +347,7 @@ export default function useRouter() {
     state,
 
     clearSearch,
+    clearDeletedArticle,
     goBack,
     goForward,
     invokeSearch,

@@ -11,6 +11,7 @@
 mod operations;
 mod scheduler;
 mod submission;
+mod trash;
 
 use operations::Op;
 use scheduler::dispatch_loop;
@@ -163,9 +164,47 @@ struct FaviconWrites {
 }
 
 /// Handle to the running writer. Cloneable; all clones feed the one dispatcher.
+/// Suppression snapshot shared by one Feed refresh's Entry operations.
+pub(crate) struct FeedSuppression {
+    feed_id: String,
+    snapshot: tokio::sync::Mutex<Option<(u64, std::collections::HashSet<String>)>>,
+}
+
+impl FeedSuppression {
+    pub(crate) fn new(feed_id: String) -> Self {
+        Self {
+            feed_id,
+            snapshot: Default::default(),
+        }
+    }
+    async fn contains(
+        &self,
+        library: &std::path::Path,
+        url: &str,
+        revision: &std::sync::atomic::AtomicU64,
+    ) -> Result<bool, WriterError> {
+        let mut snapshot = self.snapshot.lock().await;
+        let current = revision.load(std::sync::atomic::Ordering::Acquire);
+        if snapshot
+            .as_ref()
+            .is_none_or(|(previous, _)| *previous != current)
+        {
+            let urls = crate::persistence::feeds::read_deleted_urls(library, &self.feed_id).await?;
+            *snapshot = Some((current, urls));
+        }
+        Ok(snapshot
+            .as_ref()
+            .expect("initialized snapshot")
+            .1
+            .contains(url))
+    }
+}
+
 #[derive(Clone)]
 pub struct LibraryWriter {
     tx: flume::Sender<Msg>,
+    feed_suppression_revision: Arc<std::sync::atomic::AtomicU64>,
+    trash_deletion: Arc<tokio::sync::Mutex<()>>,
     // A new rename may start while the previous worker is still returning from Finish.
     pub(crate) rename_generations: Arc<std::sync::Mutex<HashMap<String, u64>>>,
     pub(crate) rename_permits: Arc<tokio::sync::Semaphore>,
@@ -212,6 +251,8 @@ impl LibraryWriter {
             tag_updates,
             tag_updates_rx,
             tx,
+            feed_suppression_revision: Default::default(),
+            trash_deletion: Default::default(),
             lock: Arc::new(std::sync::Mutex::new(Some(lock))),
             shutdown_guard: Default::default(),
             library_dir,

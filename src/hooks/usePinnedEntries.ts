@@ -1,3 +1,4 @@
+import { onArticleMoved } from "../events/trash";
 import { usePins } from "../providers/PinsContext";
 import { useEffect, useMemo, useState } from "react";
 import { usePlatform } from "../platform/Platform";
@@ -25,6 +26,7 @@ export function usePinnedEntries() {
       }
     };
     const stops = [
+      onArticleMoved(refresh),
       subscribe(() => platform.onUnreadChanged(refresh)),
       subscribe(() => platform.onBookmarkChanged(refresh)),
       subscribe(() => platform.onEmbeddingsChanged(refresh)),

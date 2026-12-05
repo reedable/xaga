@@ -358,6 +358,7 @@ it("keeps Share visible and opens its ordered browser and QR actions", async () 
   expect(items.map((item) => item.getAttribute("data-testid"))).toEqual([
     "open-browser",
     "show-qr",
+    "move-article-to-trash",
     "pin-toggle",
     "toggle-read",
   ]);

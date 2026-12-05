@@ -111,6 +111,13 @@ store represents an empty collection. Explicit upgrade advances the manifest
 through the shared converter without creating a store or rewriting saved
 records solely for Smart Folders.
 
+## Article Trash in 0.23
+
+The 0.23 format adds [Trash and its recovery journal](library_layout.md#trash)
+and a Feed-local deletion marker. The explicit upgrade advances the manifest
+through the shared converter. Existing articles remain in their current
+locations.
+
 ## Runtime opening
 
 At startup the app reads the selected library's manifest before creating its main

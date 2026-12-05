@@ -427,6 +427,24 @@ impl Pins {
         Ok(store)
     }
 
+    /// Read the visible shortcut tree, excluding Articles whose saved files are in Trash.
+    pub async fn read_visible(dir: &Path) -> Result<Self, PinsError> {
+        let mut store = Self::read(dir).await?;
+        let mut hidden = std::collections::HashSet::new();
+        for target in store.targets() {
+            if let PinTarget::Entry { id } = target
+                && crate::library::trash::find_entry_path(dir, &id)
+                    .await
+                    .map_err(std::io::Error::other)?
+                    .is_some()
+            {
+                hidden.insert(id);
+            }
+        }
+        remove_entry_targets(&mut store.pins, &hidden);
+        Ok(store)
+    }
+
     /// Resolve article targets from source files using this one membership snapshot.
     /// Missing targets remain in the store and are represented by the UI resolver.
     pub async fn list_entries(
@@ -454,6 +472,25 @@ impl Pins {
         self.targets().contains(target)
     }
 
+    pub(crate) async fn remove_deleted_entries(
+        dir: &Path,
+        ids: &std::collections::HashSet<String>,
+        _token: crate::library_writer::WriteToken,
+    ) -> Result<(), PinsError> {
+        let mut store = Self::read(dir).await?;
+        if store
+            .targets()
+            .iter()
+            .any(|target| matches!(target, PinTarget::Entry { id } if ids.contains(id)))
+        {
+            remove_entry_targets(&mut store.pins, ids);
+            let yaml = store.serialize()?;
+            crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes())
+                .await?;
+        }
+        Ok(())
+    }
+
     pub(crate) async fn set(
         dir: &Path,
         target: PinTarget,
@@ -462,6 +499,11 @@ impl Pins {
         _token: crate::library_writer::WriteToken,
     ) -> Result<Self, PinsError> {
         let target = target.normalized()?;
+        if let PinTarget::Entry { id } = &target {
+            crate::persistence::entries::require_active_destination(dir, id)
+                .await
+                .map_err(std::io::Error::other)?;
+        }
         let mut store = Self::read(dir).await?;
         let reference = PinNodeRef::Target(target.clone());
         if pinned {
@@ -494,6 +536,17 @@ impl Pins {
         crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes()).await?;
         Ok(store)
     }
+}
+
+fn remove_entry_targets(nodes: &mut Vec<PinNode>, ids: &std::collections::HashSet<String>) {
+    nodes.retain_mut(|node| match node {
+        PinNode::Target(PinTarget::Entry { id }) => !ids.contains(id),
+        PinNode::Group { children, .. } => {
+            remove_entry_targets(children, ids);
+            true
+        }
+        _ => true,
+    });
 }
 
 #[cfg(test)]

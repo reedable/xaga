@@ -65,6 +65,20 @@ fn validate_lookup(id: &str) -> Result<(), TopicsError> {
     Ok(())
 }
 
+async fn require_writable_member(library: &Path, member: &Reference) -> Result<(), TopicsError> {
+    let article_id = match member {
+        Reference::Entry { id } => Some(id),
+        Reference::Annotation { article_id, .. } => article_id.as_ref(),
+        Reference::Note { .. } => None,
+    };
+    if let Some(id) = article_id {
+        super::entries::require_active_destination(library, id)
+            .await
+            .map_err(std::io::Error::other)?;
+    }
+    Ok(())
+}
+
 /// Creates or updates a topic at `topics/{id}.md`.
 /// Preserves the original `created_at` if the file already exists.
 /// Always sets `updated_at` to the current UTC time.
@@ -82,6 +96,19 @@ pub(crate) async fn save_topic(
     let snapshot = super::documents::read_snapshot(&path)
         .await
         .map_err(document_error)?;
+    let previous = snapshot
+        .as_deref()
+        .map(|raw| crate::md::parse_indexed(raw, &path))
+        .transpose()?
+        .map(|(fm, _)| fm.entities)
+        .unwrap_or_default();
+    let previous_ids: std::collections::HashSet<_> = previous.iter().map(Reference::id).collect();
+    for member in entities
+        .iter()
+        .filter(|member| !previous_ids.contains(member.id()))
+    {
+        require_writable_member(library_dir, member).await?;
+    }
     save_topic_from_snapshot(
         library_dir,
         id,
@@ -290,6 +317,7 @@ pub(crate) async fn add_topic_entity(
     if fm.entities.iter().any(|i| i.id() == entity.id()) {
         return read_topic(library_dir, topic_id).await;
     }
+    require_writable_member(library_dir, &entity).await?;
     // When `summary` is absent, the body supplies the description.
     let description = fm.summary.unwrap_or(body);
     let mut entities = fm.entities;
@@ -358,9 +386,10 @@ pub(crate) async fn remove_topic_entity(
     }
     let raw = crate::fs::read_md_capped(&path).await?;
     let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
-    if !fm.entities.iter().any(|i| i.id() == entity_id) {
+    let Some(member) = fm.entities.iter().find(|member| member.id() == entity_id) else {
         return read_topic(library_dir, topic_id).await;
-    }
+    };
+    require_writable_member(library_dir, member).await?;
     // When `summary` is absent, the body supplies the description.
     let description = fm.summary.unwrap_or(body);
     let mut entities = fm.entities;
@@ -376,6 +405,44 @@ pub(crate) async fn remove_topic_entity(
         token,
     )
     .await
+}
+
+pub(crate) async fn remove_deleted_article_references(
+    library: &Path,
+    topic_id: &str,
+    article_ids: &std::collections::HashSet<String>,
+    annotation_ids: &std::collections::HashSet<String>,
+    token: WriteToken,
+) -> Result<(), TopicsError> {
+    validate_lookup(topic_id)?;
+    let path = crate::library::topic_path(library, topic_id);
+    let Some(raw) = super::documents::read_snapshot(&path)
+        .await
+        .map_err(document_error)?
+    else {
+        return Ok(());
+    };
+    let (fm, _) = crate::md::parse_indexed(&raw, &path)?;
+    let mut members = fm.entities;
+    let before = members.len();
+    members.retain(|member| match member {
+        Reference::Entry { id } => !article_ids.contains(id),
+        Reference::Annotation {
+            id,
+            article_id: parent,
+        } => {
+            !parent.as_ref().is_some_and(|id| article_ids.contains(id))
+                && !annotation_ids.contains(id)
+        }
+        Reference::Note { .. } => true,
+    });
+    if members.len() != before {
+        let stored = crate::md::serialize_references(&members)?;
+        super::documents::upsert_from_snapshot(&path, &[("items", stored)], None, Some(raw), token)
+            .await
+            .map_err(document_error)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

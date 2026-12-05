@@ -1,6 +1,6 @@
 # Library directory layout
 
-Core's `library` API owns paths and stored resource references. Version 0.17 uses:
+Core's `library` API owns paths and stored resource references. Version 0.23 uses:
 
 ```text
 Library/
@@ -13,11 +13,15 @@ Library/
 │   ├── feeds/
 │   ├── pins.yaml
 │   ├── smart-folders.json
-│   └── tags.yaml
+│   ├── tags.yaml
+│   └── trash-journal/
 ├── entries/
 ├── topics/
 ├── pdfs/
-└── images/
+├── images/
+└── trash/
+    ├── entries/
+    └── pdfs/
 ```
 
 Entry and Topic Markdown IDs and local Feed `xaga:id` values own record
@@ -58,6 +62,22 @@ With all library users closed, `.xaga/` may be omitted from a backup or deleted.
 Writable startup recreates its lock and missing database, and normal recovery
 rebuilds derived data. Rebuilding vectors requires the embedding model and time;
 read-only startup does not create a database. Do not delete an active lock file.
+
+## Trash
+
+An article is in Trash when its Markdown is under `trash/`. Trash uses the
+same Entry lookup order as the main library, so a canonical Entry still takes
+precedence over a PDF companion. The move carries the canonical Entry, the PDF
+companion, and the PDF bytes when they exist. Article images and shared favicons
+keep their original locations and references. Back up `trash/` and
+`metadata/trash-journal/` with the other visible directories.
+
+Each pending operation records the affected article before moving or deleting
+files. A completed move or restore removes its journal record. Empty Trash
+commits Feed suppression and removes saved Topic and pin references before
+removing the article files, then removes the article's image directory. Each
+store update uses its existing writer lane. Writable startup resumes pending
+work before indexing. See [Crash Consistency](../runtime/crash_consistency.md).
 
 ## Data ownership and derived indexes
 

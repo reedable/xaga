@@ -79,6 +79,7 @@ export type Entry = WebResource &
   Colorable & {
     readonly __kind: "entry";
     isUnread?: boolean;
+    isTrashed?: boolean;
     // description? / publishedAt? from ManagedEntity; color? (from Colorable) = the bookmark color
   };
 

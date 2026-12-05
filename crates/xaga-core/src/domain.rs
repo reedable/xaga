@@ -364,6 +364,7 @@ impl Pinnable for Topic {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Article {
+    pub is_trashed: bool,
     /// Whole-article comment from Entry frontmatter `note`, independent of color.
     pub note: Option<String>,
     #[serde(flatten)]
