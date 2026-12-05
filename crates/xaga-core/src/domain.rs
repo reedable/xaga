@@ -4,7 +4,8 @@
 //! here. The persistence layer transforms storage ↔ these types; the caching layer transforms
 //! these ↔ `EmbeddingEntry`. Identity is structural shape AND the `__kind` brand together.
 
-use serde::{Deserialize, Serialize};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use serde::{Deserialize, Serialize, Serializer, ser::SerializeStruct};
 
 /// Palette identifiers shared by article markings and annotation swatches.
 pub const COLOR_NAMES: [&str; 6] = ["red", "orange", "yellow", "green", "blue", "violet"];
@@ -28,6 +29,39 @@ pub trait ManagedEntity: Entity {
     fn published_at(&self) -> Option<&str> {
         None
     }
+}
+
+pub(crate) fn effective_at(entity: &impl ManagedEntity) -> Option<DateTime<Utc>> {
+    [
+        entity.updated_at(),
+        entity.published_at(),
+        Some(entity.created_at()),
+    ]
+    .into_iter()
+    .flatten()
+    .find_map(|value| {
+        let date = DateTime::parse_from_rfc3339(value)
+            .ok()
+            .map(|date| date.to_utc())
+            .or_else(|| {
+                DateTime::parse_from_rfc2822(value)
+                    .ok()
+                    .map(|date| date.to_utc())
+            })
+            .or_else(|| {
+                NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
+                    .ok()
+                    .and_then(|date| Local.from_local_datetime(&date).earliest())
+                    .map(|date| date.to_utc())
+            })
+            .or_else(|| {
+                NaiveDate::parse_from_str(value, "%Y-%m-%d")
+                    .ok()
+                    .and_then(|date| date.and_hms_opt(0, 0, 0))
+                    .map(|date| date.and_utc())
+            });
+        date.filter(|date| date.timestamp_millis() != 0)
+    })
 }
 
 pub trait WebResource: ManagedEntity {
@@ -135,11 +169,10 @@ impl From<&Reference> for Kind {
 
 // ── Entry ─────────────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct Entry {
     /// Readable file labels. None means this summary has no assignment snapshot;
     /// Some(empty) explicitly carries no assignments. Never indexed IDs.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
     pub id: String,
     pub url: String,
@@ -152,6 +185,28 @@ pub struct Entry {
     pub is_pinned: bool,
     /// The bookmark color (from `Colorable`); `None` when uncolored.
     pub color: Option<String>,
+}
+
+impl Serialize for Entry {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut entry =
+            serializer.serialize_struct("Entry", 11 + usize::from(self.tags.is_some()))?;
+        if let Some(tags) = &self.tags {
+            entry.serialize_field("tags", tags)?;
+        }
+        entry.serialize_field("id", &self.id)?;
+        entry.serialize_field("url", &self.url)?;
+        entry.serialize_field("title", &self.title)?;
+        entry.serialize_field("created_at", &self.created_at)?;
+        entry.serialize_field("published_at", &self.published_at)?;
+        entry.serialize_field("updated_at", &self.updated_at)?;
+        entry.serialize_field("description", &self.description)?;
+        entry.serialize_field("is_unread", &self.is_unread)?;
+        entry.serialize_field("is_pinned", &self.is_pinned)?;
+        entry.serialize_field("color", &self.color)?;
+        entry.serialize_field("effective_at", &effective_at(self))?;
+        entry.end()
+    }
 }
 
 impl Entity for Entry {

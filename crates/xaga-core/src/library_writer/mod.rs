@@ -75,6 +75,8 @@ pub enum WriterError {
     #[error(transparent)]
     LibraryFormat(#[from] crate::library::LibraryFormatError),
     #[error(transparent)]
+    SmartFolders(#[from] crate::smart_folders::SmartFolderError),
+    #[error(transparent)]
     Pins(#[from] crate::pins::PinsError),
     #[error(transparent)]
     Tags(#[from] crate::tags::TagsError),
@@ -101,6 +103,7 @@ impl WriterError {
         match self {
             WriterError::LibraryFormat(_) => "writer:library-format",
             WriterError::Tags(e) => e.code(),
+            WriterError::SmartFolders(e) => e.code(),
             WriterError::Pins(e) => e.code(),
             WriterError::Entry(e) => e.code(),
             WriterError::Topic(e) => e.code(),
@@ -115,6 +118,7 @@ impl WriterError {
         match self {
             WriterError::LibraryFormat(e) => e.user_message(),
             WriterError::Tags(e) => e.user_message(),
+            WriterError::SmartFolders(e) => e.user_message(),
             WriterError::Pins(e) => e.user_message(),
             WriterError::Entry(e) => e.user_message(),
             WriterError::Topic(e) => e.user_message(),

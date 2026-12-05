@@ -141,6 +141,7 @@ macro_rules! app_from_domain {
 app_from_domain!(
     xaga_core::tags::TagsError,
     xaga_core::pins::PinsError,
+    xaga_core::smart_folders::SmartFolderError,
     EntryError,
     FeedError,
     EmbeddingsError,
@@ -190,6 +191,18 @@ impl AppError {
                     .collect::<Vec<_>>()
                     .join(" / ");
                 format!("A shortcut group already uses the path {path}.").into()
+            }
+            Self::Domain(DomainError::SmartFolders(
+                xaga_core::smart_folders::SmartFolderError::MissingCriteria { topic_ids, tag_ids },
+            )) => {
+                let mut missing = Vec::new();
+                missing.extend(topic_ids.iter().map(|id| format!("Topic {id}")));
+                missing.extend(tag_ids.iter().map(|id| format!("Tag {id}")));
+                format!(
+                    "These Smart Folder criteria are unavailable: {}.",
+                    missing.join(", ")
+                )
+                .into()
             }
             _ => self.user_message().into(),
         };
