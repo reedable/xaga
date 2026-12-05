@@ -131,6 +131,17 @@ jobs:
         timeout-minutes: 10
         run: npm run ui:build
 
+      - name: Refresh cached ort-sys build when ONNX Runtime is missing
+        run: |
+          onnxruntime_dir=$(node -p '
+            require("./compliance/supplements.json").native
+              .find(({ id }) => id === "onnxruntime").directory
+              .replaceAll("${HOME}", process.env.HOME)
+          ')
+          if [[ ! -d "$onnxruntime_dir" ]]; then
+            cargo clean --locked --release --target aarch64-apple-darwin -p ort-sys
+          fi
+
       - name: Compile macOS Apple Silicon binary
         timeout-minutes: 60
         run: >-

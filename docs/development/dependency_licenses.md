@@ -18,9 +18,12 @@ Rust package contributes executable instructions after linker elimination.
 
 Tauri's `beforeBundleCommand` runs `npm run licenses:generate` after compilation
 and before copying resources. This ordering makes downloaded native build
-inputs available for inspection. The tracked `.gitkeep` keeps the resource
-directory present during compilation; it contains no compliance material and
-cannot satisfy the package gate. Fetch locked Cargo sources before building on
+inputs available for inspection. The release job clears the cached release
+artifacts for `ort-sys` before compiling if the reviewed ONNX Runtime directory
+is missing. Cargo can then rerun the build script to download and verify the
+archive on runners that restored compiled dependencies. The tracked `.gitkeep`
+keeps the resource directory present during compilation. It contains no
+compliance material and cannot satisfy the package gate. Fetch locked Cargo sources before building on
 a fresh machine. Generation currently supports `aarch64-apple-darwin`; adding a
 target requires reviewing that target's native inputs and package inspection.
 
