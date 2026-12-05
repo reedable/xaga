@@ -10459,7 +10459,7 @@ dependencies = [
 
 [[package]]
 name = "xaga"
-version = "0.21.1-rc.1"
+version = "0.21.1"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -10495,7 +10495,7 @@ dependencies = [
 
 [[package]]
 name = "xaga-cli"
-version = "0.21.1-rc.1"
+version = "0.21.1"
 dependencies = [
  "chrono",
  "clap",
@@ -10511,7 +10511,7 @@ dependencies = [
 
 [[package]]
 name = "xaga-core"
-version = "0.21.1-rc.1"
+version = "0.21.1"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
