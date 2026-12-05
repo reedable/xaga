@@ -103,6 +103,14 @@ operations, drops queued jobs, and closes the command read handle and service. E
 normal recovery against the existing cache. Explicit format upgrades still
 perform their required cache reconciliation.
 
+## Smart Folders in 0.22
+
+The 0.22 format adds the optional `metadata/smart-folders.json` store for
+[Smart Folder criteria](organization_model.md#smart-folder-criteria). An absent
+store represents an empty collection. Explicit upgrade advances the manifest
+through the shared converter without creating a store or rewriting saved
+records solely for Smart Folders.
+
 ## Runtime opening
 
 At startup the app reads the selected library's manifest before creating its main

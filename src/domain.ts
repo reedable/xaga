@@ -10,6 +10,7 @@ export type Entity = {
 // An entity with an independent managed record and lifecycle.
 export type ManagedEntity = Entity & {
   createdAt: string;
+  effectiveAt?: string | null;
   updatedAt?: string;
   description?: string; // any managed entity may have one
   publishedAt?: string; // any managed entity may be published

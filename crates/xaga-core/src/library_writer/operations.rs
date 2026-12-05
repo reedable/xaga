@@ -35,6 +35,10 @@ pub(super) enum Op {
         names: Vec<String>,
         resp: oneshot::Sender<Result<crate::tags::Tags, WriterError>>,
     },
+    EditSmartFolder {
+        edit: crate::smart_folders::SmartFolderEdit,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
     OrganizePins {
         edit: crate::pins::PinEdit,
         resp: oneshot::Sender<Result<crate::pins::Pins, WriterError>>,
@@ -258,6 +262,7 @@ impl Op {
             | Op::ResolveAnnotationTags { .. }
             | Op::CreateTag { .. }
             | Op::MutateTags { .. } => "tags".into(),
+            Op::EditSmartFolder { .. } => "smart_folders".into(),
             Op::SetPin { .. } | Op::OrganizePins { .. } => "pins".into(),
             Op::RecoverImages { id, .. }
             | Op::RepairSummary { id, .. }
@@ -306,6 +311,7 @@ impl Op {
             Op::ResolveAnnotationTags { .. } => "resolve_annotation_tags",
             #[cfg(test)]
             Op::DiscoverTags { .. } => "discover_tags",
+            Op::EditSmartFolder { .. } => "edit_smart_folder",
             Op::OrganizePins { .. } => "organize_pins",
             Op::SetPin { .. } => "set_pin",
             Op::RecoverImages { .. } => "recover_images",
@@ -353,6 +359,7 @@ impl Op {
             Op::ResolveEntityTags { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             #[cfg(test)]
             Op::DiscoverTags { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::EditSmartFolder { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             Op::SetPin { resp, .. } | Op::OrganizePins { resp, .. } => {
                 drop(resp.send(Err(WriterError::ShuttingDown)))
             }
@@ -514,6 +521,10 @@ impl Op {
                     .await
                     .map_err(WriterError::from);
                 let _ = resp.send(result);
+            }
+            Op::EditSmartFolder { edit, resp } => {
+                let result = crate::smart_folders::edit(library_dir, edit, token).await;
+                let _ = resp.send(result.map_err(WriterError::from));
             }
             Op::OrganizePins { edit, resp } => {
                 let result = crate::pins::Pins::organize(library_dir, edit, token)

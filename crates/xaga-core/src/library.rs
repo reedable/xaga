@@ -129,6 +129,10 @@ pub fn pins_path(library_dir: &Path) -> PathBuf {
     library_dir.join(METADATA_SUBDIR).join(PINS_NAME)
 }
 
+pub(crate) fn smart_folders_path(library_dir: &Path) -> PathBuf {
+    library_dir.join(METADATA_SUBDIR).join("smart-folders.json")
+}
+
 const INDEX_NAME: &str = "embeddings.lance";
 
 /// The directory holding entry `.md` files.

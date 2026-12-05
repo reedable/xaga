@@ -607,6 +607,17 @@ pub struct TagResolver {
     deleting_names: HashMap<String, String>,
 }
 impl TagResolver {
+    pub(crate) fn matches_all(&self, labels: &[String], selected: &[String]) -> bool {
+        if selected.is_empty() {
+            return true;
+        }
+        let assigned: HashSet<_> = labels
+            .iter()
+            .filter_map(|label| self.names.get(&key(label)).and_then(Option::as_ref))
+            .collect();
+        selected.iter().all(|id| assigned.contains(id))
+    }
+
     pub fn resolve(&self, names: &[String]) -> Result<Vec<String>, TagsError> {
         let mut ids = Vec::new();
         let mut seen = HashSet::new();

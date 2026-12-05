@@ -36,6 +36,8 @@ pub enum DomainError {
     #[error(transparent)]
     Tags(#[from] crate::tags::TagsError),
     #[error(transparent)]
+    SmartFolders(#[from] crate::smart_folders::SmartFolderError),
+    #[error(transparent)]
     Pins(#[from] crate::pins::PinsError),
     #[error(transparent)]
     Entry(#[from] EntryError),
@@ -61,6 +63,7 @@ impl DomainError {
     pub fn code(&self) -> &'static str {
         match self {
             DomainError::Tags(e) => e.code(),
+            DomainError::SmartFolders(e) => e.code(),
             DomainError::Pins(e) => e.code(),
             DomainError::Entry(e) => e.code(),
             DomainError::Feed(e) => e.code(),
@@ -77,6 +80,7 @@ impl DomainError {
     pub fn user_message(&self) -> &'static str {
         match self {
             DomainError::Tags(e) => e.user_message(),
+            DomainError::SmartFolders(e) => e.user_message(),
             DomainError::Pins(e) => e.user_message(),
             DomainError::Entry(e) => e.user_message(),
             DomainError::Feed(e) => e.user_message(),
@@ -107,6 +111,10 @@ mod tests {
         "pins:invalid-store",
         "pins:duplicate-group-path",
         "pins:destination-unavailable",
+        "smart-folder:invalid",
+        "smart-folder:not-found",
+        "smart-folder:missing-criteria",
+        "smart-folder:unavailable",
         // EntryError
         "entry:io",
         "entry:invalid-url",

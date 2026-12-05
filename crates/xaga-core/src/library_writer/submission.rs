@@ -612,6 +612,15 @@ impl LibraryWriter {
             .await
     }
 
+    pub async fn edit_smart_folder(
+        &self,
+        edit: crate::smart_folders::SmartFolderEdit,
+    ) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(Tier::Interactive, Op::EditSmartFolder { edit, resp }, rx)
+            .await
+    }
+
     pub async fn organize_pins(
         &self,
         edit: crate::pins::PinEdit,
