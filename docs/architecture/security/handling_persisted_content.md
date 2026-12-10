@@ -1,6 +1,7 @@
 # Handling persisted content: reading storage back as untrusted input
 
-Treat content read from storage as untrusted, even if it was sanitized before saving. Display-time checks do not rely on the ingest checks described in [handling remote content](handling_remote_content.md) and [handling user-supplied content](handling_user_supplied_content.md). The same rendering controls apply to remote articles, imports, and content received through IPC, including user-authored annotations.
+Xaga uses the same rendering controls for stored articles, imports, and
+content received through IPC, including user-authored annotations.
 
 Code: `src/text/markdownPipeline.ts`, `src/text/buildEntryHtml.ts`, `src/components/content/HtmlReader.tsx`, `src-tauri/tauri.conf.json`.
 
@@ -19,8 +20,6 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
 [persisted entity identity](../library/persisted_entity_identity.md) contract.
 
 ## Rendering (markdown → reading pane)
-
-The rendering path applies its own controls and does not depend on ingest-time sanitization having happened or having been sufficient.
 
 - **Rendered output is sanitized with DOMPurify at render.** `markdownToHtml` (`markdownPipeline.ts`) parses embedded HTML (`remark-rehype` with `allowDangerousHtml` + `rehype-raw`) so HTML-bearing fields (e.g. feed summaries, which are stored as feed-supplied HTML) render, and passes the serialized output through `DOMPurify.sanitize` before it reaches `buildEntryHtml`. DOMPurify is the explicit, render-side sanitization control; it does not rely on ingest-time sanitization.
 - **The pipeline is inert up to the sanitizer.** Every stage before DOMPurify (remark/rehype, including `rehype-raw`'s parse5) transforms strings and plain JS syntax trees — no DOM node construction, no `Image`, no capability to execute content or emit a network request at any stage (the configured pipeline runs in plain Node, where any DOM API access throws). DOMPurify's own parse uses a document with no browsing context, which loads no subresources and executes no scripts. Sanitization is placed **last**, closest to the sink: sanitizing before the markdown transforms would re-parse sanitized output through different parsers (the mXSS pattern). Same assumption and fallback as ingest (`entryWorker.ts`): if any pre-sanitizer stage is ever replaced with one that renders or executes content, sanitization must move before it.

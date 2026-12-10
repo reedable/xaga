@@ -1,9 +1,5 @@
 # Crash Consistency: write ordering, checkpoints, and recovery
 
-**For every multi-step write, specify what can remain after interruption, which
-saved checkpoints allow retry, and how recovery detects and repairs unfinished
-work from the source files.**
-
 ## The coverage model
 
 - **Graceful shutdown:** biased `select!` in the embedding service’s `run_loop`

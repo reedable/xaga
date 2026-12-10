@@ -6,13 +6,8 @@ path already conforms.
 
 ## User data
 
-Xaga is a single-user system and follows
-[The User Owns the Data](https://github.com/reedable/reedable/blob/main/docs/principles/user_owns_data.md).
-Features preserve the meaning and spelling the user chose for saved content,
-names, and paths. Keep existing character handling. Introducing Unicode
-normalization for user-owned data requires an explicit user decision.
-Domain-specific identity rules, such as [Site hostname handling](sites.md),
-apply only within their documented scope.
+Xaga is a single-user system. [Site hostname handling](sites.md) defines the
+normalization used for Site identity.
 
 ## Collections and identity
 

@@ -56,7 +56,6 @@ or claims of a browser-only mock of the application.
 
 When changing a question's meaning, change its lesson ID or deliberately version
 the saved-progress key so an older completion does not stand for a new exercise.
-Keep one correct option per question and give every option an explanation.
 Runtime display rotates option positions deterministically.
 
 ## Writing lessons
@@ -64,20 +63,14 @@ Runtime display rotates option positions deterministically.
 Use [Xaga's terminology and UI copy](../conventions/writing/writing_style.md)
 for names and labels in lessons.
 
-For quizzes, introduce the scenario and named objects before asking what the
-user or developer would do or see. Give each scenario enough context to stand
-alone. Use direct questions and parallel answers, avoiding double negatives and
-unexplained shorthand. Explain why each answer is right or wrong rather than
-merely repeating it.
-
 Wrap inline code names, fields, and filenames in single backticks in lesson
 content; the renderer creates semantic `<code>` elements without interpreting HTML.
 
 Wording-only changes can keep lesson IDs and answer order when the meaning and
 correctness remain the same, preserving the trainee’s saved selections.
 
-Before publishing, read each lesson from the trainee’s position and verify
-Xaga examples, references, answer correctness, and feedback.
+Before publishing, verify lesson examples and references against Xaga's current
+behavior.
 
 ## Verification
 

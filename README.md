@@ -22,7 +22,7 @@ This follows Reedable’s [User Privacy principle](https://github.com/reedable/r
 
 ### Accessibility
 
-Software should be usable by everyone, regardless of how they see, hear, or move. Xaga is built to that standard: keyboard navigation, screen reader support, and legible contrast are requirements, not enhancements. See Reedable’s [Accessibility principle](https://github.com/reedable/reedable/blob/main/docs/principles/accessibility.md).
+Xaga requires keyboard navigation, screen reader support, and legible contrast.
 
 ## You bring
 

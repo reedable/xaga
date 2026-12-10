@@ -228,10 +228,10 @@ Later RCs leave the bump PR alone. If opening the bump PR fails, publication
 still attempts the draft. Rerun the publication job to retry the bump using the
 retained package.
 
-If verification or building fails, use **Re-run failed jobs**. A successful
-preparation job retains the exact RC commit for the retry. The failed build
-leaves the remote branch and tag untouched. If another run publishes in the meantime, the branch and tag
-checks protect the published candidate.
+For verification or build failures, follow
+[Release failures and recovery](#release-failures-and-recovery). A failed build
+leaves the remote branch and tag untouched. If another run publishes in the
+meantime, the branch and tag checks protect the published candidate.
 
 #### Abandon an inconsistent RC
 
@@ -328,10 +328,8 @@ in three sequential macOS Apple Silicon jobs:
 - **Browser tests** runs the Playwright suite and uploads its diagnostics.
 
 The required **Verification** result succeeds only when all three jobs pass.
-Use **Re-run failed jobs** to retry a failed job and continue with its
-dependents. Earlier successful jobs are reused. Browser tests still run as a
-single suite. Native WebKit and bundled macOS smoke checks remain separate
-desktop verification.
+Browser tests run as a single suite. Native WebKit and bundled macOS smoke
+checks remain separate desktop verification.
 
 PR verification, Release Candidate, and Release call the
 same reusable verification workflow. The browser and headless test steps each

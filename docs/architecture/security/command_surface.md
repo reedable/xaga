@@ -1,13 +1,13 @@
 # The Tauri command surface: every registered command is webview-callable
 
-Any JavaScript running in a webview can attempt to invoke a registered command with arbitrary arguments. Tauri capabilities and Xaga’s native command checks decide which calls may proceed. Which UI elements invoke a command — a menu item, a button, nothing at all — does not restrict who can attempt the call. Article capture receives page-controlled content even when its caller is Xaga’s capture script.
-
-A compromised renderer may be restricted by its iframe sandbox, CSP, and safe HTML rendering (see [handling_persisted_content.md](handling_persisted_content.md)). A permitted command accepting an unchecked filesystem path can bypass that restriction by letting the script read or overwrite files. Intended use by a menu does not restrict other callers.
+Xaga uses Tauri capabilities and native command checks to restrict invocations
+from webviews. Article capture receives page-controlled content even when its
+caller is Xaga's capture script.
 
 See [API boundaries](../runtime/layer_ownership.md#api-boundaries) for how the UI
 reaches the native layer.
 
-## Keep caller-selected filesystem access out of the invoke API
+## Xaga invoke policy
 
 Tauri 2.12 enforces capability checks for custom commands from remote origins before Xaga's invoke handler runs. `src-tauri/command_registry.json` is the single registration and classification source. `build.rs` generates the handler expression, native command lists, and application permissions in `OUT_DIR`; duplicate command names fail the build. `capabilities/loader.json` grants only loader callbacks to HTTP/HTTPS origins in `loader-*` windows; `capabilities/trusted-ui.json` grants application commands only to local `main`, `settings`, and `error-console` windows. Neither grants remote pages access to application commands. Rust still checks the window label and library-write permission after Tauri’s capability check. It rejects unknown commands even in trusted windows.
 
@@ -38,8 +38,10 @@ a destination label or a capture ID. Completion, cancellation, and timeout
 remove the pending request. The processor cannot call loader or trusted UI
 commands. See [capture processing](handling_remote_content.md#processing-capture--markdown).
 
-- **Rust-derived paths can be used by invoke commands.** Rust calculates paths from app state, such as `library_dir` and `{hash12}` filenames or the settings path. The webview may select a feed but cannot choose an arbitrary disk path.
-- **Do not accept user-selected file paths through invoke.** A caller-selected path or unrestricted resource handle would let JavaScript choose the resource accessed. Keep the native file dialog and its authorized operation together in Rust (menu handler → native dialog → direct call). Do not send the selected path through JavaScript.
+Invoke commands that work with files derive paths from Xaga state, such as
+`library_dir`, `{hash12}` filenames, and the settings path. For import and
+export, Rust passes the native dialog's selected file directly to the native
+operation. Xaga's invoke surface accepts no user-selected disk paths.
 
 ## PDF lookup, opening, and cancellation
 
