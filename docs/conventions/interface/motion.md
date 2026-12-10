@@ -1,33 +1,11 @@
-# Motion
+# Xaga motion and progress feedback
 
-Use a no-animation-first approach. Base styles present a complete, usable static
-state. Add animation only inside `@media (prefers-reduced-motion: no-preference)`;
-when the user requests reduced motion or the media feature is unsupported, the
-static state remains.
+While Refresh reloads an article, the button title and screen-reader-only
+status report progress. The reload icon rotates when
+`prefers-reduced-motion: no-preference` matches. The title and status still
+report progress when the icon stays static.
+[Toolbar styles](../../../src/components/content/Toolbar.module.css) ·
+[Article loading behavior](../../architecture/runtime/article_loading_diagnostics.md)
 
-```css
-.ReloadIcon {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes reload-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  .ReloadIconBusy {
-    animation: reload-spin 1s linear infinite;
-  }
-}
-```
-
-Treat transitions and component-library motion the same way. Keep motion rules
-in CSS where possible. If a component's built-in behavior prevents this pattern,
-surface the limitation and its alternatives for the user's decision.
-
-Animation must not be the only way to convey state. Provide appropriate static
-text and screen-reader feedback independently of motion. For Refresh, the
-in-progress button title provides nonanimated sighted feedback; SR-only progress
-feedback is separate.
+The Inspector drawer, tab indicator, and topic rearrangement follow the
+user's motion preference. See [Inspector behavior](../../architecture/interface/article_inspector.md).

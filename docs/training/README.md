@@ -61,10 +61,8 @@ Runtime display rotates option positions deterministically.
 
 ## Writing lessons
 
-Follow the [writing style guide](../conventions/writing/writing_style.md), including
-its audience guidance for product, interface, and engineering training. Quote
-actual UI labels in instructions; surrounding prose follows content guidance,
-while interface labels and controls follow UI copy guidance.
+Use [Xaga's terminology and UI copy](../conventions/writing/writing_style.md)
+for names and labels in lessons.
 
 For quizzes, introduce the scenario and named objects before asking what the
 user or developer would do or see. Give each scenario enough context to stand
@@ -79,7 +77,7 @@ Wording-only changes can keep lesson IDs and answer order when the meaning and
 correctness remain the same, preserving the trainee’s saved selections.
 
 Before publishing, read each lesson from the trainee’s position and verify
-examples, references, answer correctness, and feedback against the shared guide.
+Xaga examples, references, answer correctness, and feedback.
 
 ## Verification
 
