@@ -1,3 +1,4 @@
+import type { HistoryPeriod } from "./readingHistory";
 // Derived types. The domain model lives in ./domain; this module re-exports it and adds the
 // cache/query (derived) and UI/navigation shapes built on top of it.
 
@@ -152,6 +153,10 @@ export type ExportOutcome = {
 // ── Navigation ───────────────────────────────────────────────────────────────
 
 export type NavigationState = {
+  historyPeriod?: HistoryPeriod;
+  openingOrigin?: "history" | "ordinary";
+  openingRevision?: number;
+  localHistoryReplay?: boolean;
   openingFeedId?: Feed["id"];
   /** Undefined: another scope; []: all Entries in Tags browsing. */
   tagIds?: string[];

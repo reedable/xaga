@@ -1,7 +1,7 @@
 # Upgrading a library
 
 Use Xaga matching the library format you want to run. The current app and CLI
-use format **0.23**. Opening a library does not upgrade it automatically.
+use format **0.24**. Opening a library does not upgrade it automatically.
 
 ## Upgrade in Xaga
 
@@ -248,3 +248,10 @@ including read-only browsing. Failed or interrupted conversion keeps that gate
 in place; retry the upgrade, select another library, or quit. Conversion still
 requires your confirmation and never runs automatically. This requirement is
 specific to the layout transition, not every future format upgrade.
+
+## Reading History (0.24)
+
+The 0.24 format adds the optional library History preference, History shortcut
+references, and saved visits and navigation under `metadata/reading-history/`.
+Back up the complete library directory to retain this data. Existing libraries
+start with History disabled and require no history files during the upgrade.

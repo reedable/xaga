@@ -105,6 +105,15 @@ through these storage contracts:
   See [Tag storage](tags.md).
 - **`smart-folders.json`** owns Smart Folder identities, user names, and criteria.
   Members and unread counts are derived from the current library.
+- **`metadata/reading-history/`** owns recorded visits and saved Back/Forward
+  destinations. Back it up with the visible library directories. Visit markers
+  record UTC timestamps per Entry. Navigation records use saved identities and
+  keep a durable cursor. The library writer serializes recording, preference
+  changes, deletion, and clearing. An incomplete navigation write resumes from
+  its pending record. Clearing retires the History directory by rename and
+  removes it on the same operation or on the next writable open. Pending Trash
+  deletion also removes the article’s visits and saved destinations before
+  retiring its deletion record.
 - **LanceDB** is the queryable read layer that mirrors the above. Every column must be reconstructible from the files. This makes LanceDB a cache rather than an independent source of saved data.
 
 Read forward Topic membership from Topic Markdown. The derived `topics` column

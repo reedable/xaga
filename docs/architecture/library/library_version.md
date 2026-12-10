@@ -118,6 +118,13 @@ and a Feed-local deletion marker. The explicit upgrade advances the manifest
 through the shared converter. Existing articles remain in their current
 locations.
 
+## Reading History in 0.24
+
+The optional `reading_history` field in `metadata/library.yaml` stores whether
+reading history is enabled for the library. An absent field defaults to disabled.
+The library writer serializes changes through the manifest lane, and explicit
+library upgrades preserve the preference.
+
 ## Runtime opening
 
 At startup the app reads the selected library's manifest before creating its main

@@ -67,6 +67,8 @@ pub(crate) enum AppEvent {
     SettingsHtmlReaderView(String),
     SettingsInlinePdfReader(bool),
     SettingsAllowedDomains(Vec<String>),
+    ReadingHistoryEnabled(bool),
+    ReadingHistoryCleared,
     MenuOpenLibrary,
     MenuSetTheme(String),
     MenuShowSidebar(bool),
@@ -90,6 +92,8 @@ impl AppEvent {
     pub(crate) fn name(&self) -> &'static str {
         match self {
             AppEvent::Error(_) => "app:error",
+            AppEvent::ReadingHistoryEnabled(_) => "history:enabled",
+            AppEvent::ReadingHistoryCleared => "history:cleared",
             AppEvent::SettingsTheme(_) => "settings:theme",
             AppEvent::SettingsSidebarSort(_) => "settings:sidebar-sort",
             AppEvent::SettingsRefreshOnStartup(_) => "settings:refresh-on-startup",
@@ -160,6 +164,8 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
     let result = match &event {
         AppEvent::Error(v) => target.emit(name, v),
         AppEvent::SettingsSidebarSort(v) => target.emit(name, v),
+        AppEvent::ReadingHistoryEnabled(v) => target.emit(name, v),
+        AppEvent::ReadingHistoryCleared => target.emit(name, ()),
         AppEvent::SettingsTheme(v)
         | AppEvent::SettingsHtmlReaderFontFamily(v)
         | AppEvent::SettingsHtmlReaderView(v)
@@ -207,6 +213,8 @@ mod tests {
             AppEvent::Error(crate::error::AppError::Message("test".into()).serialized()),
             AppEvent::SettingsTheme(String::new()),
             AppEvent::SettingsSidebarSort(crate::sidebar_sort::SidebarSort::default()),
+            AppEvent::ReadingHistoryEnabled(true),
+            AppEvent::ReadingHistoryCleared,
             AppEvent::SettingsRefreshOnStartup(false),
             AppEvent::SettingsHtmlReaderFontFamily(String::new()),
             AppEvent::SettingsHtmlReaderFontSize(0.0),
@@ -274,6 +282,8 @@ mod tests {
                 "app:error",
                 "settings:theme",
                 "settings:sidebar-sort",
+                "history:enabled",
+                "history:cleared",
                 "settings:refresh-on-startup",
                 "settings:html-reader-font-family",
                 "settings:html-reader-font-size",

@@ -265,7 +265,7 @@ pub(super) fn check_parents(library: &Path, path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn ensure_parents(library: &Path, path: &Path) -> io::Result<()> {
+pub(super) fn ensure_parents(library: &Path, path: &Path) -> io::Result<()> {
     check_parents(library, path)?;
     let parent = path.parent().expect("library child has a parent");
     fs::create_dir_all(parent)?;

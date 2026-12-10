@@ -3,6 +3,11 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { SettingsControlLabel } from "./SettingsControlLabel";
 import {
   Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   Checkbox,
   Switch,
   FormControlLabel,
@@ -60,6 +65,7 @@ export function GeneralSettings() {
       </div>
 
       <DocumentIndexingSetting />
+      <ReadingHistorySetting />
 
       <Typography
         component="h2"
@@ -305,6 +311,129 @@ function DocumentIndexingSetting() {
         Xaga reads saved files, which can take longer. Text Search, Topics,
         Sites, Tags, Shortcuts, and the Inspector are unavailable.
       </Typography>
+    </>
+  );
+}
+
+function ReadingHistorySetting() {
+  const platform = usePlatform();
+  const readOnly = useLibraryReadOnly();
+  const { pushError } = useErrorSink();
+  const [enabled, setEnabled] = useState<boolean>();
+  const [hasHistory, setHasHistory] = useState<boolean>();
+  const [pending, setPending] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const helpId = useId();
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      platform.getReadingHistoryEnabled(),
+      platform.hasSavedReadingHistory(),
+    ]).then(
+      ([value, saved]) => {
+        if (active) {
+          setEnabled(value);
+          setHasHistory(saved);
+        }
+      },
+      (error) => {
+        if (active) pushError(error);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [platform, pushError]);
+
+  async function save(value: boolean) {
+    setPending(true);
+    try {
+      await platform.setReadingHistoryEnabled(value);
+      setEnabled(value);
+      if (!value) setHasHistory(await platform.hasSavedReadingHistory());
+    } catch (error) {
+      pushError(error);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function clear() {
+    setPending(true);
+    try {
+      await platform.clearReadingHistory();
+      setHasHistory(false);
+      setConfirmClear(false);
+    } catch (error) {
+      pushError(error);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <FormControlLabel
+        label="Record reading history"
+        control={
+          <Switch
+            checked={enabled ?? false}
+            disabled={readOnly || pending || enabled === undefined}
+            onChange={(_, checked) => void save(checked)}
+            slotProps={{
+              input: { name: "reading-history", "aria-describedby": helpId },
+            }}
+          />
+        }
+      />
+      <Typography id={helpId} variant="body2" color="text.secondary">
+        {readOnly
+          ? "Open this library with write access to change its reading history settings."
+          : "Save reading history in this library. Turning this off pauses recording and keeps saved history."}
+      </Typography>
+      <Button
+        color="error"
+        data-testid="clear-reading-history"
+        disabled={
+          readOnly ||
+          pending ||
+          enabled === undefined ||
+          (!enabled && hasHistory !== true)
+        }
+        onClick={() => setConfirmClear(true)}
+      >
+        Clear History
+      </Button>
+      {enabled === false && hasHistory === false && (
+        <Typography variant="body2" color="text.secondary">
+          No reading history is saved in this library.
+        </Typography>
+      )}
+      <Dialog
+        open={confirmClear}
+        onClose={() => !pending && setConfirmClear(false)}
+      >
+        <DialogTitle>Clear History</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Remove this library’s saved reading visits and Back/Forward history.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={pending} onClick={() => setConfirmClear(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            disabled={pending || readOnly}
+            data-testid="confirm-clear-reading-history"
+            onClick={() => void clear()}
+          >
+            Clear History
+          </Button>
+        </DialogActions>
+      </Dialog>
     </>
   );
 }

@@ -10,14 +10,21 @@ const mocks = vi.hoisted(() => ({
     | "awaiting_library_choice"
     | "available"
     | "unavailable",
+  pushError: vi.fn(),
   platform: {
     onShutdown: vi.fn().mockResolvedValue(() => {}),
+    onReadingHistoryEnabled: vi.fn().mockResolvedValue(() => {}),
+    onReadingHistoryCleared: vi.fn().mockResolvedValue(() => {}),
+    getReadingHistoryEnabled: vi.fn().mockResolvedValue(false),
     setWindowTitle: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
 vi.mock("./hooks/useEmbeddingStartupState", () => ({
   useEmbeddingStartupState: () => mocks.startupState,
+}));
+vi.mock("./hooks/useErrorSink", () => ({
+  useErrorSink: () => ({ pushError: mocks.pushError }),
 }));
 vi.mock("./hooks/useSettings", () => ({
   useSettings: () => ({ library: "/tmp/library" }),

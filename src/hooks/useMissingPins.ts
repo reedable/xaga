@@ -15,6 +15,7 @@ export function useMissingPins(
     () =>
       pins.filter((target) => {
         // A pinned Site with no current Entries remains a valid, empty Site.
+        if (target.type === "history") return false;
         if (target.type === "site") return sites?.hasLoaded === false;
         const entities =
           target.type === "entry"

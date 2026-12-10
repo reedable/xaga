@@ -26,6 +26,9 @@ pub(crate) use crate::command_policy::is_invoke_allowed;
 /// in-command on a read-only instance so reading stays seamless.
 pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "set_document_indexing",
+    "set_reading_history_enabled",
+    "clear_reading_history",
+    "edit_history_navigation",
     "create_tag",
     "rename_tag",
     "merge_tags",

@@ -81,7 +81,17 @@ pub(crate) async fn read_stored_pdf(
     state: State<'_, AppState>,
 ) -> Result<Option<LoadArticleResult>, AppError> {
     let library = state.library_path();
-    stored_pdf_result(&library, &url, state.writer().as_ref(), None).await
+    let writer = state.writer();
+    let mut result = stored_pdf_result(&library, &url, writer.as_ref(), None).await?;
+    if let (Some(pdf), Some(writer)) = (&mut result, writer)
+        && pdf.pdf_entry_id.is_none()
+    {
+        match writer.ensure_history_pdf_identity(url).await {
+            Ok(id) => pdf.pdf_entry_id = id,
+            Err(_) => log::warn!("Could not save a local PDF identity for reading history"),
+        }
+    }
+    Ok(result)
 }
 
 /// The renderer supplies a source URL, never a local path. Revalidate at opening.

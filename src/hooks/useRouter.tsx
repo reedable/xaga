@@ -24,13 +24,15 @@ import {
   type Shortcut,
   type Topic,
 } from "../types";
-import { decorate, logged } from "../utils/Decorator";
 import Logger from "../utils/Logger";
+import { useHistoryNavigation } from "../providers/HistoryNavigationContext";
+import type { HistoryCollection, HistoryPeriod } from "../readingHistory";
 import validateSearchInput from "../utils/validateSearchInput";
 
 const logger = Logger.getLogger("useRouter");
 
 let maxHistoryIdx = 0;
+let openingRevision = 0;
 
 // True when two routes would show the same content, so navigating from one to
 // the other is a no-op that should not grow the history. mimeType is excluded:
@@ -39,6 +41,7 @@ let maxHistoryIdx = 0;
 function isSameNavigation(a: NavigationState, b: NavigationState) {
   return (
     JSON.stringify(a.tagIds) === JSON.stringify(b.tagIds) &&
+    JSON.stringify(a.historyPeriod) === JSON.stringify(b.historyPeriod) &&
     a.articleScopeId === b.articleScopeId &&
     a.topicId === b.topicId &&
     a.feedId === b.feedId &&
@@ -53,6 +56,7 @@ function isSameNavigation(a: NavigationState, b: NavigationState) {
 
 export default function useRouter() {
   const navigate = useNavigate();
+  const savedHistory = useHistoryNavigation();
   const readingPane = useReadingPane();
   const activateContent = readingPane?.activate;
   const { state, selectCollectionState } = useNavigationState();
@@ -68,16 +72,12 @@ export default function useRouter() {
   const currentIdx =
     (window.history.state as { idx?: number } | null)?.idx ?? 0;
 
-  const canGoBack = currentIdx > 0;
-  const canGoForward = currentIdx < maxHistoryIdx;
-
-  // Log activity while navigating
-  const logged_navigate = useMemo(() => {
-    return decorate(navigate).with(logged, {
-      logger,
-      name: "navigate",
-    });
-  }, [navigate]);
+  const canGoBack = savedHistory?.enabled
+    ? savedHistory.canGoBack
+    : currentIdx > 0;
+  const canGoForward = savedHistory?.enabled
+    ? savedHistory.canGoForward
+    : currentIdx < maxHistoryIdx;
 
   const selectTags = useCallback(
     (ids: string[]) => {
@@ -89,9 +89,9 @@ export default function useRouter() {
         state.tagSelectionRevision === undefined
       )
         return;
-      return logged_navigate(`/?${searchParams.toString()}`, { state: next });
+      return navigate(`/?${searchParams.toString()}`, { state: next });
     },
-    [logged_navigate, searchParams, state]
+    [navigate, searchParams, state]
   );
 
   // Committed tag identity changes preserve the current list and reader.
@@ -103,7 +103,7 @@ export default function useRouter() {
         JSON.stringify([...state.tagIds].sort()) === JSON.stringify(tagIds)
       )
         return;
-      return logged_navigate(`/?${searchParams.toString()}`, {
+      return navigate(`/?${searchParams.toString()}`, {
         replace: true,
         state: {
           ...state,
@@ -112,7 +112,7 @@ export default function useRouter() {
         },
       });
     },
-    [logged_navigate, searchParams, state]
+    [navigate, searchParams, state]
   );
 
   const selectCollection = useCallback(
@@ -126,6 +126,14 @@ export default function useRouter() {
       };
       if (isSameNavigation(state, next)) return;
       return selectCollectionState(next);
+    },
+    [selectCollectionState, state]
+  );
+
+  const selectHistoryPeriod = useCallback(
+    (historyPeriod: HistoryPeriod) => {
+      const next = { historyPeriod };
+      if (!isSameNavigation(state, next)) selectCollectionState(next);
     },
     [selectCollectionState, state]
   );
@@ -161,40 +169,47 @@ export default function useRouter() {
       activateContent?.();
       const next: NavigationState = {
         articleScopeId: entry.id,
+        openingOrigin: "ordinary",
+        openingRevision: ++openingRevision,
         entryId: entry.id,
         url: entry.url,
       };
       if (isSameNavigation(state, next)) return;
-      return logged_navigate(`/?${searchParams.toString()}`, { state: next });
+      return navigate(`/?${searchParams.toString()}`, { state: next });
     },
-    [logged_navigate, searchParams, state, activateContent]
+    [navigate, searchParams, state, activateContent]
   );
 
   const selectShortcutTarget = useCallback(
-    (target: Collection | Entry | Shortcut) =>
-      isEntry(target)
-        ? selectArticleScope(target)
-        : isShortcut(target)
-          ? selectShortcut(target)
-          : selectCollection(target),
-    [selectArticleScope, selectShortcut, selectCollection]
+    (target: Collection | Entry | Shortcut | HistoryCollection) =>
+      "historyPeriod" in target
+        ? selectHistoryPeriod((target as HistoryCollection).historyPeriod)
+        : isEntry(target)
+          ? selectArticleScope(target)
+          : isShortcut(target)
+            ? selectShortcut(target)
+            : selectCollection(target),
+    [selectArticleScope, selectShortcut, selectCollection, selectHistoryPeriod]
   );
 
   const selectEntry = useCallback(
-    (entry: Entry, openingFeedId?: string) => {
+    (entry: Entry, openingFeedId?: string, fromHistory = false) => {
       activateContent?.();
       const next: NavigationState = {
         ...state,
         openingFeedId,
+        openingOrigin: fromHistory ? "history" : "ordinary",
+        openingRevision: ++openingRevision,
+        localHistoryReplay: undefined,
         entryId: entry.id,
         url: entry.url,
         annotationId: undefined,
         mimeType: undefined, // article_loader to determine mimeType
       };
       if (isSameNavigation(state, next)) return;
-      return logged_navigate(`/?${searchParams.toString()}`, { state: next });
+      return navigate(`/?${searchParams.toString()}`, { state: next });
     },
-    [logged_navigate, searchParams, state, activateContent]
+    [navigate, searchParams, state, activateContent]
   );
 
   const selectAnnotation = useCallback(
@@ -204,6 +219,11 @@ export default function useRouter() {
       const next: NavigationState = {
         ...state,
         openingFeedId: sameArticle ? state.openingFeedId : undefined,
+        openingOrigin: sameArticle ? state.openingOrigin : "ordinary",
+        openingRevision: sameArticle
+          ? state.openingRevision
+          : ++openingRevision,
+        localHistoryReplay: sameArticle ? state.localHistoryReplay : undefined,
         annotationId: annotation.id,
         entryId: annotation.reference,
         // Keep the resolved presentation when only the passage changes.
@@ -212,9 +232,9 @@ export default function useRouter() {
         mimeType: sameArticle ? state.mimeType : undefined,
       };
       if (isSameNavigation(state, next)) return;
-      return logged_navigate(`/?${searchParams.toString()}`, { state: next });
+      return navigate(`/?${searchParams.toString()}`, { state: next });
     },
-    [logged_navigate, searchParams, state, activateContent]
+    [navigate, searchParams, state, activateContent]
   );
 
   const replaceAnnotationSelection = useCallback(
@@ -224,12 +244,12 @@ export default function useRouter() {
       if (replacement && replacement.reference !== current.entryId) return;
       const next = { ...current, annotationId: replacement?.id };
       stateRef.current = next;
-      return logged_navigate(`/?${searchParams.toString()}`, {
+      return navigate(`/?${searchParams.toString()}`, {
         replace: true,
         state: next,
       });
     },
-    [logged_navigate, searchParams]
+    [navigate, searchParams]
   );
 
   const clearDeletedArticle = useCallback(
@@ -244,12 +264,12 @@ export default function useRouter() {
         mimeType: undefined,
       };
       stateRef.current = next;
-      return logged_navigate(`/?${searchParams.toString()}`, {
+      return navigate(`/?${searchParams.toString()}`, {
         replace: true,
         state: next,
       });
     },
-    [logged_navigate, searchParams]
+    [navigate, searchParams]
   );
 
   const selectUrl = useCallback(
@@ -258,15 +278,18 @@ export default function useRouter() {
       const next: NavigationState = {
         ...state,
         url,
+        openingOrigin: "ordinary",
+        openingRevision: ++openingRevision,
+        localHistoryReplay: undefined,
         entryId: undefined,
         openingFeedId: undefined,
         annotationId: undefined,
         mimeType: undefined, // article_loader to determine mimeType
       };
       if (isSameNavigation(state, next)) return;
-      logged_navigate(`/?${searchParams.toString()}`, { state: next });
+      navigate(`/?${searchParams.toString()}`, { state: next });
     },
-    [logged_navigate, searchParams, state, activateContent]
+    [navigate, searchParams, state, activateContent]
   );
 
   // History-replaces the current route so it points at a saved Entry, without
@@ -275,11 +298,11 @@ export default function useRouter() {
   // lacks the entryId that annotations and related entities depend on.
   const replaceEntry = useCallback(
     (entry: Entry) =>
-      logged_navigate(`/?${searchParams.toString()}`, {
+      navigate(`/?${searchParams.toString()}`, {
         replace: true,
         state: { ...state, entryId: entry.id, mimeType: undefined },
       }),
-    [logged_navigate, searchParams, state]
+    [navigate, searchParams, state]
   );
 
   // History-replaces the current route so it carries the given url, without
@@ -288,29 +311,34 @@ export default function useRouter() {
   // needs to load the entry's content.
   const replaceUrl = useCallback(
     (url: string) =>
-      logged_navigate(`/?${searchParams.toString()}`, {
+      navigate(`/?${searchParams.toString()}`, {
         replace: true,
         state: { ...state, url },
       }),
-    [logged_navigate, searchParams, state]
+    [navigate, searchParams, state]
   );
 
   const replaceMimeType = useCallback(
     (mimeType: string, entryId?: string) => {
       if (mimeType === state.mimeType && entryId === state.entryId) return;
-      logged_navigate(`/?${searchParams.toString()}`, {
+      navigate(`/?${searchParams.toString()}`, {
         replace: true,
         state: { ...state, mimeType, entryId, annotationId: undefined },
       });
     },
-    [logged_navigate, searchParams, state]
+    [navigate, searchParams, state]
   );
 
   const selectEntity = useCallback(
-    (entity: ManagedEntity | Collection, openingFeedId?: string) => {
+    (
+      entity: ManagedEntity | Collection,
+      openingFeedId?: string,
+      fromHistory = false
+    ) => {
       if (isCollection(entity)) return selectCollection(entity);
       if (isShortcut(entity)) return selectShortcut(entity);
-      if (isEntry(entity)) return selectEntry(entity, openingFeedId);
+      if (isEntry(entity))
+        return selectEntry(entity, openingFeedId, fromHistory);
       if (isAnnotation(entity) || isPartialAnnotation(entity))
         return selectAnnotation(entity);
       logger.error("Unknown entity type", entity);
@@ -322,19 +350,25 @@ export default function useRouter() {
     (searchQuery: string) => {
       const params = new URLSearchParams(searchParams);
       params.set("search", searchQuery);
-      logged_navigate(`/?${params.toString()}`, { replace: true, state });
+      navigate(`/?${params.toString()}`, { replace: true, state });
     },
-    [logged_navigate, searchParams, state]
+    [navigate, searchParams, state]
   );
 
   const clearSearch = useCallback(() => {
     const params = new URLSearchParams(searchParams);
     params.delete("search");
-    logged_navigate(`/?${params.toString()}`, { replace: true, state });
-  }, [logged_navigate, searchParams, state]);
+    navigate(`/?${params.toString()}`, { replace: true, state });
+  }, [navigate, searchParams, state]);
 
-  const goBack = useCallback(() => navigate(-1), [navigate]);
-  const goForward = useCallback(() => navigate(1), [navigate]);
+  const goBack = useCallback(
+    () => (savedHistory?.enabled ? savedHistory.go(false) : navigate(-1)),
+    [navigate, savedHistory]
+  );
+  const goForward = useCallback(
+    () => (savedHistory?.enabled ? savedHistory.go(true) : navigate(1)),
+    [navigate, savedHistory]
+  );
 
   useEffect(() => {
     maxHistoryIdx = Math.max(maxHistoryIdx, currentIdx);
@@ -362,6 +396,7 @@ export default function useRouter() {
     selectShortcut,
     selectShortcutTarget,
     selectFeed,
+    selectHistoryPeriod,
     selectSite,
     selectTopic,
     selectTags,

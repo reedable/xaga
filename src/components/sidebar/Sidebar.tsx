@@ -23,11 +23,13 @@ import TopicList from "./TopicList";
 import TagList from "./TagList";
 import { useTags } from "../../providers/TagsContext";
 import SiteList from "./SiteList";
+import HistoryList from "./HistoryList";
 import { SidebarListLayoutContext } from "./SidebarListLayoutContext";
 import type { ListType } from "../../providers/ExpandedListContext";
 
 type SidebarProps = {
   className?: string;
+  historyYears?: number[];
   filter: string;
   onFilterChange: (filter: string) => void;
   unreadOnly: boolean;
@@ -39,6 +41,7 @@ type SidebarProps = {
 
 export function Sidebar({
   className,
+  historyYears,
   filter,
   onFilterChange,
   unreadOnly,
@@ -100,11 +103,22 @@ export function Sidebar({
     [matchesFilter, sites]
   );
 
-  const selectedList = !indexing
-    ? "FEEDS"
-    : compact
-      ? (expandedList ?? "SHORTCUTS")
-      : expandedList;
+  const historyEnabled = historyYears !== undefined;
+  const defaultList = indexing ? "SHORTCUTS" : "FEEDS";
+  const availableList =
+    expandedList === "HISTORY"
+      ? historyEnabled
+        ? expandedList
+        : null
+      : indexing || expandedList === "FEEDS"
+        ? expandedList
+        : null;
+  const selectedList =
+    !indexing && !historyEnabled
+      ? "FEEDS"
+      : compact
+        ? (availableList ?? defaultList)
+        : availableList;
 
   useLayoutEffect(() => {
     const region = listsRef.current;
@@ -139,7 +153,7 @@ export function Sidebar({
     headers.forEach((header) => observer.observe(header));
     update();
     return () => observer.disconnect();
-  }, [indexing]);
+  }, [indexing, historyEnabled]);
 
   useLayoutEffect(() => {
     if (!transferFocus.current) return;
@@ -161,7 +175,7 @@ export function Sidebar({
       size="small"
       aria-label="Collection list"
       data-testid="sidebar-list-selector"
-      value={selectedList ?? "SHORTCUTS"}
+      value={selectedList ?? defaultList}
       onChange={(event) => setExpandedList(event.target.value as ListType)}
       slotProps={{ select: { MenuProps: { transitionDuration: 0 } } }}
       variant="standard"
@@ -294,6 +308,15 @@ export function Sidebar({
             onClickHeader={() => handleExpandedList("FEEDS")}
             isExpanded={selectedList === "FEEDS"}
           />
+
+          {historyYears && (
+            <HistoryList
+              years={historyYears}
+              filter={normalizedFilter}
+              expanded={selectedList === "HISTORY"}
+              onToggle={() => handleExpandedList("HISTORY")}
+            />
+          )}
 
           {indexing && (
             <>

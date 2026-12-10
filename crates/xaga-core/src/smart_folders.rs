@@ -1,6 +1,6 @@
 //! Library-local saved criteria and evaluation over saved Entries and annotations.
 
-use chrono::{DateTime, Days, Duration, Local, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -18,6 +18,7 @@ use crate::{
     query::topics::list_topic_entities_with_writer,
     tags::{Tags, TagsError},
     types::{EntityFilter, EntitySort, ListEntity},
+    util::local_day_start,
 };
 
 const MAX_STORE_BYTES: u64 = 1024 * 1024;
@@ -75,34 +76,13 @@ impl DateRange {
                 if first > last {
                     return Err(SmartFolderError::Invalid);
                 }
-                Ok((start_of_day(*first, zone)?, start_of_day(after_last, zone)?))
+                Ok((
+                    local_day_start(*first, zone).ok_or(SmartFolderError::Invalid)?,
+                    local_day_start(after_last, zone).ok_or(SmartFolderError::Invalid)?,
+                ))
             }
         }
     }
-}
-
-fn start_of_day(date: NaiveDate, zone: &impl TimeZone) -> Result<DateTime<Utc>, SmartFolderError> {
-    let midnight = date.and_hms_opt(0, 0, 0).ok_or(SmartFolderError::Invalid)?;
-    // Some time zones advance their clocks at midnight.
-    for hour in 0..24 {
-        let start = midnight + Duration::hours(hour);
-        if zone.from_local_datetime(&start).earliest().is_some() {
-            for minute in (hour.saturating_sub(1) * 60)..=(hour * 60) {
-                let instant = midnight + Duration::minutes(minute);
-                if let Some(instant) = zone.from_local_datetime(&instant).earliest() {
-                    return Ok(instant.with_timezone(&Utc));
-                }
-            }
-        }
-    }
-    // A skipped calendar day has the same boundary as the following day.
-    let next = date
-        .checked_add_days(Days::new(1))
-        .ok_or(SmartFolderError::Invalid)?;
-    zone.from_local_datetime(&next.and_hms_opt(0, 0, 0).ok_or(SmartFolderError::Invalid)?)
-        .earliest()
-        .map(|date| date.with_timezone(&Utc))
-        .ok_or(SmartFolderError::Invalid)
 }
 
 #[derive(Debug, Deserialize)]

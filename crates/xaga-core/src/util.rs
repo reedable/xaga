@@ -1,3 +1,4 @@
+use chrono::{DateTime, Days, Duration, NaiveDate, TimeZone, Utc};
 use sha2::{Digest, Sha256};
 
 /// Parses and normalises a URL: lowercases scheme + host (via the `url` crate),
@@ -115,4 +116,25 @@ mod tests {
             "https://example.com/a"
         );
     }
+}
+
+pub(crate) fn local_day_start(date: NaiveDate, zone: &impl TimeZone) -> Option<DateTime<Utc>> {
+    let midnight = date.and_hms_opt(0, 0, 0)?;
+    // Some time zones advance their clocks at midnight.
+    for hour in 0..24 {
+        let start = midnight + Duration::hours(hour);
+        if zone.from_local_datetime(&start).earliest().is_some() {
+            for minute in ((hour - 1).max(0) * 60)..=(hour * 60) {
+                let instant = midnight + Duration::minutes(minute);
+                if let Some(instant) = zone.from_local_datetime(&instant).earliest() {
+                    return Some(instant.with_timezone(&Utc));
+                }
+            }
+        }
+    }
+    // A skipped calendar day has the same boundary as the following day.
+    let next = date.checked_add_days(Days::new(1))?;
+    zone.from_local_datetime(&next.and_hms_opt(0, 0, 0)?)
+        .earliest()
+        .map(|date| date.with_timezone(&Utc))
 }

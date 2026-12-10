@@ -20,6 +20,9 @@ import useAbortController from "../../hooks/useAbortController";
 import { useAppearance } from "../../hooks/useAppearance";
 import { useContentLoader } from "../../hooks/useContentLoader";
 import useRouter from "../../hooks/useRouter";
+import { usePlatform } from "../../platform/Platform";
+import { useErrorSink } from "../../hooks/useErrorSink";
+import { useHistoryNavigation } from "../../providers/HistoryNavigationContext";
 import cx from "../../utils/cx";
 import Logger from "../../utils/Logger";
 import ArticleReader, { type ArticleReaderHandle } from "./ArticleReader";
@@ -45,6 +48,40 @@ const logger = Logger.getLogger("EntityView");
 export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
   const { state } = useRouter();
+  const platform = usePlatform();
+  const { pushError } = useErrorSink();
+  const savedHistory = useHistoryNavigation();
+  const historyEnabled = savedHistory?.enabled;
+  const rememberOpened = savedHistory?.opened;
+  const latestHistoryState = useRef(state);
+  latestHistoryState.current = state;
+  const recordedOpening = useRef<number | undefined>(undefined);
+  const { openingOrigin, openingRevision, localHistoryReplay } = state;
+  const onArticleOpened = useCallback(
+    (id: string) => {
+      if (
+        openingRevision === undefined ||
+        recordedOpening.current === openingRevision
+      )
+        return;
+      if (latestHistoryState.current.openingRevision !== openingRevision)
+        return;
+      recordedOpening.current = openingRevision;
+      if (!historyEnabled) return;
+      rememberOpened?.(latestHistoryState.current, id);
+      if (localHistoryReplay && openingOrigin === "ordinary")
+        void platform.recordHistoryVisit(id).catch(pushError);
+    },
+    [
+      openingOrigin,
+      openingRevision,
+      platform,
+      pushError,
+      historyEnabled,
+      rememberOpened,
+      localHistoryReplay,
+    ]
+  );
   const { htmlReaderView: globalView, htmlReaderViewReady } = useAppearance();
   const { entryId, annotationId, url, mimeType, openingFeedId } = state;
   const feeds = useContext(FeedsContext);
@@ -195,8 +232,10 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   // Resolves a bare URL (link / URL bar) into a presentation and writes the
   // result back onto the route. Returns the inline-PDF blob URL, and the URL
   // (if any) whose downloaded content was rejected.
-  const { pdfBlobUrl, blockedUrl, resolve } =
-    useContentLoader(abortControllerRef);
+  const { pdfBlobUrl, blockedUrl, resolve } = useContentLoader(
+    abortControllerRef,
+    onArticleOpened
+  );
 
   // Resolve each selected URL before mounting the HTML reader: even a saved
   // feed entry may need ingestion, or may have a persisted PDF representation.
@@ -215,14 +254,21 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     if (!url) return;
     const signal = abortControllerRef.current.signal;
     void resolveRef
-      .current(url, false, htmlReaderView === "reader")
+      .current(url, false, htmlReaderView === "reader" && !localHistoryReplay)
       .then((result) => {
         if (signal.aborted) return;
         if (result === true) completedLookup.current = url;
         setResolvedUrl(url);
       });
     return abort;
-  }, [url, htmlReaderView, viewReady, abort, abortControllerRef]);
+  }, [
+    url,
+    htmlReaderView,
+    localHistoryReplay,
+    viewReady,
+    abort,
+    abortControllerRef,
+  ]);
 
   const [readerRevision, setReaderRevision] = useState(0);
   const articleReaderRef = useRef<ArticleReaderHandle>(null);
@@ -314,6 +360,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               key={readerRevision}
               htmlReaderView={htmlReaderView}
               ref={articleReaderRef}
+              onArticleOpened={onArticleOpened}
               onOpenInspector={indexing ? openAnnotationInspector : undefined}
               inspectedAnnotationId={
                 inspectorOpen ? drawerTarget?.annotationId : undefined

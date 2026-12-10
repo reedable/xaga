@@ -160,6 +160,8 @@ it("routes built-in shortcuts separately and keeps article selection in its coll
     articleScopeId: entry.id,
     entryId: entry.id,
     url: entry.url,
+    openingOrigin: "ordinary",
+    openingRevision: expect.any(Number),
   });
   await act(async () => router.selectEntity(ALL_ENTITIES));
   expect(router.state).toEqual({

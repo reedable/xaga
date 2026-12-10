@@ -101,6 +101,16 @@ impl LibraryWriter {
         .await?;
         for id in articles.iter() {
             self.finish_trash_deletion(id.clone(), false).await?;
+            let (resp, rx) = oneshot::channel();
+            self.submit(
+                Tier::Interactive,
+                Op::RemoveHistoryVisits {
+                    entry_id: id.clone(),
+                    resp,
+                },
+                rx,
+            )
+            .await?;
         }
         if !favicon_candidates.is_empty()
             && let Some(generation) = self.favicon_scan_generation()

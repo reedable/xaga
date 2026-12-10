@@ -23,6 +23,8 @@ const platform = vi.hoisted(() => ({
   onRefreshOnStartupChanged: vi.fn().mockResolvedValue(() => {}),
   onInlinePdfReaderChanged: vi.fn().mockResolvedValue(() => {}),
   onWindowCloseRequested: vi.fn().mockResolvedValue(() => {}),
+  getReadingHistoryEnabled: vi.fn().mockResolvedValue(false),
+  hasSavedReadingHistory: vi.fn().mockResolvedValue(false),
   getImportMaxBytes: vi.fn().mockResolvedValue(64 * 1024 * 1024),
   getFetchSettings: vi.fn(),
   setFetchSetting: vi.fn(),

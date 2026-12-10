@@ -12,6 +12,7 @@ use crate::fs::FileLock;
 
 mod layout;
 mod manifest;
+pub mod reading_history;
 mod status;
 pub(crate) mod trash;
 pub use status::{LibraryReadOnlyCause, LibraryStatus};
@@ -95,6 +96,8 @@ pub fn open(
                 retire_legacy_lock(library_dir);
             }
             trash::recover(library_dir, &lock).map_err(LibraryFormatError::TrashRecovery)?;
+            reading_history::finish_clear(library_dir)?;
+            reading_history::finish_navigation(library_dir)?;
             Ok(Some(lock))
         }
         None if is_empty()? => {

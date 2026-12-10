@@ -37,6 +37,10 @@ export default class ArticleLoadAttempt {
     return attempt;
   }
 
+  static localHistory(platform: Platform, signal?: AbortSignal) {
+    return new ArticleLoadAttempt(platform, "", signal);
+  }
+
   addEvent(
     step: ArticleDiagnosticStep,
     outcome: ArticleDiagnosticOutcome,

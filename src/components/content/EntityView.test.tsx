@@ -19,6 +19,10 @@ vi.mock("../../hooks/useAppearance", () => ({
 vi.mock("../../hooks/useRouter", () => ({
   default: () => ({ state: mocks.state }),
 }));
+vi.mock("../../platform/Platform", () => ({ usePlatform: () => ({}) }));
+vi.mock("../../hooks/useErrorSink", () => ({
+  useErrorSink: () => ({ pushError: vi.fn() }),
+}));
 vi.mock("../../hooks/useContentLoader", () => ({
   useContentLoader: () => ({
     resolve: mocks.resolve,

@@ -76,6 +76,8 @@ export function EntityListHeader({
     missingPins,
     filter,
     hasSelectedTags,
+    historyPeriod,
+    historyOptions,
     topicSort,
     setTopicSort,
     filterText,
@@ -232,6 +234,17 @@ export function EntityListHeader({
               onChange={handleCollectionChange}
             >
               {indexing && <ListSubheader>Shortcuts</ListSubheader>}
+              {historyPeriod &&
+                !historyOptions.some(({ id }) => id === selectedScope.id) && (
+                  <MenuItem value={selectedScope.id}>
+                    {selectedScope.title}
+                  </MenuItem>
+                )}
+              {historyOptions.map(({ id, title }) => (
+                <MenuItem key={id} value={id}>
+                  {title}
+                </MenuItem>
+              ))}
               {SHORTCUTS.map((s) => (
                 <MenuItem key={s.id} value={s.id}>
                   <Typography component="span" variant="body2">
@@ -346,7 +359,7 @@ export function EntityListHeader({
           value={filter}
           onChange={handleFilter}
         >
-          {!hasSelectedTags && (
+          {!hasSelectedTags && !historyPeriod && (
             <ToggleButton
               data-testid="filter-unread"
               size="small"

@@ -56,6 +56,150 @@ pub(crate) async fn set_document_indexing(
     Ok(())
 }
 
+#[tauri::command]
+pub(crate) async fn get_reading_history_enabled(
+    state: State<'_, AppState>,
+) -> Result<bool, AppError> {
+    use xaga_core::library::LibraryManifest;
+    let library = state.library_path();
+    tokio::task::spawn_blocking(move || LibraryManifest::read(&library))
+        .await
+        .map_err(|_| AppError::Message("Cannot read the library history preference.".into()))?
+        .map(|manifest| manifest.is_some_and(|manifest| manifest.reading_history()))
+        .map_err(xaga_core::library_writer::WriterError::from)
+        .map_err(AppError::from)
+}
+
+#[tauri::command]
+pub(crate) async fn set_reading_history_enabled(
+    enabled: bool,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    super::require_writer(&state)?
+        .set_reading_history(application_version(&app), enabled)
+        .await?;
+    crate::events::emit_app(
+        &app,
+        crate::events::AppEvent::ReadingHistoryEnabled(enabled),
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn has_saved_reading_history(
+    state: State<'_, AppState>,
+) -> Result<bool, AppError> {
+    let library = state.library_path();
+    async {
+        tokio::task::spawn_blocking(move || {
+            xaga_core::library::reading_history::has_saved_history(&library)
+        })
+        .await
+        .map_err(std::io::Error::other)?
+    }
+    .await
+    .map_err(|_| AppError::Message("Cannot check for saved reading history.".into()))
+}
+
+#[tauri::command]
+pub(crate) async fn clear_reading_history(
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    super::require_writer(&state)?
+        .clear_reading_history()
+        .await
+        .map_err(|_| AppError::Message("Cannot clear reading history.".into()))?;
+    crate::events::emit_app(&app, crate::events::AppEvent::ReadingHistoryCleared);
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn list_history_years(state: State<'_, AppState>) -> Result<Vec<i32>, AppError> {
+    let library = state.library_path();
+    async {
+        tokio::task::spawn_blocking(move || {
+            xaga_core::library::reading_history::list_years(&library)
+        })
+        .await
+        .map_err(std::io::Error::other)?
+    }
+    .await
+    .map_err(|_| AppError::Message("Cannot read History years.".into()))
+}
+
+#[tauri::command]
+pub(crate) async fn list_history_entries(
+    period: xaga_core::library::reading_history::HistoryPeriod,
+    as_of: String,
+    after: Option<xaga_core::library::reading_history::HistoryPosition>,
+    saved_only: bool,
+    text: String,
+    state: State<'_, AppState>,
+) -> Result<xaga_core::library::reading_history::HistoryPage, AppError> {
+    let library = state.library_path();
+    xaga_core::library::reading_history::list_entries(
+        &library, period, &as_of, after, saved_only, text,
+    )
+    .await
+    .map_err(|_| AppError::Message("Cannot read this History Collection.".into()))
+}
+
+#[tauri::command]
+pub(crate) async fn record_history_visit(
+    entry_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    if let Some(writer) = state.writer() {
+        writer
+            .record_history_visit(entry_id, None)
+            .await
+            .map_err(|_| AppError::Message("Cannot record the reading visit.".into()))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn get_history_navigation(
+    state: State<'_, AppState>,
+) -> Result<xaga_core::library::reading_history::navigation::NavigationPosition, AppError> {
+    let library = state.library_path();
+    match tokio::task::spawn_blocking(move || {
+        xaga_core::library::reading_history::navigation::read_position(&library)
+    })
+    .await
+    {
+        Ok(Ok(position)) => Ok(position),
+        _ => Err(AppError::Message(
+            "Cannot read saved Back/Forward history.".into(),
+        )),
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn find_history_destination(
+    cursor: u64,
+    forward: bool,
+    state: State<'_, AppState>,
+) -> Result<Option<xaga_core::library::reading_history::navigation::SavedDestination>, AppError> {
+    let library = state.library_path();
+    xaga_core::library::reading_history::navigation::find_destination(&library, cursor, forward)
+        .await
+        .map_err(|_| AppError::Message("Cannot read this saved destination.".into()))
+}
+
+#[tauri::command]
+pub(crate) async fn edit_history_navigation(
+    edit: xaga_core::library::reading_history::navigation::NavigationEdit,
+    state: State<'_, AppState>,
+) -> Result<Option<xaga_core::library::reading_history::navigation::NavigationPosition>, AppError> {
+    super::require_writer(&state)?
+        .edit_history_navigation(edit)
+        .await
+        .map_err(|_| AppError::Message("Cannot save Back/Forward history.".into()))
+}
+
 /// Whether this instance is read-only for the open library (another xaga process holds
 /// the library lock). Same name as the `AppState` accessor and the `library:mode-changed`
 /// event field — one concept, one name at every layer.

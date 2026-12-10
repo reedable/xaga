@@ -32,6 +32,7 @@ import EditSiteDialog from "./components/dialogs/EditSiteDialog";
 import EditFeedDialog from "./components/dialogs/EditFeedDialog";
 import EditTopicDialog from "./components/dialogs/EditTopicDialog";
 import { EntityList } from "./components/list/EntityList";
+import { useHistoryNavigation } from "./providers/HistoryNavigationContext";
 import { ColumnResizeHandle } from "./components/ColumnResizeHandle";
 import { SearchPanel } from "./components/search/SearchPanel";
 import { SearchResultList } from "./components/search/SearchResultList";
@@ -119,6 +120,7 @@ export function AppLayout({
   const sidebarFilter = useSidebarFilter(library);
 
   const platform = usePlatform();
+  const readingHistory = useHistoryNavigation();
   const [clearHistoryOpen, setClearHistoryOpen] = useState(false);
 
   const [, abortControllerRef] = useAbortController();
@@ -273,6 +275,9 @@ export function AppLayout({
             >
               <Sidebar
                 libraryBadgeRef={libraryBadgeRef}
+                historyYears={
+                  readingHistory?.enabled ? readingHistory.years : undefined
+                }
                 filter={sidebarFilter.filter}
                 onFilterChange={sidebarFilter.setFilter}
                 unreadOnly={sidebarFilter.unreadOnly}
@@ -415,7 +420,7 @@ export function AppLayout({
           open={clearHistoryOpen}
           onClose={() => setClearHistoryOpen(false)}
         >
-          <DialogTitle>Clear History</DialogTitle>
+          <DialogTitle>Clear Website Data</DialogTitle>
           <DialogContent>
             <DialogContentText>
               This will clear all cookies and website data from external sites
@@ -437,7 +442,7 @@ export function AppLayout({
                 setClearHistoryOpen(false);
               }}
             >
-              Clear History
+              Clear Website Data
             </Button>
           </DialogActions>
         </Dialog>

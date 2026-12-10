@@ -33,6 +33,8 @@ export const APP_EVENT = [
   "app:error", // payload: AppError (optional diagnosticId)
   "settings:theme", // payload: string
   "settings:sidebar-sort", // payload: SidebarSortMode
+  "history:enabled", // payload: boolean
+  "history:cleared", // payload: none
   "settings:refresh-on-startup", // payload: boolean
   "settings:html-reader-font-family", // payload: string
   "settings:html-reader-font-size", // payload: number
