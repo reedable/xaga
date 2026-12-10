@@ -49,4 +49,4 @@ Site file or an entity cache row, and unpinning does not change Entry data or
 the current reading scope. Site pin writes use the shared writer and read-only checks.
 
 Site targets require library version **0.12** and the explicit
-[CLI upgrade](../../library_upgrade.md#site-pins-012) from older library versions.
+[CLI upgrade](../../library_upgrade.md) from older library versions.
