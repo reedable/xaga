@@ -14,11 +14,11 @@ tasks.
 
 ## Skills
 
-Use the maintenance skills from [reedable-skills](https://github.com/reedable/reedable-skills).
+Use the maintenance skills from [Reedable's shared skills](https://github.com/reedable/reedable/tree/main/skills).
 
-- [`$sweep-dead-code`](https://github.com/reedable/reedable-skills/blob/main/sweep-dead-code/SKILL.md) audits
+- [`$sweep-dead-code`](https://github.com/reedable/reedable/blob/main/skills/maintenance/sweep-dead-code/SKILL.md) audits
   unused code and unnecessarily broad visibility.
-- [`$sweep-hotspot`](https://github.com/reedable/reedable-skills/blob/main/sweep-hotspot/SKILL.md) investigates
+- [`$sweep-hotspot`](https://github.com/reedable/reedable/blob/main/skills/maintenance/sweep-hotspot/SKILL.md) investigates
   responsibility growth in large, frequently changed modules and presents
   potential refactorings for the user's decision.
 
