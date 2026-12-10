@@ -15,10 +15,6 @@ compiled into the binary. The download URL selects an immutable revision. Every
 later load hashes the installed bytes again before fastembed or ONNX Runtime
 receives them.
 
-These checks depend on the expected values being trustworthy and on the app
-binary containing the intended manifest. They establish that the bytes match a
-chosen artifact; they do not establish that the artifact is harmless.
-
 ## The chain of trust
 
 1. **Downloaded and installed bytes are checked against the manifest.** Download
@@ -31,14 +27,10 @@ chosen artifact; they do not establish that the artifact is harmless.
 2. **Expected hashes were compared before recording.** For `model.onnx`, the
    Hugging Face Git-LFS SHA-256 was compared with local hashes of two separate
    downloads at different times. The small non-LFS files have no published
-   SHA-256, so their values came from the two local downloads. Agreement provides
-   evidence against tampering affecting only one observation. It does not exclude
-   an attacker controlling all of those observations consistently.
+   SHA-256, so their values came from the two local downloads.
 3. **The observations used one machine and network environment.** Both downloads
-   and the API request used TLS from one machine. A persistent compromise of its
-   network or trusted certificate authorities could produce matching false data.
-   A genuinely independent network path would provide additional evidence; it
-   was not used.
+   and the API request used TLS from one machine. Xaga has no observation from
+   an independent network path.
 4. **The artifact still depends on its publisher, Qdrant.** Matching bytes remain
    whatever Qdrant uploaded. There is no cryptographic attestation that its ONNX
    conversion of `sentence-transformers/all-MiniLM-L6-v2` is faithful or safe, and
@@ -57,10 +49,8 @@ chosen artifact; they do not establish that the artifact is harmless.
 ## What the behavior check proves
 
 The recorded artifact produced normalized 384-dimensional output when loaded.
-This demonstrates function, not safety. With the hash checks, subsequent loads
-pass the same selected bytes to the model parser, preventing undetected changes
-by the server or after installation. The parser still has to handle that
-artifact safely.
+Subsequent loads verify the same model bytes before passing them to the model
+parser.
 
 ## Load-time verification cost
 

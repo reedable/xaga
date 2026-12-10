@@ -235,10 +235,10 @@ proxied WebKit path for that hostname.
 
 ## Reachable-destination redirect refusal
 
-Use a disposable endpoint on a private, isolated network. Its listener must
-log every accepted TCP connection before reading any application data. Confirm
-the endpoint is reachable and logs a direct HTTP request before and after
-the WebKit test. The fixture accepts the endpoint's private IPv4 address and
+Use a disposable endpoint on a private, isolated network. Configure its
+listener to log each TCP connection before reading application data. Record
+a direct HTTP control request before and after Xaga's WebKit test. The
+fixture accepts the endpoint's private IPv4 address and
 port. It uses the production private-address rule with HTTP and nonstandard
 CONNECT ports enabled, so a port or scheme restriction cannot satisfy the test.
 

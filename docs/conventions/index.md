@@ -28,4 +28,4 @@
 ## Vocabulary
 
 - [Conventional Vocabulary](vocabulary/conventional_vocabulary.md)
-- [Semantic Vocabulary](vocabulary/semantic_vocabulary.md)
+- [Xaga domain vocabulary](vocabulary/semantic_vocabulary.md)

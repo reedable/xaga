@@ -42,17 +42,14 @@ not emit another notification.
 
 ## Reproducible captures
 
-Use the same browser version and operating system for repeated captures. Set:
+Use these settings for Xaga captures:
 
 - Viewport: 1440 × 900 CSS pixels, device scale factor 1.
 - Theme: light (the mock's default); browser color scheme: light.
 - Motion preference: `reduce`, set before loading the page.
 - Locale: `en-US`; timezone: `UTC`.
 - Fonts: the bundled application's CSS font stacks with the mock's initial
-  `system` reader family, size 18, and line height 1.6. Wait for
-  `document.fonts.ready`; use the same installed system fonts across runs.
-- Pointer: move to the same unused corner before screenshots to avoid hover
-  differences after replay.
+  `system` reader family, size 18, and line height 1.6.
 
 For example, with an independently installed Playwright tool:
 
@@ -71,8 +68,7 @@ await page.waitForSelector('html[data-capture-ready="true"]');
 await page.screenshot({ path: "capture.png" });
 ```
 
-Recordings can use the same context settings and observable waits. Producing
-User Guide or training assets is separate from maintaining this capture mode.
+Producing User Guide or training assets is separate from maintaining this capture mode.
 For automated workflows and CI execution, see
 [Browser integration tests](browser_tests.md).
 

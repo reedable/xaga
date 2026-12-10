@@ -6,7 +6,7 @@ Start with the [Reedable engineering principles](https://github.com/reedable/ree
 [development](docs/development/index.md) indexes. Follow their links to read and
 apply the documents relevant to the task before acting.
 
-Before editing for a story, use the `$start-story-implementation` skill from `reedable/skills`.
+When asked to implement an Xaga story, use `$implement`.
 
 Keep rules in their authoritative documents rather than duplicating them here.
 Before reporting completion, follow the required

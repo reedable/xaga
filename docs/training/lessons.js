@@ -1715,7 +1715,7 @@ const TRAINING = {
             path: "../conventions/code/visibility.md",
           },
           {
-            title: "Semantic vocabulary",
+            title: "Xaga domain vocabulary",
             path: "../conventions/vocabulary/semantic_vocabulary.md",
           },
           {

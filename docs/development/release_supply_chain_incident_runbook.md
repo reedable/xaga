@@ -1,17 +1,33 @@
-# Draft release supply chain incident runbook
+# Draft Xaga release supply chain incident runbook
 
-## Triage and containment
+## Xaga release triage
 
-1. The incident lead records the report, time, suspect identifiers, and confidence. Preserve the release record, immutable asset IDs and hashes, uploaded manifest, tag and commit, run and attempt IDs, logs, retained artifacts, action SHAs, and available audit events before they expire. Keep a read-only copy outside the affected account. Preserve relevant credentials' identifiers and audit history without copying secret values into the incident record.
-2. The repository administrator pauses the release workflows and limits publication access if the service or credentials are in scope. The release owner stops publishing drafts and marks known suspect versions in the advisory. Preserve published evidence. Determine which distribution and delisting controls are available for each channel, including immutable GitHub releases, before promising removal. The public advisory should tell users which releases to avoid even if downloads remain accessible.
-3. Scope affected versions using digests, package source and version, commit, build time, run attempt, action revisions, cache information, and platform. Match direct and transitive inputs across final releases and RCs. Include build-only tools, and maintain distinct findings for confirmed, potentially affected, and cleared artifacts. Preserve evidence from user reports without requesting their library contents or credentials in a public issue.
-4. Determine whether users downloaded or launched the app and what permissions it had. Inspect incident-specific indicators such as changes to library files, unexpected processes, and outbound activity using trusted tools. For a runner-only event, scope repository, App, signing and publishing credentials reachable during the affected jobs. For execution on a user's Mac, assess the library and other files or secrets accessible to that process and which credentials may need rotation from a clean device. Separate observed access from possible access.
+- Record the affected Xaga versions and platforms, release asset IDs and hashes,
+  uploaded manifests, tags, commits, and GitHub Actions run and attempt IDs.
+  Include Release Candidate and final Release runs when comparing build inputs.
+- The repository administrator pauses Xaga's release workflows when they are in
+  scope. The release operator stops publishing suspect drafts. Check the
+  repository's immutable release settings when determining what can be withdrawn.
+- For a runner incident, review the Xaga repository, version-bump GitHub App,
+  signing, and publication access available to the affected jobs. If a future
+  release uses an Apple signing identity, include its keys and notarization
+  credentials.
+- If users launched a suspect Xaga build, determine whether the process could
+  access their library and other local files. Keep any investigation of local
+  evidence out of public issues.
 
-## Recovery and user communication
+## macOS recovery
 
-1. The repository administrator and service owners revoke affected credentials and sessions, rotate upstream credentials and App keys as needed, restrict the App installation and job permissions, and review branch, workflow and publication audit records. If an Apple identity is used in a future release, include its keys and notarization credentials in scoping and revocation decisions.
-2. The recovery builder uses a clean environment and independently verifies the source baseline, lockfiles, action and tool revisions, and externally fetched archives. Disable cache reuse from the suspect window. If the normal pipeline or GitHub account remains suspect, rebuild and verify on isolated infrastructure with independently verified artifacts and credentials. A second authorized maintainer compares the manifest and verifies checksums, the build evidence, and, where available, an independently authenticated publisher signature before release.
-3. The release owner publishes a new version and hashes through an authenticated advisory channel. Use a previously established independent channel if GitHub is suspect. Give users affected versions, platforms and hashes, whether launching the app is within scope, steps to quit Xaga and obtain the replacement, and when to preserve local evidence or rotate credentials. Avoid asking users to open the suspect app for version identification. On macOS, users can inspect the app's `Info.plist` for the version and use `shasum -a 256 <download>` to compare the replacement to a hash obtained through the trusted channel. Back up the library after closing Xaga before replacing the app. Verify the version and library behavior after replacement. Treat credentials and local data as potentially exposed only within the incident's evidence and permissions.
-4. Record what was retained, withdrawn or superseded, which versions remain uncertain, how users were notified, who approved the replacement, and which records support closure.
+- Identify the affected Xaga build from the application's `Info.plist` without
+  launching it.
+- Quit Xaga and back up the library before replacing the app. Compare the
+  replacement download with a hash from the authenticated advisory channel using
+  `shasum -a 256 <download>`. Verify the replacement version and library behavior
+  after installation.
 
-**Open ownership decision.** Repository administrators can administer workflows and publication access, and the documented release operator publishes drafts. Assign a primary and backup for pause and publication, a second reviewer for emergency releases, and an independently authenticated advisory channel. Test these roles before relying on them. The runbook describes proposed steps and roles.
+## Open ownership decision
+
+Repository administrators can administer Xaga workflows and publication access.
+The release operator publishes drafts. The primary and backup owners for
+pausing releases and publication, the emergency release reviewer, and the
+independent advisory channel still need to be assigned and tested.

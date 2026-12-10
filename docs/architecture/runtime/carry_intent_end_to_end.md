@@ -1,18 +1,7 @@
-# Carry Intent End-to-End
-
-**A command that knows what the user did passes that information to downstream consumers as typed data, with an appropriate priority. Consumers should not have to infer the action from a generic file-change event.**
-
-## Why the action must be preserved
-
-A command handler knows whether the user marked an article read, bookmarked it,
-added an annotation, or changed Topic membership. A generic “a file changed” event
-loses that distinction. A consumer would have to reread the file and infer the
-change, adding work and delaying the visible result.
+# Xaga commands and queued jobs
 
 See [Definition of Priority](definition_of_priority.md) for how jobs are
 assigned to scheduling tiers.
-
-## Application in this app
 
 - **Commands queue work after saving.** The Tauri command writes through core,
   then queues the typed embedding-service job itself (`state.enqueue(Tier::…,

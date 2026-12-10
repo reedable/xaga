@@ -1,8 +1,11 @@
 # Performance/privacy trade-off: resource teardown is a privacy tool
 
-Xaga tears down its network-facing resources instead of pooling or reusing them: the reqwest fetch clients are built per command invocation (`src-tauri/src/fetch_client.rs`) and discarded afterward, and each article load gets a fresh loader webview that is killed as soon as its HTML is captured (`src-tauri/src/article_loader.rs`). Rebuilding these looks like an inefficiency to be eliminated. It is not only that: the teardown is itself a privacy mechanism, and pooling or reusing these resources would reopen tracking channels that the teardown currently closes.
-
-The underlying principle, shared with the absence of conditional GET (`ETag`/`If-Modified-Since`): **the fetch path keeps no client-side state that a server can write to and read back.** Any such state — a session ticket, a cached validator, a cookie, a warm connection — lets a provider link one request to another and profile the user. The provider tracking the user is the more immediate privacy risk; a third-party observer is secondary.
+Xaga builds its reqwest fetch clients per command in
+`src-tauri/src/fetch_client.rs` and discards them afterward.
+`src-tauri/src/article_loader.rs` uses a fresh loader webview for each capture.
+Together with Xaga's decision to omit conditional GET validators, this keeps
+server-writable state from carrying over to later fetches by default. Xaga
+prioritizes the risk of publishers linking the user's visits.
 
 ## Fetch clients (reqwest): what teardown discards
 

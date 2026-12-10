@@ -13,7 +13,7 @@
 ## Runtime
 
 - [Article loading diagnostics](runtime/article_loading_diagnostics.md)
-- [Carry Intent End-to-End](runtime/carry_intent_end_to_end.md)
+- [Xaga commands and queued jobs](runtime/carry_intent_end_to_end.md)
 - [Crash consistency](runtime/crash_consistency.md)
 - [Definition of Priority](runtime/definition_of_priority.md)
 - [Design Scale](runtime/design_scale.md)

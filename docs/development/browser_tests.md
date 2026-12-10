@@ -229,9 +229,9 @@ and dependency installation, it installs Chromium and runs
 `npm run test:browser -- --max-failures=1` with a 30-minute limit, so it stops
 after the first failed case.
 
-Use **Re-run failed jobs** to retry the browser job and continue with its
-dependents while reusing successful source, Rust, and headless checks. A failed browser job blocks
-PR verification and release packaging. The job uploads `playwright-report/`
+Use **Re-run failed jobs** to retry **Browser tests** in the original Xaga run.
+A failed browser job blocks PR verification and release packaging. The job
+uploads `playwright-report/`
 and `test-results/` as the `browser-integration-<attempt>` artifact, retained for
 14 days, including when browser tests fail.
 
