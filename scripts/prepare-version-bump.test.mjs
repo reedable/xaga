@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { configureCommitSigning } from "./test-signing.mjs";
 
 const source = dirname(fileURLToPath(import.meta.url));
 function fixture(t, version = "0.17.6") {
@@ -74,7 +75,7 @@ function fixture(t, version = "0.17.6") {
   git("init", "--initial-branch=main");
   git("config", "user.name", "Fixture");
   git("config", "user.email", "fixture@example.test");
-  git("config", "commit.gpgsign", "false");
+  configureCommitSigning(directory, git, "fixture@example.test");
   git("add", ".");
   git("commit", "-m", "Initial source");
   git("init", "--bare", "--initial-branch=main", remote);
@@ -107,7 +108,7 @@ if (args[0] === 'api' && args[1] === 'graphql') {
    git('diff', '--cached', '--name-only').split('\\n'));
  for (const {path, contents} of fileChanges.additions)
    assert.equal(contents, fs.readFileSync(path).toString('base64'));
- const oid = git('commit-tree', git('write-tree'), '-p', expectedHeadOid, '-m', message.headline);
+ const oid = git('commit-tree', '-S', git('write-tree'), '-p', expectedHeadOid, '-m', message.headline);
  git('push', '--force-with-lease=' + ref + ':' + expectedHeadOid,
    'origin', oid + ':' + ref);
  console.log(JSON.stringify({data:{createCommitOnBranch:{commit:{oid}}}}));
