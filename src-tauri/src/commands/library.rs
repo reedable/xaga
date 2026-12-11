@@ -70,6 +70,9 @@ pub async fn set_library(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<String, AppError> {
+    if tauri::is_dev() && crate::shutdown::dev_restart_exit_code().is_none() {
+        return Err("Start Xaga with npm run dev to switch libraries in development.".into());
+    }
     let new_path = PathBuf::from(&path);
     {
         let mut operation = state.library_upgrade.lock().unwrap();
@@ -94,11 +97,7 @@ pub async fn set_library(
         *operation = UpgradeState::Running { progress: None };
     }
 
-    // The new library path is now persisted.  Signal the embedding service to
-    // restart, wait for the run loop to finish its current in-flight LanceDB
-    // write and exit cleanly, then spawn a fresh process which boots against
-    // the updated settings.json.  We do not update state.library here — the
-    // new process will read it from disk on startup.
+    // The successor reads the saved path after the old library has shut down.
     crate::begin_shutdown(&app, true, true);
 
     Ok(new_path.to_string_lossy().to_string())
