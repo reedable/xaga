@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { configureCommitSigning } from "./test-signing.mjs";
 import { fileManifest, writeJson } from "./license-materials.mjs";
 
 const source = dirname(fileURLToPath(import.meta.url));
@@ -90,7 +91,7 @@ function fixture(t, version = "0.17.3-dev") {
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
   git("init", "--initial-branch=main");
-  git("config", "commit.gpgsign", "false");
+  configureCommitSigning(directory, git, "fixture@example.test");
   git("config", "tag.gpgsign", "false");
   git("config", "user.name", "Fixture");
   git("config", "user.email", "fixture@example.test");
@@ -132,7 +133,7 @@ if (args[0] === 'api' && args[1] === 'graphql') {
    assert.equal(contents, fs.readFileSync(path).toString('base64'));
  const ref = "refs/heads/" + branch.branchName;
  const tree = process.env.WRONG_TREE ? git('rev-parse', expectedHeadOid + '^{tree}') : git('write-tree');
- const oid = git('commit-tree', tree, '-p', expectedHeadOid, '-m', message.headline);
+ const oid = git('commit-tree', '-S', tree, '-p', expectedHeadOid, '-m', message.headline);
  git('push', '--force-with-lease=' + ref + ':' + expectedHeadOid,
    'origin', oid + ':' + ref);
  console.log(JSON.stringify({data:{createCommitOnBranch:{commit:{oid: process.env.WRONG_OID ? expectedHeadOid : oid}}}}));
@@ -727,6 +728,7 @@ test("a concurrent branch push during final publication rejects the atomic updat
   built(f, "release");
   const other = f.git(
     "commit-tree",
+    "-S",
     f.git("rev-parse", `${f.start}^{tree}`),
     "-p",
     f.start,

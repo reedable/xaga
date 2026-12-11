@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { act, useEffect, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
