@@ -1,7 +1,15 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import type { StartupListStatus } from "../list/EntityList";
 import SidebarSortControl from "./SidebarSortControl";
 import { DeleteOutlined, Newspaper, Refresh } from "@mui/icons-material";
-import { IconButton, List, MenuItem, TextField, Tooltip } from "@mui/material";
+import {
+  ButtonBase,
+  IconButton,
+  List,
+  MenuItem,
+  TextField,
+  Tooltip,
+} from "@mui/material";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ALL_ENTITIES, TRASH } from "../../Shortcuts";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
@@ -36,7 +44,7 @@ type SidebarProps = {
   onUnreadOnlyChange: (value: boolean) => void;
   onAddFeed: () => void;
   onAddTopic: () => void;
-  listInitializing?: boolean;
+  startupListStatus?: StartupListStatus;
   libraryBadgeRef?: (element: HTMLSpanElement | null) => void;
 };
 
@@ -50,7 +58,7 @@ export function Sidebar({
   onAddFeed,
   onAddTopic,
   libraryBadgeRef,
-  listInitializing,
+  startupListStatus,
 }: SidebarProps) {
   const toolbarRef = useRef<HTMLDivElement>(null);
   const listsRef = useRef<HTMLDivElement>(null);
@@ -218,10 +226,23 @@ export function Sidebar({
             className={css.LibraryBadgeSlot}
             ref={libraryBadgeRef}
           />
-        ) : listInitializing ? (
+        ) : startupListStatus?.kind === "checking" ? (
           <span key="initializing" role="status" className={css.StartupBadge}>
             Updating…
           </span>
+        ) : startupListStatus?.kind === "update" ? (
+          <ButtonBase
+            key="update"
+            className={cx(
+              css.StartupBadge,
+              css.StartupUpdate,
+              css.ToolbarButton
+            )}
+            aria-label="Show updated list"
+            onClick={startupListStatus.apply}
+          >
+            Update
+          </ButtonBase>
         ) : null}
         <SidebarSortControl
           className={css.ToolbarButton}

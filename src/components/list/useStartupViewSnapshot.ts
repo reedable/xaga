@@ -11,7 +11,8 @@ import {
 
 export function useStartupViewSnapshot(
   data: ReturnType<typeof useEntityListData>,
-  { entryId, annotationId }: NavigationState
+  { entryId, annotationId }: NavigationState,
+  enabled: boolean
 ) {
   const platform = usePlatform();
   const [library, setLibrary] = useState<{
@@ -47,7 +48,7 @@ export function useStartupViewSnapshot(
     loading,
   } = data;
   useEffect(() => {
-    if (!path || !snapshotResult || loading) return;
+    if (!enabled || !path || !snapshotResult || loading) return;
     if (
       displayEntities.length &&
       (!range || range.startIndex >= displayEntities.length)
@@ -80,6 +81,7 @@ export function useStartupViewSnapshot(
     }, 150);
     return () => clearTimeout(timer);
   }, [
+    enabled,
     path,
     snapshotResult,
     displayEntities,

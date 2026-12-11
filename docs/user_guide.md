@@ -37,7 +37,10 @@ If the library index is still initializing, Xaga shows **Updating…** in the
 sidebar. **Read-only** takes precedence if it also applies. When **Keep main
 window state between launches** is enabled and a saved list is available,
 the list shows **Saved view**. Select an item there to open the current saved
-article while search is still getting ready.
+article while search is still getting ready. If Xaga finds changes in the
+displayed list, **Update** appears. Select it when you’re ready to see the
+latest rows. If the sidebar is hidden or shows **Read-only**, look for
+**Update** in the list. If the check fails, use **Retry** beside the saved view.
 
 ## Download the search model
 

@@ -1,5 +1,6 @@
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { SavedStartupList } from "./SavedStartupList";
+import { matchesStartupViewport } from "./startupViewSnapshot";
 import type { StartupView } from "./useRestoreStartupView";
 import { useEntityListData } from "./useEntityListData";
 import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
@@ -22,12 +23,13 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type MouseEvent,
 } from "react";
-import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
+import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
@@ -62,9 +64,15 @@ function getEmptyMessage(filter: Filter, filterText: string): string {
   return filterText ? `No ${label} match "${filterText}"` : `No ${label}`;
 }
 
+export type StartupListStatus =
+  | { kind: "checking" }
+  | { kind: "update"; apply: () => void };
+
+const checkingStartupList: StartupListStatus = { kind: "checking" };
+
 type EntityListProps = {
   startupView?: StartupView;
-  onInitializingChange?: (initializing: boolean) => void;
+  onStartupStatusChange?: (status?: StartupListStatus) => void;
   filter: Filter;
   onFilterChange: (filter: Filter) => void;
   className?: string;
@@ -76,7 +84,7 @@ type EntityListProps = {
 
 export function EntityList({
   startupView,
-  onInitializingChange,
+  onStartupStatusChange,
   filter: collectionFilter,
   onFilterChange,
   className,
@@ -174,33 +182,100 @@ export function EntityList({
     readOnly,
     replaceAnnotationSelection,
   });
-  const recordViewport = useStartupViewSnapshot(data, state);
-  const [hasLoadedLiveList, setHasLoadedLiveList] = useState(false);
-  const firstLiveResult = !hasLoadedLiveList && !!data.snapshotResult;
-  useEffect(() => {
-    if (!firstLiveResult) return;
-    const frame = requestAnimationFrame(() => setHasLoadedLiveList(true));
-    return () => cancelAnimationFrame(frame);
-  }, [firstLiveResult]);
-  const savedView =
+  const [dismissedStartupView, dismissStartupView] = useState(false);
+  const [comparison, setComparison] = useState<
+    | { kind: "match" }
+    | { kind: "different"; fresh: NonNullable<typeof data.snapshotResult> }
+  >();
+  const [liveAnchor, setLiveAnchor] = useState<string>();
+  const savedAnchor = useRef<string | undefined>(undefined);
+  const startupContextApplied =
     startupView &&
-    !hasLoadedLiveList &&
+    startupView === appliedStartupFilter &&
+    startupView === data.appliedStartupView;
+  const startupFiltersMatch =
+    startupView &&
     (!startupView.filter || data.filter === startupView.filter) &&
-    data.filterText === startupView.text
+    data.filterText === startupView.text &&
+    JSON.stringify(data.filterTagIds) ===
+      JSON.stringify(startupView.filterTagIds) &&
+    // Startup keeps Topics on Most recent until the user changes the sort.
+    (startupView.collection.kind !== "topic" || data.topicSort === "timestamp");
+
+  if (!dismissedStartupView && startupContextApplied && !startupFiltersMatch)
+    dismissStartupView(true);
+  const savedView =
+    !dismissedStartupView && startupFiltersMatch && startupContextApplied
       ? startupView
       : undefined;
+  const { applyStartupResult, snapshotResult: fresh } = data;
+  if (
+    savedView &&
+    fresh?.entities &&
+    !comparison &&
+    JSON.stringify(data.queryTagIds) ===
+      JSON.stringify(savedView.filterTagIds) &&
+    JSON.stringify(fresh.collection) === JSON.stringify(savedView.collection)
+  ) {
+    setComparison(
+      matchesStartupViewport(savedView, fresh.entities)
+        ? { kind: "match" }
+        : { kind: "different", fresh }
+    );
+  } else if (comparison && !savedView) {
+    setComparison(undefined);
+  }
+
   const [initializingAtMount] = useState(data.initializing);
   const startupPending =
-    initializingAtMount &&
-    !data.liveRequestSettled &&
-    !data.restoredScopeMissing;
-  const showingStartupView =
-    startupPending ||
-    (!!savedView && !data.snapshotResult && !data.restoredScopeMissing);
-  useEffect(() => {
-    onInitializingChange?.(startupPending);
-    return () => onInitializingChange?.(false);
-  }, [onInitializingChange, startupPending]);
+    !data.restoredScopeMissing &&
+    (savedView
+      ? !comparison && (!data.liveRequestSettled || data.loading)
+      : initializingAtMount && !data.liveRequestSettled);
+  const showingStartupView = !!savedView || startupPending;
+
+  const applyUpdate = useCallback(() => {
+    if (
+      !savedView ||
+      comparison?.kind !== "different" ||
+      !applyStartupResult(comparison.fresh)
+    )
+      return;
+    setLiveAnchor(savedAnchor.current ?? savedView.anchor);
+    dismissStartupView(true);
+    if (
+      document.activeElement?.getAttribute("aria-label") === "Show updated list"
+    )
+      headerRef.current?.focus({ preventScroll: true });
+  }, [applyStartupResult, comparison, savedView]);
+  const hasStartupUpdate = !!savedView && comparison?.kind === "different";
+  const startupStatus = useMemo<StartupListStatus | undefined>(() => {
+    if (startupPending) return checkingStartupList;
+    if (hasStartupUpdate) return { kind: "update", apply: applyUpdate };
+  }, [applyUpdate, hasStartupUpdate, startupPending]);
+  useLayoutEffect(() => {
+    onStartupStatusChange?.(startupStatus);
+    return () => onStartupStatusChange?.(undefined);
+  }, [onStartupStatusChange, startupStatus]);
+
+  const recordViewport = useStartupViewSnapshot(
+    data,
+    state,
+    !showingStartupView
+  );
+  const handleLiveRange = useCallback(
+    (range: ListRange) => {
+      recordViewport(range);
+      setLiveAnchor(undefined);
+    },
+    [recordViewport]
+  );
+  const handleSavedRange = useCallback(
+    (range: ListRange) => {
+      savedAnchor.current = savedView?.rows[range.startIndex]?.id;
+    },
+    [savedView]
+  );
   const {
     tagIds,
     filter,
@@ -338,6 +413,10 @@ export function EntityList({
   useEffect(() => {
     if (!returnFocus) return;
     const restore = () => {
+      if (showingStartupView) {
+        headerRef.current?.focus({ preventScroll: true });
+        return;
+      }
       const index = displayEntities.findIndex(
         (entity) => entity.id === state.entryId
       );
@@ -358,7 +437,7 @@ export function EntityList({
         });
     };
     return registerReturnFocus(returnFocus, restore);
-  }, [returnFocus, displayEntities, state.entryId]);
+  }, [returnFocus, displayEntities, state.entryId, showingStartupView]);
 
   // Up/Down move the selection to the adjacent visible entity, clamped at both
   // ends (no wrap). Selecting reuses selectEntity, so it loads the entity's content
@@ -472,7 +551,15 @@ export function EntityList({
         (savedView ? (
           <SavedStartupList
             snapshot={savedView}
-            liveUnavailable={!startupPending}
+            onRangeChanged={handleSavedRange}
+            retry={
+              !startupPending && !comparison ? data.retryStartupList : undefined
+            }
+            apply={
+              hasStartupUpdate && (readOnly || isSelectableHeader)
+                ? applyUpdate
+                : undefined
+            }
             selectedId={selectedEntityId}
             onOpen={(row) =>
               selectSavedArticle(
@@ -593,17 +680,15 @@ export function EntityList({
             ref={virtuosoRef}
             className={css.List}
             data={displayEntities}
-            {...(savedView?.anchor
+            {...(liveAnchor
               ? {
                   initialTopMostItemIndex: Math.max(
                     0,
-                    displayEntities.findIndex(
-                      ({ id }) => id === savedView.anchor
-                    )
+                    displayEntities.findIndex(({ id }) => id === liveAnchor)
                   ),
                 }
               : {})}
-            rangeChanged={recordViewport}
+            rangeChanged={handleLiveRange}
             itemContent={(_index, entity) => (
               <EntityListRow
                 entity={entity}

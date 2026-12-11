@@ -1,5 +1,11 @@
 import { control, expect, test } from "./fixtures";
 
+async function finishStartup(page: import("@playwright/test").Page) {
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("capture:finish-startup"))
+  );
+}
+
 test("restores a saved viewport and opens the current article before readiness", async ({
   page,
 }) => {
@@ -16,21 +22,33 @@ test("restores a saved viewport and opens the current article before readiness",
   await expect(
     page.getByText("This saved article is unavailable.")
   ).toBeVisible();
-  await page.evaluate(() =>
-    window.dispatchEvent(new Event("capture:finish-startup"))
-  );
+  await finishStartup(page);
   await expect(sort).toBeEnabled();
   await expect(sort).toHaveText("Sort by most recent");
+  const update = page.getByRole("button", { name: "Show updated list" });
+  await expect(update).toBeVisible();
+  await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Saved garden row" }).click();
+  const reader = await page.getByTestId("entry-reader").elementHandle();
+  await update.click();
   await expect(page.getByText("Saved view", { exact: true })).not.toBeVisible();
+  await expect(
+    page
+      .getByTestId("entity-list-scroller")
+      .getByRole("button", { name: /A garden for every season/ })
+  ).toHaveClass(/Mui-selected/);
+  expect(
+    await page
+      .getByTestId("entry-reader")
+      .evaluate((node, previous) => node === previous, reader)
+  ).toBe(true);
 });
 
 test("shows an initializing list for a cache miss", async ({ page }) => {
   await page.goto("/?scenario=startup-view-miss");
   await expect(page.getByText("Initializing list…")).toBeVisible();
   await expect(page.getByText("Updating…", { exact: true })).toBeVisible();
-  await page.evaluate(() =>
-    window.dispatchEvent(new Event("capture:finish-startup"))
-  );
+  await finishStartup(page);
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
   await expect(page.getByText("Updating…", { exact: true })).not.toBeVisible();
 });
@@ -47,6 +65,16 @@ test("keeps Read-only above the startup badge and can read saved rows", async ({
   await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Saved garden row" }).click();
   await expect(page.locator("iframe").first()).toBeVisible();
+  await finishStartup(page);
+  const update = page
+    .locator("#entity-list-column")
+    .getByRole("button", { name: "Show updated list" });
+  await expect(update).toBeVisible();
+  await expect(
+    control(page, "button", "library-options-trigger")
+  ).toBeVisible();
+  await update.click();
+  await expect(page.getByTestId("entry-reader")).toBeVisible();
 });
 
 test("does not restore a saved startup view when indexing is disabled", async ({
@@ -59,4 +87,99 @@ test("does not restore a saved startup view when indexing is disabled", async ({
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
   await expect(page.getByText("Saved view", { exact: true })).not.toBeVisible();
   await expect(page.getByText("Updating…", { exact: true })).not.toBeVisible();
+});
+
+test("clears Updating for a match without replacing the saved row", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=startup-view-match");
+  const row = page.getByRole("button", { name: /A garden for every season/ });
+  await expect(row).toHaveClass(/Mui-selected/);
+  await expect(page.getByText("Updating…", { exact: true })).toBeVisible();
+  const savedRow = await row.elementHandle();
+  await finishStartup(page);
+  await expect(page.getByText("Updating…", { exact: true })).not.toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Show updated list" })
+  ).not.toBeVisible();
+  await expect(row).toHaveClass(/Mui-selected/);
+  expect(
+    await row.evaluate((node, previous) => node === previous, savedRow)
+  ).toBe(true);
+});
+
+test("keeps the saved viewport and offers Retry after a failed check", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=startup-view-retry");
+  await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
+  await finishStartup(page);
+  await expect(page.getByText("Live list unavailable")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Saved garden row" })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Show updated list" })
+  ).toBeVisible();
+  await expect(page.getByText("Live list unavailable")).not.toBeVisible();
+});
+
+for (const change of ["collection", "filter"] as const) {
+  test(`discards the pending check after changing the ${change}`, async ({
+    page,
+  }) => {
+    await page.goto("/?scenario=startup-view-delayed");
+    await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
+    await finishStartup(page);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-startup-query-pending",
+      "true"
+    );
+    if (change === "collection")
+      await page.getByText("All items", { exact: true }).first().click();
+    else await page.getByTestId("filter-unread").click();
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("capture:release-startup-query"))
+    );
+    await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
+    await expect(
+      page.getByText("Saved view", { exact: true })
+    ).not.toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Show updated list" })
+    ).not.toBeVisible();
+  });
+}
+
+test("applies the update at the current saved scroll anchor", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=startup-view-scrolled");
+  await page.addStyleTag({
+    content:
+      '[data-testid="saved-entity-list-scroller"], [data-testid="entity-list-scroller"] { max-height: 180px; }',
+  });
+  const saved = page.getByTestId("saved-entity-list-scroller");
+  const live = page.getByTestId("entity-list-scroller");
+  const firstVisibleTitle = (scroller: typeof saved) =>
+    scroller.evaluate((node) => {
+      const viewport = node.getBoundingClientRect();
+      return [...node.querySelectorAll(".MuiListItemButton-root")]
+        .find((row) => row.getBoundingClientRect().bottom > viewport.top + 1)
+        ?.querySelector(".MuiListItemText-primary")?.textContent;
+    });
+  await expect(saved).toBeVisible();
+  await expect.poll(() => firstVisibleTitle(saved)).toBe("Previous title");
+  await saved.evaluate((node) => {
+    node.scrollTop = 540;
+  });
+  await expect.poll(() => firstVisibleTitle(saved)).toMatch(/^Viewport row /);
+  const anchor = await firstVisibleTitle(saved);
+  await finishStartup(page);
+  const update = page.getByRole("button", { name: "Show updated list" });
+  await expect(update).toBeVisible();
+  await expect.poll(() => firstVisibleTitle(saved)).toBe(anchor);
+  await update.click();
+  await expect.poll(() => firstVisibleTitle(live)).toBe(anchor);
 });

@@ -17,6 +17,11 @@
   white-space: nowrap;
 }
 
+.StartupUpdate:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 .Sidebar {
   --width: var(--sidebar-width, var(--sidebar-width-default));
 
