@@ -110,6 +110,47 @@ impl EmbeddingsDb {
         Ok(())
     }
 
+    /// Sets reading state on the existing Entry rows for `ids` in one commit,
+    /// preserving every other column.
+    pub(crate) async fn set_unread_batch(
+        &self,
+        ids: &[String],
+        is_unread: bool,
+    ) -> Result<(), EmbeddingsError> {
+        self.set_entry_column(ids, "is_unread", is_unread.to_string())
+            .await
+    }
+
+    /// Sets the color on the existing Entry rows for `ids` in one commit; an
+    /// empty color removes the marking.
+    pub(crate) async fn set_color_batch(
+        &self,
+        ids: &[String],
+        color: &str,
+    ) -> Result<(), EmbeddingsError> {
+        self.set_entry_column(ids, "color", format!("'{}'", color.replace('\'', "''")))
+            .await
+    }
+
+    async fn set_entry_column(
+        &self,
+        ids: &[String],
+        column: &str,
+        value: String,
+    ) -> Result<(), EmbeddingsError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.ensure_owned()?;
+        self.table
+            .update()
+            .only_if(format!("kind = 'entry' AND {}", Self::id_predicate(ids)))
+            .column(column, value)
+            .execute()
+            .await?;
+        Ok(())
+    }
+
     /// Inserts an embedding row, replacing any existing row with the same id.
     pub(crate) async fn upsert(&self, entry: EmbeddingEntry) -> Result<(), EmbeddingsError> {
         // Delete before insert rather than using merge_insert.

@@ -44,6 +44,7 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "replace_annotation",
     "remove_annotation",
     "mark_entry_read",
+    "mark_entries_read",
     "mark_entry_unread",
     "add_feed",
     "refresh_all_feeds",

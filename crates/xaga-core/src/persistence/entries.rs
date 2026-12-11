@@ -249,7 +249,7 @@ pub async fn read_entry_with_writer(
     Ok(entry)
 }
 
-async fn read_entry_file(
+pub(crate) async fn read_entry_file(
     library_dir: &Path,
     id: &str,
     writer: Option<&crate::library_writer::LibraryWriter>,

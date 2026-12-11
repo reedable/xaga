@@ -14,6 +14,7 @@ import {
   FeedRefreshOutcomeSchema,
   DiagnosticIdSchema,
   EntriesSchema,
+  EntryFailuresSchema,
   ListEntitiesSchema,
   TagsSchema,
   FeedSchema,
@@ -603,6 +604,26 @@ export class TauriPlatform implements Platform {
 
     const result = await invoker<unknown>("mark_entry_read", { id });
     return EntrySchema.transform(toEntry).parse(result);
+  }
+
+  async markEntriesRead(
+    signal: AbortSignal,
+    ids: string[]
+  ): Promise<SerializedAppError[]> {
+    const name = "mark_entries_read";
+    const invoker = decorate(invoke)
+      .with(abortable, { signal })
+      .with(logged, { logger, name });
+
+    const failures = EntryFailuresSchema.parse(
+      await invoker<unknown>(name, { ids })
+    );
+    return failures.map(({ id, error }) => {
+      if (errorCode(error) === "entry:external-edit") {
+        emitDocumentConflict({ kind: "entry", id });
+      }
+      return { ...(error as SerializedAppError), operation: name, target: id };
+    });
   }
 
   async markEntryUnread(signal: AbortSignal, id: string): Promise<Entry> {

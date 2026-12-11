@@ -104,6 +104,18 @@ pub enum Job {
         tag_ids: Vec<String>,
         annotation_tag_ids: crate::tags::AnnotationTagIds,
     },
+    /// [`Job::UpsertEntry`] for many Entries, writing their rows together. Producers
+    /// queue at most [`INDEX_BATCH_SIZE`] per job so other work can run between jobs.
+    UpsertEntryBatch {
+        upserts: Vec<EntryUpsert>,
+    },
+    /// Copy the saved reading state and color of many Entries to their rows. The
+    /// values are read from the files when the job runs: a later change can be saved
+    /// and queued before this job is. `response` fires when the rows are written.
+    SyncStateBatch {
+        ids: Vec<String>,
+        response: Option<tokio::sync::oneshot::Sender<()>>,
+    },
     /// Topic created/edited: sync the row from the carried `Topic`, then defer an `EmbedTopic`.
     UpsertTopic {
         topic: Topic,
@@ -165,6 +177,16 @@ pub enum Job {
     Reset {
         library_dir: PathBuf,
     },
+}
+
+/// Most Entries a batch job writes per database commit.
+pub const INDEX_BATCH_SIZE: usize = 1024;
+
+/// One Entry of a [`Job::UpsertEntryBatch`], carrying what [`Job::UpsertEntry`] does.
+pub struct EntryUpsert {
+    pub article: Article,
+    pub tag_ids: Vec<String>,
+    pub annotation_tag_ids: crate::tags::AnnotationTagIds,
 }
 
 /// Priority tiers. A `Job` is enqueued onto exactly one tier; the loop drains
@@ -922,6 +944,125 @@ async fn can_sync_article(writer: &crate::library_writer::LibraryWriter, id: &st
     }
 }
 
+/// Applies the checks and tag corrections an upsert needs before its row is
+/// written. False when the Entry must be skipped.
+async fn prepare_upsert(
+    writer: &crate::library_writer::LibraryWriter,
+    db: &EmbeddingsDb,
+    upsert: &mut EntryUpsert,
+    tag_changes: &std::collections::HashMap<String, std::collections::HashMap<String, bool>>,
+    merged_tags: &std::collections::HashSet<String>,
+    annotation_parents: &std::collections::HashSet<String>,
+    correction_failed: &mut bool,
+) -> bool {
+    let EntryUpsert {
+        article,
+        tag_ids,
+        annotation_tag_ids,
+    } = upsert;
+    if !can_sync_article(writer, &article.meta.id).await {
+        return false;
+    }
+    let result = async {
+        if annotation_parents.contains(&article.meta.id) {
+            refresh_annotation_snapshot(writer, article, annotation_tag_ids).await?;
+        }
+        prepare_annotation_tags(
+            writer,
+            db,
+            article,
+            annotation_tag_ids,
+            tag_changes,
+            merged_tags,
+        )
+        .await?;
+        let changes = tag_changes.get(&article.meta.id);
+        prepare_entry_tags(writer, db, &article.meta.id, tag_ids, changes, merged_tags).await
+    }
+    .await;
+    if let Err(error) = result {
+        writer.report_tag_error(error);
+        *correction_failed = true;
+        return false;
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn upsert_entries(
+    upserts: Vec<EntryUpsert>,
+    arrival: Tier,
+    writer: &crate::library_writer::LibraryWriter,
+    db: &EmbeddingsDb,
+    senders: &Senders,
+    events: &Events,
+    tag_changes: &std::collections::HashMap<String, std::collections::HashMap<String, bool>>,
+    merged_tags: &std::collections::HashSet<String>,
+    annotation_parents: &std::collections::HashSet<String>,
+    correction_failed: &mut bool,
+) {
+    let mut upserts = upserts.into_iter().peekable();
+    while upserts.peek().is_some() {
+        let mut prepared = Vec::new();
+        for mut upsert in upserts.by_ref().take(INDEX_BATCH_SIZE) {
+            if prepare_upsert(
+                writer,
+                db,
+                &mut upsert,
+                tag_changes,
+                merged_tags,
+                annotation_parents,
+                correction_failed,
+            )
+            .await
+            {
+                prepared.push(upsert);
+            }
+        }
+        match super::pipeline::sync_entry_rows(
+            &prepared,
+            db,
+            &events.unread,
+            &events.bookmarked,
+            &events.annotation,
+        )
+        .await
+        {
+            Ok(true) => {}
+            Ok(false) => *correction_failed = true,
+            Err(error) => {
+                log::error!("upsert_entry batch failed: {error}");
+                *correction_failed = true;
+            }
+        }
+        for upsert in prepared {
+            senders.enqueue(
+                arrival.embed_follow(),
+                Job::EmbedEntry {
+                    article: upsert.article,
+                },
+            );
+        }
+    }
+}
+
+// A file that cannot be read is skipped so the other rows are still written.
+async fn sync_saved_states(
+    library: &std::path::Path,
+    db: &EmbeddingsDb,
+    events: &Events,
+    ids: &[String],
+) -> Result<(), EmbeddingsError> {
+    let mut saved = Vec::with_capacity(ids.len());
+    for id in ids {
+        match crate::persistence::entries::read_entry_file(library, id, None).await {
+            Ok(entry) => saved.push(entry),
+            Err(error) => log::warn!("sync_state skipped id={id}: {error}"),
+        }
+    }
+    super::pipeline::apply_saved_states(db, saved, &events.unread, &events.bookmarked).await
+}
+
 /// Executes a single work `Job`. The control-flow variants (Shutdown / Reset /
 /// StartRecovery) are handled by the loop's control arm, not here. `arrival` is the tier
 /// the job was dequeued from; deferred embeddings follow the existing tier policy,
@@ -1078,51 +1219,33 @@ async fn handle_job(
             let _ = response.send(result);
         }
         Job::UpsertEntry {
-            mut article,
-            mut tag_ids,
-            mut annotation_tag_ids,
+            article,
+            tag_ids,
+            annotation_tag_ids,
         } => {
-            if !can_sync_article(writer, &article.meta.id).await {
-                return;
-            }
-            if annotation_parents.contains(&article.meta.id) {
-                if let Err(error) =
-                    refresh_annotation_snapshot(writer, &mut article, &mut annotation_tag_ids).await
-                {
-                    writer.report_tag_error(error);
-                    *correction_failed = true;
-                    return;
-                }
-            }
-            if let Err(error) = prepare_annotation_tags(
+            let mut upsert = EntryUpsert {
+                article,
+                tag_ids,
+                annotation_tag_ids,
+            };
+            if !prepare_upsert(
                 writer,
                 db,
-                &mut article,
-                &mut annotation_tag_ids,
+                &mut upsert,
                 tag_changes,
                 merged_tags,
+                annotation_parents,
+                correction_failed,
             )
             .await
             {
-                writer.report_tag_error(error);
-                *correction_failed = true;
                 return;
             }
-            let changes = tag_changes.get(&article.meta.id);
-            if let Err(error) = prepare_entry_tags(
-                writer,
-                db,
-                &article.meta.id,
-                &mut tag_ids,
-                changes,
-                merged_tags,
-            )
-            .await
-            {
-                writer.report_tag_error(error);
-                *correction_failed = true;
-                return;
-            }
+            let EntryUpsert {
+                article,
+                tag_ids,
+                annotation_tag_ids,
+            } = upsert;
             if let Err(e) = super::pipeline::sync_entry_row_with_tag_changes(
                 &article,
                 db,
@@ -1141,6 +1264,31 @@ async fn handle_job(
             // Defer the ONNX embed to the appropriate lower tier, carrying the object forward
             // so the embed pass never re-reads the file.
             senders.enqueue(arrival.embed_follow(), Job::EmbedEntry { article });
+        }
+        Job::UpsertEntryBatch { upserts } => {
+            upsert_entries(
+                upserts,
+                arrival,
+                writer,
+                db,
+                senders,
+                events,
+                tag_changes,
+                merged_tags,
+                annotation_parents,
+                correction_failed,
+            )
+            .await;
+        }
+        Job::SyncStateBatch { ids, response } => {
+            for ids in ids.chunks(INDEX_BATCH_SIZE) {
+                if let Err(e) = sync_saved_states(writer.library_dir(), db, events, ids).await {
+                    log::error!("sync_state batch failed n={}: {e}", ids.len());
+                }
+            }
+            if let Some(response) = response {
+                let _ = response.send(());
+            }
         }
         Job::UpsertTopic { topic } => {
             if let Err(e) = sync_topic_row(&topic, db).await {
@@ -1746,7 +1894,11 @@ mod annotation_assignment_queue_tests {
 }
 
 #[cfg(test)]
+mod batch_tests;
+#[cfg(test)]
 mod interactive_burst;
+#[cfg(test)]
+mod mark_all_read_scaling;
 
 #[cfg(all(test, unix))]
 mod recover_tests {

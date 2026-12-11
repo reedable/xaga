@@ -877,6 +877,23 @@ export class MockPlatform implements Platform {
   };
   markEntryRead: Platform["markEntryRead"] = async (_signal, id) =>
     this.entryChange(id, { isUnread: false }, "onUnreadChanged");
+  markEntriesRead: Platform["markEntriesRead"] = async (_signal, ids) => {
+    // The failure scenario refuses the first Entry and saves the others.
+    const refused =
+      this.scenario === "mark-read-failure" ? ids.slice(0, 1) : [];
+    ids
+      .filter((id) => !refused.includes(id))
+      .forEach((id) =>
+        this.entryChange(id, { isUnread: false }, "onUnreadChanged")
+      );
+    return refused.map((id) => ({
+      code: "entry:io",
+      message: "Could not save fixture read status.",
+      detail: "",
+      operation: "mark_entries_read",
+      target: id,
+    }));
+  };
   markEntryUnread: Platform["markEntryUnread"] = async (_signal, id) =>
     this.entryChange(id, { isUnread: true }, "onUnreadChanged");
   addBookmark: Platform["addBookmark"] = async (_signal, id, color) => {

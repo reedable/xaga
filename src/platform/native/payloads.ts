@@ -441,6 +441,17 @@ export const FeedRefreshOutcomeSchema = z.object({
   ),
 });
 export const DiagnosticIdSchema = z.string();
+export const EntryFailuresSchema = z.array(
+  z.object({
+    id: z.string(),
+    error: z.object({
+      code: z.string(),
+      message: z.string(),
+      detail: z.string(),
+    }),
+  })
+);
+
 export const EntriesSchema = z.array(EntrySchema.transform(toEntry));
 export const ListEntitiesSchema = z.array(
   ListEntitySchema.transform(toListEntity)

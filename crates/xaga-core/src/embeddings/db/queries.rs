@@ -1,5 +1,70 @@
 use super::*;
 
+fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
+    let get_str = |name: &str| -> String {
+        batch
+            .column_by_name(name)
+            .and_then(|c| c.as_any().downcast_ref::<StringArray>())
+            .map(|a| a.value(i).to_string())
+            .unwrap_or_default()
+    };
+    let read_list = |name: &str| -> Vec<String> {
+        batch
+            .column_by_name(name)
+            .and_then(|c| c.as_any().downcast_ref::<ListArray>())
+            .map(|arr| {
+                let entity = arr.value(i);
+                entity
+                    .as_any()
+                    .downcast_ref::<StringArray>()
+                    .map(|s| (0..s.len()).map(|j| s.value(j).to_string()).collect())
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default()
+    };
+    let get_bool = |name: &str| -> bool {
+        batch
+            .column_by_name(name)
+            .and_then(|c| c.as_any().downcast_ref::<BooleanArray>())
+            .map(|a| a.value(i))
+            .unwrap_or(false)
+    };
+    // `None` when the vector column is null for this row (not yet embedded).
+    let vector = batch
+        .column_by_name("vector")
+        .and_then(|c| c.as_any().downcast_ref::<FixedSizeListArray>())
+        .and_then(|arr| {
+            if arr.is_null(i) {
+                return None;
+            }
+            let values = arr.value(i);
+            values
+                .as_any()
+                .downcast_ref::<Float32Array>()
+                .map(|f| f.values().to_vec())
+        });
+
+    EmbeddingEntry {
+        id: get_str("id"),
+        kind: get_str("kind").parse().unwrap_or(Kind::Entry),
+        source: get_str("source"),
+        title: get_str("title"),
+        created_at: get_str("created_at"),
+        published_at: get_str("published_at"),
+        updated_at: get_str("updated_at"),
+        checksum: get_str("checksum"),
+        reference: get_str("reference"),
+        color: get_str("color"),
+        summary: get_str("summary"),
+        tags: read_list("tags"),
+        topics: read_list("topics"),
+        entities: read_list("items"),
+        is_unread: get_bool("is_unread"),
+        is_pinned: get_bool("is_pinned"),
+        vector,
+    }
+}
+
 impl EmbeddingsDb {
     pub(crate) async fn resolve_tag_names(
         &self,
@@ -724,79 +789,46 @@ impl EmbeddingsDb {
             .await
             .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
 
-        for batch in &batches {
-            if batch.num_rows() == 0 {
-                continue;
-            }
+        Ok(batches
+            .iter()
+            .find(|batch| batch.num_rows() > 0)
+            .map(|batch| embedding_entry_at(batch, 0)))
+    }
 
-            let get_str = |name: &str| -> String {
-                batch
-                    .column_by_name(name)
-                    .and_then(|c| c.as_any().downcast_ref::<StringArray>())
-                    .map(|a| a.value(0).to_string())
-                    .unwrap_or_default()
-            };
-
-            let read_list = |name: &str| -> Vec<String> {
-                batch
-                    .column_by_name(name)
-                    .and_then(|c| c.as_any().downcast_ref::<ListArray>())
-                    .map(|arr| {
-                        let entity = arr.value(0);
-                        entity
-                            .as_any()
-                            .downcast_ref::<StringArray>()
-                            .map(|s| (0..s.len()).map(|j| s.value(j).to_string()).collect())
-                            .unwrap_or_default()
-                    })
-                    .unwrap_or_default()
-            };
-
-            let get_bool = |name: &str| -> bool {
-                batch
-                    .column_by_name(name)
-                    .and_then(|c| c.as_any().downcast_ref::<BooleanArray>())
-                    .map(|a| a.value(0))
-                    .unwrap_or(false)
-            };
-
-            // `None` when the vector column is null for this row (not yet embedded).
-            let vector = batch
-                .column_by_name("vector")
-                .and_then(|c| c.as_any().downcast_ref::<FixedSizeListArray>())
-                .and_then(|arr| {
-                    if arr.is_null(0) {
-                        return None;
-                    }
-                    let values = arr.value(0);
-                    values
-                        .as_any()
-                        .downcast_ref::<Float32Array>()
-                        .map(|f| f.values().to_vec())
-                });
-
-            return Ok(Some(EmbeddingEntry {
-                id: get_str("id"),
-                kind: get_str("kind").parse().unwrap_or(Kind::Entry),
-                source: get_str("source"),
-                title: get_str("title"),
-                created_at: get_str("created_at"),
-                published_at: get_str("published_at"),
-                updated_at: get_str("updated_at"),
-                checksum: get_str("checksum"),
-                reference: get_str("reference"),
-                color: get_str("color"),
-                summary: get_str("summary"),
-                tags: read_list("tags"),
-                topics: read_list("topics"),
-                entities: read_list("items"),
-                is_unread: get_bool("is_unread"),
-                is_pinned: get_bool("is_pinned"),
-                vector,
-            }));
+    /// The rows for `ids`, keyed by id, as [`Self::get_entry`] returns them. Ids
+    /// without a row are absent.
+    pub(crate) async fn get_entries(
+        &self,
+        ids: &[String],
+    ) -> Result<std::collections::HashMap<String, EmbeddingEntry>, EmbeddingsError> {
+        let mut rows = std::collections::HashMap::new();
+        if ids.is_empty() {
+            return Ok(rows);
         }
+        let batches: Vec<RecordBatch> = self
+            .table
+            .query()
+            .only_if(Self::id_predicate(ids))
+            .execute()
+            .await?
+            .try_collect()
+            .await
+            .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
+        for batch in &batches {
+            for i in 0..batch.num_rows() {
+                let row = embedding_entry_at(batch, i);
+                rows.entry(row.id.clone()).or_insert(row);
+            }
+        }
+        Ok(rows)
+    }
 
-        Ok(None)
+    pub(super) fn id_predicate(ids: &[String]) -> String {
+        let ids: Vec<String> = ids
+            .iter()
+            .map(|id| format!("'{}'", id.replace('\'', "''")))
+            .collect();
+        format!("id IN ({})", ids.join(", "))
     }
 
     /// Finds the topic ids recorded on an entity row without reading its embedding vector.

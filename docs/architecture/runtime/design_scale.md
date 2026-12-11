@@ -376,3 +376,34 @@ Each page still walks the visit files, and a restrictive filter can read Entry
 metadata across the visited corpus. The pagination regression covers the page
 boundary and repeat visits across years. Query latency and peak memory have
 not been measured at the multi-million-Entry design target.
+
+## Mark all read
+
+The `mark_all_read_at_design_scale` fixture marks 2,000 of 2,000,000 cached rows
+read, and makes single status changes on other Entries while that runs. It
+compares one `SyncState` job per Entry, which the UI's earlier per-Entry commands
+produced, with the save and index steps of `mark_entries_read` at three batch
+sizes.
+
+One release build run on an Apple M1 Max with macOS 27.2 measured:
+
+| Path              | All indexed | First UI update | Single change, median | Single change, longest |
+| ----------------- | ----------: | --------------: | --------------------: | ---------------------: |
+| Idle              |           — |               — |                 18 ms |                  31 ms |
+| One job per Entry |      33.8 s |          0.24 s |                     — |                 33.7 s |
+| Batches of 64     |      16.2 s |           0.8 s |                420 ms |                 859 ms |
+| Batches of 256    |      17.4 s |           2.4 s |                289 ms |               1,578 ms |
+| Batches of 1,024  |      17.1 s |           9.0 s |                294 ms |                 442 ms |
+
+A single change's time runs from the request until its UI event. With one job per
+Entry it waited out the operation: its file write alone took 16.6 s behind the
+other writes, and only two changes could be sampled. With batching its file write
+took about 70 ms at the median.
+
+The first UI update waits for a full batch of files to be saved, so with 1,024 an
+operation on fewer Entries updates the list only after all are saved.
+`mark_entries_read` uses `INDEX_BATCH_SIZE` (1,024).
+
+The rows have short synthetic content and no vectors. The fixture calls the writer
+and embedding service directly, leaving out IPC, webview event handling, and
+concurrent feed or embedding work. `UpsertEntryBatch` has not been measured.

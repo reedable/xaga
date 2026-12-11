@@ -8,6 +8,7 @@ use super::model::Embedder;
 use super::row::{
     article_embed_text, checksum, feed_dates_match, feed_embed_text, topic_embed_text,
 };
+use super::service::EntryUpsert;
 use super::{EmbeddingsDb, EmbeddingsError};
 use crate::types::{Annotation, Article, Entry, Feed, Kind, ListEntity, Topic};
 
@@ -336,6 +337,28 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
                 .unwrap_or_default(),
         }
     };
+    if let Some(row) = changed_entry_row(article, existing.as_ref(), tags, tag_changes) {
+        db.upsert(row).await?;
+        emit_entry_changes(&article.meta, existing.as_ref(), unread_tx, bookmarked_tx);
+    }
+
+    sync_entry_annotations(
+        article,
+        existing.as_ref(),
+        db,
+        annotation_tx,
+        annotation_tag_ids,
+    )
+    .await
+}
+
+/// The row to write for `article`, or `None` when nothing the row stores changed.
+fn changed_entry_row(
+    article: &Article,
+    existing: Option<&EmbeddingEntry>,
+    tags: Vec<String>,
+    tag_changes: Option<&std::collections::HashMap<String, bool>>,
+) -> Option<EmbeddingEntry> {
     let mut row = EmbeddingEntry::from_article(article, None, tags);
     if let Some(changes) = tag_changes {
         for (id, assigned) in changes {
@@ -346,8 +369,7 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
         }
     }
 
-    // Write only when something the row stores actually changed.
-    let changed = match &existing {
+    let changed = match existing {
         None => true,
         Some(e) => {
             e.checksum != row.checksum
@@ -358,25 +380,159 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
                 || e.is_pinned != row.is_pinned
         }
     };
-
-    if changed {
-        preserve_indexed_fields(&mut row, existing.as_ref());
-        db.upsert(row).await?;
-        emit_entry_changes(&article.meta, existing.as_ref(), unread_tx, bookmarked_tx);
+    if !changed {
+        return None;
     }
+    preserve_indexed_fields(&mut row, existing);
+    Some(row)
+}
 
-    // Matching membership alone does not prove matching annotation content (e.g.
-    // a note edited outside the app). Reconcile rows before queuing vector work;
-    // vector completion must never own creation or restore an older snapshot.
-    if !article.annotations.is_empty()
-        || existing
-            .as_ref()
-            .is_some_and(|row| !row.entities.is_empty())
-    {
+// Matching membership alone does not prove matching annotation content (e.g.
+// a note edited outside the app). Reconcile rows before queuing vector work;
+// vector completion must never own creation or restore an older snapshot.
+async fn sync_entry_annotations(
+    article: &Article,
+    existing: Option<&EmbeddingEntry>,
+    db: &EmbeddingsDb,
+    annotation_tx: &flume::Sender<ListEntity>,
+    annotation_tag_ids: Option<&crate::tags::AnnotationTagIds>,
+) -> Result<(), EmbeddingsError> {
+    if !article.annotations.is_empty() || existing.is_some_and(|row| !row.entities.is_empty()) {
         sync_annotations_with_tags(article, db, annotation_tx, annotation_tag_ids).await?;
     }
-
     Ok(())
+}
+
+/// Batch form of [`sync_entry_row`] for upserts whose tag identities are already
+/// resolved. Changed rows are written together; if that fails, each is written on
+/// its own so one failure does not discard the others. A later upsert of the same
+/// Entry replaces an earlier one. Returns whether every Entry was written.
+pub(crate) async fn sync_entry_rows(
+    upserts: &[EntryUpsert],
+    db: &EmbeddingsDb,
+    unread_tx: &flume::Sender<Entry>,
+    bookmarked_tx: &flume::Sender<Entry>,
+    annotation_tx: &flume::Sender<ListEntity>,
+) -> Result<bool, EmbeddingsError> {
+    let latest: std::collections::HashMap<&str, &EntryUpsert> = upserts
+        .iter()
+        .map(|upsert| (upsert.article.meta.id.as_str(), upsert))
+        .collect();
+    let ids: Vec<String> = latest.keys().map(|id| id.to_string()).collect();
+    let existing = db.get_entries(&ids).await?;
+
+    let build_rows = || -> Vec<EmbeddingEntry> {
+        latest
+            .iter()
+            .filter_map(|(id, upsert)| {
+                changed_entry_row(
+                    &upsert.article,
+                    existing.get(*id),
+                    upsert.tag_ids.clone(),
+                    None,
+                )
+            })
+            .collect()
+    };
+    let rows = build_rows();
+    let changed: HashSet<String> = rows.iter().map(|row| row.id.clone()).collect();
+    let changed_ids: Vec<String> = changed.iter().cloned().collect();
+
+    // Delete before insert, as `upsert` does, so duplicate rows are not retained.
+    let batch = async {
+        db.delete_by_ids(&changed_ids).await?;
+        db.add_batch(rows).await
+    };
+    let mut failed = HashSet::new();
+    if let Err(error) = batch.await {
+        log::warn!("batched upsert failed, writing rows individually: {error}");
+        for row in build_rows() {
+            let id = row.id.clone();
+            if let Err(error) = db.upsert(row).await {
+                log::error!("upsert_entry failed id={id}: {error}");
+                failed.insert(id);
+            }
+        }
+    }
+
+    let mut complete = failed.is_empty();
+    for (id, upsert) in latest {
+        if failed.contains(id) {
+            continue;
+        }
+        let existing = existing.get(id);
+        if changed.contains(id) {
+            emit_entry_changes(&upsert.article.meta, existing, unread_tx, bookmarked_tx);
+        }
+        if let Err(error) = sync_entry_annotations(
+            &upsert.article,
+            existing,
+            db,
+            annotation_tx,
+            Some(&upsert.annotation_tag_ids),
+        )
+        .await
+        {
+            log::error!("sync_annotations failed id={id}: {error}");
+            complete = false;
+        }
+    }
+    Ok(complete)
+}
+
+/// Copies the reading state and color of saved Entries to their existing rows,
+/// with one commit per distinct value. Entries without a row are skipped.
+pub(crate) async fn apply_saved_states(
+    db: &EmbeddingsDb,
+    saved: Vec<Entry>,
+    unread_tx: &flume::Sender<Entry>,
+    bookmarked_tx: &flume::Sender<Entry>,
+) -> Result<(), EmbeddingsError> {
+    let ids: Vec<String> = saved.iter().map(|entry| entry.id.clone()).collect();
+    let indexed: std::collections::HashMap<String, Entry> = db
+        .list_entries_by_ids(&ids)
+        .await?
+        .into_iter()
+        .map(|entry| (entry.id.clone(), entry))
+        .collect();
+
+    let mut unread: std::collections::HashMap<bool, Vec<Entry>> = Default::default();
+    let mut colors: std::collections::HashMap<String, Vec<Entry>> = Default::default();
+    for mut entry in saved {
+        let Some(row) = indexed.get(&entry.id) else {
+            continue;
+        };
+        entry.is_pinned = row.is_pinned;
+        entry.tags = None;
+        let color = entry.color.clone().unwrap_or_default();
+        if row.color.clone().unwrap_or_default() != color {
+            colors.entry(color).or_default().push(entry.clone());
+        }
+        if row.is_unread != entry.is_unread {
+            unread.entry(entry.is_unread).or_default().push(entry);
+        }
+    }
+
+    // A failed commit must not discard the others.
+    let ids = |entries: &[Entry]| -> Vec<String> { entries.iter().map(|e| e.id.clone()).collect() };
+    let mut result = Ok(());
+    for (is_unread, entries) in unread {
+        match db.set_unread_batch(&ids(&entries), is_unread).await {
+            Ok(()) => entries.into_iter().for_each(|entry| {
+                let _ = unread_tx.send(entry);
+            }),
+            Err(error) => result = Err(error),
+        }
+    }
+    for (color, entries) in colors {
+        match db.set_color_batch(&ids(&entries), &color).await {
+            Ok(()) => entries.into_iter().for_each(|entry| {
+                let _ = bookmarked_tx.send(entry);
+            }),
+            Err(error) => result = Err(error),
+        }
+    }
+    result
 }
 
 /// Fast path (topic): syncs the topic's row from the carried `Topic` (embedder-free).

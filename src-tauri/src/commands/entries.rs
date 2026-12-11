@@ -1,5 +1,5 @@
 use tauri::State;
-use xaga_core::embeddings::{EntityRef, Job, StatePatch, Tier};
+use xaga_core::embeddings::{EntityRef, INDEX_BATCH_SIZE, Job, StatePatch, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::persistence::entries;
 use xaga_core::query::entities;
@@ -69,6 +69,91 @@ pub async fn mark_entry_read(
         },
     );
     Ok(entry)
+}
+
+/// File writes in progress at once. The writer serves Interactive operations in
+/// submission order, so this bounds how long another change waits behind them.
+const MARK_READ_WRITES: usize = 8;
+
+/// An Entry that [`mark_entries_read`] could not mark, and why.
+#[derive(serde::Serialize)]
+pub struct EntryFailure {
+    id: String,
+    error: AppError,
+}
+
+#[tauri::command]
+pub async fn mark_entries_read(
+    ids: Vec<String>,
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<Vec<EntryFailure>, AppError> {
+    mark_read(ids, &state, |entry| {
+        crate::events::emit_domain(&app, xaga_core::events::DomainEvent::UnreadChanged(entry))
+    })
+    .await
+}
+
+/// Saves every Entry, then syncs the index one batch at a time. Saving does not
+/// wait for the index, and the index queue holds at most one of these batches.
+/// `publish` announces saved Entries when document indexing is off.
+async fn mark_read(
+    ids: Vec<String>,
+    state: &AppState,
+    publish: impl Fn(Entry),
+) -> Result<Vec<EntryFailure>, AppError> {
+    let writer = crate::commands::require_writer(state)?;
+    let (batches, saved) = flume::unbounded::<Vec<String>>();
+    let save = async move {
+        let _deferral = writer.defer_shutdown().await;
+        let mut failures = Vec::new();
+        let mut batch = Vec::new();
+        let mut remaining = ids.into_iter();
+        let mut writes = tokio::task::JoinSet::new();
+        loop {
+            while writes.len() < MARK_READ_WRITES {
+                let Some(id) = remaining.next() else { break };
+                let writer = writer.clone();
+                writes.spawn(async move {
+                    let result = writer
+                        .set_entry_unread(WriteTier::Interactive, id.clone(), false)
+                        .await;
+                    (id, result)
+                });
+            }
+            let Some(write) = writes.join_next().await else {
+                break;
+            };
+            match write {
+                Ok((id, Ok(entry))) => {
+                    if !state.document_indexing() {
+                        publish(entry);
+                        continue;
+                    }
+                    batch.push(id);
+                    if batch.len() == INDEX_BATCH_SIZE {
+                        let _ = batches.send(std::mem::take(&mut batch));
+                    }
+                }
+                Ok((id, Err(error))) => failures.push(EntryFailure {
+                    id,
+                    error: error.into(),
+                }),
+                Err(error) => log::error!("mark read task failed: {error}"),
+            }
+        }
+        if !batch.is_empty() {
+            let _ = batches.send(batch);
+        }
+        failures
+    };
+    let index = async {
+        while let Ok(ids) = saved.recv_async().await {
+            state.sync_saved_states(ids).await;
+        }
+    };
+    let (failures, ()) = tokio::join!(save, index);
+    Ok(failures)
 }
 
 #[tauri::command]
@@ -267,4 +352,100 @@ pub async fn read_article_scope(
     )
     .await
     .map_err(AppError::from)
+}
+
+#[cfg(test)]
+mod mark_read_tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    fn seed(library: &std::path::Path, id: &str) {
+        let path = xaga_core::library::entry_path(library, id);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            path,
+            "---\nsource: https://example.org/a\ntitle: Saved\nis_unread: true\n---\n\nBody\n",
+        )
+        .unwrap();
+    }
+
+    fn saved(library: &std::path::Path, id: &str) -> String {
+        std::fs::read_to_string(xaga_core::library::entry_path(library, id)).unwrap()
+    }
+
+    fn writable_state(library: &std::path::Path) -> AppState {
+        let state = crate::test_app_state::test_state(library.into());
+        let mut handle = state.library.write().unwrap();
+        handle.document_indexing = false;
+        handle.writer = Some(xaga_core::library_writer::LibraryWriter::start(
+            library.into(),
+            xaga_core::library::acquire_lock(library).unwrap(),
+        ));
+        drop(handle);
+        state
+    }
+
+    #[tokio::test]
+    async fn one_failed_entry_is_reported_without_discarding_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let ids: Vec<String> = (0..40).map(|i| format!("entry-{i}")).collect();
+        for id in &ids {
+            seed(dir.path(), id);
+        }
+        let state = writable_state(dir.path());
+        let mut requested = ids.clone();
+        requested.insert(20, "missing".into());
+        requested.insert(30, "../outside".into());
+        let published = Mutex::new(Vec::new());
+
+        let failures = mark_read(requested, &state, |entry| {
+            published.lock().unwrap().push(entry)
+        })
+        .await
+        .unwrap();
+
+        let mut failed: Vec<_> = failures
+            .iter()
+            .map(|failure| (failure.id.as_str(), failure.error.code()))
+            .collect();
+        failed.sort();
+        assert_eq!(
+            failed,
+            [
+                ("../outside", "entry:invalid-id"),
+                ("missing", "entry:not-found")
+            ]
+        );
+        let published = published.into_inner().unwrap();
+        assert_eq!(published.len(), ids.len());
+        assert!(published.iter().all(|entry| !entry.is_unread));
+        for id in &ids {
+            assert!(!saved(dir.path(), id).contains("is_unread"));
+        }
+    }
+
+    #[tokio::test]
+    async fn shutdown_saves_the_rest_of_a_started_operation() {
+        let dir = tempfile::tempdir().unwrap();
+        let ids: Vec<String> = (0..100).map(|i| format!("entry-{i}")).collect();
+        for id in &ids {
+            seed(dir.path(), id);
+        }
+        let state = writable_state(dir.path());
+        let writer = state.writer().unwrap();
+        let started = tokio::sync::Notify::new();
+
+        let marking = mark_read(ids.clone(), &state, |_| started.notify_one());
+        let closing = async {
+            started.notified().await;
+            writer.shutdown().await;
+        };
+        let (failures, ()) = tokio::join!(marking, closing);
+
+        assert!(failures.unwrap().is_empty());
+        for id in &ids {
+            assert!(!saved(dir.path(), id).contains("is_unread"));
+        }
+    }
 }

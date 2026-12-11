@@ -63,7 +63,7 @@ const mocks = vi.hoisted(() => {
     entries: {
       listEntries: vi.fn(),
       listAllEntities: vi.fn(),
-      markEntryRead: vi.fn(),
+      markEntriesRead: vi.fn(),
     },
     topics: { topics: [] as Topic[], listTopicEntities: vi.fn() },
     sites: {

@@ -168,6 +168,24 @@ impl AppState {
         }
     }
 
+    /// Syncs one batch of saved read statuses and colors, returning when the index
+    /// has them or the service has ended.
+    pub(crate) async fn sync_saved_states(&self, ids: Vec<String>) {
+        if !self.document_indexing() {
+            return;
+        }
+        let (response, done) = tokio::sync::oneshot::channel();
+        self.enqueue(
+            Tier::Interactive,
+            Job::SyncStateBatch {
+                ids,
+                response: Some(response),
+            },
+        );
+        // The sender is dropped with the job when no service takes it.
+        let _ = done.await;
+    }
+
     pub(crate) async fn reconcile_article_trash(&self, id: String) {
         let (response, done) = tokio::sync::oneshot::channel();
         {

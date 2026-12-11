@@ -240,7 +240,7 @@ export function useEntityListData({
     [pinnedEntries, articleScopeId, scopedArticle]
   );
 
-  const { listEntries, listAllEntities, markEntryRead } =
+  const { listEntries, listAllEntities, markEntriesRead } =
     useEntries(abortControllerRef);
 
   const {
@@ -519,13 +519,9 @@ export function useEntityListData({
 
   const handleMarkEntriesRead = useCallback(async () => {
     if (readOnly || selectedScope.id === TRASH.id) return;
-    await Promise.all(
-      displayEntities
-        .filter(isEntry)
-        .map((entry) => entry.id)
-        .map(markEntryRead)
-    );
-  }, [displayEntities, markEntryRead, readOnly, selectedScope.id]);
+    const ids = displayEntities.filter(isEntry).map((entry) => entry.id);
+    if (ids.length) await markEntriesRead(ids);
+  }, [displayEntities, markEntriesRead, readOnly, selectedScope.id]);
 
   const selectedScopeRef = useRef(selectedScope);
   selectedScopeRef.current = selectedScope;
