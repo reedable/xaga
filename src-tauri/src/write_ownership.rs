@@ -42,9 +42,8 @@ pub(crate) fn on_focus(app: &tauri::AppHandle) {
         match outcome {
             Outcome::Unchanged => return,
             Outcome::Acquired => {
-                if !state.document_indexing() {
-                    crate::startup::emit_embedding_startup(&app, EmbeddingStartupState::Disabled);
-                }
+                let status = state.embedding_startup_state.read().unwrap().clone();
+                crate::startup::emit_embedding_status(&app, status);
                 if let Some(writer) = state.writer() {
                     crate::startup::forward_tag_updates(&app, &writer);
                     if state.document_indexing() {
@@ -93,8 +92,11 @@ fn publish(app: &tauri::AppHandle) {
             is_library_read_only: !writable,
         },
     );
-    // Index reads and memberships may differ under the new mode.
-    crate::events::emit_domain(app, DomainEvent::EmbeddingChanged);
+    // Index reads and memberships may differ under the new mode. With indexing off,
+    // this event would make the UI request index data and report errors.
+    if state.document_indexing() {
+        crate::events::emit_domain(app, DomainEvent::EmbeddingChanged);
+    }
 }
 
 /// Skips the focus when a transition is already running. The returned guard keeps
@@ -191,9 +193,10 @@ async fn acquire(
     if !compatible {
         return Outcome::Unchanged;
     }
+    // The query model is present once it has loaded. The startup state can still be
+    // unavailable when only the index could not be opened, which the writer can create.
     let model = state.embedding_query_model.lock().unwrap().clone();
-    let model_ready = model.is_some()
-        && state.embedding_startup_state.read().unwrap().state == EmbeddingStartupState::Available;
+    let model_ready = model.is_some();
     if state.document_indexing() && !model_ready {
         return Outcome::Unchanged;
     }
@@ -265,6 +268,8 @@ async fn acquire(
             install(&service);
             *state.embeddings_read.lock().unwrap() = Some(service.read_handle());
             *state.embedding_service.lock().unwrap() = Some(service);
+            *state.embedding_startup_state.write().unwrap() =
+                EmbeddingStartupState::Available.into();
         }
         None => {
             state.embeddings_read.lock().unwrap().take();
@@ -429,7 +434,8 @@ mod tests {
         *state.embedding_query_model.lock().unwrap() = Some(
             tauri::async_runtime::block_on(xaga_core::embeddings::load_default_embedder()).unwrap(),
         );
-        *state.embedding_startup_state.write().unwrap() = EmbeddingStartupState::Available.into();
+        // A library without an index leaves the read-only startup state unavailable.
+        *state.embedding_startup_state.write().unwrap() = EmbeddingStartupState::Unavailable.into();
         let released = |state: &AppState| {
             assert!(state.is_library_read_only());
             assert!(state.embedding_service.lock().unwrap().is_none());
@@ -456,6 +462,10 @@ mod tests {
 
         assert_eq!(check(&state), Outcome::Acquired);
         assert!(state.embedding_service.lock().unwrap().is_some());
+        assert_eq!(
+            state.embedding_startup_state.read().unwrap().state,
+            EmbeddingStartupState::Available
+        );
 
         std::fs::remove_file(dir.path().join(".xaga").join("xaga.lock")).unwrap();
         assert_eq!(
