@@ -9,6 +9,10 @@
 - **Hard kill or crash:** execution can stop between any two commits, including
   inside an iteration. Cooperative shutdown handling does not protect it.
 
+- **Lost write ownership:** a multi-step write stops at its next commit, leaving
+  the same states a crash between commits can leave. See
+  [Write ownership checks on focus](single_writer_library_lock.md#write-ownership-checks-on-focus).
+
 Recovery rebuilds dropped or partially applied derived work from source files on
 the next run.
 

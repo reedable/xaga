@@ -57,10 +57,9 @@ pub enum DomainEvent {
     FeedRefreshed(Feed),
     /// A refresh-all pass finished.
     FeedsRefreshed,
-    /// The library's runtime mode, announced at startup. `true` = this instance has no
-    /// library writer: write commands are refused (`E_READ_ONLY`) and the UI
-    /// disables write affordances. Mode is fixed for the process's lifetime — a library
-    /// switch restarts the process.
+    /// The library's runtime mode, announced at startup and when a focus check
+    /// changes it. `true` = this instance has no library writer: write commands are
+    /// refused (`E_READ_ONLY`) and the UI disables write affordances.
     LibraryModeChanged {
         is_library_read_only: bool,
     },

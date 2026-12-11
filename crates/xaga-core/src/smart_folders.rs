@@ -213,7 +213,7 @@ pub async fn list(library_dir: &Path) -> Result<Vec<SmartFolder>, SmartFolderErr
 pub(crate) async fn edit(
     library_dir: &Path,
     edit: SmartFolderEdit,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<(), SmartFolderError> {
     let mut folders = list(library_dir).await?;
     match edit {
@@ -236,7 +236,7 @@ pub(crate) async fn edit(
     if bytes.len() as u64 > MAX_STORE_BYTES {
         return Err(SmartFolderError::Invalid);
     }
-    crate::fs::write_atomic_async(library::smart_folders_path(library_dir), bytes).await?;
+    crate::fs::write_atomic_async(library::smart_folders_path(library_dir), bytes, token).await?;
     Ok(())
 }
 

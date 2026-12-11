@@ -33,7 +33,7 @@ pub(crate) async fn step(
     id: &str,
 ) -> Result<bool, WriterError> {
     if writer.is_shutting_down() {
-        return Err(WriterError::ShuttingDown);
+        return Err(writer.refusal());
     }
     let store = Tags::read(writer.library_dir()).await?;
     let Some((mut revision, names, replacement_name, candidates, losing, survivor, files, index)) =

@@ -48,12 +48,22 @@ impl LibraryWriter {
         // instead of landing in the channel buffer the dispatcher will no longer drain
         // (a buffered Op holds its responder alive → the caller would await forever).
         if self.shutting_down.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(WriterError::ShuttingDown);
+            return Err(self.refusal());
         }
         self.tx
             .send(Msg::Submit(tier, Box::new(op)))
             .map_err(|_| WriterError::Closed)?;
-        rx.await.map_err(|_| WriterError::Closed)?
+        // An operation interrupted by ownership loss fails at whichever commit it
+        // reached; report the cause rather than that step's error.
+        rx.await
+            .map_err(|_| WriterError::Closed)?
+            .map_err(|error| match self.refusal() {
+                lost @ WriterError::OwnershipLost => {
+                    log::warn!("write interrupted by ownership loss: {error}");
+                    lost
+                }
+                _ => error,
+            })
     }
 
     // ── Write API (mirrors the persistence write API, minus library_dir) ─────────────
@@ -493,7 +503,7 @@ impl LibraryWriter {
         self.resume_tag_renames().await?;
         loop {
             if self.is_shutting_down() {
-                return Err(WriterError::ShuttingDown);
+                return Err(self.refusal());
             }
             if self
                 .rename_tasks

@@ -435,11 +435,11 @@ impl Tags {
         dir: &Path,
         _lock: &crate::fs::FileLock,
     ) -> Result<(), TagsError> {
-        crate::fs::write_atomic_async(
-            crate::library::tags_path(dir),
-            self.serialize()?.into_bytes(),
-        )
-        .await?;
+        let path = crate::library::tags_path(dir);
+        let bytes = self.serialize()?.into_bytes();
+        tokio::task::spawn_blocking(move || crate::fs::write_atomic(&path, &bytes))
+            .await
+            .map_err(std::io::Error::other)??;
         Ok(())
     }
     pub fn discover(&mut self, names: &[String]) -> Result<bool, TagsError> {
@@ -509,7 +509,7 @@ impl Tags {
     pub(crate) async fn create_write(
         dir: &Path,
         name: &str,
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<TagCreation, TagsError> {
         valid_name(name).map_err(|_| TagsError::InvalidName)?;
         let mut store = Self::read(dir).await?;
@@ -526,6 +526,7 @@ impl Tags {
         crate::fs::write_atomic_async(
             crate::library::tags_path(dir),
             store.serialize()?.into_bytes(),
+            token,
         )
         .await?;
         Ok(TagCreation { tag, created: true })
@@ -554,7 +555,7 @@ impl Tags {
         dir: &Path,
         entry: Option<&str>,
         names: &[String],
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<Self, TagsError> {
         let mut store = Self::read(dir).await?;
         let observed = store.observation_ids(names);
@@ -582,6 +583,7 @@ impl Tags {
             crate::fs::write_atomic_async(
                 crate::library::tags_path(dir),
                 store.serialize()?.into_bytes(),
+                token,
             )
             .await?;
         }
@@ -1046,13 +1048,14 @@ impl Tags {
     pub(crate) async fn mutate_write(
         dir: &Path,
         mutation: Mutation,
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<Self, TagsError> {
         let mut store = Self::read(dir).await?;
         store.apply(mutation)?;
         crate::fs::write_atomic_async(
             crate::library::tags_path(dir),
             store.serialize()?.into_bytes(),
+            token,
         )
         .await?;
         Ok(store)

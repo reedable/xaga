@@ -408,9 +408,14 @@ pub(crate) async fn write_shared_favicon(
     library_dir: &Path,
     hash: &str,
     bytes: Vec<u8>,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> std::io::Result<()> {
-    crate::fs::write_atomic_async(crate::library::favicon_path(library_dir, hash), bytes).await
+    crate::fs::write_atomic_async(
+        crate::library::favicon_path(library_dir, hash),
+        bytes,
+        token,
+    )
+    .await
 }
 
 /// Called by the library writer after a complete, uncontested reference scan.
@@ -418,7 +423,7 @@ pub(crate) async fn remove_unreferenced_favicons(
     library: &Path,
     referenced: &HashSet<String>,
     candidates: Option<&HashSet<String>>,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<(), super::entries::EntryError> {
     let directory = crate::library::favicons_dir(library);
     // Confine deletion to ordinary directories and files in the favicon store.
@@ -445,6 +450,7 @@ pub(crate) async fn remove_unreferenced_favicons(
                 && candidates.is_none_or(|hashes| hashes.contains(&name.to_ascii_lowercase()))
         }) && entry.file_type().await?.is_file()
         {
+            token.ensure_owned()?;
             match tokio::fs::remove_file(entry.path()).await {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -473,7 +479,7 @@ pub(crate) async fn write_entry_images(
     library_dir: &Path,
     id: &str,
     images: &[ExtractedImage],
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Vec<String> {
     if images.is_empty() {
         return Vec::new();
@@ -486,7 +492,7 @@ pub(crate) async fn write_entry_images(
     let mut landed = Vec::with_capacity(images.len());
     for img in images {
         let path = crate::library::entry_image_path(library_dir, id, &img.file_name);
-        match crate::fs::write_atomic_async(path, img.bytes.clone()).await {
+        match crate::fs::write_atomic_async(path, img.bytes.clone(), token).await {
             Ok(()) => landed.push(img.file_name.clone()),
             Err(e) => log::warn!(
                 "failed to write image {} for entry {id}: {e}",
@@ -511,7 +517,7 @@ pub(crate) async fn gc_entry_images(
     library_dir: &Path,
     id: &str,
     keep: &HashSet<String>,
-    _token: WriteToken,
+    token: WriteToken,
 ) {
     let dir = crate::library::entry_images_dir(library_dir, id);
     let mut rd = match tokio::fs::read_dir(&dir).await {
@@ -531,6 +537,9 @@ pub(crate) async fn gc_entry_images(
                     .unwrap_or(name.as_ref());
                 if !keep.contains(stem) {
                     let path = entry.path();
+                    if token.ensure_owned().is_err() {
+                        return;
+                    }
                     if let Err(e) = tokio::fs::remove_file(&path).await {
                         log::warn!("gc could not remove {}: {e}", path.display());
                     }
@@ -549,7 +558,9 @@ pub(crate) async fn gc_entry_images(
     // only succeeds on an empty directory, so one with surviving files is left
     // intact.
     drop(rd);
-    let _ = tokio::fs::remove_dir(&dir).await;
+    if token.ensure_owned().is_ok() {
+        let _ = tokio::fs::remove_dir(&dir).await;
+    }
 }
 
 /// The set of image hashes an entry body references (the `<hash>` in each

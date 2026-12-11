@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use fs2::FileExt;
 
+use crate::library_writer::WriteToken;
+
 use crate::persistence::entries::EntryError;
 
 /// The per-user xaga data root, e.g. `~/Library/Application Support/xaga` on
@@ -31,6 +33,22 @@ pub fn data_root() -> Option<PathBuf> {
 /// counter), so they never corrupt a shared buffer; the last `rename` to
 /// complete wins, and the result is always one writer's complete bytes.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    reject_markdown(path)?;
+    write_atomic_bytes(path, bytes, || Ok(()))
+}
+
+/// [`write_atomic`] for a library file: nothing is published once `token` has lost
+/// write ownership.
+pub(crate) fn write_library_file(
+    path: &Path,
+    bytes: &[u8],
+    token: WriteToken,
+) -> std::io::Result<()> {
+    reject_markdown(path)?;
+    write_atomic_bytes(path, bytes, || token.ensure_owned())
+}
+
+fn reject_markdown(path: &Path) -> std::io::Result<()> {
     if path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
@@ -40,21 +58,22 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             "Markdown writes must use persistence::documents::upsert",
         ));
     }
-    write_atomic_bytes(path, bytes, || Ok(()))
+    Ok(())
 }
 
 pub(crate) async fn write_markdown_async(
     path: PathBuf,
     document: crate::persistence::documents::ValidatedDocument,
     snapshot: Option<String>,
+    token: WriteToken,
 ) -> Result<(), EntryError> {
     tokio::task::spawn_blocking(move || {
         write_atomic_bytes(&path, document.as_bytes(), || {
-            if matches_snapshot(&path, snapshot.as_deref())? {
-                Ok(())
-            } else {
-                Err(EntryError::ExternalEdit)
+            if !matches_snapshot(&path, snapshot.as_deref())? {
+                return Err(EntryError::ExternalEdit);
             }
+            token.ensure_owned()?;
+            Ok(())
         })
     })
     .await
@@ -125,12 +144,17 @@ fn write_atomic_bytes<E: From<std::io::Error>>(
     Ok(())
 }
 
-/// Async wrapper around [`write_atomic`] for callers on the tokio runtime. The
+/// Async [`write_atomic`] for library writes on the tokio runtime: the staged file
+/// is published only while `token` still owns the library. The
 /// blocking filesystem work runs on tokio's blocking thread pool via
 /// `spawn_blocking`, so it never stalls an async executor thread. Takes owned
 /// arguments because the spawned task must be `'static`.
-pub(crate) async fn write_atomic_async(path: PathBuf, bytes: Vec<u8>) -> std::io::Result<()> {
-    match tokio::task::spawn_blocking(move || write_atomic(&path, &bytes)).await {
+pub(crate) async fn write_atomic_async(
+    path: PathBuf,
+    bytes: Vec<u8>,
+    token: WriteToken,
+) -> std::io::Result<()> {
+    match tokio::task::spawn_blocking(move || write_library_file(&path, &bytes, token)).await {
         Ok(res) => res,
         Err(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e)),
     }
@@ -578,6 +602,11 @@ pub struct FileLock {
 }
 
 impl FileLock {
+    /// Whether `path` still names the file this lock is held on.
+    pub(crate) fn is_current(&self, path: &Path) -> bool {
+        is_path_inode(&self._file, path)
+    }
+
     pub(crate) fn retain(&mut self, previous: Option<FileLock>) {
         self.retained_lock = previous.map(Box::new);
     }

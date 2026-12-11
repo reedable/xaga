@@ -28,12 +28,14 @@ impl EmbeddingsDb {
             // Two idempotent subsets avoid unsupported CASE expressions. A crash between
             // updates leaves the remaining losing IDs eligible for the persisted replay.
             let has_survivor = format!("array_has_all(tags, ['{replacement}'])");
+            self.ensure_owned()?;
             self.table
                 .update()
                 .only_if(format!("{selected} AND {has_survivor}"))
                 .column("tags", removed.clone())
                 .execute()
                 .await?;
+            self.ensure_owned()?;
             self.table
                 .update()
                 .only_if(format!("{selected} AND NOT {has_survivor}"))
@@ -41,6 +43,7 @@ impl EmbeddingsDb {
                 .execute()
                 .await?;
         } else {
+            self.ensure_owned()?;
             self.table
                 .update()
                 .only_if(selected)
@@ -97,6 +100,7 @@ impl EmbeddingsDb {
         } else {
             format!("kind = 'entry' AND id = '{}'", id.replace('\'', "''"))
         };
+        self.ensure_owned()?;
         self.table
             .update()
             .only_if(predicate)
@@ -122,6 +126,7 @@ impl EmbeddingsDb {
         // the application's perspective.
         let escaped = entry.id.replace('\'', "''");
 
+        self.ensure_owned()?;
         self.table
             .delete(&format!("id = '{escaped}'"))
             .await
@@ -134,6 +139,7 @@ impl EmbeddingsDb {
             self.schema.clone(),
         ));
 
+        self.ensure_owned()?;
         self.table
             .add(reader)
             .execute()
@@ -160,6 +166,7 @@ impl EmbeddingsDb {
             self.schema.clone(),
         ));
 
+        self.ensure_owned()?;
         self.table
             .add(reader)
             .execute()
@@ -171,6 +178,7 @@ impl EmbeddingsDb {
     /// Deletes the row whose `id` column matches exactly.
     pub(crate) async fn delete_by_id(&self, id: &str) -> Result<(), EmbeddingsError> {
         let escaped = id.replace('\'', "''");
+        self.ensure_owned()?;
         self.table.delete(&format!("id = '{escaped}'")).await?;
         Ok(())
     }
@@ -187,6 +195,7 @@ impl EmbeddingsDb {
             .map(|id| format!("'{}'", id.replace('\'', "''")))
             .collect();
 
+        self.ensure_owned()?;
         self.table
             .delete(&format!("id IN ({})", in_list.join(", ")))
             .await?;

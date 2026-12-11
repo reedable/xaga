@@ -6,6 +6,8 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
     }
     AppState {
         shutdown_started: std::sync::atomic::AtomicBool::new(false),
+        shutdown_requested: Default::default(),
+        write_reacquisition_eligible: Default::default(),
         embedding_initialization: Mutex::new(None),
         indexing_transition: tokio::sync::Mutex::new(()),
         indexing_reads: tokio::sync::RwLock::new(()),

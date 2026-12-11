@@ -144,9 +144,16 @@ pub enum Job {
     /// Build scalar indexes once rows are populated.
     EnsureIndexes,
 
+    /// Answers whether the recovery queued ahead of it reconciled every record.
+    ConfirmRecovery {
+        complete: bool,
+        response: tokio::sync::oneshot::Sender<bool>,
+    },
+
     // ── Control: loop control flow ──
     StartRecovery {
         library_dir: PathBuf,
+        reconciled: Option<tokio::sync::oneshot::Sender<bool>>,
     },
     Reset {
         library_dir: PathBuf,
@@ -259,7 +266,8 @@ impl EmbeddingService {
         let lock = writer.lock();
         let service_embedder = Arc::clone(&embedder);
 
-        let db = EmbeddingsDb::open_writer(&library_dir, lock.as_ref()).await?;
+        let mut db = EmbeddingsDb::open_writer(&library_dir, lock.as_ref()).await?;
+        db.guard_mutations(writer.ownership());
         // A clone shares the same underlying table state; handed to the app as its read handle so
         // reads see the service's writes (and the post-compaction reload) without a per-read reload.
         let read_db = db.clone();
@@ -381,8 +389,28 @@ impl EmbeddingService {
 
     /// Enqueues a full recovery pass (non-blocking).
     pub fn trigger_recovery(&self, library_dir: PathBuf) {
-        self.senders
-            .enqueue(Tier::Control, Job::StartRecovery { library_dir });
+        self.senders.enqueue(
+            Tier::Control,
+            Job::StartRecovery {
+                library_dir,
+                reconciled: None,
+            },
+        );
+    }
+
+    /// Runs recovery and waits for index records to match the saved files. Vector
+    /// computation may still be queued. False when a source could not be read, a
+    /// record could not be written, or the service ended first.
+    pub async fn recover(&self, library_dir: PathBuf) -> bool {
+        let (response, reconciled) = tokio::sync::oneshot::channel();
+        self.senders.enqueue(
+            Tier::Control,
+            Job::StartRecovery {
+                library_dir,
+                reconciled: Some(response),
+            },
+        );
+        reconciled.await.unwrap_or(false)
     }
 
     /// Returns a clone of the `Arc<Embedder>` for on-demand text embedding outside the service loop.
@@ -495,6 +523,8 @@ async fn run_loop(
     // Identity participants remain known after retirement while old jobs can still arrive.
     let mut merged_tags = std::collections::HashSet::new();
     let mut annotation_parents = std::collections::HashSet::new();
+    // Set when a record correction fails; cleared when recovery starts.
+    let mut correction_failed = false;
     loop {
         // Queues are defined per *priority*, and the definition and examples of each level of
         // priority are provided below.
@@ -513,7 +543,8 @@ async fn run_loop(
             // T0 — Control: App-wide commands (and commands only)
             //      StartRecovery, Reset, Shutdown, etc
             result = control_rx.recv_async() => match result {
-                Ok(Job::StartRecovery { library_dir: dir }) => {
+                Ok(Job::StartRecovery { library_dir: dir, reconciled }) => {
+                    correction_failed = false;
                     match crate::tags::Tags::read(&dir).await {
                         Ok(store) => remember_merges(&mut merged_tags, &store.snapshot()),
                         Err(error) => { writer.report_tag_error(error.into()); continue; }
@@ -521,14 +552,14 @@ async fn run_loop(
                     annotation_parents.clear();
                     tag_changes.retain(|_, changes| changes.keys().any(|id| merged_tags.contains(id)));
                     log::info!("embedding service: starting recovery for {}", dir.display());
-                    crate::recovery::dispatch::dispatch_recovery(&dir, &db, &embedder, &senders, &writer).await;
+                    crate::recovery::dispatch::dispatch_recovery(&dir, &db, &embedder, &senders, &writer, reconciled).await;
                     log::info!("embedding service: recovery dispatch complete");
                 }
                 Ok(Job::Reset { library_dir: dir }) => {
                     if let Err(e) = db.reset().await {
                         log::error!("embedding service: reset failed: {e}");
                     } else {
-                        senders.enqueue(Tier::Control, Job::StartRecovery { library_dir: dir });
+                        senders.enqueue(Tier::Control, Job::StartRecovery { library_dir: dir, reconciled: None });
                     }
                 }
                 Ok(_) => log::warn!("control tier: unexpected non-control job"),
@@ -545,7 +576,7 @@ async fn run_loop(
                     compacted_after_drain = false;
                     #[cfg(test)]
                     let started = std::time::Instant::now();
-                    handle_job(job, Tier::Interactive, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer).await;
+                    handle_job(job, Tier::Interactive, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer, &mut correction_failed).await;
 
                     #[cfg(test)]
                     if std::env::var_os("XAGA_BURST_ROWS").is_some() {
@@ -569,7 +600,7 @@ async fn run_loop(
 
             result = regular_rx.recv_async() => match result {
                 Ok(job) => {
-                    handle_job(job, Tier::Regular, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer).await;
+                    handle_job(job, Tier::Regular, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer, &mut correction_failed).await;
                     background_compaction.record_job(&db, "regular").await;
                 }
                 Err(_) => { log::warn!("regular tier: disconnected"); break; }
@@ -599,7 +630,7 @@ async fn run_loop(
                     }
 
                     let resets_interval = matches!(job, Job::Compact | Job::EnsureIndexes);
-                    handle_job(job, Tier::Maintenance, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer).await;
+                    handle_job(job, Tier::Maintenance, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer, &mut correction_failed).await;
 
                     if resets_interval {
                         background_compaction.reset();
@@ -900,8 +931,12 @@ async fn handle_job(
     merged_tags: &mut std::collections::HashSet<String>,
     annotation_parents: &mut std::collections::HashSet<String>,
     writer: &crate::library_writer::LibraryWriter,
+    correction_failed: &mut bool,
 ) {
     match job {
+        Job::ConfirmRecovery { complete, response } => {
+            let _ = response.send(complete && !*correction_failed);
+        }
         Job::BeginTagMerge {
             source,
             destination,
@@ -1033,6 +1068,7 @@ async fn handle_job(
                     refresh_annotation_snapshot(writer, &mut article, &mut annotation_tag_ids).await
                 {
                     writer.report_tag_error(error);
+                    *correction_failed = true;
                     return;
                 }
             }
@@ -1047,6 +1083,7 @@ async fn handle_job(
             .await
             {
                 writer.report_tag_error(error);
+                *correction_failed = true;
                 return;
             }
             let changes = tag_changes.get(&article.meta.id);
@@ -1061,6 +1098,7 @@ async fn handle_job(
             .await
             {
                 writer.report_tag_error(error);
+                *correction_failed = true;
                 return;
             }
             if let Err(e) = super::pipeline::sync_entry_row_with_tag_changes(
@@ -1076,6 +1114,7 @@ async fn handle_job(
             .await
             {
                 log::error!("upsert_entry failed id={}: {e}", article.meta.id);
+                *correction_failed = true;
             }
             // Defer the ONNX embed to the appropriate lower tier, carrying the object forward
             // so the embed pass never re-reads the file.
@@ -1084,12 +1123,14 @@ async fn handle_job(
         Job::UpsertTopic { topic } => {
             if let Err(e) = sync_topic_row(&topic, db).await {
                 log::error!("upsert_topic failed id={}: {e}", topic.id);
+                *correction_failed = true;
             }
             // Reconcile the full member→topic reverse index from the carried membership — no read.
             let member_ids: Vec<String> =
                 topic.members.iter().map(|m| m.id().to_string()).collect();
             if let Err(e) = reconcile_topic_membership(db, &topic.id, &member_ids).await {
                 log::error!("reconcile topic {} failed: {e}", topic.id);
+                *correction_failed = true;
             }
             // All topic embeddings are dispatched at Interactive priority, regardless of the
             // arriving tier, per the priority definitions documented in `run_loop` (T1). This
@@ -1192,6 +1233,7 @@ async fn handle_job(
             log::debug!("delete batch n={}", ids.len());
             if let Err(e) = db.delete_by_ids(&ids).await {
                 log::error!("delete_batch failed: {e}");
+                *correction_failed = true;
             }
         }
         Job::Compact => {
@@ -1682,3 +1724,48 @@ mod annotation_assignment_queue_tests {
 
 #[cfg(test)]
 mod interactive_burst;
+
+#[cfg(all(test, unix))]
+mod recover_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[tokio::test]
+    #[ignore = "requires the installed embedding model"]
+    async fn recover_reports_whether_every_source_was_reconciled() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = crate::library::acquire_lock(dir.path()).unwrap();
+        let writer = crate::library_writer::LibraryWriter::start(dir.path().to_path_buf(), lock);
+        writer
+            .save_article(
+                crate::library_writer::Tier::Interactive,
+                "abcdef123456".into(),
+                "https://example.com/a".into(),
+                "Title".into(),
+                None,
+                None,
+                None,
+                None,
+                "body".into(),
+                Default::default(),
+            )
+            .await
+            .unwrap();
+        let service = EmbeddingService::start(dir.path().into(), writer.clone())
+            .await
+            .unwrap();
+        assert!(service.recover(dir.path().into()).await, "fresh index");
+        assert!(service.recover(dir.path().into()).await, "existing index");
+
+        let path = crate::library::entry_path(dir.path(), "abcdef123456");
+        let entries = path.parent().unwrap().to_path_buf();
+        let original = std::fs::metadata(&entries).unwrap().permissions();
+        std::fs::set_permissions(&entries, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let reconciled = service.recover(dir.path().into()).await;
+        std::fs::set_permissions(&entries, original).unwrap();
+        assert!(!reconciled, "unreadable source");
+
+        service.shutdown().await;
+        writer.shutdown().await;
+    }
+}

@@ -13,6 +13,11 @@ pub(super) fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
             }
             begin_shutdown(app, false, false);
         }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Focused(true),
+            ..
+        } if label == "main" => crate::write_ownership::on_focus(app),
         tauri::RunEvent::ExitRequested { api, .. } => {
             api.prevent_exit();
             begin_shutdown(app, false, true);
@@ -58,6 +63,7 @@ pub(crate) fn begin_shutdown(app: &tauri::AppHandle, restart: bool, overlay: boo
 }
 
 async fn shutdown_library(state: &AppState, restart: bool) -> ShutdownReason {
+    state.shutdown_requested.notify_one();
     let _transition = state.indexing_transition.lock().await;
     // Startup can hold a writer/lock before installing the service. Join that
     // initialization before taking the service so no late service escapes shutdown.
