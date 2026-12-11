@@ -1086,3 +1086,26 @@ async fn aborted_writer_tokens_refuse_live_deletion_and_moves() {
         .unwrap();
     assert!(!entry.exists());
 }
+
+#[tokio::test]
+async fn aborted_writer_tokens_leave_a_pending_smart_folder_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = start_writer(dir.path());
+    let journal = crate::library::smart_folder_journal_path(dir.path());
+    std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
+    std::fs::write(&journal, r#"{"action":"delete","id":"absent"}"#).unwrap();
+    let token = WriteToken::new(writer.ownership());
+
+    writer.abort().await;
+
+    assert!(
+        crate::smart_folders::resume(dir.path(), token)
+            .await
+            .is_err()
+    );
+    assert!(journal.is_file());
+    crate::smart_folders::resume(dir.path(), WriteToken::for_test())
+        .await
+        .unwrap();
+    assert!(!journal.exists());
+}

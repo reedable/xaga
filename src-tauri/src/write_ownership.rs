@@ -328,9 +328,14 @@ mod tests {
         assert_eq!(check(&state), Outcome::Unchanged);
         assert!(state.is_library_read_only());
 
+        // A change another writer left unfinished is completed on acquisition.
+        let journal = dir.path().join("metadata/smart-folder-journal.json");
+        std::fs::write(&journal, r#"{"action":"delete","id":"absent"}"#).unwrap();
+
         drop(other);
         assert_eq!(check(&state), Outcome::Acquired);
         assert!(!state.is_library_read_only());
+        assert!(!journal.exists());
         assert!(state.embeddings_read.lock().unwrap().is_none());
         assert!(!library::index_path(dir.path()).exists());
         // Valid ownership is retained across later focus events.
