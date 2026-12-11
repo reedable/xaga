@@ -358,7 +358,7 @@ impl Pins {
     pub(crate) async fn organize(
         dir: &Path,
         edit: PinEdit,
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<Self, PinsError> {
         let mut store = Self::read(dir).await?;
         if matches!(
@@ -401,7 +401,8 @@ impl Pins {
             store = updated;
         }
         let yaml = store.serialize()?;
-        crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes()).await?;
+        crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes(), token)
+            .await?;
         Ok(store)
     }
 
@@ -490,7 +491,7 @@ impl Pins {
     pub(crate) async fn remove_deleted_entries(
         dir: &Path,
         ids: &std::collections::HashSet<String>,
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<(), PinsError> {
         let mut store = Self::read(dir).await?;
         if store
@@ -500,7 +501,7 @@ impl Pins {
         {
             remove_entry_targets(&mut store.pins, ids);
             let yaml = store.serialize()?;
-            crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes())
+            crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes(), token)
                 .await?;
         }
         Ok(())
@@ -511,7 +512,7 @@ impl Pins {
         target: PinTarget,
         pinned: bool,
         placement: Option<PinPlacement>,
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<Self, PinsError> {
         let target = target.normalized()?;
         if let PinTarget::Entry { id } = &target {
@@ -548,7 +549,8 @@ impl Pins {
             return Ok(store);
         }
         let yaml = store.serialize()?;
-        crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes()).await?;
+        crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes(), token)
+            .await?;
         Ok(store)
     }
 }

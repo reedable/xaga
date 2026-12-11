@@ -155,7 +155,7 @@ pub(crate) async fn repair(
                 super::feeds::preserve_created_at(path, created_at.as_deref(), &mut atom)?;
                 let bytes =
                     crate::atom::atom_to_xml(&atom).map_err(super::feeds::FeedError::AtomParse)?;
-                crate::fs::write_atomic_async(path.to_owned(), bytes)
+                crate::fs::write_atomic_async(path.to_owned(), bytes, token)
                     .await
                     .map_err(super::feeds::FeedError::from)?;
             }

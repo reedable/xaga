@@ -74,6 +74,7 @@ pub async fn set_library(
         return Err("Start Xaga with npm run dev to switch libraries in development.".into());
     }
     let new_path = PathBuf::from(&path);
+    let transition = state.indexing_transition.lock().await;
     {
         let mut operation = state.library_upgrade.lock().unwrap();
         if matches!(
@@ -98,6 +99,7 @@ pub async fn set_library(
     }
 
     // The successor reads the saved path after the old library has shut down.
+    drop(transition);
     crate::begin_shutdown(&app, true, true);
 
     Ok(new_path.to_string_lossy().to_string())
@@ -180,6 +182,8 @@ pub async fn start_library_upgrade(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<UpgradeState, AppError> {
+    // A focus transition must not acquire the lock while this reserves conversion.
+    let _transition = state.indexing_transition.lock().await;
     let mut operation = state.library_upgrade.lock().unwrap();
     let selected = state.library.read().unwrap();
     let target = application_version(&app);

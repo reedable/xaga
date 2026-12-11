@@ -953,3 +953,159 @@ async fn annotation_comment_requires_a_live_id_and_survives_recoloring() {
     assert!(saved.annotations.is_empty());
     writer.shutdown().await;
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ownership_is_valid_only_while_the_held_file_is_at_the_lock_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = start_writer(dir.path());
+    let path = dir.path().join(".xaga").join("xaga.lock");
+    assert!(writer.is_ownership_valid());
+
+    std::fs::remove_file(&path).unwrap();
+    assert!(!writer.is_ownership_valid(), "removed lock file");
+
+    std::fs::write(&path, b"").unwrap();
+    assert!(!writer.is_ownership_valid(), "replaced lock file");
+    writer.shutdown().await;
+
+    let writer = start_writer(dir.path());
+    assert!(writer.is_ownership_valid());
+    writer.shutdown().await;
+    assert!(!writer.is_ownership_valid(), "released lock");
+}
+
+#[tokio::test]
+async fn abort_refuses_new_and_queued_writes_and_releases_the_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = start_writer(dir.path());
+    let id = "abort-entry";
+    seed_article(&writer, id).await;
+
+    // Same-lane writes queue behind one another; polling them once submits all.
+    let queued = futures::future::join_all(
+        (0..32).map(|_| writer.set_entry_unread(Tier::Interactive, id.into(), true)),
+    );
+    let (results, ()) = tokio::join!(biased; queued, writer.abort());
+
+    assert!(
+        results
+            .iter()
+            .any(|result| matches!(result, Err(WriterError::OwnershipLost))),
+        "queued writes are refused rather than drained"
+    );
+    assert!(
+        results
+            .iter()
+            .all(|result| matches!(result, Ok(_) | Err(WriterError::OwnershipLost)))
+    );
+    assert!(matches!(
+        writer
+            .save_pdf("https://example.com/late.pdf".into(), None)
+            .await,
+        Err(WriterError::OwnershipLost)
+    ));
+    assert!(crate::library::acquire_lock(dir.path()).is_some());
+}
+
+/// An operation already executing when ownership is lost holds a token: its later
+/// commits must publish nothing.
+#[tokio::test]
+async fn aborted_writer_tokens_publish_neither_files_nor_database_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = start_writer(dir.path());
+    let token = WriteToken::new(writer.ownership());
+    let path = dir.path().join("record.yaml");
+    let mut db = crate::embeddings::EmbeddingsDb::open(dir.path())
+        .await
+        .unwrap();
+    db.guard_mutations(writer.ownership());
+    crate::fs::write_atomic_async(path.clone(), b"saved".to_vec(), token)
+        .await
+        .unwrap();
+    db.delete_by_id("absent").await.unwrap();
+
+    writer.abort().await;
+
+    assert!(
+        crate::fs::write_atomic_async(path.clone(), b"later".to_vec(), token)
+            .await
+            .is_err()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"saved");
+    assert!(
+        std::fs::read_dir(dir.path()).unwrap().all(|entry| !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains("tmp")),
+        "refused staging is removed"
+    );
+    assert!(db.delete_by_id("absent").await.is_err());
+}
+
+#[tokio::test]
+async fn aborted_writer_tokens_refuse_live_deletion_and_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = start_writer(dir.path());
+    let id = "abcdef123456";
+    seed_article(&writer, id).await;
+    let topic = crate::library::topic_path(dir.path(), "kept");
+    std::fs::create_dir_all(topic.parent().unwrap()).unwrap();
+    std::fs::write(&topic, "---\nid: kept\ntitle: Kept\n---\n").unwrap();
+    let token = WriteToken::new(writer.ownership());
+    let entry = crate::library::entry_path(dir.path(), id);
+
+    writer.abort().await;
+
+    assert!(
+        crate::persistence::topics::delete_topic(dir.path(), "kept", token)
+            .await
+            .is_err()
+    );
+    assert!(topic.is_file());
+    assert!(
+        crate::library::trash::move_article(dir.path(), id, true, token)
+            .await
+            .is_err()
+    );
+    assert!(entry.is_file());
+    let journal = dir
+        .path()
+        .join("metadata/trash-journal")
+        .join(format!("{id}.json"));
+    assert!(!journal.exists(), "the staged journal is not published");
+
+    // The same operations succeed with ownership.
+    let owned = WriteToken::for_test();
+    crate::persistence::topics::delete_topic(dir.path(), "kept", owned)
+        .await
+        .unwrap();
+    crate::library::trash::move_article(dir.path(), id, true, owned)
+        .await
+        .unwrap();
+    assert!(!entry.exists());
+}
+
+#[tokio::test]
+async fn aborted_writer_tokens_leave_a_pending_smart_folder_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = start_writer(dir.path());
+    let journal = crate::library::smart_folder_journal_path(dir.path());
+    std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
+    std::fs::write(&journal, r#"{"action":"delete","id":"absent"}"#).unwrap();
+    let token = WriteToken::new(writer.ownership());
+
+    writer.abort().await;
+
+    assert!(
+        crate::smart_folders::resume(dir.path(), token)
+            .await
+            .is_err()
+    );
+    assert!(journal.is_file());
+    crate::smart_folders::resume(dir.path(), WriteToken::for_test())
+        .await
+        .unwrap();
+    assert!(!journal.exists());
+}

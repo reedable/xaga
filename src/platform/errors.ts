@@ -72,6 +72,7 @@ export const ERROR_CODE = [
   "entity:io",
   // DomainError — WriterError (own)
   "writer:shutting-down",
+  "writer:ownership-lost",
   "writer:closed",
   "writer:library-format",
   // DomainError — ProxyError

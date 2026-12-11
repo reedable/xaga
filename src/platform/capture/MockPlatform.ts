@@ -398,7 +398,14 @@ export class MockPlatform implements Platform {
     async () =>
       "The library upgrade completed, but Xaga could not restart. Try again, or close Xaga and reopen this library.";
   getLibrary: Platform["getLibrary"] = async () => "/examples/Capture library";
+  private readOnlyOverride: boolean | null = null;
+  /** Stands in for a write-ownership change found when the window gains focus. */
+  setLibraryReadOnly(readOnly: boolean) {
+    this.readOnlyOverride = readOnly;
+    this.emit("onLibraryModeChanged", readOnly);
+  }
   isLibraryReadOnly: Platform["isLibraryReadOnly"] = async () => {
+    if (this.readOnlyOverride !== null) return this.readOnlyOverride;
     if (this.scenario === "read-only-delayed")
       await new Promise((resolve) => setTimeout(resolve, 500));
     return (

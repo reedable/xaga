@@ -21,7 +21,13 @@ feedback; after success it restarts and checks write access again.
 
 For a newer library or upgrade target, **Upgrade Xaga** opens the releases page.
 Invalid metadata and unavailable write access explain their causes without
-an upgrade action. See the [upgrade guide](library_upgrade.md) for recovery.
+an upgrade action.
+
+If another process was using your library when you opened it, close that
+process and return to the Xaga window. Xaga checks again and enables changes
+when it can, so you can keep browsing. With document indexing on, this also
+requires the search model. Xaga also becomes read-only if it can no longer
+confirm its write access. Changes that had not been saved report an error. See the [upgrade guide](library_upgrade.md) for recovery.
 
 The examples below use a small fictional library: **Field notes** is a feed,
 **A garden for every season** and **Following the water** are articles, and

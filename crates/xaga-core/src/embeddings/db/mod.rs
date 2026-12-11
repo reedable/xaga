@@ -92,6 +92,9 @@ pub struct EmbeddingsDb {
     _connection: lancedb::Connection,
     table: lancedb::Table,
     schema: Arc<Schema>,
+    /// Set on a writer handle owned by a running library writer; see
+    /// [`EmbeddingsDb::guard_mutations`].
+    ownership: Option<crate::library_writer::Ownership>,
 }
 
 #[cfg(test)]

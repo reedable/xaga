@@ -41,6 +41,10 @@ if (isCaptureMode) {
         location.reload();
       },
       setShowSidebar: (show: boolean) => platform.setShowSidebar(show),
+      setLibraryReadOnly: (readOnly: boolean) => {
+        if ("setLibraryReadOnly" in platform)
+          platform.setLibraryReadOnly(readOnly);
+      },
     },
     __XAGA_THEME_SETTING__: captureTheme,
   });

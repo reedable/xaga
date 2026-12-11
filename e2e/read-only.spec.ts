@@ -57,3 +57,37 @@ for (const scenario of ["read-only", "read-only-delayed"]) {
     );
   });
 }
+
+test("write ownership changes update the badge and explanation in place", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await waitForCaptureReady(page);
+  const badge = control(page, "button", "library-options-trigger");
+  await expect(badge).toHaveCount(0);
+  const setReadOnly = (readOnly: boolean) =>
+    page.evaluate(
+      (value) =>
+        (
+          window as unknown as {
+            xagaCapture: { setLibraryReadOnly: (value: boolean) => void };
+          }
+        ).xagaCapture.setLibraryReadOnly(value),
+      readOnly
+    );
+
+  await setReadOnly(true);
+  await expect(badge).toBeVisible();
+  // Losing ownership does not interrupt with a prompt.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await badge.click();
+  await expect(page.getByRole("dialog")).toHaveAttribute(
+    "data-read-only-cause",
+    "lock_unavailable"
+  );
+  await expect(page.getByRole("dialog")).toHaveAccessibleDescription(/\S/);
+
+  await setReadOnly(false);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(badge).toHaveCount(0);
+});

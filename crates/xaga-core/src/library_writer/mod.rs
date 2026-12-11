@@ -20,7 +20,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{
     Arc,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 use tokio::sync::oneshot;
@@ -35,27 +35,54 @@ use crate::persistence::topics::TopicsError;
 use crate::persistence::{articles, entries, feeds, topics};
 use crate::types::{Annotation, Article, Entry, Feed, Reference, Topic};
 
-/// Proof of the write right: a zero-sized capability that every `pub(crate)` persistence
+/// Whether the writer that holds the library lock has lost it. It grants no write
+/// access; it only lets a commit path refuse. Leaked per writer so it stays `Copy`.
+#[derive(Clone, Copy)]
+pub(crate) struct Ownership(&'static AtomicBool);
+
+impl Ownership {
+    /// Refuses a commit once write ownership is lost. Call immediately before the
+    /// commit; one already submitted may finish.
+    pub(crate) fn ensure_owned(self) -> std::io::Result<()> {
+        if self.0.load(Ordering::SeqCst) {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "library write ownership lost",
+            ))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// Proof of the write right: a capability that every `pub(crate)` persistence
 /// write requires. Its field is private to this module, so it can be constructed ONLY here
 /// (the writer mints one at `start`, having taken the library lock). A future in-crate
 /// caller that tried to call a persistence write directly — bypassing the writer's per-file
 /// serialization — could not, because it cannot obtain a `WriteToken`. C5 already made the
 /// write functions `pub(crate)` (no src-tauri caller); this makes even an in-crate bypass a
 /// compile error. Copy so the writer can hand it to each spawned lane task freely.
+///
+/// It carries the writer's [`Ownership`], checked immediately before every live commit.
 #[derive(Clone, Copy)]
-pub(crate) struct WriteToken(());
+pub(crate) struct WriteToken(Ownership);
 
 impl WriteToken {
     /// Private: only the writer, holding the lock, mints tokens.
-    fn new() -> Self {
-        WriteToken(())
+    fn new(ownership: Ownership) -> Self {
+        WriteToken(ownership)
+    }
+
+    pub(crate) fn ensure_owned(self) -> std::io::Result<()> {
+        self.0.ensure_owned()
     }
 
     /// Test-only constructor so persistence-layer unit tests can call write functions
     /// directly without standing up a writer.
     #[cfg(test)]
     pub(crate) fn for_test() -> Self {
-        WriteToken(())
+        static OWNED: AtomicBool = AtomicBool::new(false);
+        WriteToken(Ownership(&OWNED))
     }
 }
 
@@ -94,6 +121,9 @@ pub enum WriterError {
     /// dropped — re-derivable by definition of the tier).
     #[error("library writer is shutting down; write refused")]
     ShuttingDown,
+    /// The held lock no longer matches the library's lock file.
+    #[error("library write ownership lost; write refused")]
+    OwnershipLost,
     /// The writer is gone (channel closed) — should not happen while the app runs.
     #[error("library writer is not running")]
     Closed,
@@ -113,6 +143,7 @@ impl WriterError {
             WriterError::Topic(e) => e.code(),
             WriterError::Feed(e) => e.code(),
             WriterError::ShuttingDown => "writer:shutting-down",
+            WriterError::OwnershipLost => "writer:ownership-lost",
             WriterError::Closed => "writer:closed",
         }
     }
@@ -128,6 +159,9 @@ impl WriterError {
             WriterError::Topic(e) => e.user_message(),
             WriterError::Feed(e) => e.user_message(),
             WriterError::ShuttingDown => "The app is shutting down; your change wasn't saved.",
+            WriterError::OwnershipLost => {
+                "Xaga lost write access to this library; your change wasn't saved."
+            }
             WriterError::Closed => "Couldn't save your change right now.",
         }
     }
@@ -152,6 +186,8 @@ enum Msg {
     /// Begin shutdown: drain Interactive (backlog and in-flight complete), drop Regular
     /// backlog (each refused with `ShuttingDown`), then ack.
     Shutdown(oneshot::Sender<()>),
+    /// Refuse every queued op with `OwnershipLost`, wait for in-flight ops, then ack.
+    Abort(oneshot::Sender<()>),
 }
 
 // Article saves can publish favicon references across independent entry lanes.
@@ -218,6 +254,8 @@ pub struct LibraryWriter {
     /// Set once `shutdown()` begins; makes `submit` refuse new work synchronously so
     /// nothing lands in the channel after the dispatcher stops draining it.
     shutting_down: Arc<std::sync::atomic::AtomicBool>,
+    /// Set once `abort()` begins; read through [`Ownership`].
+    aborted: &'static AtomicBool,
 }
 
 impl LibraryWriter {
@@ -229,6 +267,8 @@ impl LibraryWriter {
         let lock = Arc::new(lock);
         let (tx, rx) = flume::unbounded::<Msg>();
 
+        let aborted: &'static AtomicBool = Box::leak(Box::default());
+        let token = WriteToken::new(Ownership(aborted));
         let dir = library_dir.clone();
         let favicon_writes = Arc::new(FaviconWrites::default());
         let writer_favicons = favicon_writes.clone();
@@ -239,7 +279,7 @@ impl LibraryWriter {
                     .enable_all()
                     .build()
                     .expect("failed to build library writer runtime");
-                rt.block_on(dispatch_loop(dir, rx, WriteToken::new(), writer_favicons));
+                rt.block_on(dispatch_loop(dir, rx, token, writer_favicons));
             })
             .expect("failed to spawn library writer thread");
 
@@ -258,6 +298,7 @@ impl LibraryWriter {
             library_dir,
             favicon_writes,
             shutting_down: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            aborted,
         }
     }
 
@@ -272,6 +313,21 @@ impl LibraryWriter {
             .as_ref()
             .expect("library writer has shut down")
             .clone()
+    }
+
+    /// Whether the writer's held lock still matches the library's lock file. False
+    /// once shutdown has released the lock.
+    pub fn is_ownership_valid(&self) -> bool {
+        self.lock
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|lock| crate::library::is_lock_current(&self.library_dir, lock))
+    }
+
+    /// For consumers that commit under this writer's lock outside its lanes.
+    pub(crate) fn ownership(&self) -> Ownership {
+        Ownership(self.aborted)
     }
 
     pub(crate) fn library_dir(&self) -> &std::path::Path {
@@ -299,6 +355,35 @@ impl LibraryWriter {
         if self.tx.send(Msg::Shutdown(ack_tx)).is_ok() {
             let _ = ack_rx.await;
         }
+        self.release().await;
+    }
+
+    /// Ends the writer after write ownership is lost: new and queued writes are
+    /// refused. Writes already executing run to completion before this resolves.
+    pub async fn abort(&self) {
+        self.aborted
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.shutting_down
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let (ack_tx, ack_rx) = oneshot::channel();
+        // Sent before waiting on the guard, so an abort overtakes a drain in progress.
+        if self.tx.send(Msg::Abort(ack_tx)).is_ok() {
+            let _ = ack_rx.await;
+        }
+        let _shutdown = self.shutdown_guard.lock().await;
+        self.release().await;
+    }
+
+    /// Why the writer is refusing work.
+    pub(crate) fn refusal(&self) -> WriterError {
+        if self.aborted.load(std::sync::atomic::Ordering::SeqCst) {
+            WriterError::OwnershipLost
+        } else {
+            WriterError::ShuttingDown
+        }
+    }
+
+    async fn release(&self) {
         let tasks = std::mem::take(&mut *self.rename_tasks.lock().unwrap());
         for (_, task) in tasks {
             let _ = task.await;

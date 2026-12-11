@@ -270,7 +270,7 @@ pub(crate) async fn edit(
                 .find(|saved| saved.id == folder.id)
                 .ok_or(SmartFolderError::NotFound)?;
             *saved = folder;
-            return write(library_dir, &folders).await;
+            return write(library_dir, &folders, token).await;
         }
     };
     // Refuse before recording anything if either store cannot be read.
@@ -279,6 +279,7 @@ pub(crate) async fn edit(
     crate::fs::write_atomic_async(
         library::smart_folder_journal_path(library_dir),
         serde_json::to_vec(&pending)?,
+        token,
     )
     .await?;
     resume(library_dir, token).await
@@ -301,7 +302,7 @@ pub(crate) async fn resume(library_dir: &Path, token: WriteToken) -> Result<(), 
             let mut folders = list(library_dir).await?;
             if !folders.iter().any(|saved| saved.id == folder.id) {
                 folders.push(folder);
-                write(library_dir, &folders).await?;
+                write(library_dir, &folders, token).await?;
             }
             Pins::set(library_dir, target, true, None, token).await?;
         }
@@ -312,20 +313,25 @@ pub(crate) async fn resume(library_dir: &Path, token: WriteToken) -> Result<(), 
             let count = folders.len();
             folders.retain(|folder| folder.id != id);
             if folders.len() != count {
-                write(library_dir, &folders).await?;
+                write(library_dir, &folders, token).await?;
             }
         }
     }
+    token.ensure_owned()?;
     tokio::fs::remove_file(journal).await?;
     Ok(())
 }
 
-async fn write(library_dir: &Path, folders: &[SmartFolder]) -> Result<(), SmartFolderError> {
+async fn write(
+    library_dir: &Path,
+    folders: &[SmartFolder],
+    token: WriteToken,
+) -> Result<(), SmartFolderError> {
     let bytes = serde_json::to_vec_pretty(folders)?;
     if bytes.len() as u64 > MAX_STORE_BYTES {
         return Err(SmartFolderError::Invalid);
     }
-    crate::fs::write_atomic_async(library::smart_folders_path(library_dir), bytes).await?;
+    crate::fs::write_atomic_async(library::smart_folders_path(library_dir), bytes, token).await?;
     Ok(())
 }
 

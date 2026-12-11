@@ -361,6 +361,7 @@ async fn repair_embeddings<S: RepairSink>(
     Ok(RepairResidue {
         to_embed_feeds,
         to_delete,
+        complete: source_reliable,
     })
 }
 
@@ -1124,6 +1125,7 @@ mod tests {
         // Restore before asserting so the tempdir stays cleanable even on failure.
         std::fs::set_permissions(&entries, original).unwrap();
 
+        assert!(!residue.complete);
         assert!(
             residue.to_delete.is_empty(),
             "an unreadable library must not authorize deletes, got: {:?}",

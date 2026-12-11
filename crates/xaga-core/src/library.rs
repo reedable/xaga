@@ -448,6 +448,11 @@ pub fn parse_entry_image_ref(reference: &str) -> Option<(&str, &str)> {
 /// each other on the same library, so it must never be duplicated into a caller.
 const LOCK_FILE_NAME: &str = "xaga.lock";
 
+/// Whether `lock` is still held on the library's current lock file.
+pub(crate) fn is_lock_current(library_dir: &Path, lock: &FileLock) -> bool {
+    lock.is_current(&library_dir.join(INTERNAL_SUBDIR).join(LOCK_FILE_NAME))
+}
+
 /// Acquires the single-writer lock for the library rooted at `library_dir`.
 ///
 /// Returns `None` if another live process already holds it. The lock is released

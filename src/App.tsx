@@ -1,7 +1,6 @@
 import { Button, Dialog } from "@mui/material";
 import ErrorConsole from "./components/ErrorConsole";
 import LibraryUpgradeControl from "./components/sidebar/LibraryUpgradeControl";
-import { useLibraryReadOnly } from "./hooks/useLibraryReadOnly";
 import { SidebarSortProvider } from "./providers/SidebarSortProvider";
 import { useEffect, useState } from "react";
 import { NavigationProvider } from "./providers/NavigationProvider";
@@ -41,7 +40,6 @@ export default function App({ entryPoint }: { entryPoint: string }) {
   }, []);
   const { library } = useSettings();
   const embeddingStartupState = useEmbeddingStartupState();
-  const isLibraryReadOnly = useLibraryReadOnly();
   const [libraryBadgeContainer, setLibraryBadgeContainer] =
     useState<HTMLSpanElement | null>(null);
   const startupReady =
@@ -103,9 +101,9 @@ export default function App({ entryPoint }: { entryPoint: string }) {
       ) : (
         <BrowserRouter>
           <ModelDownloadControl state={embeddingStartupState} />
-          {isLibraryReadOnly && (
-            <LibraryUpgradeControl badgeContainer={libraryBadgeContainer} />
-          )}
+          {/* Stays mounted so a later loss of write ownership does not reopen
+              the startup choice. The badge slot exists only while read-only. */}
+          <LibraryUpgradeControl badgeContainer={libraryBadgeContainer} />
           {startupReady && (
             <NavigationProvider>
               <SidebarSortProvider>

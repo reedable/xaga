@@ -364,13 +364,13 @@ pub(crate) async fn write_feed_atom(
     id: &str,
     atom: &Atom,
     require_exists: bool,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<Option<Atom>> {
     if require_exists && !tokio::fs::try_exists(crate::library::feed_path(library_dir, id)).await? {
         log::info!("feed refresh: {id} was removed during fetch — not resurrecting");
         return Ok(None);
     }
-    write_atom_atomic(library_dir, id, atom, true)
+    write_atom_atomic(library_dir, id, atom, true, token)
         .await
         .map(Some)
 }
@@ -558,7 +558,7 @@ pub(crate) async fn update_feed_settings(
     new_title: &str,
     article_view: Option<ArticleView>,
     unread: &HashSet<String>,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<Feed> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
@@ -571,7 +571,7 @@ pub(crate) async fn update_feed_settings(
     let created_at = created_at(&path, &feed);
     set_title(&mut feed, new_title);
     crate::atom::set_feed_article_view(&mut feed, article_view);
-    let feed = write_atom_atomic(library_dir, id, &feed, false).await?;
+    let feed = write_atom_atomic(library_dir, id, &feed, false, token).await?;
     Ok(project_saved_feed(
         library_dir,
         atom_to_feed_with_unread(id, &feed, unread, created_at),
@@ -600,7 +600,7 @@ pub(crate) async fn mark_articles_deleted(
     library_dir: &Path,
     feed_id: &str,
     urls: &HashSet<String>,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<bool> {
     validate_lookup(feed_id)?;
     let path = crate::library::feed_path(library_dir, feed_id);
@@ -615,12 +615,12 @@ pub(crate) async fn mark_articles_deleted(
         return Ok(false);
     }
     let contents = atom_to_xml(&atom).map_err(FeedError::AtomParse)?;
-    crate::fs::write_atomic_async(path, contents).await?;
+    crate::fs::write_atomic_async(path, contents, token).await?;
     Ok(true)
 }
 
 /// Remove a feed (deletes `{id}.atom`).
-pub(crate) async fn remove_feed(library_dir: &Path, id: &str, _token: WriteToken) -> Result<()> {
+pub(crate) async fn remove_feed(library_dir: &Path, id: &str, token: WriteToken) -> Result<()> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
     if !path.exists() {
@@ -629,6 +629,7 @@ pub(crate) async fn remove_feed(library_dir: &Path, id: &str, _token: WriteToken
     let atom =
         parse_atom(&tokio::fs::read_to_string(&path).await?).map_err(FeedError::AtomParse)?;
     crate::atom::resolve_local_id(&atom, &path).map_err(FeedError::AtomParse)?;
+    token.ensure_owned()?;
     tokio::fs::remove_file(&path).await?;
     Ok(())
 }
@@ -746,6 +747,7 @@ async fn write_atom_atomic(
     id: &str,
     atom: &Atom,
     preserve_settings: bool,
+    token: WriteToken,
 ) -> Result<Atom> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
@@ -772,7 +774,7 @@ async fn write_atom_atomic(
     }
     crate::atom::ensure_local_id(&mut atom, &path).map_err(FeedError::AtomParse)?;
     let buf = atom_to_xml(&atom).map_err(FeedError::AtomParse)?;
-    crate::fs::write_atomic_async(crate::library::feed_path(library_dir, id), buf).await?;
+    crate::fs::write_atomic_async(crate::library::feed_path(library_dir, id), buf, token).await?;
     Ok(atom)
 }
 

@@ -132,7 +132,8 @@ At startup the app reads the selected library's manifest before creating its mai
 webview or starting a writer or embedding service:
 
 - A completed version matching the app's major/minor may acquire the library
-  write lock. Lock contention still produces a read-only instance.
+  write lock. Lock contention still produces a read-only instance, which may
+  [acquire ownership on a later focus](../runtime/single_writer_library_lock.md#write-ownership-checks-on-focus).
 - An empty directory is initialized at the app version and may open writable.
   On first launch, the app creates the default directory if it is missing.
   An explicitly configured library path must already exist at startup.

@@ -34,4 +34,6 @@ pub(crate) struct RepairResidue {
     pub to_embed_feeds: Vec<Feed>,
     /// IDs of LanceDB rows (entities or feeds) whose source no longer exists on disk.
     pub to_delete: Vec<String>,
+    /// Whether every source was read. When false, `to_delete` was withheld.
+    pub complete: bool,
 }
