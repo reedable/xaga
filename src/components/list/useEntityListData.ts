@@ -9,6 +9,7 @@ import { useHistoryNavigation } from "../../providers/HistoryNavigationContext";
 import { onTrashEmptied } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import FeedsContext from "../../providers/FeedsContext";
 import TopicsContext from "../../providers/TopicsContext";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { errorCode } from "../../platform/errors";
@@ -54,10 +55,12 @@ import {
   mergeAllEntitiesAnnotationChange,
 } from "../../utils/mergeAllEntitiesAnnotationChange";
 import { mergeTopicAddition } from "../../utils/mergeTopicAddition";
+import type { StartupView } from "./useRestoreStartupView";
 import type { StartupCollection } from "./startupViewSnapshot";
 import sortByTitle from "../../utils/sortByTitle";
 
 type DataOptions = {
+  startupView?: StartupView;
   state: ReturnType<typeof useRouter>["state"];
   listFilter: Filter;
   readOnly: boolean;
@@ -67,6 +70,7 @@ type DataOptions = {
 };
 
 export function useEntityListData({
+  startupView,
   state,
   listFilter,
   readOnly,
@@ -74,6 +78,12 @@ export function useEntityListData({
 }: DataOptions) {
   const startup = useEmbeddingStartupState();
   const indexing = startup !== "disabled";
+  const initializing = startup === "initializing";
+  const [initializingAtMount] = useState(initializing);
+  const [liveRequestSettled, setLiveRequestSettled] = useState(false);
+  const deferStartupList =
+    initializingAtMount && !liveRequestSettled && initializing;
+  const semanticReady = startup === "available";
   const historyPeriod = state.historyPeriod;
   const savedHistory = useHistoryNavigation();
   const historyOptions = useMemo(
@@ -242,6 +252,13 @@ export function useEntityListData({
     [pinnedEntries, articleScopeId, scopedArticle]
   );
 
+  const feedsLoaded = useContext(FeedsContext)?.hasLoaded;
+  const restoredScopeMissing = !!(
+    startupView &&
+    ((feedId && feedsLoaded && !isFeed(selectedScope)) ||
+      (topicId && topicsLoaded && !isTopic(selectedScope)))
+  );
+  const pendingHistoryPage = useRef<HistoryPosition | undefined>(undefined);
   const { listEntries, listAllEntities, markEntryRead } =
     useEntries(abortControllerRef);
 
@@ -270,10 +287,23 @@ export function useEntityListData({
   const historyText = historyPeriod ? filterText : "";
   const tagTextFilter =
     tagIds !== undefined || queryTagIds.length ? filterText : undefined;
-  const [topicSort, setTopicSort] = useState<TopicSort>("relevance");
+  const [chosenTopicSort, setTopicSort] = useState<TopicSort>(
+    semanticReady ? "relevance" : "timestamp"
+  );
+  if (!semanticReady && chosenTopicSort === "relevance")
+    setTopicSort("timestamp");
+  const topicSort = semanticReady ? chosenTopicSort : "timestamp";
+  const [appliedStartupView, setAppliedStartupView] = useState<StartupView>();
+  if (startupView && startupView !== appliedStartupView) {
+    setAppliedStartupView(startupView);
+    setFilterText(startupView.text);
+    setFilterTagIds(startupView.filterTagIds);
+    pendingHistoryPage.current = startupView.historyAfter;
+  }
   // Tie accepted rows to the inputs that established their membership.
   const resultKey = JSON.stringify([
     indexing,
+    deferStartupList,
     historyPeriod && historyPeriodId(historyPeriod),
     feedId,
     topicId,
@@ -329,7 +359,7 @@ export function useEntityListData({
   );
 
   const requestArticleScope = useCallback(async () => {
-    if (!articleScopeId) return;
+    if (!articleScopeId || deferStartupList) return;
     const version = ++articleRequestRef.current;
     const stateVersion = articleStateRef.current.version;
     const signal = abortControllerRef.current.signal;
@@ -370,9 +400,17 @@ export function useEntityListData({
       ) {
         listLoading.current = false;
         setLoading(false);
+        setLiveRequestSettled(true);
       }
     }
-  }, [articleScopeId, abortControllerRef, platform, pushError, resultKey]);
+  }, [
+    articleScopeId,
+    abortControllerRef,
+    platform,
+    pushError,
+    resultKey,
+    deferStartupList,
+  ]);
 
   const requestEntities = useCallback(
     async (
@@ -380,6 +418,13 @@ export function useEntityListData({
       conflict = false,
       after: HistoryPosition | null = null
     ) => {
+      if (deferStartupList) return;
+      if (
+        startupView &&
+        ((feedId && !isFeed(selectedList)) ||
+          (topicId && !isTopic(selectedList)))
+      )
+        return;
       if (indexing && articleScopeId) {
         await requestArticleScope();
         return;
@@ -403,6 +448,8 @@ export function useEntityListData({
 
       try {
         if (historyPeriod) {
+          after ??= startupView ? (pendingHistoryPage.current ?? null) : null;
+          pendingHistoryPage.current = undefined;
           if (!after || !historyQueryAt.current)
             historyQueryAt.current = new Date().toISOString();
           const page = await platform.listHistoryEntries(
@@ -508,11 +555,16 @@ export function useEntityListData({
         if (!signal.aborted && request === listRequestRef.current) {
           listLoading.current = false;
           setLoading(false);
+          setLiveRequestSettled(true);
         }
       }
     },
     [
       indexing,
+      deferStartupList,
+      startupView,
+      feedId,
+      topicId,
       smartFolderId,
       tagIds,
       filterScopeTags,
@@ -589,7 +641,7 @@ export function useEntityListData({
 
   const mergeAddedTopicEntity = useCallback(
     async (changedTopicId: string, entityId: string) => {
-      if (changedTopicId !== topicId) return;
+      if (deferStartupList || changedTopicId !== topicId) return;
       const signal = abortControllerRef.current.signal;
       const request = listRequestRef.current;
       const authoritative = await listTopicEntities(
@@ -621,6 +673,7 @@ export function useEntityListData({
       setEntities((current) => mergeTopicAddition(current, filtered, entityId));
     },
     [
+      deferStartupList,
       topicId,
       filter,
       topicSort,
@@ -631,6 +684,7 @@ export function useEntityListData({
     ]
   );
 
+  const restoredScopeId = startupView ? selectedScope.id : undefined;
   const selectionRevision = useRef(state.tagSelectionRevision);
   useEffect(() => {
     abort();
@@ -650,6 +704,7 @@ export function useEntityListData({
     // Depend on IDs, not objects, so feed/topic identity changes from
     // requestFeeds/requestTopics don't re-trigger a full list reload.
   }, [
+    restoredScopeId,
     tagSelectionKey,
     state.tagSelectionRevision,
     tagTextFilter,
@@ -812,6 +867,7 @@ export function useEntityListData({
     smartFolderId,
     smartFolder,
     folderUnavailable,
+    restoredScopeMissing,
     missing: smartFolder && {
       topicIds: topicsLoaded
         ? smartFolder.criteria.topicIds.filter(
@@ -861,6 +917,9 @@ export function useEntityListData({
     setFilterText,
     topicSort,
     setTopicSort,
+    initializing,
+    semanticReady,
+    liveRequestSettled,
     displayEntities,
     snapshotResult:
       snapshotResult?.key === resultKey &&

@@ -1,3 +1,7 @@
+.SavedViewStatus {
+  padding: 0.25rem 1rem;
+}
+
 @keyframes rotate {
   0% {
     transform: rotate(0deg);

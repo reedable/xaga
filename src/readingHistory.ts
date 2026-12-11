@@ -64,6 +64,7 @@ export type HistoryDestination = Omit<
   | "openingRevision"
   | "openingOrigin"
   | "localHistoryReplay"
+  | "savedArticleOnly"
 > & { openedFromHistory: boolean };
 export type HistoryNavigationPosition = { current: number; last: number };
 export type HistoryNavigationEdit =

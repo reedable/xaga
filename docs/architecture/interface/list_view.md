@@ -240,3 +240,21 @@ characters. The snapshot contains no article bodies or article URLs.
 The cache is derived from accepted list results and the displayed context.
 Missing, invalid, or unreadable snapshots are cache misses. Cache failures
 leave ordinary browsing available.
+
+### Restoring a view at startup
+
+After the library startup gate permits browsing, the main shell opens while
+an enabled index is initializing. The main WebView reads the open library's
+snapshot once. It presents a matching snapshot as **Saved view** and defers
+the live list query until initialization settles. Without a snapshot the
+list shows **Initializing list…**. **Read-only** takes precedence over
+**Updating…** in the sidebar.
+
+Saved rows open the current stored article by ID. An unavailable file is
+reported in the reading pane. Saved row activation does not fall back to
+loading the publisher URL. When the live query succeeds, its list starts at
+the saved anchor if that row still exists.
+
+Topics use **Sort by most recent** while relevance ranking is unavailable.
+Becoming available enables the control without changing the sort value.
+Indexing-disabled startup uses the ordinary file-backed list.

@@ -8,6 +8,15 @@
   }
 }
 
+.StartupBadge {
+  align-self: center;
+  font-size: 0.75rem;
+  padding: 0.125rem 0.375rem;
+  border: var(--border);
+  border-radius: 1rem;
+  white-space: nowrap;
+}
+
 .Sidebar {
   --width: var(--sidebar-width, var(--sidebar-width-default));
 

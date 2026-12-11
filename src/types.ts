@@ -157,6 +157,7 @@ export type NavigationState = {
   openingOrigin?: "history" | "ordinary";
   openingRevision?: number;
   localHistoryReplay?: boolean;
+  savedArticleOnly?: boolean;
   openingFeedId?: Feed["id"];
   /** Undefined: another scope; []: all Entries in Tags browsing. */
   tagIds?: string[];

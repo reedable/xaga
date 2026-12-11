@@ -36,6 +36,7 @@ type SidebarProps = {
   onUnreadOnlyChange: (value: boolean) => void;
   onAddFeed: () => void;
   onAddTopic: () => void;
+  listInitializing?: boolean;
   libraryBadgeRef?: (element: HTMLSpanElement | null) => void;
 };
 
@@ -49,6 +50,7 @@ export function Sidebar({
   onAddFeed,
   onAddTopic,
   libraryBadgeRef,
+  listInitializing,
 }: SidebarProps) {
   const toolbarRef = useRef<HTMLDivElement>(null);
   const listsRef = useRef<HTMLDivElement>(null);
@@ -210,9 +212,17 @@ export function Sidebar({
   return (
     <div className={cx(className, css.Sidebar)}>
       <div ref={toolbarRef} className={css.Buttons} data-library-toolbar>
-        {isLibraryReadOnly && (
-          <span className={css.LibraryBadgeSlot} ref={libraryBadgeRef} />
-        )}
+        {isLibraryReadOnly ? (
+          <span
+            key="library-options"
+            className={css.LibraryBadgeSlot}
+            ref={libraryBadgeRef}
+          />
+        ) : listInitializing ? (
+          <span key="initializing" role="status" className={css.StartupBadge}>
+            Updating…
+          </span>
+        ) : null}
         <SidebarSortControl
           className={css.ToolbarButton}
           menuAnchor={() => toolbarRef.current}

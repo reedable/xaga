@@ -32,6 +32,7 @@ import EditSiteDialog from "./components/dialogs/EditSiteDialog";
 import EditFeedDialog from "./components/dialogs/EditFeedDialog";
 import EditTopicDialog from "./components/dialogs/EditTopicDialog";
 import { EntityList } from "./components/list/EntityList";
+import { useRestoreStartupView } from "./components/list/useRestoreStartupView";
 import SmartFolderDialog from "./components/dialogs/SmartFolderDialog";
 import { useHistoryNavigation } from "./providers/HistoryNavigationContext";
 import { ColumnResizeHandle } from "./components/ColumnResizeHandle";
@@ -80,6 +81,8 @@ export function AppLayout({
       selectShortcut(ALL_ENTITIES);
   }, [clearSearch, indexing, search, selectShortcut, state]);
   const [listFilter, setListFilter] = useState<Filter>("unread");
+  const startupView = useRestoreStartupView(setListFilter);
+  const [listInitializing, setListInitializing] = useState(false);
   const appRef = useRef<HTMLDivElement>(null);
   const readingSpaceRef = useRef<HTMLDivElement>(null);
   const sidebarWidth = useRef(0);
@@ -277,6 +280,7 @@ export function AppLayout({
             >
               <Sidebar
                 libraryBadgeRef={libraryBadgeRef}
+                listInitializing={listInitializing}
                 historyYears={
                   readingHistory?.enabled ? readingHistory.years : undefined
                 }
@@ -306,6 +310,8 @@ export function AppLayout({
           >
             <SmartFolderDialog />
             <EntityList
+              startupView={startupView}
+              onInitializingChange={setListInitializing}
               filter={listFilter}
               onFilterChange={setListFilter}
               className={css.EntityList}

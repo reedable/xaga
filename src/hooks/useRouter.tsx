@@ -195,6 +195,7 @@ export default function useRouter() {
         openingOrigin: "ordinary",
         openingRevision: ++openingRevision,
         entryId: entry.id,
+        savedArticleOnly: undefined,
         url: entry.url,
       };
       if (isSameNavigation(state, next)) return;
@@ -250,6 +251,27 @@ export default function useRouter() {
     [navigate, searchParams, state, activateContent]
   );
 
+  const selectSavedArticle = useCallback(
+    (entryId: string, annotationId?: string, openingFeedId?: string) => {
+      activateContent?.();
+      return navigate(`/?${searchParams.toString()}`, {
+        state: {
+          ...state,
+          entryId,
+          annotationId,
+          openingFeedId,
+          savedArticleOnly: true,
+          url: undefined,
+          mimeType: undefined,
+          openingOrigin: state.historyPeriod ? "history" : "ordinary",
+          openingRevision: ++openingRevision,
+          localHistoryReplay: undefined,
+        } satisfies NavigationState,
+      });
+    },
+    [activateContent, navigate, searchParams, state]
+  );
+
   const selectAnnotation = useCallback(
     (annotation: Pick<Annotation, "id" | "reference"> & { url?: string }) => {
       activateContent?.();
@@ -264,6 +286,7 @@ export default function useRouter() {
         localHistoryReplay: sameArticle ? state.localHistoryReplay : undefined,
         annotationId: annotation.id,
         entryId: annotation.reference,
+        savedArticleOnly: sameArticle ? state.savedArticleOnly : undefined,
         // Keep the resolved presentation when only the passage changes.
         // Clearing it makes the reader backfill the URL and render again.
         url: (sameArticle ? state.url : undefined) || annotation.url,
@@ -320,6 +343,7 @@ export default function useRouter() {
         openingRevision: ++openingRevision,
         localHistoryReplay: undefined,
         entryId: undefined,
+        savedArticleOnly: undefined,
         openingFeedId: undefined,
         annotationId: undefined,
         mimeType: undefined, // article_loader to determine mimeType
@@ -430,6 +454,7 @@ export default function useRouter() {
     replaceAnnotationSelection,
     selectArticleScope,
     selectEntity,
+    selectSavedArticle,
     selectCollection,
     selectShortcut,
     selectShortcutTarget,
