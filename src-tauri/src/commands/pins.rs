@@ -16,6 +16,10 @@ pub async fn set_pin(
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let target = target.normalized()?;
+    // A Smart Folder and its shortcut are created and removed together.
+    if matches!(target, PinTarget::SmartFolder { .. }) {
+        return Err(xaga_core::pins::PinsError::InvalidTarget.into());
+    }
     let writer = super::require_writer(&state)?;
     if let Some(placement) = placement {
         writer
@@ -28,7 +32,7 @@ pub async fn set_pin(
         PinTarget::Entry { id } => Some((id.clone(), xaga_core::types::Kind::Entry)),
         PinTarget::Feed { id } => Some((id.clone(), xaga_core::types::Kind::Feed)),
         PinTarget::Topic { id } => Some((id.clone(), xaga_core::types::Kind::Topic)),
-        PinTarget::Site { .. } => None,
+        PinTarget::Site { .. } | PinTarget::SmartFolder { .. } => None,
     };
     if let Some((id, kind)) = entity {
         state.enqueue(

@@ -648,6 +648,13 @@ impl LibraryWriter {
             .await
     }
 
+    /// Finish a Smart Folder creation or removal left by an interrupted run.
+    pub async fn resume_smart_folders(&self) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(Tier::Interactive, Op::ResumeSmartFolders { resp }, rx)
+            .await
+    }
+
     pub async fn organize_pins(
         &self,
         edit: crate::pins::PinEdit,

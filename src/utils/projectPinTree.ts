@@ -3,7 +3,17 @@ import type { Collection, Countable, Entry } from "../types";
 import type { SidebarSortMode } from "../hooks/useSidebarSort";
 import sortSidebarCollections from "./sortSidebarCollections";
 
-export type ShortcutTarget = Collection | (Entry & Countable);
+export type SmartFolderShortcut = Countable & {
+  __kind: "smart-folder";
+  id: string;
+  title: string;
+  /** A saved Topic or Tag no longer resolves. */
+  unavailable: boolean;
+};
+export type ShortcutTarget =
+  | Collection
+  | (Entry & Countable)
+  | SmartFolderShortcut;
 export type ShortcutNode = {
   reference: PinNodeRef;
   title: string;

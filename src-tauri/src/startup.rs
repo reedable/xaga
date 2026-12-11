@@ -381,6 +381,12 @@ pub(super) fn initialize(
         ));
         writer = None;
     }
+    if let Some(active_writer) = &writer
+        && let Err(error) = tauri::async_runtime::block_on(active_writer.resume_smart_folders())
+    {
+        // The journal stays, and the next Smart Folder change retries it.
+        log::error!("startup: could not finish a Smart Folder change: {error}");
+    }
     if let Some(error) = metadata_error {
         log::error!("startup: library metadata could not be read: {error}");
         use tauri_plugin_dialog::DialogExt;

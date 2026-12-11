@@ -161,8 +161,19 @@ pub async fn read_topic(id: String, state: State<'_, AppState>) -> Result<Topic,
 }
 
 #[tauri::command]
-pub async fn delete_topic(id: String, state: State<'_, AppState>) -> Result<(), AppError> {
+pub async fn delete_topic(
+    id: String,
+    smart_folder_ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
     let writer = crate::commands::require_writer(&state)?;
+    xaga_core::smart_folders::require_impact(
+        &state.library_path(),
+        Some(&id),
+        None,
+        &smart_folder_ids,
+    )
+    .await?;
     writer
         .delete_topic(WriteTier::Interactive, id.clone())
         .await

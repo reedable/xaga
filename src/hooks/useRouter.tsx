@@ -26,6 +26,8 @@ import {
 } from "../types";
 import { decorate, logged } from "../utils/Decorator";
 import Logger from "../utils/Logger";
+import { ALL_ENTITIES } from "../Shortcuts";
+import type { SmartFolderShortcut } from "../utils/projectPinTree";
 import validateSearchInput from "../utils/validateSearchInput";
 
 const logger = Logger.getLogger("useRouter");
@@ -44,6 +46,7 @@ function isSameNavigation(a: NavigationState, b: NavigationState) {
     a.feedId === b.feedId &&
     a.openingFeedId === b.openingFeedId &&
     a.siteHostname === b.siteHostname &&
+    a.smartFolderId === b.smartFolderId &&
     a.shortcutId === b.shortcutId &&
     a.entryId === b.entryId &&
     a.annotationId === b.annotationId &&
@@ -156,6 +159,26 @@ export default function useRouter() {
     [selectCollectionState, state]
   );
 
+  const selectSmartFolder = useCallback(
+    (smartFolderId: string) => {
+      const next: NavigationState = { smartFolderId };
+      if (isSameNavigation(state, next)) return;
+      return selectCollectionState(next);
+    },
+    [selectCollectionState, state]
+  );
+
+  // The open folder is gone: list All items and keep the readable item.
+  const leaveSmartFolder = useCallback(() => {
+    const current = stateRef.current;
+    if (!current.smartFolderId) return;
+    selectCollectionState({
+      ...current,
+      smartFolderId: undefined,
+      shortcutId: ALL_ENTITIES.id,
+    });
+  }, [selectCollectionState]);
+
   const selectArticleScope = useCallback(
     (entry: Entry) => {
       activateContent?.();
@@ -171,13 +194,15 @@ export default function useRouter() {
   );
 
   const selectShortcutTarget = useCallback(
-    (target: Collection | Entry | Shortcut) =>
-      isEntry(target)
-        ? selectArticleScope(target)
-        : isShortcut(target)
-          ? selectShortcut(target)
-          : selectCollection(target),
-    [selectArticleScope, selectShortcut, selectCollection]
+    (target: Collection | Entry | Shortcut | SmartFolderShortcut) =>
+      "__kind" in target && target.__kind === "smart-folder"
+        ? selectSmartFolder(target.id)
+        : isEntry(target)
+          ? selectArticleScope(target)
+          : isShortcut(target)
+            ? selectShortcut(target)
+            : selectCollection(target),
+    [selectArticleScope, selectShortcut, selectCollection, selectSmartFolder]
   );
 
   const selectEntry = useCallback(
@@ -361,6 +386,8 @@ export default function useRouter() {
     selectCollection,
     selectShortcut,
     selectShortcutTarget,
+    selectSmartFolder,
+    leaveSmartFolder,
     selectFeed,
     selectSite,
     selectTopic,

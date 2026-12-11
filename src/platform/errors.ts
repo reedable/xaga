@@ -17,11 +17,13 @@ export const ERROR_CODE = [
   "tags:invalid-store",
   "tags:invalid-name",
   "tags:deleting",
+  "tags:impact-changed",
   "pins:invalid-store",
   "pins:duplicate-group-path",
   "pins:destination-unavailable",
   "smart-folder:invalid",
   "smart-folder:not-found",
+  "smart-folder:impact-changed",
   "smart-folder:missing-criteria",
   "smart-folder:unavailable",
   // DomainError — EntryError

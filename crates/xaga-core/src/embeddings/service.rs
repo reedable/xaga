@@ -56,9 +56,16 @@ pub enum Job {
     SetAnnotationTag(crate::tags::AnnotationTagChange),
     SetEntryTag(crate::tags::EntryTagChange),
     /// Count populations and reserve the explicit merge in the cache write order.
+    /// Report which identity a merge would retire, in cache write order.
+    PreviewTagMerge {
+        source: String,
+        destination: String,
+        response: tokio::sync::oneshot::Sender<Result<String, crate::library_writer::WriterError>>,
+    },
     BeginTagMerge {
         source: String,
         destination: String,
+        confirmed: Option<crate::tags::MergeImpact>,
         response: tokio::sync::oneshot::Sender<
             Result<crate::tags::TagSnapshot, crate::library_writer::WriterError>,
         >,
@@ -937,12 +944,27 @@ async fn handle_job(
         Job::ConfirmRecovery { complete, response } => {
             let _ = response.send(complete && !*correction_failed);
         }
-        Job::BeginTagMerge {
+        Job::PreviewTagMerge {
             source,
             destination,
             response,
         } => {
-            let result = crate::tags::merge::begin(writer, db, source.clone(), destination).await;
+            let _ = response.send(crate::tags::merge::losing_id(db, &source, &destination).await);
+        }
+        Job::BeginTagMerge {
+            source,
+            destination,
+            confirmed,
+            response,
+        } => {
+            let result = crate::tags::merge::begin(
+                writer,
+                db,
+                source.clone(),
+                destination,
+                confirmed.as_ref(),
+            )
+            .await;
             if let Ok(snapshot) = &result {
                 remember_merges(merged_tags, snapshot);
                 senders.enqueue(arrival, Job::ContinueTagConversion { id: source });
@@ -1387,7 +1409,7 @@ mod pdf_entry_tests {
                 .await
                 .unwrap();
             assert!(names.iter().any(|name| name == "Field research"));
-            let snapshot = crate::tags::merge::begin(&writer, &db, first, second)
+            let snapshot = crate::tags::merge::begin(&writer, &db, first, second, None)
                 .await
                 .unwrap();
             let merge = &snapshot.merging[0];
@@ -1568,9 +1590,10 @@ mod tag_deletion_tests {
         )])
         .await
         .unwrap();
-        let snapshot = crate::tags::merge::begin(&writer, &db, source.clone(), destination.clone())
-            .await
-            .unwrap();
+        let snapshot =
+            crate::tags::merge::begin(&writer, &db, source.clone(), destination.clone(), None)
+                .await
+                .unwrap();
         let survivor = snapshot.merging[0].survivor_id.clone();
         let mut merged = std::collections::HashSet::new();
         remember_merges(&mut merged, &snapshot);

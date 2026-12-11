@@ -223,6 +223,10 @@ async fn acquire(
         writer.shutdown().await;
         return Outcome::Unchanged;
     }
+    if let Err(error) = writer.resume_smart_folders().await {
+        // As at startup, the journal stays for the next Smart Folder change.
+        log::error!("write ownership: could not finish a Smart Folder change: {error}");
+    }
 
     let service = match model.filter(|_| document_indexing) {
         Some(model) => {
@@ -289,7 +293,7 @@ mod tests {
     use super::*;
 
     fn version() -> LibraryVersion {
-        LibraryVersion::new(0, 23)
+        LibraryVersion::new(0, 24)
     }
 
     /// A started, read-only instance with indexing off, eligible to acquire.
@@ -402,7 +406,7 @@ mod tests {
         }
         *state.embedding_startup_state.write().unwrap() = EmbeddingStartupState::Disabled.into();
 
-        let newer = LibraryVersion::new(0, 24);
+        let newer = LibraryVersion::new(0, 25);
         assert_eq!(
             tauri::async_runtime::block_on(reconcile(&state, newer, |_| {})),
             Outcome::Unchanged

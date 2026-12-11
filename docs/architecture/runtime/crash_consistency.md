@@ -68,6 +68,9 @@ the next run.
   loads reacquire favicons for offline use when both image permissions are on.
   Read-only instances cannot replace them. Delete the
   Entry `.md` before its image directory (`save_article` and `persistence::images`).
+- **Smart Folder definition and shortcut:** a journal precedes the two writes, so
+  an interrupted creation or removal is finished on the next writable startup or
+  Smart Folder change. See [Smart Folder shortcuts](../library/pins.md#smart-folder-shortcuts-024).
 - **External changes:** startup recovery reconciles external edits and migrations
   from files. They are not synchronized live.
 

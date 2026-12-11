@@ -7,16 +7,22 @@ fn write(path: &Path, contents: impl AsRef<[u8]>) {
 }
 
 async fn save(writer: &LibraryWriter, id: &str, criteria: Criteria) {
-    writer
-        .edit_smart_folder(SmartFolderEdit::Save {
-            folder: SmartFolder {
-                id: id.into(),
-                name: "  My folder  ".into(),
-                criteria,
-            },
+    let folder = SmartFolder {
+        id: id.into(),
+        name: "  My folder  ".into(),
+        criteria,
+    };
+    let created = writer
+        .edit_smart_folder(SmartFolderEdit::Create {
+            folder: folder.clone(),
         })
-        .await
-        .unwrap();
+        .await;
+    if created.is_err() {
+        writer
+            .edit_smart_folder(SmartFolderEdit::Save { folder })
+            .await
+            .unwrap();
+    }
 }
 
 async fn evaluate_saved(
@@ -286,4 +292,88 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
             expected
         );
     }
+}
+
+#[tokio::test]
+async fn definitions_and_shortcuts_are_created_and_removed_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let target = PinTarget::SmartFolder {
+        id: "folder".into(),
+    };
+    save(&writer, "folder", Criteria::default()).await;
+    assert!(Pins::read(dir).await.unwrap().contains(&target));
+    writer
+        .edit_smart_folder(SmartFolderEdit::Delete {
+            id: "folder".into(),
+        })
+        .await
+        .unwrap();
+    assert!(!Pins::read(dir).await.unwrap().contains(&target));
+    assert!(list(dir).await.unwrap().is_empty());
+    assert!(!library::smart_folder_journal_path(dir).exists());
+}
+
+#[tokio::test]
+async fn interrupted_creation_and_removal_finish_on_resume() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let target = PinTarget::SmartFolder {
+        id: "folder".into(),
+    };
+    // The journal alone, as left by a stop before either store was written.
+    write(
+        &library::smart_folder_journal_path(dir),
+        r#"{"action":"create","folder":{"id":"folder","name":"Saved","criteria":{}}}"#,
+    );
+    writer.resume_smart_folders().await.unwrap();
+    assert_eq!(list(dir).await.unwrap().len(), 1);
+    assert!(Pins::read(dir).await.unwrap().contains(&target));
+
+    write(
+        &library::smart_folder_journal_path(dir),
+        r#"{"action":"delete","id":"folder"}"#,
+    );
+    writer.resume_smart_folders().await.unwrap();
+    assert!(list(dir).await.unwrap().is_empty());
+    assert!(!Pins::read(dir).await.unwrap().contains(&target));
+    assert!(!library::smart_folder_journal_path(dir).exists());
+}
+
+#[tokio::test]
+async fn saving_cannot_recreate_a_removed_folder_and_impact_must_match() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let missing = SmartFolder {
+        id: "folder".into(),
+        name: "Saved".into(),
+        criteria: Criteria::default(),
+    };
+    assert!(
+        writer
+            .edit_smart_folder(SmartFolderEdit::Save { folder: missing })
+            .await
+            .is_err()
+    );
+    assert!(list(dir).await.unwrap().is_empty());
+
+    save(
+        &writer,
+        "folder",
+        Criteria {
+            topic_ids: vec!["topic".into()],
+            ..Default::default()
+        },
+    )
+    .await;
+    assert!(matches!(
+        require_impact(dir, Some("topic"), None, &[]).await,
+        Err(SmartFolderError::ImpactChanged)
+    ));
+    require_impact(dir, Some("topic"), None, &["folder".into()])
+        .await
+        .unwrap();
 }

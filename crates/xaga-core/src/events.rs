@@ -34,6 +34,8 @@ pub enum DomainEvent {
     /// An article pin changed in its authoritative file.
     EntryPinChanged(Entry),
     PinsOrganized(crate::pins::PinEdit),
+    /// A Smart Folder definition was created, edited, or removed.
+    SmartFoldersChanged,
     PinChanged {
         target: crate::pins::PinTarget,
         pinned: bool,
@@ -79,6 +81,7 @@ impl DomainEvent {
             DomainEvent::BookmarkChanged(_) => "bookmark:changed",
             DomainEvent::EntryPinChanged(_) => "entry-pin:changed",
             DomainEvent::PinsOrganized(_) => "pins:organized",
+            DomainEvent::SmartFoldersChanged => "smart-folders:changed",
             DomainEvent::PinChanged { .. } => "pin:changed",
             DomainEvent::AnnotationChanged(_) => "annotation:changed",
             DomainEvent::AnnotationReplaced(_) => "annotation:replaced",
@@ -135,6 +138,7 @@ mod tests {
             DomainEvent::BookmarkChanged(entry()),
             DomainEvent::EntryPinChanged(entry()),
             DomainEvent::PinsOrganized(crate::pins::PinEdit::RemoveGroup { id: "group".into() }),
+            DomainEvent::SmartFoldersChanged,
             DomainEvent::PinChanged {
                 target: crate::pins::PinTarget::Entry { id: "entry".into() },
                 pinned: true,
@@ -212,6 +216,7 @@ mod tests {
                 "bookmark:changed",
                 "entry-pin:changed",
                 "pins:organized",
+                "smart-folders:changed",
                 "pin:changed",
                 "annotation:changed",
                 "annotation:replaced",

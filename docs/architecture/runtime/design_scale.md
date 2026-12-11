@@ -353,3 +353,12 @@ one source patch for many annotations in a file. It does not establish the cost
 of a full-corpus transition, a hard process-memory ceiling, or latency under
 other storage, fragmentation, registry, document-size, or concurrent-work loads.
 Broad selections retain the existing cost of returning complete summary arrays.
+
+## Smart Folder shortcut counts
+
+Unverified: each unread count evaluates its folder by reading the saved files
+(`crates/xaga-core/src/smart_folders.rs`, `evaluate`), and
+`src/providers/SmartFoldersProvider.tsx` repeats that for every folder after the
+notifications it observes. Latency and I/O at the design target have not been
+measured. The [file-backed browsing measurements](#file-backed-browsing-with-indexing-off)
+give the cost of one comparable scan.

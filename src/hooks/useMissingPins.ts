@@ -1,5 +1,6 @@
 import { useMemo, useContext } from "react";
 import SitesContext from "../providers/SitesContext";
+import { useSmartFolders } from "../providers/SmartFoldersContext";
 import { usePins } from "../providers/PinsContext";
 import type { Entry, Feed, Topic } from "../types";
 
@@ -11,11 +12,16 @@ export function useMissingPins(
 ) {
   const { pins } = usePins();
   const sites = useContext(SitesContext);
+  const smartFolders = useSmartFolders();
   return useMemo(
     () =>
       pins.filter((target) => {
         // A pinned Site with no current Entries remains a valid, empty Site.
         if (target.type === "site") return sites?.hasLoaded === false;
+        if (target.type === "smart-folder")
+          return !smartFolders.folders.some(
+            (folder) => folder.id === target.id
+          );
         const entities =
           target.type === "entry"
             ? entries
@@ -24,6 +30,6 @@ export function useMissingPins(
               : topics;
         return !entities.some((entity) => entity.id === target.id);
       }),
-    [pins, entries, feeds, topics, sites?.hasLoaded]
+    [pins, entries, feeds, topics, sites?.hasLoaded, smartFolders.folders]
   );
 }

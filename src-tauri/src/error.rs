@@ -190,7 +190,7 @@ impl AppError {
                     .map(|title| format!("{title:?}"))
                     .collect::<Vec<_>>()
                     .join(" / ");
-                format!("A shortcut group already uses the path {path}.").into()
+                format!("A shortcut folder already uses the path {path}.").into()
             }
             Self::Domain(DomainError::SmartFolders(
                 xaga_core::smart_folders::SmartFolderError::MissingCriteria { topic_ids, tag_ids },

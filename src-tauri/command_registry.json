@@ -122,6 +122,7 @@
     "commands::entries::read_article_scope",
     "commands::smart_folders::list_smart_folders",
     "commands::smart_folders::edit_smart_folder",
+    "commands::smart_folders::preview_tag_merge",
     "commands::smart_folders::evaluate_smart_folder",
     "commands::smart_folders::list_smart_folders_referencing",
     "commands::pins::list_pins",

@@ -111,12 +111,22 @@ ranges measure the previous 7 or 30 elapsed days when the folder is evaluated.
 
 The trusted desktop commands list and edit folders, find folders that
 reference a Topic or Tag, and evaluate a folder with or without its member list.
+[Smart Folder shortcuts](pins.md#smart-folder-shortcuts-024) describes creation
+and removal.
+
+Deleting a Topic or Tag, or merging Tags, names the Smart Folders that reference
+the identity to be retired. `delete_topic`, `delete_tag`, and `merge_tags` take
+the folder IDs the user was shown, and `merge_tags` also takes the losing Tag ID
+reported by `preview_tag_merge`. A change in either refuses the operation, and
+the interface refreshes the warning for another confirmation. The merge check
+runs on the indexing service immediately before it persists the survivor. A
+folder edit that lands between a check and its write is not detected.
 Count requests skip list construction. Evaluation reads persisted Entries
 and annotations through the bounded Entry discovery path. It still scans the
 corpus for broad criteria. The
 [file-backed browsing measurements](../runtime/design_scale.md#file-backed-browsing-with-indexing-off)
 measure the baseline scan at two million Entries. Smart Folder latency at that
-scale has yet to be measured. Shortcuts integration is a separate story.
+scale has yet to be measured.
 
 ## Reading state, bookmarks, and color
 

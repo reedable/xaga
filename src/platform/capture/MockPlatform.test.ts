@@ -208,14 +208,14 @@ describe("capture platform", () => {
         "timestamp"
       )
     ).toEqual([]);
-    await platform.mergeTags("outdoors", "projects");
+    await platform.mergeTags("outdoors", "projects", "outdoors", []);
     expect(await platform.readEntryTags(signal(), "garden")).toEqual([
       "projects",
     ]);
     expect((await platform.listTags(signal())).map((t) => t.id)).toEqual([
       "projects",
     ]);
-    await platform.deleteTag("projects");
+    await platform.deleteTag("projects", []);
     expect(await platform.readEntryTags(signal(), "garden")).toEqual([]);
     await platform.removeBookmark(signal(), "wood");
     expect(await platform.listAllEntities(signal(), "saved")).toEqual([]);

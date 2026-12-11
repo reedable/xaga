@@ -89,6 +89,39 @@ retain their representation and order. Older applications cannot edit 0.12
 libraries; their version mismatch selects read-only mode. No Site membership is
 persisted or converted, and Site references never create cache entity rows.
 
+## Smart Folder shortcuts (0.24)
+
+A Smart Folder target names a definition in `metadata/smart-folders.json`:
+
+```yaml
+pins:
+  - type: smart-folder
+    id: 0b6f1c0e-8a1d-4d2c-9a57-0f6b1d0c2e11
+```
+
+The definition and its shortcut are created and removed together. `set_pin`
+refuses Smart Folder targets, and `edit_smart_folder` performs both writes in the
+pin writer lane. It records the pending change in
+`metadata/smart-folder-journal.json`, then:
+
+- creation saves the definition before adding the shortcut at the root;
+- removal removes the shortcut before removing the definition.
+
+The journal is removed after both writes succeed. Writable startup and the next
+Smart Folder change repeat an unfinished one; each step is safe to repeat. A
+startup retry that fails is logged, and the journal stays. Matching articles and
+annotations are never modified. Smart Folder shortcuts move between folders like
+other targets. Removing one removes the definition.
+
+Shortcuts show the derived unread count. The frontend counts one folder at a time
+and recounts, after a 400 ms debounce, on reading-state, bookmark, annotation,
+tag, Topic-addition, Trash, and index notifications. A folder whose saved Topic
+or Tag no longer resolves shows an Error state with an unavailable count and
+contributes zero to unread sorting and folder totals.
+
+Each count reads the saved files, once per folder and per recount. The cost at
+the [design scale](../runtime/design_scale.md) has not been measured.
+
 ## Sidebar sorting
 
 The sidebar toolbar has one **Sort and filter collections** button immediately
@@ -226,9 +259,10 @@ so it can exercise conflict handling without the native writer.
 Recovery, entity projections, and article resolution flatten target references
 from this same tree; groups have no entity or cache rows.
 
-In Shortcuts, the header plus button opens a group-title dialog at root. Each
-group has a three-dot actions menu with **Add group**, **Rename group**,
-**Move to…**, and **Remove group**. The menu button appears on hover and keyboard
+The interface calls a group a folder. In Shortcuts, the header plus button
+offers **Folder**, which opens a title dialog at root, and **Smart Folder**. Each
+group has a three-dot actions menu with **Add folder**, **Rename folder**,
+**Move to…**, and **Remove folder**. The menu button appears on hover and keyboard
 focus and stays visible while its menu is open. During those states, the row’s
 unread count is visually hidden with its layout space and screen-reader text
 preserved. Move to… offers the root and eligible groups as a keyboard alternative
