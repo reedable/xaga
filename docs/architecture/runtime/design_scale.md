@@ -400,9 +400,11 @@ Entry it waited out the operation: its file write alone took 16.6 s behind the
 other writes, and only two changes could be sampled. With batching its file write
 took about 70 ms at the median.
 
-The first UI update waits for a full batch of files to be saved, so with 1,024 an
-operation on fewer Entries updates the list only after all are saved.
-`mark_entries_read` uses `INDEX_BATCH_SIZE` (1,024).
+The first UI update waits for a full batch of files to be saved, so an operation
+on fewer Entries than the batch size updates the list only after all are saved.
+`mark_entries_read` uses `INDEX_BATCH_SIZE` (64): the smallest batch updated the
+list soonest, at the cost of the longest typical wait for a single change made
+during the operation.
 
 The rows have short synthetic content and no vectors. The fixture calls the writer
 and embedding service directly, leaving out IPC, webview event handling, and

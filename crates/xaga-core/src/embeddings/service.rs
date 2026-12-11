@@ -180,7 +180,7 @@ pub enum Job {
 }
 
 /// Most Entries a batch job writes per database commit.
-pub const INDEX_BATCH_SIZE: usize = 1024;
+pub const INDEX_BATCH_SIZE: usize = 64;
 
 /// One Entry of a [`Job::UpsertEntryBatch`], carrying what [`Job::UpsertEntry`] does.
 pub struct EntryUpsert {

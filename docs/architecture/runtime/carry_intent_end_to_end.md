@@ -12,7 +12,7 @@ assigned to scheduling tiers.
   `RemoveMember` carry the individual membership change instead of requiring a
   full comparison (`Job` in `crates/xaga-core/src/embeddings/`).
 - **Bulk actions use batch jobs.** `SyncStateBatch` and `UpsertEntryBatch` write
-  many rows per database commit, at most `INDEX_BATCH_SIZE` (1,024) Entries at a
+  many rows per database commit, at most `INDEX_BATCH_SIZE` (64) Entries at a
   time. Producers queue one bounded job at a time or several in order; each Entry
   keeps its UI events, and upserts keep their follow-up embedding.
   `UpsertEntryBatch` carries the same values as `UpsertEntry`.
