@@ -1,5 +1,6 @@
 import {
   historyCollection,
+  historyPeriodId,
   standardHistoryPeriods,
   type HistoryPeriod,
   type HistoryPosition,
@@ -53,6 +54,7 @@ import {
   mergeAllEntitiesAnnotationChange,
 } from "../../utils/mergeAllEntitiesAnnotationChange";
 import { mergeTopicAddition } from "../../utils/mergeTopicAddition";
+import type { StartupCollection } from "./startupViewSnapshot";
 import sortByTitle from "../../utils/sortByTitle";
 
 type DataOptions = {
@@ -253,6 +255,12 @@ export function useEntityListData({
     onEmbeddingsChanged,
   } = useEvents();
 
+  const [snapshotResult, setSnapshotResult] = useState<{
+    key: string;
+    platform: typeof platform;
+    collection: StartupCollection;
+    historyAfter?: HistoryPosition;
+  }>();
   const [entities, setEntities] = useState<ManagedEntity[]>([]);
   const [filterText, setFilterText] = useState("");
   const [nextHistoryPage, setNextHistoryPage] =
@@ -260,7 +268,29 @@ export function useEntityListData({
   const [onFirstHistoryPage, setOnFirstHistoryPage] = useState(true);
   const historyQueryAt = useRef<string | null>(null);
   const historyText = historyPeriod ? filterText : "";
+  const tagTextFilter =
+    tagIds !== undefined || queryTagIds.length ? filterText : undefined;
   const [topicSort, setTopicSort] = useState<TopicSort>("relevance");
+  // Tie accepted rows to the inputs that established their membership.
+  const resultKey = JSON.stringify([
+    indexing,
+    historyPeriod && historyPeriodId(historyPeriod),
+    feedId,
+    topicId,
+    siteHostname,
+    shortcutId,
+    smartFolderId,
+    articleScopeId,
+    filter,
+    filterTagKey,
+    tagSelectionKey,
+    state.tagSelectionRevision,
+    criteriaKey,
+    statusUnavailable,
+    topicSort,
+    historyText,
+    tagTextFilter,
+  ]);
   const allEntitiesMergeRef = useRef({
     shortcutId,
     filter,
@@ -324,6 +354,11 @@ export function useEntityListData({
       }
       setScopedArticle(article);
       setEntities(next);
+      setSnapshotResult({
+        key: resultKey,
+        platform,
+        collection: { kind: "article", id: articleScopeId },
+      });
     } catch (error) {
       if (!signal.aborted && articleScopeRef.current === articleScopeId)
         pushError(error);
@@ -337,7 +372,7 @@ export function useEntityListData({
         setLoading(false);
       }
     }
-  }, [articleScopeId, abortControllerRef, platform, pushError]);
+  }, [articleScopeId, abortControllerRef, platform, pushError, resultKey]);
 
   const requestEntities = useCallback(
     async (
@@ -351,12 +386,17 @@ export function useEntityListData({
       }
       const signal = abortControllerRef.current.signal;
       const request = ++listRequestRef.current;
-      const commit = async (entries: ManagedEntity[]) => {
+      const commit = async (
+        entries: ManagedEntity[],
+        collection: StartupCollection
+      ) => {
         if (signal.aborted || request !== listRequestRef.current) return;
         if (selectedList.id !== TRASH.id)
           entries = await filterScopeTags(signal, entries);
-        if (!signal.aborted && request === listRequestRef.current)
+        if (!signal.aborted && request === listRequestRef.current) {
           setEntities(entries);
+          setSnapshotResult({ key: resultKey, platform, collection });
+        }
       };
       setLoading(true);
       listLoading.current = true;
@@ -375,11 +415,22 @@ export function useEntityListData({
           );
           if (!signal.aborted && request === listRequestRef.current) {
             setEntities(page.entries);
+            setSnapshotResult({
+              key: resultKey,
+              platform,
+              collection: {
+                kind: "history",
+                id: historyPeriodId(historyPeriod),
+              },
+              historyAfter: after ?? undefined,
+            });
             setNextHistoryPage(page.next);
             setOnFirstHistoryPage(!after);
           }
         } else if (selectedList.id === TRASH.id) {
-          await commit(await platform.listTrashedEntries(signal));
+          await commit(await platform.listTrashedEntries(signal), {
+            kind: "trash",
+          });
         } else if (indexing && smartFolderId) {
           setUnavailableFolder(undefined);
           try {
@@ -396,7 +447,8 @@ export function useEntityListData({
                     ? isPartialAnnotation(entity) ||
                       (isEntry(entity) && !!entity.color)
                     : true
-              )
+              ),
+              { kind: "smartFolder", id: smartFolderId }
             );
           } catch (error) {
             if (errorCode(error) !== "smart-folder:missing-criteria")
@@ -404,6 +456,7 @@ export function useEntityListData({
             if (!signal.aborted && request === listRequestRef.current) {
               setUnavailableFolder(smartFolderId);
               setEntities([]);
+              setSnapshotResult(undefined);
             }
           }
         } else if (indexing && tagIds !== undefined) {
@@ -412,10 +465,11 @@ export function useEntityListData({
             tagIds,
             filter ?? "unread"
           );
-          await commit(entries);
+          await commit(entries, { kind: "tags", ids: tagIds });
         } else if (isFeed(selectedList)) {
           const entries = await listEntries(selectedList, filter);
-          if (entries) await commit(entries);
+          if (entries)
+            await commit(entries, { kind: "feed", id: selectedList.id });
         } else if (indexing && isTopic(selectedList)) {
           const entities = conflict
             ? await platform.listTopicEntities(
@@ -429,13 +483,15 @@ export function useEntityListData({
                 filter ?? "unread",
                 topicSort
               );
-          if (entities) await commit(entities);
+          if (entities)
+            await commit(entities, { kind: "topic", id: selectedList.id });
         } else if (indexing && isSite(selectedList)) {
           const entries = await listSiteEntries(selectedList.id, filter);
-          if (entries) await commit(entries);
+          if (entries)
+            await commit(entries, { kind: "site", id: selectedList.id });
         } else {
           const entries = await listAllEntities(filter);
-          if (entries) await commit(entries);
+          if (entries) await commit(entries, { kind: "all" });
         }
       } catch (error) {
         if (!signal.aborted && request === listRequestRef.current)
@@ -473,6 +529,7 @@ export function useEntityListData({
       listSiteEntries,
       listAllEntities,
       topicSort,
+      resultKey,
     ]
   );
 
@@ -574,8 +631,6 @@ export function useEntityListData({
     ]
   );
 
-  const tagTextFilter =
-    tagIds !== undefined || queryTagIds.length ? filterText : undefined;
   const selectionRevision = useRef(state.tagSelectionRevision);
   useEffect(() => {
     abort();
@@ -807,6 +862,13 @@ export function useEntityListData({
     topicSort,
     setTopicSort,
     displayEntities,
+    snapshotResult:
+      snapshotResult?.key === resultKey &&
+      snapshotResult.platform === platform &&
+      !folderUnavailable
+        ? snapshotResult
+        : undefined,
+    queryTagIds,
     listLoading,
     handleRefresh,
     handleMarkEntriesRead,

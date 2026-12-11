@@ -61,6 +61,14 @@ export function PrivacySettings() {
       </Typography>
 
       <PrivacySwitch
+        name="persistMainWindowView"
+        label="Keep main window state between launches"
+        get="getPersistMainWindowView"
+        set="setPersistMainWindowView"
+        description="Off by default. Saves main window data such as the last visible article titles and sidebar state on this Mac. Changes apply after you quit and reopen Xaga. Turning this off leaves previously saved data on disk."
+      />
+
+      <PrivacySwitch
         name="easyPrivacyEnabled"
         label="Enable EasyPrivacy"
         get="getEasyPrivacyEnabled"
@@ -204,13 +212,15 @@ function PrivacySwitch({
     | "getLoadRemoteImage"
     | "getRemoteImagesAllowed"
     | "getPublisherJavascriptAllowed"
-    | "getIndexedDbAllowed";
+    | "getIndexedDbAllowed"
+    | "getPersistMainWindowView";
   set:
     | "setEasyPrivacyEnabled"
     | "setLoadRemoteImage"
     | "setRemoteImagesAllowed"
     | "setPublisherJavascriptAllowed"
-    | "setIndexedDbAllowed";
+    | "setIndexedDbAllowed"
+    | "setPersistMainWindowView";
 }) {
   const platform = usePlatform();
   const { saveSettings, refreshVersion } = useSettings();

@@ -59,6 +59,7 @@ pub(crate) struct UserSettings {
     pub(crate) remote_images_allowed: Option<bool>,
     pub(crate) publisher_javascript_allowed: Option<bool>,
     pub(crate) indexed_db_allowed: Option<bool>,
+    pub(crate) persist_main_window_view: Option<bool>,
     easyprivacy_enabled: Option<bool>,
     pub(crate) easyprivacy_refresh_days: Option<u64>,
     pub(crate) html_reader_view: Option<String>,
@@ -124,6 +125,10 @@ impl UserSettings {
     pub(super) fn indexed_db_allowed(&self) -> bool {
         self.indexed_db_allowed
             .unwrap_or(DEFAULT_INDEXED_DB_ALLOWED)
+    }
+
+    pub(super) fn persist_main_window_view(&self) -> bool {
+        self.persist_main_window_view.unwrap_or(false)
     }
 
     pub(super) fn load_remote_image(&self) -> bool {
@@ -389,6 +394,7 @@ pub(crate) fn refresh_state_from_settings(state: &AppState, s: &UserSettings) {
     *state.remote_images_allowed.write().unwrap() = s.remote_images_allowed();
     *state.publisher_javascript_allowed.write().unwrap() = s.publisher_javascript_allowed();
     *state.indexed_db_allowed.write().unwrap() = s.indexed_db_allowed();
+    *state.persist_main_window_view.write().unwrap() = s.persist_main_window_view();
     *state.easyprivacy_enabled.write().unwrap() = s.easyprivacy_enabled();
     *state.easyprivacy_refresh_days.write().unwrap() = s.easyprivacy_refresh_days();
     let s = s.clone();
