@@ -252,6 +252,8 @@ it("routes every target through sidebar navigation, including article scope and 
     articleScopeId: "article",
     entryId: "article",
     url: article.url,
+    openingOrigin: "ordinary",
+    openingRevision: expect.any(Number),
   });
   await act(async () => selected("all"));
   expect(router.state.shortcutId).toBe(ALL_ENTITIES.id);

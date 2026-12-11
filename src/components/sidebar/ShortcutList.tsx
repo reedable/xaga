@@ -4,6 +4,7 @@ import {
   SavedSearch as SmartIcon,
   Feed as FeedIcon,
   FolderOutlined,
+  History,
   Newspaper,
   Language,
   RssFeed,
@@ -63,8 +64,14 @@ export default function ShortcutList({
   const { setEditing } = useSmartFolders();
   const readOnly = useLibraryReadOnly();
   const { selectShortcutTarget, state } = useRouter();
-  const { feedId, topicId, articleScopeId, siteHostname, smartFolderId } =
-    state;
+  const {
+    feedId,
+    topicId,
+    articleScopeId,
+    siteHostname,
+    historyPeriod,
+    smartFolderId,
+  } = state;
   const [, abortControllerRef] = useAbortController();
   const { loadingFeedIds } = useFeeds(abortControllerRef);
   const [sortMode] = useSidebarSort();
@@ -173,17 +180,24 @@ export default function ShortcutList({
           return shortcut ? (
             <SidebarEntity
               collection={shortcut}
+              testId={
+                shortcut.__kind === "history"
+                  ? `shortcut:${shortcut.id}`
+                  : undefined
+              }
               key={`${isEntry(shortcut) ? "entry" : isFeed(shortcut) ? "feed" : isSite(shortcut) ? "site" : "topic"}:${shortcut.id}`}
               icon={
-                isSite(shortcut)
-                  ? Language
-                  : isFeed(shortcut)
-                    ? RssFeed
-                    : isTopic(shortcut)
-                      ? FeedIcon
-                      : isEntry(shortcut)
-                        ? Newspaper
-                        : FolderOutlined
+                shortcut.__kind === "history"
+                  ? History
+                  : isSite(shortcut)
+                    ? Language
+                    : isFeed(shortcut)
+                      ? RssFeed
+                      : isTopic(shortcut)
+                        ? FeedIcon
+                        : isEntry(shortcut)
+                          ? Newspaper
+                          : FolderOutlined
               }
               loading={
                 isFeed(shortcut)
@@ -191,13 +205,16 @@ export default function ShortcutList({
                   : loadingFeedIds.size > 0
               }
               selected={
-                isSite(shortcut)
-                  ? siteHostname === shortcut.id
-                  : isFeed(shortcut)
-                    ? feedId === shortcut.id
-                    : isTopic(shortcut)
-                      ? topicId === shortcut.id
-                      : isEntry(shortcut) && articleScopeId === shortcut.id
+                shortcut.__kind === "history"
+                  ? JSON.stringify(shortcut.historyPeriod) ===
+                    JSON.stringify(historyPeriod)
+                  : isSite(shortcut)
+                    ? siteHostname === shortcut.id
+                    : isFeed(shortcut)
+                      ? feedId === shortcut.id
+                      : isTopic(shortcut)
+                        ? topicId === shortcut.id
+                        : isEntry(shortcut) && articleScopeId === shortcut.id
               }
               onSelectCollection={selectShortcutTarget}
               renderSecondaryAction={

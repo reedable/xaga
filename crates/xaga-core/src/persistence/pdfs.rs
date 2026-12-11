@@ -238,6 +238,67 @@ fn remove_if_exists(path: &Path, token: WriteToken) -> Result<(), EntryError> {
     }
 }
 
+async fn ensure_pdf_identity(
+    library: &Path,
+    paths: &PdfPaths,
+    token: WriteToken,
+) -> Result<(), EntryError> {
+    match super::entries::find_entry_path(library, &paths.stem).await? {
+        Some(path) => {
+            if path == paths.companion {
+                // Refuse to place bytes behind malformed or mismatched identity.
+                let raw = crate::fs::read_md_capped(&path).await?;
+                let (_, body) = crate::md::parse_indexed(&raw, &path)?;
+                if body.is_empty() {
+                    read_source_entry(library, &paths.stem)?;
+                }
+            }
+            super::documents::repair_identity(&path, token).await?;
+        }
+        None => {
+            let updates = [
+                ("source", serde_json::json!(paths.normalized_url)),
+                ("title", serde_json::json!(paths.normalized_url)),
+                ("aliases", serde_json::json!([paths.normalized_url])),
+                ("created", serde_json::json!(Utc::now().to_rfc3339())),
+                ("tags", serde_json::json!([])),
+            ];
+            super::documents::upsert_from_snapshot(&paths.companion, &updates, None, None, token)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Establish the standard Entry identity for a validated, already saved PDF.
+pub(crate) async fn ensure_history_identity(
+    library: &Path,
+    url: &str,
+    token: WriteToken,
+) -> Result<Option<String>, crate::library_writer::WriterError> {
+    if !crate::library::LibraryManifest::read(library)?
+        .is_some_and(|manifest| manifest.reading_history())
+    {
+        return Ok(None);
+    }
+    let paths = pdf_paths(library, url)?;
+    super::entries::require_active_destination(library, &paths.stem).await?;
+    if !check_directory(library)? {
+        return Ok(None);
+    }
+    let pdf = paths.pdf.clone();
+    let saved = tokio::task::spawn_blocking(move || read_capped_regular_file(&pdf, MAX_PDF_BYTES))
+        .await
+        .map_err(std::io::Error::other)
+        .map_err(EntryError::from)??;
+    let Some(bytes) = saved else {
+        return Ok(None);
+    };
+    validate(&bytes).map_err(invalid)?;
+    ensure_pdf_identity(library, &paths, token).await?;
+    Ok(Some(paths.stem))
+}
+
 pub(crate) async fn save(
     library: &Path,
     url: &str,
@@ -253,36 +314,7 @@ pub(crate) async fn save(
             check_directory(library)?;
         }
 
-        match super::entries::find_entry_path(library, &paths.stem).await? {
-            Some(path) => {
-                if path == paths.companion {
-                    // Refuse to place bytes behind malformed or mismatched identity.
-                    let raw = crate::fs::read_md_capped(&path).await?;
-                    let (_, body) = crate::md::parse_indexed(&raw, &path)?;
-                    if body.is_empty() {
-                        read_source_entry(library, &paths.stem)?;
-                    }
-                }
-                super::documents::repair_identity(&path, token).await?;
-            }
-            None => {
-                let updates = [
-                    ("source", serde_json::json!(paths.normalized_url)),
-                    ("title", serde_json::json!(paths.normalized_url)),
-                    ("aliases", serde_json::json!([paths.normalized_url])),
-                    ("created", serde_json::json!(Utc::now().to_rfc3339())),
-                    ("tags", serde_json::json!([])),
-                ];
-                super::documents::upsert_from_snapshot(
-                    &paths.companion,
-                    &updates,
-                    None,
-                    None,
-                    token,
-                )
-                .await?;
-            }
-        }
+        ensure_pdf_identity(library, &paths, token).await?;
 
         // Identity lands first. A hard kill may leave a harmless companion-only
         // state, but never newly committed PDF bytes without reversible identity.
@@ -580,6 +612,36 @@ mod tests {
         std::fs::write(pdf_path(dir.path(), url), b"%PDF-legacy").unwrap();
         assert_eq!(read(dir.path(), url).unwrap().unwrap().1, b"%PDF-legacy");
         assert!(read_source_entry(dir.path(), &stem(url)).unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn reading_history_can_reuse_a_legacy_pdf_without_rewriting_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let version = crate::library::LibraryVersion::new(0, 24);
+        let lock = crate::library::open(library, version).unwrap().unwrap();
+        let writer = crate::library_writer::LibraryWriter::start(library.to_owned(), lock);
+        let url = "https://example.org/legacy";
+        std::fs::create_dir(crate::library::pdfs_dir(library)).unwrap();
+        std::fs::write(pdf_path(library, url), b"%PDF-legacy").unwrap();
+        assert!(
+            writer
+                .ensure_history_pdf_identity(url.into())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        writer.set_reading_history(version, true).await.unwrap();
+        assert_eq!(
+            writer
+                .ensure_history_pdf_identity(url.into())
+                .await
+                .unwrap(),
+            Some(stem(url))
+        );
+        assert!(read_source_entry(library, &stem(url)).unwrap().is_some());
+        assert_eq!(read(library, url).unwrap().unwrap().1, b"%PDF-legacy");
+        writer.shutdown().await;
     }
 
     #[cfg(unix)]

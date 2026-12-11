@@ -1,0 +1,532 @@
+use std::{
+    fs::{self, File},
+    io::{self, ErrorKind, Read},
+    path::{Path, PathBuf},
+};
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+use super::{HistoryPeriod, LibraryManifest, check_parents, ensure_parents, history_dir};
+use crate::persistence::entries::is_safe_id;
+
+const MAX_RECORD_BYTES: u64 = 64 * 1024;
+
+/// Identities sufficient to reopen an eligible route from saved local content.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HistoryDestination {
+    entry_id: Option<String>,
+    annotation_id: Option<String>,
+    opening_feed_id: Option<String>,
+    article_scope_id: Option<String>,
+    feed_id: Option<String>,
+    topic_id: Option<String>,
+    site_hostname: Option<String>,
+    shortcut_id: Option<String>,
+    tag_ids: Option<Vec<String>>,
+    history_period: Option<HistoryPeriod>,
+    opened_from_history: bool,
+}
+
+impl HistoryDestination {
+    fn validate(&self) -> io::Result<()> {
+        let valid = |id: &str| id != "." && is_safe_id(id);
+        if [
+            &self.entry_id,
+            &self.annotation_id,
+            &self.opening_feed_id,
+            &self.article_scope_id,
+            &self.feed_id,
+            &self.topic_id,
+            &self.shortcut_id,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|id| !valid(id))
+            || self.tag_ids.iter().flatten().any(|id| !valid(id))
+            || (self.annotation_id.is_some() && self.entry_id.is_none())
+            || (self.entry_id.is_none() && self.tag_ids.is_none())
+        {
+            return Err(io::Error::from(ErrorKind::InvalidData));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NavigationPosition {
+    current: u64,
+    last: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct PendingWrite {
+    position: NavigationPosition,
+    truncate: bool,
+    visit_at: Option<DateTime<Utc>>,
+    destination: HistoryDestination,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedDestination {
+    index: u64,
+    route: HistoryDestination,
+    url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+pub enum NavigationEdit {
+    Save {
+        destination: HistoryDestination,
+        replace: bool,
+        #[serde(rename = "recordVisit", default)]
+        record_visit: bool,
+    },
+    Move {
+        index: u64,
+    },
+}
+
+pub(crate) fn edit(
+    library: &Path,
+    edit: NavigationEdit,
+    token: crate::library_writer::WriteToken,
+) -> Result<Option<NavigationPosition>, crate::library_writer::WriterError> {
+    use crate::persistence::entries::EntryError;
+    if !LibraryManifest::read(library)?.is_some_and(|manifest| manifest.reading_history()) {
+        return Ok(None);
+    }
+    let result = match edit {
+        NavigationEdit::Save {
+            destination,
+            replace,
+            record_visit,
+        } => {
+            destination.validate().map_err(EntryError::from)?;
+            if let Some(entry_id) = &destination.entry_id
+                && super::super::resolve_entry_path_sync(library, entry_id)
+                    .map_err(EntryError::from)?
+                    .is_none()
+                && super::super::resolve_entry_path_sync(
+                    &super::super::trash_dir(library),
+                    entry_id,
+                )
+                .map_err(EntryError::from)?
+                .is_none()
+            {
+                return Ok(None);
+            }
+            save_destination(library, destination, replace, record_visit, token)
+        }
+        NavigationEdit::Move { index } => set_cursor(library, index, token),
+    };
+    Ok(Some(result.map_err(EntryError::from)?))
+}
+
+fn navigation_dir(library: &Path) -> PathBuf {
+    history_dir(library).join("navigation")
+}
+
+fn destination_path(dir: &Path, index: u64) -> PathBuf {
+    dir.join(format!("{index}.route"))
+}
+
+fn read<T: DeserializeOwned>(library: &Path, path: &Path) -> io::Result<Option<T>> {
+    check_parents(library, path)?;
+    match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+        Ok(metadata) if !metadata.is_file() => return Err(io::Error::from(ErrorKind::InvalidData)),
+        Ok(_) => {}
+    }
+    let mut data = Vec::new();
+    File::open(path)?
+        .take(MAX_RECORD_BYTES + 1)
+        .read_to_end(&mut data)?;
+    if data.len() as u64 > MAX_RECORD_BYTES {
+        return Err(io::Error::from(ErrorKind::InvalidData));
+    }
+    serde_json::from_slice(&data)
+        .map(Some)
+        .map_err(|_| io::Error::from(ErrorKind::InvalidData))
+}
+
+fn save<T: Serialize>(library: &Path, path: &Path, value: &T) -> io::Result<()> {
+    let data = serde_json::to_vec(value).map_err(|_| io::Error::from(ErrorKind::InvalidData))?;
+    if data.len() as u64 > MAX_RECORD_BYTES {
+        return Err(io::Error::from(ErrorKind::InvalidData));
+    }
+    ensure_parents(library, path)?;
+    crate::fs::write_atomic(path, &data)
+}
+
+pub fn read_position(library: &Path) -> io::Result<NavigationPosition> {
+    let dir = navigation_dir(library);
+    let position = read::<PendingWrite>(library, &dir.join("pending.json"))?
+        .map(|pending| pending.position)
+        .or(read(library, &dir.join("position.json"))?)
+        .unwrap_or_default();
+    if position.current > position.last || position.last > 9_007_199_254_740_991 {
+        return Err(io::Error::from(ErrorKind::InvalidData));
+    }
+    Ok(position)
+}
+
+fn read_route(library: &Path, index: u64) -> io::Result<Option<HistoryDestination>> {
+    let dir = navigation_dir(library);
+    let pending: Option<PendingWrite> = read(library, &dir.join("pending.json"))?;
+    let route = if let Some(pending) = pending.filter(|pending| pending.position.current == index) {
+        Some(pending.destination)
+    } else {
+        read(library, &destination_path(&dir, index))?
+    };
+    if let Some(route) = &route {
+        route.validate()?;
+    }
+    Ok(route)
+}
+
+pub(in crate::library) fn finish_pending(library: &Path) -> io::Result<()> {
+    let dir = navigation_dir(library);
+    let journal = dir.join("pending.json");
+    let Some(pending) = read::<PendingWrite>(library, &journal)? else {
+        return Ok(());
+    };
+    pending.destination.validate()?;
+    if let (Some(entry_id), Some(visited_at)) = (&pending.destination.entry_id, pending.visit_at) {
+        super::write_visit_marker(library, entry_id, visited_at)?;
+    }
+    save(
+        library,
+        &destination_path(&dir, pending.position.current),
+        &pending.destination,
+    )?;
+    save(library, &dir.join("position.json"), &pending.position)?;
+    if pending.truncate
+        && let Some(records) = super::read_dir(library, &dir)?
+    {
+        for record in records {
+            let record = record?;
+            if route_index(&record).is_some_and(|index| index > pending.position.last) {
+                fs::remove_file(record.path())?;
+            }
+        }
+    }
+    fs::remove_file(journal)?;
+    File::open(dir)?.sync_all()
+}
+
+fn save_destination(
+    library: &Path,
+    destination: HistoryDestination,
+    replace: bool,
+    record_visit: bool,
+    _token: crate::library_writer::WriteToken,
+) -> io::Result<NavigationPosition> {
+    destination.validate()?;
+    finish_pending(library)?;
+    let previous = read_position(library)?;
+    let index = if replace && previous.current > 0 {
+        previous.current
+    } else {
+        previous
+            .current
+            .checked_add(1)
+            .ok_or_else(|| io::Error::from(ErrorKind::InvalidData))?
+    };
+    let position = NavigationPosition {
+        current: index,
+        last: if replace {
+            index.max(previous.last)
+        } else {
+            index
+        },
+    };
+    let pending = PendingWrite {
+        position,
+        truncate: position.last < previous.last,
+        visit_at: (record_visit
+            && !destination.opened_from_history
+            && destination.entry_id.is_some())
+        .then(Utc::now),
+        destination,
+    };
+    save(
+        library,
+        &navigation_dir(library).join("pending.json"),
+        &pending,
+    )?;
+    finish_pending(library)?;
+    Ok(position)
+}
+
+fn set_cursor(
+    library: &Path,
+    index: u64,
+    _token: crate::library_writer::WriteToken,
+) -> io::Result<NavigationPosition> {
+    finish_pending(library)?;
+    let mut position = read_position(library)?;
+    if index == 0 || index > position.last || read_route(library, index)?.is_none() {
+        return Err(io::Error::from(ErrorKind::NotFound));
+    }
+    position.current = index;
+    save(
+        library,
+        &navigation_dir(library).join("position.json"),
+        &position,
+    )?;
+    Ok(position)
+}
+
+/// Find a traversable destination on either side of the session cursor.
+pub async fn find_destination(
+    library: &Path,
+    cursor: u64,
+    forward: bool,
+) -> Result<Option<SavedDestination>, crate::persistence::entries::EntryError> {
+    use crate::persistence::entries::{EntryError, read_entry_metadata};
+    let position = read_position(library)?;
+    let indexing = LibraryManifest::read(library)
+        .map_err(io::Error::other)?
+        .is_none_or(|manifest| manifest.document_indexing());
+    let mut index = cursor.min(position.last);
+    loop {
+        let next = if forward {
+            index.checked_add(1).filter(|next| *next <= position.last)
+        } else {
+            index.checked_sub(1).filter(|next| *next > 0)
+        };
+        let Some(next) = next else { return Ok(None) };
+        index = next;
+        let Some(mut route) = read_route(library, index)? else {
+            let directory = library.to_owned();
+            let resume = tokio::task::spawn_blocking(move || {
+                nearest_route(&directory, index, position.last, forward)
+            })
+            .await
+            .map_err(io::Error::other)??;
+            let Some(resume) = resume else {
+                return Ok(None);
+            };
+            index = if forward { resume - 1 } else { resume + 1 };
+            continue;
+        };
+        let url = if let Some(id) = &route.entry_id {
+            match read_entry_metadata(library, id).await {
+                Ok(entry) => {
+                    if let Some(annotation) = &route.annotation_id {
+                        let article =
+                            crate::persistence::articles::read_article(library, id).await?;
+                        if !article
+                            .annotations
+                            .iter()
+                            .any(|value| &value.id == annotation)
+                        {
+                            continue;
+                        }
+                    }
+                    Some(entry.url)
+                }
+                Err(EntryError::NotFound | EntryError::InTrash) => continue,
+                Err(error) => return Err(error),
+            }
+        } else {
+            None
+        };
+        if let Some(id) = &route.feed_id
+            && !crate::library::feed_path(library, id).is_file()
+        {
+            route.feed_id = None;
+            route.opening_feed_id = None;
+        }
+        if let Some(id) = &route.topic_id
+            && !crate::library::topic_path(library, id).is_file()
+        {
+            route.topic_id = None;
+        }
+        if !indexing {
+            if route.entry_id.is_none() && route.tag_ids.is_some() {
+                continue;
+            }
+            route.tag_ids = None;
+            route.topic_id = None;
+            route.site_hostname = None;
+        }
+        return Ok(Some(SavedDestination { index, route, url }));
+    }
+}
+
+fn nearest_route(library: &Path, from: u64, last: u64, forward: bool) -> io::Result<Option<u64>> {
+    let Some(records) = super::read_dir(library, &navigation_dir(library))? else {
+        return Ok(None);
+    };
+    let mut closest = None;
+    for record in records {
+        let record = record?;
+        let Some(index) = route_index(&record).filter(|index| *index > 0 && *index <= last) else {
+            continue;
+        };
+        if index == from || (index > from) != forward {
+            continue;
+        }
+        closest = Some(closest.map_or(index, |current: u64| {
+            if forward {
+                current.min(index)
+            } else {
+                current.max(index)
+            }
+        }));
+    }
+    Ok(closest)
+}
+
+fn route_index(record: &fs::DirEntry) -> Option<u64> {
+    record
+        .file_name()
+        .to_str()?
+        .strip_suffix(".route")?
+        .parse()
+        .ok()
+}
+
+pub(super) fn has_destinations(library: &Path) -> io::Result<bool> {
+    let last = read_position(library)?.last;
+    let Some(records) = super::read_dir(library, &navigation_dir(library))? else {
+        return Ok(false);
+    };
+    for record in records {
+        if route_index(&record?).is_some_and(|index| index > 0 && index <= last) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(super) fn remove_entry(library: &Path, entry_id: &str) -> io::Result<()> {
+    finish_pending(library)?;
+    let dir = navigation_dir(library);
+    if let Some(records) = super::read_dir(library, &dir)? {
+        for record in records {
+            let record = record?;
+            if record
+                .path()
+                .extension()
+                .and_then(|extension| extension.to_str())
+                != Some("route")
+            {
+                continue;
+            }
+            let path = record.path();
+            if read::<HistoryDestination>(library, &path)?
+                .is_some_and(|route| route.entry_id.as_deref() == Some(entry_id))
+            {
+                fs::remove_file(path)?;
+            }
+        }
+        File::open(dir)?.sync_all()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{library, library_writer::LibraryWriter};
+
+    fn selected_tag(tag: &str) -> HistoryDestination {
+        serde_json::from_value(serde_json::json!({
+            "tagIds": [tag], "openedFromHistory": false,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn writable_startup_finishes_an_interrupted_navigation_write() {
+        let temp = tempfile::tempdir().unwrap();
+        let library = temp.path();
+        let version = library::LibraryVersion::new(0, 24);
+        let lock = library::open(library, version).unwrap().unwrap();
+        let journal = navigation_dir(library).join("pending.json");
+        let pending = PendingWrite {
+            position: NavigationPosition {
+                current: 1,
+                last: 1,
+            },
+            truncate: false,
+            visit_at: None,
+            destination: selected_tag("A"),
+        };
+        save(library, &journal, &pending).unwrap();
+        drop(lock);
+        let _lock = library::open(library, version).unwrap().unwrap();
+        assert!(!journal.exists());
+        assert_eq!(read_position(library).unwrap().current, 1);
+        assert_eq!(
+            read_route(library, 1).unwrap().unwrap().tag_ids.unwrap(),
+            ["A"]
+        );
+    }
+
+    #[tokio::test]
+    async fn resumes_from_the_saved_cursor_and_branches_only_on_a_committed_destination() {
+        let temp = tempfile::tempdir().unwrap();
+        let library = temp.path();
+        let version = library::LibraryVersion::new(0, 24);
+        let lock = library::open(library, version).unwrap().unwrap();
+        let writer = LibraryWriter::start(library.to_owned(), lock);
+        writer.set_reading_history(version, true).await.unwrap();
+        for tag in ["A", "B", "C"] {
+            writer
+                .edit_history_navigation(NavigationEdit::Save {
+                    destination: selected_tag(tag),
+                    replace: false,
+                    record_visit: false,
+                })
+                .await
+                .unwrap();
+        }
+        writer
+            .edit_history_navigation(NavigationEdit::Move { index: 2 })
+            .await
+            .unwrap();
+        writer.shutdown().await;
+        let lock = library::open(library, version).unwrap().unwrap();
+        let writer = LibraryWriter::start(library.to_owned(), lock);
+        let saved = read_position(library).unwrap();
+        let back = find_destination(library, saved.current, false)
+            .await
+            .unwrap()
+            .unwrap();
+        let forward = find_destination(library, saved.current, true)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(back.route.tag_ids.unwrap(), ["A"]);
+        assert_eq!(forward.route.tag_ids.unwrap(), ["C"]);
+        writer
+            .edit_history_navigation(NavigationEdit::Save {
+                destination: selected_tag("D"),
+                replace: false,
+                record_visit: false,
+            })
+            .await
+            .unwrap();
+        let d = find_destination(library, 2, true).await.unwrap().unwrap();
+        assert_eq!(d.route.tag_ids.unwrap(), ["D"]);
+        writer.clear_reading_history().await.unwrap();
+        assert_eq!(read_position(library).unwrap().current, 0);
+        assert!(
+            crate::library::LibraryManifest::read(library)
+                .unwrap()
+                .unwrap()
+                .reading_history()
+        );
+        writer.shutdown().await;
+    }
+}

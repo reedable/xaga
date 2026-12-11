@@ -19,6 +19,62 @@ impl LibraryWriter {
         .await
     }
 
+    pub async fn set_reading_history(
+        &self,
+        version: crate::library::LibraryVersion,
+        enabled: bool,
+    ) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::SetReadingHistory {
+                version,
+                enabled,
+                resp,
+            },
+            rx,
+        )
+        .await
+    }
+
+    pub async fn record_history_visit(
+        &self,
+        entry_id: String,
+        visited_at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::RecordHistoryVisit {
+                entry_id,
+                visited_at: visited_at.unwrap_or_else(chrono::Utc::now),
+                resp,
+            },
+            rx,
+        )
+        .await
+    }
+
+    pub async fn clear_reading_history(&self) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(Tier::Interactive, Op::ClearReadingHistory { resp }, rx)
+            .await
+    }
+
+    pub async fn edit_history_navigation(
+        &self,
+        edit: crate::library::reading_history::navigation::NavigationEdit,
+    ) -> Result<Option<crate::library::reading_history::navigation::NavigationPosition>, WriterError>
+    {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::EditHistoryNavigation { edit, resp },
+            rx,
+        )
+        .await
+    }
+
     pub(crate) async fn repair_identity(
         &self,
         path: PathBuf,
@@ -28,6 +84,19 @@ impl LibraryWriter {
         self.submit(
             Tier::Interactive,
             Op::RepairIdentity { path, kind, resp },
+            rx,
+        )
+        .await
+    }
+
+    pub async fn ensure_history_pdf_identity(
+        &self,
+        url: String,
+    ) -> Result<Option<String>, WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::EnsureHistoryPdfIdentity { url, resp },
             rx,
         )
         .await

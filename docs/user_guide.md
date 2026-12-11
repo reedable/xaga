@@ -60,8 +60,8 @@ choice.
 library. Indexing is on by default, uses computation, and makes browsing faster.
 You can change the setting with or without the search model installed.
 
-With indexing off, you can browse saved articles in **All items**, Feeds, and **Trash**, and
-use the list's text **Filter**. Xaga reads saved files directly, which can take
+With indexing off, you can browse saved articles in **All items**, Feeds, **Trash**,
+and **History** when enabled. You can also use the list's text **Filter**. Xaga reads saved files directly, which can take
 longer. Text Search, Topics, Sites, Tags, Shortcuts, the Inspector, and unread
 counts are unavailable. If your current view is unavailable, Xaga opens
 **All items**. Ordinary library changes still save. Xaga keeps the saved data and
@@ -134,6 +134,22 @@ before trying again.
 Use **↑** and **↓** while an article in the list has keyboard focus to move
 between articles. In a narrow window, use **Browse collections and tags** above
 the list to navigate when the sidebar is hidden.
+
+## Revisit articles with History
+
+In **Settings → General**, turn on **Record reading history** for the open
+library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
+**Last 30 days**, **YTD**, and prior years with visits. Opening an article from
+one of these Collections keeps its previous visit time. With document indexing
+on, use **Pin History collection** to keep a Collection in Shortcuts.
+
+Back and Forward resume from your saved position after you reopen the library.
+Turn off **Record reading history** to pause recording and hide the History
+Collections and shortcuts. Turn it back on to use the retained history again.
+
+Use **Settings → General → Clear History** to remove the library’s saved visits
+and Back/Forward history while keeping the current view open. **History → Clear
+Website Data** clears cookies and other website data.
 
 ## Delete or restore articles
 

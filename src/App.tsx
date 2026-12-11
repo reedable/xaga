@@ -4,6 +4,7 @@ import LibraryUpgradeControl from "./components/sidebar/LibraryUpgradeControl";
 import { SidebarSortProvider } from "./providers/SidebarSortProvider";
 import { useEffect, useState } from "react";
 import { NavigationProvider } from "./providers/NavigationProvider";
+import { HistoryNavigationProvider } from "./providers/HistoryNavigationProvider";
 import {
   BrowserRouter,
   MemoryRouter,
@@ -106,45 +107,47 @@ export default function App({ entryPoint }: { entryPoint: string }) {
           <LibraryUpgradeControl badgeContainer={libraryBadgeContainer} />
           {startupReady && (
             <NavigationProvider>
-              <SidebarSortProvider>
-                <ExpandedListProvider>
-                  <PinsProvider>
-                    <SmartFoldersProvider>
-                      <TopicsProvider>
-                        <FeedsProvider>
-                          <SitesProvider
-                            enabled={embeddingStartupState === "available"}
-                          >
-                            <TagsProvider
+              <HistoryNavigationProvider>
+                <SidebarSortProvider>
+                  <ExpandedListProvider>
+                    <PinsProvider>
+                      <SmartFoldersProvider>
+                        <TopicsProvider>
+                          <FeedsProvider>
+                            <SitesProvider
                               enabled={embeddingStartupState === "available"}
                             >
-                              <Routes>
-                                <Route
-                                  path="/"
-                                  element={
-                                    <AllEntitiesCountsProvider>
-                                      <AppLayout
-                                        libraryBadgeRef={
-                                          setLibraryBadgeContainer
-                                        }
-                                      />
-                                      {isCaptureMode && <CaptureReady />}
-                                    </AllEntitiesCountsProvider>
-                                  }
-                                />
-                                <Route
-                                  path="*"
-                                  element={<Navigate to="/" replace />}
-                                />
-                              </Routes>
-                            </TagsProvider>
-                          </SitesProvider>
-                        </FeedsProvider>
-                      </TopicsProvider>
-                    </SmartFoldersProvider>
-                  </PinsProvider>
-                </ExpandedListProvider>
-              </SidebarSortProvider>
+                              <TagsProvider
+                                enabled={embeddingStartupState === "available"}
+                              >
+                                <Routes>
+                                  <Route
+                                    path="/"
+                                    element={
+                                      <AllEntitiesCountsProvider>
+                                        <AppLayout
+                                          libraryBadgeRef={
+                                            setLibraryBadgeContainer
+                                          }
+                                        />
+                                        {isCaptureMode && <CaptureReady />}
+                                      </AllEntitiesCountsProvider>
+                                    }
+                                  />
+                                  <Route
+                                    path="*"
+                                    element={<Navigate to="/" replace />}
+                                  />
+                                </Routes>
+                              </TagsProvider>
+                            </SitesProvider>
+                          </FeedsProvider>
+                        </TopicsProvider>
+                      </SmartFoldersProvider>
+                    </PinsProvider>
+                  </ExpandedListProvider>
+                </SidebarSortProvider>
+              </HistoryNavigationProvider>
             </NavigationProvider>
           )}
         </BrowserRouter>

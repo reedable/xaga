@@ -1,5 +1,8 @@
 export type PinTarget =
-  | { type: "entry" | "feed" | "topic" | "smart-folder"; id: string }
+  | {
+      type: "entry" | "feed" | "topic" | "smart-folder" | "history";
+      id: string;
+    }
   | { type: "site"; hostname: string };
 type PinGroup = {
   type: "group";

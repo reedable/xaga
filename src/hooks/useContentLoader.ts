@@ -9,12 +9,15 @@ import { useSettings } from "./useSettings";
 
 /** Resolve a URL from local storage or ingestion, then present validated content. */
 export function useContentLoader(
-  abortControllerRef: RefObject<AbortController>
+  abortControllerRef: RefObject<AbortController>,
+  onPdfOpened?: (entryId: string) => void
 ) {
   const platform = usePlatform();
   const { inlinePdfReader } = useSettings();
   const { pushError } = useErrorSink();
-  const { replaceEntry, replaceMimeType } = useRouter();
+  const { replaceEntry, replaceMimeType, state } = useRouter();
+  const privateHistoryOpen =
+    state?.openingOrigin === "history" || state?.localHistoryReplay;
   const { findArticleByUrl, loadArticleByUrl } =
     useArticles(abortControllerRef);
 
@@ -42,12 +45,14 @@ export function useContentLoader(
         setBlockedUrl(null);
       }
 
-      const attempt = await ArticleLoadAttempt.create(
-        platform,
-        refresh ? "refresh" : "load",
-        signal,
-        url
-      );
+      const attempt = privateHistoryOpen
+        ? ArticleLoadAttempt.localHistory(platform, signal)
+        : await ArticleLoadAttempt.create(
+            platform,
+            refresh ? "refresh" : "load",
+            signal,
+            url
+          );
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
         if (!refresh) {
@@ -69,6 +74,7 @@ export function useContentLoader(
               );
             }
             replaceMimeType("application/pdf", stored.pdfEntryId);
+            if (stored.pdfEntryId) onPdfOpened?.(stored.pdfEntryId);
             return true;
           }
           const existing = await findArticleByUrl(url, attempt);
@@ -113,6 +119,7 @@ export function useContentLoader(
             setPdfBlobUrl(null);
           }
           replaceMimeType("application/pdf", result.pdfEntryId);
+          if (result.pdfEntryId) onPdfOpened?.(result.pdfEntryId);
           setBlockedUrl(null);
           return true;
         }
@@ -140,6 +147,8 @@ export function useContentLoader(
       pushError,
       replaceEntry,
       replaceMimeType,
+      onPdfOpened,
+      privateHistoryOpen,
     ]
   );
 

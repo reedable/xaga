@@ -1,3 +1,11 @@
+import type {
+  HistoryPage,
+  HistoryPeriod,
+  HistoryPosition,
+  HistoryNavigationEdit,
+  HistoryNavigationPosition,
+  SavedHistoryDestination,
+} from "../readingHistory";
 import { z, type ZodType } from "zod";
 import {
   isNativeAppError,
@@ -36,6 +44,8 @@ import {
   SidebarSortSchema,
   TagIdsSchema,
   CountSchema,
+  HistoryNavigationPositionSchema,
+  SavedHistoryDestinationSchema,
 } from "./native/payloads";
 import type { FetchSettings, FetchSettingChange } from "./fetchSettings";
 import { type SidebarSortMode } from "../sidebarSort";
@@ -314,6 +324,89 @@ export class TauriPlatform implements Platform {
 
   async setDocumentIndexing(enabled: boolean): Promise<void> {
     return invoke("set_document_indexing", { enabled });
+  }
+
+  async getReadingHistoryEnabled(): Promise<boolean> {
+    return z.boolean().parse(await invoke("get_reading_history_enabled"));
+  }
+
+  async setReadingHistoryEnabled(enabled: boolean): Promise<void> {
+    return invoke("set_reading_history_enabled", { enabled });
+  }
+
+  async hasSavedReadingHistory(): Promise<boolean> {
+    return z.boolean().parse(await invoke("has_saved_reading_history"));
+  }
+
+  async clearReadingHistory(): Promise<void> {
+    return invoke("clear_reading_history");
+  }
+
+  onReadingHistoryEnabled(
+    callback: (enabled: boolean) => void
+  ): Promise<UnlistenFn> {
+    const event: AppEvent = "history:enabled";
+    return listen<boolean>(event, ({ payload }) => callback(payload));
+  }
+
+  onReadingHistoryCleared(callback: () => void): Promise<UnlistenFn> {
+    const event: AppEvent = "history:cleared";
+    return listen(event, () => callback());
+  }
+
+  async recordHistoryVisit(entryId: string): Promise<void> {
+    return nativeInvoke("record_history_visit", { entryId });
+  }
+
+  async getHistoryNavigation(): Promise<HistoryNavigationPosition> {
+    return HistoryNavigationPositionSchema.parse(
+      await nativeInvoke("get_history_navigation")
+    );
+  }
+
+  async findHistoryDestination(
+    cursor: number,
+    forward: boolean
+  ): Promise<SavedHistoryDestination | null> {
+    return SavedHistoryDestinationSchema.nullable().parse(
+      await nativeInvoke("find_history_destination", { cursor, forward })
+    );
+  }
+
+  async editHistoryNavigation(
+    edit: HistoryNavigationEdit
+  ): Promise<HistoryNavigationPosition | null> {
+    return HistoryNavigationPositionSchema.nullable().parse(
+      await nativeInvoke("edit_history_navigation", { edit })
+    );
+  }
+
+  async listHistoryYears(): Promise<number[]> {
+    return z
+      .array(z.number().int())
+      .parse(await nativeInvoke("list_history_years"));
+  }
+
+  async listHistoryEntries(
+    signal: AbortSignal,
+    period: HistoryPeriod,
+    asOf: string,
+    after: HistoryPosition | null,
+    savedOnly: boolean,
+    text: string
+  ): Promise<HistoryPage> {
+    const result = await decorate(nativeInvoke).with(abortable, { signal })(
+      "list_history_entries",
+      { period, asOf, after, savedOnly, text }
+    );
+    return z
+      .object({
+        entries: EntriesSchema,
+        next: z
+          .object({ entryId: z.string(), visitedAt: z.string() })
+          .nullable(),
+      })
+      .parse(result);
   }
 
   async requestModelDownload(): Promise<void> {
@@ -597,12 +690,13 @@ export class TauriPlatform implements Platform {
     url: string,
     diagnosticId?: string
   ): Promise<Article | null> {
-    const invoker = decorate(invoke)
-      .with(abortable, { signal })
-      .with(logged, { logger, name: "find_article" });
-
+    const abortableInvoke = decorate(invoke).with(abortable, { signal });
+    const invoker =
+      diagnosticId === ""
+        ? abortableInvoke
+        : abortableInvoke.with(logged, { logger, name: "find_article" });
     const result = await invoker<unknown | null>("find_article", {
-      diagnosticId,
+      diagnosticId: diagnosticId || undefined,
       url,
     });
     if (result === null || result === undefined) return null;

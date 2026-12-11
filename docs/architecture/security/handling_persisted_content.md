@@ -345,7 +345,10 @@ non-HTTP(S) or non-normalized source URLs, nonempty bodies, and URLs that do not
 hash back to the filename stem, and conflicting saved local IDs. Missing local IDs
 are inferred on read and repaired only through the library writer. The companion is migration evidence, not
 authorization to open an arbitrary path. Legacy PDFs without one remain
-readable through the existing URL-keyed API.
+readable through the existing URL-keyed API. In a writable library with Reading
+History enabled, opening a validated legacy PDF can create the standard Entry
+companion through the writer. It preserves the saved PDF bytes and gives History
+a local identity to reopen.
 
 The trusted `read_stored_pdf` command returns validated bytes for local Blob
 presentation. The trusted `open_stored_pdf` command derives and validates the same

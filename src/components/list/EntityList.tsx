@@ -84,6 +84,7 @@ export function EntityList({
   const location = useLocation();
   const navigationType = useNavigationType();
   const lastLocationKey = useRef(location.key);
+  const lastSavedReplay = useRef<number | undefined>(undefined);
   const pendingHistorySelection = useRef<string | undefined>(undefined);
   const {
     clearDeletedArticle,
@@ -96,6 +97,7 @@ export function EntityList({
     state,
     selectTags,
     leaveSmartFolder,
+    selectHistoryPeriod,
   } = useRouter();
   const navigate = useNavigate();
   const smartFolders = useSmartFolders();
@@ -117,6 +119,7 @@ export function EntityList({
     if (openFolderRemoved) leaveSmartFolder();
   }, [openFolderRemoved, leaveSmartFolder]);
   const [headerOpen, setHeaderOpen] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState<Filter>();
   const [trashState, setTrashState] = useState<Record<string, boolean>>({});
   useEffect(() => {
     const stopMoved = onArticleMoved((article) =>
@@ -140,7 +143,9 @@ export function EntityList({
   const selectedEntityId = state.annotationId ?? state.entryId;
   const data = useEntityListData({
     state,
-    listFilter,
+    listFilter: state.historyPeriod
+      ? (historyFilter ?? listFilter)
+      : listFilter,
     readOnly,
     replaceAnnotationSelection,
   });
@@ -167,6 +172,12 @@ export function EntityList({
     displayEntities,
     listLoading,
     handleMarkEntriesRead,
+    historyPeriod,
+    historyOptions,
+    nextHistoryPage,
+    onFirstHistoryPage,
+    goToFirstHistoryPage,
+    goToNextHistoryPage,
   } = data;
 
   // Virtuoso only renders on-screen rows, so moving the selection off-screen
@@ -255,6 +266,11 @@ export function EntityList({
       selectArticleScope(article);
       return;
     }
+    const history = historyOptions.find((option) => option.id === id);
+    if (history) {
+      selectHistoryPeriod(history.historyPeriod);
+      return;
+    }
     const shortcut = SHORTCUTS.find((entity) => entity.id === id);
     if (shortcut) {
       selectShortcut(shortcut);
@@ -312,23 +328,25 @@ export function EntityList({
 
       e.preventDefault();
       const next = displayEntities[nextIndex];
-      selectEntity(next, state.feedId);
+      if (historyPeriod) selectEntity(next, state.feedId, true);
+      else selectEntity(next, state.feedId);
       virtuosoRef.current?.scrollIntoView({
         index: nextIndex,
         behavior: "auto",
         done: () => itemRefs.current.get(next.id)?.focus(),
       });
     },
-    [displayEntities, selectEntity, state.feedId]
+    [displayEntities, selectEntity, state.feedId, historyPeriod]
   );
 
   const handleFilter = useCallback(
     (_event: MouseEvent<HTMLElement>, value: string) => {
       if (!isFilter(value)) return;
       if (smartFolderId) setSmartFilter({ id: smartFolderId, filter: value });
+      else if (state.historyPeriod) setHistoryFilter(value);
       else onFilterChange(value);
     },
-    [onFilterChange, smartFolderId]
+    [onFilterChange, smartFolderId, state.historyPeriod]
   );
 
   const historyIndex = useRef(0);
@@ -353,7 +371,11 @@ export function EntityList({
   useEffect(() => {
     if (lastLocationKey.current !== location.key) {
       lastLocationKey.current = location.key;
-      if (navigationType === "POP")
+      const savedReplay =
+        state.localHistoryReplay &&
+        state.openingRevision !== lastSavedReplay.current;
+      if (savedReplay) lastSavedReplay.current = state.openingRevision;
+      if (navigationType === "POP" || savedReplay)
         pendingHistorySelection.current = selectedEntityId;
       // Reader URL/presentation replacements may arrive while the list loads.
       else if (
@@ -372,6 +394,8 @@ export function EntityList({
     listLoading,
     location.key,
     navigationType,
+    state.localHistoryReplay,
+    state.openingRevision,
     selectedEntityId,
     displayEntities,
     loading,
@@ -451,6 +475,29 @@ export function EntityList({
           </div>
         )}
 
+      {historyPeriod && (nextHistoryPage || !onFirstHistoryPage) && (
+        <div>
+          {!onFirstHistoryPage && (
+            <Button
+              size="small"
+              onClick={() => void goToFirstHistoryPage()}
+              disabled={loading}
+            >
+              First page
+            </Button>
+          )}
+          {nextHistoryPage && (
+            <Button
+              size="small"
+              onClick={() => void goToNextHistoryPage()}
+              disabled={loading}
+            >
+              Next page
+            </Button>
+          )}
+        </div>
+      )}
+
       {!folderUnavailable && displayEntities.length > 0 && (
         <Virtuoso
           data-testid="entity-list-scroller"
@@ -480,7 +527,11 @@ export function EntityList({
                   : -1
               }
               onKeyDown={handleEntityKeyDown}
-              onClick={() => selectEntity(entity, state.feedId)}
+              onClick={() =>
+                historyPeriod
+                  ? selectEntity(entity, state.feedId, true)
+                  : selectEntity(entity, state.feedId)
+              }
             />
           )}
         />

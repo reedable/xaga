@@ -362,3 +362,17 @@ Unverified: each unread count evaluates its folder by reading the saved files
 notifications it observes. Latency and I/O at the design target have not been
 measured. The [file-backed browsing measurements](#file-backed-browsing-with-indexing-off)
 give the cost of one comparable scan.
+
+## Reading History queries
+
+Reading History retains completed visits on disk. The History query walks
+Entry visit directories in batches of 128, keeps one candidate per Entry in
+that batch, and retains at most one result page plus a lookahead across batches.
+Saved and text filters can read one capped Entry document at a time before
+retaining a candidate. The bounded working set does not grow with the number of
+recorded visits. See `crates/xaga-core/src/library/reading_history.rs`.
+
+Each page still walks the visit files, and a restrictive filter can read Entry
+metadata across the visited corpus. The pagination regression covers the page
+boundary and repeat visits across years. Query latency and peak memory have
+not been measured at the multi-million-Entry design target.

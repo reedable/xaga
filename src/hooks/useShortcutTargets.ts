@@ -1,3 +1,5 @@
+import { useHistoryNavigation } from "../providers/HistoryNavigationContext";
+import { historyCollection, historyPeriodFromId } from "../readingHistory";
 import { useCallback, useContext, useMemo } from "react";
 import { usePins } from "../providers/PinsContext";
 import { useSidebarSort } from "./useSidebarSort";
@@ -12,7 +14,8 @@ import { useSmartFolders } from "../providers/SmartFoldersContext";
 /** The same resolved targets serve sidebar and native menu presentation. */
 export function useShortcutTargets() {
   const entries = usePinnedEntries();
-  const { tree } = usePins();
+  const { tree, pins } = usePins();
+  const historyEnabled = useHistoryNavigation()?.enabled ?? false;
   const [sortMode] = useSidebarSort();
   const feeds = useContext(FeedsContext);
   const topics = useContext(TopicsContext);
@@ -35,6 +38,13 @@ export function useShortcutTargets() {
         unreadCount: smartFolders.status.get(folder.id)?.unreadCount ?? 0,
         unavailable: !!smartFolders.status.get(folder.id)?.unavailable,
       })),
+      ...(historyEnabled
+        ? pins.flatMap((pin) => {
+            const period =
+              pin.type === "history" ? historyPeriodFromId(pin.id) : undefined;
+            return period ? [historyCollection(period)] : [];
+          })
+        : []),
       // Article shortcuts show no counts and contribute zero to unread sorting.
       ...entries.map((entry) => ({ ...entry, entryCount: 0, unreadCount: 0 })),
       ...topics.pinnedTopicIds.flatMap((id) =>
@@ -53,6 +63,8 @@ export function useShortcutTargets() {
       sites.pinnedSites,
       smartFolders.folders,
       smartFolders.status,
+      pins,
+      historyEnabled,
     ]
   );
   const pending = useCallback(
@@ -67,8 +79,15 @@ export function useShortcutTargets() {
     [feeds.hasLoaded, topics.hasLoaded, sites.hasLoaded, smartFolders.hasLoaded]
   );
   const hierarchy = useMemo(
-    () => projectPinTree(tree, targets, sortMode, pending),
-    [tree, targets, sortMode, pending]
+    () =>
+      projectPinTree(
+        tree,
+        targets,
+        sortMode,
+        pending,
+        (target) => target.type !== "history" || historyEnabled
+      ),
+    [tree, targets, sortMode, pending, historyEnabled]
   );
   return { targets, missing, pending, hierarchy };
 }

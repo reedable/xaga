@@ -1,3 +1,10 @@
+import {
+  historyCollection,
+  standardHistoryPeriods,
+  type HistoryPeriod,
+  type HistoryPosition,
+} from "../../readingHistory";
+import { useHistoryNavigation } from "../../providers/HistoryNavigationContext";
 import { onTrashEmptied } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
@@ -65,7 +72,23 @@ export function useEntityListData({
 }: DataOptions) {
   const startup = useEmbeddingStartupState();
   const indexing = startup !== "disabled";
-  const tagFilteringAvailable = startup === "available";
+  const historyPeriod = state.historyPeriod;
+  const savedHistory = useHistoryNavigation();
+  const historyOptions = useMemo(
+    () =>
+      savedHistory?.enabled
+        ? [
+            ...standardHistoryPeriods,
+            ...savedHistory.years.map((year): HistoryPeriod => ({
+              type: "year",
+              year,
+            })),
+          ].map(historyCollection)
+        : [],
+    [savedHistory?.enabled, savedHistory?.years]
+  );
+  const tagFilteringAvailable =
+    startup === "available" && historyPeriod === undefined;
   const [filterTagIds, setFilterTagIds] = useState<string[]>([]);
   const activeFilterTagIds = tagFilteringAvailable ? filterTagIds : [];
   const filterTagKey = JSON.stringify(activeFilterTagIds);
@@ -82,7 +105,8 @@ export function useEntityListData({
   );
   const hasSelectedTags = !!tagIds?.length;
   const filter =
-    hasSelectedTags && (!listFilter || listFilter === "unread")
+    (hasSelectedTags || historyPeriod) &&
+    (!listFilter || listFilter === "unread")
       ? "all"
       : listFilter;
   const { tags, renaming = [], deleting = [], merging = [] } = useTags();
@@ -145,6 +169,7 @@ export function useEntityListData({
 
   const selectedScope = useMemo(
     () =>
+      (historyPeriod && historyCollection(historyPeriod)) ||
       (tagIds !== undefined && {
         id: "__TAGS__",
         title: tagIds.length
@@ -175,6 +200,7 @@ export function useEntityListData({
       (shortcutId && SHORTCUTS.find((s) => s.id === shortcutId)) ||
       ALL_ENTITIES,
     [
+      historyPeriod,
       tagIds,
       tagOptions,
       smartFolderId,
@@ -229,6 +255,11 @@ export function useEntityListData({
 
   const [entities, setEntities] = useState<ManagedEntity[]>([]);
   const [filterText, setFilterText] = useState("");
+  const [nextHistoryPage, setNextHistoryPage] =
+    useState<HistoryPosition | null>(null);
+  const [onFirstHistoryPage, setOnFirstHistoryPage] = useState(true);
+  const historyQueryAt = useRef<string | null>(null);
+  const historyText = historyPeriod ? filterText : "";
   const [topicSort, setTopicSort] = useState<TopicSort>("relevance");
   const allEntitiesMergeRef = useRef({
     shortcutId,
@@ -309,7 +340,11 @@ export function useEntityListData({
   }, [articleScopeId, abortControllerRef, platform, pushError]);
 
   const requestEntities = useCallback(
-    async (selectedList: ManagedEntity | Site, conflict = false) => {
+    async (
+      selectedList: ManagedEntity | Site,
+      conflict = false,
+      after: HistoryPosition | null = null
+    ) => {
       if (indexing && articleScopeId) {
         await requestArticleScope();
         return;
@@ -327,7 +362,23 @@ export function useEntityListData({
       listLoading.current = true;
 
       try {
-        if (selectedList.id === TRASH.id) {
+        if (historyPeriod) {
+          if (!after || !historyQueryAt.current)
+            historyQueryAt.current = new Date().toISOString();
+          const page = await platform.listHistoryEntries(
+            signal,
+            historyPeriod,
+            historyQueryAt.current,
+            after,
+            filter === "saved",
+            historyText
+          );
+          if (!signal.aborted && request === listRequestRef.current) {
+            setEntities(page.entries);
+            setNextHistoryPage(page.next);
+            setOnFirstHistoryPage(!after);
+          }
+        } else if (selectedList.id === TRASH.id) {
           await commit(await platform.listTrashedEntries(signal));
         } else if (indexing && smartFolderId) {
           setUnavailableFolder(undefined);
@@ -415,6 +466,8 @@ export function useEntityListData({
       articleScopeId,
       requestArticleScope,
       filter,
+      historyPeriod,
+      historyText,
       listEntries,
       listTopicEntities,
       listSiteEntries,
@@ -423,8 +476,21 @@ export function useEntityListData({
     ]
   );
 
+  useEffect(() => {
+    if (!historyPeriod) return;
+    const subscription = platform.onReadingHistoryCleared(() => {
+      setNextHistoryPage(null);
+      setOnFirstHistoryPage(true);
+      void requestEntities(selectedScope);
+    });
+    return () => {
+      void subscription.then((dispose) => dispose()).catch(pushError);
+    };
+  }, [historyPeriod, platform, pushError, requestEntities, selectedScope]);
+
   const handleRefresh = useCallback(async () => {
     if (
+      historyPeriod ||
       selectedScope.id === TRASH.id ||
       tagIds !== undefined ||
       (smartFolderId && readOnly)
@@ -440,6 +506,7 @@ export function useEntityListData({
       setRefreshSpin(false);
     }
   }, [
+    historyPeriod,
     tagIds,
     smartFolderId,
     requestEntities,
@@ -705,6 +772,13 @@ export function useEntityListData({
     tagFilteringAvailable,
     tagIds,
     hasSelectedTags,
+    historyPeriod,
+    nextHistoryPage,
+    historyOptions,
+    onFirstHistoryPage,
+    goToFirstHistoryPage: () => requestEntities(selectedScope),
+    goToNextHistoryPage: () =>
+      nextHistoryPage && requestEntities(selectedScope, false, nextHistoryPage),
     filter,
     tags,
     renaming,

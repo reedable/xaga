@@ -201,3 +201,23 @@ A folder with an unavailable Topic or Tag stays selected and shows an Error stat
 in place of rows. The reading pane keeps its item. Removing the open folder lists
 All items and keeps the reading pane's item. Back and Forward skip history entries
 saved with a removed folder.
+
+## Reading History Collections
+
+History is opt-in for each library. Today, YTD, and prior-year Collections use
+local calendar boundaries. Last 7 days and Last 30 days use elapsed time.
+Each result is ordered by the article’s latest qualifying visit. History
+Collections use All and Saved and preserve the stored reading-state filter for
+other Collections. Local text filtering applies before the History page limit.
+
+Opening a History Collection or shortcut changes the browsing view. Opening an
+article from it preserves that origin on the route, including during saved
+Back/Forward traversal. That origin suppresses recording even if the sidebar
+selection changes before the article finishes opening. An in-article link opens
+its destination as an ordinary visit. Saved traversal resolves local identities
+and skips missing or trashed targets. The saved cursor carries across launches.
+
+Settings **Clear History** clears saved visits and Back/Forward destinations and
+keeps the current view open. **Clear Website Data** clears the separate browser
+session data. Turning recording off retains saved History and hides the sidebar
+section and its shortcut targets.

@@ -12,6 +12,32 @@ pub(super) enum Op {
         enabled: bool,
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
+    SetReadingHistory {
+        version: crate::library::LibraryVersion,
+        enabled: bool,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
+    RecordHistoryVisit {
+        entry_id: String,
+        visited_at: chrono::DateTime<chrono::Utc>,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
+    RemoveHistoryVisits {
+        entry_id: String,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
+    ClearReadingHistory {
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
+    EditHistoryNavigation {
+        edit: crate::library::reading_history::navigation::NavigationEdit,
+        resp: oneshot::Sender<
+            Result<
+                Option<crate::library::reading_history::navigation::NavigationPosition>,
+                WriterError,
+            >,
+        >,
+    },
     RepairIdentity {
         path: PathBuf,
         kind: crate::persistence::identity::Record,
@@ -67,6 +93,10 @@ pub(super) enum Op {
         id: String,
         summary: String,
         resp: oneshot::Sender<Result<bool, WriterError>>,
+    },
+    EnsureHistoryPdfIdentity {
+        url: String,
+        resp: oneshot::Sender<Result<Option<String>, WriterError>>,
     },
     SavePdf {
         url: String,
@@ -290,7 +320,11 @@ impl Op {
     pub(super) fn lane_key(&self) -> String {
         match self {
             Op::RemoveUnreferencedFavicons { .. } => "favicons".into(),
-            Op::SetDocumentIndexing { .. } => "manifest".into(),
+            Op::SetDocumentIndexing { .. } | Op::SetReadingHistory { .. } => "manifest".into(),
+            Op::RecordHistoryVisit { .. }
+            | Op::RemoveHistoryVisits { .. }
+            | Op::ClearReadingHistory { .. }
+            | Op::EditHistoryNavigation { .. } => "manifest".into(),
             Op::RepairIdentity { path, kind, .. } => kind.lane(path),
             #[cfg(test)]
             Op::DiscoverTags { .. } => "tags".into(),
@@ -321,6 +355,7 @@ impl Op {
             | Op::SetArticleNote { id, .. }
             | Op::SetEntryColor { id, .. } => format!("entry/{id}"),
             Op::SavePdf { url, .. }
+            | Op::EnsureHistoryPdfIdentity { url, .. }
             | Op::BookmarkEntry { url, .. }
             | Op::WriteFeedEntry { url, .. } => {
                 // Same id the persistence layer derives, so this shares the entry's lane.
@@ -349,6 +384,11 @@ impl Op {
         match self {
             Op::RemoveUnreferencedFavicons { .. } => "remove_unreferenced_favicons",
             Op::SetDocumentIndexing { .. } => "set_document_indexing",
+            Op::SetReadingHistory { .. } => "set_reading_history",
+            Op::RecordHistoryVisit { .. } => "record_history_visit",
+            Op::RemoveHistoryVisits { .. } => "remove_history_visits",
+            Op::ClearReadingHistory { .. } => "clear_reading_history",
+            Op::EditHistoryNavigation { .. } => "edit_history_navigation",
             Op::RepairIdentity { .. } => "repair_identity",
             Op::CreateTag { .. } => "create_tag",
             Op::MutateTags { .. } => "mutate_tags",
@@ -363,6 +403,7 @@ impl Op {
             Op::SetPin { .. } => "set_pin",
             Op::RecoverImages { .. } => "recover_images",
             Op::RepairSummary { .. } => "repair_summary",
+            Op::EnsureHistoryPdfIdentity { .. } => "ensure_history_pdf_identity",
             Op::SavePdf { .. } => "save_pdf",
             Op::SaveArticle { .. } => "save_article",
             Op::AddAnnotation { .. } => "add_annotation",
@@ -400,7 +441,13 @@ impl Op {
         match self {
             Op::RemoveDeletedPins { resp, .. } => drop(resp.send(Err(error()))),
             Op::RemoveUnreferencedFavicons { resp, .. } => drop(resp.send(Err(error()))),
-            Op::SetDocumentIndexing { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SetDocumentIndexing { resp, .. } | Op::SetReadingHistory { resp, .. } => {
+                drop(resp.send(Err(error())))
+            }
+            Op::RecordHistoryVisit { resp, .. }
+            | Op::RemoveHistoryVisits { resp, .. }
+            | Op::ClearReadingHistory { resp } => drop(resp.send(Err(error()))),
+            Op::EditHistoryNavigation { resp, .. } => drop(resp.send(Err(error()))),
             Op::RepairIdentity { resp, .. } => drop(resp.send(Err(error()))),
             Op::CreateTag { resp, .. } => drop(resp.send(Err(error()))),
             Op::MutateTags { resp, .. } => drop(resp.send(Err(error()))),
@@ -415,6 +462,7 @@ impl Op {
                 drop(resp.send(Err(error())))
             }
             Op::RepairSummary { resp, .. } => drop(resp.send(Err(error()))),
+            Op::EnsureHistoryPdfIdentity { resp, .. } => drop(resp.send(Err(error()))),
             Op::SavePdf { resp, .. } => drop(resp.send(Err(error()))),
             Op::RecoverImages { resp, .. } | Op::SaveArticle { resp, .. } => {
                 drop(resp.send(Err(error())))
@@ -494,6 +542,76 @@ impl Op {
                     token,
                 );
                 let _ = resp.send(result.map_err(WriterError::from));
+            }
+            Op::SetReadingHistory {
+                version,
+                enabled,
+                resp,
+            } => {
+                let result = crate::library::LibraryManifest::set_reading_history(
+                    library_dir,
+                    version,
+                    enabled,
+                    token,
+                );
+                let _ = resp.send(result.map_err(WriterError::from));
+            }
+            Op::RecordHistoryVisit {
+                entry_id,
+                visited_at,
+                resp,
+            } => {
+                let library_dir = library_dir.to_owned();
+                let result = tokio::task::spawn_blocking(move || {
+                    crate::library::reading_history::record_visit(
+                        &library_dir,
+                        &entry_id,
+                        visited_at,
+                        token,
+                    )
+                })
+                .await
+                .map_err(std::io::Error::other)
+                .map_err(EntryError::from)
+                .map_err(WriterError::from)
+                .and_then(|result| result);
+                let _ = resp.send(result);
+            }
+            Op::RemoveHistoryVisits { entry_id, resp } => {
+                let library_dir = library_dir.to_owned();
+                let result = tokio::task::spawn_blocking(move || {
+                    crate::library::reading_history::remove_visits(&library_dir, &entry_id, token)
+                })
+                .await
+                .map_err(std::io::Error::other)
+                .map_err(EntryError::from)
+                .and_then(|result| result)
+                .map_err(WriterError::from);
+                let _ = resp.send(result);
+            }
+            Op::ClearReadingHistory { resp } => {
+                let library_dir = library_dir.to_owned();
+                let result = tokio::task::spawn_blocking(move || {
+                    crate::library::reading_history::clear(&library_dir, token)
+                })
+                .await
+                .map_err(std::io::Error::other)
+                .and_then(|result| result)
+                .map_err(EntryError::from)
+                .map_err(WriterError::from);
+                let _ = resp.send(result);
+            }
+            Op::EditHistoryNavigation { edit, resp } => {
+                let library_dir = library_dir.to_owned();
+                let result = tokio::task::spawn_blocking(move || {
+                    crate::library::reading_history::navigation::edit(&library_dir, edit, token)
+                })
+                .await
+                .map_err(std::io::Error::other)
+                .map_err(EntryError::from)
+                .map_err(WriterError::from)
+                .and_then(|result| result);
+                let _ = resp.send(result);
             }
             Op::RepairIdentity { path, kind, resp } => {
                 let _ = resp.send(
@@ -617,6 +735,12 @@ impl Op {
                 )
                 .await
                 .map_err(WriterError::from);
+                let _ = resp.send(result);
+            }
+            Op::EnsureHistoryPdfIdentity { url, resp } => {
+                let result =
+                    crate::persistence::pdfs::ensure_history_identity(library_dir, &url, token)
+                        .await;
                 let _ = resp.send(result);
             }
             Op::SavePdf { url, bytes, resp } => {

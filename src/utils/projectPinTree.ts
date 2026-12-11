@@ -1,4 +1,5 @@
 import { pinKey, type PinNode, type PinNodeRef, type PinTarget } from "../pins";
+import { historyPeriodId, type HistoryCollection } from "../readingHistory";
 import type { Collection, Countable, Entry } from "../types";
 import type { SidebarSortMode } from "../hooks/useSidebarSort";
 import sortSidebarCollections from "./sortSidebarCollections";
@@ -13,7 +14,8 @@ export type SmartFolderShortcut = Countable & {
 export type ShortcutTarget =
   | Collection
   | (Entry & Countable)
-  | SmartFolderShortcut;
+  | SmartFolderShortcut
+  | HistoryCollection;
 export type ShortcutNode = {
   reference: PinNodeRef;
   title: string;
@@ -23,6 +25,8 @@ export type ShortcutNode = {
   pending?: boolean;
 };
 export function shortcutReference(target: ShortcutTarget): PinTarget {
+  if ("historyPeriod" in target)
+    return { type: "history", id: historyPeriodId(target.historyPeriod) };
   return target.__kind === "site"
     ? { type: "site", hostname: target.id }
     : { type: target.__kind, id: target.id };
@@ -33,38 +37,43 @@ export function projectPinTree(
   nodes: PinNode[],
   targets: ShortcutTarget[],
   mode: SidebarSortMode,
-  pending: (target: PinTarget) => boolean
+  pending: (target: PinTarget) => boolean,
+  visible: (target: PinTarget) => boolean = () => true
 ): ShortcutNode[] {
   const resolved = new Map(
     targets.map((target) => [pinKey(shortcutReference(target)), target])
   );
   function visit(nodes: PinNode[]): ShortcutNode[] {
     return sortSidebarCollections(
-      nodes.map((node): ShortcutNode => {
-        if (node.type === "group") {
-          const children = visit(node.children);
+      nodes
+        .filter((node) => node.type === "group" || visible(node))
+        .map((node): ShortcutNode => {
+          if (node.type === "group") {
+            const children = visit(node.children);
+            return {
+              reference: { type: "group", id: node.id },
+              title: node.title,
+              unreadCount: children.reduce(
+                (sum, child) => sum + child.unreadCount,
+                0
+              ),
+              children,
+            };
+          }
+          const target = resolved.get(pinKey(node));
           return {
-            reference: { type: "group", id: node.id },
-            title: node.title,
-            unreadCount: children.reduce(
-              (sum, child) => sum + child.unreadCount,
-              0
-            ),
-            children,
+            reference: node,
+            target,
+            title:
+              target?.title ??
+              (pending(node) ? "Loading shortcut…" : "Shortcut unavailable"),
+            unreadCount:
+              target && !("__kind" in target && target.__kind === "entry")
+                ? target.unreadCount
+                : 0,
+            pending: !target && pending(node),
           };
-        }
-        const target = resolved.get(pinKey(node));
-        return {
-          reference: node,
-          target,
-          title:
-            target?.title ??
-            (pending(node) ? "Loading shortcut…" : "Shortcut unavailable"),
-          unreadCount:
-            target && target.__kind !== "entry" ? target.unreadCount : 0,
-          pending: !target && pending(node),
-        };
-      }),
+        }),
       mode
     );
   }

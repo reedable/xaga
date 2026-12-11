@@ -398,7 +398,7 @@ export const tagSnapshotSchema = z.object({
 const target = z.union([
   z
     .object({
-      type: z.enum(["entry", "feed", "topic", "smart-folder"]),
+      type: z.enum(["entry", "feed", "topic", "smart-folder", "history"]),
       id: z.string(),
     })
     .strict(),
@@ -492,6 +492,42 @@ export const ErrorConsoleSnapshotSchema = z.object({
   ),
 });
 
+const OptionalRouteId = z
+  .string()
+  .nullish()
+  .transform((value) => value ?? undefined);
+const HistoryPeriodSchema = z.union([
+  z.object({
+    type: z.enum(["today", "lastSevenDays", "lastThirtyDays", "yearToDate"]),
+  }),
+  z.object({ type: z.literal("year"), year: z.number().int() }),
+]);
+export const HistoryNavigationPositionSchema = z.object({
+  current: z.number().int().nonnegative(),
+  last: z.number().int().nonnegative(),
+});
+export const SavedHistoryDestinationSchema = z.object({
+  index: z.number().int().positive(),
+  url: z.string().nullable(),
+  route: z.object({
+    entryId: OptionalRouteId,
+    annotationId: OptionalRouteId,
+    openingFeedId: OptionalRouteId,
+    articleScopeId: OptionalRouteId,
+    feedId: OptionalRouteId,
+    topicId: OptionalRouteId,
+    siteHostname: OptionalRouteId,
+    shortcutId: OptionalRouteId,
+    tagIds: z
+      .array(z.string())
+      .nullish()
+      .transform((value) => value ?? undefined),
+    historyPeriod: HistoryPeriodSchema.nullish().transform(
+      (value) => value ?? undefined
+    ),
+    openedFromHistory: z.boolean(),
+  }),
+});
 const dateRange = z.union([
   z.object({ type: z.enum(["lastSevenDays", "lastThirtyDays"]) }),
   z.object({

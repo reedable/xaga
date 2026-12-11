@@ -462,6 +462,226 @@ export class MockPlatform implements Platform {
     );
     this.applyDocumentIndexing(enabled);
   };
+  getReadingHistoryEnabled: Platform["getReadingHistoryEnabled"] = async () =>
+    globalThis.localStorage?.getItem("capture-reading-history") === "true";
+  setReadingHistoryEnabled: Platform["setReadingHistoryEnabled"] = async (
+    enabled
+  ) => {
+    globalThis.localStorage?.setItem(
+      "capture-reading-history",
+      String(enabled)
+    );
+  };
+
+  onReadingHistoryEnabled: Platform["onReadingHistoryEnabled"] = (callback) => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === "capture-reading-history")
+        callback(event.newValue === "true");
+    };
+    window.addEventListener("storage", onStorage);
+    return this.subscribe("onReadingHistoryEnabled", callback).then(
+      (dispose) => () => {
+        window.removeEventListener("storage", onStorage);
+        dispose();
+      }
+    );
+  };
+  onReadingHistoryCleared: Platform["onReadingHistoryCleared"] = (callback) => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== "capture-history-cleared") return;
+      this.historyPosition = { current: 0, last: 0 };
+      this.historyVisits = [];
+      this.historyDestinations.clear();
+      callback();
+    };
+    window.addEventListener("storage", onStorage);
+    return this.subscribe("onReadingHistoryCleared", callback).then(
+      (dispose) => () => {
+        window.removeEventListener("storage", onStorage);
+        dispose();
+      }
+    );
+  };
+  private historyVisits: import("../../readingHistory").HistoryPosition[] =
+    JSON.parse(
+      globalThis.localStorage?.getItem("capture-history-visits") ?? "[]"
+    );
+  private historyPosition: import("../../readingHistory").HistoryNavigationPosition =
+    JSON.parse(
+      globalThis.localStorage?.getItem("capture-history-position") ??
+        '{"current":0,"last":0}'
+    );
+  private historyDestinations = new Map<
+    number,
+    import("../../readingHistory").HistoryDestination
+  >(
+    JSON.parse(
+      globalThis.localStorage?.getItem("capture-history-navigation") ?? "[]"
+    )
+  );
+  hasSavedReadingHistory: Platform["hasSavedReadingHistory"] = async () =>
+    JSON.parse(
+      globalThis.localStorage?.getItem("capture-history-visits") ?? "[]"
+    ).length > 0 ||
+    JSON.parse(
+      globalThis.localStorage?.getItem("capture-history-navigation") ?? "[]"
+    ).length > 0;
+  clearReadingHistory: Platform["clearReadingHistory"] = async () => {
+    globalThis.localStorage?.removeItem("capture-history-visits");
+    globalThis.localStorage?.removeItem("capture-history-position");
+    globalThis.localStorage?.removeItem("capture-history-navigation");
+    this.historyPosition = { current: 0, last: 0 };
+    this.historyVisits = [];
+    this.historyDestinations.clear();
+    globalThis.localStorage?.setItem(
+      "capture-history-cleared",
+      crypto.randomUUID()
+    );
+    this.emit("onReadingHistoryCleared", undefined);
+  };
+  recordHistoryVisit: Platform["recordHistoryVisit"] = async (entryId) => {
+    if (
+      (await this.getReadingHistoryEnabled()) &&
+      !(await this.isLibraryReadOnly())
+    ) {
+      this.historyVisits.push({ entryId, visitedAt: new Date().toISOString() });
+      globalThis.localStorage?.setItem(
+        "capture-history-visits",
+        JSON.stringify(this.historyVisits)
+      );
+    }
+  };
+  getHistoryNavigation: Platform["getHistoryNavigation"] = async () =>
+    this.historyPosition;
+  findHistoryDestination: Platform["findHistoryDestination"] = async (
+    cursor,
+    forward
+  ) => {
+    const step = forward ? 1 : -1;
+    for (
+      let index = cursor + step;
+      index > 0 && index <= this.historyPosition.last;
+      index += step
+    ) {
+      const route = this.historyDestinations.get(index);
+      if (!route) continue;
+      const article = this.data.articles.find(({ id }) => id === route.entryId);
+      if (route.entryId && (!article || article.isTrashed)) continue;
+      return { index, route, url: article?.url ?? null };
+    }
+    return null;
+  };
+  editHistoryNavigation: Platform["editHistoryNavigation"] = async (edit) => {
+    if (
+      !(await this.getReadingHistoryEnabled()) ||
+      (await this.isLibraryReadOnly())
+    )
+      return null;
+    if (edit.action === "move") {
+      this.historyPosition = { ...this.historyPosition, current: edit.index };
+    } else {
+      const current =
+        edit.replace && this.historyPosition.current
+          ? this.historyPosition.current
+          : this.historyPosition.current + 1;
+      const last = edit.replace
+        ? Math.max(this.historyPosition.last, current)
+        : current;
+      this.historyDestinations.set(current, edit.destination);
+      if (
+        edit.recordVisit &&
+        edit.destination.entryId &&
+        !edit.destination.openedFromHistory
+      ) {
+        await this.recordHistoryVisit(edit.destination.entryId);
+      }
+      for (const index of this.historyDestinations.keys())
+        if (index > last) this.historyDestinations.delete(index);
+      this.historyPosition = { current, last };
+    }
+    globalThis.localStorage?.setItem(
+      "capture-history-position",
+      JSON.stringify(this.historyPosition)
+    );
+    globalThis.localStorage?.setItem(
+      "capture-history-navigation",
+      JSON.stringify([...this.historyDestinations])
+    );
+    return this.historyPosition;
+  };
+  listHistoryYears: Platform["listHistoryYears"] = async () => {
+    const current = new Date().getFullYear();
+    return [
+      ...new Set(
+        this.historyVisits.map(({ visitedAt }) =>
+          new Date(visitedAt).getFullYear()
+        )
+      ),
+    ]
+      .filter((year) => year < current)
+      .sort((a, b) => b - a);
+  };
+  listHistoryEntries: Platform["listHistoryEntries"] = async (
+    signal,
+    period,
+    asOf,
+    after,
+    savedOnly,
+    text
+  ) => {
+    signal.throwIfAborted();
+    const now = new Date(asOf);
+    const year = now.getFullYear();
+    const dayMs = 24 * 60 * 60 * 1000;
+    let start = new Date(year, now.getMonth(), now.getDate());
+    let end = now;
+    if (period.type === "lastSevenDays")
+      start = new Date(now.valueOf() - 7 * dayMs);
+    if (period.type === "lastThirtyDays")
+      start = new Date(now.valueOf() - 30 * dayMs);
+    if (period.type === "yearToDate") start = new Date(year, 0, 1);
+    if (period.type === "year") {
+      start = new Date(period.year, 0, 1);
+      end = new Date(new Date(period.year + 1, 0, 1).valueOf() - 1);
+    }
+    const compare = (
+      left: import("../../readingHistory").HistoryPosition,
+      right: import("../../readingHistory").HistoryPosition
+    ) =>
+      right.visitedAt.localeCompare(left.visitedAt) ||
+      right.entryId.localeCompare(left.entryId);
+    const latest = new Map<
+      string,
+      import("../../readingHistory").HistoryPosition
+    >();
+    for (const visit of this.historyVisits) {
+      const timestamp = new Date(visit.visitedAt);
+      if (timestamp < start || timestamp > end) continue;
+      const previous = latest.get(visit.entryId);
+      if (!previous || compare(visit, previous) < 0)
+        latest.set(visit.entryId, visit);
+    }
+    const lower = text.toLowerCase();
+    const rows = [...latest.values()].sort(compare).flatMap((visit) => {
+      if (after && compare(visit, after) <= 0) return [];
+      const article = this.data.articles.find(({ id }) => id === visit.entryId);
+      if (!article || article.isTrashed || (savedOnly && !article.color))
+        return [];
+      if (
+        ![article.title, article.url, article.description].some((value) =>
+          value?.toLowerCase().includes(lower)
+        )
+      )
+        return [];
+      return [{ visit, article }];
+    });
+    const page = rows.slice(0, 128);
+    return {
+      entries: page.map(({ article }) => this.project(article)),
+      next: rows.length > page.length ? page.at(-1)!.visit : null,
+    };
+  };
+
   private applyDocumentIndexing(enabled: boolean) {
     this.documentIndexing = enabled;
     this.setModelStartupState(

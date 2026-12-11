@@ -73,6 +73,8 @@ pub struct LibraryManifest {
         skip_serializing_if = "is_enabled"
     )]
     document_indexing: bool,
+    #[serde(default, skip_serializing_if = "is_disabled")]
+    reading_history: bool,
 }
 
 fn default_document_indexing() -> bool {
@@ -81,6 +83,9 @@ fn default_document_indexing() -> bool {
 
 fn is_enabled(enabled: &bool) -> bool {
     *enabled
+}
+fn is_disabled(enabled: &bool) -> bool {
+    !enabled
 }
 fn deserialize_version<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
@@ -115,7 +120,7 @@ impl LibraryFormatError {
             Self::Invalid(_) => "The library version metadata is malformed.",
             Self::Changed => "The library version metadata changed during the upgrade.",
             Self::NotWritable => {
-                "The library version changed. Reopen the library before changing indexing."
+                "The library version changed. Reopen the library before changing library settings."
             }
         }
     }
@@ -145,6 +150,27 @@ impl LibraryManifest {
         }
         if manifest.document_indexing != enabled {
             manifest.document_indexing = enabled;
+            manifest.write(dir, Some(token))?;
+        }
+        Ok(())
+    }
+
+    pub fn reading_history(&self) -> bool {
+        self.reading_history
+    }
+
+    pub(crate) fn set_reading_history(
+        dir: &Path,
+        version: LibraryVersion,
+        enabled: bool,
+        token: crate::library_writer::WriteToken,
+    ) -> Result<(), LibraryFormatError> {
+        let mut manifest = Self::read(dir)?.ok_or(LibraryFormatError::NotWritable)?;
+        if !manifest.matches_version(version) {
+            return Err(LibraryFormatError::NotWritable);
+        }
+        if manifest.reading_history != enabled {
+            manifest.reading_history = enabled;
             manifest.write(dir, Some(token))?;
         }
         Ok(())
@@ -244,6 +270,7 @@ impl LibraryManifest {
             format_version: Some(version),
             migration: None,
             document_indexing: default_document_indexing(),
+            reading_history: false,
         }
         .write(dir, None)
     }
@@ -282,6 +309,9 @@ impl LibraryManifest {
             document_indexing: previous
                 .as_ref()
                 .is_none_or(LibraryManifest::document_indexing),
+            reading_history: previous
+                .as_ref()
+                .is_some_and(LibraryManifest::reading_history),
         };
         // Same-target retries reuse the marker. A newer app advances only the
         // pending target, retaining the original completed source version.
@@ -305,6 +335,7 @@ impl LibraryUpgrade<'_> {
             format_version: Some(self.pending.migration.as_ref().unwrap().target_version),
             migration: None,
             document_indexing: self.pending.document_indexing,
+            reading_history: self.pending.reading_history,
         }
         .write(&self.dir, None)
     }
@@ -325,6 +356,37 @@ mod tests {
             .unwrap()
             .complete()
             .unwrap();
+    }
+
+    #[test]
+    fn reading_history_defaults_off_and_survives_library_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        seed(dir.path(), "0.23");
+        let lock = library::acquire_lock(dir.path()).unwrap();
+        assert!(
+            !LibraryManifest::read(dir.path())
+                .unwrap()
+                .unwrap()
+                .reading_history()
+        );
+        LibraryManifest::set_reading_history(
+            dir.path(),
+            version("0.23"),
+            true,
+            crate::library_writer::WriteToken::for_test(),
+        )
+        .unwrap();
+        LibraryManifest::begin_upgrade(dir.path(), version("0.24"), &lock)
+            .unwrap()
+            .unwrap()
+            .complete()
+            .unwrap();
+        assert!(
+            LibraryManifest::read(dir.path())
+                .unwrap()
+                .unwrap()
+                .reading_history()
+        );
     }
 
     #[test]

@@ -52,11 +52,18 @@ interface ArticleReaderProps {
     opener?: HTMLElement
   ) => void;
   inspectedAnnotationId?: string;
+  onArticleOpened?: (entryId: string) => void;
 }
 
 const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
   function ArticleReader(
-    { className, htmlReaderView, onOpenInspector, inspectedAnnotationId },
+    {
+      className,
+      htmlReaderView,
+      onOpenInspector,
+      inspectedAnnotationId,
+      onArticleOpened,
+    },
     ref
   ) {
     const { selectUrl, replaceUrl, state } = useRouter();
@@ -160,12 +167,15 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           setContentHtml(null);
         }
 
-        const attempt = await ArticleLoadAttempt.create(
-          platform,
-          reload ? "refresh" : "render",
-          signal,
-          url
-        );
+        const attempt =
+          state.localHistoryReplay || state.openingOrigin === "history"
+            ? ArticleLoadAttempt.localHistory(platform, signal)
+            : await ArticleLoadAttempt.create(
+                platform,
+                reload ? "refresh" : "render",
+                signal,
+                url
+              );
         let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
         try {
           const article = conflictedId
@@ -206,7 +216,9 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           setAnnotationsFromArticle(article);
           setSummaryHtml(summaryHtml);
           setContentHtml(contentHtml);
-          if (conflictedId || article.isTrashed) return;
+          if (conflictedId) return;
+          onArticleOpened?.(article.id);
+          if (article.isTrashed || state.localHistoryReplay) return;
           const enabled = await platform.getLoadRemoteImage();
           signal.throwIfAborted();
           if (enabled) {
@@ -263,6 +275,9 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         htmlReaderStyle,
         htmlReaderView,
         loadArticle,
+        onArticleOpened,
+        state.localHistoryReplay,
+        state.openingOrigin,
         setAnnotationsFromArticle,
         url,
       ]

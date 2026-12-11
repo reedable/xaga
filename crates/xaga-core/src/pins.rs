@@ -25,6 +25,9 @@ pub enum PinTarget {
     SmartFolder {
         id: String,
     },
+    History {
+        id: String,
+    },
 }
 
 impl PinTarget {
@@ -43,6 +46,19 @@ impl PinTarget {
             Self::Site { hostname } => crate::site::normalize_pin_hostname(hostname)
                 .map(|_| ())
                 .ok_or(PinsError::InvalidTarget),
+            Self::History { id } => {
+                if matches!(
+                    id.as_str(),
+                    "today" | "lastSevenDays" | "lastThirtyDays" | "yearToDate"
+                ) || id
+                    .parse::<i32>()
+                    .is_ok_and(|year| (1..=9999).contains(&year) && year.to_string() == *id)
+                {
+                    Ok(())
+                } else {
+                    Err(PinsError::InvalidTarget)
+                }
+            }
             Self::Entry { id }
             | Self::Feed { id }
             | Self::Topic { id }

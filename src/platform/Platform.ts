@@ -1,3 +1,11 @@
+import type {
+  HistoryPage,
+  HistoryPeriod,
+  HistoryPosition,
+  HistoryNavigationEdit,
+  HistoryNavigationPosition,
+  SavedHistoryDestination,
+} from "../readingHistory";
 import type { FetchSettings, FetchSettingChange } from "./fetchSettings";
 import type { SidebarSortMode } from "../sidebarSort";
 import type { ImageRecovery } from "../text/imageReferences";
@@ -189,6 +197,32 @@ export interface Platform {
   embeddingStartupState(): Promise<EmbeddingStartupStatus>;
   requestModelDownload(): Promise<void>;
   setDocumentIndexing(enabled: boolean): Promise<void>;
+  getReadingHistoryEnabled(): Promise<boolean>;
+  setReadingHistoryEnabled(enabled: boolean): Promise<void>;
+  hasSavedReadingHistory(): Promise<boolean>;
+  clearReadingHistory(): Promise<void>;
+  onReadingHistoryEnabled(
+    callback: (enabled: boolean) => void
+  ): Promise<UnlistenFn>;
+  onReadingHistoryCleared(callback: () => void): Promise<UnlistenFn>;
+  recordHistoryVisit(entryId: string): Promise<void>;
+  getHistoryNavigation(): Promise<HistoryNavigationPosition>;
+  findHistoryDestination(
+    cursor: number,
+    forward: boolean
+  ): Promise<SavedHistoryDestination | null>;
+  editHistoryNavigation(
+    edit: HistoryNavigationEdit
+  ): Promise<HistoryNavigationPosition | null>;
+  listHistoryYears(): Promise<number[]>;
+  listHistoryEntries(
+    signal: AbortSignal,
+    period: HistoryPeriod,
+    asOf: string,
+    after: HistoryPosition | null,
+    savedOnly: boolean,
+    text: string
+  ): Promise<HistoryPage>;
   onEmbeddingStartupChanged(
     callback: (status: EmbeddingStartupStatus) => void
   ): Promise<UnlistenFn>;
