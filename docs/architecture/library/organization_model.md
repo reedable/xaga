@@ -131,7 +131,7 @@ scale has yet to be measured.
 ## Reading state, bookmarks, and color
 
 Unread is Entry reading state, separate from organizational Tags. Its lifecycle
-and storage are described in [the library upgrade guide](../../library_upgrade.md).
+and storage are described in [Article reading state](../runtime/crash_consistency.md#article-reading-state-and-explicit-library-upgrades).
 Feed, Topic, and Site unread counts summarize member Entries rather than express
 reading state on those collections.
 
