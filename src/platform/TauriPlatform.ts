@@ -1735,6 +1735,14 @@ export class TauriPlatform implements Platform {
     return invoke<void>("set_publisher_javascript_allowed", { value });
   }
 
+  getIndexedDbAllowed(): Promise<boolean> {
+    return invoke<boolean>("get_indexed_db_allowed");
+  }
+
+  setIndexedDbAllowed(value: boolean): Promise<void> {
+    return invoke<void>("set_indexed_db_allowed", { value });
+  }
+
   getEasyPrivacyEnabled(): Promise<boolean> {
     return invoke<boolean>("get_easyprivacy_enabled");
   }

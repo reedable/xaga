@@ -442,6 +442,19 @@ control.
 isolated sessions, for example to stay logged in. Persistent sessions require
 macOS 14 or later. Reopen existing loader windows after changing this list.
 
+**Allow IndexedDB** is off by default on macOS. Turning it on applies to all
+newly opened article loaders. Website scripts can store information such as
+a visitor identifier in a
+browser database called IndexedDB. If you keep a website’s session, its scripts
+can read saved identifiers on later visits and recognize your browser. Turning
+off **Allow publisher JavaScript** prevents scripts from using the database in
+new loaders. Previously saved website data stays in place.
+
+If a website script stores an encryption key in IndexedDB, WebKit may ask you
+to approve access to the **Xaga WebCrypto Master Key** in your macOS keychain.
+WebKit uses that key to protect encryption keys saved by websites. If Xaga
+can’t enforce the IndexedDB restriction, it stops the affected load.
+
 ### Security
 
 **Allow unencrypted HTTP** is off by default. Enabling it allows HTTP requests

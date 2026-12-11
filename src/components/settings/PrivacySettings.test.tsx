@@ -29,6 +29,8 @@ const platform = vi.hoisted(() => ({
   setAllowedDomains: vi.fn().mockResolvedValue(undefined),
   getAllowedDomains: vi.fn().mockResolvedValue([]),
   getPublisherJavascriptAllowed: vi.fn().mockResolvedValue(false),
+  getIndexedDbAllowed: vi.fn().mockResolvedValue(false),
+  setIndexedDbAllowed: vi.fn().mockResolvedValue(undefined),
   getEasyPrivacyEnabled: vi.fn().mockResolvedValue(true),
   getRemoteImagesAllowed: vi.fn().mockResolvedValue(false),
   setRemoteImagesAllowed: vi.fn(),
@@ -132,4 +134,30 @@ it("disables the switch when the saved preference cannot be read", async () => {
   expect(toggle().disabled).toBe(true);
   expect(container.querySelector('[role="alert"]')).not.toBeNull();
   expect(platform.setLoadRemoteImage).not.toHaveBeenCalled();
+});
+
+it("persists the IndexedDB opt-in independently of publisher JavaScript", async () => {
+  await act(async () =>
+    root.render(
+      <SettingsProvider>
+        <SettingsSaveProvider>
+          <FetchSettingsProvider>
+            <PrivacySettings />
+          </FetchSettingsProvider>
+        </SettingsSaveProvider>
+      </SettingsProvider>
+    )
+  );
+  const indexedDb = container.querySelector<HTMLInputElement>(
+    'input[name="indexedDbAllowed"]'
+  )!;
+  const publisherJavaScript = container.querySelector<HTMLInputElement>(
+    'input[name="publisherJavascriptAllowed"]'
+  )!;
+  expect(indexedDb.checked).toBe(false);
+  expect(publisherJavaScript.checked).toBe(false);
+  await act(async () => indexedDb.click());
+  expect(platform.setIndexedDbAllowed).toHaveBeenCalledWith(true);
+  expect(indexedDb.checked).toBe(true);
+  expect(publisherJavaScript.checked).toBe(false);
 });

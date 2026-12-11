@@ -155,7 +155,7 @@ fn main() {
             WebviewWindowBuilder::new(app,label,WebviewUrl::External(format!("http://publisher.invalid/{label}").parse()?))
                 .visible(false)
                 .initialization_script(format!("window.__LOADER_ID__='probe';window.__LOADER_KEEP_OPEN__=true;window.__LOADER_IMAGE_ONLY__={image_only};window.__LOAD_REMOTE_IMAGE__=true;\n{}",include_str!("../src/article_loader.js")))
-                .with_webview_configuration(webview_policy::loader_configuration(None).unwrap())
+                .with_webview_configuration(webview_policy::loader_configuration(None, false).unwrap())
                 .proxy_url(format!("http://{fixture_addr}").parse()?)
                 .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)
                 .on_download(|_,_|false)

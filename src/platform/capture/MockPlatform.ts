@@ -89,6 +89,7 @@ export class MockPlatform implements Platform {
   private scenario = new URLSearchParams(location.search).get("scenario");
   private listeners = new Map<EventName, Set<(value: never) => void>>();
   private publisherJavascriptAllowed = false;
+  private indexedDbAllowed = false;
   private easyPrivacyEnabled = true;
   private fetchSettings: FetchSettings = {
     easyPrivacyRefreshDays: "4",
@@ -1327,6 +1328,12 @@ export class MockPlatform implements Platform {
     async (value) => {
       this.publisherJavascriptAllowed = value;
     };
+
+  getIndexedDbAllowed: Platform["getIndexedDbAllowed"] = async () =>
+    this.indexedDbAllowed;
+  setIndexedDbAllowed: Platform["setIndexedDbAllowed"] = async (value) => {
+    this.indexedDbAllowed = value;
+  };
 
   getEasyPrivacyEnabled: Platform["getEasyPrivacyEnabled"] = async () =>
     this.easyPrivacyEnabled;

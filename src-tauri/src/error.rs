@@ -42,6 +42,8 @@ pub(crate) enum AppError {
     UnsupportedDownload(String),
     #[error("Article processing failed: {0}")]
     ArticleProcessing(String),
+    #[error("IndexedDB restriction could not be enforced")]
+    IndexedDbPolicyUnavailable,
     /// A settings write raced another xaga process; the in-memory mirrors were
     /// refreshed and the caller should retry.
     #[error("settings changed by another xaga process; view refreshed — retry")]
@@ -72,6 +74,7 @@ impl AppError {
             AppError::Unauthorized => "command:unauthorized",
             AppError::UnsupportedDownload(_) => "article:unsupported-download",
             AppError::ArticleProcessing(_) => "article:processing",
+            AppError::IndexedDbPolicyUnavailable => "article:indexed-db-policy",
             AppError::SettingsStaleView => "settings:stale-view",
             AppError::SettingsBusy => "settings:busy",
             AppError::ImportTooLarge => "import:too-large",
@@ -94,6 +97,9 @@ impl AppError {
             AppError::UnsupportedDownload(_) => "This download’s format isn’t supported.",
             AppError::ArticleProcessing(_) => {
                 "Xaga couldn’t process this article. Try loading it again."
+            }
+            AppError::IndexedDbPolicyUnavailable => {
+                "Xaga stopped this load because WebKit couldn’t keep IndexedDB off."
             }
             AppError::SettingsStaleView => {
                 "Settings changed in another xaga window — please try again."
@@ -236,6 +242,7 @@ mod tests {
         "command:unauthorized",
         "article:unsupported-download",
         "article:processing",
+        "article:indexed-db-policy",
         "settings:stale-view",
         "settings:busy",
         "import:too-large",

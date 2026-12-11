@@ -43,7 +43,7 @@ fn main() {
             true,
         ),
         (
-            webview_policy::loader_configuration(None).expect("WebRTC disabled"),
+            webview_policy::loader_configuration(None, false).expect("WebRTC disabled"),
             true,
         ),
     ] {

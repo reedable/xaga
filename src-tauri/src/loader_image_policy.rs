@@ -36,10 +36,11 @@ fn configure_remote_images(
 pub(crate) fn configure_article_loader(
     identifier: Option<[u8; 16]>,
     remote_images_allowed: bool,
+    indexed_db_allowed: bool,
     easyprivacy: Option<crate::article_loader::RuleList>,
     complete: impl FnOnce(Result<Retained<WKWebViewConfiguration>, String>) + 'static,
 ) {
-    let config = match loader_configuration(identifier) {
+    let config = match loader_configuration(identifier, indexed_db_allowed) {
         Ok(config) => config,
         Err(error) => return complete(Err(error)),
     };
