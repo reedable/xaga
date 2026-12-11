@@ -27,8 +27,13 @@ A URL-string denylist cannot stop this:
 `ui_network.rs` starts a separate scoped listener for each trusted UI window,
 using the same proxy server and observer interface as the article loader. Its
 policy rejects parsed HTTP and CONNECT requests before DNS or an upstream
-connection. Each macOS UI window has its own nonpersistent WebKit data store,
-so its proxy configuration does not replace a loader's configuration. Local
+connection. Each macOS UI window uses a separate WebKit data store, so its
+proxy configuration does not replace a loader's configuration. Stores are
+nonpersistent by default. The **Keep main window state between launches**
+privacy preference selects a dedicated persistent store for the main window
+at the next launch. Settings, the error console, and website loaders continue
+to use their own stores. Disabling the preference stops using the dedicated
+store on the next launch and keeps its previously saved data on disk. Local
 application protocols, data images and Blob presentation do not use this proxy.
 Application settings and library persistence remain native operations.
 The Error console uses this same UI construction policy. The measurements below

@@ -98,7 +98,10 @@ can leave temporary remnants; automatic crash cleanup is not implemented.
 
 `embedding:startup-changed` carries one `EmbeddingStartupStatus` through
 `DomainEvent` and the shared Tauri event handler. The command snapshot returns
-the same status for late subscribers. Frontend availability consumers use a
+the same status for late subscribers. The frontend subscribes before reading
+the snapshot and keeps a newer event if it arrives while the read is in flight.
+When a model is present, the desktop publishes initializing after the library
+gate permits browsing and before loading the model. Frontend availability consumers use a
 state-only projection of that snapshot; byte progress updates only the progress
 consumer. Downloading, validating, installing,
 initializing, available, download failure, lock contention and initialization

@@ -278,6 +278,7 @@ pub(super) fn prepare() -> Startup {
         remote_images_allowed,
         publisher_javascript_allowed,
         indexed_db_allowed,
+        persist_main_window_view: RwLock::new(false),
         html_reader_view,
         network_proxy_port,
         http_allowed,
@@ -297,13 +298,15 @@ pub(super) fn prepare() -> Startup {
 pub(super) fn open_main_window(
     app: &tauri::App,
     theme: &str,
+    persist_view: bool,
 ) -> Result<tauri::WebviewWindow, Box<dyn std::error::Error>> {
     // The config's `create: false` lets native policy precede navigation.
     let proxy = ui_network::start(app.handle(), "main")?;
-    let builder = ui_network::configure_window(
+    let builder = ui_network::configure_main_window(
         WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
             .initialization_script(theme_bootstrap_script(theme)),
         proxy.port,
+        persist_view,
     )?;
     let window = builder.build()?;
     ui_network::retain_for_window(&window, proxy);
@@ -442,7 +445,9 @@ pub(super) fn initialize(
     *setup_remote_images_allowed.write().unwrap() = settings.remote_images_allowed();
     *setup_publisher_javascript_allowed.write().unwrap() = settings.publisher_javascript_allowed();
     *setup_indexed_db_allowed.write().unwrap() = settings.indexed_db_allowed();
-    open_main_window(app, &theme)?;
+    let persist_view = settings.persist_main_window_view();
+    *state.persist_main_window_view.write().unwrap() = persist_view;
+    open_main_window(app, &theme, persist_view)?;
     let refresh = settings.refresh_on_startup.unwrap_or(false);
     let timeout = settings
         .loader_timeout_secs
@@ -713,8 +718,7 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
     let service_lock = service_writer.as_ref().map(|writer| writer.lock());
     let app_handle = app.clone();
     if service_lock.is_none() {
-        *state.embedding_startup_state.write().unwrap() =
-            EmbeddingStartupState::AwaitingLibraryChoice.into();
+        emit_embedding_startup(app, EmbeddingStartupState::AwaitingLibraryChoice);
     }
     if let Some(writer) = service_writer.clone().filter(|_| state.document_indexing()) {
         resume_tag_renames(app, writer);
@@ -734,6 +738,9 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
             return;
         }
         let missing = !xaga_core::embeddings::model_present();
+        if !missing {
+            publish(EmbeddingStartupState::Initializing);
+        }
         // Preserve existing derived reads even if the model is unavailable.
         if (missing || service_lock.is_none())
             && let Ok(db) = EmbeddingsDb::open_readonly(&lib_path).await
