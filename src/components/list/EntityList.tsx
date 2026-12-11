@@ -1,5 +1,6 @@
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { useEntityListData } from "./useEntityListData";
+import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
 import { EmptyTrashButton } from "./EmptyTrashButton";
 import { EntityListHeader } from "./EntityListHeader";
 import { EntityListRow } from "./EntityListRow";
@@ -149,6 +150,7 @@ export function EntityList({
     readOnly,
     replaceAnnotationSelection,
   });
+  const recordViewport = useStartupViewSnapshot(data, state);
   const {
     tagIds,
     filter,
@@ -504,6 +506,7 @@ export function EntityList({
           ref={virtuosoRef}
           className={css.List}
           data={displayEntities}
+          rangeChanged={recordViewport}
           itemContent={(_index, entity) => (
             <EntityListRow
               entity={entity}
