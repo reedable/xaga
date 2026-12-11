@@ -28,7 +28,7 @@
     "audit": "cargo audit",
     "audit:report": "npm run audit || true",
     "icons": "node scripts/generate-icons.mjs",
-    "tauri": "tauri",
+    "tauri": "node scripts/tauri.mjs",
     "check:uncommitted": "git diff --quiet && git diff --cached --quiet || (echo 'Working tree has uncommitted changes — commit or stash before releasing.' && exit 1)",
     "version:bump": "node scripts/bump-version.mjs",
     "version:patch": "npm run check:uncommitted && npm run version:bump -- patch",

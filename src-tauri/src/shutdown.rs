@@ -21,14 +21,24 @@ pub(super) fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     }
 }
 
-/// Spawns a fresh copy of the current executable then exits the current
-/// process.  The new process boots against the already-updated settings.json.
-///
-/// NOTE: this does not work under `tauri dev` because the Vite dev server is
-/// managed by the tauri-cli watcher and dies with the binary.  Dev-mode restart
-/// will be handled separately; for now callers fall through to a clean exit in
-/// that environment.
+/// The development launcher supplies the status that asks it to restart Tauri.
+pub(super) fn dev_restart_exit_code() -> Option<i32> {
+    if !tauri::is_dev() {
+        return None;
+    }
+    std::env::var("XAGA_DEV_RESTART_CODE")
+        .ok()?
+        .parse::<std::num::NonZeroU8>()
+        .ok()
+        .map(|code| i32::from(code.get()))
+}
+
+/// Reopens the saved library after the old library has shut down.
 fn restart_process() {
+    if let Some(code) = dev_restart_exit_code() {
+        // Let Tauri finish cleaning up the old Vite process before relaunching.
+        std::process::exit(code);
+    }
     if let Ok(exe) = std::env::current_exe() {
         let _ = std::process::Command::new(exe).spawn();
     }
@@ -99,7 +109,7 @@ async fn finish_library_shutdown(
 
 /// Drains the library writer (Interactive backlog to disk, Regular dropped — the tier
 /// contract) and releases its hold on the library flock. Must run
-/// before [`restart_process`] spawns the successor: the successor acquires the lock at ITS
+/// before [`restart_process`] initiates relaunch: the successor acquires the lock at ITS
 /// startup, and if the (still-living) predecessor's writer held it, the new instance would
 /// come up read-only. Caller must have already shut the `EmbeddingService` down (its Arc of
 /// the same lock must be gone) so that shutting down the writer releases the flock. No-op in a
@@ -312,7 +322,7 @@ mod library_mode_tests {
 
     /// The restart-ordering invariant: draining and dropping the writer frees the flock
     /// for a successor process — what the restart path must guarantee before
-    /// `restart_process` spawns one. Also covers the service's shared hold: while the
+    /// `restart_process` initiates relaunch. Also covers the service's shared hold: while the
     /// EmbeddingService's Arc of the lock lives, the flock stays held.
     #[tokio::test]
     async fn drain_and_release_frees_the_lock_only_after_every_holder_drops() {

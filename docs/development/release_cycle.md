@@ -149,6 +149,11 @@ Use the normal development command while changing the application:
 npm run dev
 ```
 
+When you switch libraries in development, Xaga saves the selected path and shuts
+down the old library. The launcher waits for Tauri to exit and then runs
+`tauri dev` again, so the new process starts with a ready Vite server. Use
+`npm run dev` or `npm run tauri -- dev` for library switching.
+
 The short `dev` and `build` commands operate on the Xaga desktop application. Vite-only commands live under the `ui:` namespace:
 
 ```sh
