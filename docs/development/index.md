@@ -14,6 +14,4 @@
 
 6. [Verification workflow](verification.md) — choose and run checks for repository changes
 
-[AI account onboarding](https://github.com/reedable/reedable/blob/main/docs/onboarding/index.md) — shared provisioning instructions for human operators.
-
 [Dependency distribution material](dependency_licenses.md) — generated licenses, matching source, and final-package release gates.

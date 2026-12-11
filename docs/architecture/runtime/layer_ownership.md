@@ -7,7 +7,7 @@ This document records the standing layer rule.
 ## The layers
 
 - **`crates/xaga-core` — logic and file API.** Core’s file operations read and write entities without choosing jobs for the embedding queue. The command handler decides which downstream work to queue.
-- **`src-tauri` command handlers — coordination.** Each handler saves the entity through core, then queues a typed job with the saved values and appropriate priority (see [Carry Intent End-to-End](carry_intent_end_to_end.md)).
+- **`src-tauri` command handlers — coordination.** Each handler saves the entity through core, then queues a typed job with the saved values and appropriate priority. See [Xaga commands and queued jobs](carry_intent_end_to_end.md).
 - **`crates/xaga-cli` — presentation and database management.** The CLI does not own interactive CRUD. Its explicit upgrade command calls core’s shared converter; it also inspects and manages the database.
 
 ## What the rule decides

@@ -6,13 +6,8 @@ path already conforms.
 
 ## User data
 
-Xaga is a single-user system and follows
-[The User Owns the Data](https://github.com/reedable/reedable/blob/main/docs/principles/user_owns_data.md).
-Features preserve the meaning and spelling the user chose for saved content,
-names, and paths. Keep existing character handling. Introducing Unicode
-normalization for user-owned data requires an explicit user decision.
-Domain-specific identity rules, such as [Site hostname handling](sites.md),
-apply only within their documented scope.
+Xaga is a single-user system. [Site hostname handling](sites.md) defines the
+normalization used for Site identity.
 
 ## Collections and identity
 
@@ -126,7 +121,7 @@ scale has yet to be measured. Shortcuts integration is a separate story.
 ## Reading state, bookmarks, and color
 
 Unread is Entry reading state, separate from organizational Tags. Its lifecycle
-and storage are described in [the library upgrade guide](../../library_upgrade.md).
+and storage are described in [Article reading state](../runtime/crash_consistency.md#article-reading-state-and-explicit-library-upgrades).
 Feed, Topic, and Site unread counts summarize member Entries rather than express
 reading state on those collections.
 

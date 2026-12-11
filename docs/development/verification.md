@@ -1,53 +1,26 @@
-# Verification workflow
+# Xaga verification workflow
 
-Before editing, follow the [repository instructions](../../AGENTS.md) to find
-the engineering principles and Xaga documentation applicable to the work.
-
-Choose checks using `package.json`, the relevant development documentation, and
-the shared release pipeline in `.github/workflows/release-pipeline.yml`. A generic Git whitespace
-check does not establish compliance with the repository formatter. Follow the
-shared [formatting requirements](../conventions/code/formatting.md) for every edit,
-and run behavior checks appropriate to the change.
+See the [repository instructions](../../AGENTS.md) and use `package.json`,
+the development documentation, and `.github/workflows/release-pipeline.yml`
+to identify the commands for the affected part of Xaga.
 
 ## Completion gate
 
-Before the final formatting check, review affected documentation
-against the implementation. Search the relevant architecture and development
-docs, User Guide, and training for names, controls, or behavior that changed.
-Check each match in context and update descriptions that no longer
-match the implementation.
+Review affected Xaga architecture and development docs, the User Guide, and
+training. Run the [Xaga formatting checks](../conventions/code/formatting.md).
+For prose-only changes, the documentation review and formatting checks
+complete the gate. Skip compilation, behavioral tests, and
+`npm run verify:completion` for those changes.
 
-For prose-only documentation changes, including ideas, task documents, and
-repository instructions, review the content against the request and applicable
-requirements and follow the shared [formatting requirements](../conventions/code/formatting.md).
-That is the completion gate for these changes; do not run compilation,
-behavioral tests, or `npm run verify:completion`. Determine scope from the work
-being completed, not unrelated changes already present in the working tree.
-Changes to executable examples, doctests, generated inputs, or configuration
-that affects builds or runtime behavior are not prose-only changes.
+Use `npm run verify:completion` when the work requires Xaga's full suite.
+It runs lint with warnings rejected, repository formatting, TypeScript,
+reader CSP verification, Rust formatting, browser tests, all-target workspace
+compilation, headless tests, and native tests. Rust compiler and documentation
+warnings are errors. The command stops at the first failure and requires the
+documented macOS desktop test environment.
 
-For changes that affect behavior, choose verification proportionate to what the
-change can affect. Identify the affected behavior and dependencies, then run the
-checks that establish those requirements. Include relevant checks for each part
-of a mixed change; accompanying documentation does not expand the behavioral
-testing scope. Determine scope from the work being completed, not unrelated
-changes already present in the working tree.
-
-Broaden verification when affected dependencies, failures, or unresolved
-uncertainty provide a concrete reason. Do not run unrelated suites merely because
-a change includes executable code or configuration. Use `npm run verify:completion`
-when the affected scope warrants the full repository suite or another applicable
-requirement explicitly calls for it.
-
-The full command runs lint with warnings rejected, repository formatting,
-TypeScript, reader CSP verification, Rust formatting, browser tests, all-target
-workspace compilation, headless tests, and native tests. Rust compiler and
-documentation warnings are errors throughout the command. It stops at the first
-failure and requires the documented macOS desktop test environment.
-
-Apply the applicable native smoke procedures and the
-[least-visibility checklist](../conventions/code/visibility.md#operating-checklist).
-Compiler success alone cannot establish that a public symbol needs its visibility.
+Apply the relevant native smoke procedures and check
+[Xaga's API boundaries](../conventions/code/visibility.md#operating-checklist).
 
 ## Design-scale benchmarks
 

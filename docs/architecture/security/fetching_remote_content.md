@@ -9,10 +9,8 @@ Code: `crates/xaga-core/src/network_proxy.rs` (the proxy), `src-tauri/src/articl
 Three invariants govern every outbound request:
 
 1. **Containment** — a fetch can only reach globally-routable addresses, no matter what URLs, redirects, or subresources an attacker supplies.
-2. **Minimal, truthful disclosure** — a fetch reveals only what it needs to about the app and the user, and everything it reveals is true. This applies Reedable's [User Privacy principle](https://github.com/reedable/reedable/blob/main/docs/principles/user_privacy.md) to network requests.
+2. **Request metadata** — Xaga limits outgoing headers and persistent loader storage as described in [What a fetch discloses](#what-a-fetch-discloses) and [User-controllable trade-offs](#user-controllable-trade-offs).
 3. **Bounded resources** — no response can exhaust the app's memory or stall it indefinitely.
-
-Where an invariant is at odds with UX, the resolution is a user-controllable trade-off whose default is the secure state under [Secure by Default](https://github.com/reedable/reedable/blob/main/docs/principles/secure_by_default.md); see "User-controllable trade-offs".
 
 ## Threat model
 
@@ -197,8 +195,6 @@ The body cap keeps its meaning under compression: reqwest inflates before `chunk
 
 ## User-controllable trade-offs
 
-Fetch behavior that trades an invariant against UX is exposed as a setting whose default is the secure state, under [Secure by Default](https://github.com/reedable/reedable/blob/main/docs/principles/secure_by_default.md); enabling one is the user accepting the stated consequence.
-
 - **`http_allowed`** (default `false`) — allow plaintext `http://` fetches. Consequence: traffic to such feeds is readable and modifiable on path.
 - **`max_redirects`** (default 3, range 0–10; 10 is always in force, the user cannot exceed it) — redirect hops honored on the reqwest paths. Consequence of raising it: each permitted hop is another attacker-influenced URL the app will follow. The default itself is a recorded exception — see below.
 - **`referer_allowed`** (default `false`) — send `Referer` on redirect hops. Consequence: redirect targets learn the originating feed URL.
@@ -238,9 +234,11 @@ backend tests check persistence, resolved defaults, and live handle updates.
 These checks do not establish WebKit traffic enforcement beyond the evidence
 and limits recorded above.
 
-### Recorded exception to Secure by Default
+### Redirect default exception
 
-Every setting above defaults to its secure state, with one exception: **the `max_redirects` default is 3, not 0.** The most secure default is 0 — if a URL does not load in one shot, no redirect is followed. The default of 3 serves UX, not security, and is an exception to [Secure by Default](https://github.com/reedable/reedable/blob/main/docs/principles/secure_by_default.md). Any change to this default, or to the principle, must revisit this record.
+Xaga follows up to **three redirects** by default to support ordinary content
+loading. A default of zero would prevent all redirects. Revisit this decision
+if the redirect default or its governing security rule changes.
 
 ## Additional loader protections
 

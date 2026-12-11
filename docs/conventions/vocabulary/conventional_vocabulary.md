@@ -1,15 +1,6 @@
 # Conventional Vocabulary
 
-These naming conventions depend on the layer using them. Unlike the terms in
-[Semantic Vocabulary](semantic_vocabulary.md), a name such as `load` does not
-identify one specific operation throughout the codebase. Use these conventions
-only where the caller can tell the source and operation from context.
-
-Names such as `<source>_to_<target>`, `parse`, `serialize`, `deserialize`, and
-`format` identify a conversion or representation change explicitly. They remain
-clear when the code has several intermediate representations.
-
-## Words
+Xaga uses `load` and `map` differently across layers.
 
 ### `load`
 
@@ -34,8 +25,7 @@ as `mapEntry`. The source is unambiguous there: it is the native payload.
 
 Backend code converts several representations, such as bytes, storage records,
 and domain objects. A target-only name would not identify which conversion it
-performs. Use `<source>_to_<target>` there, as described under
-[Conversion / Mapping](semantic_vocabulary.md#conversion--mapping).
+performs. Use `<source>_to_<target>` for Xaga backend conversions between typed values.
 
 `mapEntry` is a named conversion function; `entities.map(mapEntry)` uses the array’s
 `map` method to apply it. The two uses do not conflict.
