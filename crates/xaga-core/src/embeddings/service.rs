@@ -1894,6 +1894,8 @@ mod annotation_assignment_queue_tests {
 }
 
 #[cfg(test)]
+mod add_feed_scaling;
+#[cfg(test)]
 mod batch_tests;
 #[cfg(test)]
 mod interactive_burst;

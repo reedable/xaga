@@ -26,6 +26,16 @@ assigned to scheduling tiers.
   the previous one is indexed, so another change waits behind at most one batch
   in the embedding queue. Saving does not wait for the index. The command returns
   the Entries it could not save, and the others stay saved.
+- **Add Feed queues new articles as batches.** `add_feed` calls
+  `add_feed_and_index` (`src-tauri/src/commands/feed_ingest.rs`), which saves the
+  feed and its new articles through core and then queues `queue_feed_indexing`:
+  the articles as Interactive `UpsertEntryBatch` jobs in saved order, each
+  article's embedding following at Regular priority, then the feed's own
+  Regular `EmbedFeed`. Queuing is separate from adding so that other feed
+  producers can use it. An article whose saved tag assignments cannot be resolved
+  is skipped and logged without discarding the others, and recovery indexes it
+  later from its saved file. A saved feed whose first refresh failed is refreshed
+  again from its saved address and queues the same way.
 - **External changes use recovery.** Migrations and external editors such as
   Obsidian have no command handler reporting their changes. Recovery reconciles
   the saved files on its next run; these changes are not synchronized live.

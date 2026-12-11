@@ -1,0 +1,180 @@
+//! Adding a feed and queuing the index work for what it saved.
+//!
+//! Core saves the feed and its new articles without choosing jobs for the embedding
+//! queue (docs/architecture/runtime/layer_ownership.md). This layer queues them: the
+//! new articles in bounded batches, then the feed itself. Each caller keeps its own
+//! errors, results, and events.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use xaga_core::embeddings::{Job, Tier};
+use xaga_core::library_writer::LibraryWriter;
+use xaga_core::persistence::feeds::{self, FeedError};
+use xaga_core::types::{Article, Feed};
+
+use crate::error::AppError;
+use crate::{AppState, get_bookmarked_ids, get_unread_ids};
+
+/// What fetching a feed needs, read once so that a caller adding several feeds
+/// does not read the unread and bookmarked sets for each of them.
+pub(crate) struct FeedFetch {
+    library: PathBuf,
+    writer: LibraryWriter,
+    client: reqwest::Client,
+    timeout_secs: u64,
+    max_body_bytes: u64,
+    unread: HashSet<String>,
+    bookmarked: HashSet<String>,
+}
+
+impl FeedFetch {
+    pub(crate) async fn new(state: &AppState) -> Result<Self, AppError> {
+        let library = state.library_path();
+        let writer = crate::commands::require_writer(state)?;
+        let timeout_secs = *state.feed_timeout_secs.read().unwrap();
+        let max_body_bytes = *state.feed_max_body_bytes.read().unwrap();
+        let client = crate::fetch_client::build(
+            state.network_proxy_port,
+            *state.max_redirects.read().unwrap(),
+            *state.referer_allowed.read().unwrap(),
+            *state.gzip_allowed.read().unwrap(),
+        );
+        let (unread, bookmarked) = {
+            let _indexing = state.indexing_reads.read().await;
+            (
+                get_unread_ids(state).await?,
+                get_bookmarked_ids(state).await?,
+            )
+        };
+        Ok(Self {
+            library,
+            writer,
+            client,
+            timeout_secs,
+            max_body_bytes,
+            unread,
+            bookmarked,
+        })
+    }
+
+    /// Saves a feed's new articles. A saved feed whose first refresh failed is
+    /// refreshed again from its saved address when `saved_id` names it.
+    async fn save(
+        &self,
+        url: &str,
+        saved_id: Option<&str>,
+    ) -> Result<(Feed, Vec<Article>), FeedError> {
+        match saved_id {
+            Some(id) => {
+                feeds::refresh_saved_feed(
+                    &self.client,
+                    &self.library,
+                    &self.writer,
+                    id,
+                    &self.unread,
+                    self.timeout_secs,
+                    self.max_body_bytes,
+                )
+                .await
+            }
+            None => {
+                feeds::add_feed(
+                    &self.client,
+                    &self.library,
+                    &self.writer,
+                    url,
+                    &self.unread,
+                    &self.bookmarked,
+                    self.timeout_secs,
+                    self.max_body_bytes,
+                )
+                .await
+            }
+        }
+    }
+}
+
+/// Adds a feed, or refreshes the saved feed `saved_id`, and queues the index work
+/// for what it saved.
+pub(crate) async fn add_feed_and_index(
+    state: &AppState,
+    fetch: &FeedFetch,
+    url: &str,
+    saved_id: Option<&str>,
+) -> Result<Feed, FeedError> {
+    let (feed, created) = fetch.save(url, saved_id).await?;
+    queue_feed_indexing(state, &feed, created).await;
+    Ok(feed)
+}
+
+/// Queues the index work for a feed and its new articles. The user who added the
+/// feed is waiting for the article rows, so their upserts are Interactive and
+/// batched; each article's embedding then follows at Regular priority
+/// (docs/architecture/runtime/definition_of_priority.md). The feed's own embedding
+/// is Regular.
+pub(crate) async fn queue_feed_indexing(state: &AppState, feed: &Feed, created: Vec<Article>) {
+    state.enqueue_entries(Tier::Interactive, created).await;
+    state.enqueue(Tier::Regular, Job::EmbedFeed { feed: feed.clone() });
+}
+
+#[cfg(test)]
+mod tests {
+    use xaga_core::embeddings::{EntryUpsert, INDEX_BATCH_SIZE};
+
+    use super::*;
+
+    async fn upserts(library: &std::path::Path, count: usize) -> Vec<EntryUpsert> {
+        let mut upserts = Vec::new();
+        for i in 0..count {
+            let id = format!("entry-{i}");
+            let path = xaga_core::library::entry_path(library, &id);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(
+                path,
+                format!("---\nsource: https://example.org/{id}\ntitle: {id}\n---\n\nBody\n"),
+            )
+            .unwrap();
+            upserts.push(EntryUpsert {
+                article: xaga_core::persistence::articles::read_article(library, &id)
+                    .await
+                    .unwrap(),
+                tag_ids: Vec::new(),
+                annotation_tag_ids: Default::default(),
+            });
+        }
+        upserts
+    }
+
+    fn batch_sizes_and_ids(jobs: Vec<Job>) -> Vec<Vec<String>> {
+        jobs.into_iter()
+            .map(|job| match job {
+                Job::UpsertEntryBatch { upserts } => upserts
+                    .into_iter()
+                    .map(|upsert| upsert.article.meta.id)
+                    .collect(),
+                _ => panic!("expected a batch job"),
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn new_articles_are_queued_in_ordered_bounded_batches() {
+        let dir = tempfile::tempdir().unwrap();
+        let count = 2 * INDEX_BATCH_SIZE + 2;
+        let batches = batch_sizes_and_ids(crate::upsert_batches(upserts(dir.path(), count).await));
+
+        assert_eq!(
+            batches.iter().map(Vec::len).collect::<Vec<_>>(),
+            [INDEX_BATCH_SIZE, INDEX_BATCH_SIZE, 2]
+        );
+        let queued: Vec<_> = batches.into_iter().flatten().collect();
+        let expected: Vec<_> = (0..count).map(|i| format!("entry-{i}")).collect();
+        assert_eq!(queued, expected);
+    }
+
+    #[tokio::test]
+    async fn a_feed_without_new_articles_queues_no_article_jobs() {
+        assert!(crate::upsert_batches(Vec::new()).is_empty());
+    }
+}

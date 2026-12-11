@@ -9,13 +9,13 @@ use super::*;
 use crate::embeddings::EmbeddingEntry;
 use crate::library_writer::{LibraryWriter, Tier as WriteTier};
 
-const PROBES: usize = 2_000;
+pub(super) const PROBES: usize = 2_000;
 /// Matches the writes the command keeps in flight.
 const WRITES: usize = 8;
 
-type Seen = Arc<Mutex<HashMap<String, Instant>>>;
+pub(super) type Seen = Arc<Mutex<HashMap<String, Instant>>>;
 
-async fn save(dir: &std::path::Path, id: &str) -> Article {
+pub(super) async fn save(dir: &std::path::Path, id: &str) -> Article {
     let path = crate::library::entry_path(dir, id);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let text = format!(
@@ -44,7 +44,7 @@ async fn mark(writer: &LibraryWriter, id: &str, is_unread: bool) {
         .unwrap();
 }
 
-async fn wait_for(seen: &Seen, id: &str) -> Instant {
+pub(super) async fn wait_for(seen: &Seen, id: &str) -> Instant {
     loop {
         if let Some(at) = seen.lock().unwrap().get(id) {
             return *at;
@@ -116,7 +116,7 @@ async fn batched(
 }
 
 /// Time to save one read status, and then until the index announces it.
-async fn single_change(
+pub(super) async fn single_change(
     service: &EmbeddingService,
     writer: &LibraryWriter,
     seen: &Seen,
@@ -129,7 +129,7 @@ async fn single_change(
     (saved - asked, wait_for(seen, id).await - asked)
 }
 
-fn report(label: &str, samples: Vec<(Duration, Duration)>) {
+pub(super) fn report(label: &str, samples: Vec<(Duration, Duration)>) {
     let summary = |mut values: Vec<Duration>| {
         values.sort();
         (
