@@ -718,8 +718,7 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
     let service_lock = service_writer.as_ref().map(|writer| writer.lock());
     let app_handle = app.clone();
     if service_lock.is_none() {
-        *state.embedding_startup_state.write().unwrap() =
-            EmbeddingStartupState::AwaitingLibraryChoice.into();
+        emit_embedding_startup(app, EmbeddingStartupState::AwaitingLibraryChoice);
     }
     if let Some(writer) = service_writer.clone().filter(|_| state.document_indexing()) {
         resume_tag_renames(app, writer);
@@ -739,6 +738,9 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
             return;
         }
         let missing = !xaga_core::embeddings::model_present();
+        if !missing {
+            publish(EmbeddingStartupState::Initializing);
+        }
         // Preserve existing derived reads even if the model is unavailable.
         if (missing || service_lock.is_none())
             && let Ok(db) = EmbeddingsDb::open_readonly(&lib_path).await

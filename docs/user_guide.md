@@ -33,6 +33,12 @@ The examples below use a small fictional library: **Field notes** is a feed,
 **A garden for every season** and **Following the water** are articles, and
 **Everyday discoveries** is a Topic.
 
+If the library index is still initializing, Xaga shows **Updating…** in the
+sidebar. **Read-only** takes precedence if it also applies. When **Keep main
+window state between launches** is enabled and a saved list is available,
+the list shows **Saved view**. Select an item there to open the current saved
+article while search is still getting ready.
+
 ## Download the search model
 
 On a launch with no complete model installed, Xaga asks whether to download it.

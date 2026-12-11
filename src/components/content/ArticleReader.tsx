@@ -46,6 +46,7 @@ export interface ArticleReaderHandle {
 
 interface ArticleReaderProps {
   htmlReaderView: import("../../types").HtmlReaderView;
+  savedArticle?: import("../../types").Article;
   className?: string;
   onOpenInspector?: (
     annotation: Pick<Annotation, "id" | "reference">,
@@ -60,6 +61,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     {
       className,
       htmlReaderView,
+      savedArticle,
       onOpenInspector,
       inspectedAnnotationId,
       onArticleOpened,
@@ -67,7 +69,8 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     ref
   ) {
     const { selectUrl, replaceUrl, state } = useRouter();
-    const { entryId, annotationId, url } = state;
+    const { entryId, annotationId } = state;
+    const url = savedArticle?.url ?? state.url;
 
     const {
       themeMode,
@@ -86,10 +89,10 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
 
     const html = useMemo(() => {
       if (htmlReaderView === "summary") {
-        return summaryHtml ?? "";
+        return summaryHtml ?? (savedArticle ? contentHtml : null) ?? "";
       }
       return (contentHtml || summaryHtml) ?? "";
-    }, [contentHtml, htmlReaderView, summaryHtml]);
+    }, [contentHtml, htmlReaderView, savedArticle, summaryHtml]);
 
     const {
       annotations,
@@ -159,7 +162,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     // body from the network only when an explicit reload was requested).
     const requestContent = useCallback(
       async (reload = false, conflictedId?: string) => {
-        if (!url) return;
+        if (!url && !savedArticle) return;
         const signal = abortControllerRef.current.signal;
         const revision = ++contentRevision.current;
         if (!reload && !conflictedId) {
@@ -168,25 +171,30 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         }
 
         const attempt =
-          state.localHistoryReplay || state.openingOrigin === "history"
+          savedArticle ||
+          state.localHistoryReplay ||
+          state.openingOrigin === "history"
             ? ArticleLoadAttempt.localHistory(platform, signal)
             : await ArticleLoadAttempt.create(
                 platform,
                 reload ? "refresh" : "render",
                 signal,
-                url
+                url ?? ""
               );
         let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
         try {
-          const article = conflictedId
-            ? await platform.readArticleScope(signal, conflictedId)
-            : await findArticleByUrl(url, attempt);
+          const localId =
+            conflictedId ?? (reload ? savedArticle?.id : undefined);
+          const article = localId
+            ? await platform.readArticleScope(signal, localId)
+            : (savedArticle ??
+              (url ? await findArticleByUrl(url, attempt) : undefined));
           if (!article) return;
           signal.throwIfAborted();
 
           const title = article.title ?? "Untitled";
 
-          if (reload && !article.isTrashed) {
+          if (reload && !article.isTrashed && !savedArticle) {
             const content = (await loadArticle(article, false, attempt))
               ?.content;
             if (content) article.content = content;
@@ -218,7 +226,8 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           setContentHtml(contentHtml);
           if (conflictedId) return;
           onArticleOpened?.(article.id);
-          if (article.isTrashed || state.localHistoryReplay) return;
+          if (savedArticle || article.isTrashed || state.localHistoryReplay)
+            return;
           const enabled = await platform.getLoadRemoteImage();
           signal.throwIfAborted();
           if (enabled) {
@@ -226,7 +235,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
             const source = summary
               ? (article.description ?? "")
               : article.content;
-            const patches = imageReferences(source, url);
+            const patches = imageReferences(source, article.url);
             if (!patches.length) return;
             const updated = await attempt.runStep("images", () =>
               platform.recoverEntryImages(
@@ -276,6 +285,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         htmlReaderView,
         loadArticle,
         onArticleOpened,
+        savedArticle,
         state.localHistoryReplay,
         state.openingOrigin,
         setAnnotationsFromArticle,

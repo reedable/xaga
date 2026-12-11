@@ -27,31 +27,15 @@ export function EmbeddingStartupProvider({
       .catch(() => undefined);
 
     async function readStartupState() {
-      const listening = !!(await unlisten);
-      while (!cancelled) {
-        const beforeRead = revision;
-        try {
-          const next = await platform.embeddingStartupState();
-          if (cancelled) return;
-          if (beforeRead !== revision) return;
-          setState(next);
-          const checking =
-            next.state === "loading" ||
-            next.state === "awaiting_library_choice";
-          if (listening && !checking) return;
-          if (
-            next.state === "available" ||
-            next.state === "disabled" ||
-            next.state === "unavailable" ||
-            next.state.startsWith("invalid_")
-          )
-            return;
-        } catch {
-          if (!cancelled && beforeRead === revision)
-            setState({ state: "unavailable" });
-          return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100));
+      await unlisten;
+      if (cancelled) return;
+      const beforeRead = revision;
+      try {
+        const next = await platform.embeddingStartupState();
+        if (!cancelled && beforeRead === revision) setState(next);
+      } catch {
+        if (!cancelled && beforeRead === revision)
+          setState({ state: "unavailable" });
       }
     }
 

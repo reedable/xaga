@@ -558,7 +558,7 @@ it.each(["feed", "topic", "site"] as const)(
       expect(mocks.topics.listTopicEntities).toHaveBeenCalledWith(
         topic.id,
         "saved",
-        "relevance"
+        "timestamp"
       );
     if (kind === "site")
       expect(mocks.sites.listSiteEntries).toHaveBeenCalledWith(
@@ -1279,4 +1279,36 @@ it("saves the displayed viewport with selection and without the article body", a
   });
   expect(saved.rows[0]).not.toHaveProperty("content");
   expect(saved.rows[0]).not.toHaveProperty("url");
+});
+
+it("keeps a live Topic list and its sort when relevance becomes available", async () => {
+  const topic = {
+    __kind: "topic" as const,
+    id: "topic",
+    title: "Topic",
+    createdAt: "2026-01-01",
+    members: [],
+    isPinned: false,
+    entryCount: 1,
+    unreadCount: 0,
+  };
+  mocks.topics.topics = [topic];
+  mocks.topics.listTopicEntities.mockResolvedValue([article]);
+  const scope = { topicId: topic.id, filter: "all" as const };
+  mocks.embeddingState = "missing";
+  await render(scope);
+  expect(mocks.topics.listTopicEntities).toHaveBeenCalledExactlyOnceWith(
+    topic.id,
+    "all",
+    "timestamp"
+  );
+  const firstRow = rows()[0];
+
+  mocks.embeddingState = "initializing";
+  await render(scope);
+  expect(rows()[0]).toBe(firstRow);
+  mocks.embeddingState = "available";
+  await render(scope);
+  expect(rows()[0]).toBe(firstRow);
+  expect(mocks.topics.listTopicEntities).toHaveBeenCalledTimes(1);
 });

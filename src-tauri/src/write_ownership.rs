@@ -124,7 +124,9 @@ async fn reconcile(
         )
         || matches!(
             state.embedding_startup_state.read().unwrap().state,
-            EmbeddingStartupState::Loading | EmbeddingStartupState::AwaitingLibraryChoice
+            EmbeddingStartupState::Loading
+                | EmbeddingStartupState::AwaitingLibraryChoice
+                | EmbeddingStartupState::Initializing
         )
     {
         return Outcome::Unchanged;
@@ -405,6 +407,7 @@ mod tests {
         for startup in [
             EmbeddingStartupState::Loading,
             EmbeddingStartupState::AwaitingLibraryChoice,
+            EmbeddingStartupState::Initializing,
         ] {
             *state.embedding_startup_state.write().unwrap() = startup.into();
             assert_eq!(check(&state), Outcome::Unchanged);

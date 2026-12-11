@@ -73,29 +73,43 @@ it("fails open to unavailable when the startup-state command fails", async () =>
   expect(observed).toEqual(["loading", "unavailable"]);
 });
 
-it("continues observing after the read-only choice and during initialization", async () => {
-  vi.useFakeTimers();
-  try {
-    platform.embeddingStartupState
-      .mockResolvedValueOnce({ state: "awaiting_library_choice" })
-      .mockResolvedValueOnce({ state: "loading" })
-      .mockResolvedValue({ state: "unavailable" });
-    await renderProvider();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(100);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(100);
-    });
-    expect(observed).toEqual([
-      "loading",
-      "awaiting_library_choice",
-      "loading",
-      "unavailable",
-    ]);
-  } finally {
-    vi.useRealTimers();
-  }
+it("observes the read-only choice through startup events without polling", async () => {
+  let receive: (status: { state: EmbeddingStartupState }) => void = () => {};
+  platform.onEmbeddingStartupChanged.mockImplementationOnce((callback) => {
+    receive = callback;
+    return Promise.resolve(() => {});
+  });
+  platform.embeddingStartupState.mockResolvedValue({
+    state: "awaiting_library_choice",
+  });
+  await renderProvider();
+  await act(async () => receive({ state: "initializing" }));
+  await act(async () => receive({ state: "unavailable" }));
+  expect(observed).toEqual([
+    "loading",
+    "awaiting_library_choice",
+    "initializing",
+    "unavailable",
+  ]);
+  expect(platform.embeddingStartupState).toHaveBeenCalledTimes(1);
+});
+
+it("does not replace a newer startup event with an in-flight snapshot", async () => {
+  let receive: (status: { state: EmbeddingStartupState }) => void = () => {};
+  let resolve: (status: { state: EmbeddingStartupState }) => void = () => {};
+  platform.onEmbeddingStartupChanged.mockImplementationOnce((callback) => {
+    receive = callback;
+    return Promise.resolve(() => {});
+  });
+  platform.embeddingStartupState.mockReturnValue(
+    new Promise((done) => {
+      resolve = done;
+    })
+  );
+  await renderProvider();
+  await act(async () => receive({ state: "available" }));
+  await act(async () => resolve({ state: "initializing" }));
+  expect(observed).toEqual(["loading", "available"]);
 });
 
 it("delivers byte progress without rerendering availability-only consumers", async () => {
