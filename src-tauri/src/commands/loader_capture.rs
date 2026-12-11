@@ -676,6 +676,7 @@ pub(crate) async fn recover_entry_images(
                 .map_err(|e| AppError::Message(e.to_string()))?,
         );
         let publisher_javascript_allowed = *state.publisher_javascript_allowed.read().unwrap();
+        let indexed_db_allowed = *state.indexed_db_allowed.read().unwrap();
         let easyprivacy_enabled = *state.easyprivacy_enabled.read().unwrap();
         let easyprivacy_rules = article_loader::easyprivacy_rules(easyprivacy_enabled);
         let capture = article_loader::load_via_webview(
@@ -688,6 +689,7 @@ pub(crate) async fn recover_entry_images(
             true,
             true,
             publisher_javascript_allowed,
+            indexed_db_allowed,
             easyprivacy_rules,
             &allowed_domains,
             state.named_stores_supported,
@@ -704,6 +706,15 @@ pub(crate) async fn recover_entry_images(
                     break;
                 }
                 data.insert(patch.url.clone(), image);
+            }
+            // Every remaining image would fail the same way; report why.
+            Err(error)
+                if matches!(
+                    super::articles::loader_error(error.clone()),
+                    AppError::IndexedDbPolicyUnavailable
+                ) =>
+            {
+                return Err(AppError::IndexedDbPolicyUnavailable);
             }
             _ => attempt.add_event(
                 "native",

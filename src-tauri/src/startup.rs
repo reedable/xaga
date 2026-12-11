@@ -233,6 +233,7 @@ pub(super) fn prepare() -> Startup {
     let remote_images_allowed =
         Arc::new(RwLock::new(crate::settings::DEFAULT_REMOTE_IMAGES_ALLOWED));
     let publisher_javascript_allowed = Arc::new(RwLock::new(DEFAULT_PUBLISHER_JAVASCRIPT_ALLOWED));
+    let indexed_db_allowed = Arc::new(RwLock::new(DEFAULT_INDEXED_DB_ALLOWED));
     let inline_pdf_reader: Arc<RwLock<bool>> = Arc::new(RwLock::new(false));
     let html_reader_view: Arc<RwLock<String>> = Arc::new(RwLock::new(
         crate::settings::DEFAULT_HTML_READER_VIEW.to_owned(),
@@ -276,6 +277,7 @@ pub(super) fn prepare() -> Startup {
         load_remote_image,
         remote_images_allowed,
         publisher_javascript_allowed,
+        indexed_db_allowed,
         html_reader_view,
         network_proxy_port,
         http_allowed,
@@ -317,6 +319,7 @@ pub(super) fn initialize(
     let setup_load_remote_image = Arc::clone(&state.load_remote_image);
     let setup_remote_images_allowed = Arc::clone(&state.remote_images_allowed);
     let setup_publisher_javascript_allowed = Arc::clone(&state.publisher_javascript_allowed);
+    let setup_indexed_db_allowed = Arc::clone(&state.indexed_db_allowed);
     let setup_inline_pdf_reader = Arc::clone(&state.inline_pdf_reader);
     let setup_html_reader_view = Arc::clone(&state.html_reader_view);
     let setup_show_sidebar = Arc::clone(&state.show_sidebar);
@@ -438,6 +441,7 @@ pub(super) fn initialize(
     *setup_load_remote_image.write().unwrap() = settings.load_remote_image();
     *setup_remote_images_allowed.write().unwrap() = settings.remote_images_allowed();
     *setup_publisher_javascript_allowed.write().unwrap() = settings.publisher_javascript_allowed();
+    *setup_indexed_db_allowed.write().unwrap() = settings.indexed_db_allowed();
     open_main_window(app, &theme)?;
     let refresh = settings.refresh_on_startup.unwrap_or(false);
     let timeout = settings

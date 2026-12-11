@@ -541,7 +541,9 @@ export interface Platform {
 
   // Persisted preferences
   getPublisherJavascriptAllowed(): Promise<boolean>;
+  getIndexedDbAllowed(): Promise<boolean>;
   setPublisherJavascriptAllowed(value: boolean): Promise<void>;
+  setIndexedDbAllowed(value: boolean): Promise<void>;
   getEasyPrivacyEnabled(): Promise<boolean>;
   setEasyPrivacyEnabled(value: boolean): Promise<void>;
   getRemoteImagesAllowed(): Promise<boolean>;

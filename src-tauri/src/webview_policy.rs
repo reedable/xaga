@@ -3,9 +3,16 @@
 //! An HTTP proxy does not contain WebRTC or all speculative DNS lookups.
 //! Disable these in the engine, including subframes, before loading content.
 
-use objc2::{MainThreadMarker, msg_send, rc::Retained, runtime::Bool, sel};
-use objc2_foundation::{NSObjectProtocol, NSUUID};
+use objc2::{
+    MainThreadMarker, msg_send,
+    rc::Retained,
+    runtime::{AnyObject, Bool},
+    sel,
+};
+use objc2_foundation::{NSArray, NSObjectProtocol, NSString, NSUUID};
 use objc2_web_kit::{WKWebViewConfiguration, WKWebsiteDataStore};
+
+pub const INDEXED_DB_POLICY_ERROR: &str = "IndexedDB restriction could not be enforced";
 
 pub fn configuration() -> Result<Retained<WKWebViewConfiguration>, String> {
     let mtm = MainThreadMarker::new().ok_or("WebView policy requires the main thread")?;
@@ -43,10 +50,50 @@ pub fn configuration() -> Result<Retained<WKWebViewConfiguration>, String> {
     Ok(config)
 }
 
+fn disable_indexed_db(config: &WKWebViewConfiguration) -> Result<(), String> {
+    // SAFETY: the loader supplies its main-thread configuration before creating a webview.
+    // Check each private WebKit selector before using its declared Objective-C signature.
+    unsafe {
+        let prefs = config.preferences();
+        let class = objc2::class!(WKPreferences);
+        if class.class_method(sel!(_features)).is_none()
+            || !prefs.respondsToSelector(sel!(_setEnabled:forFeature:))
+            || !prefs.respondsToSelector(sel!(_isEnabledForFeature:))
+        {
+            return Err("WebKit cannot configure IndexedDB".into());
+        }
+        let features: Retained<NSArray<AnyObject>> = msg_send![class, _features];
+        for feature in features.to_vec() {
+            let has_key: Bool = msg_send![&*feature, respondsToSelector: sel!(key)];
+            if !has_key.as_bool() {
+                continue;
+            }
+            let key: Retained<NSString> = msg_send![&*feature, key];
+            if &*key != objc2_foundation::ns_string!("IndexedDBAPIEnabled") {
+                continue;
+            }
+            let _: () = msg_send![&*prefs, _setEnabled: Bool::NO, forFeature: &*feature];
+            let enabled: Bool = msg_send![&*prefs, _isEnabledForFeature: &*feature];
+            if enabled.as_bool() {
+                return Err("WebKit did not disable IndexedDB".into());
+            }
+            return Ok(());
+        }
+    }
+    Err("WebKit does not expose its IndexedDB preference".into())
+}
+
 pub fn loader_configuration(
     identifier: Option<[u8; 16]>,
+    indexed_db_allowed: bool,
 ) -> Result<Retained<WKWebViewConfiguration>, String> {
     let config = configuration()?;
+    if !indexed_db_allowed {
+        disable_indexed_db(&config).map_err(|err| {
+            log::warn!("IndexedDB policy unavailable: {err}");
+            INDEXED_DB_POLICY_ERROR.to_owned()
+        })?;
+    }
     let mtm = MainThreadMarker::new().ok_or("WebView policy requires the main thread")?;
     // Wry uses an explicitly supplied configuration's data store, ignoring its
     // incognito/data_store_identifier builder options. Preserve that isolation.

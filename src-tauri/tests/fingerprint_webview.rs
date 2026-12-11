@@ -95,7 +95,7 @@ fn main() {
                     .permission("allow-loader-callbacks"),
             )?;
             for label in ["loader-before", "loader-first-probe", "loader-second-probe"] {
-                let config = webview_policy::loader_configuration(None)?;
+                let config = webview_policy::loader_configuration(None, false)?;
                 let script = format!(
                     "window.__LOADER_ID__='probe';window.__LOADER_LABEL__='{label}';window.__LOADER_URL__='http://{address}/';window.__LOADER_KEEP_OPEN__=false;window.__LOADER_IMAGE_ONLY__=false;window.__LOAD_REMOTE_IMAGE__=true;\n{}",
                     include_str!("../src/article_loader.js")

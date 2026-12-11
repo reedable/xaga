@@ -47,6 +47,27 @@ publisher JavaScript and preserves Xaga's injected capture scripts and IPC.
 Changing the preference applies to newly opened loader windows. Image capture
 and recovery use a separate setting.
 
+### IndexedDB and website privacy
+
+On macOS, **Allow IndexedDB** is off by default for remote article loaders.
+When off, Xaga disables IndexedDB through WebKit's native preference before
+constructing the loader and verifies the preference. Xaga stops the load
+if it cannot apply the restriction. Enabling the setting applies app-wide to
+newly opened article loaders.
+
+Publisher scripts can use IndexedDB to store identifiers and activity in the
+loader's website data store. Scripts can read retained records on later visits
+and use them to recognize a returning browser. A nonpersistent data store keeps
+these records within the lifetime of the loader's session. **Keep website
+sessions** gives listed domains an isolated persistent data store, so records
+can survive reopening the loader.
+
+On macOS, a publisher script can ask WebKit to store a WebCrypto key in
+IndexedDB. WebKit encrypts the serialized key using a master key associated
+with Xaga and may ask macOS for approval to access it. Turning off **Allow
+publisher JavaScript** prevents publisher scripts from using IndexedDB in
+newly opened loaders. The setting preserves website data already stored.
+
 ### Remote image requests
 
 The loader attaches a WebKit content rule before construction when

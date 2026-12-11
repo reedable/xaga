@@ -46,6 +46,7 @@ mod lifecycle {
         remote_images_allowed: bool,
         save_images: bool,
         publisher_javascript_allowed: bool,
+        indexed_db_allowed: bool,
     }
 
     async fn start(app: &tauri::AppHandle, server: &Server, name: &str, timeout: u64) -> Load {
@@ -72,6 +73,7 @@ mod lifecycle {
                 remote_images_allowed,
                 save_images: images,
                 publisher_javascript_allowed,
+                indexed_db_allowed: false,
             },
             network_proxy::ProxyConfig::deny_all(),
         )
@@ -128,6 +130,7 @@ mod lifecycle {
                 options.remote_images_allowed,
                 options.save_images,
                 options.publisher_javascript_allowed,
+                options.indexed_db_allowed,
                 Ok(options.easyprivacy_rules),
                 &[],
                 true,
@@ -247,6 +250,7 @@ mod lifecycle {
                     remote_images_allowed: true,
                     save_images: false,
                     publisher_javascript_allowed: false,
+                    indexed_db_allowed: false,
                 },
                 network_proxy::ProxyConfig::deny_all(),
             )
@@ -316,6 +320,7 @@ mod lifecycle {
                         remote_images_allowed: true,
                         save_images: kind == "favicon",
                         publisher_javascript_allowed: false,
+                        indexed_db_allowed: false,
                     },
                     network_proxy::ProxyConfig::deny_all(),
                 )
@@ -373,6 +378,7 @@ mod lifecycle {
             false,
             article_loader::LoaderPurpose::Article,
             true,
+            false,
             false,
             false,
             Err("fixture preparation error".into()),
@@ -460,6 +466,7 @@ mod lifecycle {
                 remote_images_allowed: true,
                 save_images: !keep_open && !child_frame,
                 publisher_javascript_allowed: false,
+                indexed_db_allowed: false,
             },
             // Allow HTTP and nonstandard CONNECT ports in this fixture so
             // the application must enforce its private-address policy.
@@ -654,6 +661,7 @@ mod lifecycle {
                 remote_images_allowed: true,
                 save_images: true,
                 publisher_javascript_allowed: false,
+                indexed_db_allowed: false,
             },
             network_proxy::ProxyConfig::deny_all(),
         )
@@ -693,6 +701,8 @@ mod lifecycle {
                 <script>
                   const dataset = document.getElementById("article").dataset;
                   dataset.executed = "yes";
+                  dataset.indexedDb = String(
+                    typeof indexedDB === "object" && typeof IDBObjectStore === "function");
                   const globals = [
                     "__LOADER_ID__", "__LOADER_LABEL__", "__LOADER_URL__",
                     "__LOADER_KEEP_OPEN__", "__LOADER_TIMEOUT_MS__",
@@ -707,7 +717,7 @@ mod lifecycle {
             None,
             None,
         );
-        for allowed in [false, true] {
+        for (allowed, indexed_db_allowed) in [(false, false), (true, false), (true, true)] {
             let mut load = start_with_proxy(
                 app,
                 server,
@@ -720,6 +730,7 @@ mod lifecycle {
                     remote_images_allowed: true,
                     save_images: false,
                     publisher_javascript_allowed: allowed,
+                    indexed_db_allowed,
                 },
                 network_proxy::ProxyConfig::deny_all(),
             )
@@ -728,6 +739,11 @@ mod lifecycle {
             assert!(capture.html.contains("<p>Article text</p>"));
             assert_eq!(capture.html.contains("data-executed=\"yes\""), allowed);
             if allowed {
+                assert!(
+                    capture
+                        .html
+                        .contains(&format!("data-indexed-db=\"{indexed_db_allowed}\""))
+                );
                 assert!(capture.html.contains("data-capture-visible=\"false\""));
                 let window = app
                     .get_webview_window(&load.label)

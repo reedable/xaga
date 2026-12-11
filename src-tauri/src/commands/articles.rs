@@ -134,6 +134,15 @@ pub async fn cancel_article_load(
     Ok(())
 }
 
+/// Keeps a privacy policy failure distinct so the user gets its explanation.
+pub(super) fn loader_error(error: String) -> AppError {
+    #[cfg(target_os = "macos")]
+    if error == crate::webview_policy::INDEXED_DB_POLICY_ERROR {
+        return AppError::IndexedDbPolicyUnavailable;
+    }
+    AppError::from(error)
+}
+
 #[tauri::command]
 pub(crate) async fn load_article(
     url: String,
@@ -178,6 +187,7 @@ pub(crate) async fn load_article(
         let load_remote_image = remote_images_allowed && *state.load_remote_image.read().unwrap();
         let named_stores_supported = state.named_stores_supported;
         let publisher_javascript_allowed = *state.publisher_javascript_allowed.read().unwrap();
+        let indexed_db_allowed = *state.indexed_db_allowed.read().unwrap();
         let easyprivacy_enabled = *state.easyprivacy_enabled.read().unwrap();
         let easyprivacy_rules = article_loader::easyprivacy_rules(easyprivacy_enabled);
         let capture = article_loader::load_via_webview(
@@ -190,13 +200,15 @@ pub(crate) async fn load_article(
             remote_images_allowed,
             load_remote_image,
             publisher_javascript_allowed,
+            indexed_db_allowed,
             easyprivacy_rules,
             &allowed_domains,
             named_stores_supported,
             proxy,
             attempt.clone(),
         )
-        .await?;
+        .await
+        .map_err(loader_error)?;
         if attempt.is_cancelled() {
             return Err(AppError::Message("load cancelled".into()));
         }

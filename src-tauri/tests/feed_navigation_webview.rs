@@ -83,7 +83,7 @@ fn main() {
         for label in ["html", "xml", "rss", "atom", "xml-bad", "rss-bad"] {
             WebviewWindowBuilder::new(app,format!("loader-{label}"),WebviewUrl::External(format!("http://publisher.invalid/{label}").parse()?))
                 .visible(false)
-                .with_webview_configuration(webview_policy::loader_configuration(None).unwrap())
+                .with_webview_configuration(webview_policy::loader_configuration(None, false).unwrap())
                 .proxy_url(format!("http://{address}").parse()?)
                 .initialization_script(format!("window.__LOADER_ID__='{label}';window.__LOADER_KEEP_OPEN__=false;window.__LOAD_REMOTE_IMAGE__=false;\n{}",include_str!("../src/article_loader.js")))
                 .on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)

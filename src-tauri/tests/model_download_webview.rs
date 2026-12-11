@@ -78,7 +78,7 @@ async fn verify_native_proxy_routing(app: &tauri::AppHandle) {
             &label,
             tauri::WebviewUrl::External("about:blank".parse().unwrap()),
         )
-        .with_webview_configuration(webview_policy::loader_configuration(None).unwrap())
+        .with_webview_configuration(webview_policy::loader_configuration(None, false).unwrap())
         .proxy_url(network_proxy::proxy_url(port).parse().unwrap())
         .disable_javascript()
         .visible(false)
@@ -201,6 +201,7 @@ async fn model_checks(app: tauri::AppHandle) {
                 timeout,
                 false,
                 article_loader::LoaderPurpose::Model(file),
+                false,
                 false,
                 false,
                 false,
@@ -356,6 +357,7 @@ async fn model_checks(app: tauri::AppHandle) {
             90,
             false,
             article_loader::LoaderPurpose::Model(file),
+            false,
             false,
             false,
             false,

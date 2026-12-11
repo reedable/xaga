@@ -154,6 +154,7 @@ pub async fn load_via_webview(
     remote_images_allowed: bool,
     load_remote_image: bool,
     publisher_javascript_allowed: bool,
+    indexed_db_allowed: bool,
     rules: Result<Option<RuleList>, String>,
     allowed_domains: &[String],
     named_stores_supported: bool,
@@ -173,6 +174,7 @@ pub async fn load_via_webview(
         remote_images_allowed,
         load_remote_image,
         publisher_javascript_allowed,
+        indexed_db_allowed,
         rules,
         allowed_domains,
         named_stores_supported,
@@ -209,6 +211,7 @@ pub async fn load_via_webview(
             true,
             true,
             false,
+            indexed_db_allowed,
             easyprivacy_rules(use_easyprivacy),
             &[],
             false,
@@ -256,6 +259,7 @@ async fn load_one(
     remote_images_allowed: bool,
     load_remote_image: bool,
     publisher_javascript_allowed: bool,
+    indexed_db_allowed: bool,
     easyprivacy_rules: Result<Option<RuleList>, String>,
     allowed_domains: &[String],
     named_stores_supported: bool,
@@ -524,7 +528,11 @@ async fn load_one(
             #[cfg(not(target_os = "macos"))]
             {
                 // Other webview engines have different JavaScript controls.
-                let _ = (configuration, publisher_javascript_allowed);
+                let _ = (
+                    configuration,
+                    publisher_javascript_allowed,
+                    indexed_db_allowed,
+                );
                 builder = builder.initialization_script(&init_script);
                 builder = match identifier {
                     Some(id) => builder.data_store_identifier(id),
@@ -589,6 +597,7 @@ async fn load_one(
         crate::loader_image_policy::configure_article_loader(
             identifier,
             remote_images_allowed,
+            indexed_db_allowed || is_model,
             easyprivacy_rules,
             build,
         );
