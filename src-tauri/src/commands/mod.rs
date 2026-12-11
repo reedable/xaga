@@ -3,6 +3,7 @@ pub mod articles;
 pub mod bookmarks;
 pub mod embeddings;
 pub mod entries;
+pub(crate) mod feed_ingest;
 pub mod feeds;
 pub mod library;
 pub(crate) mod loader_capture;

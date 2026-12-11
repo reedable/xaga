@@ -10,7 +10,7 @@
 - **Adding a feed.** A user who called `add_feed` is waiting
   for article rows to appear, so the database upsert uses Interactive. The
   following embedding work does not block that view and uses Regular
-  (`src-tauri/src/commands/feeds.rs`).
+  (`src-tauri/src/commands/feed_ingest.rs`).
 - The service processes tiers strictly highest-first: Control > Interactive >
   Regular > Maintenance, using biased `select!` in `run_loop`
   (`crates/xaga-core/src/embeddings/service.rs`).

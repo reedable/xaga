@@ -58,7 +58,10 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuIte
 use tauri::window::Color;
 use tauri::{Manager, Runtime, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_window_state::StateFlags;
-use xaga_core::embeddings::{Embedder, EmbeddingService, EmbeddingsDb, Job, ShutdownReason, Tier};
+use xaga_core::embeddings::{
+    Embedder, EmbeddingService, EmbeddingsDb, EntryUpsert, INDEX_BATCH_SIZE, Job, ShutdownReason,
+    Tier,
+};
 use xaga_core::network_proxy;
 
 /// The open library and the write right to it, guarded as ONE unit: the path and the writer
@@ -232,6 +235,43 @@ impl AppState {
                 "resolve entry tags before indexing {}: {error}",
                 article.meta.id
             ),
+        }
+    }
+
+    /// [`Self::enqueue_entry`] for many Entries, queuing them as batch jobs. An Entry
+    /// whose saved tag assignments cannot be resolved is skipped and logged, and the
+    /// others are still queued.
+    pub(crate) async fn enqueue_entries(
+        &self,
+        tier: Tier,
+        articles: Vec<xaga_core::types::Article>,
+    ) {
+        if articles.is_empty() || self.embedding_service.lock().unwrap().is_none() {
+            return;
+        }
+        let Some(writer) = self.writer() else {
+            return;
+        };
+        let mut upserts = Vec::with_capacity(articles.len());
+        for article in articles {
+            let id = article.meta.id.clone();
+            let resolved = async {
+                let (_, tag_ids) = writer.resolve_entry_tags(id.clone()).await?;
+                let (_, annotation_tag_ids) = writer.resolve_annotation_tags(id.clone()).await?;
+                Ok::<_, xaga_core::library_writer::WriterError>((tag_ids, annotation_tag_ids))
+            }
+            .await;
+            match resolved {
+                Ok((tag_ids, annotation_tag_ids)) => upserts.push(EntryUpsert {
+                    article,
+                    tag_ids,
+                    annotation_tag_ids,
+                }),
+                Err(error) => log::error!("resolve tags before indexing {id}: {error}"),
+            }
+        }
+        for job in upsert_batches(upserts) {
+            self.enqueue(tier, job);
         }
     }
 
@@ -438,6 +478,18 @@ pub fn run() {
     install_signal_handler(app.handle().clone());
 
     app.run(handle_run_event);
+}
+
+/// Splits Entries into the batch jobs that write their rows, in order.
+pub(crate) fn upsert_batches(upserts: Vec<EntryUpsert>) -> Vec<Job> {
+    let mut upserts = upserts.into_iter().peekable();
+    let mut jobs = Vec::new();
+    while upserts.peek().is_some() {
+        jobs.push(Job::UpsertEntryBatch {
+            upserts: upserts.by_ref().take(INDEX_BATCH_SIZE).collect(),
+        });
+    }
+    jobs
 }
 
 #[cfg(test)]
