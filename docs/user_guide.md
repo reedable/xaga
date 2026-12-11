@@ -427,6 +427,12 @@ The font, font size, and line height controls adjust the reading presentation.
 
 ### Privacy
 
+**Keep main window state between launches** is off by default. Turn it on to
+save main window data, including the last visible article titles and sidebar
+state, on this Mac. Changes apply after you quit and reopen Xaga. Turning it
+off leaves previous main window data on disk. Website session preferences
+apply separately.
+
 **Enable EasyPrivacy** is on by default and keeps a local copy of the EasyPrivacy
 tracking filter list for your macOS account. Xaga uses the same copy across
 libraries. **EasyPrivacy update interval** controls how many days Xaga waits

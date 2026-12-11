@@ -45,6 +45,7 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
         remote_images_allowed: shared(true),
         publisher_javascript_allowed: shared(false),
         indexed_db_allowed: shared(false),
+        persist_main_window_view: std::sync::RwLock::new(false),
         html_reader_view: shared("summary".into()),
         network_proxy_port: 0,
         http_allowed: shared(false),

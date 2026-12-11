@@ -90,6 +90,7 @@ export class MockPlatform implements Platform {
   private listeners = new Map<EventName, Set<(value: never) => void>>();
   private publisherJavascriptAllowed = false;
   private indexedDbAllowed = false;
+  private persistMainWindowView = false;
   private easyPrivacyEnabled = true;
   private fetchSettings: FetchSettings = {
     easyPrivacyRefreshDays: "4",
@@ -1560,6 +1561,15 @@ export class MockPlatform implements Platform {
     this.indexedDbAllowed;
   setIndexedDbAllowed: Platform["setIndexedDbAllowed"] = async (value) => {
     this.indexedDbAllowed = value;
+  };
+
+  getPersistMainWindowView: Platform["getPersistMainWindowView"] = async () =>
+    this.persistMainWindowView;
+
+  setPersistMainWindowView: Platform["setPersistMainWindowView"] = async (
+    value
+  ) => {
+    this.persistMainWindowView = value;
   };
 
   getEasyPrivacyEnabled: Platform["getEasyPrivacyEnabled"] = async () =>

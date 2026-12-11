@@ -91,6 +91,28 @@ test("Publisher JavaScript starts disabled and saves both choices", async ({
   await expect(scripts).not.toBeChecked();
 });
 
+test("main window persistence is an independent opt-in", async ({ page }) => {
+  await page.goto("/?window=settings");
+  await waitForCaptureReady(page);
+  const privacy = control(page, "button", "settings-privacy");
+  const general = control(page, "button", "settings-general");
+  await privacy.click();
+
+  const keepState = control(page, "switch", "persistMainWindowView");
+  await expect(keepState).toBeEnabled();
+  await expect(keepState).not.toBeChecked();
+  await expect(keepState).toHaveAccessibleDescription(/quit and reopen/);
+  await keepState.check();
+  await general.click();
+  await privacy.click();
+  await expect(keepState).toBeChecked();
+  await expect(control(page, "switch", "indexedDbAllowed")).not.toBeChecked();
+  await keepState.uncheck();
+  await general.click();
+  await privacy.click();
+  await expect(keepState).not.toBeChecked();
+});
+
 test("EasyPrivacy defaults to enabled and saves both choices", async ({
   page,
 }) => {

@@ -225,7 +225,8 @@ section and its shortcut targets.
 ## Last list viewport
 
 The main WebView saves the last displayed viewport in the IndexedDB view-state
-store. The key includes the open library's directory name and path so libraries
+store. With **Keep main window state between launches** enabled in Privacy
+settings, the main WebView uses a dedicated store across launches. The key includes the open library's directory name and path so libraries
 with the same name keep independent snapshots. Switching libraries restarts the
 app. A snapshot belongs to the platform and list query that supplied its rows.
 
