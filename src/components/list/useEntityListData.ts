@@ -276,7 +276,9 @@ export function useEntityListData({
     key: string;
     platform: typeof platform;
     collection: StartupCollection;
+    entities?: ManagedEntity[];
     historyAfter?: HistoryPosition;
+    nextHistoryPage?: HistoryPosition | null;
   }>();
   const [entities, setEntities] = useState<ManagedEntity[]>([]);
   const [filterText, setFilterText] = useState("");
@@ -388,6 +390,7 @@ export function useEntityListData({
         key: resultKey,
         platform,
         collection: { kind: "article", id: articleScopeId },
+        entities: startupView ? next : undefined,
       });
     } catch (error) {
       if (!signal.aborted && articleScopeRef.current === articleScopeId)
@@ -410,6 +413,7 @@ export function useEntityListData({
     pushError,
     resultKey,
     deferStartupList,
+    startupView,
   ]);
 
   const requestEntities = useCallback(
@@ -440,7 +444,12 @@ export function useEntityListData({
           entries = await filterScopeTags(signal, entries);
         if (!signal.aborted && request === listRequestRef.current) {
           setEntities(entries);
-          setSnapshotResult({ key: resultKey, platform, collection });
+          setSnapshotResult({
+            key: resultKey,
+            platform,
+            collection,
+            entities: startupView ? entries : undefined,
+          });
         }
       };
       setLoading(true);
@@ -470,6 +479,8 @@ export function useEntityListData({
                 id: historyPeriodId(historyPeriod),
               },
               historyAfter: after ?? undefined,
+              entities: startupView ? page.entries : undefined,
+              nextHistoryPage: page.next,
             });
             setNextHistoryPage(page.next);
             setOnFirstHistoryPage(!after);
@@ -863,7 +874,41 @@ export function useEntityListData({
     []
   );
 
+  const retryStartupList = useCallback(() => {
+    abort();
+    void requestEntities(
+      selectedScopeRef.current,
+      false,
+      startupView?.historyAfter ?? null
+    );
+  }, [abort, requestEntities, startupView]);
+
+  const applyStartupResult = useCallback(
+    (result: NonNullable<typeof snapshotResult>) => {
+      if (
+        !result.entities ||
+        result.key !== resultKey ||
+        result.platform !== platform
+      )
+        return false;
+      abort();
+      listLoading.current = false;
+      setLoading(false);
+      setEntities(result.entities);
+      setSnapshotResult({ ...result, entities: undefined });
+      if (result.collection.kind === "history") {
+        setNextHistoryPage(result.nextHistoryPage ?? null);
+        setOnFirstHistoryPage(!result.historyAfter);
+      }
+      return true;
+    },
+    [abort, platform, resultKey]
+  );
+
   return {
+    retryStartupList,
+    applyStartupResult,
+    appliedStartupView,
     smartFolderId,
     smartFolder,
     folderUnavailable,

@@ -1,6 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { getViewState, setViewState } from "../../storage/viewState";
-import { readStartupView, saveStartupView } from "./startupViewSnapshot";
+import {
+  matchesStartupViewport,
+  readStartupView,
+  saveStartupView,
+  summarizeStartupRow,
+} from "./startupViewSnapshot";
 
 vi.mock("../../storage/viewState", () => ({
   getViewState: vi.fn(),
@@ -54,4 +59,40 @@ it("treats malformed, missing, and unreadable data as a cache miss", async () =>
   expect(await readStartupView(first)).toBeUndefined();
   vi.mocked(setViewState).mockRejectedValueOnce(new Error("write failed"));
   await expect(saveStartupView(first, snapshot)).resolves.toBeUndefined();
+});
+
+it("compares ordered summaries in the anchored, filtered viewport", () => {
+  const article = (id: string, title: string) => ({
+    __kind: "entry" as const,
+    id,
+    title,
+    createdAt: "2026-12-11",
+    url: "https://example.org/article",
+    isPinned: false,
+  });
+  const firstRow = article("first", "News one");
+  const secondRow = article("second", "News two");
+  const saved = {
+    ...snapshot,
+    text: "News",
+    anchor: firstRow.id,
+    rows: [firstRow, secondRow].map(summarizeStartupRow),
+  };
+  const unrelated = article("other", "Old headline");
+  const outside = article("outside", "News outside viewport");
+
+  expect(
+    matchesStartupViewport(saved, [outside, firstRow, unrelated, secondRow])
+  ).toBe(true);
+  expect(matchesStartupViewport(saved, [firstRow, secondRow, outside])).toBe(
+    true
+  );
+  expect(matchesStartupViewport(saved, [firstRow, outside, secondRow])).toBe(
+    false
+  );
+  const readStateChanged = { ...secondRow, isUnread: true };
+  expect(matchesStartupViewport(saved, [firstRow, readStateChanged])).toBe(
+    false
+  );
+  expect(matchesStartupViewport(saved, [secondRow])).toBe(false);
 });
