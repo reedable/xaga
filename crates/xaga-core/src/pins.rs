@@ -9,11 +9,25 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum PinTarget {
-    Entry { id: String },
-    Feed { id: String },
-    Topic { id: String },
-    Site { hostname: String },
-    History { id: String },
+    Entry {
+        id: String,
+    },
+    Feed {
+        id: String,
+    },
+    Topic {
+        id: String,
+    },
+    Site {
+        hostname: String,
+    },
+    #[serde(rename = "smart-folder")]
+    SmartFolder {
+        id: String,
+    },
+    History {
+        id: String,
+    },
 }
 
 impl PinTarget {
@@ -45,7 +59,10 @@ impl PinTarget {
                     Err(PinsError::InvalidTarget)
                 }
             }
-            Self::Entry { id } | Self::Feed { id } | Self::Topic { id } => {
+            Self::Entry { id }
+            | Self::Feed { id }
+            | Self::Topic { id }
+            | Self::SmartFolder { id } => {
                 if crate::persistence::entries::is_safe_id(id) {
                     Ok(())
                 } else {
@@ -357,7 +374,7 @@ impl Pins {
     pub(crate) async fn organize(
         dir: &Path,
         edit: PinEdit,
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<Self, PinsError> {
         let mut store = Self::read(dir).await?;
         if matches!(
@@ -400,7 +417,8 @@ impl Pins {
             store = updated;
         }
         let yaml = store.serialize()?;
-        crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes()).await?;
+        crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes(), token)
+            .await?;
         Ok(store)
     }
 
@@ -489,7 +507,7 @@ impl Pins {
     pub(crate) async fn remove_deleted_entries(
         dir: &Path,
         ids: &std::collections::HashSet<String>,
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<(), PinsError> {
         let mut store = Self::read(dir).await?;
         if store
@@ -499,7 +517,7 @@ impl Pins {
         {
             remove_entry_targets(&mut store.pins, ids);
             let yaml = store.serialize()?;
-            crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes())
+            crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes(), token)
                 .await?;
         }
         Ok(())
@@ -510,7 +528,7 @@ impl Pins {
         target: PinTarget,
         pinned: bool,
         placement: Option<PinPlacement>,
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<Self, PinsError> {
         let target = target.normalized()?;
         if let PinTarget::Entry { id } = &target {
@@ -547,7 +565,8 @@ impl Pins {
             return Ok(store);
         }
         let yaml = store.serialize()?;
-        crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes()).await?;
+        crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes(), token)
+            .await?;
         Ok(store)
     }
 }

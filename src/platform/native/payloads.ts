@@ -398,7 +398,7 @@ export const tagSnapshotSchema = z.object({
 const target = z.union([
   z
     .object({
-      type: z.enum(["entry", "feed", "topic", "history"]),
+      type: z.enum(["entry", "feed", "topic", "smart-folder", "history"]),
       id: z.string(),
     })
     .strict(),
@@ -527,4 +527,29 @@ export const SavedHistoryDestinationSchema = z.object({
     ),
     openedFromHistory: z.boolean(),
   }),
+});
+const dateRange = z.union([
+  z.object({ type: z.enum(["lastSevenDays", "lastThirtyDays"]) }),
+  z.object({
+    type: z.literal("absolute"),
+    first: z.string(),
+    last: z.string(),
+  }),
+]);
+export const SmartFolderSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  criteria: z.object({
+    topicIds: z.array(z.string()),
+    tagIds: z.array(z.string()),
+    readStatus: z.enum(["read", "unread"]).nullable(),
+    colors: z.array(z.string()),
+    documentType: z.enum(["text", "pdf"]).nullable(),
+    dateRange: dateRange.nullable(),
+  }),
+});
+export const SmartFoldersSchema = z.array(SmartFolderSchema);
+export const SmartFolderEvaluationSchema = z.object({
+  unreadCount: CountSchema,
+  entities: ListEntitiesSchema,
 });

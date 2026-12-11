@@ -229,7 +229,8 @@ pub async fn read_trashed_pdf(
     read_with_writer(&crate::library::trash_dir(library), url, None).await
 }
 
-fn remove_if_exists(path: &Path) -> Result<(), EntryError> {
+fn remove_if_exists(path: &Path, token: WriteToken) -> Result<(), EntryError> {
+    token.ensure_owned()?;
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
@@ -317,7 +318,7 @@ pub(crate) async fn save(
 
         // Identity lands first. A hard kill may leave a harmless companion-only
         // state, but never newly committed PDF bytes without reversible identity.
-        crate::fs::write_atomic_async(paths.pdf, bytes).await?;
+        crate::fs::write_atomic_async(paths.pdf, bytes, token).await?;
     } else if check_directory(library)? {
         if let Some(path) = super::entries::find_entry_path(library, &paths.stem).await? {
             let raw = crate::fs::read_md_capped(&path).await?;
@@ -329,8 +330,8 @@ pub(crate) async fn save(
             crate::md::parse_indexed(&raw, &paths.companion)?;
         }
         // Bytes disappear first. A hard kill may leave a harmless companion-only state.
-        remove_if_exists(&paths.pdf)?;
-        remove_if_exists(&paths.companion)?;
+        remove_if_exists(&paths.pdf, token)?;
+        remove_if_exists(&paths.companion, token)?;
     }
     Ok(())
 }
@@ -348,7 +349,7 @@ pub(crate) async fn remove_after_html(
         let raw = crate::fs::read_md_capped(&paths.companion).await?;
         crate::md::parse_indexed(&raw, &paths.companion)?;
         if check_directory(library)? {
-            remove_if_exists(&paths.pdf)?;
+            remove_if_exists(&paths.pdf, token)?;
         }
         return Ok(());
     }

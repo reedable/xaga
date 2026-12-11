@@ -106,7 +106,15 @@ export function PrivacySettings() {
         label="Allow publisher JavaScript"
         get="getPublisherJavascriptAllowed"
         set="setPublisherJavascriptAllowed"
-        description="Off by default. Enabling this lets websites run their own scripts in the article loader. It can help display articles that need JavaScript and lets publishers run tracking scripts. Changes apply to newly opened loader windows."
+        description="Off by default. Enabling this lets websites run their own scripts in the article loader. It can help display articles that need JavaScript and lets publishers run tracking scripts. Turning this off prevents publisher scripts from using IndexedDB in new loader windows. Website data already saved stays in place."
+      />
+
+      <PrivacySwitch
+        name="indexedDbAllowed"
+        label="Allow IndexedDB"
+        get="getIndexedDbAllowed"
+        set="setIndexedDbAllowed"
+        description="Off by default on macOS. Enabling this lets publisher scripts in newly opened loaders use a browser database. Sites can save identifiers that link visits. Storing a WebCrypto key can trigger a macOS keychain prompt. Keep website sessions controls which sites can keep database records across visits."
       />
 
       <div className={css.Section}>
@@ -120,10 +128,11 @@ export function PrivacySettings() {
         <Typography variant="body2" color="text.secondary" gutterBottom>
           By default, every browsing session is incognito — no cookies or site
           data are saved. Add domains here to keep persistent sessions (e.g. to
-          stay logged in). Each domain gets its own isolated cookie jar.
-          Persistent sessions require macOS 14 or later; on older systems, all
-          sessions remain incognito. Changes apply when opening a new loader
-          window; reopen existing windows to use the new session preference.
+          stay logged in). Each domain gets its own isolated site data, which
+          can include IndexedDB records if you allow IndexedDB. Persistent
+          sessions require macOS 14 or later; on older systems, all sessions
+          remain incognito. Changes apply when opening a new loader window;
+          reopen existing windows to use the new session preference.
         </Typography>
 
         <div className={css.InputRow}>
@@ -194,12 +203,14 @@ function PrivacySwitch({
     | "getEasyPrivacyEnabled"
     | "getLoadRemoteImage"
     | "getRemoteImagesAllowed"
-    | "getPublisherJavascriptAllowed";
+    | "getPublisherJavascriptAllowed"
+    | "getIndexedDbAllowed";
   set:
     | "setEasyPrivacyEnabled"
     | "setLoadRemoteImage"
     | "setRemoteImagesAllowed"
-    | "setPublisherJavascriptAllowed";
+    | "setPublisherJavascriptAllowed"
+    | "setIndexedDbAllowed";
 }) {
   const platform = usePlatform();
   const { saveSettings, refreshVersion } = useSettings();

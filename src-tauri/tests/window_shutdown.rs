@@ -21,17 +21,31 @@ fn main() {
         fixture(directory);
         return;
     }
-    for mode in ["close", "quit", "restart", "readonly"] {
+    let mut modes = vec!["close", "quit", "restart", "readonly"];
+    if tauri::is_dev() {
+        modes.extend(["dev-restart", "dev-readonly-restart"]);
+    }
+    for mode in modes {
         let directory = tempfile::tempdir().unwrap();
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        let dev_restart = mode.starts_with("dev-");
+        let read_only = mode.contains("readonly");
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command
             .env("XAGA_SHUTDOWN_FIXTURE", directory.path())
             .env("XAGA_SHUTDOWN_MODE", mode)
-            .spawn()
-            .unwrap();
+            .env_remove("XAGA_DEV_RESTART_CODE");
+        if dev_restart {
+            command.env("XAGA_DEV_RESTART_CODE", "75");
+        }
+        let mut child = command.spawn().unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
         loop {
             if let Some(status) = child.try_wait().unwrap() {
-                assert!(status.success(), "{mode}: {status}");
+                assert_eq!(
+                    status.code(),
+                    Some(if dev_restart { 75 } else { 0 }),
+                    "{mode}"
+                );
                 break;
             }
             if std::time::Instant::now() > deadline {
@@ -40,7 +54,7 @@ fn main() {
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        if mode == "readonly" {
+        if read_only {
             assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
         } else {
             assert!(
@@ -57,6 +71,9 @@ fn main() {
             }
             assert!(xaga_core::library::acquire_lock(directory.path()).is_some());
         }
+        if dev_restart {
+            assert!(!directory.path().join("successor").exists());
+        }
         println!("PASS: {mode}");
     }
 }
@@ -64,7 +81,8 @@ fn main() {
 fn fixture(directory: PathBuf) {
     let mode = std::env::var("XAGA_SHUTDOWN_MODE").unwrap();
     let state = app_state::test_state(directory.clone());
-    let retained_command_handle = if mode == "readonly" {
+    let read_only = mode.contains("readonly");
+    let retained_command_handle = if read_only {
         None
     } else {
         state.library.write().unwrap().writer =
@@ -85,7 +103,7 @@ fn fixture(directory: PathBuf) {
             .build()?;
             let state = app.state::<AppState>();
             let (release, pending) = tokio::sync::oneshot::channel();
-            if mode != "readonly" {
+            if !read_only {
                 let writer = commands::require_writer(&state).unwrap();
                 *state.embedding_initialization.lock().unwrap() =
                     Some(tauri::async_runtime::spawn(async move {
@@ -111,13 +129,15 @@ fn fixture(directory: PathBuf) {
             std::thread::spawn(move || {
                 if mode == "restart" {
                     std::fs::write(directory.join("predecessor"), "restarting").unwrap();
+                }
+                if mode.ends_with("restart") {
                     begin_shutdown(&handle, true, false);
                 } else if mode == "quit" {
                     handle.exit(0);
                 } else {
                     window.close().unwrap();
                 }
-                if mode != "readonly" {
+                if !read_only {
                     // Repeat native close and Quit while initialization holds the lock.
                     while !handle
                         .state::<AppState>()

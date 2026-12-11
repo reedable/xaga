@@ -251,7 +251,7 @@ pub async fn read_topic_entities(
 pub(crate) async fn delete_topic(
     library_dir: &Path,
     id: &str,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<(), TopicsError> {
     validate_lookup(id)?;
     let path = crate::library::topic_path(library_dir, id);
@@ -260,6 +260,7 @@ pub(crate) async fn delete_topic(
     }
     let raw = crate::fs::read_md_capped(&path).await?;
     crate::md::parse_indexed(&raw, &path)?;
+    token.ensure_owned()?;
     tokio::fs::remove_file(&path).await?;
     Ok(())
 }

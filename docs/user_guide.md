@@ -21,7 +21,13 @@ feedback; after success it restarts and checks write access again.
 
 For a newer library or upgrade target, **Upgrade Xaga** opens the releases page.
 Invalid metadata and unavailable write access explain their causes without
-an upgrade action. See the [upgrade guide](library_upgrade.md) for recovery.
+an upgrade action.
+
+If another process was using your library when you opened it, close that
+process and return to the Xaga window. Xaga checks again and enables changes
+when it can, so you can keep browsing. With document indexing on, this also
+requires the search model. Xaga also becomes read-only if it can no longer
+confirm its write access. Changes that had not been saved report an error. See the [upgrade guide](library_upgrade.md) for recovery.
 
 The examples below use a small fictional library: **Field notes** is a feed,
 **A garden for every season** and **Following the water** are articles, and
@@ -311,7 +317,7 @@ indicates filtering. Open the popup again to change either filter.
 above the sidebar lists.
 
 Your sort choice applies to Shortcuts, Topics, Feeds, and Sites, including nested
-shortcut groups, and is remembered when you reopen Xaga. Tags stay sorted by
+shortcut folders, and is remembered when you reopen Xaga. Tags stay sorted by
 name. Sorting is also available when your library is read-only.
 
 ## Keep a shortcut
@@ -329,16 +335,17 @@ they were when you opened the form.
 Choose **Share → Remove from Shortcuts** to unpin an article. Removing a shortcut
 keeps its destination and your current reading context.
 
-Shortcut groups can share a title in different locations. For example, you can
-have a **Research** group under both **Work** and **Personal**. If creating,
-renaming, moving, or removing a group would cause a path conflict, Xaga shows
-the conflicting path and keeps the groups in place. You can revise the title or
-choose a different destination. If your library already contains duplicate group
-paths, you can rename or move a group to resolve them.
+To organize shortcuts, click the **+** beside **Shortcuts** and choose
+**Folder**. Folders can share a title in different locations. For example, you
+can have a **Research** folder under both **Work** and **Personal**. If creating,
+renaming, moving, or removing a folder would cause a path conflict, Xaga shows
+the conflicting path and keeps the folders in place. You can revise the title or
+choose a different destination. If your library already contains duplicate folder
+paths, you can rename or move a folder to resolve them.
 
-As you scroll through grouped shortcuts, their containing group headings stay
-visible at the top of the list. Up to the outermost five group levels stay
-visible; deeper headings scroll with their contents. You can still expand groups
+As you scroll through grouped shortcuts, their containing folder headings stay
+visible at the top of the list. Up to the outermost five folder levels stay
+visible; deeper headings scroll with their contents. You can still expand folders
 and use their actions while their headings stay in place.
 
 <picture>
@@ -348,6 +355,25 @@ and use their actions while their headings stay in place.
 
 In a very short window, the headings can occupy the available list space. Make
 the window taller to see the shortcuts beneath them.
+
+## Save criteria as a Smart Folder
+
+A Smart Folder lists the articles and annotations that match criteria you choose.
+
+1. Click the **+** beside **Shortcuts** and choose **Smart Folder**.
+2. Enter a **Name**, then choose any of: Topics, Tags, read status, colors,
+   document type, and date. A result must match every criterion you set.
+3. Click **Create Smart Folder**, then select it under **Shortcuts**.
+
+The folder opens with **All** selected, and its count shows matching unread
+articles. The list stays as it is while you read; use **Refresh** to update it.
+Use the folder's three-dot menu to **Edit Smart Folder**, **Move to…** another
+folder, or **Remove Smart Folder**. Removing it keeps the matching articles and
+annotations.
+
+Xaga names the affected Smart Folders before you delete a Topic or Tag or merge
+Tags. An affected folder shows an error until you edit its criteria. Smart Folders
+are available while **Index documents** is on.
 
 ## Adjust Settings
 
@@ -437,6 +463,19 @@ control.
 **Keep website sessions** lets listed websites retain cookies and site data in
 isolated sessions, for example to stay logged in. Persistent sessions require
 macOS 14 or later. Reopen existing loader windows after changing this list.
+
+**Allow IndexedDB** is off by default on macOS. Turning it on applies to all
+newly opened article loaders. Website scripts can store information such as
+a visitor identifier in a
+browser database called IndexedDB. If you keep a website’s session, its scripts
+can read saved identifiers on later visits and recognize your browser. Turning
+off **Allow publisher JavaScript** prevents scripts from using the database in
+new loaders. Previously saved website data stays in place.
+
+If a website script stores an encryption key in IndexedDB, WebKit may ask you
+to approve access to the **Xaga WebCrypto Master Key** in your macOS keychain.
+WebKit uses that key to protect encryption keys saved by websites. If Xaga
+can’t enforce the IndexedDB restriction, it stops the affected load.
 
 ### Security
 

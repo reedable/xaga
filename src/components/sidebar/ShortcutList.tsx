@@ -1,5 +1,7 @@
 import {
   Add,
+  ErrorOutlined as UnavailableIcon,
+  SavedSearch as SmartIcon,
   Feed as FeedIcon,
   FolderOutlined,
   History,
@@ -7,7 +9,13 @@ import {
   Language,
   RssFeed,
 } from "@mui/icons-material";
-import { IconButton, Tooltip } from "@mui/material";
+import {
+  IconButton,
+  Menu,
+  MenuItem,
+  Tooltip,
+  useMediaQuery,
+} from "@mui/material";
 import { useMemo, useState } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import ShortcutTree from "./ShortcutTree";
@@ -20,6 +28,7 @@ import {
 import useAbortController from "../../hooks/useAbortController";
 import { useFeeds } from "../../hooks/useFeeds";
 import { useSidebarSort } from "../../hooks/useSidebarSort";
+import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
 import { isEntry, isFeed, isTopic, isSite } from "../../types";
 import sortSidebarCollections from "../../utils/sortSidebarCollections";
@@ -50,10 +59,19 @@ export default function ShortcutList({
   onClickHeader,
 }: ShortcutListProps) {
   const [createRequest, setCreateRequest] = useState(0);
+  const [createMenu, setCreateMenu] = useState<HTMLElement | null>(null);
+  const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
+  const { setEditing } = useSmartFolders();
   const readOnly = useLibraryReadOnly();
   const { selectShortcutTarget, state } = useRouter();
-  const { feedId, topicId, articleScopeId, siteHostname, historyPeriod } =
-    state;
+  const {
+    feedId,
+    topicId,
+    articleScopeId,
+    siteHostname,
+    historyPeriod,
+    smartFolderId,
+  } = state;
   const [, abortControllerRef] = useAbortController();
   const { loadingFeedIds } = useFeeds(abortControllerRef);
   const [sortMode] = useSidebarSort();
@@ -72,16 +90,17 @@ export default function ShortcutList({
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
       renderHeaderAction={() => (
-        <Tooltip title="Add group">
+        <Tooltip title="Add folder">
           <span>
             <IconButton
               data-testid="add-shortcut-group"
-              aria-label="Add shortcut group"
+              aria-label="Add folder or Smart Folder"
+              aria-haspopup="menu"
               size="small"
               disabled={readOnly}
-              onClick={() => {
-                setCreateRequest((value) => value + 1);
-                if (!isExpanded) onClickHeader();
+              onClick={(event) => {
+                event.stopPropagation();
+                setCreateMenu(event.currentTarget);
               }}
             >
               <Add fontSize="small" />
@@ -90,6 +109,33 @@ export default function ShortcutList({
         </Tooltip>
       )}
     >
+      <Menu
+        anchorEl={createMenu}
+        open={!!createMenu}
+        transitionDuration={animate ? "auto" : 0}
+        onClose={() => setCreateMenu(null)}
+      >
+        <MenuItem
+          data-testid="create-folder"
+          onClick={() => {
+            setCreateMenu(null);
+            setCreateRequest((value) => value + 1);
+            if (!isExpanded) onClickHeader();
+          }}
+        >
+          Folder
+        </MenuItem>
+        <MenuItem
+          data-testid="create-smart-folder"
+          onClick={() => {
+            setCreateMenu(null);
+            setEditing(null);
+            if (!isExpanded) onClickHeader();
+          }}
+        >
+          Smart Folder
+        </MenuItem>
+      </Menu>
       <ShortcutTree
         nodes={
           hierarchy ??
@@ -105,6 +151,32 @@ export default function ShortcutList({
         createRequest={createRequest}
         renderTarget={(node, unreadCount) => {
           const shortcut = node.target;
+          if (shortcut?.__kind === "smart-folder")
+            return (
+              <SidebarEntity
+                collection={shortcut}
+                key={`smart-folder:${shortcut.id}`}
+                testId="smart-folder"
+                icon={shortcut.unavailable ? UnavailableIcon : SmartIcon}
+                selected={smartFolderId === shortcut.id}
+                onSelectCollection={selectShortcutTarget}
+                renderSecondaryAction={
+                  shortcut.unavailable
+                    ? () => (
+                        <span
+                          data-testid="smart-folder-count-unavailable"
+                          aria-label="Error: unread count unavailable"
+                          role="img"
+                        >
+                          —
+                        </span>
+                      )
+                    : shortcut.unreadCount > 0
+                      ? () => unreadCount
+                      : undefined
+                }
+              />
+            );
           return shortcut ? (
             <SidebarEntity
               collection={shortcut}

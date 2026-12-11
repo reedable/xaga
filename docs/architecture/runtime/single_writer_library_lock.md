@@ -36,9 +36,68 @@ use the same name (`src/hooks/useLibraryReadOnly.tsx`).
   `writer.lock()` and retains it for the service’s lifetime. The service runs
   only read-write and owns LanceDB writes, recovery, and the embedding queue.
   Both it and the writer must release their references before the lock is freed.
+- **Main window focus:** may release a lost lock or acquire one in the running
+  instance. See [Write ownership checks on focus](#write-ownership-checks-on-focus).
 - **CLI writes:** use `require_write_lock`, failing immediately if another process
   holds the lock (`crates/xaga-cli/src/cmd/embeddings.rs`). Either the app or CLI
   may acquire the lock first.
+
+## Write ownership checks on focus
+
+The main window's focus event rechecks ownership in the running instance
+(`src-tauri/src/write_ownership.rs`). It does not poll or prompt. A focus is
+skipped while startup is loading or its read-only choice is pending, during an
+explicit upgrade or library switch, after an upgrade that awaits restart, during
+shutdown, and while another indexing or ownership transition runs. These
+transitions share `indexing_transition`.
+
+### Writable instance
+
+Xaga compares the held lock file's device and inode with the file now at
+`.xaga/xaga.lock`. A match keeps the handle. A mismatch or a missing file means
+ownership is lost:
+
+1. Remove the writer from `LibraryHandle`, so new commands are refused.
+2. Abort the writer. New and queued writes of both tiers fail with
+   `writer:ownership-lost`. Ordinary shutdown with a valid lock still drains.
+3. Shut down the embedding service, dropping its queued jobs, and reopen the
+   index read-only.
+4. Publish `library:mode-changed` and update write controls and the import menu.
+
+Running operations stop at their next commit. Each `WriteToken` carries the
+writer's `Ownership`, and persistence checks it before every live rename,
+removal, and hard link. Staged files are discarded instead of published. The
+service's database handle holds `Ownership` alone, which can refuse a mutation
+but cannot authorize a file write. A
+filesystem or LanceDB operation already submitted may finish. Committed changes
+remain for recovery.
+
+A commit added without this check would not be refused. New persistence
+mutations must call `WriteToken::ensure_owned` or write through
+`fs::write_atomic_async`, `fs::write_library_file`, or `fs::write_markdown_async`.
+
+### Read-only instance
+
+Focus may acquire ownership only if the `LibraryStatus` cause at startup was
+`LockUnavailable`, or this instance later lost ownership. An instance opened
+read-only for a format cause must reopen the library, even if another process
+has since made the manifest compatible.
+
+An eligible instance checks compatibility and makes one nonblocking attempt,
+rechecking compatibility under the lock. With indexing on, it waits for a loaded
+model before attempting. It then resumes pending Empty Trash work, starts the
+writer and embedding service, and runs recovery before admitting writes. Vector
+computation may continue afterward. If any step fails, including a recovery walk
+that could not read a source, Xaga stops the new services, releases the lock,
+and stays read-only. With indexing off, it needs only the writer and opens no
+index.
+
+### Limits
+
+The lock is advisory and the check runs only on focus. Replacing or removing the
+lock file lets another process acquire a lock while this one still writes, until
+the next focus detects it. Nothing coordinates a check with a commit that is
+already being submitted.
 
 ## What read-only means
 

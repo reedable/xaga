@@ -118,6 +118,14 @@ and a Feed-local deletion marker. The explicit upgrade advances the manifest
 through the shared converter. Existing articles remain in their current
 locations.
 
+## Smart Folder shortcuts in 0.24
+
+The 0.24 format adds the `smart-folder` target to `pins.yaml` and the
+[Smart Folder journal](pins.md#smart-folder-shortcuts-024). The explicit upgrade
+advances the manifest through the shared converter without rewriting saved
+records. A Smart Folder definition saved by an earlier format has no shortcut,
+and the upgrade does not add one.
+
 ## Reading History in 0.24
 
 The optional `reading_history` field in `metadata/library.yaml` stores whether
@@ -131,7 +139,8 @@ At startup the app reads the selected library's manifest before creating its mai
 webview or starting a writer or embedding service:
 
 - A completed version matching the app's major/minor may acquire the library
-  write lock. Lock contention still produces a read-only instance.
+  write lock. Lock contention still produces a read-only instance, which may
+  [acquire ownership on a later focus](../runtime/single_writer_library_lock.md#write-ownership-checks-on-focus).
 - An empty directory is initialized at the app version and may open writable.
   On first launch, the app creates the default directory if it is missing.
   An explicitly configured library path must already exist at startup.

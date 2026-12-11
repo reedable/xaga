@@ -13,6 +13,7 @@ pub(crate) const DEFAULT_REMOTE_IMAGES_ALLOWED: bool = false;
 // The existing load_remote_image key stores the offline-saving preference.
 pub(crate) const DEFAULT_LOAD_REMOTE_IMAGE: bool = false;
 pub(crate) const DEFAULT_PUBLISHER_JAVASCRIPT_ALLOWED: bool = false;
+pub(crate) const DEFAULT_INDEXED_DB_ALLOWED: bool = false;
 pub(crate) const DEFAULT_HTML_READER_VIEW: &str = "summary";
 
 pub(crate) const DEFAULT_LOADER_TIMEOUT_SECS: u64 = 10;
@@ -57,6 +58,7 @@ pub(crate) struct UserSettings {
     pub(crate) load_remote_image: Option<bool>,
     pub(crate) remote_images_allowed: Option<bool>,
     pub(crate) publisher_javascript_allowed: Option<bool>,
+    pub(crate) indexed_db_allowed: Option<bool>,
     easyprivacy_enabled: Option<bool>,
     pub(crate) easyprivacy_refresh_days: Option<u64>,
     pub(crate) html_reader_view: Option<String>,
@@ -117,6 +119,11 @@ impl UserSettings {
     pub(super) fn publisher_javascript_allowed(&self) -> bool {
         self.publisher_javascript_allowed
             .unwrap_or(DEFAULT_PUBLISHER_JAVASCRIPT_ALLOWED)
+    }
+
+    pub(super) fn indexed_db_allowed(&self) -> bool {
+        self.indexed_db_allowed
+            .unwrap_or(DEFAULT_INDEXED_DB_ALLOWED)
     }
 
     pub(super) fn load_remote_image(&self) -> bool {
@@ -381,6 +388,7 @@ pub(crate) fn refresh_state_from_settings(state: &AppState, s: &UserSettings) {
     *state.load_remote_image.write().unwrap() = s.load_remote_image();
     *state.remote_images_allowed.write().unwrap() = s.remote_images_allowed();
     *state.publisher_javascript_allowed.write().unwrap() = s.publisher_javascript_allowed();
+    *state.indexed_db_allowed.write().unwrap() = s.indexed_db_allowed();
     *state.easyprivacy_enabled.write().unwrap() = s.easyprivacy_enabled();
     *state.easyprivacy_refresh_days.write().unwrap() = s.easyprivacy_refresh_days();
     let s = s.clone();
@@ -662,13 +670,15 @@ mod article_loader_setting_tests {
     fn publisher_javascript_defaults_to_disabled_and_round_trips() {
         let missing: UserSettings = serde_json::from_str("{}").unwrap();
         assert!(!missing.publisher_javascript_allowed());
+        assert!(!missing.indexed_db_allowed());
         for value in [false, true] {
             let settings: UserSettings =
-                serde_json::from_value(serde_json::json!({"publisher_javascript_allowed": value}))
+                serde_json::from_value(serde_json::json!({"publisher_javascript_allowed": value, "indexed_db_allowed": value}))
                     .unwrap();
             let roundtrip: UserSettings =
                 serde_json::from_value(serde_json::to_value(settings).unwrap()).unwrap();
             assert_eq!(roundtrip.publisher_javascript_allowed(), value);
+            assert_eq!(roundtrip.indexed_db_allowed(), value);
         }
     }
 

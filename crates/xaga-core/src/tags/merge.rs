@@ -5,21 +5,78 @@ use crate::{
     library_writer::{LibraryWriter, WriterError},
 };
 
+/// What the user confirmed: the identity to be retired and the folders using it.
+#[derive(Debug, Clone)]
+pub struct MergeImpact {
+    pub losing_id: String,
+    pub smart_folder_ids: Vec<String>,
+}
+
+/// The identity a merge accepted now would retire.
+pub(crate) async fn losing_id(
+    db: &EmbeddingsDb,
+    source: &str,
+    destination: &str,
+) -> Result<String, WriterError> {
+    let (source_count, destination_count) = populations(db, source, destination).await?;
+    Ok(retired(source, destination, source_count, destination_count).to_string())
+}
+
+/// The larger indexed population survives; the destination wins ties.
+fn retired<'a>(
+    source: &'a str,
+    destination: &'a str,
+    source_count: u64,
+    destination_count: u64,
+) -> &'a str {
+    if source_count > destination_count {
+        destination
+    } else {
+        source
+    }
+}
+
+async fn populations(
+    db: &EmbeddingsDb,
+    source: &str,
+    destination: &str,
+) -> Result<(u64, u64), WriterError> {
+    Ok((
+        db.count_tag_assignments(source)
+            .await
+            .map_err(index_error)?,
+        db.count_tag_assignments(destination)
+            .await
+            .map_err(index_error)?,
+    ))
+}
+
 pub(crate) async fn begin(
     writer: &LibraryWriter,
     db: &EmbeddingsDb,
     source: String,
     destination: String,
+    confirmed: Option<&MergeImpact>,
 ) -> Result<TagSnapshot, WriterError> {
     // No other cache job can run between these counts and the durable choice.
-    let source_count = db
-        .count_tag_assignments(&source)
+    let (source_count, destination_count) = populations(db, &source, &destination).await?;
+    if let Some(confirmed) = confirmed {
+        let losing = retired(&source, &destination, source_count, destination_count);
+        if losing != confirmed.losing_id {
+            return Err(TagsError::ImpactChanged.into());
+        }
+        crate::smart_folders::require_impact(
+            writer.library_dir(),
+            None,
+            Some(losing),
+            &confirmed.smart_folder_ids,
+        )
         .await
-        .map_err(index_error)?;
-    let destination_count = db
-        .count_tag_assignments(&destination)
-        .await
-        .map_err(index_error)?;
+        .map_err(|error| match error {
+            crate::smart_folders::SmartFolderError::ImpactChanged => TagsError::ImpactChanged,
+            error => TagsError::Invalid(error.to_string()),
+        })?;
+    }
     Ok(writer
         .mutate_tags(Mutation::Merge {
             source,
@@ -96,6 +153,50 @@ mod tests {
         db.add_batch(rows).await.unwrap();
         (dir, writer, db, source, destination)
     }
+    #[tokio::test]
+    async fn merge_is_refused_when_the_confirmed_impact_is_out_of_date() {
+        let (dir, writer, db, source, destination) = fixture(true).await;
+        let path = crate::library::tags_path(dir.path());
+        let before = std::fs::read(&path).unwrap();
+        // The larger source population survives, so the destination is retired.
+        for confirmed in [
+            MergeImpact {
+                losing_id: source.clone(),
+                smart_folder_ids: vec![],
+            },
+            MergeImpact {
+                losing_id: destination.clone(),
+                smart_folder_ids: vec!["folder".into()],
+            },
+        ] {
+            let refused = begin(
+                &writer,
+                &db,
+                source.clone(),
+                destination.clone(),
+                Some(&confirmed),
+            )
+            .await;
+            assert!(matches!(
+                refused,
+                Err(WriterError::Tags(TagsError::ImpactChanged))
+            ));
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+        }
+        assert_eq!(
+            losing_id(&db, &source, &destination).await.unwrap(),
+            destination
+        );
+        let confirmed = MergeImpact {
+            losing_id: destination.clone(),
+            smart_folder_ids: vec![],
+        };
+        begin(&writer, &db, source, destination, Some(&confirmed))
+            .await
+            .unwrap();
+        writer.shutdown().await;
+    }
+
     struct Sink;
     impl crate::recovery::RepairSink for Sink {
         fn topic(&mut self, _: crate::types::Topic) {}
@@ -123,7 +224,7 @@ mod tests {
         for source_wins in [false, true] {
             let (dir, writer, db, source, destination) = fixture(source_wins).await;
             let before = db.get_entry("both").await.unwrap().unwrap();
-            let snapshot = begin(&writer, &db, source.clone(), destination.clone())
+            let snapshot = begin(&writer, &db, source.clone(), destination.clone(), None)
                 .await
                 .unwrap();
             let merge = &snapshot.merging[0];
@@ -158,7 +259,7 @@ mod tests {
             );
             assert!(writer.delete_tag(destination.clone()).await.is_err());
             assert!(
-                begin(&writer, &db, source.clone(), destination.clone())
+                begin(&writer, &db, source.clone(), destination.clone(), None)
                     .await
                     .is_err()
             );
@@ -214,7 +315,7 @@ mod tests {
     #[tokio::test]
     async fn tag_merge_pending_files_survive_cache_rebuild_and_discovery_reserves_old_labels() {
         let (dir, writer, mut db, source, destination) = fixture(true).await;
-        begin(&writer, &db, source.clone(), destination.clone())
+        begin(&writer, &db, source.clone(), destination.clone(), None)
             .await
             .unwrap();
         entry(dir.path(), "external", "Research, Work");
@@ -278,7 +379,7 @@ mod tests {
     {
         let (dir, writer, db, source, destination) = fixture(false).await;
         entry(dir.path(), "missed", "Research");
-        begin(&writer, &db, source.clone(), destination.clone())
+        begin(&writer, &db, source.clone(), destination.clone(), None)
             .await
             .unwrap();
         std::fs::write(
@@ -323,7 +424,7 @@ mod tests {
     #[tokio::test]
     async fn tag_merge_resumes_after_index_commit_and_rejects_stale_checkpoints() {
         let (dir, writer, mut db, source, destination) = fixture(false).await;
-        begin(&writer, &db, source.clone(), destination.clone())
+        begin(&writer, &db, source.clone(), destination.clone(), None)
             .await
             .unwrap();
         let pending = vec!["source".into(), "both".into()];
@@ -407,17 +508,17 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(
-            begin(&writer, &db, source.clone(), destination.clone()).await,
+            begin(&writer, &db, source.clone(), destination.clone(), None).await,
             Err(WriterError::Tags(TagsError::Busy))
         ));
         writer.wait_for_indexed_renames().await.unwrap();
-        begin(&writer, &db, source.clone(), destination)
+        begin(&writer, &db, source.clone(), destination, None)
             .await
             .unwrap();
         conversion::resume(&writer, &db).await.unwrap();
         let a = writer.create_tag("Empty A".into()).await.unwrap().tag;
         let b = writer.create_tag("Empty B".into()).await.unwrap().tag;
-        let status = begin(&writer, &db, a.id.clone(), b.id.clone())
+        let status = begin(&writer, &db, a.id.clone(), b.id.clone(), None)
             .await
             .unwrap();
         assert_eq!(status.merging[0].survivor_id, b.id);
@@ -478,7 +579,7 @@ mod tests {
             build.elapsed().as_secs_f64()
         );
         let start = Instant::now();
-        let snapshot = begin(&writer, &db, source.clone(), destination.clone())
+        let snapshot = begin(&writer, &db, source.clone(), destination.clone(), None)
             .await
             .unwrap();
         eprintln!(

@@ -66,6 +66,9 @@ pub(super) enum Op {
         edit: crate::smart_folders::SmartFolderEdit,
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
+    ResumeSmartFolders {
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
     OrganizePins {
         edit: crate::pins::PinEdit,
         resp: oneshot::Sender<Result<crate::pins::Pins, WriterError>>,
@@ -329,10 +332,12 @@ impl Op {
             | Op::ResolveAnnotationTags { .. }
             | Op::CreateTag { .. }
             | Op::MutateTags { .. } => "tags".into(),
-            Op::EditSmartFolder { .. } => "smart_folders".into(),
-            Op::RemoveDeletedPins { .. } | Op::SetPin { .. } | Op::OrganizePins { .. } => {
-                "pins".into()
-            }
+            // Smart Folder creation and removal write both stores.
+            Op::EditSmartFolder { .. }
+            | Op::ResumeSmartFolders { .. }
+            | Op::RemoveDeletedPins { .. }
+            | Op::SetPin { .. }
+            | Op::OrganizePins { .. } => "pins".into(),
             Op::RecoverImages { id, .. }
             | Op::RepairSummary { id, .. }
             | Op::SaveArticle { id, .. }
@@ -392,6 +397,7 @@ impl Op {
             #[cfg(test)]
             Op::DiscoverTags { .. } => "discover_tags",
             Op::EditSmartFolder { .. } => "edit_smart_folder",
+            Op::ResumeSmartFolders { .. } => "resume_smart_folders",
             Op::OrganizePins { .. } => "organize_pins",
             Op::RemoveDeletedPins { .. } => "remove_deleted_pins",
             Op::SetPin { .. } => "set_pin",
@@ -430,76 +436,64 @@ impl Op {
         }
     }
 
-    /// Refuse without executing (Regular backlog at shutdown).
-    pub(super) fn refuse(self) {
+    /// Refuse without executing, answering the caller with `error`.
+    pub(super) fn refuse(self, error: fn() -> WriterError) {
         match self {
-            Op::RemoveDeletedPins { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::RemoveUnreferencedFavicons { resp, .. } => {
-                drop(resp.send(Err(WriterError::ShuttingDown)))
-            }
+            Op::RemoveDeletedPins { resp, .. } => drop(resp.send(Err(error()))),
+            Op::RemoveUnreferencedFavicons { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetDocumentIndexing { resp, .. } | Op::SetReadingHistory { resp, .. } => {
-                drop(resp.send(Err(WriterError::ShuttingDown)))
+                drop(resp.send(Err(error())))
             }
             Op::RecordHistoryVisit { resp, .. }
             | Op::RemoveHistoryVisits { resp, .. }
-            | Op::ClearReadingHistory { resp } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::EditHistoryNavigation { resp, .. } => {
-                drop(resp.send(Err(WriterError::ShuttingDown)))
-            }
-            Op::RepairIdentity { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::CreateTag { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::MutateTags { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::ResolveAnnotationTags { resp, .. } => {
-                drop(resp.send(Err(WriterError::ShuttingDown)))
-            }
-            Op::ResolveEntityTags { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            | Op::ClearReadingHistory { resp } => drop(resp.send(Err(error()))),
+            Op::EditHistoryNavigation { resp, .. } => drop(resp.send(Err(error()))),
+            Op::RepairIdentity { resp, .. } => drop(resp.send(Err(error()))),
+            Op::CreateTag { resp, .. } => drop(resp.send(Err(error()))),
+            Op::MutateTags { resp, .. } => drop(resp.send(Err(error()))),
+            Op::ResolveAnnotationTags { resp, .. } => drop(resp.send(Err(error()))),
+            Op::ResolveEntityTags { resp, .. } => drop(resp.send(Err(error()))),
             #[cfg(test)]
-            Op::DiscoverTags { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::EditSmartFolder { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::DiscoverTags { resp, .. } => drop(resp.send(Err(error()))),
+            Op::EditSmartFolder { resp, .. } | Op::ResumeSmartFolders { resp } => {
+                drop(resp.send(Err(error())))
+            }
             Op::SetPin { resp, .. } | Op::OrganizePins { resp, .. } => {
-                drop(resp.send(Err(WriterError::ShuttingDown)))
+                drop(resp.send(Err(error())))
             }
-            Op::RepairSummary { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::EnsureHistoryPdfIdentity { resp, .. } => {
-                drop(resp.send(Err(WriterError::ShuttingDown)))
-            }
-            Op::SavePdf { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::RepairSummary { resp, .. } => drop(resp.send(Err(error()))),
+            Op::EnsureHistoryPdfIdentity { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SavePdf { resp, .. } => drop(resp.send(Err(error()))),
             Op::RecoverImages { resp, .. } | Op::SaveArticle { resp, .. } => {
-                drop(resp.send(Err(WriterError::ShuttingDown)))
+                drop(resp.send(Err(error())))
             }
-            Op::AddAnnotation { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::ReplaceAnnotation { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::SetAnnotationNote { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::RemoveAnnotation { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::PatchTagLabels { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::SetEntryTag { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::SetAnnotationTag { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::SetEntryUnread { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::BeginTrashDeletion { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::FinishTrashDeletion { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::RemoveDeletedArticleReferences { resp, .. } => {
-                drop(resp.send(Err(WriterError::ShuttingDown)))
-            }
-            Op::MoveArticle { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::SetArticleNote { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::SetEntryColor { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::BookmarkEntry { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::SaveTopic { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::CreateTopicWithMember { resp, .. } => {
-                drop(resp.send(Err(WriterError::ShuttingDown)))
-            }
-            Op::DeleteTopic { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::EditTopicMeta { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::AddTopicEntity { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::ReplaceTopicEntity { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::RemoveTopicEntity { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::UpdateFeedSettings { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::RemoveFeed { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::MarkFeedArticlesDeleted { resp, .. } => {
-                drop(resp.send(Err(WriterError::ShuttingDown)))
-            }
-            Op::WriteFeedEntry { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::WriteFeedAtom { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::AddAnnotation { resp, .. } => drop(resp.send(Err(error()))),
+            Op::ReplaceAnnotation { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SetAnnotationNote { resp, .. } => drop(resp.send(Err(error()))),
+            Op::RemoveAnnotation { resp, .. } => drop(resp.send(Err(error()))),
+            Op::PatchTagLabels { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SetEntryTag { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SetAnnotationTag { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SetEntryUnread { resp, .. } => drop(resp.send(Err(error()))),
+            Op::BeginTrashDeletion { resp, .. } => drop(resp.send(Err(error()))),
+            Op::FinishTrashDeletion { resp, .. } => drop(resp.send(Err(error()))),
+            Op::RemoveDeletedArticleReferences { resp, .. } => drop(resp.send(Err(error()))),
+            Op::MoveArticle { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SetArticleNote { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SetEntryColor { resp, .. } => drop(resp.send(Err(error()))),
+            Op::BookmarkEntry { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SaveTopic { resp, .. } => drop(resp.send(Err(error()))),
+            Op::CreateTopicWithMember { resp, .. } => drop(resp.send(Err(error()))),
+            Op::DeleteTopic { resp, .. } => drop(resp.send(Err(error()))),
+            Op::EditTopicMeta { resp, .. } => drop(resp.send(Err(error()))),
+            Op::AddTopicEntity { resp, .. } => drop(resp.send(Err(error()))),
+            Op::ReplaceTopicEntity { resp, .. } => drop(resp.send(Err(error()))),
+            Op::RemoveTopicEntity { resp, .. } => drop(resp.send(Err(error()))),
+            Op::UpdateFeedSettings { resp, .. } => drop(resp.send(Err(error()))),
+            Op::RemoveFeed { resp, .. } => drop(resp.send(Err(error()))),
+            Op::MarkFeedArticlesDeleted { resp, .. } => drop(resp.send(Err(error()))),
+            Op::WriteFeedEntry { resp, .. } => drop(resp.send(Err(error()))),
+            Op::WriteFeedAtom { resp, .. } => drop(resp.send(Err(error()))),
         }
     }
 
@@ -704,6 +698,10 @@ impl Op {
             }
             Op::EditSmartFolder { edit, resp } => {
                 let result = crate::smart_folders::edit(library_dir, edit, token).await;
+                let _ = resp.send(result.map_err(WriterError::from));
+            }
+            Op::ResumeSmartFolders { resp } => {
+                let result = crate::smart_folders::resume(library_dir, token).await;
                 let _ = resp.send(result.map_err(WriterError::from));
             }
             Op::OrganizePins { edit, resp } => {

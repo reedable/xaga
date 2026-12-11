@@ -439,7 +439,7 @@ fn main() {
         true
     }).setup(move |app| {
         let ui = webview_policy::ui_configuration().expect("UI WebView policy");
-        let loader = webview_policy::loader_configuration(None).expect("loader WebView policy");
+        let loader = webview_policy::loader_configuration(None, false).expect("loader WebView policy");
         assert_ne!(unsafe { ui.websiteDataStore() }, unsafe { loader.websiteDataStore() }, "UI and download stores must remain isolated");
         let handle = app.handle().clone();
         let watchdog = handle.clone();
@@ -490,7 +490,7 @@ fn main() {
                 include_str!("../src/article_loader.js")
             ) } else { String::new() })
             .visible(visible)
-            .with_webview_configuration(webview_policy::loader_configuration(None).unwrap())
+            .with_webview_configuration(webview_policy::loader_configuration(None, false).unwrap())
             .proxy_url(proxy_url.parse().unwrap())
             .on_page_load(move |webview, payload| {
                 if subframe && !rendering

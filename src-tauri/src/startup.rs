@@ -8,7 +8,7 @@ fn select_library_path(default: PathBuf, configured: Option<&str>) -> std::io::R
     Ok(default)
 }
 
-fn library_document_indexing(path: &Path) -> bool {
+pub(super) fn library_document_indexing(path: &Path) -> bool {
     xaga_core::library::LibraryManifest::read(path)
         .ok()
         .flatten()
@@ -233,6 +233,7 @@ pub(super) fn prepare() -> Startup {
     let remote_images_allowed =
         Arc::new(RwLock::new(crate::settings::DEFAULT_REMOTE_IMAGES_ALLOWED));
     let publisher_javascript_allowed = Arc::new(RwLock::new(DEFAULT_PUBLISHER_JAVASCRIPT_ALLOWED));
+    let indexed_db_allowed = Arc::new(RwLock::new(DEFAULT_INDEXED_DB_ALLOWED));
     let inline_pdf_reader: Arc<RwLock<bool>> = Arc::new(RwLock::new(false));
     let html_reader_view: Arc<RwLock<String>> = Arc::new(RwLock::new(
         crate::settings::DEFAULT_HTML_READER_VIEW.to_owned(),
@@ -242,6 +243,8 @@ pub(super) fn prepare() -> Startup {
     let read_only_startup = Arc::new(tokio::sync::Notify::new());
     let state = AppState {
         shutdown_started: std::sync::atomic::AtomicBool::new(false),
+        shutdown_requested: Default::default(),
+        write_reacquisition_eligible: Default::default(),
         embedding_initialization: Mutex::new(None),
         indexing_transition: tokio::sync::Mutex::new(()),
         indexing_reads: tokio::sync::RwLock::new(()),
@@ -274,6 +277,7 @@ pub(super) fn prepare() -> Startup {
         load_remote_image,
         remote_images_allowed,
         publisher_javascript_allowed,
+        indexed_db_allowed,
         html_reader_view,
         network_proxy_port,
         http_allowed,
@@ -315,6 +319,7 @@ pub(super) fn initialize(
     let setup_load_remote_image = Arc::clone(&state.load_remote_image);
     let setup_remote_images_allowed = Arc::clone(&state.remote_images_allowed);
     let setup_publisher_javascript_allowed = Arc::clone(&state.publisher_javascript_allowed);
+    let setup_indexed_db_allowed = Arc::clone(&state.indexed_db_allowed);
     let setup_inline_pdf_reader = Arc::clone(&state.inline_pdf_reader);
     let setup_html_reader_view = Arc::clone(&state.html_reader_view);
     let setup_show_sidebar = Arc::clone(&state.show_sidebar);
@@ -360,9 +365,9 @@ pub(super) fn initialize(
     // Acquire the library lock (or learn we are read-only) BEFORE any command can
     // run, and — if we won it — start the LibraryWriter that takes ownership of the
     // lock. The writer's presence is the single source of truth for the runtime
-    // mode, and the write-command gate derives from it. Writer/lock lifetime is
-    // process-lifetime — `set_library` restarts the process, and the restart path
-    // drops the writer (releasing the lock) before spawning the successor.
+    // mode, and the write-command gate derives from it. Focus can later replace
+    // or remove the writer (`write_ownership`). The restart path drops it
+    // (releasing the lock) before spawning the successor.
     let (mut writer, mut metadata_error) = library_writer_for_startup(
         &lib_path,
         xaga_core::library::LibraryVersion::new(
@@ -379,6 +384,12 @@ pub(super) fn initialize(
         ));
         writer = None;
     }
+    if let Some(active_writer) = &writer
+        && let Err(error) = tauri::async_runtime::block_on(active_writer.resume_smart_folders())
+    {
+        // The journal stays, and the next Smart Folder change retries it.
+        log::error!("startup: could not finish a Smart Folder change: {error}");
+    }
     if let Some(error) = metadata_error {
         log::error!("startup: library metadata could not be read: {error}");
         use tauri_plugin_dialog::DialogExt;
@@ -391,39 +402,27 @@ pub(super) fn initialize(
             .kind(tauri_plugin_dialog::MessageDialogKind::Error)
             .blocking_show();
     }
+    let status = xaga_core::library::LibraryStatus::read(
+        &lib_path,
+        xaga_core::library::LibraryVersion::new(
+            app.package_info().version.major,
+            app.package_info().version.minor,
+        ),
+        writer.is_some(),
+    );
     setup_gate_layout.store(
-        xaga_core::library::LibraryStatus::read(
-            &lib_path,
-            xaga_core::library::LibraryVersion::new(
-                app.package_info().version.major,
-                app.package_info().version.minor,
-            ),
-            writer.is_some(),
-        )
-        .layout_upgrade_required,
+        status.layout_upgrade_required,
+        std::sync::atomic::Ordering::SeqCst,
+    );
+    state.write_reacquisition_eligible.store(
+        status.read_only_cause == Some(xaga_core::library::LibraryReadOnlyCause::LockUnavailable),
         std::sync::atomic::Ordering::SeqCst,
     );
     let document_indexing = library_document_indexing(&lib_path);
     // The EmbeddingService shares the writer's lock for its lifetime.
     let service_lock = writer.as_ref().map(|w| w.lock());
     if let Some(writer) = writer.as_ref() {
-        let updates = writer.subscribe_to_tag_updates();
-        let app = app.handle().clone();
-        tauri::async_runtime::spawn(async move {
-            while let Ok(update) = updates.recv_async().await {
-                match update {
-                    Ok(snapshot) => events::emit_domain(
-                        &app,
-                        xaga_core::events::DomainEvent::TagsChanged(snapshot),
-                    ),
-                    Err(error) => events::emit_error(
-                        &app,
-                        "main",
-                        crate::error::AppError::from(error).serialized(),
-                    ),
-                }
-            }
-        });
+        forward_tag_updates(app.handle(), writer);
     }
     if writer.is_none() {
         log::warn!("startup: opening library in read-only mode");
@@ -442,6 +441,7 @@ pub(super) fn initialize(
     *setup_load_remote_image.write().unwrap() = settings.load_remote_image();
     *setup_remote_images_allowed.write().unwrap() = settings.remote_images_allowed();
     *setup_publisher_javascript_allowed.write().unwrap() = settings.publisher_javascript_allowed();
+    *setup_indexed_db_allowed.write().unwrap() = settings.indexed_db_allowed();
     open_main_window(app, &theme)?;
     let refresh = settings.refresh_on_startup.unwrap_or(false);
     let timeout = settings
@@ -471,8 +471,8 @@ pub(super) fn initialize(
     let sidebar_sort = settings.sidebar_sort.unwrap_or_default();
     library_menu::update_imports(app.handle(), service_lock.is_some())?;
     // Announce the mode to any already-loaded frontend; late-loading frontends
-    // read it via the `is_library_read_only` command instead. Mode is fixed for
-    // the process's lifetime (a library switch restarts the process).
+    // read it via the `is_library_read_only` command instead. Later changes come
+    // from focus checks.
     events::emit_domain(
         app.handle(),
         xaga_core::events::DomainEvent::LibraryModeChanged {
@@ -586,6 +586,126 @@ pub(super) fn initialize(
     Ok(())
 }
 
+pub(super) fn forward_tag_updates(
+    app: &tauri::AppHandle,
+    writer: &xaga_core::library_writer::LibraryWriter,
+) {
+    let updates = writer.subscribe_to_tag_updates();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while let Ok(update) = updates.recv_async().await {
+            match update {
+                Ok(snapshot) => {
+                    events::emit_domain(&app, xaga_core::events::DomainEvent::TagsChanged(snapshot))
+                }
+                Err(error) => events::emit_error(
+                    &app,
+                    "main",
+                    crate::error::AppError::from(error).serialized(),
+                ),
+            }
+        }
+    });
+}
+
+pub(super) fn resume_tag_renames(
+    app: &tauri::AppHandle,
+    writer: xaga_core::library_writer::LibraryWriter,
+) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let Ok(_indexing) = state.require_document_indexing().await else {
+            return;
+        };
+        if let Err(error) = writer.resume_tag_renames().await {
+            events::emit_error(
+                &app,
+                "main",
+                crate::error::AppError::from(error).serialized(),
+            );
+        }
+    });
+}
+
+pub(super) fn forward_service_events(app: &tauri::AppHandle, svc: &EmbeddingService) {
+    let embeddings_app_handle = app.clone();
+    let priority_drained_rx = svc.subscribe_to_priority_drained();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            if priority_drained_rx.recv_async().await.is_err() {
+                break;
+            }
+            events::emit_domain(
+                &embeddings_app_handle,
+                xaga_core::events::DomainEvent::EmbeddingChanged,
+            );
+        }
+    });
+
+    let embeddings_app_handle = app.clone();
+    let background_drained_rx = svc.subscribe_to_background_drained();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            if background_drained_rx.recv_async().await.is_err() {
+                break;
+            }
+            events::emit_domain(
+                &embeddings_app_handle,
+                xaga_core::events::DomainEvent::EmbeddingChanged,
+            );
+        }
+    });
+
+    let unread_app_handle = app.clone();
+    let unread_rx = svc.subscribe_to_unread_changed();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match unread_rx.recv_async().await {
+                Ok(entry) => {
+                    events::emit_domain(
+                        &unread_app_handle,
+                        xaga_core::events::DomainEvent::UnreadChanged(entry),
+                    );
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let bookmarked_app_handle = app.clone();
+    let bookmarked_rx = svc.subscribe_to_bookmarked_changed();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match bookmarked_rx.recv_async().await {
+                Ok(entry) => {
+                    events::emit_domain(
+                        &bookmarked_app_handle,
+                        xaga_core::events::DomainEvent::BookmarkChanged(entry),
+                    );
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let annotation_app_handle = app.clone();
+    let annotation_rx = svc.subscribe_to_annotation_changed();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match annotation_rx.recv_async().await {
+                Ok(item) => {
+                    events::emit_domain(
+                        &annotation_app_handle,
+                        xaga_core::events::DomainEvent::AnnotationChanged(item),
+                    );
+                }
+                Err(_) => break,
+            }
+        }
+    });
+}
+
 pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_path: PathBuf) {
     let state = app.state::<AppState>();
     let lib_path = state.library_path();
@@ -597,20 +717,7 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
             EmbeddingStartupState::AwaitingLibraryChoice.into();
     }
     if let Some(writer) = service_writer.clone().filter(|_| state.document_indexing()) {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            let state = app.state::<AppState>();
-            let Ok(_indexing) = state.require_document_indexing().await else {
-                return;
-            };
-            if let Err(error) = writer.resume_tag_renames().await {
-                events::emit_error(
-                    &app,
-                    "main",
-                    crate::error::AppError::from(error).serialized(),
-                );
-            }
-        });
+        resume_tag_renames(app, writer);
     }
     let read_only_startup = Arc::clone(&state.read_only_startup);
     let embedding_startup_state = Arc::clone(&state.embedding_startup_state);
@@ -780,81 +887,7 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
                 *state.embeddings_read.lock().unwrap() = Some(svc.read_handle());
                 *state.embedding_query_model.lock().unwrap() = Some(svc.embedder());
 
-                let embeddings_app_handle = app_handle.clone();
-                let priority_drained_rx = svc.subscribe_to_priority_drained();
-                tauri::async_runtime::spawn(async move {
-                    loop {
-                        if priority_drained_rx.recv_async().await.is_err() {
-                            break;
-                        }
-                        events::emit_domain(
-                            &embeddings_app_handle,
-                            xaga_core::events::DomainEvent::EmbeddingChanged,
-                        );
-                    }
-                });
-
-                let embeddings_app_handle = app_handle.clone();
-                let background_drained_rx = svc.subscribe_to_background_drained();
-                tauri::async_runtime::spawn(async move {
-                    loop {
-                        if background_drained_rx.recv_async().await.is_err() {
-                            break;
-                        }
-                        events::emit_domain(
-                            &embeddings_app_handle,
-                            xaga_core::events::DomainEvent::EmbeddingChanged,
-                        );
-                    }
-                });
-
-                let unread_app_handle = app_handle.clone();
-                let unread_rx = svc.subscribe_to_unread_changed();
-                tauri::async_runtime::spawn(async move {
-                    loop {
-                        match unread_rx.recv_async().await {
-                            Ok(entry) => {
-                                events::emit_domain(
-                                    &unread_app_handle,
-                                    xaga_core::events::DomainEvent::UnreadChanged(entry),
-                                );
-                            }
-                            Err(_) => break,
-                        }
-                    }
-                });
-
-                let bookmarked_app_handle = app_handle.clone();
-                let bookmarked_rx = svc.subscribe_to_bookmarked_changed();
-                tauri::async_runtime::spawn(async move {
-                    loop {
-                        match bookmarked_rx.recv_async().await {
-                            Ok(entry) => {
-                                events::emit_domain(
-                                    &bookmarked_app_handle,
-                                    xaga_core::events::DomainEvent::BookmarkChanged(entry),
-                                );
-                            }
-                            Err(_) => break,
-                        }
-                    }
-                });
-
-                let annotation_app_handle = app_handle.clone();
-                let annotation_rx = svc.subscribe_to_annotation_changed();
-                tauri::async_runtime::spawn(async move {
-                    loop {
-                        match annotation_rx.recv_async().await {
-                            Ok(item) => {
-                                events::emit_domain(
-                                    &annotation_app_handle,
-                                    xaga_core::events::DomainEvent::AnnotationChanged(item),
-                                );
-                            }
-                            Err(_) => break,
-                        }
-                    }
-                });
+                forward_service_events(&app_handle, &svc);
 
                 svc.trigger_recovery(lib_path.clone());
                 *state.embedding_service.lock().unwrap() = Some(svc);

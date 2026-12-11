@@ -32,6 +32,7 @@ import EditSiteDialog from "./components/dialogs/EditSiteDialog";
 import EditFeedDialog from "./components/dialogs/EditFeedDialog";
 import EditTopicDialog from "./components/dialogs/EditTopicDialog";
 import { EntityList } from "./components/list/EntityList";
+import SmartFolderDialog from "./components/dialogs/SmartFolderDialog";
 import { useHistoryNavigation } from "./providers/HistoryNavigationContext";
 import { ColumnResizeHandle } from "./components/ColumnResizeHandle";
 import { SearchPanel } from "./components/search/SearchPanel";
@@ -72,6 +73,7 @@ export function AppLayout({
     if (
       state.topicId ||
       state.siteHostname ||
+      state.smartFolderId ||
       state.tagIds ||
       state.articleScopeId
     )
@@ -186,8 +188,8 @@ export function AppLayout({
   );
 
   const handleDeleteTopic = useCallback(
-    async (topic: Topic) => {
-      await deleteTopic(topic.id);
+    async (topic: Topic, smartFolderIds: string[]) => {
+      await deleteTopic(topic.id, smartFolderIds);
       // Pin lived in the topic `.md`; deleting the file removes it. No separate cleanup.
       await requestTopics();
     },
@@ -302,6 +304,7 @@ export function AppLayout({
             className={css.ListColumn}
             inert={articleModalOpen}
           >
+            <SmartFolderDialog />
             <EntityList
               filter={listFilter}
               onFilterChange={setListFilter}

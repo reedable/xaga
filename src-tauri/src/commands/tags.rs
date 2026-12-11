@@ -31,18 +31,31 @@ pub async fn rename_tag(
 pub async fn merge_tags(
     source_id: String,
     destination_id: String,
+    losing_id: String,
+    smart_folder_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
     let _indexing = state.require_document_indexing().await?;
-    merge_in_library(source_id, destination_id, state.writer(), |job| {
-        state.enqueue(xaga_core::embeddings::Tier::Interactive, job);
-    })
+    let confirmed = xaga_core::tags::MergeImpact {
+        losing_id,
+        smart_folder_ids,
+    };
+    merge_in_library(
+        source_id,
+        destination_id,
+        Some(confirmed),
+        state.writer(),
+        |job| {
+            state.enqueue(xaga_core::embeddings::Tier::Interactive, job);
+        },
+    )
     .await
 }
 
 async fn merge_in_library(
     source: String,
     destination: String,
+    confirmed: Option<xaga_core::tags::MergeImpact>,
     writer: Option<LibraryWriter>,
     enqueue: impl FnOnce(xaga_core::embeddings::Job),
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
@@ -51,6 +64,7 @@ async fn merge_in_library(
     enqueue(xaga_core::embeddings::Job::BeginTagMerge {
         source,
         destination,
+        confirmed,
         response,
     });
     Ok(receiver
@@ -61,9 +75,17 @@ async fn merge_in_library(
 #[tauri::command]
 pub async fn delete_tag(
     id: String,
+    smart_folder_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
     let _indexing = state.require_document_indexing().await?;
+    xaga_core::smart_folders::require_impact(
+        &state.library_path(),
+        None,
+        Some(&id),
+        &smart_folder_ids,
+    )
+    .await?;
     delete_in_library(id, state.writer(), |id| {
         state.enqueue(
             xaga_core::embeddings::Tier::Interactive,
@@ -308,15 +330,19 @@ mod tests {
         let source = writer.create_tag("Research".into()).await.unwrap().tag;
         let destination = writer.create_tag("Work".into()).await.unwrap().tag;
         let before = std::fs::read(xaga_core::library::tags_path(dir.path())).unwrap();
-        let refused = merge_in_library(source.id.clone(), destination.id.clone(), None, |_| {
-            panic!("read-only enqueue")
-        })
+        let refused = merge_in_library(
+            source.id.clone(),
+            destination.id.clone(),
+            None,
+            None,
+            |_| panic!("read-only enqueue"),
+        )
         .await
         .unwrap_err();
         assert_eq!(refused.code(), "library:read-only");
         assert!(super::super::is_write_refused("merge_tags", true));
         assert!(
-            merge_in_library(source.id, destination.id, Some(writer.clone()), drop)
+            merge_in_library(source.id, destination.id, None, Some(writer.clone()), drop)
                 .await
                 .is_err()
         );

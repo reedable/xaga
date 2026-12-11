@@ -48,7 +48,13 @@ impl PendingMove {
         }
     }
 
-    fn begin(library: &Path, id: &str, to_trash: bool, journal: &Path) -> Result<Self, EntryError> {
+    fn begin(
+        library: &Path,
+        id: &str,
+        to_trash: bool,
+        journal: &Path,
+        token: Option<WriteToken>,
+    ) -> Result<Self, EntryError> {
         let mut pending = Self {
             to_trash,
             files: Vec::new(),
@@ -81,11 +87,20 @@ impl PendingMove {
         }
         ensure_parents(library, journal)?;
         let data = serde_json::to_vec(&pending).map_err(io::Error::other)?;
-        crate::fs::write_atomic(journal, &data)?;
+        match token {
+            Some(token) => crate::fs::write_library_file(journal, &data, token)?,
+            None => crate::fs::write_atomic(journal, &data)?,
+        }
         Ok(pending)
     }
 
-    fn complete(self, library: &Path, id: &str, journal: &Path) -> io::Result<()> {
+    fn complete(
+        self,
+        library: &Path,
+        id: &str,
+        journal: &Path,
+        token: Option<WriteToken>,
+    ) -> io::Result<()> {
         let order = if self.to_trash {
             [ArticleFile::Pdf, ArticleFile::Companion, ArticleFile::Entry]
         } else {
@@ -95,8 +110,9 @@ impl PendingMove {
             let (source, destination) = self.paths(library, id, file);
             check_parents(library, &source)?;
             ensure_parents(library, &destination)?;
-            move_file(&source, &destination)?;
+            move_file(&source, &destination, token)?;
         }
+        ensure_owned(token)?;
         fs::remove_file(journal)?;
         sync_parent(journal)
     }
@@ -136,7 +152,7 @@ pub(crate) async fn move_article(
     library: &Path,
     id: &str,
     to_trash: bool,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<(), EntryError> {
     if !is_safe_id(id) || id == "." {
         return Err(EntryError::InvalidId);
@@ -152,13 +168,13 @@ pub(crate) async fn move_article(
         if file_metadata(&journal)?.is_some() {
             let pending = read_pending(&journal)?;
             let same_direction = pending.to_trash == to_trash;
-            pending.complete(&library, &id, &journal)?;
+            pending.complete(&library, &id, &journal, Some(token))?;
             if same_direction {
                 return Ok(());
             }
         }
-        let pending = PendingMove::begin(&library, &id, to_trash, &journal)?;
-        pending.complete(&library, &id, &journal)?;
+        let pending = PendingMove::begin(&library, &id, to_trash, &journal, Some(token))?;
+        pending.complete(&library, &id, &journal, Some(token))?;
         Ok(())
     })
     .await
@@ -185,7 +201,7 @@ pub(super) fn recover(library: &Path, _lock: &FileLock) -> io::Result<()> {
             .and_then(|id| id.to_str())
             .filter(|id| is_safe_id(id) && *id != ".")
             .ok_or_else(|| conflict(&path))?;
-        read_pending(&path)?.complete(library, id, &path)?;
+        read_pending(&path)?.complete(library, id, &path, None)?;
     }
     Ok(())
 }
@@ -208,9 +224,17 @@ fn read_pending(path: &Path) -> io::Result<PendingMove> {
     Ok(pending)
 }
 
-fn move_file(source: &Path, destination: &Path) -> io::Result<()> {
+/// `None` is the offline recovery that runs under its own newly acquired lock.
+fn ensure_owned(token: Option<WriteToken>) -> io::Result<()> {
+    token.map_or(Ok(()), WriteToken::ensure_owned)
+}
+
+fn move_file(source: &Path, destination: &Path, token: Option<WriteToken>) -> io::Result<()> {
     match (file_metadata(source)?, file_metadata(destination)?) {
-        (Some(_), None) => fs::hard_link(source, destination)?,
+        (Some(_), None) => {
+            ensure_owned(token)?;
+            fs::hard_link(source, destination)?
+        }
         (Some(source_meta), Some(destination_meta))
             if same_file(&source_meta, &destination_meta) => {}
         (None, Some(_)) => return sync_parent(source),
@@ -225,6 +249,7 @@ fn move_file(source: &Path, destination: &Path) -> io::Result<()> {
     // Persist the new name first. An interruption can leave both names for
     // the same file, which replay recognizes without accepting a collision.
     sync_parent(destination)?;
+    ensure_owned(token)?;
     fs::remove_file(source)?;
     sync_parent(source)
 }
@@ -311,7 +336,7 @@ mod tests {
         }
         let id = "article";
         let journal = trash_journal_dir(library).join(format!("{id}.json"));
-        let pending = PendingMove::begin(library, id, true, &journal).unwrap();
+        let pending = PendingMove::begin(library, id, true, &journal, None).unwrap();
         let (source, destination) = pending.paths(library, id, ArticleFile::Pdf);
         ensure_parents(library, &destination).unwrap();
         fs::hard_link(source, destination).unwrap();
@@ -330,14 +355,14 @@ mod tests {
 
         let occupied = ArticleFile::Entry.path(library, id);
         fs::write(&occupied, "occupied").unwrap();
-        assert!(PendingMove::begin(library, id, false, &journal).is_err());
+        assert!(PendingMove::begin(library, id, false, &journal, None).is_err());
         assert_eq!(fs::read_to_string(&occupied).unwrap(), "occupied");
         assert!(files.iter().all(|file| file.path(&trash, id).is_file()));
         fs::remove_file(occupied).unwrap();
 
-        PendingMove::begin(library, id, false, &journal)
+        PendingMove::begin(library, id, false, &journal, None)
             .unwrap()
-            .complete(library, id, &journal)
+            .complete(library, id, &journal, None)
             .unwrap();
         for file in files {
             assert_eq!(
@@ -364,7 +389,7 @@ fn deletion_journal(library: &Path, id: &str) -> PathBuf {
 pub(crate) async fn begin_deletion(
     library: &Path,
     id: &str,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<PendingDeletion, EntryError> {
     if !is_safe_id(id) || id == "." {
         return Err(EntryError::InvalidId);
@@ -391,7 +416,7 @@ pub(crate) async fn begin_deletion(
     };
     ensure_parents(library, &journal)?;
     let data = serde_json::to_vec(&deletion).map_err(io::Error::other)?;
-    crate::fs::write_atomic_async(journal, data).await?;
+    crate::fs::write_atomic_async(journal, data, token).await?;
     Ok(deletion)
 }
 
@@ -399,7 +424,7 @@ pub(crate) async fn finish_deletion(
     library: &Path,
     id: &str,
     retire: bool,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<(), EntryError> {
     if !is_safe_id(id) || id == "." {
         return Err(EntryError::InvalidId);
@@ -413,6 +438,7 @@ pub(crate) async fn finish_deletion(
             return Err(EntryError::NotFound);
         }
         if retire {
+            token.ensure_owned()?;
             fs::remove_file(&journal)?;
             sync_parent(&journal)?;
             return Ok(());
@@ -422,6 +448,7 @@ pub(crate) async fn finish_deletion(
             let path = file.path(&root, &id);
             check_parents(&library, &path)?;
             if file_metadata(&path)?.is_some() {
+                token.ensure_owned()?;
                 fs::remove_file(&path)?;
                 sync_parent(&path)?;
             }
@@ -430,6 +457,7 @@ pub(crate) async fn finish_deletion(
         check_parents(&library, &images)?;
         match fs::symlink_metadata(&images) {
             Ok(metadata) if metadata.is_dir() => {
+                token.ensure_owned()?;
                 fs::remove_dir_all(&images)?;
                 sync_parent(&images)?;
             }

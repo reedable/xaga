@@ -1767,7 +1767,7 @@ mod annotation_tag_index_tests {
         }
         db.add_batch(rows).await.unwrap();
         let snapshot =
-            crate::tags::merge::begin(&writer, &db, research.id.clone(), work.id.clone())
+            crate::tags::merge::begin(&writer, &db, research.id.clone(), work.id.clone(), None)
                 .await
                 .unwrap();
         let survivor = snapshot.merging[0].survivor_id.clone();

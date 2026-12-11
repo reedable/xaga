@@ -83,9 +83,9 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
   );
 
   const deleteTopic = useCallback(
-    async (id: string) => {
+    async (id: string, smartFolderIds: string[]) => {
       const signal = abortControllerRef.current.signal;
-      await platform.deleteTopic(signal, id);
+      await platform.deleteTopic(signal, id, smartFolderIds);
     },
     [abortControllerRef, platform]
   );

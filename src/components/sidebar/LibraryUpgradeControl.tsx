@@ -16,6 +16,7 @@ import {
   type LibraryStatus,
   type LibraryUpgrade,
 } from "../../platform/Platform";
+import { subscribe } from "../../hooks/useEvents";
 import css from "./Sidebar.module.css";
 
 const releasesUrl = "https://github.com/reedable/xaga/releases";
@@ -35,7 +36,7 @@ function explanation(status: LibraryStatus): string {
     case "invalid_metadata":
       return `${status.metadataError} Correct the metadata problem before reopening the library. Xaga has left it unchanged.`;
     case "lock_unavailable":
-      return "This Xaga instance has no library write lock. Close other processes using this library and reopen it. No upgrade is required.";
+      return "This Xaga instance has no library write lock. Close other processes using this library, then return to this window. If it stays read-only, reopen the library. No upgrade is required.";
     default:
       return "Reopen this library to establish compatibility and write access.";
   }
@@ -87,6 +88,25 @@ export default function LibraryUpgradeControl({
     return () => {
       mounted.current = false;
     };
+  }, [platform]);
+
+  useEffect(() => {
+    let latest = 0;
+    return subscribe(() =>
+      platform.onLibraryModeChanged((readOnly) => {
+        const request = ++latest;
+        if (!readOnly) setOpen(false);
+        platform
+          .getLibraryStatus()
+          .then((value) => {
+            if (mounted.current && request === latest) {
+              setStatus(value);
+              setError(null);
+            }
+          })
+          .catch(() => {});
+      })
+    );
   }, [platform]);
 
   const restart = useCallback(async () => {

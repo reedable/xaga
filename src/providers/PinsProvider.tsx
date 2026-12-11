@@ -67,7 +67,10 @@ export default function PinsProvider({ children }: { children: ReactNode }) {
   }, [indexing, platform, refresh, pushError]);
   const setPin = useCallback(
     async (target: PinTarget, pinned: boolean, placement?: PinPlacement) => {
-      if (placement) await platform.setPin(target, pinned, placement);
+      // Removing a Smart Folder shortcut removes the folder with it.
+      if (target.type === "smart-folder" && !pinned)
+        await platform.editSmartFolder({ action: "delete", id: target.id });
+      else if (placement) await platform.setPin(target, pinned, placement);
       else await platform.setPin(target, pinned);
       await refresh().catch(pushError);
     },

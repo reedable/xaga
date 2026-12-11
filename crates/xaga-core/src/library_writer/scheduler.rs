@@ -27,6 +27,8 @@ pub(super) async fn dispatch_loop(
     let mut ready_regular: VecDeque<String> = VecDeque::new();
     let mut in_flight: usize = 0;
     let mut shutdown_ack: Option<oneshot::Sender<()>> = None;
+    // Present once write ownership is lost; nothing further is dispatched.
+    let mut abort_ack: Option<oneshot::Sender<()>> = None;
 
     let (completion_tx, completion_rx) = flume::unbounded::<String>();
 
@@ -49,10 +51,29 @@ pub(super) async fn dispatch_loop(
                     ),
                     Msg::Submit(Tier::Regular, op) => {
                         log::info!("library writer: shutdown — refusing {}", op.label());
-                        op.refuse();
+                        op.refuse(|| WriterError::ShuttingDown);
                     }
                     Msg::Shutdown(_) => {}
+                    Msg::Abort(ack) => {
+                        abort_ack = Some(ack);
+                        refuse_queued(&mut lanes, &mut ready_interactive, &mut ready_regular);
+                    }
                 }
+            }
+        }
+
+        if abort_ack.is_some() {
+            refuse_queued(&mut lanes, &mut ready_interactive, &mut ready_regular);
+            while let Ok(msg) = rx.try_recv() {
+                if let Msg::Submit(_, op) = msg {
+                    op.refuse(|| WriterError::OwnershipLost);
+                }
+            }
+            if in_flight == 0
+                && let Some(ack) = abort_ack.take()
+            {
+                let _ = ack.send(());
+                return;
             }
         }
 
@@ -93,10 +114,14 @@ pub(super) async fn dispatch_loop(
         tokio::select! {
             msg = rx.recv_async() => match msg {
                 Ok(Msg::Submit(tier, op)) => {
+                    if abort_ack.is_some() {
+                        op.refuse(|| WriterError::OwnershipLost);
+                        continue;
+                    }
                     if shutdown_ack.is_some() && tier == Tier::Regular {
                         // Drop policy: Regular is re-derivable by tier contract.
                         log::info!("library writer: shutdown — refusing {}", op.label());
-                        op.refuse();
+                        op.refuse(|| WriterError::ShuttingDown);
                         continue;
                     }
                     intake(&mut lanes, &mut ready_interactive, &mut ready_regular, tier, *op);
@@ -105,6 +130,7 @@ pub(super) async fn dispatch_loop(
                     shutdown_ack = Some(ack);
                     purge_regular(&mut lanes, &mut ready_interactive, &mut ready_regular);
                 }
+                Ok(Msg::Abort(ack)) => abort_ack = Some(ack),
                 // Every handle dropped: exit once in-flight work lands. Pending queued
                 // ops can have no listeners, but complete them anyway — they were
                 // accepted, and durability beats speed on the way out.
@@ -167,6 +193,24 @@ fn relist(
     }
 }
 
+/// Ownership loss: refuse every queued op of either tier.
+fn refuse_queued(
+    lanes: &mut HashMap<String, Lane>,
+    ready_interactive: &mut VecDeque<String>,
+    ready_regular: &mut VecDeque<String>,
+) {
+    for lane in lanes.values_mut() {
+        for (_, op) in lane.queue.drain(..) {
+            log::warn!("library writer: ownership lost — refusing {}", op.label());
+            op.refuse(|| WriterError::OwnershipLost);
+        }
+        lane.listed = false;
+    }
+    ready_interactive.clear();
+    ready_regular.clear();
+    lanes.retain(|_, lane| lane.busy);
+}
+
 /// Shutdown drop: refuse every queued Regular op, then rebuild the ready lists around
 /// what remains (all Interactive). In-flight ops are untouched — they complete.
 fn purge_regular(
@@ -183,7 +227,7 @@ fn purge_regular(
                 Tier::Regular => {
                     dropped += 1;
                     log::info!("library writer: shutdown — dropping queued {}", op.label());
-                    op.refuse();
+                    op.refuse(|| WriterError::ShuttingDown);
                 }
             }
         }

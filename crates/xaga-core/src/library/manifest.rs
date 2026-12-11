@@ -142,7 +142,7 @@ impl LibraryManifest {
         dir: &Path,
         version: LibraryVersion,
         enabled: bool,
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<(), LibraryFormatError> {
         let mut manifest = Self::read(dir)?.ok_or(LibraryFormatError::NotWritable)?;
         if !manifest.matches_version(version) {
@@ -150,7 +150,7 @@ impl LibraryManifest {
         }
         if manifest.document_indexing != enabled {
             manifest.document_indexing = enabled;
-            manifest.write(dir)?;
+            manifest.write(dir, Some(token))?;
         }
         Ok(())
     }
@@ -163,7 +163,7 @@ impl LibraryManifest {
         dir: &Path,
         version: LibraryVersion,
         enabled: bool,
-        _token: crate::library_writer::WriteToken,
+        token: crate::library_writer::WriteToken,
     ) -> Result<(), LibraryFormatError> {
         let mut manifest = Self::read(dir)?.ok_or(LibraryFormatError::NotWritable)?;
         if !manifest.matches_version(version) {
@@ -171,7 +171,7 @@ impl LibraryManifest {
         }
         if manifest.reading_history != enabled {
             manifest.reading_history = enabled;
-            manifest.write(dir)?;
+            manifest.write(dir, Some(token))?;
         }
         Ok(())
     }
@@ -243,12 +243,21 @@ impl LibraryManifest {
     pub fn matches_version(&self, version: LibraryVersion) -> bool {
         self.migration.is_none() && self.format_version == Some(version)
     }
-    fn write(&self, dir: &Path) -> Result<(), LibraryFormatError> {
+    /// `token` is `None` for initialization and conversion under an exclusive lock.
+    fn write(
+        &self,
+        dir: &Path,
+        token: Option<crate::library_writer::WriteToken>,
+    ) -> Result<(), LibraryFormatError> {
         self.validate()?;
         let yaml =
             noyalib::to_string_with_config(self, &SerializerConfig::new().block_scalars(false))
                 .map_err(|error| LibraryFormatError::Invalid(error.to_string()))?;
-        crate::fs::write_atomic(&super::manifest_path(dir), yaml.as_bytes())?;
+        let path = super::manifest_path(dir);
+        match token {
+            Some(token) => crate::fs::write_library_file(&path, yaml.as_bytes(), token)?,
+            None => crate::fs::write_atomic(&path, yaml.as_bytes())?,
+        }
         Ok(())
     }
     /// Initialize a new library after the caller verifies emptiness under its lock.
@@ -263,7 +272,7 @@ impl LibraryManifest {
             document_indexing: default_document_indexing(),
             reading_history: false,
         }
-        .write(dir)
+        .write(dir, None)
     }
     /// Persist the pending state before callers mutate source files or caches.
     /// None means this library already completed the current storage upgrade.
@@ -307,7 +316,7 @@ impl LibraryManifest {
         // Same-target retries reuse the marker. A newer app advances only the
         // pending target, retaining the original completed source version.
         if previous.as_ref() != Some(&pending) {
-            pending.write(dir)?;
+            pending.write(dir, None)?;
         }
         Ok(Some(LibraryUpgrade {
             dir: dir.into(),
@@ -328,7 +337,7 @@ impl LibraryUpgrade<'_> {
             document_indexing: self.pending.document_indexing,
             reading_history: self.pending.reading_history,
         }
-        .write(&self.dir)
+        .write(&self.dir, None)
     }
 }
 

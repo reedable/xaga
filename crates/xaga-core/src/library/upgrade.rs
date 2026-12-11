@@ -723,7 +723,9 @@ pub async fn upgrade_library(
                     PinTarget::Entry { id } => ("entry", id),
                     PinTarget::Feed { id } => ("feed", id),
                     PinTarget::Topic { id } => ("topic", id),
-                    PinTarget::Site { .. } | PinTarget::History { .. } => return None,
+                    PinTarget::Site { .. }
+                    | PinTarget::SmartFolder { .. }
+                    | PinTarget::History { .. } => return None,
                 };
                 Some(format!(
                     "(kind = '{kind}' AND id = '{}')",

@@ -34,6 +34,8 @@ pub enum DomainEvent {
     /// An article pin changed in its authoritative file.
     EntryPinChanged(Entry),
     PinsOrganized(crate::pins::PinEdit),
+    /// A Smart Folder definition was created, edited, or removed.
+    SmartFoldersChanged,
     PinChanged {
         target: crate::pins::PinTarget,
         pinned: bool,
@@ -57,10 +59,9 @@ pub enum DomainEvent {
     FeedRefreshed(Feed),
     /// A refresh-all pass finished.
     FeedsRefreshed,
-    /// The library's runtime mode, announced at startup. `true` = this instance has no
-    /// library writer: write commands are refused (`E_READ_ONLY`) and the UI
-    /// disables write affordances. Mode is fixed for the process's lifetime — a library
-    /// switch restarts the process.
+    /// The library's runtime mode, announced at startup and when a focus check
+    /// changes it. `true` = this instance has no library writer: write commands are
+    /// refused (`E_READ_ONLY`) and the UI disables write affordances.
     LibraryModeChanged {
         is_library_read_only: bool,
     },
@@ -80,6 +81,7 @@ impl DomainEvent {
             DomainEvent::BookmarkChanged(_) => "bookmark:changed",
             DomainEvent::EntryPinChanged(_) => "entry-pin:changed",
             DomainEvent::PinsOrganized(_) => "pins:organized",
+            DomainEvent::SmartFoldersChanged => "smart-folders:changed",
             DomainEvent::PinChanged { .. } => "pin:changed",
             DomainEvent::AnnotationChanged(_) => "annotation:changed",
             DomainEvent::AnnotationReplaced(_) => "annotation:replaced",
@@ -136,6 +138,7 @@ mod tests {
             DomainEvent::BookmarkChanged(entry()),
             DomainEvent::EntryPinChanged(entry()),
             DomainEvent::PinsOrganized(crate::pins::PinEdit::RemoveGroup { id: "group".into() }),
+            DomainEvent::SmartFoldersChanged,
             DomainEvent::PinChanged {
                 target: crate::pins::PinTarget::Entry { id: "entry".into() },
                 pinned: true,
@@ -213,6 +216,7 @@ mod tests {
                 "bookmark:changed",
                 "entry-pin:changed",
                 "pins:organized",
+                "smart-folders:changed",
                 "pin:changed",
                 "annotation:changed",
                 "annotation:replaced",

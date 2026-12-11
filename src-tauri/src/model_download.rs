@@ -71,6 +71,7 @@ pub(crate) async fn download(
             false,
             false,
             false,
+            false,
             rules,
             &[],
             false,

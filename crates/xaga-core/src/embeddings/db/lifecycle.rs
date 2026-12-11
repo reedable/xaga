@@ -1,6 +1,17 @@
 use super::*;
 
 impl EmbeddingsDb {
+    /// Refuses every later mutation through this handle and its clones once write
+    /// ownership is lost. A mutation already submitted may finish.
+    pub(crate) fn guard_mutations(&mut self, ownership: crate::library_writer::Ownership) {
+        self.ownership = Some(ownership);
+    }
+
+    pub(super) fn ensure_owned(&self) -> std::io::Result<()> {
+        self.ownership
+            .map_or(Ok(()), crate::library_writer::Ownership::ensure_owned)
+    }
+
     /// Bulk CLI maintenance uses the same compaction/pruning as the service,
     /// then catches scalar indexes up with newly written fragments.
     pub(crate) async fn maintain(&self) -> Result<(), EmbeddingsError> {
@@ -10,6 +21,7 @@ impl EmbeddingsDb {
         }
         self.compact().await?;
         self.ensure_indexes().await?;
+        self.ensure_owned()?;
         self.table
             .optimize(lancedb::table::optimize::OptimizeAction::Index(
                 Default::default(),
@@ -46,6 +58,7 @@ impl EmbeddingsDb {
             _connection: connection,
             table,
             schema,
+            ownership: None,
         })
     }
 
@@ -109,6 +122,7 @@ impl EmbeddingsDb {
                     _connection: connection,
                     table,
                     schema,
+                    ownership: None,
                 })
             }
             // First run: the table genuinely does not exist yet — create it empty.
@@ -120,6 +134,7 @@ impl EmbeddingsDb {
                     _connection: connection,
                     table,
                     schema,
+                    ownership: None,
                 })
             }
             // The table exists but failed to open. Surface the error — never recreate/overwrite,
@@ -131,8 +146,10 @@ impl EmbeddingsDb {
     /// Drops and recreates the "documents" table, erasing all indexed data.
     /// The `EmbeddingsDb` instance remains valid and ready for new inserts.
     pub(crate) async fn reset(&mut self) -> Result<(), EmbeddingsError> {
+        self.ensure_owned()?;
         self._connection.drop_table("documents", &[]).await?;
 
+        self.ensure_owned()?;
         create_empty_documents_table(&self._connection, &self.schema).await?;
         self.table = self._connection.open_table("documents").execute().await?;
         Ok(())
@@ -167,6 +184,7 @@ impl EmbeddingsDb {
             if indexed.contains(col) {
                 continue;
             }
+            self.ensure_owned()?;
             self.table
                 .create_index(&[col], lancedb::index::Index::BTree(Default::default()))
                 .execute()
@@ -180,6 +198,7 @@ impl EmbeddingsDb {
             if indexed.contains(col) {
                 continue;
             }
+            self.ensure_owned()?;
             self.table
                 .create_index(&[col], lancedb::index::Index::Bitmap(Default::default()))
                 .execute()
@@ -188,6 +207,7 @@ impl EmbeddingsDb {
             log::info!("EmbeddingsDb: created Bitmap index on `{col}`");
         }
         if !indexed.contains("tags") {
+            self.ensure_owned()?;
             self.table
                 .create_index(
                     &["tags"],
@@ -225,6 +245,7 @@ impl EmbeddingsDb {
         use lancedb::table::optimize::{CompactionOptions, Duration, OptimizeAction};
 
         log::info!("EmbeddingsDb::compact: compacting fragments");
+        self.ensure_owned()?;
         self.table
             .optimize(OptimizeAction::Compact {
                 options: CompactionOptions::default(),
@@ -234,6 +255,7 @@ impl EmbeddingsDb {
             .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
 
         log::info!("EmbeddingsDb::compact: pruning old versions");
+        self.ensure_owned()?;
         self.table
             .optimize(OptimizeAction::Prune {
                 older_than: Some(Duration::zero()),

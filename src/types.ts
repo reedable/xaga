@@ -165,6 +165,7 @@ export type NavigationState = {
   topicId?: Topic["id"];
   feedId?: Feed["id"];
   siteHostname?: Site["id"];
+  smartFolderId?: string;
   shortcutId?: Shortcut["id"];
   articleScopeId?: Entry["id"];
   entryId?: Entry["id"];

@@ -337,6 +337,25 @@ pub(crate) async fn set_publisher_javascript_allowed(
 }
 
 #[tauri::command]
+pub(crate) async fn get_indexed_db_allowed(state: State<'_, AppState>) -> Result<bool, AppError> {
+    Ok(*state.indexed_db_allowed.read().unwrap())
+}
+
+#[tauri::command]
+pub(crate) async fn set_indexed_db_allowed(
+    value: bool,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    match update_settings(&state, |s| s.indexed_db_allowed = Some(value))? {
+        SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
+        SettingsOutcome::Written(_) => {
+            *state.indexed_db_allowed.write().unwrap() = value;
+            Ok(())
+        }
+    }
+}
+
+#[tauri::command]
 pub async fn get_import_max_bytes(state: State<'_, AppState>) -> Result<u64, AppError> {
     Ok(*state.import_max_bytes.read().unwrap())
 }

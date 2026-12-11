@@ -10,7 +10,7 @@ pub(crate) async fn resume(writer: &LibraryWriter) -> Result<(), WriterError> {
     let mut tasks = writer.rename_tasks.lock().unwrap();
     tasks.retain(|_, task| !task.is_finished());
     if writer.is_shutting_down() {
-        return Err(WriterError::ShuttingDown);
+        return Err(writer.refusal());
     }
     for id in store.snapshot().renaming {
         let generation = writer
@@ -132,7 +132,7 @@ async fn run(writer: &LibraryWriter, id: &str) -> Result<(), WriterError> {
     };
     loop {
         if writer.is_shutting_down() {
-            return Err(WriterError::ShuttingDown);
+            return Err(writer.refusal());
         }
         let store = Tags::read(writer.library_dir()).await?;
         let Some((mut revision, old, new, progress)) = state(&store, id) else {
@@ -159,7 +159,7 @@ async fn run(writer: &LibraryWriter, id: &str) -> Result<(), WriterError> {
                     .map_err(|error| TagsError::Invalid(error.to_string()))?;
                 loop {
                     if writer.is_shutting_down() {
-                        return Err(WriterError::ShuttingDown);
+                        return Err(writer.refusal());
                     }
                     let ids = db
                         .tag_entry_id_batch(id, after.as_deref(), BATCH_SIZE)

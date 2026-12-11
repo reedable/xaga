@@ -1,7 +1,6 @@
 import { Button, Dialog } from "@mui/material";
 import ErrorConsole from "./components/ErrorConsole";
 import LibraryUpgradeControl from "./components/sidebar/LibraryUpgradeControl";
-import { useLibraryReadOnly } from "./hooks/useLibraryReadOnly";
 import { SidebarSortProvider } from "./providers/SidebarSortProvider";
 import { useEffect, useState } from "react";
 import { NavigationProvider } from "./providers/NavigationProvider";
@@ -24,6 +23,7 @@ import { useSettings } from "./hooks/useSettings";
 import { usePlatform } from "./platform/Platform";
 import { ExpandedListProvider } from "./providers/ExpandedListProvider";
 import { AllEntitiesCountsProvider } from "./providers/AllEntitiesCountsProvider";
+import SmartFoldersProvider from "./providers/SmartFoldersProvider";
 import PinsProvider from "./providers/PinsProvider";
 import FeedsProvider from "./providers/FeedsProvider";
 import { TopicsProvider } from "./providers/TopicsProvider";
@@ -41,7 +41,6 @@ export default function App({ entryPoint }: { entryPoint: string }) {
   }, []);
   const { library } = useSettings();
   const embeddingStartupState = useEmbeddingStartupState();
-  const isLibraryReadOnly = useLibraryReadOnly();
   const [libraryBadgeContainer, setLibraryBadgeContainer] =
     useState<HTMLSpanElement | null>(null);
   const startupReady =
@@ -103,46 +102,48 @@ export default function App({ entryPoint }: { entryPoint: string }) {
       ) : (
         <BrowserRouter>
           <ModelDownloadControl state={embeddingStartupState} />
-          {isLibraryReadOnly && (
-            <LibraryUpgradeControl badgeContainer={libraryBadgeContainer} />
-          )}
+          {/* Stays mounted so a later loss of write ownership does not reopen
+              the startup choice. The badge slot exists only while read-only. */}
+          <LibraryUpgradeControl badgeContainer={libraryBadgeContainer} />
           {startupReady && (
             <NavigationProvider>
               <HistoryNavigationProvider>
                 <SidebarSortProvider>
                   <ExpandedListProvider>
                     <PinsProvider>
-                      <TopicsProvider>
-                        <FeedsProvider>
-                          <SitesProvider
-                            enabled={embeddingStartupState === "available"}
-                          >
-                            <TagsProvider
+                      <SmartFoldersProvider>
+                        <TopicsProvider>
+                          <FeedsProvider>
+                            <SitesProvider
                               enabled={embeddingStartupState === "available"}
                             >
-                              <Routes>
-                                <Route
-                                  path="/"
-                                  element={
-                                    <AllEntitiesCountsProvider>
-                                      <AppLayout
-                                        libraryBadgeRef={
-                                          setLibraryBadgeContainer
-                                        }
-                                      />
-                                      {isCaptureMode && <CaptureReady />}
-                                    </AllEntitiesCountsProvider>
-                                  }
-                                />
-                                <Route
-                                  path="*"
-                                  element={<Navigate to="/" replace />}
-                                />
-                              </Routes>
-                            </TagsProvider>
-                          </SitesProvider>
-                        </FeedsProvider>
-                      </TopicsProvider>
+                              <TagsProvider
+                                enabled={embeddingStartupState === "available"}
+                              >
+                                <Routes>
+                                  <Route
+                                    path="/"
+                                    element={
+                                      <AllEntitiesCountsProvider>
+                                        <AppLayout
+                                          libraryBadgeRef={
+                                            setLibraryBadgeContainer
+                                          }
+                                        />
+                                        {isCaptureMode && <CaptureReady />}
+                                      </AllEntitiesCountsProvider>
+                                    }
+                                  />
+                                  <Route
+                                    path="*"
+                                    element={<Navigate to="/" replace />}
+                                  />
+                                </Routes>
+                              </TagsProvider>
+                            </SitesProvider>
+                          </FeedsProvider>
+                        </TopicsProvider>
+                      </SmartFoldersProvider>
                     </PinsProvider>
                   </ExpandedListProvider>
                 </SidebarSortProvider>

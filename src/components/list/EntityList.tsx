@@ -14,6 +14,7 @@ import {
   Tooltip,
   Typography,
   type SelectChangeEvent,
+  Alert,
 } from "@mui/material";
 import {
   useCallback,
@@ -24,7 +25,8 @@ import {
   type MouseEvent,
 } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
-import { useLocation, useNavigationType } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
 import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import {
@@ -68,7 +70,7 @@ type EntityListProps = {
 };
 
 export function EntityList({
-  filter: listFilter,
+  filter: collectionFilter,
   onFilterChange,
   className,
   isSelectableHeader,
@@ -94,8 +96,28 @@ export function EntityList({
     replaceAnnotationSelection,
     state,
     selectTags,
+    leaveSmartFolder,
     selectHistoryPeriod,
   } = useRouter();
+  const navigate = useNavigate();
+  const smartFolders = useSmartFolders();
+  const { smartFolderId } = state;
+  // A Smart Folder opens at All and leaves the other collections' filter alone.
+  const [smartFilter, setSmartFilter] = useState<{
+    id?: string;
+    filter: Filter;
+  }>({ id: smartFolderId, filter: "all" });
+  if (smartFilter.id !== smartFolderId)
+    setSmartFilter({ id: smartFolderId, filter: "all" });
+  const listFilter = smartFolderId ? smartFilter.filter : collectionFilter;
+  const removedFolder = (id: string | undefined) =>
+    !!id &&
+    smartFolders.hasLoaded &&
+    !smartFolders.folders.some((folder) => folder.id === id);
+  const openFolderRemoved = removedFolder(smartFolderId);
+  useEffect(() => {
+    if (openFolderRemoved) leaveSmartFolder();
+  }, [openFolderRemoved, leaveSmartFolder]);
   const [headerOpen, setHeaderOpen] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<Filter>();
   const [trashState, setTrashState] = useState<Record<string, boolean>>({});
@@ -136,6 +158,9 @@ export function EntityList({
     feedId,
     topicId,
     siteHostname,
+    smartFolder,
+    folderUnavailable,
+    missing,
     topics,
     feeds,
     loadingFeeds,
@@ -162,23 +187,34 @@ export function EntityList({
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const itemRefs = useRef(new Map<string, HTMLDivElement>());
 
+  const { setEditing } = smartFolders;
   const handleEdit = useMemo(() => {
+    if (smartFolder) return () => setEditing(smartFolder);
     if (isSite(selectedScope)) return () => onEditSite?.(selectedScope);
     if (!isManagedCollection(selectedScope)) return undefined;
     if (isFeed(selectedScope)) return () => onEditFeed(selectedScope);
     if (isTopic(selectedScope)) return () => onEditTopic(selectedScope);
     return undefined;
-  }, [selectedScope, onEditFeed, onEditTopic, onEditSite]);
+  }, [
+    smartFolder,
+    setEditing,
+    selectedScope,
+    onEditFeed,
+    onEditTopic,
+    onEditSite,
+  ]);
 
   const activePinKey = articleScopeId
     ? `pin:entry:${articleScopeId}`
-    : feedId
-      ? `pin:feed:${feedId}`
-      : topicId
-        ? `pin:topic:${topicId}`
-        : siteHostname
-          ? `pin:site:${siteHostname}`
-          : undefined;
+    : smartFolderId
+      ? `pin:smart-folder:${smartFolderId}`
+      : feedId
+        ? `pin:feed:${feedId}`
+        : topicId
+          ? `pin:topic:${topicId}`
+          : siteHostname
+            ? `pin:site:${siteHostname}`
+            : undefined;
   const scopeValues = [
     articleScopeId ? `article:${articleScopeId}` : selectedScope.id,
   ];
@@ -306,11 +342,31 @@ export function EntityList({
   const handleFilter = useCallback(
     (_event: MouseEvent<HTMLElement>, value: string) => {
       if (!isFilter(value)) return;
-      if (state.historyPeriod) setHistoryFilter(value);
+      if (smartFolderId) setSmartFilter({ id: smartFolderId, filter: value });
+      else if (state.historyPeriod) setHistoryFilter(value);
       else onFilterChange(value);
     },
-    [onFilterChange, state.historyPeriod]
+    [onFilterChange, smartFolderId, state.historyPeriod]
   );
+
+  const historyIndex = useRef(0);
+  const skippedKey = useRef("");
+  const savedFolderRemoved = removedFolder(
+    (location.state as { smartFolderId?: string } | null)?.smartFolderId
+  );
+  useEffect(() => {
+    const index = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    const direction = index < historyIndex.current ? -1 : 1;
+    historyIndex.current = index;
+    if (
+      navigationType === "POP" &&
+      savedFolderRemoved &&
+      skippedKey.current !== location.key
+    ) {
+      skippedKey.current = location.key;
+      navigate(direction);
+    }
+  }, [location.key, navigationType, savedFolderRemoved, navigate]);
 
   useEffect(() => {
     if (lastLocationKey.current !== location.key) {
@@ -373,7 +429,27 @@ export function EntityList({
         </Collapse>
       </div>
 
-      {!loading && entities.length === 0 && (
+      {folderUnavailable && (
+        <div className={cx(css.List, css.Placeholder)}>
+          <Alert severity="info" data-testid="smart-folder-error">
+            Edit this Smart Folder’s criteria to use it again.
+            <ul>
+              {missing?.topicIds.map((id) => (
+                <li key={id} data-testid="missing-topic">
+                  Topic criterion: unavailable Topic ({id})
+                </li>
+              ))}
+              {missing?.tagIds.map((id) => (
+                <li key={id} data-testid="missing-tag">
+                  Tag criterion: unavailable Tag ({id})
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        </div>
+      )}
+
+      {!folderUnavailable && !loading && entities.length === 0 && (
         <div className={cx(css.List, css.Placeholder)}>
           <Typography component="div" variant="body2" color="text.disabled">
             {selectedScope.id === TRASH.id
@@ -386,16 +462,18 @@ export function EntityList({
         </div>
       )}
 
-      {entities.length > 0 && displayEntities.length === 0 && (
-        <div className={cx(css.List, css.Placeholder)}>
-          <Typography component="div" variant="body2" color="text.disabled">
-            {getEmptyMessage(
-              articleScopeId ? "all" : (filter ?? "unread"),
-              filterText
-            )}
-          </Typography>
-        </div>
-      )}
+      {!folderUnavailable &&
+        entities.length > 0 &&
+        displayEntities.length === 0 && (
+          <div className={cx(css.List, css.Placeholder)}>
+            <Typography component="div" variant="body2" color="text.disabled">
+              {getEmptyMessage(
+                articleScopeId ? "all" : (filter ?? "unread"),
+                filterText
+              )}
+            </Typography>
+          </div>
+        )}
 
       {historyPeriod && (nextHistoryPage || !onFirstHistoryPage) && (
         <div>
@@ -420,7 +498,7 @@ export function EntityList({
         </div>
       )}
 
-      {displayEntities.length > 0 && (
+      {!folderUnavailable && displayEntities.length > 0 && (
         <Virtuoso
           data-testid="entity-list-scroller"
           ref={virtuosoRef}

@@ -22,10 +22,10 @@ pub(super) async fn upsert(
     path: &Path,
     updates: &[(&str, serde_json::Value)],
     body: Option<&str>,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<String, EntryError> {
     let snapshot = read_snapshot(path).await?;
-    upsert_from_snapshot(path, updates, body, snapshot, _token).await
+    upsert_from_snapshot(path, updates, body, snapshot, token).await
 }
 
 pub(super) async fn read_snapshot(path: &Path) -> Result<Option<String>, EntryError> {
@@ -42,7 +42,7 @@ pub(crate) async fn upsert_from_snapshot(
     updates: &[(&str, serde_json::Value)],
     body: Option<&str>,
     snapshot: Option<String>,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<String, EntryError> {
     let raw = snapshot.as_deref().unwrap_or("---\n{}\n---\n");
     let fm = parse_document(raw)?.0;
@@ -65,6 +65,7 @@ pub(crate) async fn upsert_from_snapshot(
         path.to_owned(),
         ValidatedDocument(rendered.clone()),
         snapshot,
+        token,
     )
     .await?;
     Ok(rendered)
@@ -115,12 +116,17 @@ fn identity_document(raw: &str, path: &Path) -> Result<String, EntryError> {
     Ok(rendered)
 }
 
-pub(crate) async fn repair_identity(path: &Path, _token: WriteToken) -> Result<(), EntryError> {
+pub(crate) async fn repair_identity(path: &Path, token: WriteToken) -> Result<(), EntryError> {
     let raw = crate::fs::read_md_capped(path).await?;
     let rendered = identity_document(&raw, path)?;
     if raw != rendered {
-        crate::fs::write_markdown_async(path.to_owned(), ValidatedDocument(rendered), Some(raw))
-            .await?;
+        crate::fs::write_markdown_async(
+            path.to_owned(),
+            ValidatedDocument(rendered),
+            Some(raw),
+            token,
+        )
+        .await?;
     }
     Ok(())
 }
@@ -170,7 +176,7 @@ pub(super) async fn patch_annotation_field(
     key: &str,
     value: Option<serde_json::Value>,
     snapshot: String,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<(), EntryError> {
     let raw = identity_document(&snapshot, path)?;
     let trimmed = raw.trim_start();
@@ -354,8 +360,13 @@ pub(super) async fn patch_annotation_field(
         )
         .into());
     }
-    crate::fs::write_markdown_async(path.to_owned(), ValidatedDocument(rendered), Some(snapshot))
-        .await?;
+    crate::fs::write_markdown_async(
+        path.to_owned(),
+        ValidatedDocument(rendered),
+        Some(snapshot),
+        token,
+    )
+    .await?;
     Ok(())
 }
 
@@ -599,9 +610,13 @@ mod tests {
         std::fs::write(&path, ORIGINAL).unwrap();
         assert!(crate::fs::write_atomic(&path, b"replacement").is_err());
         assert!(
-            crate::fs::write_atomic_async(path.clone(), b"replacement".to_vec())
-                .await
-                .is_err()
+            crate::fs::write_atomic_async(
+                path.clone(),
+                b"replacement".to_vec(),
+                WriteToken::for_test()
+            )
+            .await
+            .is_err()
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), ORIGINAL);
     }

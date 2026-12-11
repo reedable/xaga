@@ -10,9 +10,9 @@ mod theme;
 use menus::{set_find_enabled, update_show_sidebar_checkmark, update_view_checkmarks};
 use settings::{
     AccountLock, DEFAULT_FEED_MAX_BODY_BYTES, DEFAULT_FEED_TIMEOUT_SECS, DEFAULT_IMPORT_MAX_BYTES,
-    DEFAULT_LOAD_REMOTE_IMAGE, DEFAULT_LOADER_TIMEOUT_SECS, DEFAULT_PUBLISHER_JAVASCRIPT_ALLOWED,
-    SettingsOutcome, UserSettings, account_lease, load_settings, settings_mtime, settings_path,
-    stale_view_error, update_settings,
+    DEFAULT_INDEXED_DB_ALLOWED, DEFAULT_LOAD_REMOTE_IMAGE, DEFAULT_LOADER_TIMEOUT_SECS,
+    DEFAULT_PUBLISHER_JAVASCRIPT_ALLOWED, SettingsOutcome, UserSettings, account_lease,
+    load_settings, settings_mtime, settings_path, stale_view_error, update_settings,
 };
 use shutdown::{
     begin_shutdown, drain_and_release_writer, handle_run_event, install_signal_handler,
@@ -48,6 +48,7 @@ mod sidebar_sort;
 mod ui_network;
 #[cfg(target_os = "macos")]
 mod webview_policy;
+mod write_ownership;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -61,7 +62,8 @@ use xaga_core::embeddings::{Embedder, EmbeddingService, EmbeddingsDb, Job, Shutd
 use xaga_core::network_proxy;
 
 /// The open library and the write right to it, guarded as ONE unit: the path and the writer
-/// change together (both settled at startup; `set_library` restarts the process), so a
+/// change together under one lock (the path is settled at startup, since `set_library`
+/// restarts the process; the writer can change on focus, see `write_ownership`), so a
 /// reader always sees "which library" and "may I write it" as one consistent snapshot.
 ///
 /// The `LibraryWriter` (present only in read-write mode) owns the library flock and is the
@@ -80,6 +82,11 @@ pub(crate) struct AppState {
     pub(crate) indexing_reads: tokio::sync::RwLock<()>,
     pub(crate) indexing_transition: tokio::sync::Mutex<()>,
     pub(crate) shutdown_started: std::sync::atomic::AtomicBool,
+    /// Wakes a write-ownership transition so shutdown does not wait for recovery.
+    pub(crate) shutdown_requested: tokio::sync::Notify,
+    /// Whether focus may acquire write ownership: the startup read-only cause was
+    /// an unavailable lock, or this instance later lost ownership.
+    pub(crate) write_reacquisition_eligible: std::sync::atomic::AtomicBool,
     pub(crate) embedding_initialization: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     pub(crate) read_only_startup: Arc<tokio::sync::Notify>,
     pub(crate) library_upgrade: Arc<Mutex<commands::library::UpgradeState>>,
@@ -118,6 +125,7 @@ pub(crate) struct AppState {
     pub(crate) load_remote_image: Arc<RwLock<bool>>,
     pub(crate) remote_images_allowed: Arc<RwLock<bool>>,
     pub(crate) publisher_javascript_allowed: Arc<RwLock<bool>>,
+    pub(crate) indexed_db_allowed: Arc<RwLock<bool>>,
     pub(crate) html_reader_view: Arc<RwLock<String>>,
     /// Port of the local SSRF-filtering proxy that loader webviews and the
     /// per-invocation fetch clients (see [`fetch_client`]) are routed through.

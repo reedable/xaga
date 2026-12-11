@@ -158,7 +158,7 @@ fn main() {
         let completed = done.clone();
         let _window = WebviewWindowBuilder::new(app, "loader-test", WebviewUrl::External("http://loader.invalid/allowed".parse()?))
             .visible(false)
-            .with_webview_configuration(webview_policy::loader_configuration(None).unwrap())
+            .with_webview_configuration(webview_policy::loader_configuration(None, false).unwrap())
             .proxy_url(format!("http://{address}").parse()?)
             .on_document_title_changed(move |_, title| { if title == "loader-ok" { completed.fetch_add(1, Ordering::SeqCst); } })
             .build()?;

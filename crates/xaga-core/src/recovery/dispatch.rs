@@ -43,13 +43,20 @@ impl<'a> DispatchSink<'a> {
 
     /// Fresh recovery only: bulk-insert the collected rows and queue their embeds. A no-op when
     /// incremental (already enqueued during the walk). Topics first so they embed before articles.
-    async fn flush(&mut self, db: &EmbeddingsDb) {
+    /// Returns whether every batch was written.
+    async fn flush(&mut self, db: &EmbeddingsDb) -> bool {
+        let failed = std::cell::Cell::new(false);
         if let Some((topics, articles)) = self.fresh.take() {
-            let write = async |rows| db.add_batch(rows).await;
+            let write = async |rows| {
+                let result = db.add_batch(rows).await;
+                failed.set(failed.get() || result.is_err());
+                result
+            };
             let enqueue = |tier, job| self.senders.enqueue(tier, job);
             bulk_insert_topics(topics, write, enqueue).await;
             bulk_insert_articles(articles, write, enqueue).await;
         }
+        !failed.get()
     }
 }
 
@@ -99,6 +106,7 @@ pub(crate) async fn dispatch_recovery(
     embedder: &Arc<Embedder>,
     senders: &Senders,
     writer: &crate::library_writer::LibraryWriter,
+    reconciled: Option<tokio::sync::oneshot::Sender<bool>>,
 ) {
     // Compact the DB before queuing any new work to clear version files accumulated during
     // previous sessions. Without this, Lance's auto-cleanup fires mid-upsert and blocks the loop.
@@ -118,12 +126,15 @@ pub(crate) async fn dispatch_recovery(
         Ok(residue) => residue,
         Err(e) => {
             log::error!("recovery: repair_startup_embeddings failed: {e}");
+            if let Some(response) = reconciled {
+                let _ = response.send(false);
+            }
             return;
         }
     };
 
     // Fresh recovery: flush the collected rows via the bulk path. Incremental already streamed.
-    sink.flush(db).await;
+    let mut complete = sink.flush(db).await && residue.complete;
 
     log::info!(
         "recovery: {} topics + {} articles repaired, {} feeds to embed, {} to delete",
@@ -137,6 +148,7 @@ pub(crate) async fn dispatch_recovery(
     for feed in &residue.to_embed_feeds {
         if let Err(e) = embed_feed(feed, embedder, db).await {
             log::error!("recovery: embed feed {}: {e}", feed.id);
+            complete = false;
         }
     }
 
@@ -162,11 +174,26 @@ pub(crate) async fn dispatch_recovery(
                         "recovery: reverse-index reconcile for topic {} failed: {e}",
                         topic.id
                     );
+                    complete = false;
                 }
             }
         }
         Err(e) => {
-            log::error!("recovery: list_topics for reverse-index rebuild failed: {e}")
+            log::error!("recovery: list_topics for reverse-index rebuild failed: {e}");
+            complete = false;
+        }
+    }
+
+    // A fresh recovery has already inserted its rows; only vectors are queued.
+    // Otherwise answer once the row corrections queued above have been applied.
+    if let Some(response) = reconciled {
+        if fresh {
+            let _ = response.send(complete);
+        } else {
+            senders.enqueue(
+                Tier::Maintenance,
+                Job::ConfirmRecovery { complete, response },
+            );
         }
     }
 

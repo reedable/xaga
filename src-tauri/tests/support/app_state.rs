@@ -6,6 +6,8 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
     }
     AppState {
         shutdown_started: std::sync::atomic::AtomicBool::new(false),
+        shutdown_requested: Default::default(),
+        write_reacquisition_eligible: Default::default(),
         embedding_initialization: Mutex::new(None),
         indexing_transition: tokio::sync::Mutex::new(()),
         indexing_reads: tokio::sync::RwLock::new(()),
@@ -42,6 +44,7 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
         load_remote_image: shared(true),
         remote_images_allowed: shared(true),
         publisher_javascript_allowed: shared(false),
+        indexed_db_allowed: shared(false),
         html_reader_view: shared("summary".into()),
         network_proxy_port: 0,
         http_allowed: shared(false),

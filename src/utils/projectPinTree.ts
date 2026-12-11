@@ -4,9 +4,17 @@ import type { Collection, Countable, Entry } from "../types";
 import type { SidebarSortMode } from "../hooks/useSidebarSort";
 import sortSidebarCollections from "./sortSidebarCollections";
 
+export type SmartFolderShortcut = Countable & {
+  __kind: "smart-folder";
+  id: string;
+  title: string;
+  /** A saved Topic or Tag no longer resolves. */
+  unavailable: boolean;
+};
 export type ShortcutTarget =
   | Collection
   | (Entry & Countable)
+  | SmartFolderShortcut
   | HistoryCollection;
 export type ShortcutNode = {
   reference: PinNodeRef;

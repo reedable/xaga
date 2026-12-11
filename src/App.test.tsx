@@ -108,6 +108,10 @@ it("renders the main application when embeddings are unavailable", async () => {
   ).not.toBeNull();
 });
 
+vi.mock("./providers/SmartFoldersProvider", () => ({
+  default: ({ children }: { children: ReactNode }) => children,
+}));
+
 vi.mock("./providers/PinsProvider", () => ({
   default: ({ children }: { children: ReactNode }) => children,
 }));

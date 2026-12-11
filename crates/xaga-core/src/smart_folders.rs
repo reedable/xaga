@@ -15,6 +15,7 @@ use crate::{
     library,
     library_writer::{LibraryWriter, WriteToken},
     persistence::{entries::is_safe_id, topics::TopicsError, walk},
+    pins::{PinTarget, Pins, PinsError},
     query::topics::list_topic_entities_with_writer,
     tags::{Tags, TagsError},
     types::{EntityFilter, EntitySort, ListEntity},
@@ -88,7 +89,28 @@ impl DateRange {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SmartFolderEdit {
+    /// Save a new definition, then add its shortcut at the root.
+    Create { folder: SmartFolder },
+    /// Replace the name and criteria of an existing definition.
     Save { folder: SmartFolder },
+    /// Remove the shortcut, then the definition.
+    Delete { id: String },
+}
+
+impl SmartFolderEdit {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Create { folder } | Self::Save { folder } => &folder.id,
+            Self::Delete { id } => id,
+        }
+    }
+}
+
+/// Recorded before a two-store change so that it can be finished after interruption.
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+enum Pending {
+    Create { folder: SmartFolder },
     Delete { id: String },
 }
 
@@ -98,6 +120,10 @@ pub enum SmartFolderError {
     Invalid,
     #[error("Smart Folder not found")]
     NotFound,
+    #[error("the Smart Folders affected by this change have changed")]
+    ImpactChanged,
+    #[error(transparent)]
+    Pins(#[from] PinsError),
     #[error("unavailable Smart Folder criteria (Topic IDs: {topic_ids:?}, Tag IDs: {tag_ids:?})")]
     MissingCriteria {
         topic_ids: Vec<String>,
@@ -120,6 +146,7 @@ impl SmartFolderError {
         match self {
             Self::Invalid => "smart-folder:invalid",
             Self::NotFound => "smart-folder:not-found",
+            Self::ImpactChanged => "smart-folder:impact-changed",
             Self::MissingCriteria { .. } => "smart-folder:missing-criteria",
             _ => "smart-folder:unavailable",
         }
@@ -129,6 +156,7 @@ impl SmartFolderError {
         match self {
             Self::Invalid => "The Smart Folder has an invalid name or criteria.",
             Self::NotFound => "This Smart Folder is unavailable.",
+            Self::ImpactChanged => "The affected Smart Folders changed. Review them again.",
             Self::MissingCriteria { .. } => "Some saved Topics or Tags are unavailable.",
             _ => "Xaga couldn’t read or save the Smart Folder.",
         }
@@ -193,30 +221,113 @@ pub async fn list(library_dir: &Path) -> Result<Vec<SmartFolder>, SmartFolderErr
 pub(crate) async fn edit(
     library_dir: &Path,
     edit: SmartFolderEdit,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<(), SmartFolderError> {
-    let mut folders = list(library_dir).await?;
-    match edit {
-        SmartFolderEdit::Save { folder } => {
+    resume(library_dir, token).await?;
+    let pending = match edit {
+        SmartFolderEdit::Create { folder } => {
             folder.validate()?;
-            if let Some(saved) = folders.iter_mut().find(|saved| saved.id == folder.id) {
-                *saved = folder;
-            } else {
-                folders.push(folder);
+            if list(library_dir)
+                .await?
+                .iter()
+                .any(|saved| saved.id == folder.id)
+            {
+                return Err(SmartFolderError::Invalid);
             }
+            Pending::Create { folder }
         }
         SmartFolderEdit::Delete { id } => {
-            let Some(index) = folders.iter().position(|folder| folder.id == id) else {
-                return Ok(());
+            if !is_safe_id(&id) {
+                return Err(SmartFolderError::Invalid);
+            }
+            Pending::Delete { id }
+        }
+        SmartFolderEdit::Save { folder } => {
+            folder.validate()?;
+            let mut folders = list(library_dir).await?;
+            let saved = folders
+                .iter_mut()
+                .find(|saved| saved.id == folder.id)
+                .ok_or(SmartFolderError::NotFound)?;
+            *saved = folder;
+            return write(library_dir, &folders, token).await;
+        }
+    };
+    // Refuse before recording anything if either store cannot be read.
+    list(library_dir).await?;
+    Pins::read(library_dir).await?;
+    crate::fs::write_atomic_async(
+        library::smart_folder_journal_path(library_dir),
+        serde_json::to_vec(&pending)?,
+        token,
+    )
+    .await?;
+    resume(library_dir, token).await
+}
+
+/// Finish a recorded creation or removal. Each step is safe to repeat.
+pub(crate) async fn resume(library_dir: &Path, token: WriteToken) -> Result<(), SmartFolderError> {
+    let journal = library::smart_folder_journal_path(library_dir);
+    let bytes = match tokio::fs::read(&journal).await {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    match serde_json::from_slice(&bytes)? {
+        Pending::Create { folder } => {
+            folder.validate()?;
+            let target = PinTarget::SmartFolder {
+                id: folder.id.clone(),
             };
-            folders.remove(index);
+            let mut folders = list(library_dir).await?;
+            if !folders.iter().any(|saved| saved.id == folder.id) {
+                folders.push(folder);
+                write(library_dir, &folders, token).await?;
+            }
+            Pins::set(library_dir, target, true, None, token).await?;
+        }
+        Pending::Delete { id } => {
+            let target = PinTarget::SmartFolder { id: id.clone() };
+            Pins::set(library_dir, target, false, None, token).await?;
+            let mut folders = list(library_dir).await?;
+            let count = folders.len();
+            folders.retain(|folder| folder.id != id);
+            if folders.len() != count {
+                write(library_dir, &folders, token).await?;
+            }
         }
     }
-    let bytes = serde_json::to_vec_pretty(&folders)?;
+    token.ensure_owned()?;
+    tokio::fs::remove_file(journal).await?;
+    Ok(())
+}
+
+async fn write(
+    library_dir: &Path,
+    folders: &[SmartFolder],
+    token: WriteToken,
+) -> Result<(), SmartFolderError> {
+    let bytes = serde_json::to_vec_pretty(folders)?;
     if bytes.len() as u64 > MAX_STORE_BYTES {
         return Err(SmartFolderError::Invalid);
     }
-    crate::fs::write_atomic_async(library::smart_folders_path(library_dir), bytes).await?;
+    crate::fs::write_atomic_async(library::smart_folders_path(library_dir), bytes, token).await?;
+    Ok(())
+}
+
+/// Refuse a change whose affected folders differ from the ones the user was shown.
+pub async fn require_impact(
+    library_dir: &Path,
+    topic_id: Option<&str>,
+    tag_id: Option<&str>,
+    expected: &[String],
+) -> Result<(), SmartFolderError> {
+    let affected = list_referencing(library_dir, topic_id, tag_id).await?;
+    let affected: HashSet<&str> = affected.iter().map(|folder| folder.id.as_str()).collect();
+    let expected: HashSet<&str> = expected.iter().map(String::as_str).collect();
+    if affected != expected {
+        return Err(SmartFolderError::ImpactChanged);
+    }
     Ok(())
 }
 

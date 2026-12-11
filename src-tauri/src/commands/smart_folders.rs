@@ -1,6 +1,10 @@
 use crate::{AppState, error::AppError};
 use tauri::State;
-use xaga_core::smart_folders::{self, Evaluation, SmartFolder, SmartFolderEdit};
+use xaga_core::{
+    events::DomainEvent,
+    pins::PinTarget,
+    smart_folders::{self, Evaluation, SmartFolder, SmartFolderEdit},
+};
 
 #[tauri::command]
 pub async fn list_smart_folders(state: State<'_, AppState>) -> Result<Vec<SmartFolder>, AppError> {
@@ -10,11 +14,52 @@ pub async fn list_smart_folders(state: State<'_, AppState>) -> Result<Vec<SmartF
 #[tauri::command]
 pub async fn edit_smart_folder(
     edit: SmartFolderEdit,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
-    Ok(super::require_writer(&state)?
-        .edit_smart_folder(edit)
-        .await?)
+    let writer = super::require_writer(&state)?;
+    let pinned = match &edit {
+        SmartFolderEdit::Create { .. } => Some(true),
+        SmartFolderEdit::Delete { .. } => Some(false),
+        SmartFolderEdit::Save { .. } => None,
+    };
+    let id = edit.id().to_string();
+    let result = writer.edit_smart_folder(edit).await;
+    // A failed two-store change may have saved one of them, so always announce it.
+    if let Some(pinned) = pinned {
+        crate::events::emit_domain(
+            &app,
+            DomainEvent::PinChanged {
+                target: PinTarget::SmartFolder { id },
+                pinned,
+            },
+        );
+    }
+    crate::events::emit_domain(&app, DomainEvent::SmartFoldersChanged);
+    Ok(result?)
+}
+
+/// The identity a merge accepted now would retire.
+#[tauri::command]
+pub async fn preview_tag_merge(
+    source_id: String,
+    destination_id: String,
+    state: State<'_, AppState>,
+) -> Result<String, AppError> {
+    let _indexing = state.require_document_indexing().await?;
+    let _writer = super::require_writer(&state)?;
+    let (response, receiver) = tokio::sync::oneshot::channel();
+    state.enqueue(
+        xaga_core::embeddings::Tier::Interactive,
+        xaga_core::embeddings::Job::PreviewTagMerge {
+            source: source_id,
+            destination: destination_id,
+            response,
+        },
+    );
+    Ok(receiver
+        .await
+        .map_err(|_| xaga_core::library_writer::WriterError::Closed)??)
 }
 
 #[tauri::command]

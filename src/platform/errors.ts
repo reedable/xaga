@@ -17,11 +17,13 @@ export const ERROR_CODE = [
   "tags:invalid-store",
   "tags:invalid-name",
   "tags:deleting",
+  "tags:impact-changed",
   "pins:invalid-store",
   "pins:duplicate-group-path",
   "pins:destination-unavailable",
   "smart-folder:invalid",
   "smart-folder:not-found",
+  "smart-folder:impact-changed",
   "smart-folder:missing-criteria",
   "smart-folder:unavailable",
   // DomainError — EntryError
@@ -70,6 +72,7 @@ export const ERROR_CODE = [
   "entity:io",
   // DomainError — WriterError (own)
   "writer:shutting-down",
+  "writer:ownership-lost",
   "writer:closed",
   "writer:library-format",
   // DomainError — ProxyError
@@ -83,6 +86,7 @@ export const ERROR_CODE = [
   "command:unauthorized",
   "article:unsupported-download",
   "article:processing",
+  "article:indexed-db-policy",
   "settings:stale-view",
   "settings:busy",
   "import:too-large",
