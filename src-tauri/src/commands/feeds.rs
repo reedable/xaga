@@ -110,23 +110,17 @@ pub async fn refresh_all_feeds(
     )
     .await;
     let mut outcome = FeedRefreshOutcome::default();
+    let mut saved = Vec::new();
 
     for (id, title, result) in results {
         match result {
             Ok((feed, created)) => {
-                // User-initiated CRUD: the user clicked Refresh and is waiting, so the entry
-                // upsert rides Interactive (T1); its embedding follows to Regular via
-                // `embed_follow`, per the priority definitions in the service's `run_loop`.
-                for article in created {
-                    state.enqueue_entry(Tier::Interactive, article).await;
-                }
-
-                state.enqueue(Tier::Regular, Job::EmbedFeed { feed: feed.clone() });
                 crate::events::emit_domain(
                     &window,
                     xaga_core::events::DomainEvent::FeedRefreshed(feed.clone()),
                 );
-                outcome.feeds.push(feed);
+                outcome.feeds.push(feed.clone());
+                saved.push((feed, created));
             }
 
             Err(error) => {
@@ -137,6 +131,10 @@ pub async fn refresh_all_feeds(
             }
         }
     }
+
+    // User-initiated CRUD: the user clicked Refresh and is waiting, so the new
+    // articles of every refreshed feed are queued together, at Interactive priority.
+    super::feed_ingest::queue_feeds_indexing(&state, saved).await;
 
     // One aggregate signal after the whole refresh completes, so list views re-fetch once
     // instead of once per feed. The per-feed `feed:refreshed` above still drives the sidebar's

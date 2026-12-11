@@ -108,14 +108,33 @@ pub(crate) async fn add_feed_and_index(
     Ok(feed)
 }
 
-/// Queues the index work for a feed and its new articles. The user who added the
-/// feed is waiting for the article rows, so their upserts are Interactive and
-/// batched; each article's embedding then follows at Regular priority
-/// (docs/architecture/runtime/definition_of_priority.md). The feed's own embedding
-/// is Regular.
+/// Queues the index work for a feed and its new articles.
 pub(crate) async fn queue_feed_indexing(state: &AppState, feed: &Feed, created: Vec<Article>) {
-    state.enqueue_entries(Tier::Interactive, created).await;
-    state.enqueue(Tier::Regular, Job::EmbedFeed { feed: feed.clone() });
+    queue_feeds_indexing(state, vec![(feed.clone(), created)]).await;
+}
+
+/// Queues the index work for feeds and their new articles. The user who added or
+/// refreshed them is waiting for the article rows, so the articles of all the feeds
+/// are queued together as Interactive batches; each article's embedding then follows
+/// at Regular priority (docs/architecture/runtime/definition_of_priority.md). Each
+/// feed's own embedding is Regular.
+pub(crate) async fn queue_feeds_indexing(state: &AppState, saved: Vec<(Feed, Vec<Article>)>) {
+    let (feeds, articles) = combine(saved);
+    state.enqueue_entries(Tier::Interactive, articles).await;
+    for feed in feeds {
+        state.enqueue(Tier::Regular, Job::EmbedFeed { feed });
+    }
+}
+
+/// The feeds, and the new articles of all of them in feed order.
+fn combine(saved: Vec<(Feed, Vec<Article>)>) -> (Vec<Feed>, Vec<Article>) {
+    let mut feeds = Vec::with_capacity(saved.len());
+    let mut articles = Vec::new();
+    for (feed, created) in saved {
+        feeds.push(feed);
+        articles.extend(created);
+    }
+    (feeds, articles)
 }
 
 #[cfg(test)]
@@ -176,5 +195,49 @@ mod tests {
     #[tokio::test]
     async fn a_feed_without_new_articles_queues_no_article_jobs() {
         assert!(crate::upsert_batches(Vec::new()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_refresh_queues_the_articles_of_every_feed_together() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut articles = upserts(dir.path(), 5)
+            .await
+            .into_iter()
+            .map(|upsert| upsert.article);
+        let feed = |id: &str| Feed {
+            article_view: None,
+            id: id.into(),
+            url: format!("https://example.test/{id}"),
+            title: id.into(),
+            created_at: String::new(),
+            updated_at: None,
+            description: None,
+            is_pinned: false,
+            entry_count: 0,
+            unread_count: 0,
+            members: Vec::new(),
+        };
+        let saved = vec![
+            (feed("first"), articles.by_ref().take(2).collect()),
+            (feed("none"), Vec::new()),
+            (feed("last"), articles.collect()),
+        ];
+
+        let (feeds, articles) = combine(saved);
+
+        assert_eq!(
+            feeds
+                .iter()
+                .map(|feed| feed.id.as_str())
+                .collect::<Vec<_>>(),
+            ["first", "none", "last"]
+        );
+        assert_eq!(
+            articles
+                .iter()
+                .map(|article| article.meta.id.as_str())
+                .collect::<Vec<_>>(),
+            ["entry-0", "entry-1", "entry-2", "entry-3", "entry-4"]
+        );
     }
 }
