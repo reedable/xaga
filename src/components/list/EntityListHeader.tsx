@@ -81,6 +81,8 @@ export function EntityListHeader({
     historyOptions,
     topicSort,
     setTopicSort,
+    initializing,
+    semanticReady,
     filterText,
     setFilterText,
     filterTagIds,
@@ -391,17 +393,33 @@ export function EntityListHeader({
         </ToggleButtonGroup>
       )}
 
-      {isTopic(selectedScope) && (
-        <Select
-          className={css.SortSelect}
-          size="small"
-          value={topicSort}
-          variant="standard"
-          onChange={(e) => setTopicSort(e.target.value as TopicSort)}
-        >
-          <MenuItem value="relevance">Sort by most relevant</MenuItem>
-          <MenuItem value="timestamp">Sort by most recent</MenuItem>
-        </Select>
+      {(isTopic(selectedScope) || data.topicId) && (
+        <div className={css.SortSelect}>
+          <Select
+            fullWidth
+            SelectDisplayProps={{
+              "aria-label": "Topic sort",
+              "aria-describedby": !semanticReady
+                ? "topic-sort-availability"
+                : undefined,
+            }}
+            disabled={!semanticReady}
+            size="small"
+            value={topicSort}
+            variant="standard"
+            onChange={(e) => setTopicSort(e.target.value as TopicSort)}
+          >
+            <MenuItem value="relevance">Sort by most relevant</MenuItem>
+            <MenuItem value="timestamp">Sort by most recent</MenuItem>
+          </Select>
+          {!semanticReady && (
+            <Typography id="topic-sort-availability" variant="caption">
+              {initializing
+                ? "Relevance ranking is initializing."
+                : "Relevance ranking is unavailable."}
+            </Typography>
+          )}
+        </div>
       )}
 
       {tagFilteringAvailable && !articleScopeId ? (

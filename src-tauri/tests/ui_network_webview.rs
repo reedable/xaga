@@ -344,7 +344,7 @@ fn verify_bundled_windows(
             theme_handler(invoke)
         })
         .setup(move |app| {
-            let main = startup::open_main_window(app, "light")?;
+            let main = startup::open_main_window(app, "light", false)?;
             main.show()?;
             menus::on_event(app.handle(), tauri::menu::MenuEvent { id: "open_settings".into() });
             let settings = app.get_webview_window("settings").expect("production Settings window");

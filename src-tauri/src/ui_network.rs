@@ -16,6 +16,22 @@ pub(crate) fn configure_window<'a, M: Manager<tauri::Wry>>(
     builder: WebviewWindowBuilder<'a, tauri::Wry, M>,
     proxy_port: u16,
 ) -> Result<WebviewWindowBuilder<'a, tauri::Wry, M>, Box<dyn std::error::Error>> {
+    configure_ui_window(builder, proxy_port, false)
+}
+
+pub(crate) fn configure_main_window<'a, M: Manager<tauri::Wry>>(
+    builder: WebviewWindowBuilder<'a, tauri::Wry, M>,
+    proxy_port: u16,
+    persist_view: bool,
+) -> Result<WebviewWindowBuilder<'a, tauri::Wry, M>, Box<dyn std::error::Error>> {
+    configure_ui_window(builder, proxy_port, persist_view)
+}
+
+fn configure_ui_window<'a, M: Manager<tauri::Wry>>(
+    builder: WebviewWindowBuilder<'a, tauri::Wry, M>,
+    proxy_port: u16,
+    _persist_view: bool,
+) -> Result<WebviewWindowBuilder<'a, tauri::Wry, M>, Box<dyn std::error::Error>> {
     let builder = builder
         .on_download(|webview, event| {
             if matches!(event, DownloadEvent::Requested { .. }) {
@@ -26,9 +42,14 @@ pub(crate) fn configure_window<'a, M: Manager<tauri::Wry>>(
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .proxy_url(xaga_core::network_proxy::proxy_url(proxy_port).parse()?);
     #[cfg(target_os = "macos")]
-    let builder = builder.with_webview_configuration(
-        crate::webview_policy::ui_configuration().map_err(std::io::Error::other)?,
-    );
+    let builder = {
+        let config = if _persist_view {
+            crate::webview_policy::persistent_main_configuration()
+        } else {
+            crate::webview_policy::ui_configuration()
+        };
+        builder.with_webview_configuration(config.map_err(std::io::Error::other)?)
+    };
     Ok(builder)
 }
 

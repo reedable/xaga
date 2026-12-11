@@ -1,5 +1,8 @@
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
+import { SavedStartupList } from "./SavedStartupList";
+import type { StartupView } from "./useRestoreStartupView";
 import { useEntityListData } from "./useEntityListData";
+import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
 import { EmptyTrashButton } from "./EmptyTrashButton";
 import { EntityListHeader } from "./EntityListHeader";
 import { EntityListRow } from "./EntityListRow";
@@ -60,6 +63,8 @@ function getEmptyMessage(filter: Filter, filterText: string): string {
 }
 
 type EntityListProps = {
+  startupView?: StartupView;
+  onInitializingChange?: (initializing: boolean) => void;
   filter: Filter;
   onFilterChange: (filter: Filter) => void;
   className?: string;
@@ -70,6 +75,8 @@ type EntityListProps = {
 };
 
 export function EntityList({
+  startupView,
+  onInitializingChange,
   filter: collectionFilter,
   onFilterChange,
   className,
@@ -89,6 +96,7 @@ export function EntityList({
   const {
     clearDeletedArticle,
     selectEntity,
+    selectSavedArticle,
     selectCollection,
     selectShortcut,
     selectShortcutTarget,
@@ -107,6 +115,8 @@ export function EntityList({
     id?: string;
     filter: Filter;
   }>({ id: smartFolderId, filter: "all" });
+  const [appliedStartupFilter, setAppliedStartupFilter] =
+    useState<StartupView>();
   if (smartFilter.id !== smartFolderId)
     setSmartFilter({ id: smartFolderId, filter: "all" });
   const listFilter = smartFolderId ? smartFilter.filter : collectionFilter;
@@ -120,6 +130,16 @@ export function EntityList({
   }, [openFolderRemoved, leaveSmartFolder]);
   const [headerOpen, setHeaderOpen] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<Filter>();
+  if (startupView && startupView !== appliedStartupFilter) {
+    setAppliedStartupFilter(startupView);
+    if (startupView.collection.kind === "smartFolder")
+      setSmartFilter({
+        id: smartFolderId,
+        filter: startupView.filter ?? "all",
+      });
+    if (startupView.collection.kind === "history")
+      setHistoryFilter(startupView.filter);
+  }
   const [trashState, setTrashState] = useState<Record<string, boolean>>({});
   useEffect(() => {
     const stopMoved = onArticleMoved((article) =>
@@ -140,8 +160,13 @@ export function EntityList({
       stopEmptied();
     };
   }, []);
-  const selectedEntityId = state.annotationId ?? state.entryId;
+  const selectedEntityId =
+    state.annotationId ??
+    state.entryId ??
+    startupView?.selection?.annotationId ??
+    startupView?.selection?.articleId;
   const data = useEntityListData({
+    startupView,
     state,
     listFilter: state.historyPeriod
       ? (historyFilter ?? listFilter)
@@ -149,6 +174,33 @@ export function EntityList({
     readOnly,
     replaceAnnotationSelection,
   });
+  const recordViewport = useStartupViewSnapshot(data, state);
+  const [hasLoadedLiveList, setHasLoadedLiveList] = useState(false);
+  const firstLiveResult = !hasLoadedLiveList && !!data.snapshotResult;
+  useEffect(() => {
+    if (!firstLiveResult) return;
+    const frame = requestAnimationFrame(() => setHasLoadedLiveList(true));
+    return () => cancelAnimationFrame(frame);
+  }, [firstLiveResult]);
+  const savedView =
+    startupView &&
+    !hasLoadedLiveList &&
+    (!startupView.filter || data.filter === startupView.filter) &&
+    data.filterText === startupView.text
+      ? startupView
+      : undefined;
+  const [initializingAtMount] = useState(data.initializing);
+  const startupPending =
+    initializingAtMount &&
+    !data.liveRequestSettled &&
+    !data.restoredScopeMissing;
+  const showingStartupView =
+    startupPending ||
+    (!!savedView && !data.snapshotResult && !data.restoredScopeMissing);
+  useEffect(() => {
+    onInitializingChange?.(startupPending);
+    return () => onInitializingChange?.(false);
+  }, [onInitializingChange, startupPending]);
   const {
     tagIds,
     filter,
@@ -416,12 +468,34 @@ export function EntityList({
         handleFilter={handleFilter}
       />
 
-      {selectedScope.id === TRASH.id && (
+      {showingStartupView &&
+        (savedView ? (
+          <SavedStartupList
+            snapshot={savedView}
+            liveUnavailable={!startupPending}
+            selectedId={selectedEntityId}
+            onOpen={(row) =>
+              selectSavedArticle(
+                row.articleId,
+                row.kind === "annotation" ? row.id : undefined,
+                savedView.collection.kind === "feed"
+                  ? savedView.collection.id
+                  : undefined
+              )
+            }
+          />
+        ) : (
+          <div role="status" className={cx(css.List, css.Placeholder)}>
+            Initializing list…
+          </div>
+        ))}
+
+      {!showingStartupView && selectedScope.id === TRASH.id && (
         <EmptyTrashButton readOnly={readOnly} onDeleted={clearDeletedArticle} />
       )}
 
       <div>
-        <Collapse in={loading}>
+        <Collapse in={!showingStartupView && loading}>
           <LinearProgress
             variant="indeterminate"
             color={loadingFeeds ? "warning" : "primary"}
@@ -429,7 +503,7 @@ export function EntityList({
         </Collapse>
       </div>
 
-      {folderUnavailable && (
+      {!showingStartupView && folderUnavailable && (
         <div className={cx(css.List, css.Placeholder)}>
           <Alert severity="info" data-testid="smart-folder-error">
             Edit this Smart Folder’s criteria to use it again.
@@ -449,20 +523,31 @@ export function EntityList({
         </div>
       )}
 
-      {!folderUnavailable && !loading && entities.length === 0 && (
-        <div className={cx(css.List, css.Placeholder)}>
-          <Typography component="div" variant="body2" color="text.disabled">
-            {selectedScope.id === TRASH.id
-              ? "Trash is empty"
-              : getEmptyMessage(
-                  articleScopeId ? "all" : (filter ?? "unread"),
-                  ""
-                )}
-          </Typography>
+      {data.restoredScopeMissing && (
+        <div role="status" className={cx(css.List, css.Placeholder)}>
+          This collection is unavailable.
         </div>
       )}
 
-      {!folderUnavailable &&
+      {!showingStartupView &&
+        !data.restoredScopeMissing &&
+        !folderUnavailable &&
+        !loading &&
+        entities.length === 0 && (
+          <div className={cx(css.List, css.Placeholder)}>
+            <Typography component="div" variant="body2" color="text.disabled">
+              {selectedScope.id === TRASH.id
+                ? "Trash is empty"
+                : getEmptyMessage(
+                    articleScopeId ? "all" : (filter ?? "unread"),
+                    ""
+                  )}
+            </Typography>
+          </div>
+        )}
+
+      {!showingStartupView &&
+        !folderUnavailable &&
         entities.length > 0 &&
         displayEntities.length === 0 && (
           <div className={cx(css.List, css.Placeholder)}>
@@ -475,69 +560,84 @@ export function EntityList({
           </div>
         )}
 
-      {historyPeriod && (nextHistoryPage || !onFirstHistoryPage) && (
-        <div>
-          {!onFirstHistoryPage && (
-            <Button
-              size="small"
-              onClick={() => void goToFirstHistoryPage()}
-              disabled={loading}
-            >
-              First page
-            </Button>
-          )}
-          {nextHistoryPage && (
-            <Button
-              size="small"
-              onClick={() => void goToNextHistoryPage()}
-              disabled={loading}
-            >
-              Next page
-            </Button>
-          )}
-        </div>
-      )}
+      {!showingStartupView &&
+        historyPeriod &&
+        (nextHistoryPage || !onFirstHistoryPage) && (
+          <div>
+            {!onFirstHistoryPage && (
+              <Button
+                size="small"
+                onClick={() => void goToFirstHistoryPage()}
+                disabled={loading}
+              >
+                First page
+              </Button>
+            )}
+            {nextHistoryPage && (
+              <Button
+                size="small"
+                onClick={() => void goToNextHistoryPage()}
+                disabled={loading}
+              >
+                Next page
+              </Button>
+            )}
+          </div>
+        )}
 
-      {!folderUnavailable && displayEntities.length > 0 && (
-        <Virtuoso
-          data-testid="entity-list-scroller"
-          ref={virtuosoRef}
-          className={css.List}
-          data={displayEntities}
-          itemContent={(_index, entity) => (
-            <EntityListRow
-              entity={entity}
-              inTrash={
-                trashState[
-                  isPartialAnnotation(entity) ? entity.reference : entity.id
-                ] ?? selectedScope.id === TRASH.id
-              }
-              selected={selectedEntityId === entity.id}
-              rowRef={(node) => {
-                if (node) itemRefs.current.set(entity.id, node);
-                else itemRefs.current.delete(entity.id);
-              }}
-              tabIndex={
-                selectedEntityId === entity.id ||
-                (!displayEntities.some(
-                  (value) => value.id === selectedEntityId
-                ) &&
-                  displayEntities[0].id === entity.id)
-                  ? 0
-                  : -1
-              }
-              onKeyDown={handleEntityKeyDown}
-              onClick={() =>
-                historyPeriod
-                  ? selectEntity(entity, state.feedId, true)
-                  : selectEntity(entity, state.feedId)
-              }
-            />
-          )}
-        />
-      )}
+      {!showingStartupView &&
+        !folderUnavailable &&
+        displayEntities.length > 0 && (
+          <Virtuoso
+            data-testid="entity-list-scroller"
+            ref={virtuosoRef}
+            className={css.List}
+            data={displayEntities}
+            {...(savedView?.anchor
+              ? {
+                  initialTopMostItemIndex: Math.max(
+                    0,
+                    displayEntities.findIndex(
+                      ({ id }) => id === savedView.anchor
+                    )
+                  ),
+                }
+              : {})}
+            rangeChanged={recordViewport}
+            itemContent={(_index, entity) => (
+              <EntityListRow
+                entity={entity}
+                inTrash={
+                  trashState[
+                    isPartialAnnotation(entity) ? entity.reference : entity.id
+                  ] ?? selectedScope.id === TRASH.id
+                }
+                selected={selectedEntityId === entity.id}
+                rowRef={(node) => {
+                  if (node) itemRefs.current.set(entity.id, node);
+                  else itemRefs.current.delete(entity.id);
+                }}
+                tabIndex={
+                  selectedEntityId === entity.id ||
+                  (!displayEntities.some(
+                    (value) => value.id === selectedEntityId
+                  ) &&
+                    displayEntities[0].id === entity.id)
+                    ? 0
+                    : -1
+                }
+                onKeyDown={handleEntityKeyDown}
+                onClick={() =>
+                  historyPeriod
+                    ? selectEntity(entity, state.feedId, true)
+                    : selectEntity(entity, state.feedId)
+                }
+              />
+            )}
+          />
+        )}
 
-      {loading && entities.length === 0 && (
+      {!showingStartupView && loading && entities.length === 0 && (
         <div className={cx(css.List, css.Placeholder)}>
           <Typography component="div" variant="body2" color="text.disabled">
             Loading...
@@ -545,7 +645,7 @@ export function EntityList({
         </div>
       )}
 
-      {!articleScopeId && (
+      {!showingStartupView && !articleScopeId && (
         <div className={css.Toolbar}>
           <Tooltip
             title={readOnly ? "This library is read-only" : "Mark all read"}

@@ -1,3 +1,4 @@
+import { saveStartupView } from "../../components/list/startupViewSnapshot";
 import { emitDocumentConflict } from "../../events/documentConflict";
 import type { FetchSettings } from "../fetchSettings";
 import type { SidebarSortMode } from "../../sidebarSort";
@@ -90,6 +91,7 @@ export class MockPlatform implements Platform {
   private listeners = new Map<EventName, Set<(value: never) => void>>();
   private publisherJavascriptAllowed = false;
   private indexedDbAllowed = false;
+  private persistMainWindowView = false;
   private easyPrivacyEnabled = true;
   private fetchSettings: FetchSettings = {
     easyPrivacyRefreshDays: "4",
@@ -413,6 +415,7 @@ export class MockPlatform implements Platform {
       this.scenario === "read-only" ||
       this.scenario === "read-only-delayed" ||
       this.scenario === "model-download-read-only" ||
+      this.scenario === "startup-view-read-only" ||
       this.scenario === "pdf-bookmarks-read-only" ||
       !!this.scenario?.startsWith("upgrade-")
     );
@@ -420,6 +423,7 @@ export class MockPlatform implements Platform {
   private readOnlyContinued = false;
   continueLibraryReadOnly: Platform["continueLibraryReadOnly"] = async () => {
     this.readOnlyContinued = true;
+    this.emit("onEmbeddingStartupChanged", await this.embeddingStartupState());
   };
   private modelState: import("../Platform").EmbeddingStartupStatus = {
     state: "missing",
@@ -428,6 +432,9 @@ export class MockPlatform implements Platform {
     callback
   ) => {
     const dispose = this.subscribe("onEmbeddingStartupChanged", callback);
+    const finishStartup = () => this.setModelStartupState("available");
+    if (this.scenario?.startsWith("startup-view-"))
+      window.addEventListener("capture:finish-startup", finishStartup);
     const onStorage = (event: StorageEvent) => {
       if (event.key !== "capture-document-indexing") return;
       this.applyDocumentIndexing(event.newValue !== "false");
@@ -435,6 +442,7 @@ export class MockPlatform implements Platform {
     window.addEventListener("storage", onStorage);
     return dispose.then((unsubscribe) => () => {
       window.removeEventListener("storage", onStorage);
+      window.removeEventListener("capture:finish-startup", finishStartup);
       unsubscribe();
     });
   };
@@ -737,9 +745,41 @@ export class MockPlatform implements Platform {
       );
     }, step * 4);
   };
+  private async seedStartupView() {
+    if (this.scenario === "startup-view-miss") return;
+    await saveStartupView(await this.getLibrary(), {
+      collection: { kind: "topic", id: "observations" },
+      filter: "all",
+      text: "",
+      filterTagIds: [],
+      topicSort: "relevance",
+      selection: { articleId: "garden" },
+      anchor: "garden",
+      rows: [
+        {
+          id: "garden",
+          articleId: "garden",
+          kind: "entry",
+          title: "Saved garden row",
+        },
+        {
+          id: "stale",
+          articleId: "stale",
+          kind: "entry",
+          title: "Stale saved row",
+        },
+      ],
+    });
+  }
+
   embeddingStartupState: Platform["embeddingStartupState"] = async () => {
     if ((await this.isLibraryReadOnly()) && !this.readOnlyContinued)
       return { state: "awaiting_library_choice" };
+    if (this.scenario?.startsWith("startup-view-")) {
+      await this.seedStartupView();
+      if (!this.documentIndexing) return { state: "disabled" };
+      return { state: "initializing" };
+    }
     if (!this.documentIndexing) return { state: "disabled" };
     if (this.scenario === "model-download-invalid")
       return { state: "invalid_removed" };
@@ -1577,6 +1617,15 @@ export class MockPlatform implements Platform {
     this.indexedDbAllowed;
   setIndexedDbAllowed: Platform["setIndexedDbAllowed"] = async (value) => {
     this.indexedDbAllowed = value;
+  };
+
+  getPersistMainWindowView: Platform["getPersistMainWindowView"] = async () =>
+    this.persistMainWindowView;
+
+  setPersistMainWindowView: Platform["setPersistMainWindowView"] = async (
+    value
+  ) => {
+    this.persistMainWindowView = value;
   };
 
   getEasyPrivacyEnabled: Platform["getEasyPrivacyEnabled"] = async () =>

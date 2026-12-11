@@ -30,6 +30,7 @@ const platform = vi.hoisted(() => ({
   getAllowedDomains: vi.fn().mockResolvedValue([]),
   getPublisherJavascriptAllowed: vi.fn().mockResolvedValue(false),
   getIndexedDbAllowed: vi.fn().mockResolvedValue(false),
+  getPersistMainWindowView: vi.fn().mockResolvedValue(false),
   setIndexedDbAllowed: vi.fn().mockResolvedValue(undefined),
   getEasyPrivacyEnabled: vi.fn().mockResolvedValue(true),
   getRemoteImagesAllowed: vi.fn().mockResolvedValue(false),

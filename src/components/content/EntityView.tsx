@@ -83,13 +83,20 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     ]
   );
   const { htmlReaderView: globalView, htmlReaderViewReady } = useAppearance();
-  const { entryId, annotationId, url, mimeType, openingFeedId } = state;
+  const {
+    entryId,
+    annotationId,
+    url,
+    mimeType,
+    openingFeedId,
+    savedArticleOnly,
+  } = state;
   const feeds = useContext(FeedsContext);
   const feedView = feeds?.feeds.find(
     (feed) => feed.id === openingFeedId
   )?.articleView;
   const viewReady =
-    (!openingFeedId || !feeds || feeds.hasLoaded) &&
+    (savedArticleOnly || !openingFeedId || !feeds || feeds.hasLoaded) &&
     (feedView !== undefined || htmlReaderViewReady);
   const target = url ?? entryId;
   const [presentation, setPresentation] = useState<{
@@ -232,7 +239,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   // Resolves a bare URL (link / URL bar) into a presentation and writes the
   // result back onto the route. Returns the inline-PDF blob URL, and the URL
   // (if any) whose downloaded content was rejected.
-  const { pdfBlobUrl, blockedUrl, resolve } = useContentLoader(
+  const { pdfBlobUrl, blockedUrl, savedArticle, resolve } = useContentLoader(
     abortControllerRef,
     onArticleOpened
   );
@@ -247,7 +254,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
   const completedLookup = useRef<string | null>(null);
   useEffect(() => {
-    if (!viewReady) return;
+    if (!viewReady || savedArticleOnly) return;
     if (completedLookup.current === url) return;
     completedLookup.current = null;
     abort();
@@ -266,9 +273,36 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     htmlReaderView,
     localHistoryReplay,
     viewReady,
+    savedArticleOnly,
     abort,
     abortControllerRef,
   ]);
+
+  const [savedResolution, setSavedResolution] = useState<{
+    revision: number | undefined;
+    id: string;
+    available: boolean;
+  }>();
+  useEffect(() => {
+    if (!savedArticleOnly || !entryId) return;
+    abort();
+    const { signal } = abortControllerRef.current;
+    void resolveRef.current("", false, false, entryId).then((result) => {
+      if (!signal.aborted)
+        setSavedResolution({
+          revision: openingRevision,
+          id: entryId,
+          available: result === true,
+        });
+    });
+    return abort;
+  }, [abort, abortControllerRef, entryId, openingRevision, savedArticleOnly]);
+  const savedResult =
+    savedArticleOnly &&
+    savedResolution?.id === entryId &&
+    savedResolution?.revision === openingRevision
+      ? savedResolution
+      : undefined;
 
   const [readerRevision, setReaderRevision] = useState(0);
   const articleReaderRef = useRef<ArticleReaderHandle>(null);
@@ -309,9 +343,9 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
 
   // The current URL's downloaded content was rejected.
   const blocked = !!url && blockedUrl === url;
-  const isPdf = mimeType === "application/pdf" && !!url;
+  const isPdf = mimeType === "application/pdf" && (!!url || savedArticleOnly);
   // Wait for local lookup or ingestion before mounting a content reader.
-  const isResolving = !!url && resolvedUrl !== url;
+  const isResolving = !savedArticleOnly && !!url && resolvedUrl !== url;
 
   return (
     <div ref={containerRef} className={cx(className, css.LayoutContainer)}>
@@ -340,7 +374,11 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
           }
         />
         <div className={css.ReaderAndInspector}>
-          {isResolving ? (
+          {savedResult?.available === false ? (
+            <div role="status" className={css.Placeholder}>
+              This saved article is unavailable.
+            </div>
+          ) : isResolving || (savedArticleOnly && !savedResult) ? (
             <div role="status" className={css.Placeholder}>
               Loading…
             </div>
@@ -359,6 +397,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
             <ArticleReader
               key={readerRevision}
               htmlReaderView={htmlReaderView}
+              savedArticle={savedArticleOnly ? savedArticle : undefined}
               ref={articleReaderRef}
               onArticleOpened={onArticleOpened}
               onOpenInspector={indexing ? openAnnotationInspector : undefined}

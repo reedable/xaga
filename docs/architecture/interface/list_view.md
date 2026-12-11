@@ -221,3 +221,40 @@ Settings **Clear History** clears saved visits and Back/Forward destinations and
 keeps the current view open. **Clear Website Data** clears the separate browser
 session data. Turning recording off retains saved History and hides the sidebar
 section and its shortcut targets.
+
+## Last list viewport
+
+The main WebView saves the last displayed viewport in the IndexedDB view-state
+store. With **Keep main window state between launches** enabled in Privacy
+settings, the main WebView uses a dedicated store across launches. The key includes the open library's directory name and path so libraries
+with the same name keep independent snapshots. Switching libraries restarts the
+app. A snapshot belongs to the platform and list query that supplied its rows.
+
+Each snapshot replaces the previous one for that library. It contains the
+collection, effective filters and Topic sort, selected article and annotation
+IDs, and the first rendered row's identity as the scroll anchor. It keeps up to
+100 ordered rows from the rendered range. Row summaries contain list display
+fields and the parent article ID for annotations. Titles are capped at 1,024
+characters. The snapshot contains no article bodies or article URLs.
+
+The cache is derived from accepted list results and the displayed context.
+Missing, invalid, or unreadable snapshots are cache misses. Cache failures
+leave ordinary browsing available.
+
+### Restoring a view at startup
+
+After the library startup gate permits browsing, the main shell opens while
+an enabled index is initializing. The main WebView reads the open library's
+snapshot once. It presents a matching snapshot as **Saved view** and defers
+the live list query until initialization settles. Without a snapshot the
+list shows **Initializing list…**. **Read-only** takes precedence over
+**Updating…** in the sidebar.
+
+Saved rows open the current stored article by ID. An unavailable file is
+reported in the reading pane. Saved row activation does not fall back to
+loading the publisher URL. When the live query succeeds, its list starts at
+the saved anchor if that row still exists.
+
+Topics use **Sort by most recent** while relevance ranking is unavailable.
+Becoming available enables the control without changing the sort value.
+Indexing-disabled startup uses the ordinary file-backed list.

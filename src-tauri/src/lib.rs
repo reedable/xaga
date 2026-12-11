@@ -126,6 +126,7 @@ pub(crate) struct AppState {
     pub(crate) remote_images_allowed: Arc<RwLock<bool>>,
     pub(crate) publisher_javascript_allowed: Arc<RwLock<bool>>,
     pub(crate) indexed_db_allowed: Arc<RwLock<bool>>,
+    pub(crate) persist_main_window_view: RwLock<bool>,
     pub(crate) html_reader_view: Arc<RwLock<String>>,
     /// Port of the local SSRF-filtering proxy that loader webviews and the
     /// per-invocation fetch clients (see [`fetch_client`]) are routed through.

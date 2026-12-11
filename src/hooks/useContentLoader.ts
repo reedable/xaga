@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type RefObject } from "react";
+import { errorCode } from "../platform/errors";
 import { usePlatform } from "../platform/Platform";
-import { isAbortError } from "../types";
+import { isAbortError, type Article } from "../types";
 import ArticleLoadAttempt from "../utils/ArticleLoadAttempt";
 import { base64ToBytes, useArticles } from "./useArticles";
 import { useErrorSink } from "./useErrorSink";
@@ -35,34 +36,47 @@ export function useContentLoader(
     return () => URL.revokeObjectURL(pdfBlobUrl);
   }, [pdfBlobUrl]);
   // The URL whose downloaded content was rejected.
+  const [savedArticle, setSavedArticle] = useState<Article>();
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
 
   const resolve = useCallback(
-    async (url: string, refresh = false, allowLiveLoad = true) => {
+    async (
+      url: string,
+      refresh = false,
+      allowLiveLoad = true,
+      savedId?: string
+    ) => {
       const { signal } = abortControllerRef.current;
       if (!refresh) {
         setPdfBlobUrl(null);
         setBlockedUrl(null);
+        setSavedArticle(undefined);
       }
 
-      const attempt = privateHistoryOpen
-        ? ArticleLoadAttempt.localHistory(platform, signal)
-        : await ArticleLoadAttempt.create(
-            platform,
-            refresh ? "refresh" : "load",
-            signal,
-            url
-          );
+      const attempt =
+        privateHistoryOpen || savedId
+          ? ArticleLoadAttempt.localHistory(platform, signal)
+          : await ArticleLoadAttempt.create(
+              platform,
+              refresh ? "refresh" : "load",
+              signal,
+              url
+            );
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
+        const byId = savedId
+          ? await platform.readArticle(signal, savedId)
+          : undefined;
+        signal.throwIfAborted();
+        const resolvedUrl = byId?.url ?? url;
         if (!refresh) {
           const stored = await attempt.runStep("lookup", () =>
-            platform.readStoredPdf(signal, url)
+            platform.readStoredPdf(signal, resolvedUrl)
           );
           signal.throwIfAborted();
           if (stored) {
             if (!inlinePdfReader) {
-              await platform.openStoredPdf(url);
+              await platform.openStoredPdf(resolvedUrl);
               signal.throwIfAborted();
             } else if (stored.pdfBase64) {
               setPdfBlobUrl(
@@ -73,8 +87,12 @@ export function useContentLoader(
                 )
               );
             }
-            replaceMimeType("application/pdf", stored.pdfEntryId);
+            replaceMimeType("application/pdf", savedId ?? stored.pdfEntryId);
             if (stored.pdfEntryId) onPdfOpened?.(stored.pdfEntryId);
+            return true;
+          }
+          if (byId) {
+            setSavedArticle(byId);
             return true;
           }
           const existing = await findArticleByUrl(url, attempt);
@@ -132,7 +150,11 @@ export function useContentLoader(
         return true;
       } catch (error) {
         outcome = isAbortError(error) ? "cancelled" : "failed";
-        if (!signal.aborted) pushError(error);
+        if (
+          !signal.aborted &&
+          !(savedId && errorCode(error) === "entry:not-found")
+        )
+          pushError(error);
         return false;
       } finally {
         await attempt.complete(outcome);
@@ -152,5 +174,5 @@ export function useContentLoader(
     ]
   );
 
-  return { pdfBlobUrl, blockedUrl, resolve };
+  return { pdfBlobUrl, blockedUrl, savedArticle, resolve };
 }

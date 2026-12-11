@@ -33,6 +33,12 @@ The examples below use a small fictional library: **Field notes** is a feed,
 **A garden for every season** and **Following the water** are articles, and
 **Everyday discoveries** is a Topic.
 
+If the library index is still initializing, Xaga shows **Updating…** in the
+sidebar. **Read-only** takes precedence if it also applies. When **Keep main
+window state between launches** is enabled and a saved list is available,
+the list shows **Saved view**. Select an item there to open the current saved
+article while search is still getting ready.
+
 ## Download the search model
 
 On a launch with no complete model installed, Xaga asks whether to download it.
@@ -426,6 +432,12 @@ library. Editing a Feed's default requires write access.
 The font, font size, and line height controls adjust the reading presentation.
 
 ### Privacy
+
+**Keep main window state between launches** is off by default. Turn it on to
+save main window data, including the last visible article titles and sidebar
+state, on this Mac. Changes apply after you quit and reopen Xaga. Turning it
+off leaves previous main window data on disk. Website session preferences
+apply separately.
 
 **Enable EasyPrivacy** is on by default and keeps a local copy of the EasyPrivacy
 tracking filter list for your macOS account. Xaga uses the same copy across

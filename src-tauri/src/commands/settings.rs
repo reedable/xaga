@@ -356,6 +356,29 @@ pub(crate) async fn set_indexed_db_allowed(
 }
 
 #[tauri::command]
+pub(crate) async fn get_persist_main_window_view(
+    state: State<'_, AppState>,
+) -> Result<bool, AppError> {
+    Ok(*state.persist_main_window_view.read().unwrap())
+}
+
+#[tauri::command]
+pub(crate) async fn set_persist_main_window_view(
+    value: bool,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    match update_settings(&state, |settings| {
+        settings.persist_main_window_view = Some(value)
+    })? {
+        SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
+        SettingsOutcome::Written(_) => {
+            *state.persist_main_window_view.write().unwrap() = value;
+            Ok(())
+        }
+    }
+}
+
+#[tauri::command]
 pub async fn get_import_max_bytes(state: State<'_, AppState>) -> Result<u64, AppError> {
     Ok(*state.import_max_bytes.read().unwrap())
 }

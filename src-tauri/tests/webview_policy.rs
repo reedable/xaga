@@ -36,18 +36,36 @@ fn main() {
         let _: () = objc2::msg_send![&*config.preferences(), _setPeerConnectionEnabled: objc2::runtime::Bool::YES];
         config
     };
-    for (config, blocked) in [
-        (control, false),
+    let main = webview_policy::persistent_main_configuration().expect("persistent main policy");
+    let main_again =
+        webview_policy::persistent_main_configuration().expect("persistent main policy");
+    unsafe {
+        let main_store = main.websiteDataStore();
+        assert!(main_store.isPersistent());
+        assert!(main_store.identifier().is_some());
+        assert_eq!(
+            main_store.identifier(),
+            main_again.websiteDataStore().identifier()
+        );
+    }
+    for (config, blocked, persistent) in [
+        (control, false, false),
+        (main, true, true),
         (
             webview_policy::ui_configuration().expect("UI WebRTC policy"),
             true,
+            false,
         ),
         (
             webview_policy::loader_configuration(None, false).expect("WebRTC disabled"),
             true,
+            false,
         ),
     ] {
-        assert!(!unsafe { config.websiteDataStore().isPersistent() });
+        assert_eq!(
+            unsafe { config.websiteDataStore().isPersistent() },
+            persistent
+        );
         let view = unsafe {
             WKWebView::initWithFrame_configuration(WKWebView::alloc(mtm), NSRect::ZERO, &config)
         };

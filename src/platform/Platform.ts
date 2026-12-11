@@ -583,6 +583,8 @@ export interface Platform {
   getIndexedDbAllowed(): Promise<boolean>;
   setPublisherJavascriptAllowed(value: boolean): Promise<void>;
   setIndexedDbAllowed(value: boolean): Promise<void>;
+  getPersistMainWindowView(): Promise<boolean>;
+  setPersistMainWindowView(value: boolean): Promise<void>;
   getEasyPrivacyEnabled(): Promise<boolean>;
   setEasyPrivacyEnabled(value: boolean): Promise<void>;
   getRemoteImagesAllowed(): Promise<boolean>;

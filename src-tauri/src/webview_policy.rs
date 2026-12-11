@@ -94,6 +94,14 @@ pub fn loader_configuration(
             INDEXED_DB_POLICY_ERROR.to_owned()
         })?;
     }
+    set_data_store(&config, identifier)?;
+    Ok(config)
+}
+
+fn set_data_store(
+    config: &WKWebViewConfiguration,
+    identifier: Option<[u8; 16]>,
+) -> Result<(), String> {
     let mtm = MainThreadMarker::new().ok_or("WebView policy requires the main thread")?;
     // Wry uses an explicitly supplied configuration's data store, ignoring its
     // incognito/data_store_identifier builder options. Preserve that isolation.
@@ -108,17 +116,25 @@ pub fn loader_configuration(
         };
         config.setWebsiteDataStore(&store);
     };
+    Ok(())
+}
+
+/// Proxy configuration belongs to the data store. Give each other UI webview
+/// an ephemeral store separate from the Main window and website loaders.
+pub fn ui_configuration() -> Result<Retained<WKWebViewConfiguration>, String> {
+    let config = configuration()?;
+    set_data_store(&config, None)?;
     Ok(config)
 }
 
-/// Proxy configuration belongs to the data store. Give each trusted UI webview
-/// its own store so configuring one cannot change a loader's network policy.
-pub fn ui_configuration() -> Result<Retained<WKWebViewConfiguration>, String> {
+pub fn persistent_main_configuration() -> Result<Retained<WKWebViewConfiguration>, String> {
+    // Reserved for Xaga's main WebView. Website loader identifiers use a
+    // separate per-domain derivation.
+    const MAIN_STORE_ID: [u8; 16] = [
+        0x3a, 0x3f, 0x46, 0x1d, 0x39, 0x83, 0x49, 0xea, 0x83, 0x8b, 0x0c, 0x49, 0xaf, 0x69, 0xaf,
+        0xc4,
+    ];
     let config = configuration()?;
-    let mtm = MainThreadMarker::new().ok_or("UI policy requires main thread")?;
-    // SAFETY: the main-thread configuration retains its own ephemeral store.
-    unsafe {
-        config.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
-    }
+    set_data_store(&config, Some(MAIN_STORE_ID))?;
     Ok(config)
 }

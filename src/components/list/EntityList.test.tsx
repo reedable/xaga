@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => {
   };
   return {
     callbacks,
+    saveViewState: vi.fn(),
     events: Object.fromEntries(
       [
         "onFeedsRefreshed",
@@ -84,9 +85,13 @@ vi.mock("../../hooks/useEmbeddingStartupState", () => ({
 }));
 vi.mock("../../platform/Platform", () => ({ usePlatform: () => platform }));
 const platform = {
+  getLibrary: async () => "/fixture/Xaga",
   readArticleScope: mocks.read,
   listTagEntities: mocks.tagEntries,
 };
+vi.mock("../../storage/viewState", () => ({
+  setViewState: mocks.saveViewState,
+}));
 vi.mock("../../providers/TagsContext", () => ({
   useTags: () => mocks.tagContext,
 }));
@@ -115,8 +120,10 @@ vi.mock("react-virtuoso", () => ({
     {
       data,
       itemContent,
+      rangeChanged,
     }: {
       data: ListEntity[];
+      rangeChanged: (range: { startIndex: number; endIndex: number }) => void;
       itemContent: (index: number, entity: ListEntity) => React.ReactNode;
     },
     ref
@@ -124,6 +131,9 @@ vi.mock("react-virtuoso", () => ({
     useImperativeHandle(ref, () => ({
       scrollIntoView: mocks.scrollIntoView,
     }));
+    useEffect(() => {
+      rangeChanged({ startIndex: 0, endIndex: Math.min(data.length - 1, 1) });
+    }, [data, rangeChanged]);
     return (
       <div>
         {data.map((entity, index) => (
@@ -548,7 +558,7 @@ it.each(["feed", "topic", "site"] as const)(
       expect(mocks.topics.listTopicEntities).toHaveBeenCalledWith(
         topic.id,
         "saved",
-        "relevance"
+        "timestamp"
       );
     if (kind === "site")
       expect(mocks.sites.listSiteEntries).toHaveBeenCalledWith(
@@ -1212,6 +1222,12 @@ it("discards a scoped tag result after navigating to another collection", async 
   await act(async () => resolveOld([article]));
   expect(rows().map((row) => row.textContent)).toEqual(["Other"]);
   expect(route.state.feedId).toBe("feed");
+  await vi.waitFor(() =>
+    expect(mocks.saveViewState.mock.lastCall?.[1]).toMatchObject({
+      collection: { kind: "feed", id: "feed" },
+      anchor: other.id,
+    })
+  );
 });
 
 it("uses existing tag-name character handling for suggestions", async () => {
@@ -1230,4 +1246,69 @@ it("uses existing tag-name character handling for suggestions", async () => {
   } finally {
     mocks.tagContext.tags = original;
   }
+});
+
+it("saves the displayed viewport with selection and without the article body", async () => {
+  const second = { ...article, id: "second", title: "Second" };
+  const third = { ...article, id: "third", title: "Third" };
+  mocks.entries.listAllEntities.mockResolvedValue([article, second, third]);
+
+  await render({
+    shortcutId: ALL_ENTITIES.id,
+    filter: "all",
+    entryId: second.id,
+  });
+  await vi.waitFor(() => expect(mocks.saveViewState).toHaveBeenCalled());
+
+  const [, saved] = mocks.saveViewState.mock.lastCall!;
+  expect(saved).toMatchObject({
+    collection: { kind: "all" },
+    filter: "all",
+    selection: { articleId: second.id },
+    anchor: article.id,
+  });
+  expect(saved.rows.map((row: { id: string }) => row.id)).toEqual([
+    article.id,
+    second.id,
+  ]);
+  expect(saved.rows[0]).toMatchObject({
+    articleId: article.id,
+    kind: "entry",
+    title: article.title,
+    host: "example.org",
+  });
+  expect(saved.rows[0]).not.toHaveProperty("content");
+  expect(saved.rows[0]).not.toHaveProperty("url");
+});
+
+it("keeps a live Topic list and its sort when relevance becomes available", async () => {
+  const topic = {
+    __kind: "topic" as const,
+    id: "topic",
+    title: "Topic",
+    createdAt: "2026-01-01",
+    members: [],
+    isPinned: false,
+    entryCount: 1,
+    unreadCount: 0,
+  };
+  mocks.topics.topics = [topic];
+  mocks.topics.listTopicEntities.mockResolvedValue([article]);
+  const scope = { topicId: topic.id, filter: "all" as const };
+  mocks.embeddingState = "missing";
+  await render(scope);
+  expect(mocks.topics.listTopicEntities).toHaveBeenCalledExactlyOnceWith(
+    topic.id,
+    "all",
+    "timestamp"
+  );
+  const firstRow = rows()[0];
+
+  mocks.embeddingState = "initializing";
+  await render(scope);
+  expect(rows()[0]).toBe(firstRow);
+  mocks.embeddingState = "available";
+  await render(scope);
+  expect(rows()[0]).toBe(firstRow);
+  expect(mocks.topics.listTopicEntities).toHaveBeenCalledTimes(1);
 });
