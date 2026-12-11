@@ -11,12 +11,11 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use serde::Serialize;
-use xaga_core::embeddings::Tier;
 use xaga_core::persistence::feeds;
 use xaga_core::types::Feed;
 
 use crate::error::AppError;
-use crate::{AppState, get_bookmarked_ids, get_unread_ids};
+use crate::{AppState, get_unread_ids};
 
 #[derive(Serialize, Clone)]
 pub(crate) struct ImportResult {
@@ -29,8 +28,7 @@ pub(crate) async fn import_feeds(
     state: &AppState,
     file_path: &Path,
 ) -> Result<ImportResult, AppError> {
-    let library = state.library_path();
-    let writer = crate::commands::require_writer(state)?;
+    crate::commands::require_writer(state)?;
 
     let max_bytes = *state.import_max_bytes.read().unwrap();
     let metadata = tokio::fs::metadata(file_path)
@@ -51,21 +49,7 @@ pub(crate) async fn import_feeds(
 
     let raw_urls = xaga_core::persistence::opml::parse_opml(&xml).map_err(|e| e.to_string())?;
 
-    let timeout_secs = *state.feed_timeout_secs.read().unwrap();
-    let max_body_bytes = *state.feed_max_body_bytes.read().unwrap();
-    let client = crate::fetch_client::build(
-        state.network_proxy_port,
-        *state.max_redirects.read().unwrap(),
-        *state.referer_allowed.read().unwrap(),
-        *state.gzip_allowed.read().unwrap(),
-    );
-    let (unread, bookmarked) = {
-        let _indexing = state.indexing_reads.read().await;
-        (
-            get_unread_ids(state).await?,
-            get_bookmarked_ids(state).await?,
-        )
-    };
+    let fetch = crate::commands::feed_ingest::FeedFetch::new(state).await?;
     let mut seen: HashSet<String> = HashSet::new();
     let mut added: Vec<Feed> = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
@@ -86,25 +70,10 @@ pub(crate) async fn import_feeds(
             continue;
         }
 
-        match feeds::add_feed(
-            &client,
-            &library,
-            &writer,
-            &raw,
-            &unread,
-            &bookmarked,
-            timeout_secs,
-            max_body_bytes,
-        )
-        .await
-        {
-            Ok((feed, created)) => {
-                // User-initiated CRUD (OPML import): the user is waiting, so the entry upsert
-                // rides Interactive (T1); its embedding follows to Regular via `embed_follow`,
-                // per the priority definitions in the service's `run_loop`.
-                for article in created {
-                    state.enqueue_entry(Tier::Interactive, article).await;
-                }
+        // Each feed's articles are queued as soon as it is fetched, without waiting
+        // for the later feeds.
+        match crate::commands::feed_ingest::add_feed_and_index(state, &fetch, &raw, None).await {
+            Ok(feed) => {
                 added.push(feed);
             }
             Err(e) => {

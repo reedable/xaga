@@ -37,6 +37,11 @@ assigned to scheduling tiers.
   is skipped and logged without discarding the others, and recovery indexes it
   later from its saved file. A saved feed whose first refresh failed is refreshed
   again from its saved address and queues the same way.
+- **Feed import adds feeds through the same function.** `import_feeds` calls
+  `add_feed_and_index` for each OPML feed, so each fetched feed's articles are
+  queued as soon as it is fetched, without waiting for the later feeds, and each
+  imported feed queues its own embedding. Feed fetching settings and the unread
+  and bookmarked sets are read once for the whole import (`FeedFetch`).
 - **External changes use recovery.** Migrations and external editors such as
   Obsidian have no command handler reporting their changes. Recovery reconciles
   the saved files on its next run; these changes are not synchronized live.
