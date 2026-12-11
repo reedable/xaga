@@ -153,6 +153,50 @@ mod tests {
         db.add_batch(rows).await.unwrap();
         (dir, writer, db, source, destination)
     }
+    #[tokio::test]
+    async fn merge_is_refused_when_the_confirmed_impact_is_out_of_date() {
+        let (dir, writer, db, source, destination) = fixture(true).await;
+        let path = crate::library::tags_path(dir.path());
+        let before = std::fs::read(&path).unwrap();
+        // The larger source population survives, so the destination is retired.
+        for confirmed in [
+            MergeImpact {
+                losing_id: source.clone(),
+                smart_folder_ids: vec![],
+            },
+            MergeImpact {
+                losing_id: destination.clone(),
+                smart_folder_ids: vec!["folder".into()],
+            },
+        ] {
+            let refused = begin(
+                &writer,
+                &db,
+                source.clone(),
+                destination.clone(),
+                Some(&confirmed),
+            )
+            .await;
+            assert!(matches!(
+                refused,
+                Err(WriterError::Tags(TagsError::ImpactChanged))
+            ));
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+        }
+        assert_eq!(
+            losing_id(&db, &source, &destination).await.unwrap(),
+            destination
+        );
+        let confirmed = MergeImpact {
+            losing_id: destination.clone(),
+            smart_folder_ids: vec![],
+        };
+        begin(&writer, &db, source, destination, Some(&confirmed))
+            .await
+            .unwrap();
+        writer.shutdown().await;
+    }
+
     struct Sink;
     impl crate::recovery::RepairSink for Sink {
         fn topic(&mut self, _: crate::types::Topic) {}

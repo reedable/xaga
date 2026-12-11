@@ -164,3 +164,31 @@ test("turning off indexing leaves an open Smart Folder", async ({
     "true"
   );
 });
+
+test("the Shortcuts header also creates a Folder", async ({ page }) => {
+  await control(page, "button", "add-shortcut-group").click();
+  await page.getByTestId("create-folder").click();
+  await control(page, "textbox", "group-title").fill("Fixture parent");
+  await control(page.getByRole("dialog"), "button", "save").click();
+  await expect(
+    page.getByRole("button", { name: "Fixture parent" }).first()
+  ).toBeVisible();
+});
+
+test("the unread count follows reading status", async ({ page }) => {
+  await control(await openCreation(page), "button", "save").click();
+  const row = folderShortcut(page).locator(
+    "xpath=ancestor::*[.//*[@data-unread-count]][1]"
+  );
+  const count = row.locator("[data-unread-count]").first();
+  await expect(count).toBeVisible();
+  const before = await count.textContent();
+
+  await folderShortcut(page).click();
+  await page
+    .getByTestId("entity-list-scroller")
+    .getByRole("button")
+    .first()
+    .click();
+  await expect.poll(() => count.textContent()).not.toBe(before);
+});
