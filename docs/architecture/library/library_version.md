@@ -118,6 +118,14 @@ and a Feed-local deletion marker. The explicit upgrade advances the manifest
 through the shared converter. Existing articles remain in their current
 locations.
 
+## Smart Folder shortcuts in 0.24
+
+The 0.24 format adds the `smart-folder` target to `pins.yaml` and the
+[Smart Folder journal](pins.md#smart-folder-shortcuts-024). The explicit upgrade
+advances the manifest through the shared converter without rewriting saved
+records. A Smart Folder definition saved by an earlier format has no shortcut,
+and the upgrade does not add one.
+
 ## Runtime opening
 
 At startup the app reads the selected library's manifest before creating its main

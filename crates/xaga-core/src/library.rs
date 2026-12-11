@@ -141,6 +141,13 @@ pub fn pins_path(library_dir: &Path) -> PathBuf {
     library_dir.join(METADATA_SUBDIR).join(PINS_NAME)
 }
 
+/// The one unfinished Smart Folder creation or removal.
+pub(crate) fn smart_folder_journal_path(library_dir: &Path) -> PathBuf {
+    library_dir
+        .join(METADATA_SUBDIR)
+        .join("smart-folder-journal.json")
+}
+
 pub(crate) fn smart_folders_path(library_dir: &Path) -> PathBuf {
     library_dir.join(METADATA_SUBDIR).join("smart-folders.json")
 }

@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   mergeTags: vi.fn(),
   renameTag: vi.fn(),
   deleteTag: vi.fn(),
+  listSmartFoldersReferencing: vi.fn(),
+  previewTagMerge: vi.fn(),
   deleting: [] as string[],
   pushError: vi.fn(),
   readOnly: false,
@@ -35,6 +37,8 @@ beforeEach(() => {
   mocks.readOnly = false;
   mocks.renaming = [];
   mocks.deleting = [];
+  mocks.listSmartFoldersReferencing.mockResolvedValue([]);
+  mocks.previewTagMerge.mockResolvedValue(tag.id);
   mocks.readTagStatus.mockResolvedValue({
     tags: [tag],
     renaming: [],
@@ -168,7 +172,7 @@ it("confirms deletion once, preserves the tag on cancellation, and restores focu
   );
   await act(async () => deleteItem().click());
   await act(async () => button("delete").click());
-  expect(mocks.deleteTag).toHaveBeenCalledExactlyOnceWith(tag.id);
+  expect(mocks.deleteTag).toHaveBeenCalledExactlyOnceWith(tag.id, []);
 });
 
 it("disables conflicting actions while deleting and refuses read-only deletion", async () => {
@@ -214,7 +218,12 @@ it("requires explicit merge confirmation after a collision", async () => {
   expect(mocks.mergeTags).not.toHaveBeenCalled();
   expect(mocks.mergeTags).not.toHaveBeenCalled();
   await act(async () => button("merge").click());
-  expect(mocks.mergeTags).toHaveBeenCalledExactlyOnceWith("tag-a", "tag-b");
+  expect(mocks.mergeTags).toHaveBeenCalledExactlyOnceWith(
+    "tag-a",
+    "tag-b",
+    "tag-a",
+    []
+  );
 });
 it("cancels a proposed merge without mutation", async () => {
   await collision();
@@ -238,4 +247,29 @@ it("waits for a destination transition and keeps a racing busy response inline",
     "fixture-busy"
   );
   expect(mocks.pushError).not.toHaveBeenCalled();
+});
+
+it("names affected folders and confirms again when the impact changes", async () => {
+  const folder = (id: string, name: string) => ({ id, name });
+  mocks.listSmartFoldersReferencing.mockResolvedValue([
+    folder("first", "fixture-first"),
+  ]);
+  await collision();
+  expect(document.body.textContent).toContain("fixture-first");
+  mocks.mergeTags.mockRejectedValueOnce({
+    code: "tags:impact-changed",
+    message: "fixture-changed",
+    detail: "",
+  });
+  mocks.previewTagMerge.mockResolvedValue("tag-b");
+  mocks.listSmartFoldersReferencing.mockResolvedValue([
+    folder("second", "fixture-second"),
+  ]);
+  await act(async () => button("merge").click());
+  expect(document.body.textContent).toContain("fixture-second");
+  expect(document.body.textContent).not.toContain("fixture-first");
+  await act(async () => button("merge").click());
+  expect(mocks.mergeTags).toHaveBeenLastCalledWith("tag-a", "tag-b", "tag-b", [
+    "second",
+  ]);
 });

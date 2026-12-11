@@ -39,6 +39,11 @@ import type {
   PinChange,
   ShortcutMenuItem,
 } from "../pins";
+import type {
+  SmartFolder,
+  SmartFolderEdit,
+  SmartFolderEvaluation,
+} from "../smartFolders";
 
 export type ProcessedArticle = {
   title: string;
@@ -303,7 +308,12 @@ export interface Platform {
     member: Entry | Annotation
   ): Promise<Topic>;
   saveTopic(signal: AbortSignal, topic: Topic): Promise<Topic>;
-  deleteTopic(signal: AbortSignal, id: string): Promise<void>;
+  /** `smartFolderIds` are the affected folders the user was shown. */
+  deleteTopic(
+    signal: AbortSignal,
+    id: string,
+    smartFolderIds: string[]
+  ): Promise<void>;
   listTopics(signal: AbortSignal): Promise<Topic[]>;
   readTopic(signal: AbortSignal, id: string): Promise<Topic>;
   listTopicEntities(
@@ -487,8 +497,28 @@ export interface Platform {
   countTagUnread(signal: AbortSignal, tagIds: string[]): Promise<number>;
   readTagStatus(signal: AbortSignal): Promise<TagSnapshot>;
   renameTag(id: string, name: string): Promise<TagSnapshot>;
-  deleteTag(id: string): Promise<TagSnapshot>;
-  mergeTags(sourceId: string, destinationId: string): Promise<TagSnapshot>;
+  deleteTag(id: string, smartFolderIds: string[]): Promise<TagSnapshot>;
+  mergeTags(
+    sourceId: string,
+    destinationId: string,
+    losingId: string,
+    smartFolderIds: string[]
+  ): Promise<TagSnapshot>;
+  /** The identity a merge accepted now would retire. */
+  previewTagMerge(sourceId: string, destinationId: string): Promise<string>;
+
+  listSmartFolders(signal: AbortSignal): Promise<SmartFolder[]>;
+  listSmartFoldersReferencing(reference: {
+    topicId?: string;
+    tagId?: string;
+  }): Promise<SmartFolder[]>;
+  editSmartFolder(edit: SmartFolderEdit): Promise<void>;
+  evaluateSmartFolder(
+    signal: AbortSignal,
+    id: string,
+    includeEntities: boolean
+  ): Promise<SmartFolderEvaluation>;
+  onSmartFoldersChanged(callback: () => void): Promise<UnlistenFn>;
   onTagsChanged(callback: (snapshot: TagSnapshot) => void): Promise<UnlistenFn>;
   listTags(signal: AbortSignal): Promise<Tag[]>;
   createTag(name: string): Promise<Tag>;

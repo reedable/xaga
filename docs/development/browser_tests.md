@@ -200,6 +200,11 @@ checks the disabled read-only control's tooltip. Browser measurements cover the
 reserved space; actual native window-button geometry requires a separate macOS
 check.
 
+`e2e/smart-folders.spec.ts` covers Smart Folder creation, opening at All,
+criteria edits, removal, the Tag deletion warning and Error state, and Back past
+a removed folder. The capture platform does not evaluate date ranges or PDFs and
+does not verify native persistence or the creation journal.
+
 ## Sticky group headings
 
 `e2e/shortcut-sticky.spec.ts` covers nested sticky geometry and release at sibling

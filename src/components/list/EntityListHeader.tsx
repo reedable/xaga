@@ -58,6 +58,7 @@ export function EntityListHeader({
   const {
     selectedScope,
     tagIds,
+    smartFolderId,
     refreshSpin,
     loadingFeeds,
     handleRefresh,
@@ -158,7 +159,7 @@ export function EntityListHeader({
           <div className={css.HeadingControl}>
             <Tooltip
               title={
-                readOnly && tagIds === undefined
+                readOnly && tagIds === undefined && !smartFolderId
                   ? "This library is read-only"
                   : "Refresh"
               }
@@ -174,7 +175,9 @@ export function EntityListHeader({
                   aria-label="Refresh collection"
                   disabled={
                     tagIds === undefined &&
-                    (readOnly || refreshSpin || loadingFeeds)
+                    ((readOnly && !smartFolderId) ||
+                      refreshSpin ||
+                      loadingFeeds)
                   }
                   onClick={handleRefresh}
                 >

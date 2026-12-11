@@ -34,7 +34,12 @@ export default function MissingShortcutDialog({
   const feeds = useContext(FeedsContext);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
-  const targetName = target.type === "entry" ? "article" : target.type;
+  const targetName =
+    target.type === "entry"
+      ? "article"
+      : target.type === "smart-folder"
+        ? "Smart Folder"
+        : target.type;
   const cannotFind = `We can’t find this ${targetName}.`;
   const titleId = useId();
   const descriptionId = useId();
@@ -46,6 +51,9 @@ export default function MissingShortcutDialog({
       let found = false;
       if (target.type === "site") {
         found = true;
+      } else if (target.type === "smart-folder") {
+        const results = await platform.listSmartFolders(signal);
+        found = results.some((folder) => folder.id === target.id);
       } else if (target.type === "topic") {
         // Direct reads preserve errors that the bulk Topic list skips.
         await platform.readTopic(signal, target.id);

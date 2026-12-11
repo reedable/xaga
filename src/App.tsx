@@ -23,6 +23,7 @@ import { useSettings } from "./hooks/useSettings";
 import { usePlatform } from "./platform/Platform";
 import { ExpandedListProvider } from "./providers/ExpandedListProvider";
 import { AllEntitiesCountsProvider } from "./providers/AllEntitiesCountsProvider";
+import SmartFoldersProvider from "./providers/SmartFoldersProvider";
 import PinsProvider from "./providers/PinsProvider";
 import FeedsProvider from "./providers/FeedsProvider";
 import { TopicsProvider } from "./providers/TopicsProvider";
@@ -110,35 +111,39 @@ export default function App({ entryPoint }: { entryPoint: string }) {
               <SidebarSortProvider>
                 <ExpandedListProvider>
                   <PinsProvider>
-                    <TopicsProvider>
-                      <FeedsProvider>
-                        <SitesProvider
-                          enabled={embeddingStartupState === "available"}
-                        >
-                          <TagsProvider
+                    <SmartFoldersProvider>
+                      <TopicsProvider>
+                        <FeedsProvider>
+                          <SitesProvider
                             enabled={embeddingStartupState === "available"}
                           >
-                            <Routes>
-                              <Route
-                                path="/"
-                                element={
-                                  <AllEntitiesCountsProvider>
-                                    <AppLayout
-                                      libraryBadgeRef={setLibraryBadgeContainer}
-                                    />
-                                    {isCaptureMode && <CaptureReady />}
-                                  </AllEntitiesCountsProvider>
-                                }
-                              />
-                              <Route
-                                path="*"
-                                element={<Navigate to="/" replace />}
-                              />
-                            </Routes>
-                          </TagsProvider>
-                        </SitesProvider>
-                      </FeedsProvider>
-                    </TopicsProvider>
+                            <TagsProvider
+                              enabled={embeddingStartupState === "available"}
+                            >
+                              <Routes>
+                                <Route
+                                  path="/"
+                                  element={
+                                    <AllEntitiesCountsProvider>
+                                      <AppLayout
+                                        libraryBadgeRef={
+                                          setLibraryBadgeContainer
+                                        }
+                                      />
+                                      {isCaptureMode && <CaptureReady />}
+                                    </AllEntitiesCountsProvider>
+                                  }
+                                />
+                                <Route
+                                  path="*"
+                                  element={<Navigate to="/" replace />}
+                                />
+                              </Routes>
+                            </TagsProvider>
+                          </SitesProvider>
+                        </FeedsProvider>
+                      </TopicsProvider>
+                    </SmartFoldersProvider>
                   </PinsProvider>
                 </ExpandedListProvider>
               </SidebarSortProvider>

@@ -492,12 +492,15 @@ it("carries tag rename status and typed definition notifications", async () => {
     deleting: [id],
     merging: [],
   });
-  expect(await platform.deleteTag(id)).toEqual({
+  expect(await platform.deleteTag(id, [])).toEqual({
     ...snapshot,
     deleting: [id],
     merging: [],
   });
-  expect(invokeMock).toHaveBeenLastCalledWith("delete_tag", { id });
+  expect(invokeMock).toHaveBeenLastCalledWith("delete_tag", {
+    id,
+    smartFolderIds: [],
+  });
   const { listen } = await import("@tauri-apps/api/event");
   const callback = vi.fn();
   await platform.onTagsChanged(callback);
@@ -526,12 +529,16 @@ it("sends explicit merge intent and validates the surviving identity snapshot", 
   await expect(
     new TauriPlatform().mergeTags(
       "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      []
     )
   ).resolves.toEqual(snapshot);
   expect(invokeMock).toHaveBeenLastCalledWith("merge_tags", {
     sourceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     destinationId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    losingId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    smartFolderIds: [],
   });
 });
 

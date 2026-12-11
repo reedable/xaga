@@ -32,6 +32,7 @@ import {
   type PinEdit,
   type PinNodeRef,
 } from "../../pins";
+import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { usePins } from "../../providers/PinsContext";
 import { errorCode, errorMessage } from "../../platform/errors";
 import { usePlatform } from "../../platform/Platform";
@@ -68,6 +69,7 @@ export default function ShortcutTree({
   const { organizePins, setPin, tree } = usePins();
   const platform = usePlatform();
   const readOnly = useLibraryReadOnly();
+  const { folders, setEditing } = useSmartFolders();
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const { pushError } = useErrorSink();
   const [storageKey, setStorageKey] = useState<string>();
@@ -256,14 +258,15 @@ export default function ShortcutTree({
     const open =
       !!actionMenu &&
       pinKey(actionMenu.node.reference) === pinKey(node.reference);
-    const label = node.reference.type === "group" ? "group" : "shortcut";
+    const label = node.reference.type === "group" ? "folder" : "shortcut";
+    const smart = node.reference.type === "smart-folder";
 
     return (
       <span className={css.NodeActions}>
         <Tooltip
           title={
             node.reference.type === "group"
-              ? "Group actions"
+              ? "Folder actions"
               : "Shortcut actions"
           }
         >
@@ -277,7 +280,8 @@ export default function ShortcutTree({
               aria-haspopup="menu"
               aria-expanded={open}
               aria-controls={open ? actionMenuId : undefined}
-              disabled={readOnly || busy}
+              // Saved criteria stay inspectable in a read-only library.
+              disabled={(readOnly && !smart) || busy}
               onClick={(event) =>
                 setActionMenu({ anchor: event.currentTarget, node })
               }
@@ -426,7 +430,7 @@ export default function ShortcutTree({
               setActionMenu(undefined);
             }}
           >
-            Add group
+            Add folder
           </MenuItem>,
           <MenuItem
             data-testid="rename-group"
@@ -443,9 +447,26 @@ export default function ShortcutTree({
               setActionMenu(undefined);
             }}
           >
-            Rename group
+            Rename folder
           </MenuItem>,
         ]}
+        {actionMenu?.node.reference.type === "smart-folder" && (
+          <MenuItem
+            data-testid="edit-smart-folder"
+            disabled={busy}
+            onClick={() => {
+              const reference = actionMenu.node.reference;
+              const folder = folders.find(
+                (value) =>
+                  reference.type === "smart-folder" && value.id === reference.id
+              );
+              if (folder) setEditing(folder);
+              setActionMenu(undefined);
+            }}
+          >
+            {readOnly ? "View criteria" : "Edit Smart Folder"}
+          </MenuItem>
+        )}
         <MenuItem
           data-testid="move-shortcut"
           disabled={readOnly || busy}
@@ -472,8 +493,10 @@ export default function ShortcutTree({
           }}
         >
           {actionMenu?.node.reference.type === "group"
-            ? "Remove group"
-            : "Remove shortcut"}
+            ? "Remove folder"
+            : actionMenu?.node.reference.type === "smart-folder"
+              ? "Remove Smart Folder"
+              : "Remove shortcut"}
         </MenuItem>
       </Menu>
 
@@ -506,7 +529,7 @@ export default function ShortcutTree({
           }}
         >
           <DialogTitle>
-            {titleDialog?.id ? "Rename group" : "Create group"}
+            {titleDialog?.id ? "Rename folder" : "Create folder"}
           </DialogTitle>
           <DialogContent>
             <TextField
@@ -541,7 +564,7 @@ export default function ShortcutTree({
               type="submit"
               disabled={readOnly || busy || !titleDialog?.title.trim()}
             >
-              {titleDialog?.id ? "Save" : "Create group"}
+              {titleDialog?.id ? "Save" : "Create folder"}
             </Button>
           </DialogActions>
         </form>

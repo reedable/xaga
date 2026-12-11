@@ -40,6 +40,9 @@ pub(super) enum Op {
         edit: crate::smart_folders::SmartFolderEdit,
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
+    ResumeSmartFolders {
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
     OrganizePins {
         edit: crate::pins::PinEdit,
         resp: oneshot::Sender<Result<crate::pins::Pins, WriterError>>,
@@ -295,10 +298,12 @@ impl Op {
             | Op::ResolveAnnotationTags { .. }
             | Op::CreateTag { .. }
             | Op::MutateTags { .. } => "tags".into(),
-            Op::EditSmartFolder { .. } => "smart_folders".into(),
-            Op::RemoveDeletedPins { .. } | Op::SetPin { .. } | Op::OrganizePins { .. } => {
-                "pins".into()
-            }
+            // Smart Folder creation and removal write both stores.
+            Op::EditSmartFolder { .. }
+            | Op::ResumeSmartFolders { .. }
+            | Op::RemoveDeletedPins { .. }
+            | Op::SetPin { .. }
+            | Op::OrganizePins { .. } => "pins".into(),
             Op::RecoverImages { id, .. }
             | Op::RepairSummary { id, .. }
             | Op::SaveArticle { id, .. }
@@ -352,6 +357,7 @@ impl Op {
             #[cfg(test)]
             Op::DiscoverTags { .. } => "discover_tags",
             Op::EditSmartFolder { .. } => "edit_smart_folder",
+            Op::ResumeSmartFolders { .. } => "resume_smart_folders",
             Op::OrganizePins { .. } => "organize_pins",
             Op::RemoveDeletedPins { .. } => "remove_deleted_pins",
             Op::SetPin { .. } => "set_pin",
@@ -406,7 +412,9 @@ impl Op {
             Op::ResolveEntityTags { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
             #[cfg(test)]
             Op::DiscoverTags { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
-            Op::EditSmartFolder { resp, .. } => drop(resp.send(Err(WriterError::ShuttingDown))),
+            Op::EditSmartFolder { resp, .. } | Op::ResumeSmartFolders { resp } => {
+                drop(resp.send(Err(WriterError::ShuttingDown)))
+            }
             Op::SetPin { resp, .. } | Op::OrganizePins { resp, .. } => {
                 drop(resp.send(Err(WriterError::ShuttingDown)))
             }
@@ -582,6 +590,10 @@ impl Op {
             }
             Op::EditSmartFolder { edit, resp } => {
                 let result = crate::smart_folders::edit(library_dir, edit, token).await;
+                let _ = resp.send(result.map_err(WriterError::from));
+            }
+            Op::ResumeSmartFolders { resp } => {
+                let result = crate::smart_folders::resume(library_dir, token).await;
                 let _ = resp.send(result.map_err(WriterError::from));
             }
             Op::OrganizePins { edit, resp } => {

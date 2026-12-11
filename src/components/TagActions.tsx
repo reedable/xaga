@@ -22,6 +22,8 @@ import { useTags } from "../providers/TagsContext";
 import { isAppError } from "../platform/errors";
 import { tagNameComparison } from "../utils/tags";
 import css from "./TagActions.module.css";
+import SmartFolderImpact from "./SmartFolderImpact";
+import type { SmartFolder } from "../smartFolders";
 
 export function TagActions({ tag }: { tag: Tag }) {
   const platform = usePlatform();
@@ -37,6 +39,11 @@ export function TagActions({ tag }: { tag: Tag }) {
   const [name, setName] = useState(tag.name);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // What the open confirmation shows; the backend refuses if it is out of date.
+  const [impact, setImpact] = useState<{
+    losingId: string;
+    folders: SmartFolder[];
+  }>();
   const pending = useRef(false);
   const isDeleting = deleting.includes(tag.id);
   const isMerging = merging.some((merge) =>
@@ -52,6 +59,24 @@ export function TagActions({ tag }: { tag: Tag }) {
       merging.some((merge) =>
         [merge.sourceId, merge.destinationId].includes(destination.id)
       ));
+  const deleteImpact = async () => {
+    setImpact(undefined);
+    setImpact({
+      losingId: tag.id,
+      folders: await platform.listSmartFoldersReferencing({ tagId: tag.id }),
+    });
+  };
+  const mergeImpact = async (destinationId: string) => {
+    setImpact(undefined);
+    const losingId = await platform.previewTagMerge(tag.id, destinationId);
+    setImpact({
+      losingId,
+      folders: await platform.listSmartFoldersReferencing({ tagId: losingId }),
+    });
+  };
+  const impactChanged = (cause: unknown) =>
+    isAppError(cause) &&
+    ["tags:impact-changed", "smart-folder:impact-changed"].includes(cause.code);
   const close = () => {
     if (!pending.current) {
       setOpen(false);
@@ -79,8 +104,10 @@ export function TagActions({ tag }: { tag: Tag }) {
               item.id !== tag.id &&
               tagNameComparison(item.name) === tagNameComparison(name)
           );
-          if (target) setMergeTarget(target);
-          else setError(cause.message);
+          if (target) {
+            setMergeTarget(target);
+            await mergeImpact(target.id);
+          } else setError(cause.message);
         } catch (error) {
           pushError(error);
         }
@@ -98,13 +125,17 @@ export function TagActions({ tag }: { tag: Tag }) {
     }
   };
   const confirmDelete = async () => {
-    if (pending.current || readOnly || busy) return;
+    if (!impact || pending.current || readOnly || busy) return;
     pending.current = true;
     setSaving(true);
     try {
-      await platform.deleteTag(tag.id);
+      await platform.deleteTag(
+        tag.id,
+        impact.folders.map((folder) => folder.id)
+      );
       setDeletingDialog(false);
     } catch (cause) {
+      if (impactChanged(cause)) await deleteImpact().catch(pushError);
       pushError(cause);
     } finally {
       pending.current = false;
@@ -112,17 +143,32 @@ export function TagActions({ tag }: { tag: Tag }) {
     }
   };
   const confirmMerge = async () => {
-    if (!destination || pending.current || readOnly || busy || destinationBusy)
+    if (
+      !destination ||
+      !impact ||
+      pending.current ||
+      readOnly ||
+      busy ||
+      destinationBusy
+    )
       return;
     pending.current = true;
     setSaving(true);
     setError("");
     try {
-      await platform.mergeTags(tag.id, destination.id);
+      await platform.mergeTags(
+        tag.id,
+        destination.id,
+        impact.losingId,
+        impact.folders.map((folder) => folder.id)
+      );
       setOpen(false);
       setMergeTarget(null);
     } catch (cause) {
-      if (isAppError(cause) && cause.code === "tags:busy")
+      if (impactChanged(cause)) {
+        await mergeImpact(destination.id).catch(pushError);
+        setError((cause as { message: string }).message);
+      } else if (isAppError(cause) && cause.code === "tags:busy")
         setError(cause.message);
       else pushError(cause);
     } finally {
@@ -184,6 +230,7 @@ export function TagActions({ tag }: { tag: Tag }) {
           onClick={() => {
             setAnchor(null);
             setDeletingDialog(true);
+            void deleteImpact().catch(pushError);
           }}
         >
           {isDeleting ? `Deleting “${tag.name}”…` : `Delete “${tag.name}”`}
@@ -205,6 +252,7 @@ export function TagActions({ tag }: { tag: Tag }) {
             Delete “{tag.name}” and its article and annotation assignments?
             Articles and annotations will remain intact.
           </DialogContentText>
+          <SmartFolderImpact folders={impact?.folders ?? []} />
         </DialogContent>
         <DialogActions>
           <Button
@@ -218,7 +266,7 @@ export function TagActions({ tag }: { tag: Tag }) {
           <Button
             data-testid="delete"
             color="error"
-            disabled={saving || busy || readOnly}
+            disabled={saving || busy || readOnly || !impact}
             onClick={() => void confirmDelete()}
           >
             Delete
@@ -259,6 +307,7 @@ export function TagActions({ tag }: { tag: Tag }) {
                   {destinationBusy && " Waiting for tag changes to finish."}
                   {error && <span role="alert"> {error}</span>}
                 </DialogContentText>
+                <SmartFolderImpact folders={impact?.folders ?? []} />
               </>
             ) : (
               <TextField
@@ -293,7 +342,7 @@ export function TagActions({ tag }: { tag: Tag }) {
                 saving ||
                 busy ||
                 readOnly ||
-                (destination ? destinationBusy : !name.trim())
+                (destination ? destinationBusy || !impact : !name.trim())
               }
             >
               {destination ? "Merge" : "Rename"}

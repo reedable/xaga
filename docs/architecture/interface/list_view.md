@@ -185,3 +185,19 @@ typed target identity and existing navigation behavior. The header provides
 navigation, while group creation and organization use the sidebar. Unavailable
 references retain the existing Retry/Remove shortcut access. See
 [nested pin groups](../library/pins.md#nested-groups-015) for filtering, counts, and sorting.
+
+## Smart Folders
+
+Opening a Smart Folder shortcut lists its evaluated members with the
+All/Saved/Unread filter at All. A filter chosen there applies only to that visit
+and leaves the other collections' filter unchanged. The text filter and tag pills
+keep their usual behavior across navigation.
+
+Membership is fixed until the user changes a filter, refreshes, saves the
+folder's criteria, or a Feed refresh reloads the list. Reading and color changes
+update the displayed rows.
+
+A folder with an unavailable Topic or Tag stays selected and shows an Error state
+in place of rows. The reading pane keeps its item. Removing the open folder lists
+All items and keeps the reading pane's item. Back and Forward skip history entries
+saved with a removed folder.
