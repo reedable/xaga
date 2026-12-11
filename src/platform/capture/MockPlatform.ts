@@ -16,6 +16,7 @@ import {
   additionalFeedUrl,
   captureImages,
 } from "./fixtures";
+import type { SmartFolder } from "../../smartFolders";
 
 type EventName = {
   [K in keyof Platform]: K extends `on${string}` ? K : never;
@@ -73,6 +74,7 @@ export class MockPlatform implements Platform {
 
   private data = createFixtures();
   private pins: PinNode[] = [{ type: "topic", id: "observations" }];
+  private smartFolders: SmartFolder[] = [];
   private sequence = 0;
   private refuseNextTopic = true;
   private annotationConflict = false;
@@ -872,7 +874,12 @@ export class MockPlatform implements Platform {
     this.changed();
     return this.readTopic(signal, topic.id);
   };
-  deleteTopic: Platform["deleteTopic"] = async (_signal, id) => {
+  deleteTopic: Platform["deleteTopic"] = async (
+    _signal,
+    id,
+    smartFolderIds
+  ) => {
+    this.requireImpact({ topicId: id }, smartFolderIds);
     this.data.topics = this.data.topics.filter((t) => t.id !== id);
     this.changed();
   };
@@ -949,6 +956,127 @@ export class MockPlatform implements Platform {
         .map((a) => this.project(a)),
       filter
     ) as Entry[];
+  private referencing(reference: { topicId?: string; tagId?: string }) {
+    return this.smartFolders.filter(
+      (folder) =>
+        folder.criteria.topicIds.includes(reference.topicId ?? "") ||
+        folder.criteria.tagIds.includes(reference.tagId ?? "")
+    );
+  }
+  private requireImpact(
+    reference: { topicId?: string; tagId?: string },
+    shown: string[]
+  ) {
+    const affected = this.referencing(reference).map((folder) => folder.id);
+    if (JSON.stringify(affected.sort()) !== JSON.stringify([...shown].sort()))
+      throw {
+        code: "smart-folder:impact-changed",
+        message: "The affected Smart Folders changed. Review them again.",
+      };
+  }
+  // The capture merge always keeps the destination identity.
+  previewTagMerge: Platform["previewTagMerge"] = async (sourceId) => sourceId;
+  listSmartFolders: Platform["listSmartFolders"] = async () =>
+    structuredClone(this.smartFolders);
+  listSmartFoldersReferencing: Platform["listSmartFoldersReferencing"] = async (
+    reference
+  ) => structuredClone(this.referencing(reference));
+  editSmartFolder: Platform["editSmartFolder"] = async (edit) => {
+    if (await this.isLibraryReadOnly())
+      throw {
+        code: "library:read-only",
+        message: "This library is read-only.",
+      };
+    if (edit.action === "delete") {
+      const without = (nodes: PinNode[]): PinNode[] =>
+        nodes.flatMap((node): PinNode[] => {
+          if (node.type === "group")
+            return [{ ...node, children: without(node.children) }];
+          return node.type === "smart-folder" && node.id === edit.id
+            ? []
+            : [node];
+        });
+      this.pins = without(this.pins);
+      this.smartFolders = this.smartFolders.filter(
+        (folder) => folder.id !== edit.id
+      );
+    } else if (edit.action === "create") {
+      this.smartFolders.push(structuredClone(edit.folder));
+      this.pins.push({ type: "smart-folder", id: edit.folder.id });
+    } else {
+      this.smartFolders = this.smartFolders.map((folder) =>
+        folder.id === edit.folder.id ? structuredClone(edit.folder) : folder
+      );
+    }
+    if (edit.action !== "save")
+      this.emit("onPinChanged", {
+        target: {
+          type: "smart-folder",
+          id: edit.action === "delete" ? edit.id : edit.folder.id,
+        },
+        pinned: edit.action === "create",
+      });
+    this.emit("onSmartFoldersChanged", undefined);
+  };
+  evaluateSmartFolder: Platform["evaluateSmartFolder"] = async (
+    _signal,
+    id,
+    includeEntities
+  ) => {
+    const folder = this.smartFolders.find((value) => value.id === id);
+    if (!folder)
+      throw {
+        code: "smart-folder:not-found",
+        message: "This Smart Folder is unavailable.",
+      };
+    const { criteria } = folder;
+    const topics = criteria.topicIds.map((topicId) =>
+      this.data.topics.find((topic) => topic.id === topicId)
+    );
+    if (
+      topics.some((topic) => !topic) ||
+      criteria.tagIds.some(
+        (tagId) => !this.data.tags.some((tag) => tag.id === tagId)
+      )
+    )
+      throw {
+        code: "smart-folder:missing-criteria",
+        message: "Some saved Topics or Tags are unavailable.",
+      };
+    // Capture dates are fixed, so date ranges are left to the native tests.
+    const matches = (
+      memberId: string,
+      unread: boolean,
+      color: string | undefined
+    ) =>
+      (!criteria.readStatus || unread === (criteria.readStatus === "unread")) &&
+      (!criteria.colors.length || criteria.colors.includes(color ?? "")) &&
+      criteria.documentType !== "pdf" &&
+      topics.every((topic) =>
+        topic!.members.some((member) => member.id === memberId)
+      ) &&
+      criteria.tagIds.every((tagId) =>
+        this.data.assignments[memberId]?.includes(tagId)
+      );
+    const entities: ListEntity[] = [
+      ...this.data.articles
+        .filter((article) =>
+          matches(article.id, !!article.isUnread, article.color)
+        )
+        .map((article) => this.project(article)),
+      ...this.annotations().filter((annotation) =>
+        matches(annotation.id, false, annotation.color)
+      ),
+    ];
+    return structuredClone({
+      unreadCount: entities.filter(
+        (entity) => "isUnread" in entity && entity.isUnread
+      ).length,
+      entities: includeEntities ? entities : [],
+    });
+  };
+  onSmartFoldersChanged: Platform["onSmartFoldersChanged"] = (callback) =>
+    this.subscribe("onSmartFoldersChanged", callback);
   listPins: Platform["listPins"] = async () => structuredClone(this.pins);
   setPin: Platform["setPin"] = async (target, pinned, placement) => {
     if (await this.isLibraryReadOnly()) {
@@ -1103,7 +1231,8 @@ export class MockPlatform implements Platform {
     this.emit("onTagsChanged", snapshot);
     return snapshot;
   };
-  deleteTag: Platform["deleteTag"] = async (id) => {
+  deleteTag: Platform["deleteTag"] = async (id, smartFolderIds) => {
+    this.requireImpact({ tagId: id }, smartFolderIds);
     this.data.tags = this.data.tags.filter((t) => t.id !== id);
     Object.keys(this.data.assignments).forEach((key) => {
       this.data.assignments[key] = this.data.assignments[key].filter(
@@ -1478,7 +1607,15 @@ export class MockPlatform implements Platform {
       this.subscribe("onHtmlReaderViewChangedFromSettings", callback);
   onEntryTagsChanged: Platform["onEntryTagsChanged"] = (callback) =>
     this.subscribe("onEntryTagsChanged", callback);
-  mergeTags: Platform["mergeTags"] = async (sourceId, destinationId) => {
+  mergeTags: Platform["mergeTags"] = async (
+    sourceId,
+    destinationId,
+    losingId,
+    smartFolderIds
+  ) => {
+    if (losingId !== (await this.previewTagMerge(sourceId, destinationId)))
+      throw { code: "tags:impact-changed", message: "Review the merge again." };
+    this.requireImpact({ tagId: losingId }, smartFolderIds);
     const destination = this.data.tags.find((tag) => tag.id === destinationId);
     if (
       !destination ||
@@ -1596,7 +1733,7 @@ export class MockPlatform implements Platform {
             .join(" / ");
           throw {
             code: "pins:duplicate-group-path",
-            message: `A shortcut group already uses the path ${displayPath}.`,
+            message: `A shortcut folder already uses the path ${displayPath}.`,
             detail: "duplicate shortcut group path",
           };
         }

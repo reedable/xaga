@@ -9,10 +9,22 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum PinTarget {
-    Entry { id: String },
-    Feed { id: String },
-    Topic { id: String },
-    Site { hostname: String },
+    Entry {
+        id: String,
+    },
+    Feed {
+        id: String,
+    },
+    Topic {
+        id: String,
+    },
+    Site {
+        hostname: String,
+    },
+    #[serde(rename = "smart-folder")]
+    SmartFolder {
+        id: String,
+    },
 }
 
 impl PinTarget {
@@ -31,7 +43,10 @@ impl PinTarget {
             Self::Site { hostname } => crate::site::normalize_pin_hostname(hostname)
                 .map(|_| ())
                 .ok_or(PinsError::InvalidTarget),
-            Self::Entry { id } | Self::Feed { id } | Self::Topic { id } => {
+            Self::Entry { id }
+            | Self::Feed { id }
+            | Self::Topic { id }
+            | Self::SmartFolder { id } => {
                 if crate::persistence::entries::is_safe_id(id) {
                     Ok(())
                 } else {

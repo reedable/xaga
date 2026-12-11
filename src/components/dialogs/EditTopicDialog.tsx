@@ -1,3 +1,7 @@
+import { usePlatform } from "../../platform/Platform";
+import { errorCode } from "../../platform/errors";
+import SmartFolderImpact from "../SmartFolderImpact";
+import type { SmartFolder } from "../../smartFolders";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import {
@@ -39,7 +43,7 @@ type EditTopicDialogProps = {
   ) => Promise<Topic | undefined>;
   onSaved: (topic: Topic) => Promise<void>;
   onOpenTopic: (topic: Topic) => void;
-  onDelete: (topic: Topic) => Promise<void>;
+  onDelete: (topic: Topic, smartFolderIds: string[]) => Promise<void>;
 };
 
 export default function EditTopicDialog({
@@ -131,22 +135,76 @@ export default function EditTopicDialog({
     }
   }
 
-  const handleDelete = useCallback(async () => {
-    if (!topic || readOnly) return;
-    setDeleting(true);
+  const platform = usePlatform();
+  const [affected, setAffected] = useState<SmartFolder[]>();
 
-    try {
-      await onDelete(topic);
-      onClose();
-    } catch (error) {
-      pushError(error);
-    } finally {
-      setDeleting(false);
-    }
-  }, [onClose, onDelete, topic, readOnly, pushError]);
+  // With affected folders, the first click warns and the confirmation deletes.
+  const remove = useCallback(
+    async (shown?: SmartFolder[]) => {
+      if (!topic || readOnly) return;
+      setDeleting(true);
+
+      try {
+        const current = await platform.listSmartFoldersReferencing({
+          topicId: topic.id,
+        });
+        if (!shown && current.length) {
+          setAffected(current);
+          return;
+        }
+        await onDelete(
+          topic,
+          (shown ?? current).map((folder) => folder.id)
+        );
+        setAffected(undefined);
+        onClose();
+      } catch (error) {
+        if (errorCode(error) === "smart-folder:impact-changed") {
+          setAffected(
+            await platform.listSmartFoldersReferencing({ topicId: topic.id })
+          );
+        }
+        pushError(error);
+      } finally {
+        setDeleting(false);
+      }
+    },
+    [onClose, onDelete, topic, readOnly, pushError, platform]
+  );
 
   return (
     <>
+      <Dialog
+        open={!!affected}
+        onClose={() => !deleting && setAffected(undefined)}
+        aria-labelledby="delete-topic-title"
+      >
+        <DialogTitle id="delete-topic-title">Delete Topic</DialogTitle>
+        <DialogContent>
+          Delete “{topic?.title}”? The articles and annotations in it will
+          remain.
+          <SmartFolderImpact folders={affected ?? []} />
+        </DialogContent>
+        <DialogActions>
+          <Button
+            data-testid="cancel"
+            autoFocus
+            disabled={deleting}
+            onClick={() => setAffected(undefined)}
+          >
+            Cancel
+          </Button>
+          <Button
+            data-testid="confirm-delete-topic"
+            color="error"
+            disabled={deleting || readOnly}
+            onClick={() => void remove(affected)}
+          >
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Dialog
         open={open}
         onClose={() => !busy && onClose()}
@@ -192,7 +250,7 @@ export default function EditTopicDialog({
             {topic && (
               <Button
                 data-testid="delete"
-                onClick={handleDelete}
+                onClick={() => void remove()}
                 color="error"
                 disabled={busy || readOnly}
                 sx={{ mr: "auto" }}

@@ -94,6 +94,15 @@ import type {
   LoaderClosed,
   Platform,
 } from "./Platform";
+import type {
+  SmartFolder,
+  SmartFolderEdit,
+  SmartFolderEvaluation,
+} from "../smartFolders";
+import {
+  SmartFolderEvaluationSchema,
+  SmartFoldersSchema,
+} from "./native/payloads";
 
 const logger = Logger.getLogger("TauriPlatform");
 
@@ -906,12 +915,16 @@ export class TauriPlatform implements Platform {
     return TopicSchema.transform(toTopic).parse(result);
   }
 
-  async deleteTopic(signal: AbortSignal, id: string): Promise<void> {
+  async deleteTopic(
+    signal: AbortSignal,
+    id: string,
+    smartFolderIds: string[]
+  ): Promise<void> {
     const invoker = decorate(invoke)
       .with(abortable, { signal })
       .with(logged, { logger, name: "delete_topic" });
 
-    await invoker<void>("delete_topic", { id });
+    await invoker<void>("delete_topic", { id, smartFolderIds });
   }
 
   async listTopics(signal: AbortSignal): Promise<Topic[]> {
@@ -1569,16 +1582,67 @@ export class TauriPlatform implements Platform {
     return tagSnapshotSchema.parse(await invoke("rename_tag", { id, name }));
   }
 
-  async deleteTag(id: string): Promise<TagSnapshot> {
-    return tagSnapshotSchema.parse(await invoke("delete_tag", { id }));
+  async deleteTag(id: string, smartFolderIds: string[]): Promise<TagSnapshot> {
+    return tagSnapshotSchema.parse(
+      await invoke("delete_tag", { id, smartFolderIds })
+    );
   }
 
   async mergeTags(
     sourceId: string,
-    destinationId: string
+    destinationId: string,
+    losingId: string,
+    smartFolderIds: string[]
   ): Promise<TagSnapshot> {
     return tagSnapshotSchema.parse(
-      await invoke("merge_tags", { sourceId, destinationId })
+      await invoke("merge_tags", {
+        sourceId,
+        destinationId,
+        losingId,
+        smartFolderIds,
+      })
+    );
+  }
+
+  previewTagMerge(sourceId: string, destinationId: string): Promise<string> {
+    return invoke("preview_tag_merge", { sourceId, destinationId });
+  }
+
+  async listSmartFolders(signal: AbortSignal): Promise<SmartFolder[]> {
+    const result = await invoke("list_smart_folders");
+    signal.throwIfAborted();
+    return SmartFoldersSchema.parse(result);
+  }
+
+  async listSmartFoldersReferencing(reference: {
+    topicId?: string;
+    tagId?: string;
+  }): Promise<SmartFolder[]> {
+    return SmartFoldersSchema.parse(
+      await invoke("list_smart_folders_referencing", reference)
+    );
+  }
+
+  editSmartFolder(edit: SmartFolderEdit): Promise<void> {
+    return invoke("edit_smart_folder", { edit });
+  }
+
+  async evaluateSmartFolder(
+    signal: AbortSignal,
+    id: string,
+    includeEntities: boolean
+  ): Promise<SmartFolderEvaluation> {
+    const result = await invoke("evaluate_smart_folder", {
+      id,
+      includeEntities,
+    });
+    signal.throwIfAborted();
+    return SmartFolderEvaluationSchema.parse(result);
+  }
+
+  onSmartFoldersChanged(callback: () => void): Promise<UnlistenFn> {
+    return listen("smart-folders:changed" satisfies DomainEvent, () =>
+      callback()
     );
   }
 

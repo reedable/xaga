@@ -146,7 +146,8 @@ pub(crate) fn emit_domain<R: Runtime>(target: &impl Emitter<R>, event: DomainEve
         } => target.emit(name, is_library_read_only),
         DomainEvent::EmbeddingChanged
         | DomainEvent::EmbeddingShutdown
-        | DomainEvent::FeedsRefreshed => target.emit(name, ()),
+        | DomainEvent::FeedsRefreshed
+        | DomainEvent::SmartFoldersChanged => target.emit(name, ()),
     };
     if let Err(e) = result {
         log::warn!("emit {name} failed: {e}");

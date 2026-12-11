@@ -1,6 +1,6 @@
 # Library directory layout
 
-Core's `library` API owns paths and stored resource references. Version 0.23 uses:
+Core's `library` API owns paths and stored resource references. A library uses:
 
 ```text
 Library/
@@ -13,6 +13,7 @@ Library/
 │   ├── feeds/
 │   ├── pins.yaml
 │   ├── smart-folders.json
+│   ├── smart-folder-journal.json
 │   ├── tags.yaml
 │   └── trash-journal/
 ├── entries/
@@ -105,6 +106,8 @@ through these storage contracts:
   See [Tag storage](tags.md).
 - **`smart-folders.json`** owns Smart Folder identities, user names, and criteria.
   Members and unread counts are derived from the current library.
+  `smart-folder-journal.json` holds an unfinished creation or removal; see
+  [Smart Folder shortcuts](pins.md#smart-folder-shortcuts-024).
 - **LanceDB** is the queryable read layer that mirrors the above. Every column must be reconstructible from the files. This makes LanceDB a cache rather than an independent source of saved data.
 
 Read forward Topic membership from Topic Markdown. The derived `topics` column

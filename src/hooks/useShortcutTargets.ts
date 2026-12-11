@@ -7,6 +7,7 @@ import TopicsContext from "../providers/TopicsContext";
 import SitesContext from "../providers/SitesContext";
 import { usePinnedEntries } from "./usePinnedEntries";
 import { useMissingPins } from "./useMissingPins";
+import { useSmartFolders } from "../providers/SmartFoldersContext";
 
 /** The same resolved targets serve sidebar and native menu presentation. */
 export function useShortcutTargets() {
@@ -21,9 +22,19 @@ export function useShortcutTargets() {
   const feedItems = feeds.feeds;
   const topicItems = topics.topics;
   const missing = useMissingPins(entries, feedItems, topicItems);
+  const smartFolders = useSmartFolders();
   const targets = useMemo(
     () => [
       ...(sites.pinnedSites ?? []),
+      ...smartFolders.folders.map((folder) => ({
+        __kind: "smart-folder" as const,
+        id: folder.id,
+        title: folder.name,
+        entryCount: 0,
+        // An unavailable count contributes zero to sorting and totals.
+        unreadCount: smartFolders.status.get(folder.id)?.unreadCount ?? 0,
+        unavailable: !!smartFolders.status.get(folder.id)?.unavailable,
+      })),
       // Article shortcuts show no counts and contribute zero to unread sorting.
       ...entries.map((entry) => ({ ...entry, entryCount: 0, unreadCount: 0 })),
       ...topics.pinnedTopicIds.flatMap((id) =>
@@ -40,6 +51,8 @@ export function useShortcutTargets() {
       topicItems,
       topics.pinnedTopicIds,
       sites.pinnedSites,
+      smartFolders.folders,
+      smartFolders.status,
     ]
   );
   const pending = useCallback(
@@ -48,8 +61,10 @@ export function useShortcutTargets() {
         ? feeds.hasLoaded === false
         : target.type === "topic"
           ? topics.hasLoaded === false
-          : target.type === "site" && sites.hasLoaded === false,
-    [feeds.hasLoaded, topics.hasLoaded, sites.hasLoaded]
+          : target.type === "smart-folder"
+            ? !smartFolders.hasLoaded
+            : target.type === "site" && sites.hasLoaded === false,
+    [feeds.hasLoaded, topics.hasLoaded, sites.hasLoaded, smartFolders.hasLoaded]
   );
   const hierarchy = useMemo(
     () => projectPinTree(tree, targets, sortMode, pending),

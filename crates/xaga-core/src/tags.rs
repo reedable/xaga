@@ -8,6 +8,7 @@ use std::{
 
 pub(crate) mod conversion;
 pub(crate) mod merge;
+pub use merge::MergeImpact;
 pub(crate) mod rename;
 
 const MAX_STORE_BYTES: usize = 12 * 1024 * 1024;
@@ -210,6 +211,8 @@ pub enum TagsError {
     InvalidName,
     #[error("tag is being deleted")]
     Deleting,
+    #[error("the effects of the confirmed change are different now")]
+    ImpactChanged,
     #[error("tag store IO: {0}")]
     Io(#[from] std::io::Error),
     #[error("invalid tag store: {0}")]
@@ -223,12 +226,16 @@ impl TagsError {
             Self::Stale => "tags:stale",
             Self::InvalidName => "tags:invalid-name",
             Self::Deleting => "tags:deleting",
+            Self::ImpactChanged => "tags:impact-changed",
             _ => "tags:invalid-store",
         }
     }
     pub fn user_message(&self) -> &'static str {
         match self {
             Self::Collision => "A tag already uses this name.",
+            Self::ImpactChanged => {
+                "The effects of this change are different now. Review them again."
+            }
             Self::Busy => "This tag has an unfinished operation.",
             Self::Stale => "Tag progress changed; retry the operation.",
             Self::InvalidName => "Enter a tag name.",

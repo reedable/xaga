@@ -1,0 +1,166 @@
+import {
+  control,
+  expect,
+  startCapture,
+  test,
+  waitForCaptureReady,
+} from "./fixtures";
+import type { Page } from "@playwright/test";
+
+const name = "Fixture folder";
+
+test.beforeEach(async ({ page }) => {
+  await startCapture(page);
+});
+
+function folderShortcut(page: Page) {
+  return control(page, "list", "sidebar-shortcuts-list").getByTestId(
+    "smart-folder"
+  );
+}
+
+async function openCreation(page: Page) {
+  await control(page, "button", "add-shortcut-group").click();
+  await page.getByTestId("create-smart-folder").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator('input[name="smart-folder-name"]').fill(name);
+  return dialog;
+}
+
+async function choose(page: Page, field: string, value: string) {
+  await page.getByTestId(`smart-folder-${field}`).getByRole("combobox").click();
+  await page.locator(`[role="option"][data-value="${value}"]`).click();
+}
+
+async function folderAction(page: Page, action: string) {
+  const row = folderShortcut(page).locator(
+    "xpath=ancestor::*[.//*[@data-testid='shortcut-actions']][1]"
+  );
+  await row.hover();
+  await row.getByTestId("shortcut-actions").click();
+  await page.getByTestId(action).click();
+}
+
+test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
+  const dialog = await openCreation(page);
+  await control(dialog, "button", "save").click();
+  await expect(dialog).toBeHidden();
+
+  const savedFilter = control(page, "button", "filter-unread");
+  await expect(savedFilter).toHaveAttribute("aria-pressed", "true");
+  await folderShortcut(page).click();
+  await expect(control(page, "button", "filter-all")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  const rows = page.getByTestId("entity-list-scroller").getByRole("button");
+  await expect(rows.first()).toBeVisible();
+  const all = await rows.count();
+
+  await folderAction(page, "edit-smart-folder");
+  await choose(page, "read-status", "read");
+  await control(page.getByRole("dialog"), "button", "save").click();
+  await expect.poll(() => rows.count()).toBeLessThan(all);
+
+  await control(page, "button", "all-items").click();
+  await expect(savedFilter).toHaveAttribute("aria-pressed", "true");
+
+  await folderShortcut(page).click();
+  await folderAction(page, "remove-node");
+  await expect(folderShortcut(page)).toHaveCount(0);
+  await expect(control(page, "button", "all-items")).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+});
+
+test("deleting a referenced Tag names the folder and leaves it in Error", async ({
+  page,
+}) => {
+  const dialog = await openCreation(page);
+  await choose(page, "tagIds", "outdoors");
+  await page.keyboard.press("Escape");
+  await control(dialog, "button", "save").click();
+  await folderShortcut(page).click();
+
+  await control(page, "button", "sidebar-tags-toggle").click();
+  const tags = control(page, "list", "sidebar-tags-list");
+  await tags.locator("[data-tag-action]").first().click();
+  await page.getByTestId("delete-tag").click();
+  const confirmation = page.getByRole("dialog");
+  const impact = confirmation.getByTestId("smart-folder-impact");
+  await expect(impact).toContainText(name);
+  await control(confirmation, "button", "delete").click();
+
+  await expect(page.getByTestId("smart-folder-error")).toBeVisible();
+  await control(page, "button", "sidebar-shortcuts-toggle").click();
+  await expect(
+    page.getByTestId("smart-folder-count-unavailable")
+  ).toBeVisible();
+  await expect(page.getByTestId("missing-tag")).toContainText("outdoors");
+
+  await folderAction(page, "edit-smart-folder");
+  await choose(page, "tagIds", "outdoors");
+  await page.keyboard.press("Escape");
+  await control(page.getByRole("dialog"), "button", "save").click();
+  await expect(page.getByTestId("smart-folder-error")).toHaveCount(0);
+  await expect(page.getByTestId("smart-folder-count-unavailable")).toHaveCount(
+    0
+  );
+});
+
+test("Back skips a history entry for a removed Smart Folder", async ({
+  page,
+}) => {
+  await control(await openCreation(page), "button", "save").click();
+  await folderShortcut(page).click();
+  const rows = page.getByTestId("entity-list-scroller").getByRole("button");
+  await rows.first().click();
+  await control(page, "button", "all-items").click();
+  await control(page, "button", "filter-all").click();
+  await rows.nth(1).click();
+  await folderAction(page, "remove-node");
+
+  await page.goBack();
+  await expect
+    .poll(() => page.evaluate(() => window.history.state?.idx ?? 0))
+    .toBe(0);
+});
+
+test("deleting a referenced Topic warns before removing it", async ({
+  page,
+}) => {
+  const dialog = await openCreation(page);
+  await choose(page, "topicIds", "observations");
+  await page.keyboard.press("Escape");
+  await control(dialog, "button", "save").click();
+
+  await control(page, "button", "sidebar-topics-toggle").click();
+  await control(page, "list", "sidebar-topics-list")
+    .getByRole("button", { name: "Everyday discoveries", exact: true })
+    .click();
+  await control(page, "button", "edit-collection").click();
+  await control(page.getByRole("dialog"), "button", "delete").click();
+  await expect(page.getByTestId("smart-folder-impact")).toContainText(name);
+  await control(page, "button", "confirm-delete-topic").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("turning off indexing leaves an open Smart Folder", async ({
+  page,
+  context,
+}) => {
+  await control(await openCreation(page), "button", "save").click();
+  await folderShortcut(page).click();
+
+  const settings = await context.newPage();
+  await settings.goto("/?window=settings");
+  await waitForCaptureReady(settings);
+  await settings.locator('input[name="document-indexing"]').uncheck();
+
+  await expect(page.getByTestId("smart-folder")).toHaveCount(0);
+  await expect(page.getByTestId("all-items").first()).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+});

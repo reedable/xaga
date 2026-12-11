@@ -1,8 +1,18 @@
 import { onTrashEmptied } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import TopicsContext from "../../providers/TopicsContext";
+import { useSmartFolders } from "../../providers/SmartFoldersContext";
+import { errorCode } from "../../platform/errors";
 import { useShortcutTargets } from "../../hooks/useShortcutTargets";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { onTopicEntityAdded } from "../../events/topicMembership";
 import useAbortController from "../../hooks/useAbortController";
 import useEntries from "../../hooks/useEntries";
@@ -101,7 +111,20 @@ export function useEntityListData({
   const articleScopeRef = useRef(articleScopeId);
   articleScopeRef.current = articleScopeId;
   const { feedId, topicId, shortcutId } = state;
-  const { siteHostname } = state;
+  const { siteHostname, smartFolderId } = state;
+  const smartFolders = useSmartFolders();
+  const smartFolder = smartFolders.folders.find(
+    (folder) => folder.id === smartFolderId
+  );
+  const criteriaKey = JSON.stringify(smartFolder?.criteria);
+  const statusUnavailable = !!(
+    smartFolderId && smartFolders.status.get(smartFolderId)?.unavailable
+  );
+  const [unavailableFolder, setUnavailableFolder] = useState<string>();
+  const topicsLoaded = useContext(TopicsContext)?.hasLoaded !== false;
+  const folderUnavailable =
+    statusUnavailable ||
+    (!!smartFolderId && unavailableFolder === smartFolderId);
   const [abort, abortControllerRef] = useAbortController();
   const { topics, listTopicEntities } = useTopics(abortControllerRef);
   const {
@@ -135,6 +158,11 @@ export function useEntityListData({
           : "All items", // TODO Make annotations taggable
         createdAt: new Date(0).toISOString(),
       }) ||
+      (smartFolderId && {
+        id: smartFolderId,
+        title: smartFolder?.name ?? "Smart Folder",
+        createdAt: new Date(0).toISOString(),
+      }) ||
       (articleScopeId &&
         (scopedArticle?.id === articleScopeId
           ? scopedArticle
@@ -149,6 +177,8 @@ export function useEntityListData({
     [
       tagIds,
       tagOptions,
+      smartFolderId,
+      smartFolder?.name,
       articleScopeId,
       scopedArticle,
       pinnedEntries,
@@ -299,6 +329,32 @@ export function useEntityListData({
       try {
         if (selectedList.id === TRASH.id) {
           await commit(await platform.listTrashedEntries(signal));
+        } else if (indexing && smartFolderId) {
+          setUnavailableFolder(undefined);
+          try {
+            const { entities } = await platform.evaluateSmartFolder(
+              signal,
+              smartFolderId,
+              true
+            );
+            await commit(
+              entities.filter((entity) =>
+                filter === "unread"
+                  ? isEntry(entity) && !!entity.isUnread
+                  : filter === "saved"
+                    ? isPartialAnnotation(entity) ||
+                      (isEntry(entity) && !!entity.color)
+                    : true
+              )
+            );
+          } catch (error) {
+            if (errorCode(error) !== "smart-folder:missing-criteria")
+              throw error;
+            if (!signal.aborted && request === listRequestRef.current) {
+              setUnavailableFolder(smartFolderId);
+              setEntities([]);
+            }
+          }
         } else if (indexing && tagIds !== undefined) {
           const entries = await platform.listTagEntities(
             signal,
@@ -350,6 +406,7 @@ export function useEntityListData({
     },
     [
       indexing,
+      smartFolderId,
       tagIds,
       filterScopeTags,
       platform,
@@ -367,7 +424,11 @@ export function useEntityListData({
   );
 
   const handleRefresh = useCallback(async () => {
-    if (selectedScope.id === TRASH.id || tagIds !== undefined) {
+    if (
+      selectedScope.id === TRASH.id ||
+      tagIds !== undefined ||
+      (smartFolderId && readOnly)
+    ) {
       void requestEntities(selectedScope);
       return;
     }
@@ -380,6 +441,7 @@ export function useEntityListData({
     }
   }, [
     tagIds,
+    smartFolderId,
     requestEntities,
     selectedScope,
     refreshAllFeeds,
@@ -474,6 +536,9 @@ export function useEntityListData({
     topicId,
     siteHostname,
     shortcutId,
+    smartFolderId,
+    criteriaKey,
+    statusUnavailable,
     requestEntities,
     abort,
   ]);
@@ -622,6 +687,19 @@ export function useEntityListData({
   );
 
   return {
+    smartFolderId,
+    smartFolder,
+    folderUnavailable,
+    missing: smartFolder && {
+      topicIds: topicsLoaded
+        ? smartFolder.criteria.topicIds.filter(
+            (id) => !topics.some((topic) => topic.id === id)
+          )
+        : [],
+      tagIds: smartFolder.criteria.tagIds.filter(
+        (id) => !tags.some((tag) => tag.id === id) || deleting.includes(id)
+      ),
+    },
     filterTagIds,
     setFilterTagIds,
     tagFilteringAvailable,
