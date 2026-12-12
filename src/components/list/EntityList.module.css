@@ -181,6 +181,11 @@
             }
           }
 
+          .TrashStatus {
+            flex-shrink: 0;
+            white-space: nowrap;
+          }
+
           svg {
             font-size: 0.875em;
           }

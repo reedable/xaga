@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { act, useEffect, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { announceArticleMoved } from "../../events/trash";
+import type { Article } from "../../types";
 import { EntityView } from "./EntityView";
 
 const layoutCss = readFileSync("src/layout.css", "utf8");
@@ -379,7 +381,10 @@ it.each([600, 900])(
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(mocks.state.annotationId).toBe("selected-annotation");
     await act(async () =>
-      mocks.openAnnotation!({ id: "selected-annotation", reference: "article" })
+      mocks.openAnnotation!({
+        id: "selected-annotation",
+        reference: "article",
+      })
     );
     expect(
       document
@@ -422,4 +427,26 @@ it("keeps the mounted Inspector at its full width when Search opens and closes",
   expect(panel.getAttribute("aria-hidden")).toBe("false");
   expect(panel.hasAttribute("inert")).toBe(false);
   expect(panel.querySelector("[data-inspector]")).toBe(inspector);
+});
+
+it("closes an open Inspector drawer when its article moves to Trash", async () => {
+  await resize(699);
+  await act(async () => {
+    opener().focus();
+    opener().click();
+  });
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  await act(async () =>
+    announceArticleMoved({ id: "other", isTrashed: true } as Article)
+  );
+  await act(async () =>
+    announceArticleMoved({ id: "article", isTrashed: false } as Article)
+  );
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  await act(async () =>
+    announceArticleMoved({ id: "article", isTrashed: true } as Article)
+  );
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  );
 });

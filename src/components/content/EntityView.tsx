@@ -34,6 +34,7 @@ import {
   type InspectorTarget,
 } from "./Inspector";
 import { useEvents } from "../../hooks/useEvents";
+import { onArticleMoved } from "../../events/trash";
 import type { Annotation, HtmlReaderView } from "../../types";
 import FeedsContext from "../../providers/FeedsContext";
 import { Toolbar } from "./Toolbar";
@@ -172,6 +173,22 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     restoreInspectorFocus.current = true;
     setInspectorOpen(false);
   };
+  // An article that moves to Trash while its Inspector drawer is open closes it.
+  const closeInspectorOnTrash = useRef(closeInspector);
+  closeInspectorOnTrash.current = closeInspector;
+  useEffect(
+    () =>
+      inspectorOpen
+        ? onArticleMoved((article) => {
+            if (
+              article.isTrashed &&
+              article.id === currentRouteTarget.current.entryId
+            )
+              closeInspectorOnTrash.current();
+          })
+        : undefined,
+    [inspectorOpen]
+  );
   const openAnnotationInspector = useCallback(
     (
       annotation: Pick<Annotation, "id" | "reference">,

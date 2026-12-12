@@ -164,10 +164,13 @@ Website Data** clears cookies and other website data.
 
 Open an article and choose **Share → Move to Trash**. You can keep reading it
 where it is. While the article is in Trash, you can view its content and
-annotations and restore it before making edits.
+annotations and restore it before making edits. The toolbar then hides the
+reload, share, bookmark, and article details buttons. Restore the article to use
+them again.
 
 Choose **Trash** in the sidebar to browse articles you've moved there. Open
-one and choose **Restore** beside **In Trash** to return it to your library.
+one and choose **Restore**, beside **In Trash** to the right of the article view
+menu, to return it to your library.
 Choose **Empty Trash** and review the count before confirming permanent
 deletion of the articles and their annotations.
 
