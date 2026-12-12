@@ -843,11 +843,12 @@ export class MockPlatform implements Platform {
     if (savedId) {
       const saved = this.data.feeds.find((feed) => feed.id === savedId);
       if (!saved) return this.unsupported("Unknown saved feed");
-      return this.project(saved);
+      return { feed: this.project(saved), entries: this.savedEntries(saved) };
     }
     if (url !== additionalFeedUrl)
       return this.unsupported(`Adding feeds other than ${additionalFeedUrl}`);
     let feed = this.data.feeds.find((f) => f.url === url);
+    const isNew = !feed;
     if (!feed) {
       feed = {
         __kind: "feed",
@@ -862,8 +863,24 @@ export class MockPlatform implements Platform {
       this.data.feeds.push(feed);
     }
     this.changed();
-    return this.project(feed);
+    // Re-adding a saved feed refreshes it, and its list is read from the index.
+    return {
+      feed: this.project(feed),
+      ...(isNew && { entries: this.savedEntries(feed) }),
+    };
   };
+  /** A saved feed's articles as its `.atom` lists them: unread and uncolored. */
+  private savedEntries(feed: { members: { id: string }[] }) {
+    const ids = feed.members.map((member) => member.id);
+    return this.data.articles
+      .filter((article) => ids.includes(article.id))
+      .map((article) => ({
+        ...this.project(article),
+        isUnread: true,
+        isPinned: false,
+        color: undefined,
+      })) as Entry[];
+  }
   updateFeedSettings: Platform["updateFeedSettings"] = async (
     _signal,
     id,
@@ -882,6 +899,9 @@ export class MockPlatform implements Platform {
     return url;
   };
   listEntries: Platform["listEntries"] = async (_signal, url, filter) => {
+    // The index has not caught up with a feed that was just added.
+    if (this.scenario === "new-feed-unindexed" && url === additionalFeedUrl)
+      return [];
     const ids =
       this.data.feeds.find((f) => f.url === url)?.members.map((m) => m.id) ??
       [];

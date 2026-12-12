@@ -11,6 +11,7 @@ import {
   isNativeAppError,
   ErrorConsoleSnapshotSchema,
   ArticleDiagnosticSchema,
+  AddedFeedSchema,
   FeedRefreshOutcomeSchema,
   DiagnosticIdSchema,
   EntriesSchema,
@@ -82,6 +83,7 @@ import type {
   Article,
   Ranked,
   RankedEntity,
+  AddedFeed,
   Entry,
   Feed,
   FeedRefreshOutcome,
@@ -477,7 +479,7 @@ export class TauriPlatform implements Platform {
     signal: AbortSignal,
     feedUrl: string,
     savedId?: string
-  ): Promise<Feed> {
+  ): Promise<AddedFeed> {
     const invoker = decorate(invoke)
       .with(abortable, { signal })
       .with(logged, { logger, name: "add_feed" });
@@ -485,7 +487,7 @@ export class TauriPlatform implements Platform {
       url: feedUrl,
       ...(savedId && { savedId }),
     });
-    return FeedSchema.transform(toFeed).parse(result);
+    return AddedFeedSchema.parse(result);
   }
 
   async refreshAllFeeds(signal: AbortSignal): Promise<FeedRefreshOutcome> {

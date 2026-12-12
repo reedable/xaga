@@ -46,6 +46,7 @@ import {
   type Entry,
   type Filter,
   type ManagedEntity,
+  type NewFeedList,
   type Site,
   type TopicSort,
 } from "../../types";
@@ -55,12 +56,19 @@ import {
   mergeAllEntitiesAnnotationChange,
 } from "../../utils/mergeAllEntitiesAnnotationChange";
 import { mergeTopicAddition } from "../../utils/mergeTopicAddition";
+import {
+  matchesFilter,
+  mergeNewFeedList,
+  readNewFeedList,
+  removeNewFeedList,
+} from "./newFeedList";
 import type { StartupView } from "./useRestoreStartupView";
 import type { StartupCollection } from "./startupViewSnapshot";
 import sortByTitle from "../../utils/sortByTitle";
 
 type DataOptions = {
   startupView?: StartupView;
+  newFeed?: NewFeedList;
   state: ReturnType<typeof useRouter>["state"];
   listFilter: Filter;
   readOnly: boolean;
@@ -71,6 +79,7 @@ type DataOptions = {
 
 export function useEntityListData({
   startupView,
+  newFeed,
   state,
   listFilter,
   readOnly,
@@ -416,12 +425,29 @@ export function useEntityListData({
     startupView,
   ]);
 
+  // The articles Add Feed returned for the feed just added, with the filter that
+  // was current when they arrived. The list shows them until the user leaves the
+  // feed, changes the filter, or refreshes, and then reads the index as usual.
+  const newFeedRef = useRef<{ list: NewFeedList; filter: Filter }>(undefined);
+  const seenNewFeed = useRef<NewFeedList>(undefined);
+  useEffect(() => {
+    if (newFeed === seenNewFeed.current) return;
+    seenNewFeed.current = newFeed;
+    newFeedRef.current = newFeed && { list: newFeed, filter };
+  });
+
   const requestEntities = useCallback(
     async (
       selectedList: ManagedEntity | Site,
       conflict = false,
       after: HistoryPosition | null = null
     ) => {
+      const shown = newFeedRef.current;
+      if (
+        shown &&
+        !(isFeed(selectedList) && selectedList.id === shown.list.feedId)
+      )
+        newFeedRef.current = undefined;
       if (deferStartupList) return;
       if (
         startupView &&
@@ -525,9 +551,44 @@ export function useEntityListData({
           );
           await commit(entries, { kind: "tags", ids: tagIds });
         } else if (isFeed(selectedList)) {
-          const entries = await listEntries(selectedList, filter);
-          if (entries)
-            await commit(entries, { kind: "feed", id: selectedList.id });
+          const returned = newFeedRef.current;
+          if (
+            returned?.list.feedId === selectedList.id &&
+            returned.filter === filter
+          ) {
+            // Returned articles are unread and uncolored, so Saved matches none.
+            await commit(filter === "saved" ? [] : returned.list.entries, {
+              kind: "feed",
+              id: selectedList.id,
+            });
+          } else {
+            newFeedRef.current = undefined;
+            // A feed added moments ago may not be fully indexed. Its saved articles
+            // fill in for the ones the index lacks until it has them all.
+            const library = indexing ? await platform.getLibrary() : undefined;
+            const saved = library
+              ? await readNewFeedList(library, selectedList.id)
+              : undefined;
+            const indexed = saved
+              ? await listEntries(selectedList, "all")
+              : undefined;
+            const merged =
+              saved && indexed
+                ? mergeNewFeedList(indexed.filter(isEntry), saved)
+                : undefined;
+            if (merged && !merged.complete) {
+              await commit(
+                merged.entries.filter((entry) => matchesFilter(entry, filter)),
+                { kind: "feed", id: selectedList.id }
+              );
+            } else {
+              if (merged && library)
+                void removeNewFeedList(library, selectedList.id);
+              const entries = await listEntries(selectedList, filter);
+              if (entries)
+                await commit(entries, { kind: "feed", id: selectedList.id });
+            }
+          }
         } else if (indexing && isTopic(selectedList)) {
           const entities = conflict
             ? await platform.listTopicEntities(
@@ -609,6 +670,7 @@ export function useEntityListData({
   }, [historyPeriod, platform, pushError, requestEntities, selectedScope]);
 
   const handleRefresh = useCallback(async () => {
+    newFeedRef.current = undefined;
     if (
       historyPeriod ||
       selectedScope.id === TRASH.id ||
@@ -842,6 +904,7 @@ export function useEntityListData({
 
   useEffect(() => {
     return onFeedsRefreshed(() => {
+      newFeedRef.current = undefined;
       if (tagIds === undefined)
         return requestEntities(selectedScopeRef.current);
     });

@@ -232,6 +232,17 @@ export type FeedRefreshFailure = {
   code: AppError["code"];
   message: string;
 };
+/** A feed Add Feed saved. A new or retried feed also carries its articles from the
+ * saved Atom, which the index may not hold yet. */
+export type AddedFeed = {
+  feed: Feed;
+  entries?: Entry[];
+};
+/** The articles Add Feed returned for the feed that was just added and selected. */
+export type NewFeedList = {
+  feedId: string;
+  entries: Entry[];
+};
 export type FeedRefreshOutcome = {
   feeds: Feed[];
   failures: FeedRefreshFailure[];

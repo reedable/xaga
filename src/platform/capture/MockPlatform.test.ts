@@ -131,7 +131,7 @@ describe("capture platform", () => {
   it("replays generated identities, dates, and edits from a fresh instance", async () => {
     async function replay() {
       const platform = new MockPlatform();
-      const feed = await platform.addFeed(signal(), additionalFeedUrl);
+      const { feed } = await platform.addFeed(signal(), additionalFeedUrl);
       const topic = await platform.createTopic(signal(), {
         title: "Reading projects",
       });

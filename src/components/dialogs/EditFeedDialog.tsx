@@ -23,19 +23,19 @@ import ShortcutDestination, {
   useShortcutSelection,
 } from "./ShortcutDestination";
 import { errorMessage } from "../../platform/errors";
-import type { Feed } from "../../types";
+import type { AddedFeed, Entry, Feed } from "../../types";
 
 type EditFeedDialogProps = {
   open: boolean;
   feed: Feed | null;
   onClose: () => void;
-  onAdd: (url: string, savedId?: string) => Promise<Feed>;
+  onAdd: (url: string, savedId?: string) => Promise<AddedFeed>;
   onUpdateSettings: (
     id: string,
     title: string,
     articleView: Feed["articleView"]
   ) => Promise<Feed>;
-  onSaved: (feed: Feed, added: boolean) => Promise<void>;
+  onSaved: (feed: Feed, added: boolean, entries?: Entry[]) => Promise<void>;
   onDelete: (feed: Feed) => Promise<void>;
 };
 
@@ -56,6 +56,7 @@ export default function EditFeedDialog({
   const resetShortcut = shortcut.reset;
   const inFlight = useRef(false);
   const saved = useRef<Feed | null>(null);
+  const addedEntries = useRef<Entry[]>(undefined);
   const [saveError, setSaveError] = useState<string>();
   const [refreshId, setRefreshId] = useState<string>();
   const [entitySaved, setEntitySaved] = useState(false);
@@ -73,6 +74,7 @@ export default function EditFeedDialog({
   useEffect(() => {
     if (open && !wasOpen.current) {
       saved.current = null;
+      addedEntries.current = undefined;
       setRefreshId(undefined);
       setSaveError(undefined);
       setEntitySaved(false);
@@ -97,8 +99,10 @@ export default function EditFeedDialog({
       let result = saved.current ?? feed;
       if (!result) {
         try {
-          result = await onAdd(url.trim(), refreshId);
+          const added = await onAdd(url.trim(), refreshId);
+          result = added.feed;
           saved.current = result;
+          addedEntries.current = added.entries;
           setFeedAdded(true);
           setRefreshId(undefined);
         } catch (error) {
@@ -149,7 +153,7 @@ export default function EditFeedDialog({
       } catch (cause) {
         throw shortcutSaveError("Feed", cause);
       }
-      await onSaved(result, isAdding);
+      await onSaved(result, isAdding, addedEntries.current);
       onClose();
     } catch (error) {
       setSaveError(errorMessage(error));

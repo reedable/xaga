@@ -35,6 +35,7 @@ import {
   EntityList,
   type StartupListStatus,
 } from "./components/list/EntityList";
+import { saveNewFeedList } from "./components/list/newFeedList";
 import { useRestoreStartupView } from "./components/list/useRestoreStartupView";
 import SmartFolderDialog from "./components/dialogs/SmartFolderDialog";
 import { useHistoryNavigation } from "./providers/HistoryNavigationContext";
@@ -53,7 +54,14 @@ import { useTopics } from "./hooks/useTopics";
 import { usePlatform } from "./platform/Platform";
 import { useSettings } from "./hooks/useSettings";
 import { useSidebarFilter } from "./hooks/useSidebarFilter";
-import { type Feed, type Topic, type Site, type Filter } from "./types";
+import {
+  type Entry,
+  type Feed,
+  type Filter,
+  type NewFeedList,
+  type Site,
+  type Topic,
+} from "./types";
 
 export function AppLayout({
   libraryBadgeRef,
@@ -84,6 +92,7 @@ export function AppLayout({
       selectShortcut(ALL_ENTITIES);
   }, [clearSearch, indexing, search, selectShortcut, state]);
   const [listFilter, setListFilter] = useState<Filter>("unread");
+  const [newFeed, setNewFeed] = useState<NewFeedList>();
   const startupView = useRestoreStartupView(setListFilter);
   const [startupListStatus, setStartupListStatus] =
     useState<StartupListStatus>();
@@ -209,11 +218,17 @@ export function AppLayout({
   }, []);
 
   const handleFeedSaved = useCallback(
-    async (feed: Feed, added: boolean) => {
+    async (feed: Feed, added: boolean, entries?: Entry[]) => {
       await requestFeeds().catch(pushError);
-      if (added) selectFeed(feed);
+      if (!added) return;
+      setNewFeed(entries && { feedId: feed.id, entries });
+      if (entries)
+        void platform
+          .getLibrary()
+          .then((library) => saveNewFeedList(library, feed.id, entries));
+      selectFeed(feed);
     },
-    [requestFeeds, selectFeed, pushError]
+    [requestFeeds, selectFeed, pushError, platform]
   );
 
   const handleDeleteFeed = useCallback(
@@ -315,6 +330,7 @@ export function AppLayout({
             <SmartFolderDialog />
             <EntityList
               startupView={startupView}
+              newFeed={newFeed}
               onStartupStatusChange={setStartupListStatus}
               filter={listFilter}
               onFilterChange={setListFilter}

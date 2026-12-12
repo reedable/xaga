@@ -43,6 +43,7 @@ import {
   isTopic,
   type Feed,
   type Filter,
+  type NewFeedList,
   type Site,
   type Topic,
 } from "../../types";
@@ -72,6 +73,7 @@ const checkingStartupList: StartupListStatus = { kind: "checking" };
 
 type EntityListProps = {
   startupView?: StartupView;
+  newFeed?: NewFeedList;
   onStartupStatusChange?: (status?: StartupListStatus) => void;
   filter: Filter;
   onFilterChange: (filter: Filter) => void;
@@ -84,6 +86,7 @@ type EntityListProps = {
 
 export function EntityList({
   startupView,
+  newFeed,
   onStartupStatusChange,
   filter: collectionFilter,
   onFilterChange,
@@ -175,6 +178,7 @@ export function EntityList({
     startupView?.selection?.articleId;
   const data = useEntityListData({
     startupView,
+    newFeed,
     state,
     listFilter: state.historyPeriod
       ? (historyFilter ?? listFilter)

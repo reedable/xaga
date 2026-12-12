@@ -10,10 +10,10 @@ use crate::{
     atom::{
         Atom, AtomEntry, apply_incoming_xml, atom_to_entry, atom_to_feed, atom_to_xml,
         count_unread_feed_entries, entry_ids, feed_created_at, feed_to_atom, parse_atom,
-        self_link_url, set_feed_created_at, set_title,
+        self_link_url, set_feed_created_at, set_title, unread_entries,
     },
     library_writer::{LibraryWriter, Tier as WriteTier, WriteToken},
-    types::{Article, ArticleView, Feed},
+    types::{Article, ArticleView, Entry, Feed},
     util::{normalize_url, url_hash12},
 };
 
@@ -130,12 +130,9 @@ pub async fn add_feed(
 ) -> Result<(Feed, Vec<Article>)> {
     // Normalization defines identity, but www and trailing slashes can change
     // the server response. Keep the supplied address for network requests.
-    let url = fetch_url(url)?;
-    let id = url_to_feed_id(&url)?;
+    let (url, id, path) = feed_location(library_dir, url)?;
 
     tokio::fs::create_dir_all(crate::library::feeds_dir(library_dir)).await?;
-
-    let path = crate::library::feed_path(library_dir, &id);
 
     if path.exists() {
         return refresh_feed(
@@ -190,6 +187,46 @@ pub async fn add_feed(
             })
         }
     }
+}
+
+/// The rows of a saved feed's list, built from its `.atom` without the index, so a
+/// feed that was just added can show its articles before they are indexed. Rows are
+/// unread, unpinned and uncolored, in document order, once per article. An article
+/// whose file is no longer in the library, as in Trash, is omitted.
+pub async fn list_atom_entries(
+    library_dir: &Path,
+    id: &str,
+    writer: Option<&LibraryWriter>,
+) -> Result<Vec<Entry>> {
+    validate_lookup(id)?;
+    let path = crate::library::feed_path(library_dir, id);
+    if !tokio::fs::try_exists(&path).await? {
+        return Err(FeedError::NotFound(id.to_string()));
+    }
+    let atom = super::identity::read_atom(&path, writer).await?;
+    let mut seen = HashSet::new();
+    let mut rows = Vec::new();
+    for row in unread_entries(&atom) {
+        let saved = tokio::fs::try_exists(crate::library::entry_path(library_dir, &row.id)).await?;
+        if saved && seen.insert(row.id.clone()) {
+            rows.push(row);
+        }
+    }
+    Ok(rows)
+}
+
+/// The address to fetch, the feed's ID and its saved `.atom` path for a supplied URL.
+fn feed_location(library_dir: &Path, raw: &str) -> Result<(String, String, std::path::PathBuf)> {
+    let url = fetch_url(raw)?;
+    let id = url_to_feed_id(&url)?;
+    let path = crate::library::feed_path(library_dir, &id);
+    Ok((url, id, path))
+}
+
+/// Whether adding `url` finds its feed already saved, in which case [`add_feed`]
+/// refreshes it.
+pub fn is_saved_feed(library_dir: &Path, url: &str) -> Result<bool> {
+    Ok(feed_location(library_dir, url)?.2.exists())
 }
 
 fn fetch_url(raw: &str) -> Result<String> {
@@ -935,6 +972,74 @@ mod tests {
         assert_eq!(recovered.url, listed.url);
         assert!(listed.is_pinned && recovered.is_pinned);
         writer.shutdown().await;
+    }
+
+    #[test]
+    fn a_feed_is_saved_when_its_atom_exists_at_the_path_add_feed_uses() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = "https://www.example.com/feed/";
+
+        assert!(!is_saved_feed(dir.path(), url).unwrap());
+
+        let (_, id, path) = feed_location(dir.path(), url).unwrap();
+        assert_eq!(id, url_to_feed_id("https://example.com/feed").unwrap());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "<feed/>").unwrap();
+        assert!(is_saved_feed(dir.path(), url).unwrap());
+        assert!(is_saved_feed(dir.path(), "not a url").is_err());
+    }
+
+    #[tokio::test]
+    async fn a_saved_feed_lists_its_unread_articles_from_the_atom_without_trashed_ones() {
+        use crate::library;
+
+        let dir = tempfile::tempdir().unwrap();
+        let lib = dir.path();
+        let id = "saved-feed";
+        let path = library::feed_path(lib, id);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            path,
+            r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:xaga="urn:xaga:atom">
+                <id>publisher</id><xaga:id>saved-feed</xaga:id><title>Feed title</title>
+                <updated>2026-01-01T00:00:00Z</updated>
+                <link rel="self" href="https://example.com/feed"/>
+                <entry><id>one</id><title>First</title><updated>2026-01-02T00:00:00Z</updated>
+                    <link href="https://example.com/first" rel="alternate"/>
+                </entry>
+                <entry><id>two</id><title>In Trash</title><updated>2026-01-03T00:00:00Z</updated>
+                    <link href="https://example.com/trashed" rel="alternate"/>
+                </entry>
+                <entry><id>three</id><title>Second</title><updated>2026-01-04T00:00:00Z</updated>
+                    <link href="https://example.com/second" rel="alternate"/>
+                </entry>
+                <entry><id>four</id><title>First again</title><updated>2026-01-05T00:00:00Z</updated>
+                    <link href="https://example.com/first" rel="alternate"/>
+                </entry>
+            </feed>"#,
+        )
+        .unwrap();
+        for url in ["https://example.com/first", "https://example.com/second"] {
+            let entry = library::entry_path(lib, &url_hash12(url));
+            std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+            std::fs::write(entry, "---\nsource: x\n---\n").unwrap();
+        }
+
+        let rows = list_atom_entries(lib, id, None).await.unwrap();
+
+        assert_eq!(
+            rows.iter()
+                .map(|row| row.title.as_str())
+                .collect::<Vec<_>>(),
+            ["First", "Second"]
+        );
+        assert!(rows.iter().all(|row| row.is_unread && !row.is_pinned));
+        assert!(rows.iter().all(|row| row.color.is_none()));
+        assert_eq!(rows[0].id, url_hash12("https://example.com/first"));
+        assert!(matches!(
+            list_atom_entries(lib, "missing-feed", None).await,
+            Err(FeedError::NotFound(_))
+        ));
     }
 
     #[test]

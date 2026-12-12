@@ -735,6 +735,17 @@ pub(crate) fn entry_ids(feed: &Atom) -> Vec<String> {
         .collect()
 }
 
+/// The feed's active entries as list rows, in document order. They are unread,
+/// unpinned and uncolored: the saved Atom carries no reading state.
+pub(crate) fn unread_entries(feed: &Atom) -> Vec<Entry> {
+    active_entries(feed)
+        .map(|entry| Entry {
+            is_unread: true,
+            ..atom_to_entry(entry)
+        })
+        .collect()
+}
+
 pub(crate) fn count_unread_feed_entries(feed: &Atom, unread_ids: &HashSet<String>) -> usize {
     active_entries(feed)
         .filter(|entry| unread_ids.contains(&entry_article_id(entry_url(entry))))
