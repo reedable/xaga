@@ -1,5 +1,10 @@
-import { ListItemButton, ListItemText, Typography } from "@mui/material";
-import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
+import {
+  Button,
+  ListItemButton,
+  ListItemText,
+  Typography,
+} from "@mui/material";
+import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import { useId, useRef } from "react";
 import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";
@@ -13,12 +18,16 @@ type Row = StartupView["rows"][number];
 export function SavedStartupList({
   snapshot,
   selectedId,
-  liveUnavailable,
+  onRangeChanged,
+  retry,
+  apply,
   onOpen,
 }: {
   snapshot: StartupView;
   selectedId?: string;
-  liveUnavailable: boolean;
+  onRangeChanged: (range: ListRange) => void;
+  retry?: () => void;
+  apply?: () => void;
   onOpen: (row: Row) => void;
 }) {
   const label = useId();
@@ -42,21 +51,29 @@ export function SavedStartupList({
       >
         Saved view
       </Typography>
-      {liveUnavailable && (
-        <Typography
-          role="status"
-          variant="body2"
-          className={css.SavedViewStatus}
-        >
-          Live list unavailable
-        </Typography>
+      {retry && (
+        <div className={css.SavedViewStatus}>
+          <Typography role="status" variant="body2">
+            Live list unavailable
+          </Typography>
+          <Button size="small" onClick={retry}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {apply && (
+        <Button size="small" aria-label="Show updated list" onClick={apply}>
+          Update
+        </Button>
       )}
       {snapshot.rows.length > 0 && (
         <Virtuoso
           aria-labelledby={label}
+          data-testid="saved-entity-list-scroller"
           ref={list}
           className={css.List}
           data={snapshot.rows}
+          rangeChanged={onRangeChanged}
           computeItemKey={(_, row) => row.id}
           itemContent={(index, row) => (
             <div className={css.ListEntity}>
