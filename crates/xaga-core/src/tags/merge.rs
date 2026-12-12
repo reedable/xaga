@@ -421,6 +421,95 @@ mod tests {
         writer.shutdown().await;
     }
 
+    fn tag_pin(id: &str) -> crate::pins::PinTarget {
+        crate::pins::PinTarget::Tag { id: id.into() }
+    }
+    fn feed_pin(id: &str) -> crate::pins::PinTarget {
+        crate::pins::PinTarget::Feed { id: id.into() }
+    }
+
+    #[tokio::test]
+    async fn tag_merge_replaces_pins_with_one_pin_on_the_survivor_in_the_destination_place() {
+        // (source pinned, destination pinned) with either tag surviving.
+        for source_wins in [false, true] {
+            for (source_pinned, destination_pinned) in
+                [(true, true), (true, false), (false, true), (false, false)]
+            {
+                let (dir, writer, db, source, destination) = fixture(source_wins).await;
+                let survivor = if source_wins { &source } else { &destination };
+                // Pins the merge must leave alone surround the tag pins.
+                writer.set_pin(feed_pin("first"), true).await.unwrap();
+                if source_pinned {
+                    writer.set_pin(tag_pin(&source), true).await.unwrap();
+                }
+                writer.set_pin(feed_pin("middle"), true).await.unwrap();
+                if destination_pinned {
+                    writer.set_pin(tag_pin(&destination), true).await.unwrap();
+                }
+                writer.set_pin(feed_pin("last"), true).await.unwrap();
+                begin(&writer, &db, source.clone(), destination.clone(), None)
+                    .await
+                    .unwrap();
+                // The pins change only when the conversion reaches its final step.
+                assert_eq!(
+                    crate::pins::Pins::read(dir.path()).await.unwrap().targets()[1..]
+                        .iter()
+                        .filter(|target| matches!(target, crate::pins::PinTarget::Tag { .. }))
+                        .count(),
+                    usize::from(source_pinned) + usize::from(destination_pinned)
+                );
+                conversion::resume(&writer, &db).await.unwrap();
+                let mut expected = vec![feed_pin("first")];
+                if source_pinned && destination_pinned {
+                    // The destination's place is kept, and the other pin is removed.
+                    expected.extend([feed_pin("middle"), tag_pin(survivor)]);
+                } else if source_pinned {
+                    expected.extend([tag_pin(survivor), feed_pin("middle")]);
+                } else if destination_pinned {
+                    expected.extend([feed_pin("middle"), tag_pin(survivor)]);
+                } else {
+                    expected.push(feed_pin("middle"));
+                }
+                expected.push(feed_pin("last"));
+                assert_eq!(
+                    crate::pins::Pins::read(dir.path()).await.unwrap().targets(),
+                    expected,
+                    "source_wins={source_wins} source={source_pinned} destination={destination_pinned}"
+                );
+                writer.shutdown().await;
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn tag_merge_pin_update_is_repeatable_after_an_interruption_before_retirement() {
+        let (dir, original, db, source, destination) = fixture(true).await;
+        original.set_pin(tag_pin(&source), true).await.unwrap();
+        begin(&original, &db, source.clone(), destination.clone(), None)
+            .await
+            .unwrap();
+        // The pin update committed, then the process stopped before Finish.
+        original
+            .merge_tag_pins(source.clone(), destination.clone(), source.clone())
+            .await
+            .unwrap();
+        assert!(!Tags::read(dir.path()).await.unwrap().transitions.is_empty());
+        original.shutdown().await;
+        drop(db);
+        drop(original);
+        let reopened = writer(dir.path());
+        let db = EmbeddingsDb::open_writer(dir.path(), &reopened.lock())
+            .await
+            .unwrap();
+        conversion::resume(&reopened, &db).await.unwrap();
+        assert!(Tags::read(dir.path()).await.unwrap().transitions.is_empty());
+        assert_eq!(
+            crate::pins::Pins::read(dir.path()).await.unwrap().targets(),
+            vec![tag_pin(&source)]
+        );
+        reopened.shutdown().await;
+    }
+
     #[tokio::test]
     async fn tag_merge_resumes_after_index_commit_and_rejects_stale_checkpoints() {
         let (dir, writer, mut db, source, destination) = fixture(false).await;

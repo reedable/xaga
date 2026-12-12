@@ -13,6 +13,7 @@ import FeedsContext from "../../providers/FeedsContext";
 import MissingShortcutDialog from "./MissingShortcutDialog";
 import css from "./ShortcutList.module.css";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
+import { TagsContext } from "../../providers/TagsContext";
 import itemCss from "./SidebarEntity.module.css";
 
 export default function MissingShortcut({ target }: { target: PinTarget }) {
@@ -21,14 +22,17 @@ export default function MissingShortcut({ target }: { target: PinTarget }) {
   const sites = useContext(SitesContext);
   const feeds = useContext(FeedsContext);
   const smartFolders = useSmartFolders();
+  const tags = useContext(TagsContext);
   const pending =
     target.type === "site"
       ? sites?.hasLoaded === false
       : target.type === "smart-folder"
         ? !smartFolders.hasLoaded
-        : target.type === "topic"
-          ? topics?.hasLoaded === false
-          : target.type === "feed" && feeds?.hasLoaded === false;
+        : target.type === "tag"
+          ? tags?.hasLoaded === false
+          : target.type === "topic"
+            ? topics?.hasLoaded === false
+            : target.type === "feed" && feeds?.hasLoaded === false;
   if (pending) {
     return (
       <ListItem

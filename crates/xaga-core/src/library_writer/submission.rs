@@ -733,6 +733,27 @@ impl LibraryWriter {
             .await
     }
 
+    /// Replace pins on merged tags with one on the survivor; repeatable.
+    pub(crate) async fn merge_tag_pins(
+        &self,
+        source: String,
+        destination: String,
+        survivor: String,
+    ) -> Result<crate::pins::Pins, WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::MergeTagPins {
+                source,
+                destination,
+                survivor,
+                resp,
+            },
+            rx,
+        )
+        .await
+    }
+
     pub async fn set_pin(
         &self,
         target: crate::pins::PinTarget,

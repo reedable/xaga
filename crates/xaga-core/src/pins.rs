@@ -25,6 +25,9 @@ pub enum PinTarget {
     SmartFolder {
         id: String,
     },
+    Tag {
+        id: String,
+    },
     History {
         id: String,
     },
@@ -62,7 +65,8 @@ impl PinTarget {
             Self::Entry { id }
             | Self::Feed { id }
             | Self::Topic { id }
-            | Self::SmartFolder { id } => {
+            | Self::SmartFolder { id }
+            | Self::Tag { id } => {
                 if crate::persistence::entries::is_safe_id(id) {
                     Ok(())
                 } else {
@@ -502,6 +506,60 @@ impl Pins {
 
     pub fn contains(&self, target: &PinTarget) -> bool {
         self.targets().contains(target)
+    }
+
+    /// Replace pins on the two merged tags with one pin on the survivor. Where both
+    /// were pinned, the destination's pin keeps its place and the other is removed.
+    /// Repeating the replacement changes nothing, so recovery can resume it.
+    fn merge_tags(&mut self, source: &str, destination: &str, survivor: &str) {
+        fn visit(
+            nodes: &mut Vec<PinNode>,
+            merged: [&PinTarget; 2],
+            keep: &PinTarget,
+            survivor: &PinTarget,
+        ) {
+            nodes.retain_mut(|node| match node {
+                PinNode::Target(target) if merged.contains(&&*target) => {
+                    let kept = target == keep;
+                    if kept {
+                        *target = survivor.clone();
+                    }
+                    kept
+                }
+                PinNode::Group { children, .. } => {
+                    visit(children, merged, keep, survivor);
+                    true
+                }
+                _ => true,
+            });
+        }
+        let tag = |id: &str| PinTarget::Tag { id: id.into() };
+        let (source, destination, survivor) = (tag(source), tag(destination), tag(survivor));
+        let keep = if self.contains(&destination) {
+            &destination
+        } else {
+            &source
+        };
+        visit(&mut self.pins, [&source, &destination], keep, &survivor);
+    }
+
+    /// The final step of a tag merge, run before the transition is retired.
+    pub(crate) async fn merge_tag_pins(
+        dir: &Path,
+        source: &str,
+        destination: &str,
+        survivor: &str,
+        token: crate::library_writer::WriteToken,
+    ) -> Result<Self, PinsError> {
+        let mut store = Self::read(dir).await?;
+        let before = store.clone();
+        store.merge_tags(source, destination, survivor);
+        if store != before {
+            let yaml = store.serialize()?;
+            crate::fs::write_atomic_async(crate::library::pins_path(dir), yaml.into_bytes(), token)
+                .await?;
+        }
+        Ok(store)
     }
 
     pub(crate) async fn remove_deleted_entries(
@@ -1260,6 +1318,48 @@ mod tests {
                 raw
             );
         }
+    }
+
+    #[tokio::test]
+    async fn tag_pins_store_the_tag_id_and_refuse_unsafe_or_unknown_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = LibraryWriter::start(
+            dir.path().into(),
+            library::acquire_lock(dir.path()).unwrap(),
+        );
+        let id = "46fa4a27-1ddf-448a-a5e6-95691a29c602";
+        let tag = PinTarget::Tag { id: id.into() };
+        writer.set_pin(tag.clone(), true).await.unwrap();
+        // Pinning twice is a no-op, and the same ID under another type is distinct.
+        writer.set_pin(tag.clone(), true).await.unwrap();
+        writer
+            .set_pin(PinTarget::Topic { id: id.into() }, true)
+            .await
+            .unwrap();
+        let raw = std::fs::read_to_string(library::pins_path(dir.path())).unwrap();
+        assert!(raw.contains("type: tag"), "{raw}");
+        assert_eq!(
+            Pins::read(dir.path()).await.unwrap().targets(),
+            vec![tag.clone(), PinTarget::Topic { id: id.into() }]
+        );
+        assert!(
+            writer
+                .set_pin(PinTarget::Tag { id: "../x".into() }, true)
+                .await
+                .is_err()
+        );
+        writer.set_pin(tag.clone(), false).await.unwrap();
+        assert!(!Pins::read(dir.path()).await.unwrap().contains(&tag));
+        for raw in [
+            "pins: [{type: tag, id: a}, {type: tag, id: a}]",
+            "pins: [{type: tag, hostname: a}]",
+            "pins: [{type: tag, id: a, name: x}]",
+            "pins: [{type: tag, id: ../escape}]",
+        ] {
+            std::fs::write(library::pins_path(dir.path()), raw).unwrap();
+            assert!(Pins::read(dir.path()).await.is_err(), "{raw}");
+        }
+        writer.shutdown().await;
     }
 
     #[tokio::test]

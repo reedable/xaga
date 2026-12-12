@@ -139,8 +139,8 @@ test("tag rows retain Tab order between selection and actions", async ({
   await waitForCaptureReady(page);
   await control(page, "button", "sidebar-tags-toggle").click();
   const list = control(page, "list", "sidebar-tags-list");
-  const choices = list.getByRole("checkbox");
-  const actions = list.getByRole("button");
+  const choices = list.getByTestId("tag-row");
+  const actions = list.locator("[data-tag-action]");
   await expect(choices).toHaveCount(2);
   await expect(actions).toHaveCount(2);
   await choices.first().focus();

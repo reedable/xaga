@@ -725,6 +725,7 @@ pub async fn upgrade_library(
                     PinTarget::Topic { id } => ("topic", id),
                     PinTarget::Site { .. }
                     | PinTarget::SmartFolder { .. }
+                    | PinTarget::Tag { .. }
                     | PinTarget::History { .. } => return None,
                 };
                 Some(format!(

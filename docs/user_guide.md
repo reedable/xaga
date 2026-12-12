@@ -271,9 +271,12 @@ Tags give articles, stored PDFs, and annotations labels you choose:
    and select **Tags** in **Annotation details**.
 2. Click a tag to assign it; click it again to remove that assignment. For a new
    tag, type its name in **Find or create a tag**, then click **Create “name”**.
-3. Expand **Tags** in the sidebar and select tags to browse matching articles, PDFs, and annotations.
-   Each result must have every selected tag itself; tags on an article and its
-   annotations are not combined. Selecting an annotation opens its passage.
+3. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
+   annotations. The sidebar selects one tag at a time, like Feeds and Topics. To
+   browse several tags together, select them in **Browse collections and tags**
+   when the sidebar is hidden. Each result must have every selected tag itself;
+   tags on an article and its annotations are not combined. Selecting an
+   annotation opens its passage.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/tags-dark.png">
@@ -288,6 +291,9 @@ With tags selected, **Saved** includes matching annotations and bookmarked
 articles and PDFs. Clear the selection to return to All items under your current filters.
 Deleting a tag removes its assignments from articles and annotations while
 retaining that content; removing one chip assignment only affects its target.
+If the tag has a shortcut, the confirmation says so, and the shortcut stays as
+**Shortcut unavailable** until you choose **Remove shortcut**. Merging two tags
+keeps one shortcut, for the remaining tag.
 
 ## Use the sidebar in a short window
 
@@ -339,7 +345,10 @@ or a folder in **Shortcut destination**, and click **Add**. The shortcut
 appears under **Shortcuts** in the sidebar.
 
 Use the same dropdown when adding or editing a feed or Topic, creating a Topic
-in Inspector, or opening **Site Settings**. The edit form shows the current
+in Inspector, or opening **Site Settings**. For a tag, open its actions menu
+in **Tags** and choose **Shortcut for “name”**. Opening a tag shortcut selects only
+that tag and shows no unread count. In a read-only library you can open a tag
+shortcut but not change it. The edit form shows the current
 shortcut location. Choose another location and save to move the shortcut, or
 choose **No shortcut** and save to remove it. **Cancel** leaves Shortcuts as
 they were when you opened the form.

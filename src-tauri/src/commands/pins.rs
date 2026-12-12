@@ -32,7 +32,10 @@ pub async fn set_pin(
         PinTarget::Entry { id } => Some((id.clone(), xaga_core::types::Kind::Entry)),
         PinTarget::Feed { id } => Some((id.clone(), xaga_core::types::Kind::Feed)),
         PinTarget::Topic { id } => Some((id.clone(), xaga_core::types::Kind::Topic)),
-        PinTarget::Site { .. } | PinTarget::SmartFolder { .. } | PinTarget::History { .. } => None,
+        PinTarget::Site { .. }
+        | PinTarget::SmartFolder { .. }
+        | PinTarget::Tag { .. }
+        | PinTarget::History { .. } => None,
     };
     if let Some((id, kind)) = entity {
         state.enqueue(

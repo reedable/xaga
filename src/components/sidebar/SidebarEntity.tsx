@@ -32,6 +32,8 @@ export interface SidebarEntityProps<T extends SidebarSummary> {
   collection: T;
   icon?: ElementType;
   loading?: boolean;
+  /** Progress shown beneath the title, such as a pending rename. */
+  status?: string;
   selected?: boolean;
   onSelectCollection: (collection: T) => void;
   renderSecondaryAction?: (collection: T) => ReactNode;
@@ -44,6 +46,7 @@ export default function SidebarEntity<T extends SidebarSummary>({
   collection,
   icon: Icon = RssFeed,
   loading = false,
+  status,
   selected = false,
   onSelectCollection,
   renderSecondaryAction,
@@ -78,6 +81,7 @@ export default function SidebarEntity<T extends SidebarSummary>({
 
         <ListItemText
           primary={collection.title}
+          secondary={status}
           slotProps={{
             primary: {
               className: css.ListItemTextPrimary,

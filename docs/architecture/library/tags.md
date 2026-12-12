@@ -369,6 +369,10 @@ of the survivor. This is session bookkeeping, not a persisted name alias or
 tombstone. Recovery remembers active participants before resuming conversion and
 then discovers source labels under the resulting registry.
 
+Before retirement, the same conversion step replaces pins on either tag with one
+pin on the survivor, in the [pin store](pins.md#tag-shortcuts-025). A resumed
+merge repeats this step safely. Retirement then removes the losing definition.
+
 Sidebar/header status shows Merging… on the surviving tag. Selection IDs follow
 committed merges, deduplicate, and retain the reading pane and current article list.
 Subsequent explicit navigation or refresh includes assignments under either

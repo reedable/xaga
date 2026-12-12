@@ -1,4 +1,4 @@
-import type { TagMerge } from "../domain";
+import type { Tag, TagMerge } from "../domain";
 
 // Match Rust's per-character Unicode lowercase conversion for tag identity.
 export function tagNameComparison(name: string) {
@@ -27,6 +27,19 @@ export function resolveMergedTagIds(ids: Iterable<string>, merges: TagMerge[]) {
       })
     ),
   ];
+}
+
+/** The definition a Tag shortcut resolves to; a merge in progress resolves to its survivor. */
+export function findPinnedTag(
+  id: string,
+  tags: Tag[],
+  merging: TagMerge[] = []
+): Tag | undefined {
+  const merge = merging.find(
+    (item) => item.sourceId === id || item.destinationId === id
+  );
+  const resolved = merge?.survivorId ?? id;
+  return tags.find((tag) => tag.id === resolved);
 }
 
 export function retainTagMerges(current: TagMerge[], incoming: TagMerge[]) {
