@@ -38,6 +38,28 @@ publication time. The RSS 2.0 `<lastBuildDate>` belongs to the channel. The
 `feed-rs` parser copies it onto every item as that item's update time
 (`feed-rs` 1.5.3, `parser/rss2/mod.rs:76-78`), and Xaga must not use it.
 
+## Saved representation
+
+The saved Feed (`<hash12>.atom`) keeps each Entry's `<published>` and `<updated>`
+and one Xaga field in the `urn:xaga:atom` namespace.
+
+- `<published>` holds the publication time when the publisher stated it.
+- `<updated>` holds the update time when the publisher stated it. The saved Atom
+  entry always has the element. When the publisher stated no update time, it
+  holds the time Xaga first saw the Entry, and the Entry carries the Xaga field
+  `update_placeholder` set to `true`.
+- A placeholder is not an update time. Entry rows built from the saved Feed give
+  that Entry no update time and use the placeholder as its creation time, so its
+  date comes from the publication time, then from this first-seen time.
+- A refresh keeps the Entries the saved Feed already holds, so a placeholder
+  does not change.
+- An Entry saved without the field has the publisher's `<updated>`. Xaga does not
+  correct Entries saved before the field existed.
+
+The Entry file (`entries/<hash12>.md`) records `created`, the time Xaga first
+saved the Entry, `published`, and `updated`. Refresh writes `updated` only when
+the publisher stated it.
+
 ## Related documentation
 
 - [Feed timestamps](feed_refresh.md#feed-timestamps) defines the Feed's dates.
