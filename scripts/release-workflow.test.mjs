@@ -95,10 +95,14 @@ function fixture(t, version = "0.17.3-dev") {
   git("config", "tag.gpgsign", "false");
   git("config", "user.name", "Fixture");
   git("config", "user.email", "fixture@example.test");
+  // A global core.hooksPath replaces each repository's own hooks directory, which
+  // would hide the hooks these tests install to reject a push.
+  git("config", "core.hooksPath", join(root, ".git", "hooks"));
   git("commit", "--allow-empty", "-m", "Base");
   git("add", ".");
   git("commit", "-m", "Initial source");
   git("init", "--bare", "--initial-branch=main", remote);
+  git("--git-dir", remote, "config", "core.hooksPath", join(remote, "hooks"));
   git("remote", "add", "origin", remote);
   git("push", "origin", "main");
   const start = git("rev-parse", "HEAD");
