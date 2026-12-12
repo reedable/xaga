@@ -53,8 +53,9 @@
         }
       }
 
+      /* Focus elsewhere in the row (such as the group button) does not show actions. */
       &:hover,
-      &:focus-within,
+      &:has(> .NodeActions .NodeActionButton:focus-visible),
       &[data-actions-open="true"] {
         > .NodeActions {
           opacity: 1;
