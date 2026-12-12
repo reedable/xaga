@@ -5,8 +5,13 @@ successful refreshes, including feeds with no new articles. Each failure carries
 its saved feed ID and title, a stable error code, and the domain error's safe
 message. Detailed network/parser diagnostics remain in native logs.
 
-Successful feeds still emit per-feed updates and enqueue newly created articles
-for indexing. The aggregate refresh event remains unchanged. A failed feed does
+Successful feeds still emit per-feed updates. After all feeds are fetched, the
+refresh queues the newly created articles of every successful feed together, as
+Interactive batches, then each feed's embedding. Add Feed uses the same indexing
+step (`queue_feeds_indexing`, `src-tauri/src/commands/feed_ingest.rs`). The
+articles are saved before they are queued, so an interrupted refresh leaves their
+files for [recovery](crash_consistency.md) to index. The aggregate refresh event
+remains unchanged. A failed feed does
 not discard another feed's success. The frontend retains its current ListView
 membership until the existing explicit navigation/filter/refresh rules apply.
 

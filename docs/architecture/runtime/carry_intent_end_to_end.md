@@ -30,12 +30,24 @@ assigned to scheduling tiers.
   `add_feed_and_index` (`src-tauri/src/commands/feed_ingest.rs`), which saves the
   feed and its new articles through core and then queues `queue_feed_indexing`:
   the articles as Interactive `UpsertEntryBatch` jobs in saved order, each
-  article's embedding following at Regular priority, then the feed's own
+  queued as soon as its Entries' tags are resolved and each article's embedding
+  following at Regular priority, then the feed's own
   Regular `EmbedFeed`. Queuing is separate from adding so that other feed
   producers can use it. An article whose saved tag assignments cannot be resolved
   is skipped and logged without discarding the others, and recovery indexes it
   later from its saved file. A saved feed whose first refresh failed is refreshed
   again from its saved address and queues the same way.
+- **Feed import adds feeds through the same function.** `import_feeds` calls
+  `add_feed_and_index` for each OPML feed, so each fetched feed's articles are
+  queued as soon as it is fetched, without waiting for the later feeds, and each
+  imported feed queues its own embedding. Feed fetching settings and the unread
+  and bookmarked sets are read once for the whole import (`FeedFetch`).
+- **Bookmark import saves first, then indexes in batches.** After
+  `import_bookmarks` has saved every bookmark file, new Entries queue through
+  `enqueue_entries` as Interactive `UpsertEntryBatch` jobs, with each embedding
+  following at Regular priority. Existing Entries that only received a color
+  queue as `SyncStateBatch`, one batch at a time, copying the saved color. Their
+  files stay authoritative, and recovery repairs the index after an interruption.
 - **External changes use recovery.** Migrations and external editors such as
   Obsidian have no command handler reporting their changes. Recovery reconciles
   the saved files on its next run; these changes are not synchronized live.

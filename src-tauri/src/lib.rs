@@ -239,9 +239,10 @@ impl AppState {
         }
     }
 
-    /// [`Self::enqueue_entry`] for many Entries, queuing them as batch jobs. An Entry
-    /// whose saved tag assignments cannot be resolved is skipped and logged, and the
-    /// others are still queued.
+    /// [`Self::enqueue_entry`] for many Entries, queuing them as batch jobs. Each batch
+    /// is queued once its Entries are resolved, so indexing starts without waiting
+    /// for the rest. An Entry whose saved tag assignments cannot be resolved is
+    /// skipped and logged, and the others are still queued.
     pub(crate) async fn enqueue_entries(
         &self,
         tier: Tier,
@@ -253,7 +254,7 @@ impl AppState {
         let Some(writer) = self.writer() else {
             return;
         };
-        let mut upserts = Vec::with_capacity(articles.len());
+        let mut upserts = Vec::with_capacity(INDEX_BATCH_SIZE.min(articles.len()));
         for article in articles {
             let id = article.meta.id.clone();
             let resolved = async {
@@ -269,6 +270,11 @@ impl AppState {
                     annotation_tag_ids,
                 }),
                 Err(error) => log::error!("resolve tags before indexing {id}: {error}"),
+            }
+            if upserts.len() == INDEX_BATCH_SIZE {
+                for job in upsert_batches(std::mem::take(&mut upserts)) {
+                    self.enqueue(tier, job);
+                }
             }
         }
         for job in upsert_batches(upserts) {
