@@ -17,4 +17,14 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
+
+  .GroupSeparator {
+    flex-basis: 100%;
+    height: 0;
+    border-top: 0.0625rem solid var(--mui-palette-divider);
+  }
+
+  .UnselectedCheck {
+    visibility: hidden;
+  }
 }

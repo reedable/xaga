@@ -6,7 +6,9 @@ as the Inspector target in both inline and external presentation. The shared
 Inspector replaces the standalone Add to Topic button and its drawer. The Tags
 view uses searchable selectable chips for
 immediate assignment/removal and creation with assignment, through the
-[Entry assignment API](../library/tags.md#entry-assignment-api).
+[Entry assignment API](../library/tags.md#entry-assignment-api). The Tags view groups
+the matching chips by the first character of the tag name, as the same section
+describes.
 
 ## Target and view state
 

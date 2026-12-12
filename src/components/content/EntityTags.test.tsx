@@ -440,3 +440,40 @@ it("finishes creation and assignment to the original annotation after inspection
   );
   expect(mocks.pushError).not.toHaveBeenCalled();
 });
+
+it("groups chips by first letter with separators between groups and reserves the check space", async () => {
+  mocks.readTagStatus.mockResolvedValue({
+    tags: [
+      { id: "b", name: "beta" },
+      { id: "a1", name: "Alpha" },
+      { id: "a2", name: "alpine" },
+      { id: "s", name: "#hash" },
+      { id: "d", name: "2nd" },
+    ],
+    renaming: [],
+    deleting: [],
+    merging: [],
+  });
+  mocks.readEntryTags.mockResolvedValue(["a1"]);
+  await render();
+  const group = container.querySelector('[role="group"]')!;
+  const children = [...group.children];
+  const separators = children.filter((child) => child.tagName === "DIV");
+  const chips = children.filter((child) => child.tagName === "BUTTON");
+  expect(chips.map((item) => item.textContent)).toEqual([
+    "#hash",
+    "2nd",
+    "Alpha",
+    "alpine",
+    "beta",
+  ]);
+  expect(separators).toHaveLength(3);
+  expect(children[0]).toBe(chips[0]);
+  expect(children[children.length - 1]).toBe(chips[4]);
+  expect(children.indexOf(separators[0]!)).toBe(1);
+  expect(separators.every((item) => !item.hasAttribute("role"))).toBe(true);
+  expect(separators.every((item) => !item.textContent)).toBe(true);
+  expect(chips.every((item) => item.querySelector("svg"))).toBe(true);
+  await search("alp");
+  expect(group.querySelectorAll("div")).toHaveLength(0);
+});
