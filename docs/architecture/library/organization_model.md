@@ -105,9 +105,11 @@ temporary ListView filters.
 
 Rust uses the same effective timestamp for evaluation and date display.
 Entries use the first valid, non-epoch timestamp in updated, published,
-created order. Annotations use their saved creation date. Absolute ranges span
-local midnight on the first day up to midnight after the last day. Rolling
-ranges measure the previous 7 or 30 elapsed days when the folder is evaluated.
+created order. [Entry timestamps](../runtime/entry_timestamps.md) defines which
+publisher times those saved values carry. Annotations use their saved creation
+date. Absolute ranges span local midnight on the first day up to midnight after
+the last day. Rolling ranges measure the previous 7 or 30 elapsed days when the
+folder is evaluated.
 
 The trusted desktop commands list and edit folders, find folders that
 reference a Topic or Tag, and evaluate a folder with or without its member list.
