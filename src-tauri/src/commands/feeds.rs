@@ -35,14 +35,31 @@ impl From<AppError> for AddFeedError {
     }
 }
 
+/// What Add Feed returns: the feed and, for a new or retried saved feed, its articles
+/// built from the saved `.atom`, so the list can show them before they are indexed.
+#[derive(serde::Serialize)]
+pub struct AddedFeed {
+    feed: Feed,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entries: Option<Vec<Entry>>,
+}
+
 #[tauri::command]
 pub async fn add_feed(
     url: String,
     saved_id: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Feed, AddFeedError> {
+) -> Result<AddedFeed, AddFeedError> {
+    // Re-adding a feed that is already saved refreshes it, and its list is read from
+    // the index as before. Only a new feed, or the retry of a saved feed whose first
+    // refresh failed, returns its articles.
+    let returns_entries = state.document_indexing()
+        && match &saved_id {
+            Some(_) => true,
+            None => !feeds::is_saved_feed(&state.library_path(), &url).map_err(AppError::from)?,
+        };
     let fetch = super::feed_ingest::FeedFetch::new(&state).await?;
-    super::feed_ingest::add_feed_and_index(&state, &fetch, &url, saved_id.as_deref())
+    let feed = super::feed_ingest::add_feed_and_index(&state, &fetch, &url, saved_id.as_deref())
         .await
         .map_err(|error| {
             let saved_feed_id = match &error {
@@ -53,7 +70,20 @@ pub async fn add_feed(
                 error: AppError::from(error).serialized(),
                 saved_feed_id,
             }
-        })
+        })?;
+    let entries = if returns_entries {
+        feeds::list_atom_entries(&state.library_path(), &feed.id, state.writer().as_ref())
+            .await
+            .map_err(|error| log::warn!("list the new feed's articles from its Atom: {error}"))
+            .ok()
+            .map(|mut entries| {
+                xaga_core::query::filter::sort_entities(&mut entries);
+                entries
+            })
+    } else {
+        None
+    };
+    Ok(AddedFeed { feed, entries })
 }
 
 #[derive(Debug, serde::Serialize)]

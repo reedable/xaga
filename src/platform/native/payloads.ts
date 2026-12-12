@@ -429,6 +429,11 @@ export const SidebarSortSchema = z.enum(SIDEBAR_SORT_MODES);
 export const TagIdsSchema = z.array(z.uuid({ version: "v4" }));
 export const CountSchema = z.number().int().nonnegative();
 
+export const AddedFeedSchema = z.object({
+  feed: FeedSchema.transform(toFeed),
+  entries: z.array(EntrySchema.transform(toEntry)).optional(),
+});
+
 export const FeedRefreshOutcomeSchema = z.object({
   feeds: z.array(FeedSchema.transform(toFeed)),
   failures: z.array(

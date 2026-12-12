@@ -222,6 +222,27 @@ keeps the current view open. **Clear Website Data** clears the separate browser
 session data. Turning recording off retains saved History and hides the sidebar
 section and its shortcut targets.
 
+## A newly added feed
+
+Add Feed returns the feed's articles with the feed when indexing is on and the
+feed is new, or when the user retries a saved feed whose first refresh failed.
+The command builds them from the feed's saved Atom, identified by their saved
+Entry IDs, in the usual sort order. It omits an article whose Entry file is no
+longer in the library, as in Trash, and lists each article once. The articles are
+unread, unpinned, and uncolored, and an article already in the library can show
+this way until the list is next read from the index.
+
+`AppLayout` holds them with the feed's ID when it selects the new feed and passes
+them to `EntityList` and `useEntityListData`. The list shows them in place of an
+index read, with the current filter; Saved matches none of them. Selecting another
+collection, changing the filter, or refreshing reads the list as usual, and the
+returned articles are not kept after that. Opening one of these articles works
+before it is indexed because it opens by its saved Entry ID.
+
+Re-adding a feed that is already saved refreshes it and returns no articles, so
+its list is read from the index as before. Indexing off also returns none and
+browses from files.
+
 ## Last list viewport
 
 The main WebView saves the last displayed viewport in the IndexedDB view-state

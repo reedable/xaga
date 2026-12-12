@@ -24,6 +24,7 @@ import type {
   Article,
   Ranked,
   RankedEntity,
+  AddedFeed,
   Entry,
   Feed,
   FeedRefreshOutcome,
@@ -175,7 +176,7 @@ export interface Platform {
     signal: AbortSignal,
     feedUrl: string,
     savedId?: string
-  ): Promise<Feed>;
+  ): Promise<AddedFeed>;
   refreshAllFeeds(signal: AbortSignal): Promise<FeedRefreshOutcome>;
   updateFeedSettings(
     signal: AbortSignal,

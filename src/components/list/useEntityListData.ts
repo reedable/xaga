@@ -46,6 +46,7 @@ import {
   type Entry,
   type Filter,
   type ManagedEntity,
+  type NewFeedList,
   type Site,
   type TopicSort,
 } from "../../types";
@@ -61,6 +62,7 @@ import sortByTitle from "../../utils/sortByTitle";
 
 type DataOptions = {
   startupView?: StartupView;
+  newFeed?: NewFeedList;
   state: ReturnType<typeof useRouter>["state"];
   listFilter: Filter;
   readOnly: boolean;
@@ -71,6 +73,7 @@ type DataOptions = {
 
 export function useEntityListData({
   startupView,
+  newFeed,
   state,
   listFilter,
   readOnly,
@@ -416,12 +419,29 @@ export function useEntityListData({
     startupView,
   ]);
 
+  // The articles Add Feed returned for the feed just added, with the filter that
+  // was current when they arrived. The list shows them until the user leaves the
+  // feed, changes the filter, or refreshes, and then reads the index as usual.
+  const newFeedRef = useRef<{ list: NewFeedList; filter: Filter }>(undefined);
+  const seenNewFeed = useRef<NewFeedList>(undefined);
+  useEffect(() => {
+    if (newFeed === seenNewFeed.current) return;
+    seenNewFeed.current = newFeed;
+    newFeedRef.current = newFeed && { list: newFeed, filter };
+  });
+
   const requestEntities = useCallback(
     async (
       selectedList: ManagedEntity | Site,
       conflict = false,
       after: HistoryPosition | null = null
     ) => {
+      const shown = newFeedRef.current;
+      if (
+        shown &&
+        !(isFeed(selectedList) && selectedList.id === shown.list.feedId)
+      )
+        newFeedRef.current = undefined;
       if (deferStartupList) return;
       if (
         startupView &&
@@ -525,9 +545,22 @@ export function useEntityListData({
           );
           await commit(entries, { kind: "tags", ids: tagIds });
         } else if (isFeed(selectedList)) {
-          const entries = await listEntries(selectedList, filter);
-          if (entries)
-            await commit(entries, { kind: "feed", id: selectedList.id });
+          const returned = newFeedRef.current;
+          if (
+            returned?.list.feedId === selectedList.id &&
+            returned.filter === filter
+          ) {
+            // Returned articles are unread and uncolored, so Saved matches none.
+            await commit(filter === "saved" ? [] : returned.list.entries, {
+              kind: "feed",
+              id: selectedList.id,
+            });
+          } else {
+            newFeedRef.current = undefined;
+            const entries = await listEntries(selectedList, filter);
+            if (entries)
+              await commit(entries, { kind: "feed", id: selectedList.id });
+          }
         } else if (indexing && isTopic(selectedList)) {
           const entities = conflict
             ? await platform.listTopicEntities(
@@ -609,6 +642,7 @@ export function useEntityListData({
   }, [historyPeriod, platform, pushError, requestEntities, selectedScope]);
 
   const handleRefresh = useCallback(async () => {
+    newFeedRef.current = undefined;
     if (
       historyPeriod ||
       selectedScope.id === TRASH.id ||
@@ -842,6 +876,7 @@ export function useEntityListData({
 
   useEffect(() => {
     return onFeedsRefreshed(() => {
+      newFeedRef.current = undefined;
       if (tagIds === undefined)
         return requestEntities(selectedScopeRef.current);
     });
