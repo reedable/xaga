@@ -262,9 +262,10 @@ from this same tree; groups have no entity or cache rows.
 The interface calls a group a folder. In Shortcuts, the header plus button
 offers **Folder**, which opens a title dialog at root, and **Smart Folder**. Each
 group has a three-dot actions menu with **Add folder**, **Rename folder**,
-**Move to…**, and **Remove folder**. The menu button appears on hover and keyboard
-focus and stays visible while its menu is open. During those states, the row’s
-unread count is visually hidden with its layout space and screen-reader text
+**Move to…**, and **Remove folder**. The menu button appears when the cursor is over
+the row or the button has visible keyboard focus, and stays visible while its
+menu is open. Focus on another control in the row does not show it. During those
+states, the row’s unread count is visually hidden with its layout space and screen-reader text
 preserved. Move to… offers the root and eligible groups as a keyboard alternative
 to drag and drop. Moving by drop into a collapsed group expands it. Individual
 shortcuts use the same three-dot menu with **Move to…** and **Remove shortcut**,
