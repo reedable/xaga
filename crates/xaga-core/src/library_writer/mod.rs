@@ -249,6 +249,8 @@ pub struct LibraryWriter {
     tag_updates_rx: flume::Receiver<Result<crate::tags::TagSnapshot, WriterError>>,
     lock: Arc<std::sync::Mutex<Option<Arc<FileLock>>>>,
     shutdown_guard: Arc<tokio::sync::Mutex<()>>,
+    /// Read-held by multi-file operations whose remaining writes shutdown must accept.
+    shutdown_deferrals: Arc<tokio::sync::RwLock<()>>,
     library_dir: PathBuf,
     favicon_writes: Arc<FaviconWrites>,
     /// Set once `shutdown()` begins; makes `submit` refuse new work synchronously so
@@ -295,6 +297,7 @@ impl LibraryWriter {
             trash_deletion: Default::default(),
             lock: Arc::new(std::sync::Mutex::new(Some(lock))),
             shutdown_guard: Default::default(),
+            shutdown_deferrals: Default::default(),
             library_dir,
             favicon_writes,
             shutting_down: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -339,6 +342,13 @@ impl LibraryWriter {
         Some(self.favicon_writes.generation.load(Ordering::Relaxed))
     }
 
+    /// Keeps [`Self::shutdown`] accepting writes until the returned guard drops. A
+    /// user action that submits its Interactive writes gradually holds this so
+    /// quitting does not discard the rest. It does not delay [`Self::abort`].
+    pub async fn defer_shutdown(&self) -> tokio::sync::OwnedRwLockReadGuard<()> {
+        self.shutdown_deferrals.clone().read_owned().await
+    }
+
     /// Graceful shutdown: Interactive backlog drains to disk, Regular backlog is refused
     /// (re-derivable by tier contract), in-flight writes complete. Resolves when the
     /// last write is durable and the writer's lock hold is released, even if command
@@ -347,6 +357,7 @@ impl LibraryWriter {
         // Concurrent callers must wait for the same drain and rename-task join before
         // any of them can release the lock or report shutdown complete.
         let _shutdown = self.shutdown_guard.lock().await;
+        drop(self.shutdown_deferrals.write().await);
         // Close the inflow FIRST (submit now fast-fails), so the set of messages the
         // dispatcher must drain is bounded and it can reach a quiescent channel.
         self.shutting_down

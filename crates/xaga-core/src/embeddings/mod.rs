@@ -83,4 +83,7 @@ impl From<arrow_schema::ArrowError> for EmbeddingsError {
 pub use db::{AllEntitiesCounts, EmbeddingEntry, EmbeddingsDb, KindStatus};
 pub use model::{Embedder, load_default_embedder, model_present};
 pub use pipeline::{embed_topic_vector, sync_entry_row, sync_topic_row};
-pub use service::{EmbeddingService, EntityRef, Job, ShutdownReason, StatePatch, Tier};
+pub use service::{
+    EmbeddingService, EntityRef, EntryUpsert, INDEX_BATCH_SIZE, Job, ShutdownReason, StatePatch,
+    Tier,
+};

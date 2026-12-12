@@ -169,6 +169,16 @@ After the file batches, a final cache pass removes legacy unread markers from
 stale rows as well, without changing their stored boolean state. Normal recovery
 removes rows whose source is gone.
 
+Mark all read saves many Entry files before copying them to the database in
+batches. A crash can leave some Entries unsaved, which stay unread, and saved
+Entries whose rows are still unread, which recovery repairs from the files.
+Each batch updates existing rows in place, one commit per distinct value, so an
+interrupted batch does not remove rows.
+
+`UpsertEntryBatch` deletes the changed rows and then adds their replacements. A
+hard kill between those commits loses up to one batch of rows until recovery
+recreates them from the files.
+
 ### Central pin membership
 
 Pin mutations serialize on one library-writer lane and atomically replace

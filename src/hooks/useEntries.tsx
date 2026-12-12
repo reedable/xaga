@@ -63,6 +63,25 @@ export default function useEntries(
     [abortControllerRef, platform, pushError]
   );
 
+  const markEntriesRead = useCallback(
+    async (entryIds: Entry["id"][]) => {
+      const signal = abortControllerRef.current.signal;
+      setError(null);
+      setLoading(true);
+
+      try {
+        const failures = await platform.markEntriesRead(signal, entryIds);
+        failures.forEach(pushError);
+      } catch (e) {
+        setError(e);
+        pushError(e);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [abortControllerRef, platform, pushError]
+  );
+
   const markEntryUnread = useCallback(
     async (entryId: Entry["id"]) => {
       const signal = abortControllerRef.current.signal;
@@ -87,6 +106,7 @@ export default function useEntries(
     listEntries,
     listAllEntities,
     markEntryRead,
+    markEntriesRead,
     markEntryUnread,
   };
 }

@@ -53,6 +53,12 @@ captures, and destroys their loader windows. The seven remote loader callbacks d
 not gain access to these operations. PDF writes occur inside `load_article` using
 the writer captured with the active library; no writer means a read-only error.
 
+`mark_entries_read` is a trusted-UI library write that takes a list of Entry IDs
+from its caller. Each ID goes through the same validation and library-relative
+lookup as `mark_entry_read`; an ID that is unsafe or names no Entry is returned
+as a failure. It accepts no paths, and a caller can mark read only the Entries it
+could mark one at a time.
+
 ## Where native file operations live
 
 User-supplied-path operations live in `src-tauri/src/native/` as plain `pub(crate)` functions, not `#[tauri::command]`s. The menu handler opens the file dialog in Rust (`native::*_dialog`) and calls them directly; none are on the invoke surface, so no path is ever taken from the webview. Completion is reported to the frontend by event (`feeds:imported`, `feeds:exported`, `bookmarks:imported`, `bookmarks:exported`) carrying `{ result?, error? }` — the result on success, the error on failure. Feed and bookmark OPML/HTML import/export are the operations that live here.

@@ -142,6 +142,10 @@ from the source file.
   releasing the writer's lock hold. Concurrent shutdown callers wait for the same
   drain and task joins. The `shutting_down` flag rejects
   late submissions immediately rather than leaving them in an unserviced queue.
+- **Gradual multi-file actions:** Mark all read submits its writes a few at a
+  time. It holds `LibraryWriter::defer_shutdown` while saving, so quitting or
+  switching libraries finishes saving every requested Entry before the writer
+  drains. Loss of write ownership does not wait for it.
 - **Application termination:** main-window close hides the window and claims the
   same termination coordinator as Quit and library-switch restart. Repeated
   close/quit requests cannot exit while that coordinator is running. Startup

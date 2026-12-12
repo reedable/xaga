@@ -41,65 +41,19 @@ pub async fn add_feed(
     saved_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Feed, AddFeedError> {
-    let library = state.library_path();
-    let writer = crate::commands::require_writer(&state)?;
-    let timeout_secs = *state.feed_timeout_secs.read().unwrap();
-    let max_body_bytes = *state.feed_max_body_bytes.read().unwrap();
-    let client = crate::fetch_client::build(
-        state.network_proxy_port,
-        *state.max_redirects.read().unwrap(),
-        *state.referer_allowed.read().unwrap(),
-        *state.gzip_allowed.read().unwrap(),
-    );
-    let (unread, bookmarked) = {
-        let _indexing = state.indexing_reads.read().await;
-        (
-            get_unread_ids(&state).await?,
-            get_bookmarked_ids(&state).await?,
-        )
-    };
-    let result = if let Some(id) = &saved_id {
-        feeds::refresh_saved_feed(
-            &client,
-            &library,
-            &writer,
-            id,
-            &unread,
-            timeout_secs,
-            max_body_bytes,
-        )
+    let fetch = super::feed_ingest::FeedFetch::new(&state).await?;
+    super::feed_ingest::add_feed_and_index(&state, &fetch, &url, saved_id.as_deref())
         .await
-    } else {
-        feeds::add_feed(
-            &client,
-            &library,
-            &writer,
-            &url,
-            &unread,
-            &bookmarked,
-            timeout_secs,
-            max_body_bytes,
-        )
-        .await
-    };
-    let (feed, created) = result.map_err(|error| {
-        let saved_feed_id = match &error {
-            feeds::FeedError::SavedRefresh { id, .. } => Some(id.clone()),
-            _ => saved_id,
-        };
-        AddFeedError {
-            error: AppError::from(error).serialized(),
-            saved_feed_id,
-        }
-    })?;
-    // User-initiated CRUD: the user invoked add_feed and is waiting on the result, so the
-    // entry upsert rides Interactive (T1). Its entry embedding then follows to Regular via
-    // `embed_follow`, per the priority definitions in the embedding service's `run_loop`.
-    for article in created {
-        state.enqueue_entry(Tier::Interactive, article).await;
-    }
-    state.enqueue(Tier::Regular, Job::EmbedFeed { feed: feed.clone() });
-    Ok(feed)
+        .map_err(|error| {
+            let saved_feed_id = match &error {
+                feeds::FeedError::SavedRefresh { id, .. } => Some(id.clone()),
+                _ => saved_id,
+            };
+            AddFeedError {
+                error: AppError::from(error).serialized(),
+                saved_feed_id,
+            }
+        })
 }
 
 #[derive(Debug, serde::Serialize)]

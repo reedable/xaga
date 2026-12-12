@@ -3,6 +3,7 @@ pub mod articles;
 pub mod bookmarks;
 pub mod embeddings;
 pub mod entries;
+pub(crate) mod feed_ingest;
 pub mod feeds;
 pub mod library;
 pub(crate) mod loader_capture;
@@ -44,6 +45,7 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "replace_annotation",
     "remove_annotation",
     "mark_entry_read",
+    "mark_entries_read",
     "mark_entry_unread",
     "add_feed",
     "refresh_all_feeds",

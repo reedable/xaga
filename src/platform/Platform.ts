@@ -238,6 +238,11 @@ export interface Platform {
   listAllEntities(signal: AbortSignal, filter: Filter): Promise<ListEntity[]>;
   getAllEntitiesCounts(): Promise<AllEntitiesCounts | null>;
   markEntryRead(signal: AbortSignal, id: string): Promise<Entry>;
+  /** Marks many Entries read, returning the failures of those it could not. */
+  markEntriesRead(
+    signal: AbortSignal,
+    ids: string[]
+  ): Promise<import("./errors").AppError[]>;
   markEntryUnread(signal: AbortSignal, id: string): Promise<Entry>;
 
   // Articles

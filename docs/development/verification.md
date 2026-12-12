@@ -47,6 +47,12 @@ cargo test --workspace --lib --bins --locked tag_rename_scaling_curve -- --ignor
 # Tag merge at design scale
 cargo test -p xaga-core --lib tag_merge_at_design_scale --locked -- --ignored --nocapture
 
+# Mark all read (needs an installed embedding model)
+cargo test --release -p xaga-core --lib --locked mark_all_read_at_design_scale -- --ignored --nocapture
+
+# Add Feed (needs an installed embedding model)
+cargo test --release -p xaga-core --lib --locked add_feed_at_design_scale -- --ignored --nocapture
+
 # Annotation tag scaling
 cargo test -p xaga-core annotation_tag_scaling -- --ignored --nocapture
 ```
