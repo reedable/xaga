@@ -6,9 +6,8 @@
 use std::path::Path;
 
 use serde::Serialize;
-use xaga_core::embeddings::{EntityRef, Job, StatePatch, Tier};
+use xaga_core::embeddings::{INDEX_BATCH_SIZE, Tier};
 use xaga_core::persistence::bookmarks;
-use xaga_core::types::Kind;
 
 use crate::AppState;
 use crate::error::AppError;
@@ -46,31 +45,23 @@ pub(crate) async fn import_bookmarks(
         .await
         .map_err(AppError::from)?;
 
-    // Newly-created entries carry their parsed payload — enqueue content indexing so the consumer
-    // never re-reads. This is user-initiated CRUD (the user ran the import and is waiting), so the
-    // upsert rides Interactive (T1); its embedding follows to Regular via `embed_follow`, per the
-    // priority definitions in the embedding service's `run_loop`. Already-existing entries only
-    // received a bookmark color, which is a state change → SyncState (Interactive).
+    // The files are saved, so both kinds of index update are queued in bounded batches.
+    // This is user-initiated CRUD (the user ran the import and is waiting), so they ride
+    // Interactive (T1); a new article's embedding follows to Regular via `embed_follow`, per
+    // the priority definitions in the embedding service's `run_loop`. A new Entry carries its
+    // parsed payload. An existing Entry only received a bookmark color, so its batch copies
+    // the saved color to its row, queued one batch at a time so another change waits behind
+    // at most one of them.
     let added_ids: Vec<String> = result.added.iter().map(|a| a.meta.id.clone()).collect();
-    for article in result.added {
-        state.enqueue_entry(Tier::Interactive, article).await;
-    }
-    for entry in &result.updated {
-        state.enqueue(
-            Tier::Interactive,
-            Job::SyncState {
-                entity: EntityRef::new(entry.id.clone(), Kind::Entry),
-                state: StatePatch {
-                    color: Some(entry.color.clone()),
-                    ..Default::default()
-                },
-            },
-        );
+    state.enqueue_entries(Tier::Interactive, result.added).await;
+    let updated_ids: Vec<String> = result.updated.into_iter().map(|entry| entry.id).collect();
+    for ids in updated_ids.chunks(INDEX_BATCH_SIZE) {
+        state.sync_saved_states(ids.to_vec()).await;
     }
 
     Ok(BookmarkImportResult {
         added: added_ids,
-        updated: result.updated.into_iter().map(|entry| entry.id).collect(),
+        updated: updated_ids,
         failed: result.failed.len(),
     })
 }
