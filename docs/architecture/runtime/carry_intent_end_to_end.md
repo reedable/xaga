@@ -42,6 +42,12 @@ assigned to scheduling tiers.
   queued as soon as it is fetched, without waiting for the later feeds, and each
   imported feed queues its own embedding. Feed fetching settings and the unread
   and bookmarked sets are read once for the whole import (`FeedFetch`).
+- **Bookmark import saves first, then indexes in batches.** After
+  `import_bookmarks` has saved every bookmark file, new Entries queue through
+  `enqueue_entries` as Interactive `UpsertEntryBatch` jobs, with each embedding
+  following at Regular priority. Existing Entries that only received a color
+  queue as `SyncStateBatch`, one batch at a time, copying the saved color. Their
+  files stay authoritative, and recovery repairs the index after an interruption.
 - **External changes use recovery.** Migrations and external editors such as
   Obsidian have no command handler reporting their changes. Recovery reconciles
   the saved files on its next run; these changes are not synchronized live.
