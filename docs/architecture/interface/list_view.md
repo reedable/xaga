@@ -235,9 +235,19 @@ this way until the list is next read from the index.
 `AppLayout` holds them with the feed's ID when it selects the new feed and passes
 them to `EntityList` and `useEntityListData`. The list shows them in place of an
 index read, with the current filter; Saved matches none of them. Selecting another
-collection, changing the filter, or refreshing reads the list as usual, and the
-returned articles are not kept after that. Opening one of these articles works
-before it is indexed because it opens by its saved Entry ID.
+collection, changing the filter, or refreshing ends this display and reads the
+list from the index, with the saved articles below filling in for any it lacks.
+Opening one of these articles works before it is indexed because it opens by its
+saved Entry ID.
+
+`AppLayout` also saves the returned articles in the IndexedDB view-state store,
+separately for each library and feed and apart from the startup snapshot. When the
+list is read from the index for that feed, each saved article the index has uses
+the index's information, and each it lacks stays as saved, placed by its saved
+neighbors. The filter applies to both, and Saved matches only articles with a
+bookmark color. Once the index has every saved article, the saved copy is removed
+and the list is the ordinary index read. A missing or unreadable copy is a cache
+miss, and the list is read as usual.
 
 Re-adding a feed that is already saved refreshes it and returns no articles, so
 its list is read from the index as before. Indexing off also returns none and

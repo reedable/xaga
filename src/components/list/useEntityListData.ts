@@ -56,6 +56,12 @@ import {
   mergeAllEntitiesAnnotationChange,
 } from "../../utils/mergeAllEntitiesAnnotationChange";
 import { mergeTopicAddition } from "../../utils/mergeTopicAddition";
+import {
+  matchesFilter,
+  mergeNewFeedList,
+  readNewFeedList,
+  removeNewFeedList,
+} from "./newFeedList";
 import type { StartupView } from "./useRestoreStartupView";
 import type { StartupCollection } from "./startupViewSnapshot";
 import sortByTitle from "../../utils/sortByTitle";
@@ -557,9 +563,31 @@ export function useEntityListData({
             });
           } else {
             newFeedRef.current = undefined;
-            const entries = await listEntries(selectedList, filter);
-            if (entries)
-              await commit(entries, { kind: "feed", id: selectedList.id });
+            // A feed added moments ago may not be fully indexed. Its saved articles
+            // fill in for the ones the index lacks until it has them all.
+            const library = indexing ? await platform.getLibrary() : undefined;
+            const saved = library
+              ? await readNewFeedList(library, selectedList.id)
+              : undefined;
+            const indexed = saved
+              ? await listEntries(selectedList, "all")
+              : undefined;
+            const merged =
+              saved && indexed
+                ? mergeNewFeedList(indexed.filter(isEntry), saved)
+                : undefined;
+            if (merged && !merged.complete) {
+              await commit(
+                merged.entries.filter((entry) => matchesFilter(entry, filter)),
+                { kind: "feed", id: selectedList.id }
+              );
+            } else {
+              if (merged && library)
+                void removeNewFeedList(library, selectedList.id);
+              const entries = await listEntries(selectedList, filter);
+              if (entries)
+                await commit(entries, { kind: "feed", id: selectedList.id });
+            }
           }
         } else if (indexing && isTopic(selectedList)) {
           const entities = conflict
