@@ -194,6 +194,16 @@ export function Toolbar({
       : null;
 
   const shareButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreButtonRef = useRef<HTMLButtonElement>(null);
+  const focusRestoreAfterMove = useRef(false);
+  // The Share button that opened Move to Trash is removed once the article is
+  // in Trash, so focus moves to Restore when it becomes enabled.
+  useEffect(() => {
+    if (!inTrash || movingArticle || libraryReadOnly) return;
+    if (!focusRestoreAfterMove.current) return;
+    focusRestoreAfterMove.current = false;
+    restoreButtonRef.current?.focus();
+  }, [inTrash, movingArticle, libraryReadOnly]);
   const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [pinDialog, setPinDialog] = useState<{
@@ -482,20 +492,6 @@ export function Toolbar({
               </DialogActions>
             </Dialog>
 
-            {inTrash && entry && (
-              <>
-                <span role="status">In Trash</span>
-                <Button
-                  size="small"
-                  data-testid="restore-article"
-                  disabled={libraryReadOnly || movingArticle}
-                  onClick={() => void changeTrashLocation(entry.id, false)}
-                >
-                  Restore
-                </Button>
-              </>
-            )}
-
             <div className={css.ReloadAndView}>
               {articleView && (
                 <TextField
@@ -537,191 +533,233 @@ export function Toolbar({
                   <MenuItem value="reader">Reader</MenuItem>
                 </TextField>
               )}
-              <Tooltip
-                title={
-                  isLibraryReadOnly
-                    ? "This library is read-only"
-                    : reloading
-                      ? "Reload in progress..."
-                      : "Refresh"
-                }
-              >
-                <span>
-                  <IconButton
-                    data-testid="refresh"
+              {inTrash && entry && (
+                <>
+                  <span role="status" className={css.TrashStatus}>
+                    In Trash
+                  </span>
+                  <Button
                     size="small"
-                    onClick={reloading ? undefined : (reload ?? undefined)}
-                    disabled={!reload || isLibraryReadOnly}
-                    title={reloading ? "Reload in progress..." : "Refresh"}
-                    aria-label={reloading ? "Reload in progress..." : "Refresh"}
+                    ref={restoreButtonRef}
+                    data-testid="restore-article"
+                    disabled={libraryReadOnly || movingArticle}
+                    onClick={() => void changeTrashLocation(entry.id, false)}
                   >
-                    <Refresh
-                      fontSize="small"
-                      className={
-                        reloading ? css.ReloadIconBusy : css.ReloadIcon
-                      }
-                    />
-                  </IconButton>
-                </span>
-              </Tooltip>
-              <span role="status" className={css.ScreenReaderOnly}>
-                {reloading ? "Reload in progress..." : ""}
-              </span>
+                    Restore
+                  </Button>
+                </>
+              )}
+              {!inTrash && (
+                <>
+                  <Tooltip
+                    title={
+                      isLibraryReadOnly
+                        ? "This library is read-only"
+                        : reloading
+                          ? "Reload in progress..."
+                          : "Refresh"
+                    }
+                  >
+                    <span>
+                      <IconButton
+                        data-testid="refresh"
+                        size="small"
+                        onClick={reloading ? undefined : (reload ?? undefined)}
+                        disabled={!reload || isLibraryReadOnly}
+                        title={reloading ? "Reload in progress..." : "Refresh"}
+                        aria-label={
+                          reloading ? "Reload in progress..." : "Refresh"
+                        }
+                      >
+                        <Refresh
+                          fontSize="small"
+                          className={
+                            reloading ? css.ReloadIconBusy : css.ReloadIcon
+                          }
+                        />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                  <span role="status" className={css.ScreenReaderOnly}>
+                    {reloading ? "Reload in progress..." : ""}
+                  </span>
+                </>
+              )}
             </div>
 
-            <Tooltip title="Share">
-              <IconButton
-                data-testid="share"
-                ref={shareButtonRef}
-                size="small"
-                onClick={(event) => setShareAnchor(event.currentTarget)}
-                disabled={!url}
-                aria-label="Share"
-                aria-haspopup="menu"
-                aria-expanded={!!shareAnchor}
-                aria-controls={shareAnchor ? "toolbar-share-menu" : undefined}
-              >
-                <IosShare fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            <Menu
-              id="toolbar-share-menu"
-              anchorEl={shareAnchor}
-              open={!!shareAnchor}
-              onClose={() => setShareAnchor(null)}
-              transitionDuration={0}
-              slotProps={{ list: { "aria-label": "Share" } }}
-            >
-              <MenuItem
-                data-testid="open-browser"
-                onClick={handleOpenInBrowser}
-              >
-                <OpenInNew fontSize="small" sx={{ mr: 1 }} />
-                Open in default browser
-              </MenuItem>
-              <MenuItem data-testid="show-qr" onClick={handleQrOpen}>
-                <QrCode2 fontSize="small" sx={{ mr: 1 }} />
-                Show QR code
-              </MenuItem>
-              <Divider />
-              {entry && !inTrash && (
-                <MenuItem
-                  data-testid="move-article-to-trash"
-                  disabled={libraryReadOnly || movingArticle}
-                  onClick={() => {
-                    setShareAnchor(null);
-                    void changeTrashLocation(entry.id, true);
-                  }}
-                >
-                  <DeleteOutlined fontSize="small" sx={{ mr: 1 }} />
-                  Move to Trash
-                </MenuItem>
-              )}
-              {embeddingStartupState !== "disabled" && (
-                <MenuItem
-                  data-testid="pin-toggle"
-                  disabled={!entry || isLibraryReadOnly || pinning}
-                  onClick={() => {
-                    setShareAnchor(null);
-                    if (!entry) return;
-                    if (entry.isPinned) void savePin(entry.id);
-                    else {
-                      setPinError(undefined);
-                      setPinDialog({ id: entry.id, selection: topLevel });
+            {!inTrash && (
+              <>
+                <Tooltip title="Share">
+                  <IconButton
+                    data-testid="share"
+                    ref={shareButtonRef}
+                    size="small"
+                    onClick={(event) => setShareAnchor(event.currentTarget)}
+                    disabled={!url}
+                    aria-label="Share"
+                    aria-haspopup="menu"
+                    aria-expanded={!!shareAnchor}
+                    aria-controls={
+                      shareAnchor ? "toolbar-share-menu" : undefined
                     }
-                  }}
+                  >
+                    <IosShare fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Menu
+                  id="toolbar-share-menu"
+                  anchorEl={shareAnchor}
+                  open={!!shareAnchor}
+                  onClose={() => setShareAnchor(null)}
+                  transitionDuration={0}
+                  slotProps={{ list: { "aria-label": "Share" } }}
                 >
-                  {entry?.isPinned ? (
-                    <PushPin fontSize="small" color="primary" sx={{ mr: 1 }} />
-                  ) : (
-                    <PushPinOutlined fontSize="small" sx={{ mr: 1 }} />
+                  <MenuItem
+                    data-testid="open-browser"
+                    onClick={handleOpenInBrowser}
+                  >
+                    <OpenInNew fontSize="small" sx={{ mr: 1 }} />
+                    Open in default browser
+                  </MenuItem>
+                  <MenuItem data-testid="show-qr" onClick={handleQrOpen}>
+                    <QrCode2 fontSize="small" sx={{ mr: 1 }} />
+                    Show QR code
+                  </MenuItem>
+                  <Divider />
+                  {entry && !inTrash && (
+                    <MenuItem
+                      data-testid="move-article-to-trash"
+                      disabled={libraryReadOnly || movingArticle}
+                      onClick={async () => {
+                        setShareAnchor(null);
+                        focusRestoreAfterMove.current = true;
+                        const moved = await changeTrashLocation(entry.id, true);
+                        if (!moved) focusRestoreAfterMove.current = false;
+                      }}
+                    >
+                      <DeleteOutlined fontSize="small" sx={{ mr: 1 }} />
+                      Move to Trash
+                    </MenuItem>
                   )}
-                  {entry?.isPinned
-                    ? "Remove from Shortcuts"
-                    : "Add to Shortcuts"}
-                </MenuItem>
-              )}
-              <MenuItem
-                data-testid="toggle-read"
-                disabled={!entry || isLibraryReadOnly}
-                title={
-                  isLibraryReadOnly ? "This library is read-only" : undefined
-                }
-                onClick={() => {
-                  setShareAnchor(null);
-                  void toggleRead();
-                }}
-              >
-                {entry?.isUnread ? (
-                  <Circle fontSize="small" color="primary" sx={{ mr: 1 }} />
-                ) : (
-                  <CircleOutlined fontSize="small" sx={{ mr: 1 }} />
-                )}
-                {entry?.isUnread ? "Mark as read" : "Mark as unread"}
-              </MenuItem>
-            </Menu>
-
-            <Tooltip title="Article comment and bookmark">
-              <span>
-                <IconButton
-                  data-testid="bookmark-toggle"
-                  size="small"
-                  onClick={(event) => {
-                    if (!entry) return;
-                    event.currentTarget.focus({ preventScroll: true });
-                    setBookmarkAnchor({
-                      button: event.currentTarget,
-                      entryId: entry.id,
-                    });
-                  }}
-                  disabled={!entry}
-                  aria-label="Article comment and bookmark"
-                  aria-haspopup="dialog"
-                  aria-expanded={!!bookmarkAnchor}
-                  className={css.BookmarkButton}
-                >
-                  <Bookmark
-                    fontSize="small"
-                    className={entry?.color ? colorCss[entry.color] : undefined}
-                    style={
-                      entry?.color ? { color: "var(--color-icon)" } : undefined
+                  {embeddingStartupState !== "disabled" && (
+                    <MenuItem
+                      data-testid="pin-toggle"
+                      disabled={!entry || isLibraryReadOnly || pinning}
+                      onClick={() => {
+                        setShareAnchor(null);
+                        if (!entry) return;
+                        if (entry.isPinned) void savePin(entry.id);
+                        else {
+                          setPinError(undefined);
+                          setPinDialog({ id: entry.id, selection: topLevel });
+                        }
+                      }}
+                    >
+                      {entry?.isPinned ? (
+                        <PushPin
+                          fontSize="small"
+                          color="primary"
+                          sx={{ mr: 1 }}
+                        />
+                      ) : (
+                        <PushPinOutlined fontSize="small" sx={{ mr: 1 }} />
+                      )}
+                      {entry?.isPinned
+                        ? "Remove from Shortcuts"
+                        : "Add to Shortcuts"}
+                    </MenuItem>
+                  )}
+                  <MenuItem
+                    data-testid="toggle-read"
+                    disabled={!entry || isLibraryReadOnly}
+                    title={
+                      isLibraryReadOnly
+                        ? "This library is read-only"
+                        : undefined
                     }
-                  />
-                </IconButton>
-              </span>
-            </Tooltip>
-            <Popover
-              transitionDuration={0}
-              open={!!bookmarkAnchor && bookmarkAnchor.entryId === entry?.id}
-              anchorEl={bookmarkAnchor?.button}
-              onClose={() => setBookmarkAnchor(null)}
-              anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-              transformOrigin={{ vertical: "top", horizontal: "center" }}
-            >
-              {bookmarkAnchor && entry?.id === bookmarkAnchor.entryId && (
-                <div
-                  data-testid="bookmark-palette"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label="Article comment and bookmark"
-                  className={css.BookmarkPopover}
-                >
-                  <ArticleComment
-                    key={entry.id}
-                    entryId={entry.id}
-                    readOnly={isLibraryReadOnly}
-                  />
-                  <ColorSwatches
-                    color={entry.color ?? null}
-                    onChange={changeBookmark}
-                    disabled={marking || isLibraryReadOnly}
-                    allowRemove={pendingRemovalEntryId === entry.id}
-                  />
-                </div>
-              )}
-            </Popover>
+                    onClick={() => {
+                      setShareAnchor(null);
+                      void toggleRead();
+                    }}
+                  >
+                    {entry?.isUnread ? (
+                      <Circle fontSize="small" color="primary" sx={{ mr: 1 }} />
+                    ) : (
+                      <CircleOutlined fontSize="small" sx={{ mr: 1 }} />
+                    )}
+                    {entry?.isUnread ? "Mark as read" : "Mark as unread"}
+                  </MenuItem>
+                </Menu>
 
-            {onOpenInspector && (
+                <Tooltip title="Article comment and bookmark">
+                  <span>
+                    <IconButton
+                      data-testid="bookmark-toggle"
+                      size="small"
+                      onClick={(event) => {
+                        if (!entry) return;
+                        event.currentTarget.focus({ preventScroll: true });
+                        setBookmarkAnchor({
+                          button: event.currentTarget,
+                          entryId: entry.id,
+                        });
+                      }}
+                      disabled={!entry}
+                      aria-label="Article comment and bookmark"
+                      aria-haspopup="dialog"
+                      aria-expanded={!!bookmarkAnchor}
+                      className={css.BookmarkButton}
+                    >
+                      <Bookmark
+                        fontSize="small"
+                        className={
+                          entry?.color ? colorCss[entry.color] : undefined
+                        }
+                        style={
+                          entry?.color
+                            ? { color: "var(--color-icon)" }
+                            : undefined
+                        }
+                      />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+                <Popover
+                  transitionDuration={0}
+                  open={
+                    !!bookmarkAnchor && bookmarkAnchor.entryId === entry?.id
+                  }
+                  anchorEl={bookmarkAnchor?.button}
+                  onClose={() => setBookmarkAnchor(null)}
+                  anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+                  transformOrigin={{ vertical: "top", horizontal: "center" }}
+                >
+                  {bookmarkAnchor && entry?.id === bookmarkAnchor.entryId && (
+                    <div
+                      data-testid="bookmark-palette"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="Article comment and bookmark"
+                      className={css.BookmarkPopover}
+                    >
+                      <ArticleComment
+                        key={entry.id}
+                        entryId={entry.id}
+                        readOnly={isLibraryReadOnly}
+                      />
+                      <ColorSwatches
+                        color={entry.color ?? null}
+                        onChange={changeBookmark}
+                        disabled={marking || isLibraryReadOnly}
+                        allowRemove={pendingRemovalEntryId === entry.id}
+                      />
+                    </div>
+                  )}
+                </Popover>
+              </>
+            )}
+
+            {onOpenInspector && !inTrash && (
               <Tooltip title="Show article details">
                 <IconButton
                   data-testid="article-details"
@@ -794,7 +832,7 @@ export function Toolbar({
           </Dialog>
           <Popover
             transitionDuration={0}
-            open={qrOpen}
+            open={qrOpen && !inTrash}
             anchorEl={() => shareButtonRef.current}
             onClose={handleQrClose}
             anchorOrigin={{ vertical: "bottom", horizontal: "center" }}

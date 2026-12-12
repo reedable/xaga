@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     readArticleScope: vi.fn(),
     readEntryImages: vi.fn(),
     setEntryPinned: vi.fn(),
+    setArticleTrashed: vi.fn(),
     onEntryPinChanged: vi.fn().mockResolvedValue(() => {}),
   },
   events: {
@@ -378,4 +379,71 @@ it("marks the article unread from Share and closes the menu", async () => {
   await act(async () => menuItem("toggle-read")!.click());
   expect(mocks.entries.markEntryUnread).toHaveBeenCalledWith("article");
   expect(button("share").getAttribute("aria-expanded")).toBe("false");
+});
+
+it("omits Refresh, Share, bookmark and details for an article in Trash and places the Trash status after the view menu", async () => {
+  mocks.platform.readArticle.mockResolvedValue({
+    ...article,
+    isTrashed: true,
+  });
+  await act(async () =>
+    root.render(
+      <Toolbar
+        reload={vi.fn()}
+        onOpenInspector={vi.fn()}
+        articleView={{ value: "reader", onChange: vi.fn() }}
+      />
+    )
+  );
+  for (const id of ["refresh", "share", "bookmark-toggle", "article-details"])
+    expect(button(id)).toBeNull();
+  const view = container.querySelector('[data-testid="article-view"]')!;
+  const status = Array.from(container.querySelectorAll('[role="status"]')).find(
+    (element) => element.textContent?.trim()
+  );
+  const restore = button("restore-article");
+  expect(status).toBeDefined();
+  expect(restore).not.toBeNull();
+  expect(
+    view.compareDocumentPosition(status!) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  expect(status!.nextElementSibling).toBe(restore);
+  expect(button("original-site").disabled).toBe(true);
+});
+
+it("places the Trash status and Restore together when the view menu is absent", async () => {
+  mocks.platform.readArticle.mockResolvedValue({
+    ...article,
+    isTrashed: true,
+  });
+  await act(async () => root.render(<Toolbar reload={null} />));
+  expect(button("restore-article").previousElementSibling?.textContent).toMatch(
+    /\S/
+  );
+});
+
+it("moves focus to Restore when Move to Trash removes the Share button", async () => {
+  mocks.platform.setArticleTrashed.mockResolvedValue({
+    ...article,
+    isTrashed: true,
+  });
+  await render();
+  await act(async () => button("share").click());
+  await act(async () => menuItem("move-article-to-trash")!.click());
+  expect(mocks.platform.setArticleTrashed).toHaveBeenCalledWith(
+    "article",
+    true
+  );
+  expect(button("share")).toBeNull();
+  expect(document.activeElement).toBe(button("restore-article"));
+});
+
+it("keeps Share and does not take focus when Move to Trash fails", async () => {
+  mocks.platform.setArticleTrashed.mockRejectedValue(new Error("failed"));
+  await render();
+  await act(async () => button("share").click());
+  await act(async () => menuItem("move-article-to-trash")!.click());
+  expect(button("share")).not.toBeNull();
+  expect(button("restore-article")).toBeNull();
+  expect(mocks.sink.pushError).toHaveBeenCalled();
 });

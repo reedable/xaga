@@ -26,10 +26,34 @@ test("Trash preserves the current article while moving and restoring it", async 
   const restore = control(page, "button", "restore-article");
   await expect(restore).toBeVisible();
   await expect(restore).toHaveAccessibleName(/\S/);
-  await control(page, "button", "share").click();
-  await expect(control(page, "menuitem", "toggle-read")).toBeDisabled();
-  await page.keyboard.press("Escape");
-  await expect(articleRow.getByTestId("article-in-trash")).toBeVisible();
+  await expect(restore).toBeFocused();
+  const back = control(page, "button", "back");
+  await expect(back).toBeVisible();
+  const toolbar = back.locator("xpath=..");
+  for (const id of ["refresh", "share", "bookmark-toggle", "article-details"])
+    await expect(control(toolbar, "button", id)).toHaveCount(0);
+
+  const view = control(page, "combobox", "article-view");
+  const toolbarStatus = restore.locator("xpath=preceding-sibling::*[1]");
+  await expect(toolbarStatus).toHaveAttribute("role", "status");
+  const viewBox = (await view.boundingBox())!;
+  const statusBox = (await toolbarStatus.boundingBox())!;
+  const restoreBox = (await restore.boundingBox())!;
+  expect(statusBox.x).toBeGreaterThanOrEqual(viewBox.x + viewBox.width);
+  expect(restoreBox.x).toBeGreaterThanOrEqual(statusBox.x + statusBox.width);
+  const fontSize = (locator: typeof view) =>
+    locator.evaluate((element) => getComputedStyle(element).fontSize);
+  expect(await fontSize(toolbarStatus)).toBe(await fontSize(view));
+
+  const rowStatus = articleRow.getByTestId("article-in-trash");
+  await expect(rowStatus).toBeVisible();
+  expect(
+    await rowStatus.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length;
+    })
+  ).toBe(1);
   await expect(
     reader(page).getByRole("heading", { name: garden })
   ).toBeVisible();
@@ -42,7 +66,11 @@ test("Trash preserves the current article while moving and restoring it", async 
   await expect(restore).toBeVisible();
 
   await page.getByTestId("trash").click();
-  await openArticle(page, garden);
+  await articleRow.click();
+  await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
+    garden
+  );
+  await expect(restore).toBeEnabled();
   await control(page, "button", "empty-trash").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toHaveAccessibleName(/\S/);
