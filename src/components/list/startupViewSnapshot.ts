@@ -11,6 +11,7 @@ import {
   type TopicSort,
 } from "../../types";
 import { getEntityDate } from "../../utils/formatDate";
+import { entityMatchesTextFilter } from "../../utils/mergeAllEntitiesAnnotationChange";
 
 export const maxStartupRows = 100;
 const maxTitleLength = 1024;
@@ -76,6 +77,36 @@ export function summarizeStartupRow(
     unread: entry?.isUnread,
     trashed: entry?.isTrashed,
   };
+}
+
+export function matchesStartupViewport(
+  saved: Snapshot,
+  ordered: readonly ManagedEntity[]
+): boolean {
+  const inView = (entity: ManagedEntity) =>
+    !saved.text || entityMatchesTextFilter(entity, saved.text);
+  if (!saved.rows.length) return !ordered.some(inView);
+  let index = ordered.findIndex(({ id }) => id === saved.anchor);
+  if (index < 0) return false;
+
+  // Locate the anchor in the ordered result, then project only the saved window.
+  return saved.rows.every((row) => {
+    while (index < ordered.length && !inView(ordered[index])) index += 1;
+    const entity = ordered[index++];
+    if (!entity) return false;
+    const fresh = summarizeStartupRow(entity);
+    return (
+      row.id === fresh.id &&
+      row.articleId === fresh.articleId &&
+      row.kind === fresh.kind &&
+      row.title === fresh.title &&
+      row.date === fresh.date &&
+      row.host === fresh.host &&
+      (row.color || undefined) === (fresh.color || undefined) &&
+      !!row.unread === !!fresh.unread &&
+      !!row.trashed === !!fresh.trashed
+    );
+  });
 }
 
 function keyForLibrary(path: string) {

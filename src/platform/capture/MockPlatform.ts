@@ -1,4 +1,7 @@
-import { saveStartupView } from "../../components/list/startupViewSnapshot";
+import {
+  saveStartupView,
+  summarizeStartupRow,
+} from "../../components/list/startupViewSnapshot";
 import { emitDocumentConflict } from "../../events/documentConflict";
 import type { FetchSettings } from "../fetchSettings";
 import type { SidebarSortMode } from "../../sidebarSort";
@@ -747,6 +750,36 @@ export class MockPlatform implements Platform {
   };
   private async seedStartupView() {
     if (this.scenario === "startup-view-miss") return;
+    if (this.scenario === "startup-view-scrolled") {
+      const source = this.article("garden");
+      const ordered = Array.from({ length: 48 }, (_, index) => {
+        const id = `viewport-row-${index}`;
+        return {
+          ...source,
+          id,
+          title: `Viewport row ${index}`,
+          annotations: [],
+          url: `https://garden.example/${id}`,
+        };
+      });
+      this.data.articles.push(...ordered);
+      this.topic("observations").members = ordered.map(({ id }) => ({
+        id,
+        __kind: "entry",
+      }));
+      const rows = ordered.slice(8).map(summarizeStartupRow);
+      rows[0].title = "Previous title";
+      await saveStartupView(await this.getLibrary(), {
+        collection: { kind: "topic", id: "observations" },
+        filter: "all",
+        text: "",
+        filterTagIds: [],
+        topicSort: "timestamp",
+        anchor: rows[0].id,
+        rows,
+      });
+      return;
+    }
     await saveStartupView(await this.getLibrary(), {
       collection: { kind: "topic", id: "observations" },
       filter: "all",
@@ -755,20 +788,23 @@ export class MockPlatform implements Platform {
       topicSort: "relevance",
       selection: { articleId: "garden" },
       anchor: "garden",
-      rows: [
-        {
-          id: "garden",
-          articleId: "garden",
-          kind: "entry",
-          title: "Saved garden row",
-        },
-        {
-          id: "stale",
-          articleId: "stale",
-          kind: "entry",
-          title: "Stale saved row",
-        },
-      ],
+      rows:
+        this.scenario === "startup-view-match"
+          ? [summarizeStartupRow(this.project(this.article("garden")))]
+          : [
+              {
+                id: "garden",
+                articleId: "garden",
+                kind: "entry",
+                title: "Saved garden row",
+              },
+              {
+                id: "stale",
+                articleId: "stale",
+                kind: "entry",
+                title: "Stale saved row",
+              },
+            ],
     });
   }
 
@@ -1199,11 +1235,28 @@ export class MockPlatform implements Platform {
       .filter((t) => t.members.some((m) => m.id === id))
       .map((t) => t.id);
   };
+  private startupTopicRequests = 0;
   listTopicEntities: Platform["listTopicEntities"] = async (
-    _signal,
+    signal,
     id,
     filter
   ) => {
+    if (id === "observations" && this.startupTopicRequests++ === 0) {
+      if (this.scenario === "startup-view-retry")
+        throw new Error("Fixture list check failed");
+      if (this.scenario === "startup-view-delayed") {
+        document.documentElement.dataset.startupQueryPending = "true";
+        await new Promise<void>((resolve) => {
+          window.addEventListener(
+            "capture:release-startup-query",
+            () => resolve(),
+            { once: true }
+          );
+        });
+        delete document.documentElement.dataset.startupQueryPending;
+        signal.throwIfAborted();
+      }
+    }
     const ids = this.topic(id).members.map((m) => m.id);
     return this.filter(
       [

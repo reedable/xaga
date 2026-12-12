@@ -226,8 +226,9 @@ section and its shortcut targets.
 
 The main WebView saves the last displayed viewport in the IndexedDB view-state
 store. With **Keep main window state between launches** enabled in Privacy
-settings, the main WebView uses a dedicated store across launches. The key includes the open library's directory name and path so libraries
-with the same name keep independent snapshots. Switching libraries restarts the
+settings, the main WebView uses a dedicated store across launches. The key
+includes the open library's directory name and path so libraries with the same
+name keep independent snapshots. Switching libraries restarts the
 app. A snapshot belongs to the platform and list query that supplied its rows.
 
 Each snapshot replaces the previous one for that library. It contains the
@@ -252,8 +253,21 @@ list shows **Initializing list…**. **Read-only** takes precedence over
 
 Saved rows open the current stored article by ID. An unavailable file is
 reported in the reading pane. Saved row activation does not fall back to
-loading the publisher URL. When the live query succeeds, its list starts at
-the saved anchor if that row still exists.
+loading the publisher URL.
+
+When the live query settles, Xaga compares the saved viewport with the fresh
+list for the same collection, filters, and effective sort. It locates the
+saved anchor in the ordered list result and compares only the saved number
+of displayed rows. Changes outside that window have no effect on the
+comparison. The existing list query still materializes its normal result.
+Changing collection or filters discards the comparison.
+
+When the rows match, **Updating…** disappears and the displayed rows stay in
+place. If they differ, **Update** replaces **Updating…**. It appears beside
+the saved view when the sidebar is hidden or shows **Read-only**. Activating
+**Update** applies the checked result without writing to the library, keeps the
+article open, and restores the selection and current scroll anchor if present
+in the new list. If the check fails, the saved rows stay visible with **Retry**.
 
 Topics use **Sort by most recent** while relevance ranking is unavailable.
 Becoming available enables the control without changing the sort value.
