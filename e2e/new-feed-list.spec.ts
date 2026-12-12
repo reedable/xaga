@@ -27,9 +27,10 @@ test("a new feed shows the articles Add Feed returned before the index has them"
   await addFeed(page);
 
   await expect(articleButton(page, workshop)).toBeVisible();
-  // Changing the filter reads the list as usual, and the index has no articles yet.
+  // Changing the filter reads the index, which has no articles yet, so the saved
+  // articles keep filling in for it.
   await control(page, "button", "filter-all").click();
-  await expect(articleButton(page, workshop)).toHaveCount(0);
+  await expect(articleButton(page, workshop)).toBeVisible();
 });
 
 test("a new feed lists the same articles as the index when it already has them", async ({
@@ -40,6 +41,43 @@ test("a new feed lists the same articles as the index when it already has them",
 
   await addFeed(page);
 
+  await control(page, "button", "filter-all").click();
+  await expect(articleButton(page, workshop)).toBeVisible();
+});
+
+async function leaveAndReturn(page: import("@playwright/test").Page) {
+  await control(page, "button", "all-items").click();
+  await page
+    .getByRole("button", { name: "A workshop", exact: true })
+    .first()
+    .click();
+}
+
+test("a new feed keeps its returned articles after the user leaves it until the index has them", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=new-feed-unindexed");
+  await waitForCaptureReady(page);
+  await addFeed(page);
+  await expect(articleButton(page, workshop)).toBeVisible();
+
+  await leaveAndReturn(page);
+
+  await expect(articleButton(page, workshop)).toBeVisible();
+});
+
+test("a new feed reads the index once it has every returned article", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await waitForCaptureReady(page);
+  await addFeed(page);
+  await expect(articleButton(page, workshop)).toBeVisible();
+
+  await leaveAndReturn(page);
+
+  // The index has the article, and it is read there, so the Unread list omits it.
+  await expect(articleButton(page, workshop)).toHaveCount(0);
   await control(page, "button", "filter-all").click();
   await expect(articleButton(page, workshop)).toBeVisible();
 });

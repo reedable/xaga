@@ -58,3 +58,21 @@ export async function setViewState<T>(key: string, value: T): Promise<void> {
     db.close();
   }
 }
+
+export async function deleteViewState(key: string): Promise<void> {
+  if (isCaptureMode) {
+    captureViewState.delete(key);
+    return;
+  }
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}

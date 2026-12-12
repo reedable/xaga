@@ -35,6 +35,7 @@ import {
   EntityList,
   type StartupListStatus,
 } from "./components/list/EntityList";
+import { saveNewFeedList } from "./components/list/newFeedList";
 import { useRestoreStartupView } from "./components/list/useRestoreStartupView";
 import SmartFolderDialog from "./components/dialogs/SmartFolderDialog";
 import { useHistoryNavigation } from "./providers/HistoryNavigationContext";
@@ -221,9 +222,13 @@ export function AppLayout({
       await requestFeeds().catch(pushError);
       if (!added) return;
       setNewFeed(entries && { feedId: feed.id, entries });
+      if (entries)
+        void platform
+          .getLibrary()
+          .then((library) => saveNewFeedList(library, feed.id, entries));
       selectFeed(feed);
     },
-    [requestFeeds, selectFeed, pushError]
+    [requestFeeds, selectFeed, pushError, platform]
   );
 
   const handleDeleteFeed = useCallback(
