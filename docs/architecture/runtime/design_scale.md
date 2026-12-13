@@ -409,3 +409,87 @@ during the operation.
 The rows have short synthetic content and no vectors. The fixture calls the writer
 and embedding service directly, leaving out IPC, webview event handling, and
 concurrent feed or embedding work. `UpsertEntryBatch` has not been measured.
+
+## Entry embedding writes
+
+The Entry row is normally present when vector computation starts. Fresh recovery
+bulk-inserts pending rows and queues Maintenance jobs. An incremental
+`UpsertEntry` reconciles the row and clears an obsolete vector before it queues
+embedding. The embedding job reads the row to decide whether to reuse the
+vector. Today it saves the result by rebuilding the row, copying reconciled
+fields from the existing row, then deleting and inserting it in two commits.
+[Recovery dispatch](../../../crates/xaga-core/src/recovery/dispatch.rs) ·
+[Embedding pipeline](../../../crates/xaga-core/src/embeddings/pipeline.rs) ·
+[Index mutations](../../../crates/xaga-core/src/embeddings/db/mutations.rs)
+
+A targeted update can match the Entry by ID and by the checksum of the
+computed input. The checksum on the matching row already describes that input.
+Keeping the checksum predicate on the write prevents stale queued content from
+replacing a newer projection. Updating the vector through LanceDB preserves
+the other column values and commits once. Lance 9.0.0 internally scans and
+rewrites the matching full rows into new fragments, so it still creates
+compaction work.
+
+A matching-row update cannot repair row identity. Zero updated rows can mean
+that the row is missing or that the queued input is stale. A missing row needs
+reconciliation from the authoritative file if the Entry still exists. A
+checksum mismatch should leave the current projection and its vector alone.
+An update can also match multiple identical IDs. Its returned count is known
+after the write, so it cannot enforce uniqueness beforehand. The current
+delete-and-insert write removes all duplicates with that ID. A candidate
+implementation could check for up to two matches by ID during its existing
+read and route duplicate IDs through reconciliation. The current read uses
+`limit(1)`. Recovery can reconstruct a missing or pending projection from the
+library files. A committed targeted update preserves the row and its
+checksum together.
+
+Run the isolated measurement with:
+
+```sh
+cargo test --release --locked -p xaga-core --lib entry_vector_write_at_design_scale -- --ignored --nocapture
+```
+
+The fixture bulk-loads two million synthetic Entry rows with null vectors,
+then times equal numbers of interleaved delete-and-insert and targeted writes.
+It first fills pending rows before scalar index creation, as in a fresh
+recovery. It then builds production scalar indexes and writes new vectors to
+the same sample of rows. The second pass exercises writes on an established
+table. Routine incremental jobs usually fill pending rows because row
+reconciliation already clears stale vectors. The run
+also measures model compute separately when the verified default model is
+installed.
+
+The embedding service checks for higher-priority work between jobs. A queued
+foreground job can wait for the active embedding job and any synchronous
+compaction it triggers. The fixture times individual index writes and does not
+measure foreground queue latency or a long run across successive compactions.
+[Embedding service](../../../crates/xaga-core/src/embeddings/service.rs)
+
+Two release-mode runs on an Apple M1 Max running macOS 27.2.1 with
+LanceDB 0.33.0 produced the measurements below. There were 24 samples per
+write path and 48 row reads per phase in each run. Model compute used a
+synthetic 270-word body after model load and warmup. The ranges span the
+two runs.
+
+| Operation                  | Median (ms) | Sample max (ms) |
+| -------------------------- | ----------: | --------------: |
+| Model compute              | 65.11–89.19 |    77.30–237.44 |
+| Fresh, row lookup          | 54.95–56.99 |    64.23–100.08 |
+| Fresh, delete and insert   | 37.36–38.03 |     48.74–65.24 |
+| Fresh, targeted write      | 80.36–82.98 |    90.20–150.71 |
+| Indexed, row lookup        |   1.47–1.63 |      2.14–10.59 |
+| Indexed, delete and insert |   5.86–5.98 |      7.29–20.86 |
+| Indexed, targeted write    |   5.96–6.13 |      7.44–29.15 |
+
+The probe verified that the targeted write changes the vector and preserves
+the checksum, state, tags, and memberships. It matched zero rows for a stale
+checksum or missing ID and two rows for a duplicate ID. The vector and
+checksum survived closing and reopening the table.
+
+Keep the current Entry vector write path on this evidence. The targeted
+write took about twice as long before scalar index creation and showed no
+material median benefit on the indexed table. The measured targeted write
+also excludes any added uniqueness check. These samples cover per-write
+costs at the design-scale row count. Full-rebuild completion time,
+compaction over a prolonged run, and end-to-end foreground latency remain
+unmeasured.
