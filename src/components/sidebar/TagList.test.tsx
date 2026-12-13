@@ -31,32 +31,52 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
 });
-it("toggles the shared tag intersection by keyboard", async () => {
+async function mount(selected: string[]) {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
   await act(async () =>
     root.render(
       <MemoryRouter
-        initialEntries={[{ pathname: "/", state: { tagIds: ["a"] } }]}
+        initialEntries={[{ pathname: "/", state: { tagIds: selected } }]}
       >
         <Host />
       </MemoryRouter>
     )
   );
-  const choices = () => [
-    ...container.querySelectorAll<HTMLElement>('[role="checkbox"]'),
-  ];
-  expect(choices()[0].getAttribute("aria-checked")).toBe("true");
+}
+const rows = () => [
+  ...container.querySelectorAll<HTMLElement>('[data-testid="tag-row"]'),
+];
+it("selects one tag at a time and shows it as the current collection", async () => {
+  await mount(["a"]);
+  // Rows are plain collection rows, not checkboxes.
+  expect(container.querySelector('[role="checkbox"]')).toBeNull();
+  expect(rows()[0].getAttribute("aria-current")).toBe("true");
+  expect(rows()[1].getAttribute("aria-current")).toBeNull();
+  await act(async () => rows()[1].click());
+  expect(router.state.tagIds).toEqual(["b"]);
+  expect(rows()[1].getAttribute("aria-current")).toBe("true");
+  expect(rows()[0].getAttribute("aria-current")).toBeNull();
+});
+it("keeps the selected tag selected when it is clicked again", async () => {
+  await mount(["a"]);
+  await act(async () => rows()[0].click());
+  expect(router.state.tagIds).toEqual(["a"]);
+  expect(rows()[0].getAttribute("aria-current")).toBe("true");
+});
+it("replaces a route that already holds several tags with the clicked tag", async () => {
+  await mount(["a", "b"]);
+  await act(async () => rows()[1].click());
+  expect(router.state.tagIds).toEqual(["b"]);
+});
+it("selects a tag from the keyboard", async () => {
+  await mount([]);
   await act(async () => {
-    choices()[1].focus();
-    choices()[1].dispatchEvent(
+    rows()[1].focus();
+    rows()[1].dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
     );
   });
-  expect(router.state).toEqual({ tagIds: ["a", "b"] });
-  await act(async () => choices()[0].click());
   expect(router.state.tagIds).toEqual(["b"]);
-  await act(async () => choices()[1].click());
-  expect(router.state.tagIds).toEqual([]);
 });

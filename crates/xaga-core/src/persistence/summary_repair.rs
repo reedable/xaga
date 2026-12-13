@@ -29,7 +29,7 @@ pub async fn repair_summaries(writer: &LibraryWriter, dry_run: bool) -> RepairRe
                 Ok(feed) => {
                     let mut summaries = summaries.lock().unwrap();
                     for entry in feed.entries() {
-                        let entry = atom::atom_to_entry(entry);
+                        let entry = atom::atom_to_entry(&feed, entry);
                         if let Some(summary) = entry.description.filter(|s| !s.trim().is_empty()) {
                             if let Ok(url) = util::normalize_url(&entry.url) {
                                 summaries.entry(url).or_insert(summary);

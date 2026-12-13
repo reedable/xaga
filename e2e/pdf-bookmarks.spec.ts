@@ -149,18 +149,21 @@ test("tags a PDF and reopens it from Tags without replacing the current viewer o
   await expect(projects).toHaveAttribute("aria-pressed", "true");
   await control(page, "textbox", "tag-search").fill("Field research");
   await control(page, "button", "create-tag").click();
-  const research = page.getByRole("button", {
-    name: "Field research",
-    exact: true,
-  });
+  // The sidebar's tag row has the same name; this is the Inspector chip.
+  const research = page
+    .getByRole("button", {
+      name: "Field research",
+      exact: true,
+    })
+    .and(page.locator("[aria-pressed]"));
   await expect(research).toHaveAttribute("aria-pressed", "true");
   await expect(viewer).toHaveAttribute("data-test-viewer", "original");
 
   await openPdf(page, "https://fieldnotes.example/legacy.pdf");
   await expect(control(page, "tab", "inspector-tags")).toHaveCount(0);
   await control(page, "button", "sidebar-tags-toggle").click();
-  await page
-    .getByRole("checkbox", { name: "Field research", exact: true })
+  await control(page, "list", "sidebar-tags-list")
+    .getByRole("button", { name: "Field research", exact: true })
     .click();
   const result = articleButton(page, title);
   await result.click();

@@ -17,6 +17,7 @@
 - [Crash consistency](runtime/crash_consistency.md)
 - [Definition of Priority](runtime/definition_of_priority.md)
 - [Design Scale](runtime/design_scale.md)
+- [Entry timestamps](runtime/entry_timestamps.md)
 - [Feed refresh](runtime/feed_refresh.md)
 - [Layer Ownership](runtime/layer_ownership.md)
 - [Single-writer account lock](runtime/single_writer_account_lock.md)

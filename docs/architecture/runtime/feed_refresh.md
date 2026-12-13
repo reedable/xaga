@@ -50,6 +50,9 @@ the fetch.
 
 ## Feed timestamps
 
+This section covers the Feed's own dates. [Entry timestamps](entry_timestamps.md)
+defines how each Entry is dated.
+
 `Feed.created_at` records the saved `.atom` file's creation time. Before the first
 replacement, the writer copies that time into `<xaga:created_at>` in the
 `urn:xaga:atom` namespace and preserves it on subsequent writes. Existing files

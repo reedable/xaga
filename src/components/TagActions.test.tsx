@@ -1,6 +1,8 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PinsContext } from "../providers/PinsContext";
+import type { PinNode, PinTarget } from "../pins";
 import { TagActions } from "./TagActions";
 
 const mocks = vi.hoisted(() => ({
@@ -179,16 +181,18 @@ it("disables conflicting actions while deleting and refuses read-only deletion",
   mocks.deleting = [tag.id];
   await menu();
   let items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  // Rename and delete are blocked, and so is changing the shortcut.
   expect(items.map((item) => item.getAttribute("aria-disabled"))).toEqual([
     "true",
     "true",
+    "true",
   ]);
-  expect(items[1].getAttribute("data-testid")).toBe("delete-tag");
+  expect(items[2].getAttribute("data-testid")).toBe("delete-tag");
   mocks.deleting = [];
   mocks.readOnly = true;
   await act(async () => root.render(<TagActions tag={tag} />));
   items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  await act(async () => items[1].click());
+  await act(async () => items[2].click());
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(mocks.deleteTag).not.toHaveBeenCalled();
 });
@@ -272,4 +276,95 @@ it("names affected folders and confirms again when the impact changes", async ()
   expect(mocks.mergeTags).toHaveBeenLastCalledWith("tag-a", "tag-b", "tag-b", [
     "second",
   ]);
+});
+
+const pinTarget: PinTarget = { type: "tag", id: tag.id };
+const setPin = vi.fn();
+async function openWithPins(pins: PinNode[], testId: string) {
+  setPin.mockReset();
+  setPin.mockResolvedValue(undefined);
+  await act(async () =>
+    root.render(
+      <PinsContext.Provider
+        value={{
+          pins: pins.filter((node) => node.type !== "group"),
+          tree: pins,
+          setPin,
+          organizePins: vi.fn(),
+        }}
+      >
+        <TagActions tag={tag} />
+      </PinsContext.Provider>
+    )
+  );
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>("button")!.click()
+  );
+  await act(async () =>
+    document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.click()
+  );
+}
+async function choose(value: string) {
+  await act(async () => {
+    const select = document.querySelector<HTMLSelectElement>(
+      '[data-testid="shortcut-location"]'
+    )!;
+    Object.getOwnPropertyDescriptor(
+      HTMLSelectElement.prototype,
+      "value"
+    )!.set!.call(select, value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+it("pins the tag at the chosen destination from its actions menu", async () => {
+  await openWithPins([], "tag-shortcut");
+  const select = document.querySelector<HTMLSelectElement>(
+    '[data-testid="shortcut-location"]'
+  )!;
+  // A tag with no pin starts at No shortcut, and saving that changes nothing.
+  expect(select.value).toBe("none");
+  await choose("root");
+  await act(async () => button("save-shortcut").click());
+  expect(setPin).toHaveBeenCalledWith(pinTarget, true, {
+    parent: null,
+    moveExisting: true,
+  });
+  expect(mocks.pushError).not.toHaveBeenCalled();
+});
+it("removes the pin when No shortcut is chosen", async () => {
+  await openWithPins([pinTarget], "tag-shortcut");
+  expect(
+    document.querySelector<HTMLSelectElement>(
+      '[data-testid="shortcut-location"]'
+    )!.value
+  ).toBe("root");
+  await choose("none");
+  await act(async () => button("save-shortcut").click());
+  expect(setPin).toHaveBeenCalledOnce();
+  expect(setPin).toHaveBeenCalledWith(pinTarget, false);
+});
+it("leaves the pin unchanged when the destination is not changed", async () => {
+  await openWithPins([pinTarget], "tag-shortcut");
+  await act(async () => button("save-shortcut").click());
+  expect(setPin).not.toHaveBeenCalled();
+});
+it("does not offer shortcut changes in a read-only library", async () => {
+  mocks.readOnly = true;
+  await menu();
+  expect(
+    document
+      .querySelector('[data-testid="tag-shortcut"]')
+      ?.getAttribute("aria-disabled")
+  ).toBe("true");
+});
+it("warns that a pinned tag's shortcut stays after deletion", async () => {
+  await openWithPins([pinTarget], "delete-tag");
+  expect(
+    document.querySelector('[data-testid="pinned-warning"]')
+  ).not.toBeNull();
+});
+it("shows no pinned warning for a tag that is not pinned", async () => {
+  await openWithPins([], "delete-tag");
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="pinned-warning"]')).toBeNull();
 });

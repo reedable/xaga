@@ -119,6 +119,17 @@ pub(crate) async fn step(
             },
         )
         .await?;
+        // The last step before retirement. The transition record survives until
+        // Finish, so an interrupted merge repeats this idempotent pin update.
+        if let Some(survivor) = survivor {
+            writer
+                .merge_tag_pins(
+                    candidates[0].clone(),
+                    candidates[1].clone(),
+                    survivor.clone(),
+                )
+                .await?;
+        }
         writer
             .mutate_tags(Mutation::Finish {
                 id: id.into(),
@@ -283,6 +294,8 @@ mod tests {
         let id = store.tags[0].id.clone();
         let other = store.tags[1].id.clone();
         let before = db.get_entry("a").await.unwrap().unwrap();
+        let pin = crate::pins::PinTarget::Tag { id: id.clone() };
+        writer.set_pin(pin.clone(), true).await.unwrap();
         let updates = writer.subscribe_to_tag_updates();
         let snapshot = writer.delete_tag(id.clone()).await.unwrap();
         assert_eq!(snapshot.deleting, vec![id.clone()]);
@@ -341,6 +354,13 @@ mod tests {
         let mut stale = before.tags;
         db.retain_current_tag_ids(&mut stale).await.unwrap();
         assert!(!stale.contains(&id));
+        // The shortcut stays, unavailable, until the user removes it.
+        assert!(
+            crate::pins::Pins::read(dir.path())
+                .await
+                .unwrap()
+                .contains(&pin)
+        );
         writer.shutdown().await;
     }
 

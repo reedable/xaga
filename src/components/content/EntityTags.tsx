@@ -1,11 +1,12 @@
 import { Box, Button, Chip, TextField, Typography } from "@mui/material";
 import { Check } from "@mui/icons-material";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { EntryTagChange, Tag, TagMerge } from "../../domain";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import {
+  groupTagsByFirstCharacter,
   tagNameComparison,
   resolveMergedTagIds,
   retainTagMerges,
@@ -226,9 +227,9 @@ export function EntityTags({
 
   const comparison = tagNameComparison(query);
 
-  const matches = tags
-    .filter((tag) => tagNameComparison(tag.name).includes(comparison))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const groups = groupTagsByFirstCharacter(
+    tags.filter((tag) => tagNameComparison(tag.name).includes(comparison))
+  );
 
   const canCreate =
     comparison &&
@@ -268,25 +269,39 @@ export function EntityTags({
           annotationId !== undefined ? "Annotation tags" : "Article tags"
         }
       >
-        {matches.map((tag) => (
-          <Chip
-            key={tag.id}
-            label={tag.name}
-            component="button"
-            type="button"
-            clickable
-            size="small"
-            aria-pressed={assigned.has(tag.id)}
-            color={assigned.has(tag.id) ? "primary" : "default"}
-            variant={assigned.has(tag.id) ? "filled" : "outlined"}
-            icon={assigned.has(tag.id) ? <Check /> : undefined}
-            disabled={readOnly || busy || deleting.includes(tag.id)}
-            onClick={() => void mutate(tag)}
-          />
+        {groups.map((group, index) => (
+          <Fragment key={group.key}>
+            {index > 0 && <div className={css.GroupSeparator} />}
+            {group.tags.map((tag) => (
+              <Chip
+                key={tag.id}
+                label={tag.name}
+                component="button"
+                type="button"
+                clickable
+                size="small"
+                className={
+                  assigned.has(tag.id) ? undefined : css.TagChipOutlined
+                }
+                aria-pressed={assigned.has(tag.id)}
+                color={assigned.has(tag.id) ? "primary" : "default"}
+                variant={assigned.has(tag.id) ? "filled" : "outlined"}
+                icon={
+                  <Check
+                    className={
+                      assigned.has(tag.id) ? undefined : css.UnselectedCheck
+                    }
+                  />
+                }
+                disabled={readOnly || busy || deleting.includes(tag.id)}
+                onClick={() => void mutate(tag)}
+              />
+            ))}
+          </Fragment>
         ))}
       </Box>
 
-      {!matches.length && (
+      {!groups.length && (
         <Typography variant="body2">
           {tags.length ? "No matching tags." : "No tags yet."}
         </Typography>

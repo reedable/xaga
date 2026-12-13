@@ -40,7 +40,7 @@ recovery derives it from the central store, never legacy tags or categories.
 Unresolved references remain in storage and appear in both sidebar and responsive
 navigation as compact “Shortcut unavailable” rows. Opening a row shows its type
 and identity in a details dialog, with Retry and Remove shortcut actions. The
-initial explanation says “We can’t find this topic/feed/article,” describing
+initial explanation says “We can’t find this topic/feed/article/tag,” describing
 resolution failure without claiming a cause: bulk lists can omit unreadable targets. Retry reports user-safe read errors where available, refreshes
 the corresponding shared list, and remains available in read-only libraries.
 Removal is disabled in read-only libraries and affects only the pin. Initial
@@ -121,6 +121,60 @@ contributes zero to unread sorting and folder totals.
 
 Each count reads the saved files, once per folder and per recount. The cost at
 the [design scale](../runtime/design_scale.md) has not been measured.
+
+## Tag shortcuts (0.25)
+
+A Tag target stores the stable tag ID, as Feed and Topic targets store theirs:
+
+```yaml
+pins:
+  - type: tag
+    id: 46fa4a27-1ddf-448a-a5e6-95691a29c602
+```
+
+The same type and ID can appear once. A Tag ID and a Topic ID are different
+targets, even if the strings match. The persistence boundary refuses unsafe IDs
+and unknown fields, as for other targets. A Tag pin changes through `set_pin`,
+the same writer lane and `pin:changed` event as other pins. No cache column
+mirrors it, and tag assignments and definitions are unchanged.
+
+The tag's actions menu offers **Shortcut for “name”**, which opens the
+**Shortcut destination** dropdown. It shows the current location from the shared
+pin store, or **No shortcut**, and saving a different choice adds, moves, or
+removes the pin. In a read-only library the menu item is disabled, and a pinned
+tag can still be opened. The tag actions menu is one component, so the sidebar
+and the selectable header offer the same choice.
+
+Opening the shortcut selects only that tag. A Tag shortcut has no unread count,
+contributes zero to folder totals, and sorts, filters, and appears in the native
+menu as other shortcuts do. Initial loading shows the skeleton row until tag
+definitions load. While a merge is active, a pin on either merged tag resolves
+to the surviving tag's name.
+
+A pin whose tag has no definition is unresolved and appears as “Shortcut
+unavailable,” which names the target as a tag. Retry reads the tag definitions
+again, and **Remove shortcut** removes only the pin.
+
+**Deleting a tag.** The delete confirmation says when the tag is pinned. Deletion
+does not change `pins.yaml`. The shortcut stays unavailable until the user removes
+it, as for a deleted Topic or Feed.
+
+**Merging tags.** The merge replaces a pin on either tag with a pin on the tag
+that survives, and the survivor takes the destination's name. When both tags are
+pinned, the destination's pin keeps its place and the other pin is deleted.
+This is the last step before the merge retires the losing definition, run by the
+same conversion step that retires it, whether the merge finishes in the first
+session or recovery resumes it. The update reads the current pin tree under
+the pin writer lane and changes only these targets. Repeating it changes
+nothing, so an interruption after the update and before retirement is safe. An
+interruption before it leaves both pins in place for the resumed merge to
+replace. The UI rereads pins when tag definitions change.
+
+The Tag target extends the library format to **0.25**, implemented by
+**0.25.0-dev**. Existing 0.24 libraries require the explicit
+[CLI upgrade](../../library_upgrade.md), which validates the pin store and
+changes no saved pin. Older applications cannot edit 0.25 libraries; their
+version mismatch selects read-only mode.
 
 ## Sidebar sorting
 
@@ -262,9 +316,10 @@ from this same tree; groups have no entity or cache rows.
 The interface calls a group a folder. In Shortcuts, the header plus button
 offers **Folder**, which opens a title dialog at root, and **Smart Folder**. Each
 group has a three-dot actions menu with **Add folder**, **Rename folder**,
-**Move to…**, and **Remove folder**. The menu button appears on hover and keyboard
-focus and stays visible while its menu is open. During those states, the row’s
-unread count is visually hidden with its layout space and screen-reader text
+**Move to…**, and **Remove folder**. The menu button appears when the cursor is over
+the row or the button has visible keyboard focus, and stays visible while its
+menu is open. Focus on another control in the row does not show it. During those
+states, the row’s unread count is visually hidden with its layout space and screen-reader text
 preserved. Move to… offers the root and eligible groups as a keyboard alternative
 to drag and drop. Moving by drop into a collapsed group expands it. Individual
 shortcuts use the same three-dot menu with **Move to…** and **Remove shortcut**,

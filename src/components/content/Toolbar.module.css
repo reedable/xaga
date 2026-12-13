@@ -50,6 +50,12 @@
   flex-shrink: 0;
 }
 
+.TrashStatus {
+  font-size: 0.8125rem;
+  margin-inline: 0.375rem 0.25rem;
+  white-space: nowrap;
+}
+
 .ArticleView :global(.MuiSelect-select.MuiInputBase-input) {
   border-radius: 0.25rem;
   font-size: 0.8125rem;

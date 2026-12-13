@@ -17,4 +17,28 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
+
+  .GroupSeparator {
+    flex-basis: 100%;
+    height: 0;
+    border-top: 0.0625rem solid var(--border-color);
+  }
+
+  /* An unselected chip is outlined and a selected chip is filled. MUI trims an
+     outlined chip's icon margin and label padding to offset its border, which
+     leaves it 2px narrower with its label 1px to the left. Restore both so
+     selecting a tag does not move the chips after it. */
+  .TagChipOutlined {
+    :global(.MuiChip-icon) {
+      margin-left: 0.1875rem;
+    }
+
+    :global(.MuiChip-label) {
+      padding-right: 0.5rem;
+    }
+  }
+
+  .UnselectedCheck {
+    visibility: hidden;
+  }
 }

@@ -39,7 +39,11 @@ test("assigns Annotation tags, browses the passage, and retains tags through rec
   ).toHaveAttribute("aria-pressed", "true");
   await control(drawer, "button", "close-details").click();
   await control(page, "button", "sidebar-tags-toggle").click();
-  await page.getByRole("checkbox", { name: "Passages", exact: true }).click();
+  const tagRow = control(page, "list", "sidebar-tags-list").getByRole(
+    "button",
+    { name: "Passages", exact: true }
+  );
+  await tagRow.click();
   const passage = page.getByRole("button", { name: /^Small changes/ });
   await expect(passage).toBeVisible();
   await passage.click();
@@ -47,9 +51,7 @@ test("assigns Annotation tags, browses the passage, and retains tags through rec
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     garden
   );
-  await expect(
-    page.getByRole("checkbox", { name: "Passages", exact: true })
-  ).toBeChecked();
+  await expect(tagRow).toHaveAttribute("aria-current", "true");
 });
 
 test("shows annotation assignments read-only in the narrow drawer", async ({
@@ -81,4 +83,75 @@ test("shows annotation assignments read-only in the narrow drawer", async ({
   await expect(control(drawer, "button", "create-tag")).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
+});
+
+test("groups Article tags and keeps chips from shifting when selected", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openArticle(page, garden);
+  await control(page, "tab", "inspector-tags").click();
+  const tags = control(page, "group", "annotation-tags");
+  for (const name of ["Apple", "Apricot", "#hash", "2nd"]) {
+    await control(page, "textbox", "tag-search").fill(name);
+    await control(page, "button", "create-tag").click();
+    await expect(
+      tags.getByRole("button", { name, exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+  }
+  await control(page, "textbox", "tag-search").fill("");
+  await expect(tags.getByRole("button")).toHaveText([
+    "#hash",
+    "2nd",
+    "Apple",
+    "Apricot",
+    "Outdoors",
+    "Projects",
+  ]);
+  const lines = await tags.locator("div").evaluateAll((items) =>
+    items.map((item) => {
+      const style = getComputedStyle(item);
+      return {
+        style: style.borderTopStyle,
+        width: parseFloat(style.borderTopWidth),
+        color: style.borderTopColor,
+      };
+    })
+  );
+  expect(lines).toHaveLength(4);
+  for (const line of lines) {
+    expect(line.style).toBe("solid");
+    expect(line.width).toBeGreaterThan(0);
+    expect(line.color).not.toBe("rgba(0, 0, 0, 0)");
+  }
+  const apple = tags.getByRole("button", { name: "Apple", exact: true });
+  const apricot = tags.getByRole("button", { name: "Apricot", exact: true });
+  const geometry = async () =>
+    tags.getByRole("button").evaluateAll((items) =>
+      items.map((item) => {
+        const box = item.getBoundingClientRect();
+        const label = item.querySelector("span")!.getBoundingClientRect();
+        return {
+          name: item.textContent,
+          left: box.left,
+          top: box.top,
+          width: box.width,
+          label: label.left - box.left,
+        };
+      })
+    );
+  const before = await geometry();
+  await apple.click();
+  await expect(apple).toHaveAttribute("aria-pressed", "false");
+  expect(await geometry()).toEqual(before);
+  await apple.click();
+  await expect(apple).toHaveAttribute("aria-pressed", "true");
+  expect(await geometry()).toEqual(before);
+  await expect(apricot).toHaveAttribute("aria-pressed", "true");
+  const rows = await tags
+    .getByRole("button")
+    .evaluateAll((items) =>
+      items.map((item) => Math.round(item.getBoundingClientRect().top))
+    );
+  expect(new Set(rows).size).toBeGreaterThanOrEqual(4);
 });

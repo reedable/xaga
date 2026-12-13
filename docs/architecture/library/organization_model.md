@@ -65,10 +65,12 @@ Annotations; the domain Reference also represents Notes.
 
 ## Pins and Shortcuts
 
-Pinning makes an article or collection available through Shortcuts. Library-scoped YAML
+Pinning makes an article, collection or Tag available through Shortcuts. Library-scoped YAML
 stores typed references centrally, rather than writing pin state into the target’s files. References contain an entity type and stable ID; Site references store
-the normalized hostname, mapped to UI Site identity. Titles and counts are
-resolved rather than copied into storage.
+the normalized hostname, mapped to UI Site identity. Tag references store the
+stable tag ID. Titles and counts are resolved rather than copied into storage.
+Tag is not a `Collection`, so a Tag shortcut opens Tags browsing for that tag
+and shows no unread count. See [Tag shortcuts](pins.md#tag-shortcuts-025).
 
 The root `pins` sequence contains target nodes. Group nodes extend the tree with
 `type: group`, a stable `id`, `title`, and `children`. Groups organize navigation;
@@ -105,9 +107,11 @@ temporary ListView filters.
 
 Rust uses the same effective timestamp for evaluation and date display.
 Entries use the first valid, non-epoch timestamp in updated, published,
-created order. Annotations use their saved creation date. Absolute ranges span
-local midnight on the first day up to midnight after the last day. Rolling
-ranges measure the previous 7 or 30 elapsed days when the folder is evaluated.
+created order. [Entry timestamps](../runtime/entry_timestamps.md) defines which
+publisher times those saved values carry. Annotations use their saved creation
+date. Absolute ranges span local midnight on the first day up to midnight after
+the last day. Rolling ranges measure the previous 7 or 30 elapsed days when the
+folder is evaluated.
 
 The trusted desktop commands list and edit folders, find folders that
 reference a Topic or Tag, and evaluate a folder with or without its member list.
@@ -212,8 +216,9 @@ is required. The shared Inspector handles Articles and Annotations; its
 presentation is specified in [Inspector](../interface/article_inspector.md). Annotation
 assignment targets both the parent Entry ID and the Annotation ID.
 
-A Tags sidebar multi-select list browses articles and annotations directly
-carrying every selected tag. No selection behaves as All items under the existing
+A Tags sidebar list selects one tag at a time, as the Collection lists do. Tags
+browsing, which the selectable header also offers with several tags, lists
+articles and annotations directly carrying every selected tag. No selection behaves as All items under the existing
 text and Unread/Saved/All filters. Saved includes annotations and color-marked
 articles. Selecting an annotation opens its parent at the passage.
 With tags selected, the Unread button is hidden and a retained/default Unread
@@ -260,6 +265,10 @@ Only losing-ID assignments change in LanceDB. Files whose names differ from the
 destination still require rewriting, regardless of which ID survives. Deduplicate
 articles carrying both tags.
 
+Pins on either tag become one pin on the surviving ID as the last step before
+retirement; if both were pinned, the destination's pin keeps its place. See
+[Tag shortcuts](pins.md#tag-shortcuts-025).
+
 Reserve both names and resolve them to the surviving ID while bounded file and
 index conversion runs. New assignments use the destination name. External
 non-destination labels join pending rewriting. Wait for active transitions on
@@ -283,6 +292,9 @@ until completion. Recovery resumes interrupted deletion before discovering label
 Completion retires the name reservation without a full-source verification pass.
 A label in a file missed by the index can subsequently create a new identity
 during recovery/discovery; no tombstone prevents this accepted consequence.
+
+If the tag is pinned, the confirmation says so. Deletion leaves its shortcut as
+an unavailable shortcut until the user removes it.
 
 Remove a deleted tag from active selection without clearing the current list.
 The next explicit navigation/filter change refreshes membership. Removing an

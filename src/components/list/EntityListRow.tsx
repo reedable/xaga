@@ -59,7 +59,14 @@ export function EntityListRow({
           secondary={
             <>
               <EntityStatus entity={entity} showBookmark={false} />
-              {inTrash && <span data-testid="article-in-trash"> In Trash</span>}
+              {inTrash && (
+                <span
+                  data-testid="article-in-trash"
+                  className={css.TrashStatus}
+                >
+                  In Trash
+                </span>
+              )}
             </>
           }
           slotProps={{

@@ -10,6 +10,8 @@ import SitesContext from "../providers/SitesContext";
 import { usePinnedEntries } from "./usePinnedEntries";
 import { useMissingPins } from "./useMissingPins";
 import { useSmartFolders } from "../providers/SmartFoldersContext";
+import { TagsContext } from "../providers/TagsContext";
+import { findPinnedTag } from "../utils/tags";
 
 /** The same resolved targets serve sidebar and native menu presentation. */
 export function useShortcutTargets() {
@@ -26,6 +28,7 @@ export function useShortcutTargets() {
   const topicItems = topics.topics;
   const missing = useMissingPins(entries, feedItems, topicItems);
   const smartFolders = useSmartFolders();
+  const tagState = useContext(TagsContext);
   const targets = useMemo(
     () => [
       ...(sites.pinnedSites ?? []),
@@ -38,6 +41,24 @@ export function useShortcutTargets() {
         unreadCount: smartFolders.status.get(folder.id)?.unreadCount ?? 0,
         unavailable: !!smartFolders.status.get(folder.id)?.unavailable,
       })),
+      ...pins.flatMap((pin) => {
+        const tag =
+          pin.type === "tag"
+            ? findPinnedTag(pin.id, tagState?.tags ?? [], tagState?.merging)
+            : undefined;
+        // The shortcut keeps its own identity while a merge resolves its name.
+        return pin.type === "tag" && tag
+          ? [
+              {
+                __kind: "tag" as const,
+                id: pin.id,
+                title: tag.name,
+                entryCount: 0,
+                unreadCount: 0,
+              },
+            ]
+          : [];
+      }),
       ...(historyEnabled
         ? pins.flatMap((pin) => {
             const period =
@@ -63,6 +84,8 @@ export function useShortcutTargets() {
       sites.pinnedSites,
       smartFolders.folders,
       smartFolders.status,
+      tagState?.tags,
+      tagState?.merging,
       pins,
       historyEnabled,
     ]
@@ -75,8 +98,16 @@ export function useShortcutTargets() {
           ? topics.hasLoaded === false
           : target.type === "smart-folder"
             ? !smartFolders.hasLoaded
-            : target.type === "site" && sites.hasLoaded === false,
-    [feeds.hasLoaded, topics.hasLoaded, sites.hasLoaded, smartFolders.hasLoaded]
+            : target.type === "tag"
+              ? tagState?.hasLoaded === false
+              : target.type === "site" && sites.hasLoaded === false,
+    [
+      feeds.hasLoaded,
+      topics.hasLoaded,
+      sites.hasLoaded,
+      smartFolders.hasLoaded,
+      tagState?.hasLoaded,
+    ]
   );
   const hierarchy = useMemo(
     () =>

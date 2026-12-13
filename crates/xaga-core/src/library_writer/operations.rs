@@ -73,6 +73,12 @@ pub(super) enum Op {
         edit: crate::pins::PinEdit,
         resp: oneshot::Sender<Result<crate::pins::Pins, WriterError>>,
     },
+    MergeTagPins {
+        source: String,
+        destination: String,
+        survivor: String,
+        resp: oneshot::Sender<Result<crate::pins::Pins, WriterError>>,
+    },
     RemoveDeletedPins {
         ids: Arc<HashSet<String>>,
         resp: oneshot::Sender<Result<(), WriterError>>,
@@ -336,6 +342,7 @@ impl Op {
             Op::EditSmartFolder { .. }
             | Op::ResumeSmartFolders { .. }
             | Op::RemoveDeletedPins { .. }
+            | Op::MergeTagPins { .. }
             | Op::SetPin { .. }
             | Op::OrganizePins { .. } => "pins".into(),
             Op::RecoverImages { id, .. }
@@ -400,6 +407,7 @@ impl Op {
             Op::ResumeSmartFolders { .. } => "resume_smart_folders",
             Op::OrganizePins { .. } => "organize_pins",
             Op::RemoveDeletedPins { .. } => "remove_deleted_pins",
+            Op::MergeTagPins { .. } => "merge_tag_pins",
             Op::SetPin { .. } => "set_pin",
             Op::RecoverImages { .. } => "recover_images",
             Op::RepairSummary { .. } => "repair_summary",
@@ -458,9 +466,9 @@ impl Op {
             Op::EditSmartFolder { resp, .. } | Op::ResumeSmartFolders { resp } => {
                 drop(resp.send(Err(error())))
             }
-            Op::SetPin { resp, .. } | Op::OrganizePins { resp, .. } => {
-                drop(resp.send(Err(error())))
-            }
+            Op::SetPin { resp, .. }
+            | Op::OrganizePins { resp, .. }
+            | Op::MergeTagPins { resp, .. } => drop(resp.send(Err(error()))),
             Op::RepairSummary { resp, .. } => drop(resp.send(Err(error()))),
             Op::EnsureHistoryPdfIdentity { resp, .. } => drop(resp.send(Err(error()))),
             Op::SavePdf { resp, .. } => drop(resp.send(Err(error()))),
@@ -708,6 +716,23 @@ impl Op {
                 let result = crate::pins::Pins::organize(library_dir, edit, token)
                     .await
                     .map_err(WriterError::from);
+                let _ = resp.send(result);
+            }
+            Op::MergeTagPins {
+                source,
+                destination,
+                survivor,
+                resp,
+            } => {
+                let result = crate::pins::Pins::merge_tag_pins(
+                    library_dir,
+                    &source,
+                    &destination,
+                    &survivor,
+                    token,
+                )
+                .await
+                .map_err(WriterError::from);
                 let _ = resp.send(result);
             }
             Op::RemoveDeletedPins { ids, resp } => {

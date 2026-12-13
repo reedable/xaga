@@ -13,12 +13,14 @@ import {
   Tooltip,
   useMediaQuery,
 } from "@mui/material";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import type { Tag } from "../domain";
 import { usePlatform } from "../platform/Platform";
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { useTags } from "../providers/TagsContext";
+import { PinsContext } from "../providers/PinsContext";
+import TagShortcutForm from "./dialogs/TagShortcutForm";
 import { isAppError } from "../platform/errors";
 import { tagNameComparison } from "../utils/tags";
 import css from "./TagActions.module.css";
@@ -35,6 +37,11 @@ export function TagActions({ tag }: { tag: Tag }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [deletingDialog, setDeletingDialog] = useState(false);
+  const [shortcutDialog, setShortcutDialog] = useState(false);
+  const pinned =
+    useContext(PinsContext)?.pins.some(
+      (pin) => pin.type === "tag" && pin.id === tag.id
+    ) ?? false;
   const [mergeTarget, setMergeTarget] = useState<Tag | null>(null);
   const [name, setName] = useState(tag.name);
   const [saving, setSaving] = useState(false);
@@ -225,6 +232,16 @@ export function TagActions({ tag }: { tag: Tag }) {
               : `Rename “${tag.name}”`}
         </MenuItem>
         <MenuItem
+          data-testid="tag-shortcut"
+          disabled={readOnly || isDeleting || isMerging}
+          onClick={() => {
+            setAnchor(null);
+            setShortcutDialog(true);
+          }}
+        >
+          {`Shortcut for “${tag.name}”`}
+        </MenuItem>
+        <MenuItem
           data-testid="delete-tag"
           disabled={readOnly || busy}
           onClick={() => {
@@ -252,6 +269,12 @@ export function TagActions({ tag }: { tag: Tag }) {
             Delete “{tag.name}” and its article and annotation assignments?
             Articles and annotations will remain intact.
           </DialogContentText>
+          {pinned && (
+            <DialogContentText sx={{ mt: 2 }} data-testid="pinned-warning">
+              “{tag.name}” is pinned to Shortcuts. Its shortcut will stay as
+              “Shortcut unavailable” until you remove it.
+            </DialogContentText>
+          )}
           <SmartFolderImpact folders={impact?.folders ?? []} />
         </DialogContent>
         <DialogActions>
@@ -272,6 +295,21 @@ export function TagActions({ tag }: { tag: Tag }) {
             Delete
           </Button>
         </DialogActions>
+      </Dialog>
+      <Dialog
+        transitionDuration={animate ? undefined : 0}
+        open={shortcutDialog}
+        onClose={() => setShortcutDialog(false)}
+        disableRestoreFocus
+        slotProps={{ transition: { onExited: () => trigger.current?.focus() } }}
+        onClick={(event) => event.stopPropagation()}
+        aria-labelledby={`shortcut-${tag.id}`}
+      >
+        <TagShortcutForm
+          tag={tag}
+          titleId={`shortcut-${tag.id}`}
+          onClose={() => setShortcutDialog(false)}
+        />
       </Dialog>
       <Dialog
         transitionDuration={animate ? undefined : 0}

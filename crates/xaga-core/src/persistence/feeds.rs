@@ -356,7 +356,7 @@ async fn commit_via_writer(
     let mut created = Vec::new();
     let suppression = std::sync::Arc::new(crate::library_writer::FeedSuppression::new(id.into()));
     for atom_entry in &new_entries {
-        let entry = atom_to_entry(atom_entry);
+        let entry = atom_to_entry(atom, atom_entry);
         let url = entry.url;
         if url.is_empty() {
             continue;
@@ -1271,6 +1271,48 @@ mod tests {
             atom_to_feed(id, &atom, 0, initial_creation).updated_at,
             None
         );
+    }
+
+    /// An RSS item's Entry file records the item's publication time and no update
+    /// time: the channel's build date is not a statement about the item.
+    #[tokio::test]
+    async fn refresh_saves_the_publisher_dates_of_each_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let id = "feed";
+        tokio::fs::create_dir_all(crate::library::feeds_dir(library))
+            .await
+            .unwrap();
+        let lock = crate::library::acquire_lock(library).unwrap();
+        let writer = LibraryWriter::start(library.into(), lock);
+
+        let rss = r#"<rss version="2.0"><channel><title>Feed</title>
+            <link>https://example.test/</link><description>Example</description>
+            <lastBuildDate>Sat, 12 Dec 2026 18:30:00 GMT</lastBuildDate>
+            <item><guid>a</guid><title>First</title><link>https://example.test/a</link>
+              <pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate></item>
+            </channel></rss>"#;
+        let mut atom = seed_atom(id.into(), "https://example.test/feed".into());
+        let added = apply_incoming_xml(&mut atom, rss, id).unwrap();
+        commit_via_writer(&writer, id, &atom, added, false)
+            .await
+            .unwrap();
+
+        let entry_file =
+            crate::library::entry_path(library, &crate::util::url_hash12("https://example.test/a"));
+        let saved = tokio::fs::read_to_string(entry_file).await.unwrap();
+        let has_field = |name: &str| saved.lines().any(|line| line.starts_with(name));
+        assert!(has_field("published:"), "{saved}");
+        assert!(has_field("created:"), "{saved}");
+        assert!(!has_field("updated:"), "{saved}");
+
+        let rows = list_atom_entries(library, id, None).await.unwrap();
+        let row = rows.iter().find(|row| row.title == "First").unwrap();
+        assert_eq!(
+            crate::domain::effective_at(row).unwrap().to_rfc3339(),
+            "2024-01-01T10:00:00+00:00"
+        );
+        writer.shutdown().await;
     }
 
     /// A refresh commit (`require_exists = true`) must NOT recreate a feed the user removed

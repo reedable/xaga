@@ -2,6 +2,8 @@ import { useMemo, useContext } from "react";
 import SitesContext from "../providers/SitesContext";
 import { useSmartFolders } from "../providers/SmartFoldersContext";
 import { usePins } from "../providers/PinsContext";
+import { TagsContext } from "../providers/TagsContext";
+import { findPinnedTag } from "../utils/tags";
 import type { Entry, Feed, Topic } from "../types";
 
 /** Shared target resolution for sidebar and responsive navigation. */
@@ -13,6 +15,7 @@ export function useMissingPins(
   const { pins } = usePins();
   const sites = useContext(SitesContext);
   const smartFolders = useSmartFolders();
+  const tagState = useContext(TagsContext);
   return useMemo(
     () =>
       pins.filter((target) => {
@@ -23,6 +26,11 @@ export function useMissingPins(
           return !smartFolders.folders.some(
             (folder) => folder.id === target.id
           );
+        if (target.type === "tag")
+          return (
+            tagState?.hasLoaded === false ||
+            !findPinnedTag(target.id, tagState?.tags ?? [], tagState?.merging)
+          );
         const entities =
           target.type === "entry"
             ? entries
@@ -31,6 +39,14 @@ export function useMissingPins(
               : topics;
         return !entities.some((entity) => entity.id === target.id);
       }),
-    [pins, entries, feeds, topics, sites?.hasLoaded, smartFolders.folders]
+    [
+      pins,
+      entries,
+      feeds,
+      topics,
+      sites?.hasLoaded,
+      smartFolders.folders,
+      tagState,
+    ]
   );
 }

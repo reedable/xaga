@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   listPins: vi.fn(),
   setPin: vi.fn(),
   onPinChanged: vi.fn(),
+  onTagsChanged: vi.fn(),
   pushError: vi.fn(),
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => mocks }));
@@ -16,6 +17,7 @@ vi.mock("../hooks/useErrorSink", () => ({ useErrorSink: () => mocks }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let current: ReturnType<typeof usePins>;
 let changed: (change: PinChange) => void;
+let tagsChanged: () => void;
 let root: ReturnType<typeof createRoot>;
 function Probe() {
   const value = usePins();
@@ -31,6 +33,10 @@ beforeEach(() => {
   mocks.setPin.mockResolvedValue(undefined);
   mocks.onPinChanged.mockImplementation(async (callback) => {
     changed = callback;
+    return () => {};
+  });
+  mocks.onTagsChanged.mockImplementation(async (callback) => {
+    tagsChanged = callback;
     return () => {};
   });
   root = createRoot(document.createElement("div"));
@@ -85,4 +91,14 @@ it("reports a projection error separately from a committed shortcut write", asyn
   });
   expect(mocks.setPin).toHaveBeenCalledOnce();
   expect(mocks.pushError).toHaveBeenCalledWith(error);
+});
+
+it("rereads pins when a tag merge replaces the pins of merged tags", async () => {
+  const merged: PinTarget = { type: "tag", id: "survivor" };
+  mocks.listPins.mockResolvedValueOnce([{ type: "tag", id: "loser" }]);
+  await render();
+  expect(current.pins).toEqual([{ type: "tag", id: "loser" }]);
+  mocks.listPins.mockResolvedValue([merged]);
+  await act(async () => tagsChanged());
+  expect(current.pins).toEqual([merged]);
 });

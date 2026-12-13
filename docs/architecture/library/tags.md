@@ -55,6 +55,18 @@ activation. There is no Save action. Read-only inspection shows assignments whil
 disabling assignment and creation. A stored PDF uses the same picker and assignment
 API with its resolved Entry. Annotation inspection shares this picker through its own assignment API.
 
+Chips are grouped by the first character of the tag name, shown after the search
+text filters the tags. A character is a Unicode code point, and grouping lowercases
+it as tag identity does (`tagNameComparison`). Names are not normalized. Tags whose
+first character is neither a letter nor a Unicode decimal digit form one group
+per symbol, and these groups come first. Group keys and the tags within each
+group sort with `localeCompare`, the same comparator as before grouping.
+A plain line separates adjacent groups, and each group starts on its own row.
+The lines carry no role or label, and the group's character is not shown.
+Every chip reserves the space of the check mark, hidden while the tag is
+unassigned, so selecting a tag does not move other chips. Article and Annotation
+tags are grouped alike.
+
 `readEntryTags(signal, id)` reads assignments from the Entry file and resolves
 them to registry IDs, independently of index readiness. `setEntryTag(id, tagId,
 assigned)` adds or removes one identity. Native commands are `read_entry_tags`
@@ -368,6 +380,10 @@ This prevents an obsolete losing-ID assignment from overriding a later removal
 of the survivor. This is session bookkeeping, not a persisted name alias or
 tombstone. Recovery remembers active participants before resuming conversion and
 then discovers source labels under the resulting registry.
+
+Before retirement, the same conversion step replaces pins on either tag with one
+pin on the survivor, in the [pin store](pins.md#tag-shortcuts-025). A resumed
+merge repeats this step safely. Retirement then removes the losing definition.
 
 Sidebar/header status shows Merging… on the surviving tag. Selection IDs follow
 committed merges, deduplicate, and retain the reading pane and current article list.
