@@ -152,6 +152,8 @@ mod tests {
                 is_pinned: false,
                 reference: None,
                 color: None,
+                published_at: None,
+                updated_at: None,
             }),
             DomainEvent::AnnotationReplaced(AnnotationReplacement {
                 old_id: String::new(),
@@ -164,6 +166,8 @@ mod tests {
                     is_pinned: false,
                     reference: None,
                     color: None,
+                    published_at: None,
+                    updated_at: None,
                 },
             }),
             DomainEvent::AnnotationRemoved { id: String::new() },

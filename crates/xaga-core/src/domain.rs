@@ -31,6 +31,13 @@ pub trait ManagedEntity: Entity {
     }
 }
 
+/// The date of an entity: the update time, else the publication time, else the
+/// creation time, taking the first that parses and is not the Unix epoch
+/// (`docs/architecture/runtime/entry_timestamps.md`).
+///
+/// This is the authoritative implementation. Lists, ordering, and Smart Folder
+/// criteria use it. `getEntityDate` in `src/utils/formatDate.ts` repeats the
+/// precedence for the WebView; change both together.
 pub(crate) fn effective_at(entity: &impl ManagedEntity) -> Option<DateTime<Utc>> {
     [
         entity.updated_at(),

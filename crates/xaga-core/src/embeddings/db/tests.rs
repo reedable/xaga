@@ -1519,3 +1519,46 @@ async fn scoped_tag_queries_intersect_direct_assignments_and_escape_ids_across_b
         .unwrap();
     assert_eq!(matches.len(), 3);
 }
+
+#[tokio::test]
+async fn listed_entities_are_dated_and_ordered_by_publisher_times() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    // Saved in the opposite order to publication.
+    let mut older = sample("older", "entry", None);
+    older.created_at = "2026-12-02T00:00:00Z".into();
+    older.published_at = "2026-01-01T00:00:00Z".into();
+    older.updated_at.clear();
+    let mut newer = sample("newer", "entry", None);
+    newer.created_at = "2026-12-01T00:00:00Z".into();
+    newer.published_at = "2026-11-01T00:00:00Z".into();
+    newer.updated_at.clear();
+    // An annotation row carries a copy of its article's publisher times.
+    let mut annotation = sample("annotation", "annotation", None);
+    annotation.created_at = "2026-06-01T00:00:00Z".into();
+    annotation.published_at = "2026-01-01T00:00:00Z".into();
+    annotation.updated_at = "2026-12-03T00:00:00Z".into();
+    db.add_batch(vec![older, newer, annotation]).await.unwrap();
+
+    let mut listed = db
+        .filter_entities(crate::types::EntityFilter::All)
+        .await
+        .unwrap();
+    crate::query::filter::sort_entities(&mut listed);
+
+    let dates: Vec<_> = listed
+        .iter()
+        .map(|entity| {
+            let payload = serde_json::to_value(entity).unwrap();
+            (entity.id.clone(), payload["effective_at"].clone())
+        })
+        .collect();
+    assert_eq!(
+        dates,
+        [
+            ("newer".into(), "2026-11-01T00:00:00Z".into()),
+            ("annotation".into(), "2026-06-01T00:00:00Z".into()),
+            ("older".into(), "2026-01-01T00:00:00Z".into()),
+        ]
+    );
+}

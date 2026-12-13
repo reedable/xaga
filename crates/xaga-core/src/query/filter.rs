@@ -1,5 +1,4 @@
-use chrono::{DateTime, Utc};
-
+use crate::domain::effective_at;
 use crate::types::{EmbeddedEntry, EntityFilter, Entry, ManagedEntity};
 
 /// The read/bookmark/reference state the list filters need. Implemented by the URL-bearing,
@@ -68,20 +67,8 @@ pub async fn filter_entities<T: Filterable>(
     Ok(entities)
 }
 
-/// Sort `entities` by most-recent timestamp, descending.
+/// Sorts `entities` newest first by [`effective_at`]. Undated entities go last,
+/// and entities with the same date keep their order.
 pub fn sort_entities<T: ManagedEntity>(entities: &mut Vec<T>) {
-    entities.sort_by(|a, b| timestamp(b).cmp(&timestamp(a)));
-}
-
-fn timestamp<T: ManagedEntity>(entity: &T) -> DateTime<Utc> {
-    parse_ts(entity.updated_at())
-        .or_else(|| parse_ts(entity.published_at()))
-        .or_else(|| parse_ts(Some(entity.created_at())))
-        .unwrap_or(DateTime::UNIX_EPOCH)
-}
-
-/// Parse an RFC-3339 string, returning `None` for unparseable or epoch values.
-fn parse_ts(s: Option<&str>) -> Option<DateTime<Utc>> {
-    let dt = DateTime::parse_from_rfc3339(s?).ok()?.to_utc();
-    if dt.timestamp() <= 0 { None } else { Some(dt) }
+    entities.sort_by_cached_key(|entity| std::cmp::Reverse(effective_at(entity)));
 }

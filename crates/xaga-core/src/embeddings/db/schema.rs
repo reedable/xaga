@@ -287,14 +287,17 @@ impl<'a> BatchSummaryColumns<'a> {
             })
         }
         let is_unread = self.unread.value(i);
+        // An annotation row copies its article's publisher times, but an annotation
+        // is dated by its own creation.
+        let publisher_dated = self.kind_at(i) != Kind::Annotation;
         Entry {
             tags: None,
             id: self.ids.value(i).to_string(),
             url: self.sources.value(i).to_string(),
             title: self.titles.value(i).to_string(),
             created_at: self.created_ats.value(i).to_string(),
-            published_at: opt_str(self.published_ats, i),
-            updated_at: opt_str(self.updated_ats, i),
+            published_at: opt_str(self.published_ats, i).filter(|_| publisher_dated),
+            updated_at: opt_str(self.updated_ats, i).filter(|_| publisher_dated),
             description: opt_str(self.summaries, i),
             is_unread,
             is_pinned: self.pinned.is_some_and(|values| values.value(i)),
@@ -332,16 +335,9 @@ pub(super) fn list_entities_from_batches(batches: &[RecordBatch]) -> Vec<crate::
     for batch in batches {
         if let Some(cols) = BatchSummaryColumns::from_batch(batch) {
             for i in 0..batch.num_rows() {
-                let entry = cols.summary_at(i);
                 entities.push(ListEntity {
-                    id: entry.id,
-                    title: entry.title,
-                    created_at: entry.created_at,
-                    url: entry.url,
-                    is_unread: entry.is_unread,
-                    is_pinned: entry.is_pinned,
                     reference: (cols.kind_at(i) == Kind::Annotation).then(|| cols.reference_at(i)),
-                    color: entry.color,
+                    ..cols.summary_at(i).into()
                 });
             }
         }

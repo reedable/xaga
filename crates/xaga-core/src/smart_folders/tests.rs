@@ -77,13 +77,13 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
         found
             .entities
             .iter()
-            .map(|row| row.entity.id.as_str())
+            .map(|row| row.id.as_str())
             .collect::<Vec<_>>(),
         ["note", "paper"]
     );
     assert_eq!(found.topic_names["second"], "Original Topic");
     assert_eq!(found.tag_names[&tag.id], "Research");
-    let effective = found.entities[1].effective_at.unwrap();
+    let effective = crate::domain::effective_at(&found.entities[1]).unwrap();
     assert_eq!(effective.to_rfc3339(), "2026-03-01T00:00:00+00:00");
 
     writer
@@ -142,7 +142,7 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
     save(&writer, "folder", criteria.clone()).await;
     let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
     assert_eq!(found.unread_count, 0);
-    assert_eq!(found.entities[0].entity.id, "note");
+    assert_eq!(found.entities[0].id, "note");
     assert_eq!(found.entities.len(), 1);
 
     criteria.read_status = Some(ReadStatus::Unread);
@@ -150,7 +150,7 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
     save(&writer, "folder", criteria).await;
     let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
     assert_eq!(found.entities.len(), 1);
-    assert_eq!(found.entities[0].entity.id, "paper");
+    assert_eq!(found.entities[0].id, "paper");
     assert_eq!(found.unread_count, 1);
 
     let path = library::smart_folders_path(dir);

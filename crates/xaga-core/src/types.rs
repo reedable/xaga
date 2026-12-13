@@ -1,7 +1,9 @@
 //! Derived types: query shapes + UI filter/sort + on-disk storage shapes. The domain model
 //! lives in `crate::domain`; this module re-exports it and adds the shapes built around it.
 
-use serde::Serialize;
+use serde::{Serialize, Serializer, ser::SerializeStruct};
+
+use crate::domain::effective_at;
 
 pub use crate::domain::{
     Annotation, Article, ArticleView, COLOR_NAMES, Colorable, Countable, Document, Entity, Entry,
@@ -65,7 +67,7 @@ impl std::str::FromStr for EntitySort {
 /// A flat record in the entities list returned by `list_all_entities`: an entry (any state) or an
 /// annotation row. The TS adapter splits it into the domain `Entry | PartialAnnotation` union
 /// (annotations set reference/color).
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct ListEntity {
     pub id: String,
     pub title: String,
@@ -73,10 +75,50 @@ pub struct ListEntity {
     pub url: String,
     pub is_unread: bool,
     pub is_pinned: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// The publisher's times. `None` for an annotation, which is dated by its creation.
+    pub published_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+impl From<Entry> for ListEntity {
+    fn from(entry: Entry) -> Self {
+        Self {
+            id: entry.id,
+            title: entry.title,
+            created_at: entry.created_at,
+            url: entry.url,
+            is_unread: entry.is_unread,
+            is_pinned: entry.is_pinned,
+            reference: None,
+            color: entry.color,
+            published_at: entry.published_at,
+            updated_at: entry.updated_at,
+        }
+    }
+}
+
+/// The payload carries the date chosen by `effective_at`, not the times it chose from.
+impl Serialize for ListEntity {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let optional = usize::from(self.reference.is_some()) + usize::from(self.color.is_some());
+        let mut entity = serializer.serialize_struct("ListEntity", 7 + optional)?;
+        entity.serialize_field("id", &self.id)?;
+        entity.serialize_field("title", &self.title)?;
+        entity.serialize_field("created_at", &self.created_at)?;
+        entity.serialize_field("url", &self.url)?;
+        entity.serialize_field("is_unread", &self.is_unread)?;
+        entity.serialize_field("is_pinned", &self.is_pinned)?;
+        if let Some(reference) = &self.reference {
+            entity.serialize_field("reference", reference)?;
+        }
+        if let Some(color) = &self.color {
+            entity.serialize_field("color", color)?;
+        }
+        entity.serialize_field("effective_at", &effective_at(self))?;
+        entity.end()
+    }
 }
 
 // ── SiteSummary (derived from Entry URLs) ────────────────────────────────────
@@ -103,7 +145,10 @@ impl ManagedEntity for ListEntity {
         &self.created_at
     }
     fn updated_at(&self) -> Option<&str> {
-        None
+        self.updated_at.as_deref()
+    }
+    fn published_at(&self) -> Option<&str> {
+        self.published_at.as_deref()
     }
 }
 
