@@ -92,7 +92,7 @@ test("groups Article tags and keeps chips from shifting when selected", async ({
   await openArticle(page, garden);
   await control(page, "tab", "inspector-tags").click();
   const tags = control(page, "group", "annotation-tags");
-  for (const name of ["Apple", "#hash", "2nd"]) {
+  for (const name of ["Apple", "Apricot", "#hash", "2nd"]) {
     await control(page, "textbox", "tag-search").fill(name);
     await control(page, "button", "create-tag").click();
     await expect(
@@ -104,18 +104,50 @@ test("groups Article tags and keeps chips from shifting when selected", async ({
     "#hash",
     "2nd",
     "Apple",
+    "Apricot",
     "Outdoors",
     "Projects",
   ]);
+  const lines = await tags.locator("div").evaluateAll((items) =>
+    items.map((item) => {
+      const style = getComputedStyle(item);
+      return {
+        style: style.borderTopStyle,
+        width: parseFloat(style.borderTopWidth),
+        color: style.borderTopColor,
+      };
+    })
+  );
+  expect(lines).toHaveLength(4);
+  for (const line of lines) {
+    expect(line.style).toBe("solid");
+    expect(line.width).toBeGreaterThan(0);
+    expect(line.color).not.toBe("rgba(0, 0, 0, 0)");
+  }
   const apple = tags.getByRole("button", { name: "Apple", exact: true });
-  const outdoors = tags.getByRole("button", {
-    name: "Outdoors",
-    exact: true,
-  });
-  const before = await outdoors.boundingBox();
+  const apricot = tags.getByRole("button", { name: "Apricot", exact: true });
+  const geometry = async () =>
+    tags.getByRole("button").evaluateAll((items) =>
+      items.map((item) => {
+        const box = item.getBoundingClientRect();
+        const label = item.querySelector("span")!.getBoundingClientRect();
+        return {
+          name: item.textContent,
+          left: box.left,
+          top: box.top,
+          width: box.width,
+          label: label.left - box.left,
+        };
+      })
+    );
+  const before = await geometry();
   await apple.click();
   await expect(apple).toHaveAttribute("aria-pressed", "false");
-  expect(await outdoors.boundingBox()).toEqual(before);
+  expect(await geometry()).toEqual(before);
+  await apple.click();
+  await expect(apple).toHaveAttribute("aria-pressed", "true");
+  expect(await geometry()).toEqual(before);
+  await expect(apricot).toHaveAttribute("aria-pressed", "true");
   const rows = await tags
     .getByRole("button")
     .evaluateAll((items) =>
