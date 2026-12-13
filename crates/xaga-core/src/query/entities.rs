@@ -137,7 +137,7 @@ pub async fn search_similar_topics(library_dir: &Path, vector: Vec<f32>) -> Resu
 }
 
 /// Lists every entity in the library — entry rows and annotation rows — read entirely from
-/// LanceDB, filtered by `entity_filter` and sorted by `created_at` descending. Returns the flat
+/// LanceDB, filtered by `entity_filter` and sorted newest first. Returns the flat
 /// `ListEntity` the entities list renders (annotations carry `reference`/`color`).
 pub async fn list_all_entities(
     library_dir: &Path,
@@ -147,7 +147,7 @@ pub async fn list_all_entities(
 
     let mut entities = db.filter_entities(entity_filter).await?;
 
-    entities.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    filter::sort_entities(&mut entities);
     Ok(entities)
 }
 
@@ -180,29 +180,20 @@ pub async fn list_entities_from_files(
                     is_pinned: false,
                     reference: Some(entry.id.clone()),
                     color: Some(annotation.color),
+                    published_at: None,
+                    updated_at: None,
                 }));
             }
             if include_entry {
-                entities.push(ListEntity {
-                    id: entry.id,
-                    title: entry.title,
-                    created_at: entry.created_at,
-                    url: entry.url,
-                    is_unread: entry.is_unread,
-                    is_pinned: false,
-                    reference: None,
-                    color: entry.color,
-                });
+                entities.push(ListEntity::from(entry));
             }
         },
         writer,
     )
     .await;
-    entities.sort_unstable_by(|a, b| {
-        b.created_at
-            .cmp(&a.created_at)
-            .then_with(|| a.id.cmp(&b.id))
-    });
+    // The walk has no fixed order, so order equal dates by id first.
+    entities.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    filter::sort_entities(&mut entities);
     entities
 }
 
@@ -258,6 +249,33 @@ pub async fn enrich_embedded(
 mod tests {
     use super::*;
     use crate::types::Entry;
+
+    #[tokio::test]
+    async fn entries_listed_from_files_are_dated_and_ordered_by_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        // Saved in the opposite order to publication.
+        for (url, created, published) in [
+            ("https://example.com/older", "2026-12-02", "2026-01-01"),
+            ("https://example.com/newer", "2026-12-01", "2026-11-01"),
+        ] {
+            let id = crate::util::url_hash12(url);
+            let path = crate::library::entry_path(dir.path(), &id);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(
+                path,
+                format!("---\nsource: {url}\ntitle: Saved\ncreated: {created}T00:00:00Z\npublished: {published}T00:00:00Z\n---\nBody\n"),
+            )
+            .unwrap();
+        }
+
+        let listed = list_entities_from_files(dir.path(), EntityFilter::All, None).await;
+
+        let urls: Vec<_> = listed.iter().map(|entity| entity.url.as_str()).collect();
+        assert_eq!(
+            urls,
+            ["https://example.com/newer", "https://example.com/older"]
+        );
+    }
 
     #[tokio::test]
     #[ignore = "creates two million saved articles and a feed membership fixture"]

@@ -1,4 +1,4 @@
-import { isEntry, type ManagedEntity } from "../types";
+import { type ManagedEntity } from "../types";
 
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
@@ -37,14 +37,18 @@ function formatDateString(date: Date | null): string {
   });
 }
 
+/**
+ * The date of an entity. Rust chooses it and sends it as `effectiveAt`:
+ * `effective_at` in `crates/xaga-core/src/domain.rs` is the authoritative
+ * implementation of `docs/architecture/runtime/entry_timestamps.md`. The
+ * fallback repeats its precedence for entities that arrive without that value,
+ * such as Feeds, Topics, and browser capture fixtures; change both together.
+ */
 export function getEntityDate(entity: ManagedEntity) {
   if (entity.effectiveAt !== undefined) {
     return stringToDate(entity.effectiveAt ?? undefined);
   }
-  if (isEntry(entity)) {
-    return stringToDate(entity.updatedAt, entity.publishedAt, entity.createdAt);
-  }
-  return stringToDate(entity.updatedAt, entity.createdAt);
+  return stringToDate(entity.updatedAt, entity.publishedAt, entity.createdAt);
 }
 
 // Use the first valid timestamp, treating Unix epoch as unset.

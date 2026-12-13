@@ -22,7 +22,11 @@ Use the third value only when the publisher stated neither of the first two.
   times. Later refreshes do not change it, and Xaga never saves it as a time the
   publisher stated.
 - One implementation of this rule serves every list, ordering, and Smart Folder
-  date criterion, so they cannot disagree.
+  date criterion, so they cannot disagree. It is `effective_at` in
+  [`domain.rs`](../../../crates/xaga-core/src/domain.rs), and list payloads carry
+  its result. The WebView repeats the precedence for entities that arrive without
+  that result, in `getEntityDate` in
+  [`formatDate.ts`](../../../src/utils/formatDate.ts). Change both together.
 
 ## Publisher times by format
 

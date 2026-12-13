@@ -161,6 +161,8 @@ pub(crate) async fn replace_annotation(
             is_pinned: false,
             reference: Some(annotation.reference.clone()),
             color: Some(annotation.color.clone()),
+            published_at: None,
+            updated_at: None,
         })
         .ok_or_else(|| AppError::Message("replacement annotation missing".into()))?;
     crate::events::emit_domain(

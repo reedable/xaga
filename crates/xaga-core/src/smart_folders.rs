@@ -18,7 +18,7 @@ use crate::{
     pins::{PinTarget, Pins, PinsError},
     query::topics::list_topic_entities_with_writer,
     tags::{Tags, TagsError},
-    types::{EntityFilter, EntitySort, ListEntity},
+    types::{EntityFilter, EntitySort, Entry, ListEntity},
     util::local_day_start,
 };
 
@@ -362,16 +362,9 @@ pub async fn list_referencing(
 #[serde(rename_all = "camelCase")]
 pub struct Evaluation {
     unread_count: usize,
-    entities: Vec<Match>,
+    entities: Vec<ListEntity>,
     topic_names: HashMap<String, String>,
     tag_names: HashMap<String, String>,
-}
-
-#[derive(Serialize)]
-struct Match {
-    #[serde(flatten)]
-    entity: ListEntity,
-    effective_at: Option<DateTime<Utc>>,
 }
 
 pub async fn read(library_dir: &Path, id: &str) -> Result<SmartFolder, SmartFolderError> {
@@ -508,19 +501,11 @@ pub async fn evaluate(
             if accepted {
                 result.unread_count += usize::from(entry.is_unread);
                 if include_entities {
-                    result.entities.push(Match {
-                        effective_at,
-                        entity: ListEntity {
-                            id: entry.id.clone(),
-                            title: entry.title,
-                            created_at: entry.created_at,
-                            url: entry.url.clone(),
-                            is_unread: entry.is_unread,
-                            is_pinned: false,
-                            reference: None,
-                            color: entry.color,
-                        },
-                    });
+                    result.entities.push(ListEntity::from(Entry {
+                        id: entry.id.clone(),
+                        url: entry.url.clone(),
+                        ..entry
+                    }));
                 }
             }
             if include_entities && criteria.document_type != Some(DocumentType::Pdf) {
@@ -532,18 +517,17 @@ pub async fn evaluate(
                         })
                         && resolver.matches_all(&annotation.tags, &criteria.tag_ids)
                     {
-                        result.entities.push(Match {
-                            effective_at,
-                            entity: ListEntity {
-                                id: annotation.id,
-                                title: annotation.title,
-                                created_at: annotation.created_at,
-                                url: entry.url.clone(),
-                                is_unread: false,
-                                is_pinned: false,
-                                reference: Some(entry.id.clone()),
-                                color: Some(annotation.color),
-                            },
+                        result.entities.push(ListEntity {
+                            id: annotation.id,
+                            title: annotation.title,
+                            created_at: annotation.created_at,
+                            url: entry.url.clone(),
+                            is_unread: false,
+                            is_pinned: false,
+                            reference: Some(entry.id.clone()),
+                            color: Some(annotation.color),
+                            published_at: None,
+                            updated_at: None,
                         });
                     }
                 }
@@ -556,11 +540,9 @@ pub async fn evaluate(
     if matches!(outcome, WalkOutcome::Unreadable) {
         return Err(SmartFolderError::Incomplete);
     }
-    result.entities.sort_unstable_by(|a, b| {
-        b.effective_at
-            .cmp(&a.effective_at)
-            .then_with(|| a.entity.id.cmp(&b.entity.id))
-    });
+    // The walk has no fixed order, so order equal dates by id first.
+    result.entities.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    crate::query::filter::sort_entities(&mut result.entities);
     Ok(result)
 }
 

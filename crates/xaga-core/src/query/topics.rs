@@ -76,18 +76,8 @@ pub async fn list_topic_entities_with_writer(
             scored.push((
                 Some(e.similarity),
                 crate::types::ListEntity {
-                    id: e.entry.id.clone(),
-                    title: e.entry.title.clone(),
-                    created_at: e.entry.created_at.clone(),
-                    url: e.entry.url.clone(),
-                    is_unread: e.entry.is_unread,
-                    is_pinned: e.entry.is_pinned,
-                    reference: if e.reference.is_empty() {
-                        None
-                    } else {
-                        Some(e.reference.clone())
-                    },
-                    color: e.entry.color.clone(),
+                    reference: (!e.reference.is_empty()).then(|| e.reference.clone()),
+                    ..e.entry.into()
                 },
             ));
         }
@@ -110,19 +100,7 @@ pub async fn list_topic_entities_with_writer(
     {
         seen.insert(entry.id.clone());
         let similarity = similarity_by_id.get(&entry.id).copied();
-        scored.push((
-            similarity,
-            crate::types::ListEntity {
-                id: entry.id,
-                title: entry.title,
-                created_at: entry.created_at,
-                url: entry.url,
-                is_unread: entry.is_unread,
-                is_pinned: entry.is_pinned,
-                reference: None,
-                color: entry.color.clone(),
-            },
-        ));
+        scored.push((similarity, entry.into()));
     }
 
     // 3. Manually curated annotations.
@@ -158,6 +136,8 @@ pub async fn list_topic_entities_with_writer(
                                 is_pinned: false,
                                 reference: Some(article_id.clone()),
                                 color: Some(ann.color.clone()),
+                                published_at: None,
+                                updated_at: None,
                             },
                         ));
                     }

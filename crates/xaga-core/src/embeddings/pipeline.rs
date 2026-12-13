@@ -105,6 +105,8 @@ fn annotation_list_entity(article: &Article, annotation: &Annotation) -> ListEnt
         is_pinned: false,
         reference: Some(article.meta.id.clone()),
         color: Some(annotation.color.clone()),
+        published_at: None,
+        updated_at: None,
     }
 }
 
