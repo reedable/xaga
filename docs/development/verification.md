@@ -63,6 +63,36 @@ separately from compilation, run the emitted `xaga_cli` test executable under
 `/usr/bin/time -l` with `tag_upgrade_scaling_point --ignored --nocapture` and the
 same environment variable.
 
+## Read-state propagation benchmark
+
+The backend probe uses a temporary library, an installed embedding model, and
+synthetic index rows. Run it with the queue idle and then under the benchmark's
+Regular embedding and Interactive burst workloads:
+
+```sh
+XAGA_BURST_ROWS=2000000 cargo test --locked -p xaga-core --lib interactive_burst_responsiveness -- --ignored --nocapture
+```
+
+Join `probe`, `state_dispatch`, `state_commit`, and `counts` by entry ID. The
+timestamps come from one monotonic clock. Subtract enqueue from dispatch for
+queue wait, dispatch from commit for the index update, and commit from receipt
+for backend notification delivery. The count sample includes the index reload
+and All Entities count queries. The late-burst probe polls the index and
+reports visibility at its polling resolution.
+
+For the native smoke probe, start Vite on port 1422 and run this command in a
+macOS desktop session with the embedding model installed:
+
+```sh
+XAGA_TEST_INTERACTIVE_READ_STATE_WEBVIEW=1 cargo test --locked -p xaga --test interactive_read_state_webview
+```
+
+The fixture uses one synthetic entry and the production All Entities count
+provider and unread badge. It reports command return, event receipt, event
+delivery bounds from a native clock sample, count IPC time, and count DOM
+commit. Event receipt updates a fixture output. Measure the actual entry list
+separately to include its render time.
+
 ## Native shutdown verification
 
 `cargo test -p xaga --test window_shutdown --locked` runs the production

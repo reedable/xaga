@@ -1508,15 +1508,27 @@ custom:
         let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
         let (tx, _) = flume::unbounded::<Entry>();
         let (annotation_tx, _) = flume::unbounded::<ListEntity>();
-        crate::embeddings::sync_entry_row(&article, &db, &tx, &tx, &annotation_tx)
-            .await
-            .unwrap();
+        crate::embeddings::sync_entry_row(
+            &article,
+            &db,
+            &flume::unbounded().0,
+            &tx,
+            &annotation_tx,
+        )
+        .await
+        .unwrap();
         seed(dir.path(), "read-entry", "color: blue");
         let mut read_article = read_article(dir.path(), "read-entry").await.unwrap();
         read_article.annotations.clear();
-        crate::embeddings::sync_entry_row(&read_article, &db, &tx, &tx, &annotation_tx)
-            .await
-            .unwrap();
+        crate::embeddings::sync_entry_row(
+            &read_article,
+            &db,
+            &flume::unbounded().0,
+            &tx,
+            &annotation_tx,
+        )
+        .await
+        .unwrap();
         let table = table(dir.path(), &lock).await;
         table
             .add_columns(
@@ -1890,9 +1902,15 @@ custom:
         let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        crate::embeddings::sync_entry_row(&article, &db, &events, &events, &annotations)
-            .await
-            .unwrap();
+        crate::embeddings::sync_entry_row(
+            &article,
+            &db,
+            &events,
+            &flume::unbounded().0,
+            &annotations,
+        )
+        .await
+        .unwrap();
         let cache = table(dir.path(), &lock).await;
         cache
             .update()

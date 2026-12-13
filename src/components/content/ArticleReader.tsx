@@ -381,8 +381,8 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     }, [summaryHtml, contentHtml, setFindEnabled]);
 
     useEffect(() => {
-      return onUnreadChanged((entry) => {
-        console.log("onUnreadChanged", entry);
+      return onUnreadChanged((entries) => {
+        console.log("onUnreadChanged", entries);
       });
     }, [onUnreadChanged]);
 

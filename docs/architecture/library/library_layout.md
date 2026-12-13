@@ -117,7 +117,7 @@ through these storage contracts:
   removes it on the same operation or on the next writable open. Pending Trash
   deletion also removes the article’s visits and saved destinations before
   retiring its deletion record.
-- **LanceDB** is the queryable read layer that mirrors the above. Every column must be reconstructible from the files. This makes LanceDB a cache rather than an independent source of saved data.
+- **LanceDB** is the queryable index for the library. The library files are authoritative, and every index column must be reconstructible from them.
 
 Read forward Topic membership from Topic Markdown. The derived `topics` column
 supports only the reverse lookup from an Entry or annotation to its Topics

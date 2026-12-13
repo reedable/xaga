@@ -9,3 +9,14 @@ Xaga examples include `md_to_entry`, `find_entry_by_url`,
 `filter_entries_by_author`, and `entries_by_id`. See
 [Conventional vocabulary](conventional_vocabulary.md) for Xaga's uses of
 `load` and `map`.
+
+## Index and cache
+
+Use the component name when describing its behavior.
+
+- **LanceDB** is Xaga's derived library index. Xaga queries it for entity
+  lists, search results, and unread counts. See the
+  [library layout](../../architecture/library/library_layout.md).
+- **IndexedDB** backs Xaga's WebView view-state cache. For example, Xaga can
+  reuse a saved list snapshot while it reads current results from LanceDB. See
+  [ListView behavior](../../architecture/interface/list_view.md).

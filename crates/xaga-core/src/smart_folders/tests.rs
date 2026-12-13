@@ -104,7 +104,7 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
         .unwrap();
     let (events, _) = flume::unbounded();
     let (annotations, _) = flume::unbounded();
-    crate::embeddings::sync_entry_row(&article, &db, &events, &events, &annotations)
+    crate::embeddings::sync_entry_row(&article, &db, &events, &flume::unbounded().0, &annotations)
         .await
         .unwrap();
     let updates = writer.subscribe_to_tag_updates();

@@ -667,10 +667,10 @@ pub(super) fn forward_service_events(app: &tauri::AppHandle, svc: &EmbeddingServ
     tauri::async_runtime::spawn(async move {
         loop {
             match unread_rx.recv_async().await {
-                Ok(entry) => {
+                Ok(entries) => {
                     events::emit_domain(
                         &unread_app_handle,
-                        xaga_core::events::DomainEvent::UnreadChanged(entry),
+                        xaga_core::events::DomainEvent::UnreadChanged(entries),
                     );
                 }
                 Err(_) => break,

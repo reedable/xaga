@@ -32,7 +32,7 @@ export function useEvents() {
   );
 
   const onUnreadChanged = useCallback(
-    (callback: (entry: Entry) => void) =>
+    (callback: (entries: Entry[]) => void) =>
       subscribe(() => platform.onUnreadChanged(callback)),
     [platform]
   );

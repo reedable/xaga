@@ -132,7 +132,7 @@ pub(crate) fn emit_domain<R: Runtime>(target: &impl Emitter<R>, event: DomainEve
         DomainEvent::AnnotationTagsChanged(change) => target.emit(name, change),
         DomainEvent::TagsChanged(snapshot) => target.emit(name, snapshot),
         DomainEvent::TagCreated(tag) => target.emit(name, tag),
-        DomainEvent::UnreadChanged(entry) => target.emit(name, entry),
+        DomainEvent::UnreadChanged(entries) => target.emit(name, entries),
         DomainEvent::BookmarkChanged(entry) => target.emit(name, entry),
         DomainEvent::EntryPinChanged(entry) => target.emit(name, entry),
         DomainEvent::PinsOrganized(edit) => target.emit(name, edit),

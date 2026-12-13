@@ -135,9 +135,9 @@ If an article save or move overlaps the scan, Xaga retains the candidate.
 Reading-state writes run in the entry's library-writer lane and atomically patch
 `is_unread` without changing tags, annotations, content, or unrelated timestamps.
 Unread is stored as `is_unread: true`; marking read removes the field. Command
-handlers enqueue typed `StatePatch` updates after the file mutation. LanceDB's
-`is_unread` column is derived; cache state changes do not create tag markers.
-Recovery compares the cached boolean with the file independently of the content
+handlers enqueue typed `StatePatch` updates after the file mutation. LanceDB derives its
+`is_unread` column from the saved read status. Index updates do not create tag markers.
+Recovery compares the indexed boolean with the file independently of the content
 checksum, so recovery repairs a crash between the file write and database update.
 
 Core performs explicit conversion for app and CLI callers under the library write lock.
@@ -152,12 +152,12 @@ Files already in the new representation require no rewrite. Conversion applies
 the existing removal rule for unsupported `images` metadata.
 
 A crash may leave a library partially converted. Rerunning the upgrade is safe:
-it preserves converted files and retries cache reconciliation even when no file
-needs rewriting. Success requires both file conversion and cache reconciliation;
+it preserves converted files and retries index reconciliation even when no file
+needs rewriting. Success requires both file conversion and index reconciliation;
 errors identify unfinished work and cause a nonzero CLI exit status. The app
 never performs this format conversion automatically.
 
-Cache reconciliation updates existing Entry rows in bounded batches of at most
+Index reconciliation updates existing Entry rows in bounded batches of at most
 1024 file identities, partitioned by the new boolean state. Each update changes
 only `is_unread` and removes the legacy `unread` tag; vectors, memberships and
 other columns survive. The bound limits SQL expression size and avoids a commit
@@ -165,7 +165,7 @@ per file. Missing rows are left for ordinary recovery. The converter retains at
 most one article document and one batch of identities, rather than accumulating
 the corpus in memory. Failed batches are retried from files on the next invocation.
 
-After the file batches, a final cache pass removes legacy unread markers from
+After the file batches, a final index pass removes legacy unread markers from
 stale rows as well, without changing their stored boolean state. Normal recovery
 removes rows whose source is gone.
 

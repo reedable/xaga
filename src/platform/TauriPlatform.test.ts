@@ -822,21 +822,28 @@ it("logs a rejected unread event without delivering it", async () => {
     const handler = vi.mocked(listen).mock.lastCall![1];
     const event = { event: "unread:changed", id: 1 };
 
-    await handler({ ...event, payload: nativeEntry });
-    expect(callback).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ id: nativeEntry.id, isUnread: true })
-    );
+    await handler({
+      ...event,
+      payload: [
+        nativeEntry,
+        { ...nativeEntry, id: "second", is_unread: false },
+      ],
+    });
+    expect(callback).toHaveBeenCalledExactlyOnceWith([
+      expect.objectContaining({ id: nativeEntry.id, isUnread: true }),
+      expect.objectContaining({ id: "second", isUnread: false }),
+    ]);
     expect(warn).not.toHaveBeenCalled();
 
     await handler({
       ...event,
-      payload: { ...nativeEntry, is_unread: nativeEntry.title },
+      payload: [{ ...nativeEntry, is_unread: nativeEntry.title }],
     });
     expect(callback).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       "[TauriPlatform]",
       "Rejected native payload",
-      { name: event.event, id: nativeEntry.id, codes: ["invalid_type"] }
+      { name: event.event, codes: ["invalid_type"] }
     );
     expect(JSON.stringify(warn.mock.calls)).not.toContain(nativeEntry.title);
   } finally {

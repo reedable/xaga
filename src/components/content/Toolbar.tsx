@@ -397,8 +397,9 @@ export function Toolbar({
   );
   useEffect(
     () =>
-      onUnreadChanged((entry) => {
-        if (entry.id === entryId)
+      onUnreadChanged((entries) => {
+        const entry = entries.find((entry) => entry.id === entryId);
+        if (entry)
           setLatestEntry((current) => ({
             ...entry,
             isPinned: current?.isPinned ?? entry.isPinned,

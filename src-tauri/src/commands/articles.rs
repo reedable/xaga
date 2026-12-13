@@ -466,7 +466,10 @@ pub async fn read_article(
             }
         };
         if !state.document_indexing() {
-            crate::events::emit_domain(&app, xaga_core::events::DomainEvent::UnreadChanged(entry));
+            crate::events::emit_domain(
+                &app,
+                xaga_core::events::DomainEvent::UnreadChanged(vec![entry]),
+            );
             return Ok(article);
         }
 

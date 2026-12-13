@@ -273,9 +273,15 @@ mod tests {
             .unwrap();
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        crate::embeddings::sync_entry_row(&article, &db, &events, &events, &annotations)
-            .await
-            .unwrap();
+        crate::embeddings::sync_entry_row(
+            &article,
+            &db,
+            &events,
+            &flume::unbounded().0,
+            &annotations,
+        )
+        .await
+        .unwrap();
         let before = db.get_entry("article").await.unwrap().unwrap();
         let updates = writer.subscribe_to_tag_updates();
         let (rename, other_rename, added, unread) = tokio::join!(
@@ -320,7 +326,7 @@ mod tests {
             &article,
             &db,
             &events,
-            &events,
+            &flume::unbounded().0,
             &annotations,
             None,
             Some(&before.tags),
