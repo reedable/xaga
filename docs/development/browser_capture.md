@@ -119,26 +119,27 @@ behavior or backend correctness.
 
 ## User Guide images
 
-The [User Guide](../user_guide.md) uses five screenshots of the shared fictional
-library, each captured in light and dark mode. To recreate them, start capture mode as described above and run in a
-second terminal:
+The [User Guide](../user_guide.md) uses seven screenshots of the shared fictional
+library, each captured in light and dark mode. Start capture mode as described
+above and run these commands in a second terminal.
 
 ```sh
 npx playwright install chromium
 npm run guide:capture
 ```
 
-`scripts/capture-user-guide.mjs` opens a fresh browser context, walks through the
-reading, bookmark, annotation, Topic, and tag examples, and writes PNG files to
-`docs/images/user-guide/`. Light images retain the plain filenames; dark images
-use a `-dark` suffix. The guide uses `<picture>` with a dark color-scheme source
-and a light `<img>` fallback for viewers that do not support theme selection.
-Each 1440 × 900 capture is framed with a subtle border, a soft shadow, and
-40 pixels of transparent padding, producing a 1520 × 980 PNG. The framing is
-baked into the image so it also appears in Markdown viewers without custom CSS. It uses the viewport, appearance, locale, timezone,
-fonts, and motion preference described above and waits for the visible results.
-The script also visits the example Site. It does not open a personal library or
-fetch the fictional feed/article URLs.
+`scripts/capture-user-guide.mjs` captures reading, bookmarks, annotations,
+Topics, tags, the compact sidebar, and shortcut groups. It writes the PNGs to
+`docs/images/user-guide/`. Light images retain the plain filenames, and dark
+images use a `-dark` suffix. The guide uses `<picture>` with a dark color-scheme
+source and a light `<img>` fallback.
+
+The five reading and organization examples use a 1440 × 900 viewport and add a
+border, shadow, and transparent padding to produce 1520 × 980 PNGs. The compact
+sidebar example uses a 1440 × 480 viewport, and the shortcut groups image crops
+the sidebar from that viewport. The script uses the appearance, locale, timezone,
+fonts, and motion preference described above and waits for visible results.
+It also visits the example Site using the fictional library.
 
 To preview regenerated assets without replacing the checked-in images, supply an
 output directory:

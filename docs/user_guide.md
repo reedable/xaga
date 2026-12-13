@@ -281,7 +281,7 @@ Tags give articles, stored PDFs, and annotations labels you choose:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/tags-dark.png">
-  <img src="images/user-guide/tags.png" alt="Following the water with both Outdoors and Projects selected in the Tags view.">
+  <img src="images/user-guide/tags.png" alt="Following the water with Outdoors and Projects selected in the Tags view of Article details.">
 </picture>
 
 Tag assignments save as you change them. Removing a tag from one article or
@@ -299,22 +299,23 @@ keeps one shortcut, for the remaining tag.
 ## Use the sidebar in a short window
 
 When your window is too short for the section headers and their contents, a
-**Collection list** dropdown appears below **All items**. Choose Shortcuts,
-Topics, Feeds, Sites, or Tags to use that list in the remaining sidebar space.
-The list scrolls while All items and the selector stay visible. The available
-creation button appears beside the selector; section counts are hidden in this
-layout.
+**Collection list** dropdown appears below **Trash**. Choose Shortcuts,
+Topics, Feeds, Sites, Tags, or History from the lists available in your library.
+The list scrolls while All items, Trash, and the selector stay visible. When
+the selected list has a creation button, it appears beside the selector. Section
+totals are hidden in this layout.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/sidebar-compact-dark.png">
-  <img src="images/user-guide/sidebar-compact.png" alt="A short Xaga window with Topics selected in the Collection list dropdown below All items, its creation button beside it, and the article still open in the reading pane.">
+  <img src="images/user-guide/sidebar-compact.png" alt="Topics selected in the compact sidebar below Trash, with the add button beside the dropdown and the article still open.">
 </picture>
 
 Making the window taller restores the expandable section headers and keeps your
 chosen section open. Changing the displayed sidebar list does not change the
 article you are reading. If you had collapsed every section before shortening
-the window, the dropdown initially shows Shortcuts; making the window taller
-restores that collapsed state unless you choose another list.
+the window, the dropdown initially shows Shortcuts with indexing on and Feeds
+with indexing off. Making the window taller restores the collapsed state
+unless you choose another list.
 
 ## Sort and filter sidebar collections
 
@@ -372,7 +373,7 @@ and use their actions while their headings stay in place.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/shortcut-groups-dark.png">
-  <img src="images/user-guide/shortcut-groups.png" alt="Shortcuts scrolled through Sources, with Research and the wrapped Background group heading still visible above it.">
+  <img src="images/user-guide/shortcut-groups.png" alt="Shortcuts scrolled through Sources, with Research and the shortened Background folder heading still visible above it.">
 </picture>
 
 In a very short window, the headings can occupy the available list space. Make
