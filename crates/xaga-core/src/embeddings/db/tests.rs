@@ -883,9 +883,15 @@ async fn color_queries_survive_cache_rebuild_and_index_creation() {
             let article = crate::persistence::articles::read_article(dir.path(), id)
                 .await
                 .unwrap();
-            crate::embeddings::sync_entry_row(&article, &db, &events, &events, &annotations)
-                .await
-                .unwrap();
+            crate::embeddings::sync_entry_row(
+                &article,
+                &db,
+                &events,
+                &flume::unbounded().0,
+                &annotations,
+            )
+            .await
+            .unwrap();
         }
         db.ensure_indexes().await.unwrap();
         assert_eq!(
@@ -987,7 +993,7 @@ async fn color_queries_at_design_scale() {
                 Some(color),
                 None,
                 &events,
-                &events,
+                &flume::unbounded().0,
             )
             .await
             .unwrap();

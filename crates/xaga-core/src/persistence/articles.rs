@@ -1662,9 +1662,15 @@ mod annotation_tag_index_tests {
         let article = read_article(dir.path(), "parent").await.unwrap();
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        crate::embeddings::pipeline::sync_entry_row(&article, &db, &events, &events, &annotations)
-            .await
-            .unwrap();
+        crate::embeddings::pipeline::sync_entry_row(
+            &article,
+            &db,
+            &events,
+            &flume::unbounded().0,
+            &annotations,
+        )
+        .await
+        .unwrap();
         for id in ["parent", "first", "second"] {
             let mut row = db.get_entry(id).await.unwrap().unwrap();
             row.vector = Some(vec![0.5; 384]);
@@ -1702,7 +1708,7 @@ mod annotation_tag_index_tests {
             current,
             &db,
             &events,
-            &events,
+            &flume::unbounded().0,
             &annotations,
             None,
             Some(tags),

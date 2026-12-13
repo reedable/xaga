@@ -10,7 +10,7 @@ export const DOMAIN_EVENT = [
   "annotation-tags:changed", // payload: AnnotationTagChange
   "entry-tags:changed", // payload: EntryTagChange; committed assignment delta
   "tag:created", // payload: Tag; emitted only for a newly committed definition
-  "unread:changed", // payload: Entry (schema-minted)
+  "unread:changed", // payload: Entry[] (schema-minted)
   "pins:organized", // payload: PinEdit; committed organization change
   "smart-folders:changed", // payload: none; a definition was saved or removed
   "pin:changed", // payload: { target: PinTarget, pinned: boolean }

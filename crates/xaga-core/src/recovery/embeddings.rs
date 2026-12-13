@@ -792,9 +792,15 @@ mod tests {
                 .unwrap();
             assert_eq!(sink.articles, ["entry"]);
             let article = read_article(dir.path(), "entry").await.unwrap();
-            crate::embeddings::sync_entry_row(&article, &db, &events, &events, &annotations)
-                .await
-                .unwrap();
+            crate::embeddings::sync_entry_row(
+                &article,
+                &db,
+                &events,
+                &flume::unbounded().0,
+                &annotations,
+            )
+            .await
+            .unwrap();
             let mut sink = CollectingSink { articles: vec![] };
             repair_entity_embeddings(dir.path(), &db, &mut sink, None)
                 .await
@@ -829,9 +835,15 @@ mod tests {
         assert_eq!(sink.articles, vec!["entry"]);
         let (tx, _) = flume::unbounded();
         let (annotation_tx, _) = flume::unbounded();
-        crate::embeddings::sync_entry_row(&article, &db, &tx, &tx, &annotation_tx)
-            .await
-            .unwrap();
+        crate::embeddings::sync_entry_row(
+            &article,
+            &db,
+            &tx,
+            &flume::unbounded().0,
+            &annotation_tx,
+        )
+        .await
+        .unwrap();
         let mut sink = CollectingSink { articles: vec![] };
         repair_entity_embeddings(dir.path(), &db, &mut sink, None)
             .await
@@ -1203,9 +1215,15 @@ mod tag_tests {
         assert_eq!(sink.articles.len(), 1);
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&sink.articles[0], &db, &events, &events, &annotations)
-            .await
-            .unwrap();
+        sync_entry_row(
+            &sink.articles[0],
+            &db,
+            &events,
+            &flume::unbounded().0,
+            &annotations,
+        )
+        .await
+        .unwrap();
         let row = db.get_entry("entry").await.unwrap().unwrap();
         let definitions = crate::tags::Tags::read(dir.path()).await.unwrap();
         assert_eq!(
@@ -1222,9 +1240,15 @@ mod tag_tests {
         repair_entity_embeddings(dir.path(), &db, &mut sink, Some(&writer))
             .await
             .unwrap();
-        sync_entry_row(&sink.articles[0], &db, &events, &events, &annotations)
-            .await
-            .unwrap();
+        sync_entry_row(
+            &sink.articles[0],
+            &db,
+            &events,
+            &flume::unbounded().0,
+            &annotations,
+        )
+        .await
+        .unwrap();
         assert_eq!(db.get_entry("entry").await.unwrap().unwrap().tags, row.tags);
         assert_eq!(
             crate::tags::Tags::read(dir.path()).await.unwrap(),

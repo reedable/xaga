@@ -6,7 +6,7 @@ struct Fixture {
     writer: LibraryWriter,
     db: EmbeddingsDb,
     events: Events,
-    unread: flume::Receiver<Entry>,
+    unread: flume::Receiver<Vec<Entry>>,
     bookmarked: flume::Receiver<Entry>,
 }
 
@@ -64,9 +64,10 @@ fn upsert(article: Article) -> EntryUpsert {
     }
 }
 
-fn changed_ids(events: &flume::Receiver<Entry>) -> Vec<(String, bool)> {
+fn changed_ids(events: &flume::Receiver<Vec<Entry>>) -> Vec<(String, bool)> {
     let mut ids: Vec<_> = events
         .try_iter()
+        .flatten()
         .map(|entry| (entry.id, entry.is_unread))
         .collect();
     ids.sort();
@@ -111,6 +112,7 @@ async fn state_batch_copies_saved_values_without_replacing_other_columns() {
         assert_eq!(row.topics, ["topic"]);
     }
     assert!(f.db.get_entry("unindexed").await.unwrap().is_none());
+    assert_eq!(f.unread.len(), 1);
     assert_eq!(
         changed_ids(&f.unread),
         [("a".into(), false), ("c".into(), false)]

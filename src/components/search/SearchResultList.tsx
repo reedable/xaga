@@ -89,9 +89,13 @@ export function SearchResultList({
   }, [searchQuery, search, embeddingStartupState]);
 
   useEffect(() => {
-    return onUnreadChanged((entry) => {
+    return onUnreadChanged((entries) => {
+      const changes = new Map(entries.map((entry) => [entry.id, entry]));
       setResults((prev) =>
-        prev.map((p) => (p.id === entry.id ? { ...p, ...entry } : p))
+        prev.map((entity) => {
+          const entry = changes.get(entity.id);
+          return entry ? { ...entity, ...entry } : entity;
+        })
       );
     });
   }, [onUnreadChanged]);

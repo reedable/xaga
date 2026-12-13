@@ -463,7 +463,7 @@ export interface Platform {
   onLibraryModeChanged(
     callback: (isLibraryReadOnly: boolean) => void
   ): Promise<UnlistenFn>;
-  onUnreadChanged(callback: (entry: Entry) => void): Promise<UnlistenFn>;
+  onUnreadChanged(callback: (entries: Entry[]) => void): Promise<UnlistenFn>;
   onBookmarkChanged(callback: (entry: Entry) => void): Promise<UnlistenFn>;
   onAnnotationChanged(
     callback: (entity: ListEntity) => void

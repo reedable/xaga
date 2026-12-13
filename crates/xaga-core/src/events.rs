@@ -28,7 +28,7 @@ pub enum DomainEvent {
     AnnotationTagsChanged(crate::tags::AnnotationTagChange),
     TagCreated(crate::tags::Tag),
     /// An entry's unread state changed.
-    UnreadChanged(Entry),
+    UnreadChanged(Vec<Entry>),
     /// An entry's bookmark state (or color) changed.
     BookmarkChanged(Entry),
     /// An article pin changed in its authoritative file.
@@ -134,7 +134,7 @@ mod tests {
                 id: String::new(),
                 name: String::new(),
             }),
-            DomainEvent::UnreadChanged(entry()),
+            DomainEvent::UnreadChanged(vec![entry()]),
             DomainEvent::BookmarkChanged(entry()),
             DomainEvent::EntryPinChanged(entry()),
             DomainEvent::PinsOrganized(crate::pins::PinEdit::RemoveGroup { id: "group".into() }),

@@ -293,7 +293,8 @@ export class MockPlatform implements Platform {
   ) {
     Object.assign(this.article(id), patch);
     const value = this.project(this.article(id));
-    this.emit(event, value);
+    if (event === "onUnreadChanged") this.emit(event, [value]);
+    else this.emit(event, value);
     return value;
   }
   quitApp: Platform["quitApp"] = async () => {};
@@ -977,11 +978,14 @@ export class MockPlatform implements Platform {
     // The failure scenario refuses the first Entry and saves the others.
     const refused =
       this.scenario === "mark-read-failure" ? ids.slice(0, 1) : [];
-    ids
+    const changed = ids
       .filter((id) => !refused.includes(id))
-      .forEach((id) =>
-        this.entryChange(id, { isUnread: false }, "onUnreadChanged")
-      );
+      .map((id) => {
+        const article = this.article(id);
+        article.isUnread = false;
+        return this.project(article);
+      });
+    if (changed.length > 0) this.emit("onUnreadChanged", changed);
     return refused.map((id) => ({
       code: "entry:io",
       message: "Could not save fixture read status.",

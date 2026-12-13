@@ -1320,12 +1320,12 @@ export class TauriPlatform implements Platform {
     return listen<unknown>(name, listener);
   }
 
-  onUnreadChanged(callback: (entry: Entry) => void): Promise<UnlistenFn> {
+  onUnreadChanged(callback: (entries: Entry[]) => void): Promise<UnlistenFn> {
     const name: DomainEvent = "unread:changed";
     const listener = decorate((e) => {
       const result = parseNativePayload(
         name,
-        EntrySchema.transform(toEntry),
+        EntrySchema.transform(toEntry).array(),
         e.payload
       );
       if (result.success) callback(result.data);

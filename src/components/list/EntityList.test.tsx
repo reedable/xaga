@@ -300,11 +300,13 @@ it("preserves the open list and hidden-sidebar header after unpinning or marking
   await render(undefined, true);
   mocks.pins = [];
   await act(async () =>
-    mocks.callbacks.onUnreadChanged({
-      ...article,
-      isUnread: false,
-      isPinned: false,
-    } as never)
+    mocks.callbacks.onUnreadChanged([
+      {
+        ...article,
+        isUnread: false,
+        isPinned: false,
+      },
+    ] as never)
   );
   expect(rows()).toHaveLength(3);
   expect(route.state.articleScopeId).toBe("article");
@@ -377,7 +379,7 @@ it("keeps a reading-state event that arrives while an older article snapshot is 
   );
   await render();
   await act(async () =>
-    mocks.callbacks.onUnreadChanged({ ...article, isUnread: false } as never)
+    mocks.callbacks.onUnreadChanged([{ ...article, isUnread: false }] as never)
   );
   await act(async () => resolve(snapshot));
   expect(rows()).toHaveLength(3);
@@ -613,7 +615,7 @@ it("browses mixed tag intersections and retains membership through state and ass
   await act(async () => rows()[0].click());
   expect(route.state.tagIds).toEqual(["tag-a", "tag-b"]);
   await act(async () => {
-    mocks.callbacks.onUnreadChanged({ ...article, isUnread: false } as never);
+    mocks.callbacks.onUnreadChanged([{ ...article, isUnread: false }] as never);
     mocks.callbacks.onBookmarkChanged({
       ...article,
       color: undefined,
@@ -1040,7 +1042,12 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
 }
 
 it("retains the current filter through Topic/article Back and Forward without adding filter history", async () => {
-  const second = { ...article, id: "second", title: "Second article" };
+  const second = {
+    ...article,
+    id: "second",
+    title: "Second article",
+    isUnread: true,
+  };
   mocks.topics.topics = [
     {
       __kind: "topic",
@@ -1058,9 +1065,19 @@ it("retains the current filter through Topic/article Back and Forward without ad
   await act(async () => route.selectEntity(article));
   const firstSelection = { ...route.state };
   await act(async () =>
-    mocks.callbacks.onUnreadChanged({ ...article, isUnread: false } as never)
+    mocks.callbacks.onUnreadChanged([
+      { ...article, isUnread: false },
+      { ...second, isUnread: false },
+    ] as never)
   );
   expect(rows()).toHaveLength(2);
+  for (const id of [article.id, second.id]) {
+    expect(
+      container
+        .querySelector(`[data-status-id="${id}"]`)
+        ?.getAttribute("data-unread")
+    ).toBe("false");
+  }
   await selectFilter("all");
   expect(route.state).toEqual(firstSelection);
   await act(async () => route.selectEntity(second));
@@ -1101,7 +1118,7 @@ it("scrolls only once on Back/Forward, never on clicks or article updates", asyn
   expect(mocks.scrollIntoView).toHaveBeenCalledTimes(1);
   await act(async () => route.replaceUrl("https://example.org/resolved"));
   await act(async () =>
-    mocks.callbacks.onUnreadChanged({ ...article, isUnread: false } as never)
+    mocks.callbacks.onUnreadChanged([{ ...article, isUnread: false }] as never)
   );
   expect(mocks.scrollIntoView).toHaveBeenCalledTimes(1);
   await act(async () => route.goForward());

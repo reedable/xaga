@@ -17,7 +17,7 @@ use crate::types::{Annotation, Article, Entry, Feed, Kind, ListEntity, Topic};
 fn emit_entry_changes(
     entry: &Entry,
     old: Option<&EmbeddingEntry>,
-    unread_tx: &flume::Sender<Entry>,
+    unread_tx: &flume::Sender<Vec<Entry>>,
     bookmarked_tx: &flume::Sender<Entry>,
 ) {
     let old_unread = old.is_some_and(|row| row.is_unread);
@@ -26,7 +26,7 @@ fn emit_entry_changes(
     let new_color = entry.color.as_deref().unwrap_or("");
     if old_unread != new_unread || old_color != new_color {
         if old_unread != new_unread {
-            let _ = unread_tx.send(entry.clone());
+            let _ = unread_tx.send(vec![entry.clone()]);
         }
         if old_color != new_color {
             let _ = bookmarked_tx.send(entry.clone());
@@ -296,7 +296,7 @@ fn preserve_indexed_fields(row: &mut EmbeddingEntry, existing: Option<&Embedding
 pub async fn sync_entry_row(
     article: &Article,
     db: &EmbeddingsDb,
-    unread_tx: &flume::Sender<Entry>,
+    unread_tx: &flume::Sender<Vec<Entry>>,
     bookmarked_tx: &flume::Sender<Entry>,
     annotation_tx: &flume::Sender<ListEntity>,
 ) -> Result<(), EmbeddingsError> {
@@ -316,7 +316,7 @@ pub async fn sync_entry_row(
 pub(crate) async fn sync_entry_row_with_tag_changes(
     article: &Article,
     db: &EmbeddingsDb,
-    unread_tx: &flume::Sender<Entry>,
+    unread_tx: &flume::Sender<Vec<Entry>>,
     bookmarked_tx: &flume::Sender<Entry>,
     annotation_tx: &flume::Sender<ListEntity>,
     tag_changes: Option<&std::collections::HashMap<String, bool>>,
@@ -410,7 +410,7 @@ async fn sync_entry_annotations(
 pub(crate) async fn sync_entry_rows(
     upserts: &[EntryUpsert],
     db: &EmbeddingsDb,
-    unread_tx: &flume::Sender<Entry>,
+    unread_tx: &flume::Sender<Vec<Entry>>,
     bookmarked_tx: &flume::Sender<Entry>,
     annotation_tx: &flume::Sender<ListEntity>,
 ) -> Result<bool, EmbeddingsError> {
@@ -485,7 +485,7 @@ pub(crate) async fn sync_entry_rows(
 pub(crate) async fn apply_saved_states(
     db: &EmbeddingsDb,
     saved: Vec<Entry>,
-    unread_tx: &flume::Sender<Entry>,
+    unread_tx: &flume::Sender<Vec<Entry>>,
     bookmarked_tx: &flume::Sender<Entry>,
 ) -> Result<(), EmbeddingsError> {
     let ids: Vec<String> = saved.iter().map(|entry| entry.id.clone()).collect();
@@ -518,9 +518,9 @@ pub(crate) async fn apply_saved_states(
     let mut result = Ok(());
     for (is_unread, entries) in unread {
         match db.set_unread_batch(&ids(&entries), is_unread).await {
-            Ok(()) => entries.into_iter().for_each(|entry| {
-                let _ = unread_tx.send(entry);
-            }),
+            Ok(()) => {
+                let _ = unread_tx.send(entries);
+            }
             Err(error) => result = Err(error),
         }
     }
@@ -847,9 +847,11 @@ pub(crate) async fn apply_state(
     is_unread: Option<bool>,
     color: Option<Option<String>>,
     is_pinned: Option<bool>,
-    unread_tx: &flume::Sender<Entry>,
+    unread_tx: &flume::Sender<Vec<Entry>>,
     bookmarked_tx: &flume::Sender<Entry>,
 ) -> Result<bool, EmbeddingsError> {
+    #[cfg(test)]
+    let started = std::time::Instant::now();
     let Some(mut row) = db.get_entry(id).await? else {
         return Ok(false);
     };
@@ -870,19 +872,18 @@ pub(crate) async fn apply_state(
     let new_unread = row.is_unread;
     let new_color = row.color.clone();
     let entry = entry_from_row(&row);
-    #[cfg(test)]
-    let started = std::time::Instant::now();
     db.upsert(row).await?;
     #[cfg(test)]
     if std::env::var_os("XAGA_BURST_ROWS").is_some() {
         eprintln!(
-            "state_commit id={id} elapsed_ms={:.3}",
+            "state_commit id={id} at_ms={:.3} elapsed_ms={:.3}",
+            super::service::burst_timestamp_ms(),
             started.elapsed().as_secs_f64() * 1000.0
         );
     }
 
     if new_unread != old_unread {
-        let _ = unread_tx.send(entry.clone());
+        let _ = unread_tx.send(vec![entry.clone()]);
     }
     if new_color != old_color {
         let _ = bookmarked_tx.send(entry);
@@ -1007,7 +1008,7 @@ mod tests {
 
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&entry, &db, &events, &events, &annotations)
+        sync_entry_row(&entry, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         embed_entry_vector_with(&entry, &db, false, |title, _| {
@@ -1158,7 +1159,7 @@ mod tests {
         sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
             .await
             .unwrap();
-        assert!(unread_changes.try_recv().unwrap().is_unread);
+        assert!(unread_changes.try_recv().unwrap()[0].is_unread);
         let mut row = db.get_entry(&id).await.unwrap().unwrap();
         assert_eq!(row.checksum, checksum(&source.meta.title, &source.content));
         assert!(row.vector.is_none());
@@ -1258,7 +1259,7 @@ mod tests {
         source.meta.color = Some("blue".into());
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&source, &db, &events, &events, &annotations)
+        sync_entry_row(&source, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         let mut row = db.get_entry(&source.meta.id).await.unwrap().unwrap();
@@ -1290,7 +1291,7 @@ mod tests {
             &source,
             &db,
             &events,
-            &events,
+            &flume::unbounded().0,
             &annotations,
             Some(&changes),
             None,
@@ -1321,7 +1322,7 @@ mod tests {
             row.tags
         );
         source.meta.tags = Some(vec!["Work".into()]);
-        sync_entry_row(&source, &db, &events, &events, &annotations)
+        sync_entry_row(&source, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         assert_eq!(
@@ -1329,7 +1330,7 @@ mod tests {
             vec![registry.tags[1].id.clone()]
         );
         source.meta.tags = Some(vec![]);
-        sync_entry_row(&source, &db, &events, &events, &annotations)
+        sync_entry_row(&source, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         assert!(
@@ -1361,7 +1362,7 @@ mod tests {
         queued.meta.tags = Some(vec!["Old".into()]);
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&queued, &db, &events, &events, &annotations)
+        sync_entry_row(&queued, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         let mut latest = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
@@ -1379,7 +1380,7 @@ mod tests {
         assert_eq!(completed.vector, Some(vec![0.5; 384]));
         let mut summary = queued.clone();
         summary.meta.tags = None;
-        sync_entry_row(&summary, &db, &events, &events, &annotations)
+        sync_entry_row(&summary, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         assert_eq!(
@@ -1387,7 +1388,7 @@ mod tests {
             completed.tags
         );
         summary.meta.tags = Some(Vec::new());
-        sync_entry_row(&summary, &db, &events, &events, &annotations)
+        sync_entry_row(&summary, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         assert!(
@@ -1408,7 +1409,7 @@ mod tests {
         let queued = article(vec![]);
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&queued, &db, &events, &events, &annotations)
+        sync_entry_row(&queued, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         for color in [Some("blue"), Some("green"), None] {
@@ -1419,7 +1420,7 @@ mod tests {
                 Some(color.map(str::to_owned)),
                 Some(true),
                 &events,
-                &events,
+                &flume::unbounded().0,
             )
             .await
             .unwrap();
@@ -1441,7 +1442,7 @@ mod tests {
         let queued = article(vec![annotation("deleted", "yellow")]);
         let (tx, _) = flume::unbounded();
         let (state_tx, _) = flume::unbounded();
-        sync_entry_row(&queued, &db, &state_tx, &state_tx, &tx)
+        sync_entry_row(&queued, &db, &state_tx, &flume::unbounded().0, &tx)
             .await
             .unwrap();
         sync_annotations(&article(vec![]), &db, &tx).await.unwrap();
@@ -1517,13 +1518,25 @@ mod tests {
         let mut current = article(vec![annotation("edited", "yellow")]);
         let (state_tx, _) = flume::unbounded();
         let (annotation_tx, _) = flume::unbounded();
-        sync_entry_row(&current, &db, &state_tx, &state_tx, &annotation_tx)
-            .await
-            .unwrap();
+        sync_entry_row(
+            &current,
+            &db,
+            &state_tx,
+            &flume::unbounded().0,
+            &annotation_tx,
+        )
+        .await
+        .unwrap();
         current.annotations[0].content = "a note edited outside the app".into();
-        sync_entry_row(&current, &db, &state_tx, &state_tx, &annotation_tx)
-            .await
-            .unwrap();
+        sync_entry_row(
+            &current,
+            &db,
+            &state_tx,
+            &flume::unbounded().0,
+            &annotation_tx,
+        )
+        .await
+        .unwrap();
         embed_annotations(&current, &db, |_, body| async move {
             assert_eq!(body, "a note edited outside the app");
             Ok(vec![0.1; 384])

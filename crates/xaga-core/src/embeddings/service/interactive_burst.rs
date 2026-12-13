@@ -75,35 +75,49 @@ async fn probe(
     id: &str,
     writer: &LibraryWriter,
     service: &EmbeddingService,
-    events: &flume::Receiver<Entry>,
+    events: &flume::Receiver<Vec<Entry>>,
 ) {
     let started = Instant::now();
     let job = mark_read(writer, id).await;
     let saved = started.elapsed();
     let pending = service.senders.interactive.len();
+    let enqueued_at = burst_timestamp_ms();
     service.enqueue(Tier::Interactive, job);
     let received = tokio::time::timeout(TIMEOUT, async {
         loop {
-            let entry = events.recv_async().await.unwrap();
-            if entry.id == id {
+            let entries = events.recv_async().await.unwrap();
+            if let Some(entry) = entries.into_iter().find(|entry| entry.id == id) {
                 return entry;
             }
         }
     })
     .await;
+    let received_at = burst_timestamp_ms();
     let visible = started.elapsed();
     println!(
-        "probe stage={stage} id={id} pending={pending} save_ms={:.3} visible_ms={:.3} timeout={}",
+        "probe stage={stage} id={id} pending={pending} enqueue_at_ms={enqueued_at:.3} received_at_ms={received_at:.3} save_ms={:.3} visible_ms={:.3} timeout={}",
         milliseconds(saved),
         milliseconds(visible),
         received.is_err()
     );
     assert!(!received.expect("read-state notification timeout").is_unread);
-    let rows = service
-        .read_handle()
-        .list_entries_by_ids(&[id.to_owned()])
-        .await
-        .unwrap();
+    // Match the database portion of the All Entities counts command.
+    let db = service.read_handle();
+    let count_started = Instant::now();
+    let counts = tokio::time::timeout(TIMEOUT, async {
+        db.reload().await?;
+        db.all_entities_counts().await
+    })
+    .await
+    .expect("All Entities count timeout")
+    .unwrap();
+    println!(
+        "counts stage={stage} id={id} elapsed_ms={:.3} unread={}",
+        milliseconds(count_started.elapsed()),
+        counts.unread_count
+    );
+
+    let rows = db.list_entries_by_ids(&[id.to_owned()]).await.unwrap();
     assert_eq!(rows.len(), 1);
     assert!(!rows[0].is_unread);
 }
@@ -254,12 +268,14 @@ async fn interactive_burst_responsiveness() {
         );
     };
 
+    baseline("idle", BURST + 7..BURST + PROBES).await;
+
     let embed_start = BURST + PROBES;
     let baseline_started = Instant::now();
     enqueue_embeddings(&service, &articles[embed_start..embed_start + EMBEDS]);
     tokio::join!(
-        baseline("baseline", BURST..BURST + 5),
-        observe_embeddings("baseline", &db, EMBEDS, baseline_started)
+        baseline("indexing", BURST..BURST + 5),
+        observe_embeddings("indexing", &db, EMBEDS, baseline_started)
     );
 
     // Persist the source changes first to model a burst of already-saved
@@ -339,7 +355,6 @@ async fn interactive_burst_responsiveness() {
         observe
     );
 
-    baseline("post", BURST + 7..BURST + PROBES).await;
     for batch in articles[..BURST].chunks(100) {
         let ids: Vec<_> = batch
             .iter()

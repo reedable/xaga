@@ -13,8 +13,10 @@ assigned to scheduling tiers.
   full comparison (`Job` in `crates/xaga-core/src/embeddings/`).
 - **Bulk actions use batch jobs.** `SyncStateBatch` and `UpsertEntryBatch` write
   many rows per database commit, at most `INDEX_BATCH_SIZE` (64) Entries at a
-  time. Producers queue one bounded job at a time or several in order; each Entry
-  keeps its UI events, and upserts keep their follow-up embedding.
+  time. Producers queue one bounded job at a time or several in order. Each
+  successful batch write of read status sends one `unread:changed` event
+  containing the Entries whose read status changed in that write. Individual
+  changes send a one-entry array. Upserts keep their follow-up embedding.
   `UpsertEntryBatch` carries the same values as `UpsertEntry`.
 - **`SyncStateBatch` reads the saved values.** It carries Entry IDs and copies
   read status and color from the files when it runs. A batch is queued after all

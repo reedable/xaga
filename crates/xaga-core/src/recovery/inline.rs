@@ -90,7 +90,7 @@ async fn process_inline(
     }
 
     // Recovery runs at startup; suppress change events to avoid flooding the UI.
-    let (noop_unread_tx, _) = flume::unbounded::<Entry>();
+    let (noop_unread_tx, _) = flume::unbounded::<Vec<Entry>>();
     let (noop_bookmarked_tx, _) = flume::unbounded::<Entry>();
     let (noop_annotation_tx, _) = flume::unbounded::<ListEntity>();
 

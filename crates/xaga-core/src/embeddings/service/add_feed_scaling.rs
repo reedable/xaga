@@ -107,11 +107,12 @@ async fn add_feed_at_design_scale() {
     let events = service.subscribe_to_unread_changed();
     let observed = seen.clone();
     tokio::spawn(async move {
-        while let Ok(entry) = events.recv_async().await {
+        while let Ok(entries) = events.recv_async().await {
+            let received = Instant::now();
             observed
                 .lock()
                 .unwrap()
-                .insert(entry.id.clone(), Instant::now());
+                .extend(entries.into_iter().map(|entry| (entry.id, received)));
         }
     });
     let background = service.subscribe_to_background_drained();

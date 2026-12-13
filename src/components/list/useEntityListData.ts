@@ -810,14 +810,18 @@ export function useEntityListData({
   }, [onEmbeddingsChanged, requestEntities, siteHostname]);
 
   useEffect(() => {
-    return onUnreadChanged((entry) => {
-      if (entry.id === articleScopeRef.current) {
+    return onUnreadChanged((entries) => {
+      const changes = new Map(entries.map((entry) => [entry.id, entry]));
+      const scopedEntry = changes.get(articleScopeRef.current ?? "");
+      if (scopedEntry) {
         articleStateRef.current = {
           version: articleStateRef.current.version + 1,
-          entry,
+          entry: scopedEntry,
         };
       }
-      setEntities((prev) => prev.map((p) => (p.id === entry.id ? entry : p)));
+      setEntities((prev) =>
+        prev.map((entry) => changes.get(entry.id) ?? entry)
+      );
     });
   }, [onUnreadChanged]);
 

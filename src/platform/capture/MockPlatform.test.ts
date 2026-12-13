@@ -9,8 +9,8 @@ describe("capture platform", () => {
   it("keeps collection counts and committed events consistent after edits", async () => {
     const platform = new MockPlatform();
     const events: string[] = [];
-    const stop = await platform.onUnreadChanged((entry) =>
-      events.push(entry.id)
+    const stop = await platform.onUnreadChanged((entries) =>
+      events.push(...entries.map((entry) => entry.id))
     );
     await platform.readArticle(signal(), "garden");
     expect(events).toEqual(["garden"]);

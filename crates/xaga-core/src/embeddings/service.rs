@@ -239,7 +239,7 @@ impl Senders {
 /// Outbound UI-notification senders, threaded into the job handlers.
 #[derive(Clone)]
 struct Events {
-    unread: flume::Sender<Entry>,
+    unread: flume::Sender<Vec<Entry>>,
     bookmarked: flume::Sender<Entry>,
     annotation: flume::Sender<ListEntity>,
 }
@@ -259,7 +259,7 @@ pub struct EmbeddingService {
     shutdown: Arc<tokio::sync::Notify>,
     priority_drained_rx: flume::Receiver<()>,
     background_drained_rx: flume::Receiver<()>,
-    unread_changed_rx: flume::Receiver<Entry>,
+    unread_changed_rx: flume::Receiver<Vec<Entry>>,
     bookmarked_changed_rx: flume::Receiver<Entry>,
     annotation_changed_rx: flume::Receiver<ListEntity>,
     restart_requested: Arc<AtomicBool>,
@@ -307,7 +307,7 @@ impl EmbeddingService {
         let (maintenance_tx, maintenance_rx) = flume::unbounded::<Job>();
         let (priority_drained_tx, priority_drained_rx) = flume::unbounded::<()>();
         let (background_drained_tx, background_drained_rx) = flume::unbounded::<()>();
-        let (unread_changed_tx, unread_changed_rx) = flume::unbounded::<Entry>();
+        let (unread_changed_tx, unread_changed_rx) = flume::unbounded();
         let (bookmarked_changed_tx, bookmarked_changed_rx) = flume::unbounded::<Entry>();
         let (annotation_changed_tx, annotation_changed_rx) = flume::unbounded::<ListEntity>();
 
@@ -402,7 +402,7 @@ impl EmbeddingService {
     }
 
     /// Returns a receiver that fires when an entry's is_unread state changes.
-    pub fn subscribe_to_unread_changed(&self) -> flume::Receiver<Entry> {
+    pub fn subscribe_to_unread_changed(&self) -> flume::Receiver<Vec<Entry>> {
         self.unread_changed_rx.clone()
     }
 
@@ -1183,6 +1183,14 @@ async fn handle_job(
             }
         }
         Job::SyncState { entity, state } => {
+            #[cfg(test)]
+            if std::env::var_os("XAGA_BURST_ROWS").is_some() {
+                eprintln!(
+                    "state_dispatch id={} at_ms={:.3}",
+                    entity.id,
+                    burst_timestamp_ms()
+                );
+            }
             if let Err(e) = apply_state(
                 db,
                 &entity.id,
@@ -1897,6 +1905,16 @@ mod annotation_assignment_queue_tests {
 mod add_feed_scaling;
 #[cfg(test)]
 mod batch_tests;
+#[cfg(test)]
+pub(super) fn burst_timestamp_ms() -> f64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f64()
+        * 1_000.0
+}
+
 #[cfg(test)]
 mod interactive_burst;
 #[cfg(test)]

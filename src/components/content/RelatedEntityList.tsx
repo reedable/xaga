@@ -86,9 +86,13 @@ export function RelatedEntityList({
   }, [abort, requestRelatedEntities, entityId, embeddingStartupState]);
 
   useEffect(() => {
-    return onUnreadChanged((entry) => {
+    return onUnreadChanged((entries) => {
+      const changes = new Map(entries.map((entry) => [entry.id, entry]));
       setEmbeddedEntities((prev) =>
-        prev.map((p) => (p.id === entry.id ? { ...p, ...entry } : p))
+        prev.map((entity) => {
+          const entry = changes.get(entity.id);
+          return entry ? { ...entity, ...entry } : entity;
+        })
       );
     });
   }, [onUnreadChanged]);

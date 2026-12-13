@@ -54,7 +54,7 @@ pub async fn mark_entry_read(
     if !state.document_indexing() {
         crate::events::emit_domain(
             &app,
-            xaga_core::events::DomainEvent::UnreadChanged(entry.clone()),
+            xaga_core::events::DomainEvent::UnreadChanged(vec![entry.clone()]),
         );
         return Ok(entry);
     }
@@ -89,7 +89,10 @@ pub async fn mark_entries_read(
     app: tauri::AppHandle,
 ) -> Result<Vec<EntryFailure>, AppError> {
     mark_read(ids, &state, |entry| {
-        crate::events::emit_domain(&app, xaga_core::events::DomainEvent::UnreadChanged(entry))
+        crate::events::emit_domain(
+            &app,
+            xaga_core::events::DomainEvent::UnreadChanged(vec![entry]),
+        )
     })
     .await
 }
@@ -170,7 +173,7 @@ pub async fn mark_entry_unread(
     if !state.document_indexing() {
         crate::events::emit_domain(
             &app,
-            xaga_core::events::DomainEvent::UnreadChanged(entry.clone()),
+            xaga_core::events::DomainEvent::UnreadChanged(vec![entry.clone()]),
         );
         return Ok(entry);
     }

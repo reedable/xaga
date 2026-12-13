@@ -1,9 +1,27 @@
-//! Manual smoke test of the committed unread event in the native webview.
+//! Manual smoke test of the committed unread event and count in the native webview.
 //! Requires the installed embedding model and the Vite server on port 1422.
 #![allow(dead_code, unused_imports)]
 include!("../src/lib.rs");
 #[path = "support/app_state.rs"]
 mod app_state;
+
+#[cfg(target_os = "macos")]
+mod timing {
+    use std::sync::OnceLock;
+    use std::time::Instant;
+
+    pub(super) static EVENT_EMITTED_MS: OnceLock<f64> = OnceLock::new();
+
+    pub(super) fn milliseconds() -> f64 {
+        static START: OnceLock<Instant> = OnceLock::new();
+        START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
+    }
+
+    #[tauri::command]
+    pub(super) fn read_state_probe_clock() -> (f64, Option<f64>) {
+        (milliseconds(), EVENT_EMITTED_MS.get().copied())
+    }
+}
 
 #[cfg(not(target_os = "macos"))]
 fn main() {}
@@ -29,11 +47,19 @@ fn main() {
 
     let mut context = app_context();
     context.config_mut().app.windows.clear();
+    context.runtime_authority_mut().__allow_command(
+        "read_state_probe_clock".into(),
+        tauri::utils::acl::ExecutionContext::Local,
+    );
     context.config_mut().build.dev_url = Some("http://127.0.0.1:1422".parse().unwrap());
 
     tauri::Builder::default()
         .manage(state)
-        .invoke_handler(tauri::generate_handler![commands::entries::mark_entry_read])
+        .invoke_handler(tauri::generate_handler![
+            commands::entries::mark_entry_read,
+            commands::entries::get_all_entities_counts,
+            timing::read_state_probe_clock
+        ])
         .setup(move |app| {
             let handle = app.handle().clone();
             let watchdog = handle.clone();
@@ -83,13 +109,20 @@ fn main() {
                 }
 
                 let unread = service.subscribe_to_unread_changed();
+                *handle.state::<AppState>().embeddings_read.lock().unwrap() = Some(db);
                 *handle.state::<AppState>().embedding_service.lock().unwrap() = Some(service);
                 let event_handle = handle.clone();
                 tauri::async_runtime::spawn(async move {
-                    while let Ok(entry) = unread.recv_async().await {
+                    while let Ok(entries) = unread.recv_async().await {
+                        if entries
+                            .iter()
+                            .any(|entry| entry.id == id && !entry.is_unread)
+                        {
+                            let _ = timing::EVENT_EMITTED_MS.set(timing::milliseconds());
+                        }
                         events::emit_domain(
                             &event_handle,
-                            xaga_core::events::DomainEvent::UnreadChanged(entry),
+                            xaga_core::events::DomainEvent::UnreadChanged(entries),
                         );
                     }
                 });
@@ -111,7 +144,7 @@ fn main() {
                 loop {
                     if let Some(window) = handle.get_webview_window("main") {
                         let title = window.title().unwrap();
-                        if title == "PASS: committed read state received" {
+                        if title.starts_with("PASS: committed read state and count received") {
                             let entry = xaga_core::persistence::entries::read_entry(
                                 &handle.state::<AppState>().library_path(),
                                 id,
