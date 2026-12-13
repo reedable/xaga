@@ -1,15 +1,11 @@
-import {
-  Checkbox,
-  ListItemButton,
-  ListItemText,
-  Typography,
-} from "@mui/material";
+import { LocalOffer } from "@mui/icons-material";
+import { Typography } from "@mui/material";
 import type { Tag } from "../../domain";
 import useRouter from "../../hooks/useRouter";
 import { useTags } from "../../providers/TagsContext";
 import ExpandableList from "./ExpandableList";
+import SidebarEntity from "./SidebarEntity";
 import { TagActions } from "../TagActions";
-import css from "./TagList.module.css";
 
 export default function TagList({
   tags,
@@ -45,7 +41,6 @@ export default function TagList({
   return (
     <ExpandableList
       section="tags"
-      className={css.TagList}
       label="Tags"
       count={tags.length}
       isExpanded={isExpanded}
@@ -54,45 +49,35 @@ export default function TagList({
       {!hasLoaded && <Typography role="status">Loading tags…</Typography>}
 
       {options.map((tag) => (
-        <div
-          key={tag.id}
-          className="TagActionRow"
-          style={{ display: "flex", alignItems: "center" }}
-        >
-          <ListItemButton
-            role="checkbox"
-            aria-checked={selected.includes(tag.id)}
+        <div key={tag.id} className="TagActionRow">
+          <SidebarEntity
+            component="div"
+            testId="tag-row"
+            collection={{
+              id: tag.id,
+              title: tag.name,
+              entryCount: 0,
+              unreadCount: 0,
+            }}
+            icon={LocalOffer}
             selected={selected.includes(tag.id)}
-            onClick={() =>
-              selectTags(
-                selected.includes(tag.id)
-                  ? selected.filter((id) => id !== tag.id)
-                  : [...selected, tag.id]
-              )
+            status={
+              deleting.includes(tag.id)
+                ? "Deleting…"
+                : merging.some((merge) => merge.survivorId === tag.id)
+                  ? "Merging…"
+                  : renaming.includes(tag.id)
+                    ? "Renaming…"
+                    : undefined
             }
-          >
-            <Checkbox
-              checked={selected.includes(tag.id)}
-              tabIndex={-1}
-              disableRipple
-              slotProps={{ input: { "aria-hidden": true } }}
-            />
-            <ListItemText
-              primary={tag.name}
-              secondary={
-                deleting.includes(tag.id)
-                  ? "Deleting…"
-                  : merging.some((merge) => merge.survivorId === tag.id)
-                    ? "Merging…"
-                    : renaming.includes(tag.id)
-                      ? "Renaming…"
-                      : undefined
-              }
-            />
-          </ListItemButton>
-          {definitions.some((item) => item.id === tag.id) && (
-            <TagActions tag={tag} />
-          )}
+            // Choosing a tag replaces the selection; choosing it again keeps it.
+            onSelectCollection={() => selectTags([tag.id])}
+            renderSecondaryAction={
+              definitions.some((item) => item.id === tag.id)
+                ? () => <TagActions tag={tag} />
+                : undefined
+            }
+          />
         </div>
       ))}
     </ExpandableList>

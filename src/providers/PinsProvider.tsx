@@ -1,4 +1,5 @@
 import { onArticleMoved, onTrashEmptied } from "../events/trash";
+import { subscribe } from "../hooks/useEvents";
 import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import {
   useEffect,
@@ -54,6 +55,12 @@ export default function PinsProvider({ children }: { children: ReactNode }) {
     })().catch((error) => {
       if (active) pushError(error);
     });
+    // A tag merge replaces its pins as its last step, before the merge retires.
+    const stopTags = subscribe(() =>
+      platform.onTagsChanged(() => {
+        if (active) void refresh().catch(pushError);
+      })
+    );
     const stopTrash = onArticleMoved(() => void refresh().catch(pushError));
     const stopEmpty = onTrashEmptied(() => void refresh().catch(pushError));
     return () => {
@@ -61,6 +68,7 @@ export default function PinsProvider({ children }: { children: ReactNode }) {
       state.active = false;
       ++state.generation;
       stop?.();
+      stopTags();
       stopTrash();
       stopEmpty();
     };

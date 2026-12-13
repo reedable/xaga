@@ -7,6 +7,7 @@ import {
   History,
   Newspaper,
   Language,
+  LocalOffer as TagIcon,
   RssFeed,
 } from "@mui/icons-material";
 import {
@@ -71,6 +72,7 @@ export default function ShortcutList({
     siteHostname,
     historyPeriod,
     smartFolderId,
+    tagIds,
   } = state;
   const [, abortControllerRef] = useAbortController();
   const { loadingFeedIds } = useFeeds(abortControllerRef);
@@ -185,19 +187,21 @@ export default function ShortcutList({
                   ? `shortcut:${shortcut.id}`
                   : undefined
               }
-              key={`${isEntry(shortcut) ? "entry" : isFeed(shortcut) ? "feed" : isSite(shortcut) ? "site" : "topic"}:${shortcut.id}`}
+              key={`${isEntry(shortcut) ? "entry" : isFeed(shortcut) ? "feed" : isSite(shortcut) ? "site" : shortcut.__kind === "tag" ? "tag" : "topic"}:${shortcut.id}`}
               icon={
                 shortcut.__kind === "history"
                   ? History
-                  : isSite(shortcut)
-                    ? Language
-                    : isFeed(shortcut)
-                      ? RssFeed
-                      : isTopic(shortcut)
-                        ? FeedIcon
-                        : isEntry(shortcut)
-                          ? Newspaper
-                          : FolderOutlined
+                  : shortcut.__kind === "tag"
+                    ? TagIcon
+                    : isSite(shortcut)
+                      ? Language
+                      : isFeed(shortcut)
+                        ? RssFeed
+                        : isTopic(shortcut)
+                          ? FeedIcon
+                          : isEntry(shortcut)
+                            ? Newspaper
+                            : FolderOutlined
               }
               loading={
                 isFeed(shortcut)
@@ -208,13 +212,15 @@ export default function ShortcutList({
                 shortcut.__kind === "history"
                   ? JSON.stringify(shortcut.historyPeriod) ===
                     JSON.stringify(historyPeriod)
-                  : isSite(shortcut)
-                    ? siteHostname === shortcut.id
-                    : isFeed(shortcut)
-                      ? feedId === shortcut.id
-                      : isTopic(shortcut)
-                        ? topicId === shortcut.id
-                        : isEntry(shortcut) && articleScopeId === shortcut.id
+                  : shortcut.__kind === "tag"
+                    ? tagIds?.length === 1 && tagIds[0] === shortcut.id
+                    : isSite(shortcut)
+                      ? siteHostname === shortcut.id
+                      : isFeed(shortcut)
+                        ? feedId === shortcut.id
+                        : isTopic(shortcut)
+                          ? topicId === shortcut.id
+                          : isEntry(shortcut) && articleScopeId === shortcut.id
               }
               onSelectCollection={selectShortcutTarget}
               renderSecondaryAction={

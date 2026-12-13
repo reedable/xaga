@@ -39,7 +39,11 @@ test("assigns Annotation tags, browses the passage, and retains tags through rec
   ).toHaveAttribute("aria-pressed", "true");
   await control(drawer, "button", "close-details").click();
   await control(page, "button", "sidebar-tags-toggle").click();
-  await page.getByRole("checkbox", { name: "Passages", exact: true }).click();
+  const tagRow = control(page, "list", "sidebar-tags-list").getByRole(
+    "button",
+    { name: "Passages", exact: true }
+  );
+  await tagRow.click();
   const passage = page.getByRole("button", { name: /^Small changes/ });
   await expect(passage).toBeVisible();
   await passage.click();
@@ -47,9 +51,7 @@ test("assigns Annotation tags, browses the passage, and retains tags through rec
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     garden
   );
-  await expect(
-    page.getByRole("checkbox", { name: "Passages", exact: true })
-  ).toBeChecked();
+  await expect(tagRow).toHaveAttribute("aria-current", "true");
 });
 
 test("shows annotation assignments read-only in the narrow drawer", async ({

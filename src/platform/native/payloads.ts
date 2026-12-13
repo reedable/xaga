@@ -398,7 +398,14 @@ export const tagSnapshotSchema = z.object({
 const target = z.union([
   z
     .object({
-      type: z.enum(["entry", "feed", "topic", "smart-folder", "history"]),
+      type: z.enum([
+        "entry",
+        "feed",
+        "topic",
+        "smart-folder",
+        "history",
+        "tag",
+      ]),
       id: z.string(),
     })
     .strict(),

@@ -2006,6 +2006,18 @@ export class MockPlatform implements Platform {
       ];
     });
     this.data.tags = this.data.tags.filter((tag) => tag.id !== sourceId);
+    // Mirrors the native merge: one pin on the survivor, in the destination's place.
+    const source = findPinPosition(this.pins, { type: "tag", id: sourceId });
+    const target = findPinPosition(this.pins, {
+      type: "tag",
+      id: destinationId,
+    });
+    if (target) {
+      target.siblings[target.index] = { type: "tag", id: destinationId };
+      if (source) source.siblings.splice(source.index, 1);
+    } else if (source) {
+      source.siblings[source.index] = { type: "tag", id: destinationId };
+    }
     const snapshot = await this.readTagStatus(new AbortController().signal);
     this.emit("onTagsChanged", {
       ...snapshot,

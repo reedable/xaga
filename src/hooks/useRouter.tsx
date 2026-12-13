@@ -26,7 +26,7 @@ import {
 } from "../types";
 import Logger from "../utils/Logger";
 import { ALL_ENTITIES } from "../Shortcuts";
-import type { SmartFolderShortcut } from "../utils/projectPinTree";
+import type { SmartFolderShortcut, TagShortcut } from "../utils/projectPinTree";
 import { useHistoryNavigation } from "../providers/HistoryNavigationContext";
 import type { HistoryCollection, HistoryPeriod } from "../readingHistory";
 import validateSearchInput from "../utils/validateSearchInput";
@@ -211,22 +211,26 @@ export default function useRouter() {
         | Entry
         | Shortcut
         | SmartFolderShortcut
+        | TagShortcut
         | HistoryCollection
     ) =>
       "__kind" in target && target.__kind === "smart-folder"
         ? selectSmartFolder(target.id)
-        : "historyPeriod" in target
-          ? selectHistoryPeriod((target as HistoryCollection).historyPeriod)
-          : isEntry(target)
-            ? selectArticleScope(target)
-            : isShortcut(target)
-              ? selectShortcut(target)
-              : selectCollection(target),
+        : "__kind" in target && target.__kind === "tag"
+          ? selectTags([target.id])
+          : "historyPeriod" in target
+            ? selectHistoryPeriod((target as HistoryCollection).historyPeriod)
+            : isEntry(target)
+              ? selectArticleScope(target)
+              : isShortcut(target)
+                ? selectShortcut(target)
+                : selectCollection(target),
     [
       selectArticleScope,
       selectShortcut,
       selectCollection,
       selectSmartFolder,
+      selectTags,
       selectHistoryPeriod,
     ]
   );

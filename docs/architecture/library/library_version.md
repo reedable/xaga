@@ -126,6 +126,14 @@ advances the manifest through the shared converter without rewriting saved
 records. A Smart Folder definition saved by an earlier format has no shortcut,
 and the upgrade does not add one.
 
+## Tag shortcuts in 0.25
+
+The 0.25 format adds the `tag` target to `pins.yaml`; see
+[Tag shortcuts](pins.md#tag-shortcuts-025). The explicit upgrade advances the
+manifest through the shared converter without rewriting saved records. Existing
+tags have no shortcut, and the upgrade does not add one. Older applications
+cannot edit a 0.25 library; their version mismatch selects read-only mode.
+
 ## Reading History in 0.24
 
 The optional `reading_history` field in `metadata/library.yaml` stores whether

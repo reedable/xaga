@@ -1,6 +1,6 @@
 export type PinTarget =
   | {
-      type: "entry" | "feed" | "topic" | "smart-folder" | "history";
+      type: "entry" | "feed" | "topic" | "smart-folder" | "history" | "tag";
       id: string;
     }
   | { type: "site"; hostname: string };

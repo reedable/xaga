@@ -74,7 +74,11 @@ Relevant code: `src/components/list/EntityList.tsx`,
 ## Tag browsing
 
 The Tags sidebar section and the Tags options in the existing selectable header
-share the route's selected tag IDs. Multiple selections intersect: each article or annotation
+share the route's selected tag IDs. A sidebar tag row selects one tag: choosing
+it replaces the route's selected tags, and choosing the selected row keeps it
+selected. The sidebar row is a collection row like a Feed's, with `aria-current`
+and no checkbox. The header keeps its multi-select options, and a route can hold
+several tags. Multiple selections intersect: each article or annotation
 must directly carry every selected identity. Parent and annotation assignments
 are never combined. An empty selection in Tags browsing has the same mixed
 Entry/Annotation membership as All items under the current filters.
@@ -89,8 +93,9 @@ and ordering numbers naturally (Tag 2 before Tag 10). Sorting changes the displa
 
 The header menu remains open while toggling Tags, applying each choice
 immediately. Choosing another collection closes it and leaves Tags browsing.
-Sidebar choices expose checkbox state and keyboard activation; the header uses
-MUI's keyboard-operable multi-select options. Browsing is available read-only.
+Sidebar rows expose their selected state through `aria-current` and keyboard
+activation; the header uses MUI's keyboard-operable multi-select options.
+Browsing is available read-only.
 
 Labels come from the current library registry. Renaming a definition updates its
 label without changing the selected identity or reloading list membership. A
@@ -118,6 +123,15 @@ debouncing; results from earlier selections are discarded.
 
 See [Tag query API](../library/tags.md#tag-query-api) and
 [query scaling](../runtime/design_scale.md#tag-query-scaling).
+
+### Tag shortcuts
+
+Opening a tag shortcut, from the sidebar, the selectable header, or the native
+menu, opens Tags browsing with only that tag selected, as choosing its sidebar
+row does. It uses the typed target identity and existing navigation behavior, and
+a shortcut shows no unread count. A shortcut whose tag is retired stays as a
+"Shortcut unavailable" row until the user removes it. See
+[Tag shortcuts](../library/pins.md#tag-shortcuts-025).
 
 ## Filtering within a collection
 

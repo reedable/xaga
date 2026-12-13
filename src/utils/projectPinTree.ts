@@ -11,10 +11,17 @@ export type SmartFolderShortcut = Countable & {
   /** A saved Topic or Tag no longer resolves. */
   unavailable: boolean;
 };
+/** A pinned Tag; it shows no unread count and contributes zero to totals. */
+export type TagShortcut = Countable & {
+  __kind: "tag";
+  id: string;
+  title: string;
+};
 export type ShortcutTarget =
   | Collection
   | (Entry & Countable)
   | SmartFolderShortcut
+  | TagShortcut
   | HistoryCollection;
 export type ShortcutNode = {
   reference: PinNodeRef;
