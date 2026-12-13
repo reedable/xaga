@@ -1562,3 +1562,154 @@ async fn listed_entities_are_dated_and_ordered_by_publisher_times() {
         ]
     );
 }
+
+/// Measures one Entry vector write at the design target without running the model.
+#[tokio::test]
+#[ignore = "loads an isolated two-million-row index"]
+async fn entry_vector_write_at_design_scale() {
+    use std::time::Instant;
+
+    const ROWS: usize = 2_000_000;
+    const SAMPLES: usize = 24;
+    const VECTOR_SIZE: usize = EMBEDDING_DIM as usize;
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    for start in (0..ROWS).step_by(32_768) {
+        let rows = (start..(start + 32_768).min(ROWS))
+            .map(|i| {
+                let mut row = sample(&format!("entry-{i}"), "entry", None);
+                row.checksum = format!("content-{i}");
+                row.color = "blue".into();
+                row.tags.push(TAG_A.into());
+                row.entities.push(format!("annotation-{i}"));
+                row
+            })
+            .collect();
+        db.add_batch(rows).await.unwrap();
+    }
+
+    if crate::embeddings::model::model_present() {
+        let embedder = crate::embeddings::model::load_default_embedder()
+            .await
+            .unwrap();
+        let body = "The archive carries a collection of articles and annotations. ".repeat(30);
+        embedder.embed("Fixture Entry", &body).unwrap();
+        let mut times = Vec::with_capacity(SAMPLES);
+        for i in 0..SAMPLES {
+            let title = format!("Fixture Entry {i}");
+            let started = Instant::now();
+            let embedding = embedder.embed(&title, &body).unwrap();
+            times.push(started.elapsed());
+            assert_eq!(embedding.len(), VECTOR_SIZE);
+        }
+        times.sort_unstable();
+        println!(
+            "model: median={:?} max={:?}",
+            times[SAMPLES / 2],
+            times.last().unwrap()
+        );
+    } else {
+        println!("model: skipped; default model is absent");
+    }
+
+    for (mode, value) in [("pending", 0.125_f32), ("replacement", 0.25)] {
+        if mode == "replacement" {
+            db.ensure_indexes().await.unwrap();
+        }
+        let vector = vec![value; VECTOR_SIZE];
+        let mut reads = Vec::new();
+        let mut writes = [Vec::new(), Vec::new()];
+        for i in 0..SAMPLES * 2 {
+            let id = format!("entry-{}", i * (ROWS / (SAMPLES * 2)));
+            let read = Instant::now();
+            let mut row = db.get_entry(&id).await.unwrap().unwrap();
+            reads.push(read.elapsed());
+            assert_eq!(row.vector.is_some(), mode == "replacement");
+            let variant = (i + usize::from(mode == "replacement")) % 2;
+            let started = Instant::now();
+            match variant {
+                0 => {
+                    row.vector = Some(vector.clone());
+                    db.upsert(row).await.unwrap();
+                }
+                _ => {
+                    let predicate = format!(
+                        "kind = 'entry' AND id = '{id}' AND checksum = '{}'",
+                        row.checksum
+                    );
+                    let expression =
+                        format!("[{}]", vec![value.to_string(); VECTOR_SIZE].join(", "));
+                    let updated = db
+                        .table
+                        .update()
+                        .only_if(predicate)
+                        .column("vector", &expression)
+                        .column("checksum", format!("'{}'", row.checksum))
+                        .execute()
+                        .await
+                        .unwrap();
+                    assert_eq!(updated.rows_updated, 1);
+                    let elapsed = started.elapsed();
+                    let after = db.get_entry(&id).await.unwrap().unwrap();
+                    assert_eq!(after.vector.as_deref(), Some(vector.as_slice()));
+                    assert_eq!(after.checksum, row.checksum);
+                    assert_eq!(after.tags, row.tags);
+                    assert_eq!(after.topics, row.topics);
+                    assert_eq!(after.entities, row.entities);
+                    assert_eq!(after.is_pinned, row.is_pinned);
+                    assert_eq!(after.is_unread, row.is_unread);
+                    assert_eq!(after.color, row.color);
+                    writes[variant].push(elapsed);
+                    continue;
+                }
+            }
+            writes[variant].push(started.elapsed());
+        }
+        for (operation, times) in [("read", &mut reads), ("delete+insert", &mut writes[0])] {
+            times.sort_unstable();
+            println!(
+                "{mode} {operation}: median={:?} max={:?}",
+                times[times.len() / 2],
+                times.last().unwrap()
+            );
+        }
+        writes[1].sort_unstable();
+        println!(
+            "{mode} targeted: median={:?} max={:?}",
+            writes[1][SAMPLES / 2],
+            writes[1].last().unwrap()
+        );
+    }
+
+    let expression = format!("[{}]", vec!["0.125"; VECTOR_SIZE].join(", "));
+    let stale = db
+        .table
+        .update()
+        .only_if("kind = 'entry' AND id = 'entry-0' AND checksum = 'stale'")
+        .column("vector", &expression)
+        .execute()
+        .await
+        .unwrap();
+    assert_eq!(stale.rows_updated, 0);
+    drop(db);
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let persisted = db.get_entry("entry-0").await.unwrap().unwrap();
+    assert_eq!(persisted.vector, Some(vec![0.25; VECTOR_SIZE]));
+    assert_eq!(persisted.checksum, "content-0");
+    for (id, expected) in [("missing", 0), ("duplicate", 2)] {
+        if expected > 0 {
+            db.add_batch((0..expected).map(|_| sample(id, "entry", None)).collect())
+                .await
+                .unwrap();
+        }
+        let result = db
+            .table
+            .update()
+            .only_if(format!("id = '{id}'"))
+            .column("vector", &expression)
+            .execute()
+            .await
+            .unwrap();
+        assert_eq!(result.rows_updated, expected as u64);
+    }
+}
