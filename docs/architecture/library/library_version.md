@@ -141,6 +141,17 @@ reading history is enabled for the library. An absent field defaults to disabled
 The library writer serializes changes through the manifest lane, and explicit
 library upgrades preserve the preference.
 
+## Entry first-seen time in 0.25
+
+The 0.25 format adds the `created` field to a saved Feed's entries, in the
+`urn:xaga:atom` namespace. It holds the time Xaga first saw the Entry. An
+Entry's `<updated>` means only the update time the publisher stated, and
+`1970-01-01T00:00:00Z` means the publisher stated none. See
+[Entry timestamps](../runtime/entry_timestamps.md#saved-representation). Explicit
+upgrade advances the manifest through the shared converter without rewriting
+saved Feeds or Entries. Entries saved before 0.25 have no `created` field and
+keep the dates they were saved with.
+
 ## Runtime opening
 
 At startup the app reads the selected library's manifest before creating its main
