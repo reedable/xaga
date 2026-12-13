@@ -280,6 +280,9 @@ export function EntityTags({
                 type="button"
                 clickable
                 size="small"
+                className={
+                  assigned.has(tag.id) ? undefined : css.TagChipOutlined
+                }
                 aria-pressed={assigned.has(tag.id)}
                 color={assigned.has(tag.id) ? "primary" : "default"}
                 variant={assigned.has(tag.id) ? "filled" : "outlined"}
