@@ -269,7 +269,8 @@ Tags give articles, stored PDFs, and annotations labels you choose:
 1. Open an article or stored PDF and select **Tags** in **Article details**. To tag an
    annotation, click its highlighted passage, choose **Show annotation details**,
    and select **Tags** in **Annotation details**.
-2. Click a tag to assign it; click it again to remove that assignment. For a new
+2. Tags are grouped by the first character of their names, with a line between
+   groups. Click a tag to assign it; click it again to remove that assignment. For a new
    tag, type its name in **Find or create a tag**, then click **Create “name”**.
 3. Expand **Tags** in the sidebar and select tags to browse matching articles, PDFs, and annotations.
    Each result must have every selected tag itself; tags on an article and its

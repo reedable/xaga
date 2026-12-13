@@ -82,3 +82,42 @@ test("shows annotation assignments read-only in the narrow drawer", async ({
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
 });
+
+test("groups Article tags and keeps chips from shifting when selected", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openArticle(page, garden);
+  await control(page, "tab", "inspector-tags").click();
+  const tags = control(page, "group", "annotation-tags");
+  for (const name of ["Apple", "#hash", "2nd"]) {
+    await control(page, "textbox", "tag-search").fill(name);
+    await control(page, "button", "create-tag").click();
+    await expect(
+      tags.getByRole("button", { name, exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+  }
+  await control(page, "textbox", "tag-search").fill("");
+  await expect(tags.getByRole("button")).toHaveText([
+    "#hash",
+    "2nd",
+    "Apple",
+    "Outdoors",
+    "Projects",
+  ]);
+  const apple = tags.getByRole("button", { name: "Apple", exact: true });
+  const outdoors = tags.getByRole("button", {
+    name: "Outdoors",
+    exact: true,
+  });
+  const before = await outdoors.boundingBox();
+  await apple.click();
+  await expect(apple).toHaveAttribute("aria-pressed", "false");
+  expect(await outdoors.boundingBox()).toEqual(before);
+  const rows = await tags
+    .getByRole("button")
+    .evaluateAll((items) =>
+      items.map((item) => Math.round(item.getBoundingClientRect().top))
+    );
+  expect(new Set(rows).size).toBeGreaterThanOrEqual(4);
+});

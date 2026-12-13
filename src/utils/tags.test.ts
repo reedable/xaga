@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { resolveMergedTagIds, retainTagMerges } from "./tags";
+import {
+  groupTagsByFirstCharacter,
+  resolveMergedTagIds,
+  retainTagMerges,
+} from "./tags";
 
 it("retains every losing identity when the same survivor wins successive merges", () => {
   const merge = (
@@ -13,4 +17,48 @@ it("retains every losing identity when the same survivor wins successive merges"
   expect(
     resolveMergedTagIds(["b", "c", "a", "d", "unrelated"], history)
   ).toEqual(["d", "unrelated"]);
+});
+
+it("groups tags case-insensitively by first code point, with symbol groups first", () => {
+  const names = [
+    "beta",
+    "Alpha",
+    "alpine",
+    "2nd",
+    "#b",
+    "10th",
+    "#a",
+    "_x",
+    "😀",
+    "٣",
+    "𝒜",
+  ];
+  const groups = groupTagsByFirstCharacter(
+    names.map((name) => ({ id: name, name }))
+  );
+  const symbols = groups.filter(({ key }) => !/^[\p{L}\p{Nd}]/u.test(key));
+  expect(groups.slice(0, symbols.length)).toEqual(symbols);
+  expect(symbols.map(({ key }) => key).sort()).toEqual(["#", "_", "😀"].sort());
+  const byKey = new Map(
+    groups.map(({ key, tags }) => [key, tags.map(({ name }) => name)])
+  );
+  expect(byKey.get("a")).toEqual(["Alpha", "alpine"]);
+  expect(byKey.get("1")).toEqual(["10th"]);
+  expect(byKey.get("٣")).toEqual(["٣"]);
+  expect(byKey.get("2")).toEqual(["2nd"]);
+  expect(byKey.get("#")).toEqual(["#a", "#b"]);
+  expect(byKey.get("𝒜")).toEqual(["𝒜"]);
+  expect(groups.map(({ tags }) => tags.length).reduce((a, b) => a + b)).toBe(
+    names.length
+  );
+});
+
+it("does not normalize names when grouping", () => {
+  const composed = "\u00e9clair";
+  const decomposed = "e\u0301clair";
+  const groups = groupTagsByFirstCharacter([
+    { id: "1", name: composed },
+    { id: "2", name: decomposed },
+  ]);
+  expect(groups.map(({ key }) => key).sort()).toEqual(["e", "\u00e9"].sort());
 });
