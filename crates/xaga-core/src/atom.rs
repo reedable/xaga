@@ -654,8 +654,22 @@ fn mark_deleted(entry: &mut AtomEntry, prefix: &str) {
     set_local_entry_field(entry, prefix, "deleted", "true");
 }
 
-/// Local entry field holding the time Xaga first saw the entry.
-const CREATED_AT: &str = "created_at";
+// How a saved entry's times map to `Entry` (`docs/architecture/runtime/entry_timestamps.md`):
+//
+//   `Entry` field   saved `.atom` entry       holds
+//   `updated_at`    `<updated>`               the update time the publisher stated;
+//                                             the epoch when it stated none
+//   `published_at`  `<published>`             the publication time the publisher
+//                                             stated; absent when it stated none
+//   `created_at`    `<xaga:created>`          the time Xaga first saw the entry
+//
+// `<updated>` and `<published>` are Atom's own elements and hold only the
+// publisher's statements. The persisted name is `created`, and the code name is
+// `created_at`.
+
+/// Local entry field holding the time Xaga first saw the entry. It is the
+/// entry's `created_at`.
+const CREATED: &str = "created";
 
 /// The time Atom entries record when the publisher stated none: the Unix epoch,
 /// which `atom_syndication` also reads for an `<updated>` element it does not find.
@@ -666,7 +680,7 @@ fn no_time() -> DateTime<FixedOffset> {
 /// The time Xaga first saw a saved entry. An absent or unparseable field means
 /// no time.
 fn entry_created_at(feed: &Atom, entry: &AtomEntry) -> DateTime<FixedOffset> {
-    local_entry_fields(feed, entry, CREATED_AT)
+    local_entry_fields(feed, entry, CREATED)
         .find_map(|field| DateTime::parse_from_rfc3339(field.value.as_deref()?).ok())
         .unwrap_or_else(no_time)
 }
@@ -919,7 +933,7 @@ fn to_atom_person(src: &atom_parser::model::Person) -> atom_persistence::Person 
 /// time the publisher stated, taken from the item only for the formats whose
 /// items carry one: `feed-rs` copies an RSS channel's `<lastBuildDate>` onto every
 /// item, and that date is not a statement about the item. The entry's
-/// `created_at` is the time Xaga first saw it.
+/// `created` extension is the time Xaga first saw it.
 fn to_atom_entry(
     src: &atom_parser::model::Entry,
     feed_type: &atom_parser::model::FeedType,
@@ -946,7 +960,7 @@ fn to_atom_entry(
         | atom_parser::model::FeedType::RSS2 => None,
     };
     entry.set_updated(stated_update.map_or_else(no_time, to_fixed));
-    set_local_entry_field(&mut entry, prefix, CREATED_AT, &now_fixed().to_rfc3339());
+    set_local_entry_field(&mut entry, prefix, CREATED, &now_fixed().to_rfc3339());
     if let Some(pub_date) = src.published {
         entry.set_published(to_fixed(pub_date));
     }
@@ -1215,7 +1229,14 @@ mod tests {
         let feed = refreshed(&atom_entry(
             "<updated>2024-03-01T10:00:00Z</updated><published>2024-02-01T10:00:00Z</published>",
         ));
-        let saved = parse_atom(&String::from_utf8(atom_to_xml(&feed).unwrap()).unwrap()).unwrap();
+        let xml = String::from_utf8(atom_to_xml(&feed).unwrap()).unwrap();
+        assert!(xml.contains(r#"xmlns:xaga="urn:xaga:atom""#), "{xml}");
+        assert!(xml.contains("<xaga:created>"), "{xml}");
+        assert!(
+            xml.contains("<updated>2024-03-01T10:00:00+00:00</updated>"),
+            "{xml}"
+        );
+        let saved = parse_atom(&xml).unwrap();
 
         let row = &unread_entries(&saved)[0];
         assert_eq!(row.updated_at.as_deref(), Some("2024-03-01T10:00:00+00:00"));
@@ -1234,7 +1255,7 @@ mod tests {
             <entry><id>e</id><title>Entry</title><link href="https://example.test/e"/>
               <updated>1970-01-01T00:00:00Z</updated>
               <published>2024-02-01T10:00:00Z</published>
-              <xaga:created_at>2026-02-01T00:00:00Z</xaga:created_at></entry></feed>"#,
+              <xaga:created>2026-02-01T00:00:00Z</xaga:created></entry></feed>"#,
         )
         .unwrap();
         assert_eq!(unread_entries(&saved)[0].updated_at, None);
@@ -1248,7 +1269,7 @@ mod tests {
             <id>f</id><title>F</title><updated>2026-01-01T00:00:00Z</updated>
             <entry><id>e</id><title>Entry</title><link href="https://example.test/e"/>
               <updated>1970-01-01T00:00:00Z</updated>
-              <xaga:created_at>last Tuesday</xaga:created_at></entry></feed>"#,
+              <xaga:created>last Tuesday</xaga:created></entry></feed>"#,
         )
         .unwrap();
         assert_eq!(

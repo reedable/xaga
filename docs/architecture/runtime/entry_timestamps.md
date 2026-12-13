@@ -43,21 +43,21 @@ publication time. The RSS 2.0 `<lastBuildDate>` belongs to the channel. The
 The saved Feed (`<hash12>.atom`) keeps the publisher's times in the Atom
 elements that name them and Xaga's own time in the `urn:xaga:atom` namespace.
 
-| Fact                                  | Saved as                                      | When the publisher stated none |
-| ------------------------------------- | --------------------------------------------- | ------------------------------ |
-| Publication time the publisher stated | `<published>`                                 | the element is absent          |
-| Update time the publisher stated      | `<updated>`                                   | `1970-01-01T00:00:00Z`         |
-| Time Xaga first saw the Entry         | `created_at` in the `urn:xaga:atom` namespace | not applicable                 |
+| Fact                                  | Saved as                                   | When the publisher stated none |
+| ------------------------------------- | ------------------------------------------ | ------------------------------ |
+| Publication time the publisher stated | `<published>`                              | the element is absent          |
+| Update time the publisher stated      | `<updated>`                                | `1970-01-01T00:00:00Z`         |
+| Time Xaga first saw the Entry         | `created` in the `urn:xaga:atom` namespace | not applicable                 |
 
 Atom requires `<updated>` on every Entry, and the Atom library always writes it
 and reads a missing one as `1970-01-01T00:00:00Z`. Xaga uses that value to mean
 the publisher stated no update time, and it treats a stated time of exactly
-that value the same way. An unparseable `created_at` counts as no time.
+that value the same way. An unparseable `created` counts as no time.
 
 The Entry's date is the `<updated>` time, then the `<published>` time, then the
-`created_at` time, taking the first that is a time. A refresh keeps the Entries
-the saved Feed already holds, so `created_at` does not change. Xaga does not
-correct Entries saved before the `created_at` field existed.
+`created` time, taking the first that is a time. A refresh keeps the Entries
+the saved Feed already holds, so `created` does not change. Xaga does not
+correct Entries saved before the `created` field existed.
 
 The Entry file (`entries/<hash12>.md`) records `created`, the time Xaga first
 saved the Entry, `published`, and `updated`. Refresh writes `updated` only when
