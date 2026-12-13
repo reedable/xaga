@@ -133,16 +133,16 @@ reading history is enabled for the library. An absent field defaults to disabled
 The library writer serializes changes through the manifest lane, and explicit
 library upgrades preserve the preference.
 
-## Entry update placeholder in 0.25
+## Entry first-seen time in 0.25
 
-The 0.25 format adds the optional `update_placeholder` field to a saved Feed's
-entries, in the `urn:xaga:atom` namespace. It marks an `<updated>` that holds the
-time Xaga first saw the Entry because the publisher stated no update time. See
-[Entry timestamps](../runtime/entry_timestamps.md#saved-representation). An
-entry without the field keeps the publisher's `<updated>`, so existing Feed
-files stay readable and need no rewrite. Explicit upgrade advances the manifest
-through the shared converter without rewriting saved Feeds or Entries. Entries
-saved before 0.25 keep the dates they were saved with.
+The 0.25 format adds the `created_at` field to a saved Feed's entries, in the
+`urn:xaga:atom` namespace. It holds the time Xaga first saw the Entry. An
+Entry's `<updated>` means only the update time the publisher stated, and
+`1970-01-01T00:00:00Z` means the publisher stated none. See
+[Entry timestamps](../runtime/entry_timestamps.md#saved-representation). Explicit
+upgrade advances the manifest through the shared converter without rewriting
+saved Feeds or Entries. Entries saved before 0.25 have no `created_at` field and
+keep the dates they were saved with.
 
 ## Runtime opening
 

@@ -645,46 +645,59 @@ pub(crate) fn set_self_link_url(feed: &mut Atom, url: &str) {
     feed.set_links(links);
 }
 
-/// Local entry field set when the publisher stated no update time for the entry.
-/// The entry's `<updated>` then holds the time Xaga first saw it. Entries saved
-/// before this field existed lack it, and their `<updated>` is the publisher's.
-const UPDATE_PLACEHOLDER: &str = "update_placeholder";
-
 /// Local entry field set when Empty Trash permanently deleted the article.
-const DELETED: &str = "deleted";
-
-fn entry_has_flag(feed: &Atom, entry: &AtomEntry, name: &str) -> bool {
-    entry.extensions().iter().any(|(prefix, fields)| {
-        feed.namespaces
-            .get(prefix)
-            .is_some_and(|uri| uri == XAGA_NAMESPACE)
-            && fields.get(name).is_some_and(|markers| {
-                markers
-                    .iter()
-                    .any(|marker| marker.value.as_deref() == Some("true"))
-            })
-    })
+fn entry_is_deleted(feed: &Atom, entry: &AtomEntry) -> bool {
+    local_entry_fields(feed, entry, "deleted").any(|field| field.value.as_deref() == Some("true"))
 }
 
-fn set_entry_flag(entry: &mut AtomEntry, prefix: &str, name: &str) {
-    let marker = atom_persistence::extension::Extension {
+fn mark_deleted(entry: &mut AtomEntry, prefix: &str) {
+    set_local_entry_field(entry, prefix, "deleted", "true");
+}
+
+/// Local entry field holding the time Xaga first saw the entry.
+const CREATED_AT: &str = "created_at";
+
+/// The time Atom entries record when the publisher stated none: the Unix epoch,
+/// which `atom_syndication` also reads for an `<updated>` element it does not find.
+fn no_time() -> DateTime<FixedOffset> {
+    DateTime::UNIX_EPOCH.with_timezone(&FixedOffset::east_opt(0).unwrap())
+}
+
+/// The time Xaga first saw a saved entry. An absent or unparseable field means
+/// no time.
+fn entry_created_at(feed: &Atom, entry: &AtomEntry) -> DateTime<FixedOffset> {
+    local_entry_fields(feed, entry, CREATED_AT)
+        .find_map(|field| DateTime::parse_from_rfc3339(field.value.as_deref()?).ok())
+        .unwrap_or_else(no_time)
+}
+
+fn local_entry_fields<'a>(
+    feed: &'a Atom,
+    entry: &'a AtomEntry,
+    name: &'a str,
+) -> impl Iterator<Item = &'a atom_persistence::extension::Extension> {
+    entry
+        .extensions()
+        .iter()
+        .filter(|(prefix, _)| {
+            feed.namespaces
+                .get(*prefix)
+                .is_some_and(|uri| uri == XAGA_NAMESPACE)
+        })
+        .flat_map(move |(_, fields)| fields.get(name).into_iter().flatten())
+}
+
+fn set_local_entry_field(entry: &mut AtomEntry, prefix: &str, name: &str, value: &str) {
+    let field = atom_persistence::extension::Extension {
         name: format!("{prefix}:{name}"),
-        value: Some("true".into()),
+        value: Some(value.into()),
         ..Default::default()
     };
     entry
         .extensions
         .entry(prefix.to_owned())
         .or_default()
-        .insert(name.into(), vec![marker]);
-}
-
-fn entry_is_deleted(feed: &Atom, entry: &AtomEntry) -> bool {
-    entry_has_flag(feed, entry, DELETED)
-}
-
-fn mark_deleted(entry: &mut AtomEntry, prefix: &str) {
-    set_entry_flag(entry, prefix, DELETED);
+        .insert(name.into(), vec![field]);
 }
 
 pub(crate) fn deleted_urls(feed: &Atom) -> HashSet<String> {
@@ -823,10 +836,10 @@ pub(crate) fn atom_to_feed(id: &str, feed: &Atom, unread_count: usize, created_a
 
 pub(crate) fn atom_to_entry(feed: &Atom, e: &AtomEntry) -> Entry {
     let title = e.title().value.clone();
-    // A placeholder `<updated>` is the time Xaga first saw the entry, not a time
-    // the publisher stated, so it is the entry's creation time and no update time.
-    let saved_updated = e.updated().to_rfc3339();
-    let updated_at = (!entry_has_flag(feed, e, UPDATE_PLACEHOLDER)).then(|| saved_updated.clone());
+    // `<updated>` is the update time the publisher stated, and the epoch when it
+    // stated none. `created_at` is the time Xaga first saw the entry.
+    let updated_at = (*e.updated() != no_time()).then(|| e.updated().to_rfc3339());
+    let first_seen = entry_created_at(feed, e).to_rfc3339();
 
     let url = entry_url(e);
     let summary = e.summary().map(|s| s.value.clone());
@@ -837,7 +850,7 @@ pub(crate) fn atom_to_entry(feed: &Atom, e: &AtomEntry) -> Entry {
         id: entry_article_id(url),
         url: url.to_owned(),
         title,
-        created_at: saved_updated,
+        created_at: first_seen,
         published_at,
         updated_at,
         description: summary,
@@ -902,11 +915,11 @@ fn to_atom_person(src: &atom_parser::model::Person) -> atom_persistence::Person 
     person
 }
 
-/// Converts a parsed item into its saved form. The item's update time counts as
-/// the publisher's only for the formats whose items carry one. `feed-rs` copies an
-/// RSS channel's `<lastBuildDate>` onto every item, and that date is not a
-/// statement about the item. When the publisher stated no update time, the saved
-/// `<updated>` is the current time, marked as a placeholder.
+/// Converts a parsed item into its saved form. The saved `<updated>` is the update
+/// time the publisher stated, taken from the item only for the formats whose
+/// items carry one: `feed-rs` copies an RSS channel's `<lastBuildDate>` onto every
+/// item, and that date is not a statement about the item. The entry's
+/// `created_at` is the time Xaga first saw it.
 fn to_atom_entry(
     src: &atom_parser::model::Entry,
     feed_type: &atom_parser::model::FeedType,
@@ -932,12 +945,8 @@ fn to_atom_entry(
         | atom_parser::model::FeedType::RSS1
         | atom_parser::model::FeedType::RSS2 => None,
     };
-    if let Some(updated) = stated_update {
-        entry.set_updated(to_fixed(updated));
-    } else {
-        entry.set_updated(now_fixed());
-        set_entry_flag(&mut entry, prefix, UPDATE_PLACEHOLDER);
-    }
+    entry.set_updated(stated_update.map_or_else(no_time, to_fixed));
+    set_local_entry_field(&mut entry, prefix, CREATED_AT, &now_fixed().to_rfc3339());
     if let Some(pub_date) = src.published {
         entry.set_published(to_fixed(pub_date));
     }
@@ -1201,7 +1210,55 @@ mod tests {
     }
 
     #[test]
-    fn entries_saved_without_the_marker_keep_their_update_time() {
+    fn a_stated_update_is_saved_as_data_beside_the_time_xaga_first_saw_the_entry() {
+        let before = Utc::now();
+        let feed = refreshed(&atom_entry(
+            "<updated>2024-03-01T10:00:00Z</updated><published>2024-02-01T10:00:00Z</published>",
+        ));
+        let saved = parse_atom(&String::from_utf8(atom_to_xml(&feed).unwrap()).unwrap()).unwrap();
+
+        let row = &unread_entries(&saved)[0];
+        assert_eq!(row.updated_at.as_deref(), Some("2024-03-01T10:00:00+00:00"));
+        assert_eq!(
+            row.published_at.as_deref(),
+            Some("2024-02-01T10:00:00+00:00")
+        );
+        assert!(at(&row.created_at) >= before);
+    }
+
+    #[test]
+    fn an_entry_saved_with_the_epoch_as_its_update_has_no_stated_update() {
+        let saved = parse_atom(
+            r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:xaga="urn:xaga:atom">
+            <id>f</id><title>F</title><updated>2026-01-01T00:00:00Z</updated>
+            <entry><id>e</id><title>Entry</title><link href="https://example.test/e"/>
+              <updated>1970-01-01T00:00:00Z</updated>
+              <published>2024-02-01T10:00:00Z</published>
+              <xaga:created_at>2026-02-01T00:00:00Z</xaga:created_at></entry></feed>"#,
+        )
+        .unwrap();
+        assert_eq!(unread_entries(&saved)[0].updated_at, None);
+        assert_eq!(date_of(&saved, "Entry"), at("2024-02-01T10:00:00Z"));
+    }
+
+    #[test]
+    fn a_first_seen_time_that_cannot_be_parsed_counts_as_no_time() {
+        let saved = parse_atom(
+            r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:xaga="urn:xaga:atom">
+            <id>f</id><title>F</title><updated>2026-01-01T00:00:00Z</updated>
+            <entry><id>e</id><title>Entry</title><link href="https://example.test/e"/>
+              <updated>1970-01-01T00:00:00Z</updated>
+              <xaga:created_at>last Tuesday</xaga:created_at></entry></feed>"#,
+        )
+        .unwrap();
+        assert_eq!(
+            crate::domain::effective_at(&unread_entries(&saved)[0]),
+            None
+        );
+    }
+
+    #[test]
+    fn an_entry_saved_with_only_its_updated_time_is_dated_by_it() {
         let saved = parse_atom(
             r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>f</id><title>F</title>
             <updated>2026-01-01T00:00:00Z</updated>
@@ -1210,10 +1267,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(date_of(&saved, "Entry"), at("2024-03-01T10:00:00Z"));
-        assert_eq!(
-            unread_entries(&saved)[0].updated_at.as_deref(),
-            Some("2024-03-01T10:00:00+00:00")
-        );
     }
 
     #[test]
