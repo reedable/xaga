@@ -81,3 +81,31 @@ test("Trash preserves the current article while moving and restoring it", async 
   await expect(restore).toHaveCount(0);
   await expect(control(page, "button", "empty-trash")).toBeVisible();
 });
+
+test("Inline Inspector shows Related and read-only tag assignments in Trash", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await startCapture(page, "light", "reader-overflow");
+  await control(page, "button", "filter-all").click();
+  await openArticle(page, garden);
+  await control(page, "button", "share").click();
+  await control(page, "menuitem", "move-article-to-trash").click();
+  await expect(control(page, "button", "restore-article")).toBeVisible();
+
+  const inspector = page.getByRole("complementary", {
+    name: "Article details",
+  });
+  await expect(inspector.getByRole("list").getByRole("button")).toHaveCount(12);
+  await control(inspector, "tab", "inspector-tags").click();
+  const assigned = inspector.getByRole("button", { name: "Outdoors" });
+  await expect(assigned).toHaveAttribute("aria-pressed", "true");
+  await expect(assigned).toBeDisabled();
+  const unassigned = inspector.getByRole("button", { name: "Projects" });
+  await expect(unassigned).toHaveAttribute("aria-pressed", "false");
+  await expect(unassigned).toBeDisabled();
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(inspector).toBeHidden();
+  await expect(control(page, "button", "article-details")).toHaveCount(0);
+  await expect(page.locator("[data-inspector-drawer]")).toBeHidden();
+});

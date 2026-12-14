@@ -26,7 +26,7 @@ fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
         batch
             .column_by_name(name)
             .and_then(|c| c.as_any().downcast_ref::<BooleanArray>())
-            .map(|a| a.value(i))
+            .map(|a| !a.is_null(i) && a.value(i))
             .unwrap_or(false)
     };
     // `None` when the vector column is null for this row (not yet embedded).
@@ -61,11 +61,26 @@ fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
         entities: read_list("items"),
         is_unread: get_bool("is_unread"),
         is_pinned: get_bool("is_pinned"),
+        is_trashed: get_bool("is_trashed"),
         vector,
     }
 }
 
 impl EmbeddingsDb {
+    pub(super) fn visible_rows(&self, predicate: &str, trash_parent: Option<&str>) -> String {
+        if self.schema.field_with_name("is_trashed").is_err() {
+            return predicate.to_owned();
+        }
+        let live = "(is_trashed = false OR is_trashed IS NULL)";
+        match trash_parent {
+            Some(id) => format!(
+                "({predicate}) AND ({live} OR (kind = 'annotation' AND reference = '{}'))",
+                id.replace('\'', "''"),
+            ),
+            None => format!("({predicate}) AND {live}"),
+        }
+    }
+
     pub(crate) async fn resolve_tag_names(
         &self,
         names: &[String],
@@ -145,7 +160,7 @@ impl EmbeddingsDb {
             .table
             .query()
             .select(Select::columns(&Self::SUMMARY_COLUMNS))
-            .only_if("kind = 'entry' AND is_pinned = true")
+            .only_if(self.visible_rows("kind = 'entry' AND is_pinned = true", None))
             .execute()
             .await?
             .try_collect()
@@ -166,7 +181,15 @@ impl EmbeddingsDb {
             .await
     }
 
+    pub(crate) async fn trashed_ids(&self) -> Result<HashSet<String>, EmbeddingsError> {
+        self.scan_ids("is_trashed = true").await
+    }
+
     async fn ids_matching(&self, predicate: &str) -> Result<HashSet<String>, EmbeddingsError> {
+        self.scan_ids(&self.visible_rows(predicate, None)).await
+    }
+
+    async fn scan_ids(&self, predicate: &str) -> Result<HashSet<String>, EmbeddingsError> {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
@@ -227,7 +250,7 @@ impl EmbeddingsDb {
             .table
             .query()
             .select(Select::columns(&Self::SUMMARY_COLUMNS))
-            .only_if(format!("id IN ({})", in_list.join(", ")))
+            .only_if(self.visible_rows(&format!("id IN ({})", in_list.join(", ")), None))
             .execute()
             .await?
             .try_collect()
@@ -249,7 +272,7 @@ impl EmbeddingsDb {
             .table
             .query()
             .select(Select::columns(&Self::SUMMARY_COLUMNS))
-            .only_if(predicate)
+            .only_if(self.visible_rows(&predicate, None))
             .execute()
             .await?
             .try_collect()
@@ -354,7 +377,7 @@ impl EmbeddingsDb {
                 .table
                 .query()
                 .select(Select::columns(&Self::SUMMARY_COLUMNS))
-                .only_if(scoped_predicate)
+                .only_if(self.visible_rows(&scoped_predicate, None))
                 .execute()
                 .await?
                 .try_collect()
@@ -439,7 +462,10 @@ impl EmbeddingsDb {
     pub(crate) async fn count_tag_assignments(&self, id: &str) -> Result<u64, EmbeddingsError> {
         let predicate =
             Self::tag_predicate_for(&[id.into()], crate::types::EntityFilter::All, None)?;
-        Ok(self.table.count_rows(Some(predicate)).await? as u64)
+        Ok(self
+            .table
+            .count_rows(Some(self.visible_rows(&predicate, None)))
+            .await? as u64)
     }
 
     fn tag_group_predicate(
@@ -480,17 +506,20 @@ impl EmbeddingsDb {
     ) -> Result<usize, EmbeddingsError> {
         Ok(self
             .table
-            .count_rows(Some(Self::tag_group_predicate(
-                groups,
-                crate::types::EntityFilter::Unread,
-            )?))
+            .count_rows(Some(self.visible_rows(
+                &Self::tag_group_predicate(groups, crate::types::EntityFilter::Unread)?,
+                None,
+            )))
             .await?)
     }
 
     /// Count the intersection once, independently of list/text filters.
     pub async fn count_tag_unread(&self, ids: &[String]) -> Result<usize, EmbeddingsError> {
         let predicate = Self::tag_predicate(ids, crate::types::EntityFilter::Unread)?;
-        Ok(self.table.count_rows(Some(predicate)).await?)
+        Ok(self
+            .table
+            .count_rows(Some(self.visible_rows(&predicate, None)))
+            .await?)
     }
 
     /// All entry rows (`kind = 'entry'`).
@@ -499,7 +528,7 @@ impl EmbeddingsDb {
             .table
             .query()
             .select(Select::columns(&Self::SUMMARY_COLUMNS))
-            .only_if(Kind::Entry.predicate())
+            .only_if(self.visible_rows(&Kind::Entry.predicate(), None))
             .execute()
             .await?
             .try_collect()
@@ -515,7 +544,10 @@ impl EmbeddingsDb {
             .table
             .query()
             .select(Select::columns(&Self::SUMMARY_COLUMNS))
-            .only_if(format!("{} AND color != ''", Kind::Entry.predicate()))
+            .only_if(self.visible_rows(
+                &format!("{} AND color != ''", Kind::Entry.predicate()),
+                None,
+            ))
             .execute()
             .await?
             .try_collect()
@@ -573,9 +605,11 @@ impl EmbeddingsDb {
     /// materializing rows or vectors.
     pub async fn all_entities_counts(&self) -> Result<AllEntitiesCounts, EmbeddingsError> {
         let (entry_count, unread_count) = tokio::try_join!(
+            self.table.count_rows(Some(
+                self.visible_rows("kind = 'entry' OR kind = 'annotation'", None)
+            )),
             self.table
-                .count_rows(Some("kind = 'entry' OR kind = 'annotation'".to_string())),
-            self.table.count_rows(Some("is_unread = true".to_string())),
+                .count_rows(Some(self.visible_rows("is_unread = true", None))),
         )
         .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
 
@@ -880,7 +914,7 @@ impl EmbeddingsDb {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .only_if(Kind::Annotation.predicate())
+            .only_if(self.visible_rows(&Kind::Annotation.predicate(), None))
             .execute()
             .await?
             .try_collect()

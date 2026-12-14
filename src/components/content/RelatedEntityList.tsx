@@ -21,11 +21,13 @@ import css from "./RelatedEntityList.module.css";
 interface RelatedEntityListProps {
   className?: string;
   entityId: ManagedEntity["id"];
+  refreshOnEmbeddingChange?: boolean;
 }
 
 export function RelatedEntityList({
   className,
   entityId,
+  refreshOnEmbeddingChange = false,
 }: RelatedEntityListProps) {
   const embeddingStartupState = useEmbeddingStartupState();
   const { selectEntity } = useRouter();
@@ -39,13 +41,14 @@ export function RelatedEntityList({
     onBookmarkChanged,
     onAnnotationChanged,
     onAnnotationReplaced,
+    onEmbeddingsChanged,
   } = useEvents();
 
   const requestRelatedEntities = useCallback(
     async (id: string) => {
-      setEmbeddedEntities([]);
-
+      const signal = abortControllerRef.current.signal;
       const retriable_queryByEntity = decorate(async () => {
+        signal.throwIfAborted();
         const results = await queryByEntity(
           id,
           "all",
@@ -61,10 +64,14 @@ export function RelatedEntityList({
           attempts: 6,
           logger: Logger.getLogger("retriable_queryByEntity"),
         })
-        .with(abortable, { signal: abortControllerRef.current.signal });
+        .with(abortable, { signal });
 
-      const results = await retriable_queryByEntity();
-      if (results) setEmbeddedEntities(results);
+      try {
+        const results = await retriable_queryByEntity();
+        if (!signal.aborted) setEmbeddedEntities(results);
+      } catch (error) {
+        if (!signal.aborted) Logger.getLogger("RelatedEntityList").warn(error);
+      }
     },
     [abortControllerRef, queryByEntity]
   );
@@ -76,14 +83,30 @@ export function RelatedEntityList({
 
   useEffect(() => {
     if (embeddingStartupState !== "available") return;
-    abort();
+    let active = true;
+    const refresh = () => {
+      if (!active) return;
+      abort();
+      void requestRelatedEntities(entityId);
+    };
+    refresh();
+    const unsubscribe = refreshOnEmbeddingChange
+      ? onEmbeddingsChanged(refresh)
+      : undefined;
 
-    (async () => {
-      await requestRelatedEntities(entityId);
-    })();
-
-    return abort;
-  }, [abort, requestRelatedEntities, entityId, embeddingStartupState]);
+    return () => {
+      active = false;
+      unsubscribe?.();
+      abort();
+    };
+  }, [
+    abort,
+    requestRelatedEntities,
+    entityId,
+    embeddingStartupState,
+    onEmbeddingsChanged,
+    refreshOnEmbeddingChange,
+  ]);
 
   useEffect(() => {
     return onUnreadChanged((entries) => {

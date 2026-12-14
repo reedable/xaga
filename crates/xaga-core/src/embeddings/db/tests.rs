@@ -376,6 +376,7 @@ fn sample(id: &str, kind: &str, vector: Option<Vec<f32>>) -> EmbeddingEntry {
         entities: vec![],
         is_unread: true,
         is_pinned: true,
+        is_trashed: false,
         vector,
     }
 }
@@ -1403,4 +1404,80 @@ async fn entry_vector_write_at_design_scale() {
             .unwrap();
         assert_eq!(result.rows_updated, expected as u64);
     }
+}
+
+#[tokio::test]
+async fn trash_keeps_vectors_and_tag_candidates_outside_normal_queries() {
+    use crate::types::EntityFilter;
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let mut vector = vec![0.0; EMBEDDING_DIM as usize];
+    vector[0] = 1.0;
+    let mut article = sample("trashed", "entry", Some(vector.clone()));
+    let mut annotation = sample("passage", "annotation", Some(vector.clone()));
+    article.tags = vec![TAG_A.into()];
+    annotation.tags = vec![TAG_A.into()];
+    annotation.reference = article.id.clone();
+    let live = sample("live", "entry", Some(vector.clone()));
+    db.add_batch(vec![article, annotation, live]).await.unwrap();
+
+    db.set_article_trash("trashed", true).await.unwrap();
+    assert_eq!(db.all_entities_counts().await.unwrap().entry_count, 1);
+    assert_eq!(
+        db.filter_entities(EntityFilter::All).await.unwrap().len(),
+        1
+    );
+    assert_eq!(db.count_tag_assignments(TAG_A).await.unwrap(), 0);
+    assert_eq!(
+        db.tag_entry_id_batch(TAG_A, None, 1024).await.unwrap(),
+        vec!["trashed"]
+    );
+    for max_similarity in [None, Some(1.0)] {
+        assert!(
+            db.search_related("live", Some(12), None, max_similarity, None)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        let ids: HashSet<_> = db
+            .search_related("trashed", Some(12), None, max_similarity, None)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|result| result.entry.id)
+            .collect();
+        assert_eq!(ids, HashSet::from(["live".into(), "passage".into()]));
+    }
+
+    db.patch_tag_batch(TAG_A, None, &["trashed".into()])
+        .await
+        .unwrap();
+    db.set_article_trash("trashed", false).await.unwrap();
+    for id in ["trashed", "passage"] {
+        let row = db.get_entry(id).await.unwrap().unwrap();
+        assert!(!row.is_trashed);
+        assert_eq!(row.vector.as_ref(), Some(&vector));
+        assert!(row.tags.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn readonly_queries_accept_a_table_without_the_trash_column() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    db.upsert(sample("live", "entry", None)).await.unwrap();
+    db.table.drop_columns(&["is_trashed"]).await.unwrap();
+    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    assert_eq!(old.all_entities_counts().await.unwrap().entry_count, 1);
+    assert_eq!(old.list_entries().await.unwrap()[0].id, "live");
+    assert!(
+        old.table
+            .schema()
+            .await
+            .unwrap()
+            .field_with_name("is_trashed")
+            .is_err()
+    );
+    let upgraded = EmbeddingsDb::open(dir.path()).await.unwrap();
+    assert_eq!(upgraded.all_entities_counts().await.unwrap().entry_count, 1);
 }

@@ -41,16 +41,17 @@ impl EmbeddingsDb {
         max_similarity: f32,
         limit: Option<usize>,
         row_kind: Option<&Kind>,
+        trash_parent: Option<&str>,
     ) -> Result<Vec<(f32, Entry, Kind, String, String)>, EmbeddingsError> {
         use arrow_array::Array;
 
-        let mut q = self.table.query();
-
-        if let Some(kind) = row_kind {
-            q = q.only_if(kind.predicate());
-        }
-
-        let batches: Vec<RecordBatch> = q
+        let predicate = row_kind
+            .map(Kind::predicate)
+            .unwrap_or_else(|| "true".into());
+        let batches: Vec<RecordBatch> = self
+            .table
+            .query()
+            .only_if(self.visible_rows(&predicate, trash_parent))
             .execute()
             .await?
             .try_collect()
@@ -142,6 +143,7 @@ impl EmbeddingsDb {
         max_similarity: f32,
         limit: Option<usize>,
         row_kind: Option<&Kind>,
+        trash_parent: Option<&str>,
     ) -> Result<Vec<EmbeddedEntry>, EmbeddingsError> {
         Ok(self
             .search_scored(
@@ -151,6 +153,7 @@ impl EmbeddingsDb {
                 max_similarity,
                 limit,
                 row_kind,
+                trash_parent,
             )
             .await?
             .into_iter()
@@ -290,6 +293,8 @@ impl EmbeddingsDb {
         max_similarity: Option<f32>,
         row_kind: Option<Kind>,
     ) -> Result<Vec<EmbeddedEntry>, EmbeddingsError> {
+        use arrow_array::Array as _;
+
         // 1. Fetch the query vector for this id.
         let escaped = id.replace('\'', "''");
 
@@ -304,26 +309,36 @@ impl EmbeddingsDb {
             .await
             .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
 
-        let query_vector: Vec<f32> = rows
+        let trash_parent = rows
             .iter()
-            .find_map(|b| {
-                use arrow_array::Array;
-                let col = b.column_by_name("vector")?;
-                let list = col.as_any().downcast_ref::<FixedSizeListArray>()?;
-                // A pending (null-vector) query row has no usable vector to search by.
-                if list.is_null(0) {
-                    return None;
-                }
-                let values = list
-                    .value(0)
-                    .as_any()
-                    .downcast_ref::<Float32Array>()?
-                    .iter()
-                    .map(|v| v.unwrap_or(0.0))
-                    .collect::<Vec<f32>>();
-                Some(values)
+            .any(|batch| {
+                batch
+                    .column_by_name("is_trashed")
+                    .and_then(|column| column.as_any().downcast_ref::<BooleanArray>())
+                    .is_some_and(|column| {
+                        !column.is_empty() && !column.is_null(0) && column.value(0)
+                    })
             })
-            .ok_or_else(|| EmbeddingsError::LanceDb(format!("id not found: {id}")))?;
+            .then_some(id);
+        let query_vector = rows.iter().find_map(|b| {
+            let col = b.column_by_name("vector")?;
+            let list = col.as_any().downcast_ref::<FixedSizeListArray>()?;
+            // A pending (null-vector) query row has no usable vector to search by.
+            if list.is_null(0) {
+                return None;
+            }
+            let values = list
+                .value(0)
+                .as_any()
+                .downcast_ref::<Float32Array>()?
+                .iter()
+                .map(|v| v.unwrap_or(0.0))
+                .collect::<Vec<f32>>();
+            Some(values)
+        });
+        let Some(query_vector) = query_vector else {
+            return Err(EmbeddingsError::LanceDb(format!("id not found: {id}")));
+        };
 
         // 2. Search, excluding the entity itself.
         if max_similarity.is_some() {
@@ -337,6 +352,7 @@ impl EmbeddingsDb {
                     max_similarity.unwrap(),
                     limit,
                     row_kind.as_ref(),
+                    trash_parent,
                 )
                 .await;
         }
@@ -356,13 +372,16 @@ impl EmbeddingsDb {
             .bypass_vector_index()
             .distance_type(DistanceType::Cosine)
             .distance_range(None, upper_distance)
-            .only_if(match &row_kind {
-                Some(k) => format!(
-                    "id != '{escaped}' AND {} AND vector IS NOT NULL",
-                    k.predicate()
-                ),
-                None => format!("id != '{escaped}' AND vector IS NOT NULL"),
-            })
+            .only_if(self.visible_rows(
+                &match &row_kind {
+                    Some(k) => format!(
+                        "id != '{escaped}' AND {} AND vector IS NOT NULL",
+                        k.predicate()
+                    ),
+                    None => format!("id != '{escaped}' AND vector IS NOT NULL"),
+                },
+                trash_parent,
+            ))
             .limit(effective_limit)
             .execute()
             .await?
@@ -424,6 +443,7 @@ impl EmbeddingsDb {
                     max_similarity.unwrap(),
                     limit,
                     row_kind.as_ref(),
+                    None,
                 )
                 .await;
         }
@@ -443,10 +463,13 @@ impl EmbeddingsDb {
             .bypass_vector_index()
             .distance_type(DistanceType::Cosine)
             .distance_range(None, upper_distance)
-            .only_if(match row_kind {
-                Some(kind) => format!("{} AND vector IS NOT NULL", kind.predicate()),
-                None => "vector IS NOT NULL".into(),
-            })
+            .only_if(self.visible_rows(
+                &match row_kind {
+                    Some(kind) => format!("{} AND vector IS NOT NULL", kind.predicate()),
+                    None => "vector IS NOT NULL".into(),
+                },
+                None,
+            ))
             .limit(effective_limit)
             .execute()
             .await?

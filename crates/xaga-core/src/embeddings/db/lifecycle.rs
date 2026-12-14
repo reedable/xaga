@@ -32,7 +32,6 @@ impl EmbeddingsDb {
 
     /// Opens an existing embeddings table without creating or migrating it.
     pub async fn open_readonly(library_dir: &Path) -> Result<Self, EmbeddingsError> {
-        let schema = make_schema();
         let db_path = crate::library::index_path(library_dir);
         // Connecting to a missing local database may create its directory.
         // Read-only startup must not initialize a cache for an older library.
@@ -52,6 +51,7 @@ impl EmbeddingsDb {
         .execute()
         .await?;
         let table = connection.open_table("documents").execute().await?;
+        let schema = table.schema().await?;
 
         Ok(Self {
             tag_resolver: crate::tags::CachedResolver::new(library_dir),
@@ -117,6 +117,19 @@ impl EmbeddingsDb {
                         )
                         .await?;
                 }
+                if table.schema().await?.field_with_name("is_trashed").is_err() {
+                    let trash_schema = Arc::new(Schema::new(vec![Field::new(
+                        "is_trashed",
+                        DataType::Boolean,
+                        true,
+                    )]));
+                    table
+                        .add_columns(
+                            lancedb::table::NewColumnTransform::AllNulls(trash_schema),
+                            None,
+                        )
+                        .await?;
+                }
                 Ok(EmbeddingsDb {
                     tag_resolver: crate::tags::CachedResolver::new(library_dir),
                     _connection: connection,
@@ -167,7 +180,7 @@ impl EmbeddingsDb {
 
     /// Creates scalar indexes when absent, idempotently: BTree on `id` (id-set retrieval) and
     /// `published_at` (ordered reads); Bitmap on low-cardinality state and kind columns
-    /// `is_unread`/`color`/`kind`/`is_pinned` so state filters and counts are index-driven rather
+    /// `is_unread`/`color`/`kind`/`is_pinned`/`is_trashed` so state filters and counts are index-driven rather
     /// than full scans. Intended to run after recovery has populated the rows, so indexes train
     /// over real data.
     pub(crate) async fn ensure_indexes(&self) -> Result<(), EmbeddingsError> {
@@ -194,7 +207,7 @@ impl EmbeddingsDb {
         }
 
         // Bitmap indexes serve the state id-sets, sidebar counts, and Saved membership.
-        for col in ["is_unread", "is_pinned", "color", "kind"] {
+        for col in ["is_unread", "is_pinned", "is_trashed", "color", "kind"] {
             if indexed.contains(col) {
                 continue;
             }

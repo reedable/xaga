@@ -866,37 +866,36 @@ async fn reconcile_article_trash(
 ) -> Result<Option<Article>, EmbeddingsError> {
     use crate::persistence::{articles, entries::EntryError};
     let library = writer.library_dir();
-    if crate::library::trash::find_entry_path(library, id)
-        .await
-        .map_err(std::io::Error::other)?
-        .is_none()
-    {
-        match articles::read_article(library, id).await {
-            Ok(article) => {
-                let (_, tags) = writer
-                    .resolve_entry_tags(id.into())
-                    .await
-                    .map_err(std::io::Error::other)?;
-                let (_, annotation_tags) = writer
-                    .resolve_annotation_tags(id.into())
-                    .await
-                    .map_err(std::io::Error::other)?;
-                super::pipeline::sync_entry_row_with_tag_changes(
-                    &article,
-                    db,
-                    &events.unread,
-                    &events.bookmarked,
-                    &events.annotation,
-                    None,
-                    Some(&tags),
-                    Some(&annotation_tags),
-                )
-                .await?;
-                return Ok(Some(article));
-            }
-            Err(EntryError::NotFound) => {}
-            Err(error) => return Err(std::io::Error::other(error).into()),
+    let current = match articles::read_article(library, id).await {
+        Err(EntryError::NotFound) => articles::read_trashed_article(library, id).await,
+        result => result,
+    };
+    match current {
+        Ok(article) => {
+            db.set_article_trash(id, article.is_trashed).await?;
+            let (_, tags) = writer
+                .resolve_entry_tags(id.into())
+                .await
+                .map_err(std::io::Error::other)?;
+            let (_, annotation_tags) = writer
+                .resolve_annotation_tags(id.into())
+                .await
+                .map_err(std::io::Error::other)?;
+            super::pipeline::sync_entry_row_with_tag_changes(
+                &article,
+                db,
+                &events.unread,
+                &events.bookmarked,
+                &events.annotation,
+                None,
+                Some(&tags),
+                Some(&annotation_tags),
+            )
+            .await?;
+            return Ok(Some(article));
         }
+        Err(EntryError::NotFound) => {}
+        Err(error) => return Err(std::io::Error::other(error).into()),
     }
     let ids = db.get_annotation_meta_for_article(id).await?;
     let ids: Vec<_> = std::iter::once(id.to_owned())
@@ -904,6 +903,25 @@ async fn reconcile_article_trash(
         .collect();
     db.delete_by_ids(&ids).await?;
     Ok(None)
+}
+
+async fn can_sync_article_snapshot(
+    writer: &crate::library_writer::LibraryWriter,
+    article: &Article,
+) -> bool {
+    if !article.is_trashed {
+        return can_sync_article(writer, &article.meta.id).await;
+    }
+    match crate::library::trash::find_entry_path(writer.library_dir(), &article.meta.id).await {
+        Ok(path) => path.is_some(),
+        Err(error) => {
+            log::warn!(
+                "could not resolve article {} in Trash before indexing: {error}",
+                article.meta.id
+            );
+            false
+        }
+    }
 }
 
 async fn can_sync_article(writer: &crate::library_writer::LibraryWriter, id: &str) -> bool {
@@ -932,8 +950,11 @@ async fn prepare_upsert(
         tag_ids,
         annotation_tag_ids,
     } = upsert;
-    if !can_sync_article(writer, &article.meta.id).await {
+    if !can_sync_article_snapshot(writer, article).await {
         return false;
+    }
+    if article.is_trashed {
+        return true;
     }
     let result = async {
         if annotation_parents.contains(&article.meta.id) {
@@ -1282,7 +1303,7 @@ async fn handle_job(
             senders.enqueue(Tier::Interactive, Job::EmbedTopic { topic });
         }
         Job::EmbedEntry { article } => {
-            if !can_sync_article(writer, &article.meta.id).await {
+            if !can_sync_article_snapshot(writer, &article).await {
                 return;
             }
             let result = async {

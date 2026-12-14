@@ -340,9 +340,15 @@ pub async fn read_entry_tags_with_writer(
     id: &str,
     writer: Option<&crate::library_writer::LibraryWriter>,
 ) -> Result<Vec<String>, EntryError> {
-    let path = find_entry_path(library_dir, id)
-        .await?
-        .ok_or(EntryError::NotFound)?;
+    let (path, writer) = match find_entry_path(library_dir, id).await? {
+        Some(path) => (path, writer),
+        None => (
+            crate::library::trash::find_entry_path(library_dir, id)
+                .await?
+                .ok_or(EntryError::NotFound)?,
+            None,
+        ),
+    };
     let raw = super::identity::read_markdown(&path, writer, super::identity::Record::Entry).await?;
     let fm = crate::md::parse_indexed(&raw, &path)?.0;
     Ok(fm.tags)

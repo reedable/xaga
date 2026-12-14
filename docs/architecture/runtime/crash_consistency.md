@@ -121,6 +121,12 @@ deletions before normal browsing and index recovery. A shared favicon is
 eligible for removal only after a complete reference scan that includes Trash.
 If an article save or move overlaps the scan, Xaga retains the candidate.
 
+After a move or restore commits, one index update reconciles the Trash flag
+on the existing article and annotation rows, preserving their vectors. Recovery
+compares the flag with the Markdown location and rebuilds missing rows from
+active storage and Trash. Empty Trash removes the files before the index rows.
+Recovery removes rows whose source is gone after a complete scan.
+
 ### Article reading state and explicit library upgrades
 
 Reading-state writes run in the entry's library-writer lane and atomically patch

@@ -61,7 +61,9 @@ reading-pane container widths of at least 700 CSS pixels. Below that boundary, a
 article-toolbar button opens the same Inspector in a right-hand drawer. The
 breakpoint measures the reading pane container rather than the browser viewport.
 The toolbar button is absent for an Article in Trash, and an open drawer closes
-when its Article moves to Trash. The inline panel stays visible in Trash.
+when its Article moves to Trash. The inline panel stays visible in Trash. Related uses the saved article's vector
+and can include its own annotations. Tags shows assigned chips with assignment
+changes and tag creation disabled.
 
 Annotation inspection always opens the shared Inspector in the right-hand
 drawer, including when opened from the Annotation tooltip on wide layouts.

@@ -161,6 +161,14 @@ frontmatter and the document body. Legacy references remain readable for
 upgrade retries, and Topic browsing uses semantic matches. Ordinary indexing
 recovery projects the migrated assignments.
 
+## Trash index state in 0.27
+
+The derived LanceDB index adds `is_trashed` to retain article and annotation rows
+until Empty Trash. Read-only queries can still use an older table without this
+column. The explicit upgrade advances the manifest without rewriting article
+files. Writable index startup adds the column and reconciles existing rows
+against the Markdown locations.
+
 ## Runtime opening
 
 At startup the app reads the selected library's manifest before creating its main

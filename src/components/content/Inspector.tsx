@@ -18,11 +18,13 @@ export function Inspector({
   view,
   onViewChange,
   showHeading = true,
+  inline = false,
 }: {
   target: InspectorTarget;
   view: InspectorView;
   onViewChange: (view: InspectorView) => void;
   showHeading?: boolean;
+  inline?: boolean;
 }) {
   const { entryId, annotationId } = target;
   const entityId = annotationId ?? entryId;
@@ -118,7 +120,7 @@ export function Inspector({
         </TabList>
 
         <TabPanel className={css.View} value="tags" tabIndex={0} keepMounted>
-          {inTrash ? (
+          {inTrash && !inline ? (
             <Typography variant="body2">
               Restore this article to edit its tags.
             </Typography>
@@ -127,13 +129,20 @@ export function Inspector({
               key={targetKey}
               entryId={entryId}
               annotationId={annotationId}
+              readOnly={
+                inline && (lookup?.targetKey !== targetKey || !!inTrash)
+              }
             />
           )}
         </TabPanel>
 
         <TabPanel className={css.View} value="related" tabIndex={0} keepMounted>
-          {!inTrash && (
-            <RelatedEntityList key={targetKey} entityId={entityId} />
+          {(inline || !inTrash) && (
+            <RelatedEntityList
+              key={JSON.stringify([targetKey, inline && !!inTrash])}
+              entityId={entityId}
+              refreshOnEmbeddingChange={inline && !!inTrash}
+            />
           )}
         </TabPanel>
       </TabContext>

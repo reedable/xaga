@@ -74,6 +74,7 @@ pub struct EmbeddingEntry {
     pub entities: Vec<String>,
     pub is_unread: bool,
     pub is_pinned: bool,
+    pub is_trashed: bool,
     /// `None` until the embedding is computed (row may be inserted before embedding).
     pub vector: Option<Vec<f32>>,
 }

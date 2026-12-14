@@ -449,6 +449,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
             >
               <div className={css.InspectorPanelContent}>
                 <Inspector
+                  inline
                   target={{ entryId }}
                   view={inspectorView}
                   onViewChange={setInspectorView}

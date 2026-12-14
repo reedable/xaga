@@ -619,7 +619,12 @@ impl Op {
             }
             Op::ResolveAnnotationTags { id, resp } => {
                 let result = async {
-                    let article = articles::read_article(library_dir, &id).await?;
+                    let article = match articles::read_article(library_dir, &id).await {
+                        Err(entries::EntryError::NotFound) => {
+                            articles::read_trashed_article(library_dir, &id).await?
+                        }
+                        result => result?,
+                    };
                     let labels: Vec<_> = article
                         .annotations
                         .iter()

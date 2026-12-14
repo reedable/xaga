@@ -77,6 +77,7 @@ mod tests {
             tags,
             is_unread,
             is_pinned: false,
+            is_trashed: false,
             topics: vec![],
             entities: vec![],
             checksum: String::new(),
