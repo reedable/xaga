@@ -55,7 +55,7 @@ color scheme, and motion preference are fixed in `playwright.config.ts`.
 Run one workflow or check repeated isolation with:
 
 ```sh
-npm run test:browser -- --grep "Topic membership"
+npm run test:browser -- --grep "Topic matches"
 npm run test:browser -- --repeat-each=2
 ```
 
@@ -108,7 +108,7 @@ frames within a wall-clock recording window.
   verifies that the output reaches the accessibility tree.
 - Selecting a passage with a real browser click, adding a colored annotation and
   comment, and revisiting its highlighted passage through Saved.
-- Adding an article to a Topic and browsing that Topic through the collection
+- Browsing Topic matches through the collection
   selector when the responsive layout hides the sidebar.
 - Pinning and unpinning an article while preserving the reading context, followed
   by arrow-key navigation through the open list.

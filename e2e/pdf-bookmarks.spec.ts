@@ -133,13 +133,6 @@ test("tags a PDF and reopens it from Tags without replacing the current viewer o
   await expect(viewer).toBeVisible();
   await viewer.evaluate((frame) => (frame.dataset.testViewer = "original"));
   await expect(control(page, "tab", "inspector-related")).toBeVisible();
-  await control(page, "tab", "inspector-topics").click();
-  const topic = page.getByRole("checkbox", {
-    name: "Everyday discoveries",
-    exact: true,
-  });
-  await topic.check();
-  await expect(topic).toBeChecked();
   await control(page, "tab", "inspector-tags").click();
   const projects = page.getByRole("button", { name: "Projects", exact: true });
   await projects.click();

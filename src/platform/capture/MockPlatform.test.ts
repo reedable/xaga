@@ -137,11 +137,6 @@ describe("capture platform", () => {
       });
       const tag = await platform.createTag("Ideas");
       await platform.setEntryTag("garden", tag.id, true);
-      await platform.addTopicEntity(
-        signal(),
-        topic.id,
-        await platform.readEntry(signal(), "garden")
-      );
       await platform.addBookmark(signal(), "garden", "blue");
       await platform.addAnnotation(signal(), {
         id: "new-annotation",
@@ -176,22 +171,11 @@ describe("capture platform", () => {
     const platform = new MockPlatform();
     const annotation = (await platform.readArticleScope(signal(), "wood"))
       .annotations[0];
-    await platform.addTopicEntity(signal(), "observations", annotation);
     await platform.replaceAnnotation(signal(), annotation.id, {
       ...annotation,
       id: "recolored",
       color: "blue",
     });
-    expect(
-      (
-        await platform.listTopicEntities(
-          signal(),
-          "observations",
-          "saved",
-          "timestamp"
-        )
-      ).map((a) => a.id)
-    ).toContain("recolored");
     expect((await platform.listAnnotations(signal())).map((a) => a.id)).toEqual(
       ["recolored"]
     );
@@ -200,14 +184,6 @@ describe("capture platform", () => {
       reference: "wood",
     });
     expect(await platform.listAnnotations(signal())).toEqual([]);
-    expect(
-      await platform.listTopicEntities(
-        signal(),
-        "observations",
-        "saved",
-        "timestamp"
-      )
-    ).toEqual([]);
     await platform.mergeTags("outdoors", "projects", "outdoors", []);
     expect(await platform.readEntryTags(signal(), "garden")).toEqual([
       "projects",

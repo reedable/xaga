@@ -28,7 +28,6 @@ import {
   toEntry,
   TopicSchema,
   toTopic,
-  toTopicEntity,
   ListEntitySchema,
   toListEntity,
   PartialAnnotationSchema,
@@ -82,7 +81,6 @@ import type {
   PartialAnnotation,
   Article,
   Ranked,
-  RankedEntity,
   AddedFeed,
   Entry,
   Feed,
@@ -1000,23 +998,6 @@ export class TauriPlatform implements Platform {
     return TopicSchema.transform(toTopic).parse(result);
   }
 
-  async createTopicWithMember(
-    signal: AbortSignal,
-    topic: CreateTopicInput,
-    member: Entry | Annotation
-  ): Promise<Topic> {
-    const invoker = decorate(invoke)
-      .with(abortable, { signal })
-      .with(logged, { logger, name: "create_topic_with_member" });
-    const result = await invoker<unknown>("create_topic_with_member", {
-      title: topic.title,
-      description: topic.description ?? null,
-      threshold: topic.threshold ?? null,
-      entity: toTopicEntity(member),
-    });
-    return TopicSchema.transform(toTopic).parse(result);
-  }
-
   async saveTopic(signal: AbortSignal, topic: Topic): Promise<Topic> {
     const invoker = decorate(documentSave("topic", topic.id))
       .with(abortable, { signal })
@@ -1084,60 +1065,6 @@ export class TauriPlatform implements Platform {
       ListEntitySchema.transform(toListEntity),
       results
     );
-  }
-
-  async addTopicEntity(
-    signal: AbortSignal,
-    topicId: string,
-    entity: Entry | Annotation
-  ): Promise<Topic> {
-    const invoker = decorate(documentSave("topic", topicId))
-      .with(abortable, { signal })
-      .with(logged, { logger, name: "add_topic_entity" });
-    const result = await invoker<unknown>("add_topic_entity", {
-      topicId,
-      entity: toTopicEntity(entity),
-    });
-    return TopicSchema.transform(toTopic).parse(result);
-  }
-
-  async removeTopicEntity(
-    signal: AbortSignal,
-    topicId: string,
-    entityId: string
-  ): Promise<Topic> {
-    const invoker = decorate(documentSave("topic", topicId))
-      .with(abortable, { signal })
-      .with(logged, { logger, name: "remove_topic_entity" });
-    const result = await invoker<unknown>("remove_topic_entity", {
-      topicId,
-      entityId,
-    });
-    return TopicSchema.transform(toTopic).parse(result);
-  }
-
-  async listEntryTopics(
-    signal: AbortSignal,
-    entryId: string
-  ): Promise<string[]> {
-    const invoker = decorate(invoke)
-      .with(abortable, { signal })
-      .with(logged, { logger, name: "list_entry_topics" });
-    return invoker<string[]>("list_entry_topics", { entryId });
-  }
-
-  async rankTopicsRelatedToEntity(
-    signal: AbortSignal,
-    entityId: string,
-    minSimilarity?: number
-  ): Promise<RankedEntity[]> {
-    const invoker = decorate(invoke)
-      .with(abortable, { signal })
-      .with(logged, { logger, name: "rank_topics_by_entity" });
-    return invoker<RankedEntity[]>("rank_topics_by_entity", {
-      entityId,
-      minSimilarity: minSimilarity ?? null,
-    });
   }
 
   // Bookmarks -----------------------------------------------------------------

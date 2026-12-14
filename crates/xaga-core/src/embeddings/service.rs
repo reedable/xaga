@@ -15,8 +15,7 @@ use crate::types::{Article, Feed, Topic};
 
 use super::model::{Embedder, load_default_embedder};
 use super::pipeline::{
-    add_topic_member, apply_state, embed_entry_vector, embed_feed, embed_topic_vector,
-    reconcile_topic_membership, remove_topic_member, sync_topic_row,
+    apply_state, embed_entry_vector, embed_feed, embed_topic_vector, sync_topic_row,
 };
 use super::{EmbeddingsDb, EmbeddingsError};
 use crate::fs::FileLock;
@@ -126,15 +125,6 @@ pub enum Job {
         annotation_tag_ids: crate::tags::AnnotationTagIds,
     },
     /// Precise reverse-index delta the producer already knows (single member).
-    AddMember {
-        topic_id: String,
-        member_id: String,
-    },
-    RemoveMember {
-        topic_id: String,
-        member_id: String,
-    },
-    /// Remove a single cached row.
     Delete {
         entity: EntityRef,
     },
@@ -874,7 +864,7 @@ async fn reconcile_article_trash(
     events: &Events,
     id: &str,
 ) -> Result<Option<Article>, EmbeddingsError> {
-    use crate::persistence::{articles, entries::EntryError, topics};
+    use crate::persistence::{articles, entries::EntryError};
     let library = writer.library_dir();
     if crate::library::trash::find_entry_path(library, id)
         .await
@@ -902,24 +892,6 @@ async fn reconcile_article_trash(
                     Some(&annotation_tags),
                 )
                 .await?;
-                let ids: std::collections::HashSet<_> = std::iter::once(id)
-                    .chain(
-                        article
-                            .annotations
-                            .iter()
-                            .map(|annotation| annotation.id.as_str()),
-                    )
-                    .collect();
-                for topic in topics::list_topics(library)
-                    .await
-                    .map_err(std::io::Error::other)?
-                {
-                    for member in &topic.members {
-                        if ids.contains(member.id()) {
-                            add_topic_member(db, &topic.id, member.id()).await?;
-                        }
-                    }
-                }
                 return Ok(Some(article));
             }
             Err(EntryError::NotFound) => {}
@@ -1303,13 +1275,6 @@ async fn handle_job(
                 log::error!("upsert_topic failed id={}: {e}", topic.id);
                 *correction_failed = true;
             }
-            // Reconcile the full member→topic reverse index from the carried membership — no read.
-            let member_ids: Vec<String> =
-                topic.members.iter().map(|m| m.id().to_string()).collect();
-            if let Err(e) = reconcile_topic_membership(db, &topic.id, &member_ids).await {
-                log::error!("reconcile topic {} failed: {e}", topic.id);
-                *correction_failed = true;
-            }
             // All topic embeddings are dispatched at Interactive priority, regardless of the
             // arriving tier, per the priority definitions documented in `run_loop` (T1). This
             // does not use `embed_follow`: that helper only encodes the entry "step toward
@@ -1378,22 +1343,6 @@ async fn handle_job(
             .await
             {
                 log::error!("sync_annotations failed id={}: {e}", article.meta.id);
-            }
-        }
-        Job::AddMember {
-            topic_id,
-            member_id,
-        } => {
-            if let Err(e) = add_topic_member(db, &topic_id, &member_id).await {
-                log::error!("add_member topic={topic_id} member={member_id} failed: {e}");
-            }
-        }
-        Job::RemoveMember {
-            topic_id,
-            member_id,
-        } => {
-            if let Err(e) = remove_topic_member(db, &topic_id, &member_id).await {
-                log::error!("remove_member topic={topic_id} member={member_id} failed: {e}");
             }
         }
         Job::Delete { entity } => {

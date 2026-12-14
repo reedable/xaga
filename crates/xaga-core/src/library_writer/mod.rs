@@ -33,7 +33,7 @@ use crate::persistence::entries::EntryError;
 use crate::persistence::feeds::FeedError;
 use crate::persistence::topics::TopicsError;
 use crate::persistence::{articles, entries, feeds, topics};
-use crate::types::{Annotation, Article, Entry, Feed, Reference, Topic};
+use crate::types::{Annotation, Article, Entry, Feed, Topic};
 
 /// Whether the writer that holds the library lock has lost it. It grants no write
 /// access; it only lets a commit path refuse. Leaked per writer so it stays `Copy`.

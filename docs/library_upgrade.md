@@ -91,8 +91,7 @@ Restart failure is reported separately from conversion success. Choose
 **Restart Xaga** again or close and reopen the same library. Xaga attempts to
 restore read-only database access before restarting, so failed conversion or
 restart can retain counts and memberships. If recovery fails, it identifies the
-unavailable features; unknown counts are hidden and Topic membership offers
-**Retry** rather than displaying unchecked Topics.
+unavailable features and hides unknown counts.
 
 ## Upgrade from the CLI
 

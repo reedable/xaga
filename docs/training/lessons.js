@@ -83,7 +83,7 @@ const TRAINING = {
         objective:
           "Distinguish the source of an article, a Topic, and browsing by website.",
         paragraphs: [
-          "A Feed brings articles into your library. A Topic lets you group material that belongs together. You add Feeds and create Topics; each has its own saved record.",
+          "A Feed brings articles into your library. A Topic finds material related to a subject. You add Feeds and create Topics; each has its own saved record.",
           "When you create a Topic, Xaga may show similar Topics from the search index. You can open a match, revise your draft, or create a separate Topic. A Topic can be missing from the suggestions while indexing is pending. If the check is unavailable, you can still choose Create anyway.",
           "A website can publish several feeds. Suppose example.com publishes one feed called “Arts” and another called “Entertainment”. A user can subscribe to either feed or both. Each Feed shows its own articles. Choosing example.com in Xaga’s Sites section brings together the saved articles from that website, regardless of which feed supplied them.",
           "These are different ways to browse the same library. Use a Feed to follow a particular subscription, a Topic to group related material, or the Sites section to browse by website. Xaga groups articles using their web addresses. This shows articles already in the library; it does not fetch every article on the website or subscribe the user to its other feeds.",
@@ -1257,7 +1257,7 @@ const TRAINING = {
         objective:
           "Distinguish what is being inspected from where the Inspector appears.",
         paragraphs: [
-          "The Inspector offers Related, Topics, and Tags for articles, stored PDFs with an Entry, and annotations. The bookmark pop-up in the reading pane toolbar handles a whole-document comment and bookmark color. The annotation pop-up handles a passage comment and highlight color. Leaving either comment field saves its edits. Both pop-ups show saved values in a read-only library. Use Show annotation details in the annotation pop-up to inspect the passage.",
+          "The Inspector offers Related and Tags for articles, stored PDFs with an Entry, and annotations. The bookmark pop-up in the reading pane toolbar handles a whole-document comment and bookmark color. The annotation pop-up handles a passage comment and highlight color. Leaving either comment field saves its edits. Both pop-ups show saved values in a read-only library. Use Show annotation details in the annotation pop-up to inspect the passage.",
           "For an article, the Inspector uses a 280-pixel side panel when the reading pane’s container is at least 700 CSS pixels wide. With less space it opens as a drawer over the window. Measure the reading pane’s container, not the whole browser window. An Annotation Inspector always uses the drawer, even on a wide layout.",
           "Opening and closing inspection must preserve the reading position. The drawer needs an accessible name, a Close action, Escape dismissal, and focus kept inside while it is open. On closing, return focus to its opener or the reading pane if the opener is gone. Article and Annotation tab choices remain separate for the session.",
         ],
@@ -1323,87 +1323,6 @@ const TRAINING = {
           {
             title: "Selected article and Inspector layout",
             path: "../../src/components/content/EntityView.tsx",
-          },
-        ],
-      },
-      {
-        id: "committed",
-        level: "Applied",
-        title: "Keep successful saves visible while the index catches up",
-        objective:
-          "Show successful Topic and tag changes even while the database is catching up.",
-        paragraphs: [
-          "The Inspector’s Topics view shows which Topics contain the selected article or annotation. After a successful addition, the saved file changes before the database necessarily catches up. Reading only the older database result could make the Topic appear unselected again, even though the save worked.",
-          "`TopicsProvider` remembers successful additions and removals while a library is open. It applies those changes to results from the reverse index—the database lookup that finds which Topics contain an article or annotation. This remembered state survives closing and reopening the Topics view, but is discarded when the library session ends.",
-          "Keep pending, successful, and failed work distinct. Before the first Topic list arrives, show Loading Topics…. If saving a membership change fails, keep the last saved selection and report the failure. If the user inspects a different article, results for the previous article must not overwrite the new display.",
-        ],
-        example:
-          "Add an article to a Topic named Research and wait for the save to succeed. Close and reopen the Topics view before indexing finishes. Research should remain selected because the successful change is remembered.",
-        questions: [
-          {
-            prompt:
-              "You select a Topic to add an article, but the save fails. What should the Topics view show?",
-            answers: [
-              {
-                text: "The last successfully saved selection, along with the error.",
-                feedback:
-                  "The UI should not show the change as saved when it failed.",
-                correct: true,
-              },
-              {
-                text: "The requested selection as if the save had succeeded.",
-                feedback: "That would misrepresent what was saved.",
-                correct: false,
-              },
-              {
-                text: "No Topics at all.",
-                feedback:
-                  "One failed save does not mean the Topics are unavailable.",
-                correct: false,
-              },
-            ],
-          },
-          {
-            prompt:
-              "The Topics list has not finished loading for the first time. What should the Topics view show?",
-            answers: [
-              {
-                text: "Loading Topics….",
-                feedback:
-                  "A pending response does not mean there are no Topics.",
-                correct: true,
-              },
-              {
-                text: "Create a New Topic, implying no Topics exist.",
-                feedback:
-                  "That would confuse data that has not loaded with an empty list.",
-                correct: false,
-              },
-              {
-                text: "The list from the previously opened library.",
-                feedback:
-                  "Data from another library must not appear as this library’s Topics.",
-                correct: false,
-              },
-            ],
-          },
-        ],
-        references: [
-          {
-            title: "Showing saved Topic changes",
-            path: "../architecture/interface/article_inspector.md#topic-membership",
-          },
-          {
-            title: "Topics provider",
-            path: "../../src/hooks/useTopics.tsx",
-          },
-          {
-            title: "Shared membership UI",
-            path: "../../src/components/content/TopicMembership.tsx",
-          },
-          {
-            title: "Tag assignment API",
-            path: "../architecture/library/tags.md#entry-assignment-api",
           },
         ],
       },
@@ -1817,32 +1736,31 @@ const TRAINING = {
           "Identify which file owns a value before changing it or rebuilding its database copy.",
         paragraphs: [
           "Xaga saves library content in files and uses LanceDB to query a database copy. The files are the source of truth: recovery must be able to rebuild the database from them. Command handlers apply saved user actions to the database; recovery reconciles it with the files.",
-          "Different files own different facts. `Entry` is the article type used by the code. Its Markdown file stores article content, read status, color, tags, and annotations. Feed Atom files store Feed membership. Topic Markdown stores ordered member references. `pins.yaml` stores shortcuts, `tags.yaml` stores tag IDs and unfinished tag operations, and `library.yaml` stores library-version information.",
-          "The direction of a lookup matters. A Topic file answers “which articles or annotations belong to this Topic?” The reverse database index answers “which Topics contain this article or annotation?” That reverse lookup cannot replace the ordered member list. A content checksum—a value used to detect changed content—also cannot detect every membership or state change.",
+          "Different files own different facts. `Entry` is the article type used by the code. Its Markdown file stores article content, read status, color, tags, and annotations. Feed Atom files store Feed membership. Topic Markdown stores the title, description, and similarity threshold. `pins.yaml` stores shortcuts, `tags.yaml` stores tag IDs and unfinished tag operations, and `library.yaml` stores library-version information.",
+          "A Topic’s results depend on similarity to the Topic’s embedding. Tags preserve the associations people make directly. A content checksum can detect edits to text while reading state and tags can change independently.",
         ],
         example:
-          "Add an article to a Topic without editing the article. The Topic file changes, but the article’s content checksum can stay the same. Recovery must still update the reverse Topic lookup.",
+          "Tag an article without editing its text. The content checksum stays the same, and recovery still needs to update the indexed tag assignment.",
         questions: [
           {
             prompt:
-              "Which saved data determines a Topic’s members and their order?",
+              "What determines which items appear in a Topic sorted by relevance?",
             answers: [
               {
-                text: "The member references in its Topic Markdown file.",
+                text: "Each item’s similarity to the Topic and the Topic’s threshold.",
                 feedback:
-                  "The reverse database index supports lookup in the opposite direction.",
+                  "The threshold determines which items appear. The similarity score determines their order.",
                 correct: true,
               },
               {
-                text: "Only the topics column on each member’s database row.",
+                text: "Any tag with the same name as the Topic.",
                 feedback:
-                  "That column cannot replace the Topic’s ordered, typed member references.",
+                  "A tag assignment belongs to the article or annotation. Topic browsing uses similarity.",
                 correct: false,
               },
               {
                 text: "Whatever the last UI component loaded.",
-                feedback:
-                  "The UI displays membership; it does not own the saved list.",
+                feedback: "The Topic query determines the results.",
                 correct: false,
               },
             ],
@@ -1852,7 +1770,7 @@ const TRAINING = {
               "The article text has not changed, so its content checksum is unchanged. Why might recovery still need to update LanceDB?",
             answers: [
               {
-                text: "Read status, color, or Topic membership can change without changing the article content.",
+                text: "Read status, color, or tags can change without changing the article content.",
                 feedback:
                   "Recovery needs checks that detect these changes separately.",
                 correct: true,

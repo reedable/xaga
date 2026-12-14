@@ -826,52 +826,7 @@ impl EmbeddingsDb {
         format!("id IN ({})", ids.join(", "))
     }
 
-    /// Finds the topic ids recorded on an entity row without reading its embedding vector.
-    pub async fn find_topic_ids_by_entity_id(
-        &self,
-        entity_id: &str,
-    ) -> Result<Option<Vec<String>>, EmbeddingsError> {
-        self.find_string_list_by_id(entity_id, "topics").await
-    }
-
-    /// Finds the entity ids recorded on a topic row without reading its embedding vector.
-    pub(crate) async fn find_entity_ids_by_topic_id(
-        &self,
-        topic_id: &str,
-    ) -> Result<Option<Vec<String>>, EmbeddingsError> {
-        self.find_string_list_by_id(topic_id, "items").await
-    }
-
-    async fn find_string_list_by_id(
-        &self,
-        id: &str,
-        column: &str,
-    ) -> Result<Option<Vec<String>>, EmbeddingsError> {
-        let Some(batch) = self.find_batch_by_id(id, &[column]).await? else {
-            return Ok(None);
-        };
-
-        let values = batch
-            .column_by_name(column)
-            .and_then(|array| array.as_any().downcast_ref::<ListArray>())
-            .filter(|array| !array.is_null(0))
-            .map(|array| {
-                let values = array.value(0);
-                values
-                    .as_any()
-                    .downcast_ref::<StringArray>()
-                    .map(|strings| {
-                        (0..strings.len())
-                            .map(|index| strings.value(index).to_string())
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            })
-            .unwrap_or_default();
-
-        Ok(Some(values))
-    }
-
+    #[cfg(test)]
     pub(super) async fn find_batch_by_id(
         &self,
         id: &str,

@@ -96,10 +96,10 @@ vi.mock("./Inspector", () => ({
   }) => (
     <div data-inspector={target.annotationId ?? target.entryId}>
       <button
-        data-testid="inspector-topics"
+        data-testid="inspector-tags"
         role="tab"
-        aria-selected={view === "topics"}
-        onClick={() => onViewChange("topics")}
+        aria-selected={view === "tags"}
+        onClick={() => onViewChange("tags")}
       >
         Topics
       </button>
@@ -202,7 +202,7 @@ it("retains the reader and selected view through panel/drawer transitions and re
     opener().click();
   });
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-    "topics"
+    "tags"
   );
   expect(
     document.querySelector('[role="dialog"]')?.contains(document.activeElement)
@@ -215,7 +215,7 @@ it("retains the reader and selected view through panel/drawer transitions and re
   expect(document.activeElement).toBe(opener());
   await act(async () => opener().click());
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-    "topics"
+    "tags"
   );
   await resize(700);
   await act(async () => {
@@ -223,7 +223,7 @@ it("retains the reader and selected view through panel/drawer transitions and re
       requestAnimationFrame(() => resolve())
     );
   });
-  expect(container.querySelector("aside")?.textContent).toContain("topics");
+  expect(container.querySelector("aside")?.textContent).toContain("tags");
   expect(
     container.querySelector("aside")?.contains(document.activeElement)
   ).toBe(true);

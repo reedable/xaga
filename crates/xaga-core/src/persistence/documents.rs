@@ -179,6 +179,22 @@ pub(super) async fn patch_annotation_field(
     token: WriteToken,
 ) -> Result<(), EntryError> {
     let raw = identity_document(&snapshot, path)?;
+    let rendered = render_annotation_field(&raw, index, key, value)?;
+    crate::fs::write_markdown_async(
+        path.to_owned(),
+        ValidatedDocument(rendered),
+        Some(snapshot),
+        token,
+    )
+    .await
+}
+
+pub(crate) fn render_annotation_field(
+    raw: &str,
+    index: usize,
+    key: &str,
+    value: Option<serde_json::Value>,
+) -> Result<String, EntryError> {
     let trimmed = raw.trim_start();
     let prefix = &raw[..raw.len() - trimmed.len()];
     let rest = trimmed
@@ -343,7 +359,7 @@ pub(super) async fn patch_annotation_field(
         ))
     };
     let rendered = edit().map_err(|e| crate::md::MdError::Frontmatter(e.to_string()))?;
-    let mut expected = crate::md::frontmatter_json(&raw)?;
+    let mut expected = crate::md::frontmatter_json(raw)?;
     let target = expected
         .get_mut("annotations")
         .and_then(|a| a.get_mut(index))
@@ -360,14 +376,7 @@ pub(super) async fn patch_annotation_field(
         )
         .into());
     }
-    crate::fs::write_markdown_async(
-        path.to_owned(),
-        ValidatedDocument(rendered),
-        Some(snapshot),
-        token,
-    )
-    .await?;
-    Ok(())
+    Ok(rendered)
 }
 
 #[cfg(test)]

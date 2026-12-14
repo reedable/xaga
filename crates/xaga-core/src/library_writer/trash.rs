@@ -26,7 +26,6 @@ impl LibraryWriter {
     async fn delete_trash_items(&self, ids: Vec<String>) -> Result<Vec<String>, WriterError> {
         let mut articles = HashSet::new();
         let mut urls = HashSet::new();
-        let mut annotation_ids = HashSet::new();
         let mut favicon_candidates = HashSet::new();
         for id in ids {
             let (resp, rx) = oneshot::channel();
@@ -47,7 +46,6 @@ impl LibraryWriter {
             };
             urls.extend(plan.normalized_url);
             favicon_candidates.extend(plan.favicon.map(|hash| hash.to_ascii_lowercase()));
-            annotation_ids.extend(plan.annotation_ids);
             articles.insert(id);
         }
         if articles.is_empty() {
@@ -73,22 +71,6 @@ impl LibraryWriter {
             }
         }
         let articles = Arc::new(articles);
-        let annotation_ids = Arc::new(annotation_ids);
-        for topic_id in record_ids(&crate::library::topics_dir(library), "md").await? {
-            let (resp, rx) = oneshot::channel();
-            self.submit(
-                Tier::Interactive,
-                Op::RemoveDeletedArticleReferences {
-                    topic_id,
-                    article_ids: articles.clone(),
-                    annotation_ids: annotation_ids.clone(),
-                    resp,
-                },
-                rx,
-            )
-            .await?;
-        }
-
         let (resp, rx) = oneshot::channel();
         self.submit(
             Tier::Interactive,
@@ -215,17 +197,6 @@ mod tests {
         assert!(discover(feed.clone()).await.unwrap().is_some());
         let target = crate::pins::PinTarget::Entry { id: id.clone() };
         writer.set_pin(target.clone(), true).await.unwrap();
-        writer
-            .save_topic(
-                Tier::Interactive,
-                "topic".into(),
-                "Topic".into(),
-                "".into(),
-                None,
-                vec![crate::types::Reference::Entry { id: id.clone() }],
-            )
-            .await
-            .unwrap();
         writer.move_article(id.clone(), true).await.unwrap();
         let pins = crate::pins::Pins::read(library).await.unwrap();
         assert!(pins.contains(&target));
@@ -249,13 +220,6 @@ mod tests {
                 .await
                 .unwrap()
                 .contains(&target)
-        );
-        assert!(
-            crate::persistence::topics::read_topic(library, "topic")
-                .await
-                .unwrap()
-                .members
-                .is_empty()
         );
         assert!(
             crate::library::trash::pending_deletions(library)

@@ -29,12 +29,6 @@ pub enum EmbeddedEntitySource {
         min_similarity: Option<f32>,
         max_similarity: Option<f32>,
     },
-    /// Topics ranked by similarity to a given entity.
-    TopicsRelatedTo {
-        id: String,
-        limit: Option<usize>,
-        min_similarity: Option<f32>,
-    },
 }
 
 // ── Error ─────────────────────────────────────────────────────────────────────
@@ -105,16 +99,6 @@ pub async fn list_embedded_entities(
             filter::filter_entities(entries, &entity_filter)
                 .await
                 .map_err(EntityError::Io)
-        }
-        EmbeddedEntitySource::TopicsRelatedTo {
-            id,
-            limit,
-            min_similarity,
-        } => {
-            let db = EmbeddingsDb::open_readonly(library_dir).await?;
-            db.search_related(&id, limit, min_similarity, None, Some(Kind::Topic))
-                .await
-                .map_err(EntityError::Embeddings)
         }
     }
 }

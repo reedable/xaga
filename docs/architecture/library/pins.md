@@ -115,7 +115,7 @@ other targets. Removing one removes the definition.
 
 Shortcuts show the derived unread count. The frontend counts one folder at a time
 and recounts, after a 400 ms debounce, on reading-state, bookmark, annotation,
-tag, Topic-addition, Trash, and index notifications. A folder whose saved Topic
+tag, Trash, and index notifications. A folder whose saved Topic
 or Tag no longer resolves shows an Error state with an unavailable count and
 contributes zero to unread sorting and folder totals.
 

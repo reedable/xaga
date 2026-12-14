@@ -64,7 +64,7 @@ failed prerequisites stop dependent work and leave the manifest pending.
 After conversion, including failure, the app attempts to restore the read handle
 independently of the embedding model. Restart failures retain that handle.
 Recovery failure is explicit: derived reads reject instead of inventing empty
-memberships, unknown counts are hidden, and Topic membership provides retry.
+memberships and unknown counts are hidden.
 
 On success the app saves the same selected library through the account settings
 funnel, drains its writer if any, and spawns a successor. Spawn or settings failure
@@ -151,6 +151,15 @@ Entry's `<updated>` means only the update time the publisher stated, and
 upgrade advances the manifest through the shared converter without rewriting
 saved Feeds or Entries. Entries saved before 0.25 have no `created` field and
 keep the dates they were saved with.
+
+## Manual Topic membership in 0.26
+
+The explicit upgrade assigns tags to articles and annotations previously added
+to Topics. The tag uses the Topic title or reuses an existing identity under
+the tag registry’s comparison rules. Assignment writes preserve other
+frontmatter and the document body. Legacy references remain readable for
+upgrade retries, and Topic browsing uses semantic matches. Ordinary indexing
+recovery projects the migrated assignments.
 
 ## Runtime opening
 

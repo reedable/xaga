@@ -61,8 +61,7 @@ pub(crate) fn annotation_checksum(annotation: &Annotation) -> String {
 
 /// Builds the LanceDB row for an annotation. `vector` is `None` while the embedding is
 /// still pending (row inserted by [`sync_annotations`]); `Some` once `embed_annotations`
-/// has computed it. `topics` is the reverse index, owned by the topic membership path — the
-/// caller passes the row's *existing* topics forward so this write never clobbers it.
+/// has computed it. The legacy `topics` column is retained for cache compatibility.
 ///
 /// Each annotation row uses the annotation's own UUID as its DB ID. The title is the
 /// highlighted text; the note (if present) is the embedding body. The `reference` column
@@ -146,26 +145,20 @@ pub(crate) async fn sync_annotations_with_tags(
         .cloned()
         .collect();
 
-    // Re-keyed content: a row deleted in this pass whose checksum matches a current
-    // annotation is the same embedder input under a new id (a color change is delete/create).
-    // The vector is a pure function of the checksummed content, so it moves to the new row —
-    // the embed pass then checksum-skips it and no embedder run happens. `topics` moves with
-    // it (the later AddMember writes are idempotent). The pairing is inferred from content
-    // identity, not carried symbolically; at design scale the SHA-256 collision rate makes
-    // the inference practically guaranteed.
+    // Reuse vectors when an annotation's identity changes but its content stays the same.
     let current_checksums: HashSet<String> = article
         .annotations
         .iter()
         .map(annotation_checksum)
         .collect();
-    let mut carried: std::collections::HashMap<String, (Option<Vec<f32>>, Vec<String>)> =
+    let mut carried: std::collections::HashMap<String, Option<Vec<f32>>> =
         std::collections::HashMap::new();
     for id in &to_delete {
         if let Some((stored_checksum, _, _)) = existing.get(id) {
             if current_checksums.contains(stored_checksum) && !carried.contains_key(stored_checksum)
             {
                 if let Some(e) = db.get_entry(id).await? {
-                    carried.insert(e.checksum.clone(), (e.vector, e.topics));
+                    carried.insert(e.checksum.clone(), e.vector);
                 }
             }
         }
@@ -213,23 +206,8 @@ pub(crate) async fn sync_annotations_with_tags(
             _ => {}
         }
 
-        // New or content-changed: insert/refresh the row now so it is immediately listable.
-        // The vector comes from a same-checksum row deleted above when one exists (re-keyed
-        // content — no embed needed); otherwise it is pending (`None`) and embed_vector fills
-        // it later. Carry the existing row's topics forward (the topic path owns that column)
-        // so this write never clobbers the index.
-        let (vector, carried_topics) = match carried.get(&checksum) {
-            Some((v, t)) => (v.clone(), Some(t.clone())),
-            None => (None, None),
-        };
-        let topics = if existing.contains_key(&annotation.id) {
-            db.find_topic_ids_by_entity_id(&annotation.id)
-                .await?
-                .unwrap_or_default()
-        } else {
-            carried_topics.unwrap_or_default()
-        };
-        let mut row = annotation_embedding_entry(article, annotation, topics, vector);
+        let vector = carried.get(&checksum).cloned().flatten();
+        let mut row = annotation_embedding_entry(article, annotation, Vec::new(), vector);
         row.tags = tags;
         db.upsert(row).await?;
         let _ = annotation_tx.send(annotation_list_entity(article, annotation));
@@ -687,139 +665,6 @@ pub async fn embed_topic_vector(
     Ok(())
 }
 
-/// Number of member rows written per batch in the reverse-index fan-out. A bulk membership
-/// change (topic delete, bulk import, fresh-recovery rebuild of a large topic) is processed
-/// `MEMBERSHIP_CHUNK` members at a time rather than one upsert per member — bounding fragment
-/// churn and the work done per loop turn. Matches `bulk_insert`'s batch size.
-const MEMBERSHIP_CHUNK: usize = 1024;
-
-/// Reconciles one topic's member→topic reverse index. Diffs `member_ids` (the topic's members from
-/// its `.md`) against the topic row's recorded `items` (the last-propagated base), then adds/removes
-/// `topic_id` on the **delta** members' `topics` columns and updates `items` to the propagated set so
-/// the next diff is correct. Work is bounded by the delta, not the table size.
-///
-/// The delta is written in chunks of `MEMBERSHIP_CHUNK` — each chunk is one `delete_by_ids` +
-/// `add_batch` (not a per-row upsert), and the topic-row `items` base is **checkpointed after each
-/// chunk**. So a crash mid-fan-out resumes from the remaining members (the next diff sees the
-/// advanced base) instead of re-scanning the whole membership, and large changes don't explode
-/// fragments or block the loop. `delete_by_ids`+`add_batch` was chosen over `merge_insert` because
-/// it preserves `upsert`'s duplicate self-healing (a duplicated row is deleted with its id and
-/// re-added once). Crash window: a hard kill between a chunk's delete and its add loses that
-/// chunk's member rows until a later sync/recovery heals them (consequence of delete-then-add).
-///
-/// This is the sole writer of the `topics` (member) and `items` (topic) columns — entry/annotation
-/// sync carry them forward untouched. Members whose rows don't exist yet are skipped (reconciled on a
-/// later run once they exist). Member-type-agnostic — operates on whatever ids the caller passes
-/// (entries **and** annotations); annotation rows exist by this point (created by `bulk_insert` on
-/// fresh recovery, `sync_annotations` on live edits).
-pub(crate) async fn reconcile_topic_membership(
-    db: &EmbeddingsDb,
-    topic_id: &str,
-    member_ids: &[String],
-) -> Result<(), EmbeddingsError> {
-    reconcile_topic_membership_chunked(db, topic_id, member_ids, MEMBERSHIP_CHUNK).await
-}
-
-/// Core of [`reconcile_topic_membership`] with an injectable `chunk_size`, so tests can exercise the
-/// multi-chunk and resume paths with a handful of rows instead of thousands. Production always calls
-/// it with `MEMBERSHIP_CHUNK`.
-pub(crate) async fn reconcile_topic_membership_chunked(
-    db: &EmbeddingsDb,
-    topic_id: &str,
-    member_ids: &[String],
-    chunk_size: usize,
-) -> Result<(), EmbeddingsError> {
-    let prior: Vec<String> = db
-        .find_entity_ids_by_topic_id(topic_id)
-        .await?
-        .unwrap_or_default();
-    let new_set: HashSet<&str> = member_ids.iter().map(|s| s.as_str()).collect();
-    let prior_set: HashSet<&str> = prior.iter().map(|s| s.as_str()).collect();
-
-    let added: Vec<&str> = member_ids
-        .iter()
-        .map(|s| s.as_str())
-        .filter(|id| !prior_set.contains(id))
-        .collect();
-    let removed: Vec<&str> = prior
-        .iter()
-        .map(|s| s.as_str())
-        .filter(|id| !new_set.contains(id))
-        .collect();
-    if added.is_empty() && removed.is_empty() {
-        return Ok(());
-    }
-
-    // Running base, persisted after each chunk so a crash resumes from the remainder. Starts at the
-    // prior membership and ends at the file membership; intermediate values are valid because the
-    // base is only ever diffed as a set on the next reconcile (order/content of `items` is not relied
-    // on for anything else).
-    let mut base: Vec<String> = prior.clone();
-
-    for chunk in added.chunks(chunk_size) {
-        write_topic_delta(db, topic_id, chunk, true).await?;
-        base.extend(chunk.iter().map(|id| id.to_string()));
-        set_topic_base(db, topic_id, &base).await?;
-    }
-    for chunk in removed.chunks(chunk_size) {
-        write_topic_delta(db, topic_id, chunk, false).await?;
-        let drop: HashSet<&str> = chunk.iter().copied().collect();
-        base.retain(|id| !drop.contains(id.as_str()));
-        set_topic_base(db, topic_id, &base).await?;
-    }
-
-    Ok(())
-}
-
-/// Adds (`add = true`) or removes (`add = false`) `topic_id` on a chunk of member rows in a single
-/// `delete_by_ids` + `add_batch`. Only rows that actually change are rewritten; members already in
-/// the desired state are skipped (covers a resume after a crash between a chunk's add and its base
-/// checkpoint). Members whose rows don't exist are skipped.
-async fn write_topic_delta(
-    db: &EmbeddingsDb,
-    topic_id: &str,
-    member_ids: &[&str],
-    add: bool,
-) -> Result<(), EmbeddingsError> {
-    let mut ids: Vec<String> = Vec::with_capacity(member_ids.len());
-    let mut rows: Vec<EmbeddingEntry> = Vec::with_capacity(member_ids.len());
-    for member_id in member_ids {
-        let Some(mut m) = db.get_entry(member_id).await? else {
-            continue;
-        };
-        let has = m.topics.iter().any(|t| t == topic_id);
-        if add && !has {
-            m.topics.push(topic_id.to_string());
-        } else if !add && has {
-            m.topics.retain(|t| t != topic_id);
-        } else {
-            continue; // already in the desired state
-        }
-        ids.push((*member_id).to_string());
-        rows.push(m);
-    }
-    if rows.is_empty() {
-        return Ok(());
-    }
-    db.delete_by_ids(&ids).await?;
-    db.add_batch(rows).await?;
-    Ok(())
-}
-
-/// Persists the topic row's `items` base (the prior-membership base for the next diff). No-op if the
-/// topic row doesn't exist (nothing to anchor the base on).
-async fn set_topic_base(
-    db: &EmbeddingsDb,
-    topic_id: &str,
-    base: &[String],
-) -> Result<(), EmbeddingsError> {
-    if let Some(mut t) = db.get_entry(topic_id).await? {
-        t.entities = base.to_vec();
-        db.upsert(t).await?;
-    }
-    Ok(())
-}
-
 /// Builds an `Entry` (the UI-facing shape) from a cached row, for change-event emission.
 fn entry_from_row(row: &EmbeddingEntry) -> Entry {
     let opt = |s: &str| (!s.is_empty()).then(|| s.to_string());
@@ -909,45 +754,6 @@ pub(crate) async fn apply_entry_tag(
     }
     db.upsert(row).await?;
     Ok(true)
-}
-
-/// Precise single-member reverse-index add: sets `topic_id` on `member_id`'s `topics`
-/// column and advances the topic row's `items` base so a later full reconcile sees no
-/// spurious delta. The O(1) counterpart to [`reconcile_topic_membership`] for a live add.
-pub(crate) async fn add_topic_member(
-    db: &EmbeddingsDb,
-    topic_id: &str,
-    member_id: &str,
-) -> Result<(), EmbeddingsError> {
-    write_topic_delta(db, topic_id, &[member_id], true).await?;
-    let mut base = db
-        .find_entity_ids_by_topic_id(topic_id)
-        .await?
-        .unwrap_or_default();
-    if !base.iter().any(|m| m == member_id) {
-        base.push(member_id.to_string());
-        set_topic_base(db, topic_id, &base).await?;
-    }
-    Ok(())
-}
-
-/// Precise single-member reverse-index remove: clears `topic_id` from `member_id`'s
-/// `topics` column and drops it from the topic row's `items` base.
-pub(crate) async fn remove_topic_member(
-    db: &EmbeddingsDb,
-    topic_id: &str,
-    member_id: &str,
-) -> Result<(), EmbeddingsError> {
-    write_topic_delta(db, topic_id, &[member_id], false).await?;
-    let base = db
-        .find_entity_ids_by_topic_id(topic_id)
-        .await?
-        .unwrap_or_default();
-    if base.iter().any(|m| m == member_id) {
-        let new_base: Vec<String> = base.into_iter().filter(|m| m != member_id).collect();
-        set_topic_base(db, topic_id, &new_base).await?;
-    }
-    Ok(())
 }
 
 /// Upsert a Feed row from the saved snapshot, reusing its vector when the title and description match.
@@ -1554,10 +1360,10 @@ mod tests {
     }
 
     /// A recolor is delete/create under a new id with unchanged text — the deleted row's
-    /// vector and `topics` move to the new row (checksum match), so the embed pass has
+    /// vector moves to the new row (checksum match), so the embed pass has
     /// nothing to do.
     #[tokio::test]
-    async fn sync_annotations_carries_vector_and_topics_to_rekeyed_row() {
+    async fn sync_annotations_carries_vector_to_rekeyed_row() {
         let dir = tempfile::tempdir().unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
 
@@ -1582,7 +1388,6 @@ mod tests {
         assert!(db.get_entry("old-id").await.unwrap().is_none());
         let row = db.get_entry("new-id").await.unwrap().unwrap();
         assert_eq!(row.vector, Some(vector), "vector moved, not re-embedded");
-        assert_eq!(row.topics, vec!["topic-1".to_string()], "topics moved");
         assert_eq!(row.color, "red");
     }
 

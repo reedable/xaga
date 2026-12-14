@@ -5,7 +5,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { onTopicEntityAdded } from "../events/topicMembership";
 import { onArticleMoved, onTrashEmptied } from "../events/trash";
 import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import { useErrorSink } from "../hooks/useErrorSink";
@@ -60,7 +59,6 @@ export default function SmartFoldersProvider({
       subscribe(() => platform.onEntryTagsChanged(recountLater)),
       subscribe(() => platform.onAnnotationTagsChanged(recountLater)),
       subscribe(() => platform.onTagsChanged(recountLater)),
-      onTopicEntityAdded(recountLater),
       onArticleMoved(recountLater),
       onTrashEmptied(recountLater),
     ];

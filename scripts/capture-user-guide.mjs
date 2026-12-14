@@ -137,20 +137,6 @@ try {
     await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
       "Following the water"
     );
-    await page.getByRole("tab", { name: "Topics", exact: true }).click();
-    await page
-      .getByRole("checkbox", { name: "Everyday discoveries", exact: true })
-      .check();
-    await expect(
-      page.getByRole("checkbox", { name: "Everyday discoveries", exact: true })
-    ).toBeChecked();
-    await expect(
-      page.getByRole("listitem").filter({
-        has: page.getByRole("button", { name: "All items", exact: true }),
-      })
-    ).toHaveText("All items");
-    await capture("topics");
-
     await page.getByRole("tab", { name: "Tags", exact: true }).click();
     const tags = page.getByRole("group", { name: "Article tags", exact: true });
     await tags.getByRole("button", { name: "Outdoors", exact: true }).click();

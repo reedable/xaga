@@ -23,7 +23,6 @@ import type {
   PartialAnnotation,
   Article,
   Ranked,
-  RankedEntity,
   AddedFeed,
   Entry,
   Feed,
@@ -342,11 +341,6 @@ export interface Platform {
 
   // Topics
   createTopic(signal: AbortSignal, topic: CreateTopicInput): Promise<Topic>;
-  createTopicWithMember(
-    signal: AbortSignal,
-    topic: CreateTopicInput,
-    member: Entry | Annotation
-  ): Promise<Topic>;
   saveTopic(signal: AbortSignal, topic: Topic): Promise<Topic>;
   /** `smartFolderIds` are the affected folders the user was shown. */
   deleteTopic(
@@ -362,23 +356,6 @@ export interface Platform {
     filter: Filter,
     sort: TopicSort
   ): Promise<ListEntity[]>;
-  addTopicEntity(
-    signal: AbortSignal,
-    topicId: string,
-    entity: Entry | Annotation
-  ): Promise<Topic>;
-  removeTopicEntity(
-    signal: AbortSignal,
-    topicId: string,
-    entityId: string
-  ): Promise<Topic>;
-  listEntryTopics(signal: AbortSignal, entryId: string): Promise<string[]>;
-  rankTopicsRelatedToEntity(
-    signal: AbortSignal,
-    entityId: string,
-    minSimilarity?: number
-  ): Promise<RankedEntity[]>;
-
   // Bookmarks
   addBookmark(
     signal: AbortSignal,

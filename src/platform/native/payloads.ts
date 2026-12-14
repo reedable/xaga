@@ -168,11 +168,6 @@ export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
   members: data.members ?? [],
 });
 
-export const toTopicEntity = (entity: Entry | Annotation) =>
-  entity.__kind === "annotation"
-    ? { __kind: "annotation", id: entity.id, articleId: entity.reference }
-    : { __kind: "entry", id: entity.id };
-
 const AnnotationSchema = z.object({
   id: z.string(),
   title: z.string(),

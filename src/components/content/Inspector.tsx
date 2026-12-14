@@ -5,14 +5,11 @@ import { TabList, TabContext, TabPanel } from "@mui/lab";
 import { useEffect, useState } from "react";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
-import { subscribe } from "../../hooks/useEvents";
-import type { Annotation, Entry } from "../../types";
 import { RelatedEntityList } from "./RelatedEntityList";
-import { TopicMembership } from "./TopicMembership";
 import { EntityTags } from "./EntityTags";
 import css from "./Inspector.module.css";
 
-export type InspectorView = "related" | "topics" | "tags";
+export type InspectorView = "related" | "tags";
 
 export type InspectorTarget = { entryId: string; annotationId?: string };
 
@@ -36,7 +33,6 @@ export function Inspector({
 
   const [lookup, setLookup] = useState<{
     targetKey: string;
-    entity: Entry | Annotation | null;
     inTrash?: boolean;
   } | null>(null);
 
@@ -49,26 +45,13 @@ export function Inspector({
       try {
         const result =
           annotationId === undefined
-            ? await platform
-                .readEntry(controller.signal, entryId)
-                .then((entry) => ({
-                  entity: entry,
-                  inTrash: entry?.isTrashed,
-                }))
-            : await platform
-                .readArticleScope(controller.signal, entryId)
-                .then((article) => ({
-                  entity:
-                    article.annotations.find(
-                      (annotation) => annotation.id === annotationId
-                    ) ?? null,
-                  inTrash: article.isTrashed,
-                }));
+            ? await platform.readEntry(controller.signal, entryId)
+            : await platform.readArticleScope(controller.signal, entryId);
         if (!controller.signal.aborted && request === revision)
-          setLookup({ targetKey, ...result });
+          setLookup({ targetKey, inTrash: result?.isTrashed });
       } catch (error) {
         if (!controller.signal.aborted && request === revision) {
-          setLookup({ targetKey, entity: null });
+          setLookup({ targetKey });
           pushError(error);
         }
       }
@@ -77,34 +60,11 @@ export function Inspector({
       onArticleMoved((article) => {
         if (article.id !== entryId) return;
         ++revision;
-        const entity =
-          annotationId === undefined
-            ? article
-            : (article.annotations.find(
-                (annotation) => annotation.id === annotationId
-              ) ?? null);
-        setLookup({ targetKey, entity, inTrash: article.isTrashed });
+        setLookup({ targetKey, inTrash: article.isTrashed });
       }),
       onDocumentConflict(({ kind, id }) => {
         if (kind === "entry" && id === entryId) void refresh();
       }),
-      subscribe(() =>
-        platform.onBookmarkChanged((entry) => {
-          if (
-            annotationId === undefined &&
-            entry.id === entryId &&
-            !controller.signal.aborted
-          ) {
-            ++revision;
-            setLookup({ targetKey, entity: entry });
-          }
-        })
-      ),
-      subscribe(() =>
-        platform.onAnnotationChanged((entity) => {
-          if (entity.id === annotationId) void refresh();
-        })
-      ),
     ];
     void refresh();
     return () => {
@@ -112,6 +72,8 @@ export function Inspector({
       cleanups.forEach((cleanup) => cleanup());
     };
   }, [entryId, annotationId, targetKey, platform, pushError]);
+
+  const inTrash = lookup?.targetKey === targetKey && lookup.inTrash;
 
   return (
     <div className={css.Inspector}>
@@ -148,13 +110,6 @@ export function Inspector({
             label="Related"
           />
           <Tab
-            data-testid="inspector-topics"
-            disableRipple
-            value="topics"
-            label="Topics"
-          />
-
-          <Tab
             data-testid="inspector-tags"
             disableRipple
             value="tags"
@@ -163,7 +118,7 @@ export function Inspector({
         </TabList>
 
         <TabPanel className={css.View} value="tags" tabIndex={0} keepMounted>
-          {lookup?.inTrash ? (
+          {inTrash ? (
             <Typography variant="body2">
               Restore this article to edit its tags.
             </Typography>
@@ -177,28 +132,8 @@ export function Inspector({
         </TabPanel>
 
         <TabPanel className={css.View} value="related" tabIndex={0} keepMounted>
-          {!lookup?.inTrash && (
+          {!inTrash && (
             <RelatedEntityList key={targetKey} entityId={entityId} />
-          )}
-        </TabPanel>
-
-        <TabPanel className={css.View} value="topics" tabIndex={0} keepMounted>
-          {lookup?.inTrash ? (
-            <Typography variant="body2">
-              Restore this article to edit its Topics.
-            </Typography>
-          ) : lookup?.targetKey === targetKey ? (
-            lookup.entity ? (
-              <TopicMembership key={targetKey} entity={lookup.entity} />
-            ) : (
-              <Typography role="alert" variant="body2">
-                {label} topics couldn’t be loaded.
-              </Typography>
-            )
-          ) : (
-            <Typography role="status" variant="body2">
-              Loading {label.toLowerCase()} topics…
-            </Typography>
           )}
         </TabPanel>
       </TabContext>

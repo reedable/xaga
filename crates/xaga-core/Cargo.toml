@@ -1,6 +1,6 @@
 [package]
 name = "xaga-core"
-version = "0.25.0-dev"
+version = "0.26.0-dev"
 edition = "2024"
 
 [dependencies]

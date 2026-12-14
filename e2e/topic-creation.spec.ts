@@ -3,7 +3,6 @@ import {
   articleButton,
   control,
   expect,
-  openArticle,
   test,
 } from "./fixtures";
 import type { Page } from "@playwright/test";
@@ -99,44 +98,6 @@ test("an unavailable similarity check requires explicit confirmation", async ({
   ).toHaveCount(1);
 });
 
-async function startInline(page: Page, article: string, draft: string) {
-  await openArticle(page, article);
-  await control(page, "tab", "inspector-topics").click();
-  await control(page, "textbox", "filter-topics").fill("New draft");
-  await control(page, "button", "create-topic").click();
-  await title(page).fill(draft);
-  await expect(title(page)).toHaveValue(draft);
-}
-
-test("inline confirmation creates a separate Topic with the requested member and pin", async ({
-  page,
-}) => {
-  await start(page);
-  await startInline(page, water, existing);
-  await control(page, "combobox", "shortcut-location").selectOption("root");
-  await control(page, "button", "confirm-create-topic").click();
-  await expect(
-    control(warning(page), "button", "open-similar-topic")
-  ).toHaveCount(1);
-  await control(warning(page), "button", "create-topic-anyway").click();
-  await expect(warning(page)).toBeHidden();
-  await expect(title(page)).toBeHidden();
-  await control(page, "textbox", "filter-topics").fill("");
-  const memberships = page.getByRole("checkbox", {
-    name: existing,
-    exact: true,
-  });
-  await expect(memberships).toHaveCount(2);
-  await expect(
-    memberships.and(page.locator('[aria-checked="true"]'))
-  ).toHaveCount(1);
-  await control(page, "button", "sidebar-shortcuts-toggle").click();
-  const shortcuts = control(page, "list", "sidebar-shortcuts-list");
-  await expect(
-    shortcuts.getByRole("button", { name: existing, exact: true })
-  ).toHaveCount(2);
-});
-
 test("a failed save after confirmation leaves the draft available for retry", async ({
   page,
 }) => {
@@ -156,52 +117,7 @@ test("a failed save after confirmation leaves the draft available for retry", as
   ).toHaveCount(2);
 });
 
-test("changing articles discards a pending inline check and repeated submissions", async ({
-  page,
-}) => {
-  await start(page, "topic-check-pending");
-  await startInline(page, garden, existing);
-  const submit = control(page, "button", "confirm-create-topic");
-  await submit.click();
-  await expect(submit).toBeDisabled();
-  await submit.evaluate((button) =>
-    (button as HTMLButtonElement).form!.requestSubmit()
-  );
-  await startInline(page, water, "New article draft");
-  await submit.click();
-  await control(page, "textbox", "filter-topics").fill("");
-  await expect(
-    page.getByRole("checkbox", { name: "New article draft", exact: true })
-  ).toBeChecked();
-  const completedChecks = await page.evaluate(async () => {
-    const aborted: boolean[] = [];
-    const checks = new AbortController();
-    window.addEventListener(
-      "xaga-capture-topic-check-settled",
-      (event) => aborted.push((event as CustomEvent<boolean>).detail),
-      { signal: checks.signal }
-    );
-    window.dispatchEvent(new Event("xaga-capture-complete-topic-check"));
-    // The held requests settle in microtasks triggered by the event above.
-    await new Promise(requestAnimationFrame);
-    checks.abort();
-    return aborted;
-  });
-  expect(completedChecks).toEqual([true]);
-  await expect(warning(page)).toHaveCount(0);
-  await expect(
-    topics(page).getByRole("button", { name: existing, exact: true })
-  ).toHaveCount(1);
-});
-
-test("read-only libraries refuse both Topic creation entry points", async ({
-  page,
-}) => {
+test("read-only libraries refuse Topic creation", async ({ page }) => {
   await start(page, "read-only");
   await expect(control(page, "button", "add-topic")).toBeDisabled();
-  await openArticle(page, garden);
-  await control(page, "tab", "inspector-topics").click();
-  await control(page, "textbox", "filter-topics").fill("New draft");
-  await expect(control(page, "button", "create-topic")).toBeDisabled();
-  await expect(warning(page)).toHaveCount(0);
 });

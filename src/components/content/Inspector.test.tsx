@@ -27,11 +27,6 @@ vi.mock("./RelatedEntityList", () => ({
     <div>Related to {entityId}</div>
   ),
 }));
-vi.mock("./TopicMembership", () => ({
-  TopicMembership: ({ entity }: { entity: { id: string } }) => (
-    <div>Topics for {entity.id}</div>
-  ),
-}));
 vi.mock("./EntityTags", () => ({
   EntityTags: ({
     entryId,
@@ -84,22 +79,20 @@ it("switches views by keyboard and retains the selection across article navigati
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
     );
   });
-  expect(tab("inspector-topics").getAttribute("aria-selected")).toBe("true");
+  expect(tab("inspector-tags").getAttribute("aria-selected")).toBe("true");
   const panel = document.getElementById(
-    tab("inspector-topics").getAttribute("aria-controls")!
+    tab("inspector-tags").getAttribute("aria-controls")!
   );
-  expect(panel?.getAttribute("aria-labelledby")).toBe(
-    tab("inspector-topics").id
-  );
+  expect(panel?.getAttribute("aria-labelledby")).toBe(tab("inspector-tags").id);
   expect(panel?.hidden).toBe(false);
-  expect(container.textContent).toContain("Topics for parent-article");
+  expect(container.textContent).toContain("Tags for parent-article");
   await act(async () => root.render(<Host articleId="another-article" />));
-  expect(tab("inspector-topics").getAttribute("aria-selected")).toBe("true");
-  expect(container.textContent).toContain("Topics for another-article");
+  expect(tab("inspector-tags").getAttribute("aria-selected")).toBe("true");
+  expect(container.textContent).toContain("Tags for another-article");
 });
 
 it("discards a late article lookup after navigation", async () => {
-  let finish!: (article: { id: string }) => void;
+  let finish!: (article: { id: string; isTrashed: boolean }) => void;
   mocks.read.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
@@ -110,7 +103,7 @@ it("discards a late article lookup after navigation", async () => {
     root.render(
       <Inspector
         target={{ entryId: "old" }}
-        view="topics"
+        view="tags"
         onViewChange={() => {}}
       />
     )
@@ -119,16 +112,16 @@ it("discards a late article lookup after navigation", async () => {
     root.render(
       <Inspector
         target={{ entryId: "current" }}
-        view="topics"
+        view="tags"
         onViewChange={() => {}}
       />
     )
   );
   await act(async () => {
-    finish({ id: "old" });
+    finish({ id: "old", isTrashed: true });
   });
-  expect(container.textContent).toContain("Topics for current");
-  expect(container.textContent).not.toContain("Topics for old");
+  expect(container.textContent).toContain("Tags for current");
+  expect(container.textContent).not.toContain("Restore this article");
 });
 
 it("reports a failed article lookup without leaving a loading status indefinitely", async () => {
@@ -138,13 +131,12 @@ it("reports a failed article lookup without leaving a loading status indefinitel
     root.render(
       <Inspector
         target={{ entryId: "article" }}
-        view="topics"
+        view="tags"
         onViewChange={() => {}}
       />
     )
   );
   expect(mocks.pushError).toHaveBeenCalledWith(failure);
-  expect(container.querySelector('[role="alert"]')).not.toBeNull();
   expect(container.querySelector('[role="status"]')).toBeNull();
 });
 
@@ -153,63 +145,21 @@ it("exposes the Article Tags view", async () => {
   expect(tab("inspector-tags")).toBeTruthy();
 });
 
-it("reads Annotation Topics from its parent file without substituting Article memberships", async () => {
-  mocks.readArticle.mockResolvedValue({
-    annotations: [{ id: "annotation", reference: "parent" }],
-  });
-  const target = { entryId: "parent", annotationId: "annotation" };
-  await act(async () =>
-    root.render(
-      <Inspector target={target} view="related" onViewChange={() => {}} />
-    )
-  );
-  expect(container.textContent).toContain("Related to annotation");
-  expect(tab("inspector-tags")).toBeDefined();
-  expect(container.textContent).toContain("Tags for parent/annotation");
-  await act(async () =>
-    root.render(
-      <Inspector target={target} view="topics" onViewChange={() => {}} />
-    )
-  );
-  expect(mocks.readArticle).toHaveBeenCalledWith(
-    expect.any(AbortSignal),
-    "parent"
-  );
-  expect(mocks.read).not.toHaveBeenCalled();
-  expect(container.textContent).toContain("Topics for annotation");
-  expect(container.textContent).not.toContain("Topics for parent");
-});
-
-it("does not fall back to Article memberships when an Annotation is missing", async () => {
-  mocks.readArticle.mockResolvedValue({ annotations: [] });
-  await act(async () =>
-    root.render(
-      <Inspector
-        target={{ entryId: "parent", annotationId: "missing" }}
-        view="topics"
-        onViewChange={() => {}}
-      />
-    )
-  );
-  expect(container.querySelector('[role="alert"]')).not.toBeNull();
-  expect(mocks.read).not.toHaveBeenCalled();
-});
-
 it("preserves both tab contents and avoids repeating the target lookup on tab switches", async () => {
   await act(async () => root.render(<Host articleId="article" />));
   const panel = (tabId: string) =>
     document.getElementById(tab(tabId).getAttribute("aria-controls")!)!;
   const related = panel("inspector-related");
-  const topics = panel("inspector-topics");
+  const tags = panel("inspector-tags");
   const relatedContent = related.firstElementChild;
-  const topicContent = topics.firstElementChild;
+  const tagContent = tags.firstElementChild;
   expect(relatedContent).not.toBeNull();
-  expect(topicContent).not.toBeNull();
+  expect(tagContent).not.toBeNull();
   expect(mocks.read).toHaveBeenCalledTimes(1);
-  await act(async () => tab("inspector-topics").click());
+  await act(async () => tab("inspector-tags").click());
   await act(async () => tab("inspector-related").click());
-  await act(async () => tab("inspector-topics").click());
+  await act(async () => tab("inspector-tags").click());
   expect(related.firstElementChild).toBe(relatedContent);
-  expect(topics.firstElementChild).toBe(topicContent);
+  expect(tags.firstElementChild).toBe(tagContent);
   expect(mocks.read).toHaveBeenCalledTimes(1);
 });

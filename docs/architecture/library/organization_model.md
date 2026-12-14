@@ -46,8 +46,8 @@ RankedEntity, EmbeddedEntity, EntityFilter, and EntitySort. List results use `En
 `ListEntity` record in Rust. Code uses `selectEntity`, `listAllEntities`, and `list_all_entities` for
 the corresponding operations.
 
-Storage boundaries retain the existing topic frontmatter `items:` key and
-LanceDB `items` column, mapped to `entities` fields in Rust. Product labels
+The legacy Topic frontmatter `items:` key and the LanceDB Entry `items` column
+both map to `entities` fields in Rust. Product labels
 such as All items and external component names such as Material UI's ListItem
 retain their existing spelling.
 
@@ -55,13 +55,11 @@ Reference identifies a member entity without carrying that entity's descriptive
 data or managed lifecycle. It identifies the member, rather than the collection
 containing it; the collection's membership list establishes that relationship.
 
-Rust uses one Reference definition for collection members and saved topic
-membership. An annotation reference includes an optional `article_id` locating
-its containing Article; legacy references can omit that location. Markdown
-boundary adapters preserve the stored `type` and annotation `reference` fields.
-Native payloads use `__kind` and optional `articleId`, retained by the frontend
-reference model. Topic membership storage continues to support Entries and
-Annotations; the domain Reference also represents Notes.
+Rust uses one Reference definition for collection references and legacy Topic
+records. An annotation reference can include the containing Article ID.
+Markdown adapters preserve the stored `type` and annotation `reference` fields.
+Topic results use similarity to the Topic embedding and its saved threshold.
+The library upgrade converts former manual Topic associations into direct tags.
 
 ## Saved
 

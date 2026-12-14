@@ -403,6 +403,7 @@ where
         .collect()
 }
 
+#[cfg(test)]
 pub(crate) fn serialize_references(references: &[Reference]) -> Result<serde_json::Value, MdError> {
     references
         .iter()

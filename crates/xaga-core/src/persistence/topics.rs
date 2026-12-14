@@ -6,7 +6,7 @@ use thiserror::Error;
 use crate::{
     library_writer::WriteToken,
     md::{Markdown, md_to_topic},
-    types::{Reference, Topic},
+    types::Topic,
 };
 
 #[derive(Debug, Error)]
@@ -65,20 +65,6 @@ fn validate_lookup(id: &str) -> Result<(), TopicsError> {
     Ok(())
 }
 
-async fn require_writable_member(library: &Path, member: &Reference) -> Result<(), TopicsError> {
-    let article_id = match member {
-        Reference::Entry { id } => Some(id),
-        Reference::Annotation { article_id, .. } => article_id.as_ref(),
-        Reference::Note { .. } => None,
-    };
-    if let Some(id) = article_id {
-        super::entries::require_active_destination(library, id)
-            .await
-            .map_err(std::io::Error::other)?;
-    }
-    Ok(())
-}
-
 /// Creates or updates a topic at `topics/{id}.md`.
 /// Preserves the original `created_at` if the file already exists.
 /// Always sets `updated_at` to the current UTC time.
@@ -88,7 +74,6 @@ pub(crate) async fn save_topic(
     title: &str,
     description: &str,
     threshold: Option<f32>,
-    entities: Vec<Reference>,
     _token: WriteToken,
 ) -> Result<Topic, TopicsError> {
     validate_lookup(id)?;
@@ -96,26 +81,12 @@ pub(crate) async fn save_topic(
     let snapshot = super::documents::read_snapshot(&path)
         .await
         .map_err(document_error)?;
-    let previous = snapshot
-        .as_deref()
-        .map(|raw| crate::md::parse_indexed(raw, &path))
-        .transpose()?
-        .map(|(fm, _)| fm.entities)
-        .unwrap_or_default();
-    let previous_ids: std::collections::HashSet<_> = previous.iter().map(Reference::id).collect();
-    for member in entities
-        .iter()
-        .filter(|member| !previous_ids.contains(member.id()))
-    {
-        require_writable_member(library_dir, member).await?;
-    }
     save_topic_from_snapshot(
         library_dir,
         id,
         title,
         description,
         threshold,
-        entities,
         snapshot,
         _token,
     )
@@ -133,14 +104,12 @@ pub(crate) async fn edit_topic_meta(
     validate_lookup(id)?;
     let path = crate::library::topic_path(library_dir, id);
     let snapshot = crate::fs::read_md_capped(&path).await?;
-    let entities = crate::md::parse_indexed(&snapshot, &path)?.0.entities;
     save_topic_from_snapshot(
         library_dir,
         id,
         title,
         description,
         threshold,
-        entities,
         Some(snapshot),
         token,
     )
@@ -154,7 +123,6 @@ async fn save_topic_from_snapshot(
     title: &str,
     description: &str,
     threshold: Option<f32>,
-    entities: Vec<Reference>,
     snapshot: Option<String>,
     token: WriteToken,
 ) -> Result<Topic, TopicsError> {
@@ -170,7 +138,6 @@ async fn save_topic_from_snapshot(
 
     let updated_at = Utc::now().to_rfc3339();
 
-    let stored_members = crate::md::serialize_references(&entities)?;
     let topic = Topic {
         id: id.to_string(),
         title: title.to_string(),
@@ -181,14 +148,13 @@ async fn save_topic_from_snapshot(
         is_pinned,
         entry_count: 0,
         unread_count: 0,
-        members: entities,
+        members: Vec::new(),
     };
     let mut updates = vec![
         ("title", serde_json::json!(title)),
         ("updated", serde_json::json!(topic.updated_at)),
         ("summary", serde_json::json!(description)),
         ("threshold", serde_json::json!(threshold)),
-        ("items", stored_members),
     ];
     if snapshot.is_none() {
         updates.push(("id", serde_json::json!(id)));
@@ -233,10 +199,11 @@ pub async fn read_topic_with_writer(
 }
 
 /// Returns the member references stored in a topic's `.md` `items:` list.
+#[cfg(test)]
 pub async fn read_topic_entities(
     library_dir: &Path,
     id: &str,
-) -> Result<Vec<Reference>, TopicsError> {
+) -> Result<Vec<crate::types::Reference>, TopicsError> {
     validate_lookup(id)?;
     let path = crate::library::topic_path(library_dir, id);
     if !tokio::fs::try_exists(&path).await? {
@@ -301,151 +268,6 @@ pub async fn list_topics_with_writer(
     Ok(topics)
 }
 
-/// Appends a member reference to the topic. No-op if already present.
-pub(crate) async fn add_topic_entity(
-    library_dir: &Path,
-    topic_id: &str,
-    entity: Reference,
-    token: WriteToken,
-) -> Result<Topic, TopicsError> {
-    validate_lookup(topic_id)?;
-    let path = crate::library::topic_path(library_dir, topic_id);
-    if !tokio::fs::try_exists(&path).await? {
-        return Err(TopicsError::NotFound);
-    }
-    let raw = crate::fs::read_md_capped(&path).await?;
-    let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
-    if fm.entities.iter().any(|i| i.id() == entity.id()) {
-        return read_topic(library_dir, topic_id).await;
-    }
-    require_writable_member(library_dir, &entity).await?;
-    // When `summary` is absent, the body supplies the description.
-    let description = fm.summary.unwrap_or(body);
-    let mut entities = fm.entities;
-    entities.push(entity);
-    save_topic_from_snapshot(
-        library_dir,
-        topic_id,
-        &fm.title,
-        &description,
-        fm.threshold,
-        entities,
-        Some(raw),
-        token,
-    )
-    .await
-}
-
-/// Swaps a member's id in place — same list position, same member type. Used when an
-/// annotation is replaced under a new id (a color change is delete/create); position is
-/// preserved because membership is ordered. No-op if `old_id` is not a member.
-pub(crate) async fn replace_topic_entity(
-    library_dir: &Path,
-    topic_id: &str,
-    old_id: &str,
-    new_entity: Reference,
-    token: WriteToken,
-) -> Result<Topic, TopicsError> {
-    validate_lookup(topic_id)?;
-    let path = crate::library::topic_path(library_dir, topic_id);
-    if !tokio::fs::try_exists(&path).await? {
-        return Err(TopicsError::NotFound);
-    }
-    let raw = crate::fs::read_md_capped(&path).await?;
-    let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
-    let Some(pos) = fm.entities.iter().position(|i| i.id() == old_id) else {
-        return read_topic(library_dir, topic_id).await;
-    };
-    // When `summary` is absent, the body supplies the description.
-    let description = fm.summary.unwrap_or(body);
-    let mut entities = fm.entities;
-    entities[pos] = new_entity;
-    save_topic_from_snapshot(
-        library_dir,
-        topic_id,
-        &fm.title,
-        &description,
-        fm.threshold,
-        entities,
-        Some(raw),
-        token,
-    )
-    .await
-}
-
-/// Removes the member reference with the given ID from the topic.
-pub(crate) async fn remove_topic_entity(
-    library_dir: &Path,
-    topic_id: &str,
-    entity_id: &str,
-    token: WriteToken,
-) -> Result<Topic, TopicsError> {
-    validate_lookup(topic_id)?;
-    let path = crate::library::topic_path(library_dir, topic_id);
-    if !tokio::fs::try_exists(&path).await? {
-        return Err(TopicsError::NotFound);
-    }
-    let raw = crate::fs::read_md_capped(&path).await?;
-    let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
-    let Some(member) = fm.entities.iter().find(|member| member.id() == entity_id) else {
-        return read_topic(library_dir, topic_id).await;
-    };
-    require_writable_member(library_dir, member).await?;
-    // When `summary` is absent, the body supplies the description.
-    let description = fm.summary.unwrap_or(body);
-    let mut entities = fm.entities;
-    entities.retain(|i| i.id() != entity_id);
-    save_topic_from_snapshot(
-        library_dir,
-        topic_id,
-        &fm.title,
-        &description,
-        fm.threshold,
-        entities,
-        Some(raw),
-        token,
-    )
-    .await
-}
-
-pub(crate) async fn remove_deleted_article_references(
-    library: &Path,
-    topic_id: &str,
-    article_ids: &std::collections::HashSet<String>,
-    annotation_ids: &std::collections::HashSet<String>,
-    token: WriteToken,
-) -> Result<(), TopicsError> {
-    validate_lookup(topic_id)?;
-    let path = crate::library::topic_path(library, topic_id);
-    let Some(raw) = super::documents::read_snapshot(&path)
-        .await
-        .map_err(document_error)?
-    else {
-        return Ok(());
-    };
-    let (fm, _) = crate::md::parse_indexed(&raw, &path)?;
-    let mut members = fm.entities;
-    let before = members.len();
-    members.retain(|member| match member {
-        Reference::Entry { id } => !article_ids.contains(id),
-        Reference::Annotation {
-            id,
-            article_id: parent,
-        } => {
-            !parent.as_ref().is_some_and(|id| article_ids.contains(id))
-                && !annotation_ids.contains(id)
-        }
-        Reference::Note { .. } => true,
-    });
-    if members.len() != before {
-        let stored = crate::md::serialize_references(&members)?;
-        super::documents::upsert_from_snapshot(&path, &[("items", stored)], None, Some(raw), token)
-            .await
-            .map_err(document_error)?;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,7 +291,6 @@ mod tests {
             "Attempted title",
             "",
             None,
-            vec![],
             Some(snapshot),
             WriteToken::for_test(),
         )
@@ -504,7 +325,6 @@ mod tests {
                 "Updated",
                 "",
                 fm.threshold,
-                fm.entities,
                 WriteToken::for_test(),
             )
             .await
@@ -532,7 +352,6 @@ mod tests {
             "Changed",
             "Description",
             None,
-            vec![],
             WriteToken::for_test(),
         )
         .await
@@ -568,7 +387,6 @@ mod tests {
             "Changed",
             "",
             None,
-            vec![],
             WriteToken::for_test(),
         )
         .await;

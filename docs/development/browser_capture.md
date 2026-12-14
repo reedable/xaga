@@ -93,7 +93,7 @@ Supported workflows include:
   bookmarked articles and annotations in **Saved**.
 - Select a passage, choose a highlight color, add a comment, revisit the
   annotation, change its color, or remove it.
-- Create Topics, change Topic membership, and browse their members.
+- Create Topics and browse semantic matches.
 - Create, assign, rename, merge, and delete tags.
 - Pin or unpin articles and collections through their existing controls and
   observe **Shortcuts** while keeping the reading context.
