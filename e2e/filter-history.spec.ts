@@ -38,7 +38,8 @@ test("Back and Forward restore Topic articles without restoring list filters", a
   await openArticle(page, water);
   await saved.click();
   await expect(saved).toHaveAttribute("aria-pressed", "true");
-  await expect(articleButton(page, garden)).toHaveCount(0);
+  await expect(articleButton(page, water)).toHaveCount(0);
+  await expect(articleButton(page, garden)).toBeVisible();
   await control(page, "button", "back").click();
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     garden
