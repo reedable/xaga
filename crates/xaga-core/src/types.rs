@@ -18,7 +18,7 @@ pub enum EntityFilter {
     /// All entities. Default.
     #[default]
     All,
-    /// Entities with no saved `.md` body.
+    /// Entries marked unread.
     Unread,
     /// Only color-marked Entries.
     Bookmarked,

@@ -97,6 +97,10 @@ pub(super) async fn migrate(
         return Ok(());
     }
 
+    library::check_trash_entry_roots(dir)?;
+    let pending_deletions: BTreeSet<_> = library::trash::pending_deletions(dir)?
+        .into_iter()
+        .collect();
     let mut plan = Vec::new();
     let mut used_names = BTreeSet::new();
     let paths = library::scan_entry_paths(dir).chain(futures::stream::iter(
@@ -109,6 +113,9 @@ pub(super) async fn migrate(
     while let Some(path) = paths.next().await {
         let path = path?;
         let id = crate::util::entity_id(&path);
+        if pending_deletions.contains(&id) {
+            continue;
+        }
         let direct = topics_by_entry.get(&id);
         if direct.is_none() && topics_by_annotation.is_empty() {
             continue;
@@ -325,6 +332,56 @@ mod tests {
                 .unwrap()
                 .format_version(),
             Some(new)
+        );
+
+        use crate::embeddings::{EmbeddingsDb, row::EmbeddingEntry};
+        use crate::types::{EntityFilter, EntitySort};
+
+        let db = EmbeddingsDb::open_writer(dir, &lock).await.unwrap();
+        let mut topic_vector = vec![0.0; 384];
+        topic_vector[0] = 1.0;
+        let mut ad_vector = vec![0.0; 384];
+        ad_vector[1] = 1.0;
+        let topic = crate::persistence::topics::read_topic(dir, "topic")
+            .await
+            .unwrap();
+        let ad = crate::persistence::articles::read_article(dir, "ad")
+            .await
+            .unwrap();
+        let article = crate::persistence::articles::read_article(dir, "article")
+            .await
+            .unwrap();
+        let registry = Tags::read(dir).await.unwrap();
+        let ad_tags = registry.resolve(ad.meta.tags.as_deref().unwrap()).unwrap();
+        db.add_batch(vec![
+            EmbeddingEntry::from_topic(&topic, Some(topic_vector.clone())),
+            EmbeddingEntry::from_article(&ad, Some(ad_vector), ad_tags),
+            EmbeddingEntry::from_article(&article, Some(topic_vector), vec![]),
+        ])
+        .await
+        .unwrap();
+        let matches = crate::query::topics::list_topic_entities(
+            dir,
+            "topic",
+            EntityFilter::All,
+            EntitySort::Relevance,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            matches
+                .into_iter()
+                .map(|entry| entry.id)
+                .collect::<Vec<_>>(),
+            ["article"]
+        );
+        let tagged = db
+            .list_tag_entities(&security, EntityFilter::Saved)
+            .await
+            .unwrap();
+        assert_eq!(
+            tagged.into_iter().map(|entry| entry.id).collect::<Vec<_>>(),
+            ["ad"]
         );
     }
 }

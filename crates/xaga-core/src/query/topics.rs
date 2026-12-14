@@ -41,7 +41,9 @@ pub async fn list_topic_entities_with_writer(
         crate::query::entities::EmbeddedEntitySource::RelatedTo {
             id: id.to_string(),
             limit: None,
-            min_similarity: Some(threshold),
+            // The vector query's distance ceiling is exclusive. Apply the saved
+            // threshold below so exact-threshold matches are included.
+            min_similarity: Some(-1.0),
             max_similarity: None,
         },
         entity_filter,
