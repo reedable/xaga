@@ -97,6 +97,7 @@ pub(crate) fn annotation_embedding_entry(
 /// The live-update payload the UI consumes to add/refresh a saved annotation.
 fn annotation_list_entity(article: &Article, annotation: &Annotation) -> ListEntity {
     ListEntity {
+        is_saved: true,
         id: annotation.id.clone(),
         title: annotation.text.join(" "),
         created_at: annotation.created_at.clone(),
@@ -823,6 +824,7 @@ async fn set_topic_base(
 fn entry_from_row(row: &EmbeddingEntry) -> Entry {
     let opt = |s: &str| (!s.is_empty()).then(|| s.to_string());
     Entry {
+        has_saved_associations: false,
         tags: None,
         id: row.id.clone(),
         url: row.source.clone(),
@@ -1120,6 +1122,7 @@ mod tests {
             is_trashed: false,
             note: None,
             meta: Entry {
+                has_saved_associations: false,
                 tags: None,
                 id: "article-1".to_string(),
                 url: "https://example.com/a".to_string(),

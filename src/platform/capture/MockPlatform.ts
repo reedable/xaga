@@ -250,10 +250,19 @@ export class MockPlatform implements Platform {
   ): T {
     return structuredClone({
       ...value,
+      ...(value.__kind === "entry" && { isSaved: this.isSaved(value) }),
       isPinned: pinTargets(this.pins).some(
         (pin) => pin.type === value.__kind && "id" in pin && pin.id === value.id
       ),
     });
+  }
+  private isSaved(entry: Entry) {
+    return (
+      !!entry.color ||
+      !!this.data.assignments[entry.id]?.length ||
+      !!this.data.articles.find((article) => article.id === entry.id)
+        ?.annotations.length
+    );
   }
   private annotations() {
     return this.data.articles.flatMap((article) =>
@@ -269,7 +278,7 @@ export class MockPlatform implements Platform {
         const entry = "isPinned" in value;
         if (filter === "unread") return entry && value.isUnread;
         if (filter === "bookmarked") return entry && !!value.color;
-        if (filter === "saved") return !!value.color;
+        if (filter === "saved") return !entry || this.isSaved(value);
         if (filter === "archived") return entry && !value.isUnread;
         return true;
       })
@@ -677,7 +686,11 @@ export class MockPlatform implements Platform {
     const rows = [...latest.values()].sort(compare).flatMap((visit) => {
       if (after && compare(visit, after) <= 0) return [];
       const article = this.data.articles.find(({ id }) => id === visit.entryId);
-      if (!article || article.isTrashed || (savedOnly && !article.color))
+      if (
+        !article ||
+        article.isTrashed ||
+        (savedOnly && !this.isSaved(article))
+      )
         return [];
       if (
         ![article.title, article.url, article.description].some((value) =>
@@ -1568,10 +1581,7 @@ export class MockPlatform implements Platform {
     filter,
     entityIds
   ) => {
-    const entities = await this.listAllEntities(
-      signal,
-      ids.length && filter === "unread" ? "all" : (filter ?? "unread")
-    );
+    const entities = await this.listAllEntities(signal, filter ?? "unread");
     const scope = entityIds && new Set(entityIds);
     return entities.filter(
       (entity) =>

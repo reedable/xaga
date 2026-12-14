@@ -162,6 +162,7 @@ fn parse(html: &str) -> Vec<Entry> {
         })();
 
         entries.push(Entry {
+            has_saved_associations: false,
             tags: None,
             id: url_hash12(&normalized),
             url: normalized,

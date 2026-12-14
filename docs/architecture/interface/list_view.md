@@ -82,9 +82,8 @@ several tags. Multiple selections intersect: each article or annotation
 must directly carry every selected identity. Parent and annotation assignments
 are never combined. An empty selection in Tags browsing has the same mixed
 Entry/Annotation membership as All items under the current filters.
-With tags selected, Saved/All and text filtering remain available. The Unread
-button is hidden, and a retained/default Unread filter is treated as All in that
-view. Clearing tag selection restores the Unread control and the retained filter.
+With tags selected, Unread shows only unread articles carrying the selected
+tags. All and Saved return the same rows because every result is tagged.
 Selecting an article uses normal Article navigation and retains the selected tag set. Back/forward navigation
 restores that set; it is not a library setting.
 

@@ -19,6 +19,7 @@ const entry = z.object({
   publishedAt: z.string().optional(),
   description: z.string().optional(),
   isUnread: z.boolean().optional(),
+  isSaved: z.boolean().optional(),
   isTrashed: z.boolean().optional(),
   isPinned: z.boolean().optional(),
   color: z.string().optional(),
@@ -91,9 +92,8 @@ export function mergeNewFeedList(
   return { entries, complete };
 }
 
-/** The saved articles are unread and uncolored, so Saved matches none of them. */
 export function matchesFilter(entry: Entry, filter: Filter | undefined) {
-  if (filter === "saved") return entry.color != null;
+  if (filter === "saved") return entry.isSaved ?? entry.color != null;
   if (filter === "unread") return !!entry.isUnread;
   return true;
 }

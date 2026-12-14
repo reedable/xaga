@@ -669,6 +669,7 @@ mod tests {
                     is_trashed: false,
                     note: None,
                     meta: crate::types::Entry {
+                        has_saved_associations: false,
                         id: "absent".into(),
                         url: "https://example.org/a".into(),
                         title: "Cached".into(),

@@ -63,6 +63,13 @@ Native payloads use `__kind` and optional `articleId`, retained by the frontend
 reference model. Topic membership storage continues to support Entries and
 Annotations; the domain Reference also represents Notes.
 
+## Saved
+
+Saved filters the current list. An article or stored PDF qualifies when it has
+a tag, a bookmark, or at least one annotation. An annotation qualifies as an
+independent result in any list that already includes it. Article and annotation
+tag assignments remain independent.
+
 ## Pins and Shortcuts
 
 Pinning makes an article, collection or Tag available through Shortcuts. Library-scoped YAML

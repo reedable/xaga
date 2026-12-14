@@ -163,7 +163,7 @@ const TRAINING = {
         paragraphs: [
           "Read status, bookmarks, and tags answer different questions about an article. Read or unread records read status. A bookmark marks a whole article or stored PDF with a color. Tags are labels you choose to organize it.",
           "Bookmark colors are Red, Orange, Yellow, Green, Blue, and Violet. Changing the color keeps the article bookmarked; removing the color removes the bookmark. Xaga uses the color itself to record the bookmark rather than saving an extra yes/no value.",
-          "Articles and annotations can each have several tags. Open a highlighted passage’s Annotation details and select Tags to assign labels directly to that annotation. Its parent and siblings keep their own assignments. Removing Research from one target leaves the Research tag available elsewhere. Saved includes bookmarked articles, bookmarked PDFs, and annotations—highlighted passages with optional comments—so Saved is broader than a list of bookmarked articles.",
+          "Articles and annotations can each have several tags. Open a highlighted passage’s Annotation details and select Tags to assign labels directly to that annotation. Its parent and siblings keep their own assignments. Removing Research from one target leaves the Research tag available elsewhere. Saved includes articles and PDFs you tagged, bookmarked, or annotated. Annotations also appear as separate results when they belong to the current list.",
         ],
         example:
           "An unread article can be bookmarked Violet and have a tag named Research at the same time. In Tags browsing, each article or annotation must directly have every selected tag; assignments split across targets do not combine. Marking it as read should remove neither the bookmark nor the tag.",
@@ -1415,8 +1415,8 @@ const TRAINING = {
           "Explain which articles appear when tags are selected and preserve those selections through updates.",
         paragraphs: [
           "Selecting Research and History in Tags shows articles and annotations carrying both tags directly. This is an intersection: every selected tag must be present on the same entity. With no tags selected, Tags browsing has the same article and annotation membership as All items under the current filters.",
-          "While tags are selected, Unread is hidden and a previous Unread filter is temporarily treated as All. Saved, All, and text filtering remain available. Clearing the selected tags restores Unread and its previous filter. The sidebar and narrow-layout header share the same selected tag IDs. The sidebar selects one tag at a time; the header lets users select several.",
-          "To narrow the current Feed, Topic, Site, or All items list instead, type a tag name in Filter items… and choose a suggestion. Each selected tag becomes a removable pill. Additional tags and free text narrow that collection together with its current reading-state filter. This leaves the collection selected; unlike Tags browsing, adding pills does not hide Unread. Keyboard users can choose suggestions with Up/Down and Enter and remove the last pill with Backspace in the empty input. Text filtering remains available without indexing.",
+          "While tags are selected, Unread shows tagged articles that are unread. Saved and All show the same results because every item in the scope carries a selected tag. The sidebar and narrow-layout header share the same selected tag IDs. The sidebar selects one tag at a time; the header lets users select several.",
+          "To narrow the current Feed, Topic, Site, or All items list instead, type a tag name in Filter items… and choose a suggestion. Each selected tag becomes a removable pill. Additional tags and free text narrow that collection together with its current reading-state filter. This leaves the collection selected and retains the reading filter. Keyboard users can choose suggestions with Up/Down and Enter and remove the last pill with Backspace in the empty input. Text filtering remains available without indexing.",
           "A rename changes the displayed name while retaining the selected ID. If a selected tag is missing from refreshed tag data, keep it as “Unavailable tag” and allow deselection. Dropping it silently would show articles that no longer meet the original request. Explicitly deleting a tag removes its selection, but preserves the current list until the next refresh or navigation.",
         ],
         example:
@@ -1441,7 +1441,7 @@ const TRAINING = {
               {
                 text: "Annotations belonging to either Topic.",
                 feedback:
-                  "Tags browsing covers Entries, and Tags are different from Topics.",
+                  "Tags browsing includes articles and annotations by their direct tag assignments.",
                 correct: false,
               },
             ],

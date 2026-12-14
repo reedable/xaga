@@ -102,6 +102,7 @@ mod tests {
 
     fn entry() -> Entry {
         Entry {
+            has_saved_associations: false,
             tags: None,
             id: String::new(),
             url: String::new(),
@@ -144,6 +145,7 @@ mod tests {
                 pinned: true,
             },
             DomainEvent::AnnotationChanged(ListEntity {
+                is_saved: true,
                 id: String::new(),
                 title: String::new(),
                 created_at: String::new(),
@@ -158,6 +160,7 @@ mod tests {
             DomainEvent::AnnotationReplaced(AnnotationReplacement {
                 old_id: String::new(),
                 entity: ListEntity {
+                    is_saved: true,
                     id: String::new(),
                     title: String::new(),
                     created_at: String::new(),

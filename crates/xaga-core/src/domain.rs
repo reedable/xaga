@@ -178,6 +178,7 @@ impl From<&Reference> for Kind {
 
 #[derive(Debug, Clone)]
 pub struct Entry {
+    pub(crate) has_saved_associations: bool,
     /// Readable file labels. None means this summary has no assignment snapshot;
     /// Some(empty) explicitly carries no assignments. Never indexed IDs.
     pub tags: Option<Vec<String>>,
@@ -194,10 +195,19 @@ pub struct Entry {
     pub color: Option<String>,
 }
 
+impl Entry {
+    pub(crate) fn is_saved(&self) -> bool {
+        self.color.is_some()
+            || self.has_saved_associations
+            || self.tags.as_ref().is_some_and(|tags| !tags.is_empty())
+    }
+}
+
 impl Serialize for Entry {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut entry =
-            serializer.serialize_struct("Entry", 11 + usize::from(self.tags.is_some()))?;
+            serializer.serialize_struct("Entry", 12 + usize::from(self.tags.is_some()))?;
+        entry.serialize_field("is_saved", &self.is_saved())?;
         if let Some(tags) = &self.tags {
             entry.serialize_field("tags", tags)?;
         }

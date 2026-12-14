@@ -130,72 +130,72 @@ test("read status updates Unread membership and collection counts", async ({
 test("a colored bookmark appears in Saved and can be removed", async ({
   page,
 }) => {
-  await openArticle(page, garden);
-  const unmarkedLabel = await articleButton(page, garden).ariaSnapshot();
+  await openArticle(page, water);
+  const unmarkedLabel = await articleButton(page, water).ariaSnapshot();
   await control(page, "button", "bookmark-toggle").click();
   const palette = control(page, "dialog", "bookmark-palette");
   await control(palette, "button", "blue").click();
-  await expect(articleButton(page, garden)).toHaveAttribute(
+  await expect(articleButton(page, water)).toHaveAttribute(
     "data-bookmark-color",
     "blue"
   );
-  await expect(articleButton(page, water)).toHaveAttribute(
+  await expect(articleButton(page, garden)).toHaveAttribute(
     "data-bookmark-color",
     ""
   );
-  await expect(articleButton(page, garden)).toHaveAccessibleName(/\S/);
+  await expect(articleButton(page, water)).toHaveAccessibleName(/\S/);
   await expect
-    .poll(() => articleButton(page, garden).ariaSnapshot())
+    .poll(() => articleButton(page, water).ariaSnapshot())
     .not.toBe(unmarkedLabel);
   // Marked and unmarked article titles retain the same horizontal alignment.
   const titleLeft = async (title: string) =>
     articleButton(page, title)
       .locator(".MuiListItemText-primary")
       .evaluate((node) => node.getBoundingClientRect().left);
-  expect(await titleLeft(garden)).toBe(await titleLeft(water));
+  expect(await titleLeft(water)).toBe(await titleLeft(garden));
   await expect(
-    articleButton(page, garden).locator('[data-testid="BookmarkIcon"]')
+    articleButton(page, water).locator('[data-testid="BookmarkIcon"]')
   ).toHaveCount(0);
   const saved = control(page, "button", "filter-saved");
   await saved.click();
   await expect(saved).toHaveAttribute("aria-pressed", "true");
-  await expect(articleButton(page, water)).toHaveCount(0);
-  await openArticle(page, garden);
-  const blueLabel = await articleButton(page, garden).ariaSnapshot();
+  await expect(articleButton(page, garden)).toBeVisible();
+  await openArticle(page, water);
+  const blueLabel = await articleButton(page, water).ariaSnapshot();
   await control(page, "button", "bookmark-toggle").click();
   await expect(control(palette, "button", "blue")).toHaveAttribute(
     "aria-pressed",
     "true"
   );
   await control(palette, "button", "red").click();
-  await expect(articleButton(page, garden)).toHaveAttribute(
+  await expect(articleButton(page, water)).toHaveAttribute(
     "data-bookmark-color",
     "red"
   );
   await expect
-    .poll(() => articleButton(page, garden).ariaSnapshot())
+    .poll(() => articleButton(page, water).ariaSnapshot())
     .not.toBe(blueLabel);
   await control(page, "button", "bookmark-toggle").click();
   await control(palette, "button", "remove-marking").click();
   await control(palette, "button", "confirm-remove").click();
   await expect(control(page, "button", "bookmark-toggle")).toBeEnabled();
-  await expect(articleButton(page, garden)).toBeVisible();
-  await expect(articleButton(page, garden)).toHaveAttribute(
+  await expect(articleButton(page, water)).toBeVisible();
+  await expect(articleButton(page, water)).toHaveAttribute(
     "data-bookmark-color",
     ""
   );
   await expect
-    .poll(() => articleButton(page, garden).ariaSnapshot())
+    .poll(() => articleButton(page, water).ariaSnapshot())
     .toBe(unmarkedLabel);
   // Bookmark edits preserve the open list. Wait for All to finish navigating
   // before returning to Saved; otherwise the second click can hit the old view.
   const all = control(page, "button", "filter-all");
   await all.click();
   await expect(all).toHaveAttribute("aria-pressed", "true");
-  await expect(articleButton(page, water)).toBeVisible();
+  await expect(articleButton(page, garden)).toBeVisible();
   await saved.click();
   await expect(saved).toHaveAttribute("aria-pressed", "true");
-  await expect(articleButton(page, garden)).toHaveCount(0);
+  await expect(articleButton(page, water)).toHaveCount(0);
   await expect(articleButton(page, "Making room for a workshop")).toBeVisible();
 });
 
@@ -341,5 +341,9 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
   await expect(articleButton(page, garden)).toBeVisible();
   await expect(articleButton(page, water)).toBeVisible();
   await control(page, "button", "filter-saved").click();
-  await expect(articleButton(page, garden)).toHaveCount(0);
+  await expect(articleButton(page, garden)).toHaveAttribute(
+    "data-bookmark-color",
+    ""
+  );
+  await expect(articleButton(page, water)).toHaveCount(0);
 });

@@ -160,18 +160,17 @@ pub async fn list_entities_from_files(
     let mut entities = Vec::new();
     crate::persistence::walk::for_each_entry(
         library_dir,
-        &|mut md| {
-            let annotations = std::mem::take(&mut md.fm.annotations);
-            (crate::md::md_to_entry(md), annotations)
-        },
+        &crate::md::md_to_entry_with_annotations,
         |(entry, annotations)| {
             let include_entry = match entity_filter {
                 EntityFilter::All => true,
                 EntityFilter::Unread => entry.is_unread,
-                EntityFilter::Bookmarked | EntityFilter::Saved => entry.color.is_some(),
+                EntityFilter::Bookmarked => entry.color.is_some(),
+                EntityFilter::Saved => entry.is_saved(),
             };
             if matches!(entity_filter, EntityFilter::All | EntityFilter::Saved) {
                 entities.extend(annotations.into_iter().map(|annotation| ListEntity {
+                    is_saved: true,
                     id: annotation.id,
                     title: annotation.title,
                     created_at: annotation.created_at,
@@ -350,6 +349,7 @@ mod tests {
     fn embedded_entry(id: &str, kind: Kind, similarity: f32) -> EmbeddedEntry {
         EmbeddedEntry {
             entry: Entry {
+                has_saved_associations: false,
                 tags: None,
                 id: id.to_string(),
                 url: format!("https://index.example/{id}"),

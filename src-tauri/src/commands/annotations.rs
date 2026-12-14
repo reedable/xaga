@@ -153,6 +153,7 @@ pub(crate) async fn replace_annotation(
         .iter()
         .find(|annotation| annotation.id == id)
         .map(|annotation| xaga_core::types::ListEntity {
+            is_saved: true,
             id: annotation.id.clone(),
             title: annotation.title.clone(),
             created_at: annotation.created_at.clone(),

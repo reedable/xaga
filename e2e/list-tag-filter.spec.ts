@@ -87,7 +87,8 @@ test("retains Feed, Topic and Site scope and their active reading filter", async
     await expect(articleButton(page, garden)).toBeVisible();
     await expect(articleButton(page, water)).toHaveCount(0);
     await control(page, "button", "filter-saved").click();
-    await expect(articleButton(page, garden)).toHaveCount(0);
+    await expect(articleButton(page, garden)).toBeVisible();
+    await expect(articleButton(page, water)).toHaveCount(0);
     await input.press("Backspace");
     await control(page, "button", "filter-unread").click();
   }

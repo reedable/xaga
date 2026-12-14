@@ -76,7 +76,6 @@ export function EntityListHeader({
     siteOptions,
     missingPins,
     filter,
-    hasSelectedTags,
     historyPeriod,
     historyOptions,
     topicSort,
@@ -364,7 +363,7 @@ export function EntityListHeader({
           value={filter}
           onChange={handleFilter}
         >
-          {!hasSelectedTags && !historyPeriod && (
+          {!historyPeriod && (
             <ToggleButton
               data-testid="filter-unread"
               size="small"

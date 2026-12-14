@@ -44,6 +44,7 @@ test("assigns Annotation tags, browses the passage, and retains tags through rec
     { name: "Passages", exact: true }
   );
   await tagRow.click();
+  await control(page, "button", "filter-all").click();
   const passage = page.getByRole("button", { name: /^Small changes/ });
   await expect(passage).toBeVisible();
   await passage.click();

@@ -596,17 +596,35 @@ it.each(["feed", "topic", "site"] as const)(
   }
 );
 
+it("keeps Unread when entering a tag collection", async () => {
+  mocks.tagEntries.mockResolvedValue([]);
+  await render({ tagIds: ["tag-a"], filter: "unread" });
+  expect(mocks.tagEntries).toHaveBeenCalledWith(
+    expect.any(AbortSignal),
+    ["tag-a"],
+    "unread"
+  );
+  expect(
+    container
+      .querySelector('[data-testid="filter-unread"]')
+      ?.getAttribute("aria-pressed")
+  ).toBe("true");
+  expect(rows()).toHaveLength(0);
+});
+
 it("browses mixed tag intersections and retains membership through state and assignment updates", async () => {
   const annotation = { ...article.annotations[1], url: article.url };
   mocks.tagEntries.mockResolvedValue([article, annotation]);
-  await render({ tagIds: ["tag-a", "tag-b"], filter: "unread" });
+  await render({ tagIds: ["tag-a", "tag-b"], filter: "all" });
   expect(mocks.tagEntries).toHaveBeenCalledWith(
     expect.any(AbortSignal),
     ["tag-a", "tag-b"],
     "all"
   );
   expect(container.textContent).toContain("Research + Work");
-  expect(container.querySelector('[data-testid="filter-unread"]')).toBeNull();
+  expect(
+    container.querySelector('[data-testid="filter-unread"]')
+  ).not.toBeNull();
   expect(
     container
       .querySelector('[data-testid="filter-all"]')

@@ -472,10 +472,7 @@ pub async fn evaluate(
     let resolver = registry.resolver();
     let outcome = walk::for_each_entry(
         library_dir,
-        &|mut markdown| {
-            let annotations = std::mem::take(&mut markdown.fm.annotations);
-            (crate::md::md_to_entry(markdown), annotations)
-        },
+        &crate::md::md_to_entry_with_annotations,
         |(entry, annotations)| {
             let effective_at = domain::effective_at(&entry);
             let accepted = criteria.matches(
@@ -518,6 +515,7 @@ pub async fn evaluate(
                         && resolver.matches_all(&annotation.tags, &criteria.tag_ids)
                     {
                         result.entities.push(ListEntity {
+                            is_saved: true,
                             id: annotation.id,
                             title: annotation.title,
                             created_at: annotation.created_at,

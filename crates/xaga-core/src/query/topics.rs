@@ -128,6 +128,7 @@ pub async fn list_topic_entities_with_writer(
                         scored.push((
                             similarity,
                             crate::types::ListEntity {
+                                is_saved: true,
                                 id: ann.id.clone(),
                                 title: ann.text.join(" "),
                                 created_at: ann.created_at.clone(),
