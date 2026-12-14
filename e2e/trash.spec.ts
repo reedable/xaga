@@ -89,6 +89,11 @@ test("Inline Inspector shows Related and read-only tag assignments in Trash", as
   await startCapture(page, "light", "reader-overflow");
   await control(page, "button", "filter-all").click();
   await openArticle(page, garden);
+  const details = control(page, "button", "article-details");
+  const narrowViewport = { width: 560, height: 900 };
+  await page.setViewportSize(narrowViewport);
+  await expect(details).toBeVisible();
+  await page.setViewportSize({ width: 1600, height: 900 });
   await control(page, "button", "share").click();
   await control(page, "menuitem", "move-article-to-trash").click();
   await expect(control(page, "button", "restore-article")).toBeVisible();
@@ -104,8 +109,8 @@ test("Inline Inspector shows Related and read-only tag assignments in Trash", as
   const unassigned = inspector.getByRole("button", { name: "Projects" });
   await expect(unassigned).toHaveAttribute("aria-pressed", "false");
   await expect(unassigned).toBeDisabled();
-  await page.setViewportSize({ width: 800, height: 900 });
+  await page.setViewportSize(narrowViewport);
   await expect(inspector).toBeHidden();
-  await expect(control(page, "button", "article-details")).toHaveCount(0);
+  await expect(details).toHaveCount(0);
   await expect(page.locator("[data-inspector-drawer]")).toBeHidden();
 });
