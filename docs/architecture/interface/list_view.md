@@ -141,7 +141,7 @@ Topic, Site, or Tags browsing results and their effective reading-state filter.
 The collection query establishes membership and ordering first; the scoped tag
 query then retains only entities with every selected identity assigned directly
 to that indexed row. Parent article and Annotation assignments are independent.
-Topic relevance ordering survives this intersection.
+Topic similarity ordering survives this intersection.
 
 Pills and text are ListView component state and remain active across collection
 navigation, like the existing text filter. Choosing a suggestion clears the
@@ -313,6 +313,7 @@ the saved view when the sidebar is hidden or shows **Read-only**. Activating
 article open, and restores the selection and current scroll anchor if present
 in the new list. If the check fails, the saved rows stay visible with **Retry**.
 
-Topics use **Sort by most recent** while relevance ranking is unavailable.
-Becoming available enables the control without changing the sort value.
+Topics use **Sort by most recent** while similarity ranking is unavailable.
+When it becomes available, the sort control enables **Sort by most relevant**
+without changing the selected sort.
 Indexing-disabled startup uses the ordinary file-backed list.

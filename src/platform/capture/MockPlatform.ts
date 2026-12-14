@@ -799,7 +799,7 @@ export class MockPlatform implements Platform {
       filter: "all",
       text: "",
       filterTagIds: [],
-      topicSort: "relevance",
+      topicSort: "similarity",
       selection: { articleId: "garden" },
       anchor: "garden",
       rows:

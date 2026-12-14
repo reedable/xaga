@@ -92,12 +92,12 @@ export function isFilter(value?: unknown): value is Filter {
   );
 }
 
-const TOPIC_SORTS: string[] = ["relevance", "timestamp"] as const;
+const TOPIC_SORTS = ["similarity", "timestamp"] as const;
 
 export type TopicSort = (typeof TOPIC_SORTS)[number];
 
 export function isTopicSort(value?: unknown): value is TopicSort {
-  return !!value && typeof value === "string" && TOPIC_SORTS.includes(value);
+  return TOPIC_SORTS.some((sort) => sort === value);
 }
 
 const HTML_READER_VIEWS: string[] = ["reader", "summary"] as const;

@@ -295,9 +295,9 @@ export function useEntityListData({
   const tagTextFilter =
     tagIds !== undefined || queryTagIds.length ? filterText : undefined;
   const [chosenTopicSort, setTopicSort] = useState<TopicSort>(
-    semanticReady ? "relevance" : "timestamp"
+    semanticReady ? "similarity" : "timestamp"
   );
-  if (!semanticReady && chosenTopicSort === "relevance")
+  if (!semanticReady && chosenTopicSort === "similarity")
     setTopicSort("timestamp");
   const topicSort = semanticReady ? chosenTopicSort : "timestamp";
   const [appliedStartupView, setAppliedStartupView] = useState<StartupView>();

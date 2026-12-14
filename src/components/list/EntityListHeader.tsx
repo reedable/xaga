@@ -408,7 +408,7 @@ export function EntityListHeader({
             variant="standard"
             onChange={(e) => setTopicSort(e.target.value as TopicSort)}
           >
-            <MenuItem value="relevance">Sort by most relevant</MenuItem>
+            <MenuItem value="similarity">Sort by most relevant</MenuItem>
             <MenuItem value="timestamp">Sort by most recent</MenuItem>
           </Select>
           {!semanticReady && (

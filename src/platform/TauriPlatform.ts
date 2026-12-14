@@ -1049,7 +1049,7 @@ export class TauriPlatform implements Platform {
     signal: AbortSignal,
     id: string,
     filter: Filter,
-    sort: TopicSort = "relevance"
+    sort: TopicSort = "similarity"
   ): Promise<ListEntity[]> {
     const name = "list_topic_entities";
     const invoker = decorate(invoke)

@@ -52,8 +52,9 @@ attempt the download.
 Choose **Turn off indexing** to decline for this library. In a read-only
 session, **Not now** dismisses the prompt for the session and keeps the saved
 preference. To offer the download again, turn on **Index documents** in
-**Settings → General**. Semantic search, related items, and relevance ranking
-become available after installation and initialization succeed. During setup, Xaga shows download bytes when available,
+**Settings → General**. Semantic search, related items, and the Topic sort
+**Sort by most relevant** become available after installation and initialization
+succeed. During setup, Xaga shows download bytes when available,
 then reports verification and installation separately. If setup fails, open
 **Details** for the reported error. **Download diagnostics** opens the recent
 download record when one is available. A download failure or account-lock conflict
@@ -237,7 +238,9 @@ sidebar. Enter a title and an optional description. When Xaga finds a similar
 Topic, you can open it, revise your draft, or create a separate Topic.
 
 Select a Topic in the sidebar to browse articles and annotations that match
-its similarity threshold. Choose **All** to include read articles. Use tags
+its similarity threshold. Choose **Sort by most relevant** to put the closest
+matches first, or **Sort by most recent** to order them by date. Choose **All**
+to include read articles. Use tags
 on articles and annotations you want to retrieve by a label you choose.
 
 After upgrading a library with manually added Topic items, look under **Tags**

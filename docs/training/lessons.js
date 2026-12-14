@@ -550,7 +550,7 @@ const TRAINING = {
           "Distinguish an inability to save changes from an inability to use semantic features.",
         paragraphs: [
           "A read-only library lets you view existing data but refuses saved changes. This can happen because another process holds the library’s write lock or because the stored library version cannot be used for writing by this version of Xaga. Opening the library does not automatically upgrade it.",
-          "Semantic search finds material by meaning. It uses an embedding model, which turns content into numerical representations, together with an embedding database. Related and relevance ranking also need these resources. Both must be ready before these features can work.",
+          "Semantic search finds material by meaning. It uses an embedding model, which turns content into numerical representations, together with an embedding database. Related items and the Topic control Sort by most relevant also use the model and database.",
           "Write access and semantic features can succeed or fail independently. Semantic search can work in a read-only library. A model failure can disable semantic search while ordinary library changes remain possible. While an installed model initializes at launch, the main window waits. A missing model leaves browsing available during the confirmed download and setup workflow. In a writable library, the user can decline by turning indexing off for that library. The user can also change the preference in Settings. If initialization fails, browsing remains available with the affected features disabled.",
         ],
         example:
@@ -1744,7 +1744,7 @@ const TRAINING = {
         questions: [
           {
             prompt:
-              "What determines which items appear in a Topic sorted by relevance?",
+              "What determines which items appear when you choose Sort by most relevant in a Topic?",
             answers: [
               {
                 text: "Each item’s similarity to the Topic and the Topic’s threshold.",

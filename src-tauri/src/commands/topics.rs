@@ -83,7 +83,7 @@ pub async fn list_topics(state: State<'_, AppState>) -> Result<Vec<Topic>, AppEr
             &data_dir,
             &topic.id,
             EntityFilter::All,
-            EntitySort::Relevance,
+            EntitySort::Similarity,
             state.writer().as_ref(),
         )
         .await

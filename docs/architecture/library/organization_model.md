@@ -58,7 +58,10 @@ containing it; the collection's membership list establishes that relationship.
 Rust uses one Reference definition for collection references and legacy Topic
 records. An annotation reference can include the containing Article ID.
 Markdown adapters preserve the stored `type` and annotation `reference` fields.
-Topic results use similarity to the Topic embedding and its saved threshold.
+A Topic includes items whose cosine similarity to its embedding meets the
+saved threshold. In code and technical explanations, similarity refers to
+that cosine similarity score. The UI label **Sort by most relevant** orders
+those matches from highest to lowest score.
 The library upgrade converts former manual Topic associations into direct tags.
 
 ## Saved
