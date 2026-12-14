@@ -71,14 +71,7 @@ pub struct EmbeddingEntry {
     /// The ids of the managed entities that belong to this row — a single membership meaning, agnostic
     /// to the entity kind (Topic/Entry/Annotation/…). Which relation it denormalizes depends only on
     /// the owning row:
-    /// - **topic rows**: the topic's members — the prior-membership base for the reverse-index delta,
-    ///   mirroring the topic `.md` `items:` field (the SoT).
-    /// - **entry rows**: the entry's annotations — the recorded membership recovery diffs against the
-    ///   `.md` (without a per-entry query) to gate the annotation reconcile. Written by
-    ///   `sync_annotations` as its final step (after the annotation rows), so a crash leaves the rows
-    ///   present and this stale — a harmless re-reconcile on the next pass.
-    ///
-    /// Empty for annotation/feed rows. Nullable in storage; reads back empty when absent/null.
+    /// Legacy Topic rows can still carry prior memberships from older caches.
     pub entities: Vec<String>,
     pub is_unread: bool,
     pub is_pinned: bool,

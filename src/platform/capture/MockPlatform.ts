@@ -1130,9 +1130,6 @@ export class MockPlatform implements Platform {
   removeAnnotation: Platform["removeAnnotation"] = async (_signal, input) => {
     const article = this.article(input.reference);
     article.annotations = article.annotations.filter((a) => a.id !== input.id);
-    this.data.topics.forEach((t) => {
-      t.members = t.members.filter((m) => m.id !== input.id);
-    });
     delete this.data.assignments[input.id];
     this.emit("onAnnotationRemoved", input.id);
     this.changed();
@@ -1160,11 +1157,6 @@ export class MockPlatform implements Platform {
       ...article.annotations.filter((a) => a.id !== oldId),
       annotation,
     ];
-    this.data.topics.forEach((topic) => {
-      topic.members = topic.members.map((member) =>
-        member.id === oldId ? { ...member, id: input.id } : member
-      );
-    });
     this.data.assignments[input.id] = this.data.assignments[oldId] ?? [];
     delete this.data.assignments[oldId];
     this.emit("onAnnotationReplaced", {

@@ -270,7 +270,7 @@ mod tests {
             .discover(&["Security".into(), "Work".into()])
             .unwrap();
         registry.write_upgrade(dir, &lock).await.unwrap();
-        let security = registry.resolve(&["security".into()]).unwrap();
+        let security = registry.resolver().resolve(&["security".into()]).unwrap();
 
         let topic = library::topic_path(dir, "topic");
         std::fs::create_dir_all(topic.parent().unwrap()).unwrap();
@@ -322,6 +322,7 @@ mod tests {
             Tags::read(dir)
                 .await
                 .unwrap()
+                .resolver()
                 .resolve(&["security".into()])
                 .unwrap(),
             security
@@ -334,7 +335,7 @@ mod tests {
             Some(new)
         );
 
-        use crate::embeddings::{EmbeddingsDb, row::EmbeddingEntry};
+        use crate::embeddings::{EmbeddingsDb, db::EmbeddingEntry};
         use crate::types::{EntityFilter, EntitySort};
 
         let db = EmbeddingsDb::open_writer(dir, &lock).await.unwrap();
@@ -352,7 +353,10 @@ mod tests {
             .await
             .unwrap();
         let registry = Tags::read(dir).await.unwrap();
-        let ad_tags = registry.resolve(ad.meta.tags.as_deref().unwrap()).unwrap();
+        let ad_tags = registry
+            .resolver()
+            .resolve(ad.meta.tags.as_deref().unwrap())
+            .unwrap();
         db.add_batch(vec![
             EmbeddingEntry::from_topic(&topic, Some(topic_vector.clone())),
             EmbeddingEntry::from_article(&ad, Some(ad_vector), ad_tags),
