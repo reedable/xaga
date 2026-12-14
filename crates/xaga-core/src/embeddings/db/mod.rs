@@ -68,10 +68,9 @@ pub struct EmbeddingEntry {
     pub summary: String,
     pub tags: Vec<String>,
     pub topics: Vec<String>,
-    /// The ids of the managed entities that belong to this row — a single membership meaning, agnostic
-    /// to the entity kind (Topic/Entry/Annotation/…). Which relation it denormalizes depends only on
-    /// the owning row:
-    /// Legacy Topic rows can still carry prior memberships from older caches.
+    /// Entry rows track annotation IDs so recovery can detect drift after an
+    /// interrupted write. Legacy Topic rows can still carry prior memberships
+    /// from older caches. A missing or null column reads as empty.
     pub entities: Vec<String>,
     pub is_unread: bool,
     pub is_pinned: bool,

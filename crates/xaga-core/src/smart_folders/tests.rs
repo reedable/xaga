@@ -54,12 +54,42 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
     for id in ["first", "second"] {
         write(
             &library::topic_path(dir, id),
-            format!(
-                "---\nid: {id}\ntitle: Original Topic\nitems:\n  - type: entry\n    id: paper\n  - type: annotation\n    id: note\n    reference: paper\n---\n"
-            ),
+            format!("---\nid: {id}\ntitle: Original Topic\n---\n"),
         );
     }
     let tag = writer.create_tag("Research".into()).await.unwrap().tag;
+    let db = crate::embeddings::EmbeddingsDb::open_writer(dir, &writer.lock())
+        .await
+        .unwrap();
+    let article = crate::persistence::articles::read_article(dir, entry)
+        .await
+        .unwrap();
+    let mut vector = vec![0.0; 384];
+    vector[0] = 1.0;
+    use crate::embeddings::db::EmbeddingEntry;
+    for id in ["first", "second"] {
+        let topic = crate::persistence::topics::read_topic(dir, id)
+            .await
+            .unwrap();
+        db.upsert(EmbeddingEntry::from_topic(&topic, Some(vector.clone())))
+            .await
+            .unwrap();
+    }
+    db.upsert(EmbeddingEntry::from_article(
+        &article,
+        Some(vector.clone()),
+        vec![tag.id.clone()],
+    ))
+    .await
+    .unwrap();
+    let mut annotation = crate::embeddings::pipeline::annotation_embedding_entry(
+        &article,
+        &article.annotations[0],
+        Vec::new(),
+        Some(vector),
+    );
+    annotation.tags.push(tag.id.clone());
+    db.upsert(annotation).await.unwrap();
     let mut criteria = Criteria {
         topic_ids: vec!["first".into(), "second".into()],
         tag_ids: vec![tag.id.clone()],
@@ -94,12 +124,6 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
             String::new(),
             None,
         )
-        .await
-        .unwrap();
-    let db = crate::embeddings::EmbeddingsDb::open_writer(dir, &writer.lock())
-        .await
-        .unwrap();
-    let article = crate::persistence::articles::read_article(dir, entry)
         .await
         .unwrap();
     let (events, _) = flume::unbounded();
