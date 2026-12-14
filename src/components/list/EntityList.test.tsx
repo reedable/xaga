@@ -1316,7 +1316,7 @@ it("saves the displayed viewport with selection and without the article body", a
   expect(saved.rows[0]).not.toHaveProperty("url");
 });
 
-it("keeps a live Topic list and its sort when relevance becomes available", async () => {
+it("keeps a live Topic list and its sort when similarity ranking becomes available", async () => {
   const topic = {
     __kind: "topic" as const,
     id: "topic",

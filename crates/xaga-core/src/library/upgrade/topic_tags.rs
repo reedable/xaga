@@ -368,7 +368,7 @@ mod tests {
             dir,
             "topic",
             EntityFilter::All,
-            EntitySort::Relevance,
+            EntitySort::Similarity,
         )
         .await
         .unwrap();

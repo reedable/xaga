@@ -46,7 +46,7 @@ impl std::str::FromStr for EntityFilter {
 pub enum EntitySort {
     /// Similarity ranking, descending. Default.
     #[default]
-    Relevance,
+    Similarity,
     /// Most-recent timestamp, descending.
     Timestamp,
 }
@@ -55,7 +55,7 @@ impl std::str::FromStr for EntitySort {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "relevance" => Ok(Self::Relevance),
+            "similarity" => Ok(Self::Similarity),
             "timestamp" => Ok(Self::Timestamp),
             other => Err(format!("unknown entity sort: {other}")),
         }
