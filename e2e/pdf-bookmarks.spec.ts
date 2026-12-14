@@ -165,6 +165,7 @@ test("tags a PDF and reopens it from Tags without replacing the current viewer o
   await control(page, "list", "sidebar-tags-list")
     .getByRole("button", { name: "Field research", exact: true })
     .click();
+  await control(page, "button", "filter-all").click();
   const result = articleButton(page, title);
   await result.click();
   await expect(viewer).toBeVisible();
