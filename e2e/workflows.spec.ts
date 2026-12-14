@@ -233,17 +233,11 @@ test("an annotation can be created and its passage revisited from Saved", async 
   );
 });
 
-test("Topic membership is visible when browsing with the sidebar hidden", async ({
+test("Topic matches are visible when browsing with the sidebar hidden", async ({
   page,
 }) => {
+  await startCapture(page, "light", "topic-matches");
   await openArticle(page, water);
-  await control(page, "tab", "inspector-topics").click();
-  await page
-    .getByRole("checkbox", { name: "Everyday discoveries", exact: true })
-    .check();
-  await expect(
-    page.getByRole("checkbox", { name: "Everyday discoveries", exact: true })
-  ).toBeChecked();
   await setSidebarVisible(page, false);
   await page.setViewportSize({ width: 960, height: 900 });
   await expect(

@@ -1,14 +1,9 @@
 # Inspector
 
-One shared Inspector implementation provides Related, Topics, and Tags views for
-Articles, stored PDFs with a resolved Entry, and Annotations. A PDF uses its Entry
-as the Inspector target in both inline and external presentation. The shared
-Inspector replaces the standalone Add to Topic button and its drawer. The Tags
-view uses searchable selectable chips for
-immediate assignment/removal and creation with assignment, through the
-[Entry assignment API](../library/tags.md#entry-assignment-api). The Tags view groups
-the matching chips by the first character of the tag name, as the same section
-describes.
+One shared Inspector provides Related and Tags views for Articles, stored PDFs
+with a resolved Entry, and Annotations. A PDF uses its Entry as the Inspector
+target in both inline and external presentation. The Tags view uses searchable
+selectable chips for [direct assignments](../library/tags.md#entry-assignment-api).
 
 ## Target and view state
 
@@ -94,37 +89,6 @@ animation. The tab indicator uses the MUI theme's transition when motion is
 permitted and switches without animation otherwise. Topic row rearrangement
 follows the same motion preference, per the
 [motion convention](../../conventions/interface/motion.md).
-
-## Topic membership
-
-Until the shared Topics provider has loaded its first list, the Topics view
-shows Loading Topics… rather than treating an unloaded list as empty or offering
-Create a New Topic. Once loaded, the list remains available during refreshes.
-
-The Topics view reads an Article target as an Entry. For an Annotation target,
-it reads the parent Article through `readArticleScope` (without marking it read)
-and resolves the Annotation by ID. A missing Annotation never falls back to
-Article memberships. Both target types use the single inline `TopicMembership`
-implementation for filtering, sorting, inline Topic creation, and membership
-operations. Annotation writes carry the typed Annotation and its parent
-reference. In read-only mode, membership remains visible while assignment, removal, and creation are disabled.
-
-The library files remain authoritative. While a library is open, `TopicsProvider`
-retains the successful membership changes recorded by `useTopics`: creation with
-a member, addition, and removal. Lookups combine these saved changes with the
-LanceDB reverse index, which can lag behind file writes. This in-memory state
-survives picker remounts and is discarded when the library session ends; it is
-not saved as another membership store. Failed writes do not change membership selection.
-After a rejected Topic save, the reloaded Topic file supplies the checkbox
-state for that Topic for the rest of the library session. Successful membership
-changes update that state. Startup recovery reconciles the reverse index.
-
-An open inline Topic draft and its similarity check stay mounted while membership
-refreshes for the same target. Switching targets discards the draft and aborts
-its pending check.
-
-Results and pending membership writes from an earlier target cannot replace
-the current target's displayed state.
 
 ## Comments and colors
 

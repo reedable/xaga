@@ -230,34 +230,19 @@ Saved**, then click the quoted passage in the list to return to its place in the
 article. Click the highlight to edit its comment or color. **Remove marking**,
 followed by **Remove**, removes the annotation.
 
-## Group material in Topics
+## Discover related material in Topics
 
-A Topic brings related articles and annotations together, even when they came
-from different feeds.
+To create a Topic, click **Add topic**, the **+** beside **Topics** in the
+sidebar. Enter a title and an optional description. When Xaga finds a similar
+Topic, you can open it, revise your draft, or create a separate Topic.
 
-1. To create a Topic, click **Add topic**, the **+** beside **Topics** in the
-   sidebar. Enter a **Title**, optionally add a **Description**, and click **Save**.
-2. Open an article or stored PDF and choose **Topics** in **Article details**. If the details
-   panel is hidden, click **Show article details** in the toolbar first.
-3. Select a Topic, such as **Everyday discoveries**, to add the document. Clear
-   its checkbox to remove the document from that Topic.
-4. Expand **Topics** in the sidebar and select the Topic to browse its members.
-   Choose **All** if you also want to see read articles.
+Select a Topic in the sidebar to browse articles and annotations that match
+its similarity threshold. Choose **All** to include read articles. Use tags
+on articles and annotations you want to retrieve by a label you choose.
 
-When you create a Topic from the sidebar or from the **Topics** view in
-**Article details**, Xaga checks for similar Topics. You can open a match,
-choose **Revise draft** to return to your form, or choose **Create anyway**.
-Recently created or changed Topics can be missing while their search index
-updates. If Xaga cannot complete the check, choose **Create anyway** to save
-your draft or dismiss the notice to return to it.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/topics-dark.png">
-  <img src="images/user-guide/topics.png" alt="Following the water open with Everyday discoveries selected in the Topics view.">
-</picture>
-
-To organize an annotation, click its highlight and choose **Show annotation
-details**, then use its **Topics** view.
+After upgrading a library with manually added Topic items, look under **Tags**
+for the Topic’s name. If that tag already existed, the migrated assignments
+appear there too.
 
 ## Browse by website or tag
 

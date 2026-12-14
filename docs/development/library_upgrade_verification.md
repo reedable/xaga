@@ -17,7 +17,9 @@ libraries; retain their complete backups and note the app version and OS.
 2. Open a fresh copy and choose **Upgrade**. Confirm progress remains visible,
    ordinary writes stay disabled, and completion replaces the backup instructions.
    After restart, verify the same library folder opens and counts, reading state,
-   colors, annotations, pins, tags and Topic memberships match the source copy.
+   colors, annotations, pins, and tags match the source copy. For a library with
+   manual Topic assignments, confirm the upgrade makes those items retrievable
+   through the migrated tags.
 3. If a machine without an installed model is available, repeat with networking
    disabled: layout upgrade must remain reachable without a download. Separately
    use a completed new-layout library under lock contention to verify **Continue

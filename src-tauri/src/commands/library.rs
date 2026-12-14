@@ -570,7 +570,7 @@ mod tests {
         assert!(state.is_library_read_only());
         let db = state.embeddings_read.lock().unwrap().clone().unwrap();
         assert!(db.all_entities_counts().await.is_ok());
-        assert!(db.find_topic_ids_by_entity_id("fixture").await.is_ok());
+        assert!(db.list_entries_by_ids(&["fixture".into()]).await.is_ok());
         assert!(
             restart_upgraded_library(&state, target, || Ok(()), || Ok(()))
                 .await

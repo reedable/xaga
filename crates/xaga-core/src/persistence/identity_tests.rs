@@ -135,7 +135,6 @@ async fn matching_identity_is_retained_and_conflicts_block_reads_mutations_and_d
                 "Changed".into(),
                 "".into(),
                 None,
-                vec![]
             )
             .await
             .is_err()

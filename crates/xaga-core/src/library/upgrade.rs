@@ -14,6 +14,8 @@ use futures::StreamExt;
 use noyalib::{ParserConfig, Value, policy::DenyAnchors};
 
 use crate::fs::MAX_MD_BYTES;
+
+mod topic_tags;
 // Bound SQL expression size and cache commits at the multi-million-entry target.
 const CACHE_BATCH_SIZE: usize = 1024;
 // Match the service's periodic maintenance pattern, counting conversion batch operations.
@@ -617,6 +619,9 @@ pub async fn upgrade_library(
                 .errors
                 .push(format!("tag store: {error}; rerun library upgrade"));
         }
+        if should_migrate_topic_tags(source_version, target) && report.errors.is_empty() {
+            migrate_topic_tags(dir, lock, &mut report).await;
+        }
         if report.errors.is_empty() {
             if let Err(error) = complete_upgrade(dir, target, upgrade) {
                 report
@@ -889,6 +894,9 @@ pub async fn upgrade_library(
                 .push(format!("cache maintenance: {error}; rerun library upgrade"));
         }
     }
+    if should_migrate_topic_tags(source_version, target) && report.errors.is_empty() {
+        migrate_topic_tags(dir, lock, &mut report).await;
+    }
     progress(UpgradeProgress::from_report(
         UpgradePhase::Finishing,
         &report,
@@ -901,6 +909,22 @@ pub async fn upgrade_library(
         }
     }
     report
+}
+
+fn should_migrate_topic_tags(
+    source: Option<library::LibraryVersion>,
+    target: library::LibraryVersion,
+) -> bool {
+    let version = library::LibraryVersion::new(0, 26);
+    source.is_none_or(|source| source < version) && target >= version
+}
+
+async fn migrate_topic_tags(dir: &Path, lock: &FileLock, report: &mut UpgradeReport) {
+    if let Err(error) = topic_tags::migrate(dir, lock, report).await {
+        report
+            .errors
+            .push(format!("Topic tags: {error}; rerun library upgrade"));
+    }
 }
 
 async fn maintain_cache(db: &EmbeddingsDb, table: &lancedb::Table) -> Result<(), Error> {

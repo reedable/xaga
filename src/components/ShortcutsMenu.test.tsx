@@ -121,9 +121,6 @@ async function render() {
                   pinnedTopicIds: topics.map((t) => t.id),
                   setTopics: vi.fn(),
                   setTopicPinned: vi.fn(),
-                  setMembership: vi.fn(),
-                  setTopicMembers: vi.fn(),
-                  getMemberships: (_id, ids) => ids,
                 }}
               >
                 <SitesContext.Provider

@@ -91,7 +91,7 @@ through these storage contracts:
   tags: `is_unread: true` means unread; an absent field or explicit false means
   read. Writers omit read state rather than persisting false. Collection unread
   counts aggregate member Entry booleans.
-- **Topic `.md` files** own topic membership — ordered, typed, carrying the annotation `reference`. The membership write path writes only the topic file (`crates/xaga-core/src/persistence/topics.rs`).
+- **Topic `.md` files** store the Topic description and similarity threshold. Older files can retain manual references used by the 0.26 upgrade.
 - **Pins** are owned by the library's ordered `pins.yaml` store of typed target
   references. Feed categories, Topic/article tags, and LanceDB rows do not own
   membership. Displayed pin state resolves central references against current
@@ -119,11 +119,8 @@ through these storage contracts:
   retiring its deletion record.
 - **LanceDB** is the queryable index for the library. The library files are authoritative, and every index column must be reconstructible from them.
 
-Read forward Topic membership from Topic Markdown. The derived `topics` column
-supports only the reverse lookup from an Entry or annotation to its Topics
-(`list_entry_topics` in `src-tauri/src/commands/topics.rs`). Recovery rebuilds
-the reverse index even when no content needs re-embedding, because a membership
-change can leave Entry Markdown untouched.
+Topic results are derived from embedding similarity. The Entry row’s
+`items` list continues to track its annotations for index recovery.
 
 See [LanceDB write paths](../runtime/single_writer_library_lock.md#lancedb-write-paths) for
 permitted producers and [Crash Consistency](../runtime/crash_consistency.md) for write

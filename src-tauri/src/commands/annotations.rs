@@ -32,7 +32,7 @@ pub(crate) async fn add_annotation(
         .await
         .map_err(AppError::from)?;
     // Insert/refresh the annotation row now (embedder-free, immediately listable), then defer the
-    // ONNX embed so the new annotation gets a vector — without it, search_related/rank_topics_by_entity
+    // ONNX embed so the new annotation gets a vector — without it, search_related
     // raise "id not found". embed_entry_vector is checksum-gated, so it skips the unchanged article
     // body and only fills the pending annotation vector via embed_annotations. Tier mirrors the
     // live-edit embed_follow() (Interactive -> Regular). Both jobs carry the domain object.
@@ -90,7 +90,6 @@ pub(crate) async fn replace_annotation(
 
     // Row reconcile first: SyncAnnotations deletes the old id's row (gone from the `.md`) and
     // inserts the new one with a pending vector; the deferred EmbedEntry fills it. Enqueued
-    // before the member jobs below so the new row exists when AddMember writes its `topics`.
     // Tier mirrors add_annotation.
     state.enqueue_annotations(article.clone()).await;
     state.enqueue(
@@ -99,54 +98,6 @@ pub(crate) async fn replace_annotation(
             article: article.clone(),
         },
     );
-
-    // Migrate topic membership old id -> new id: swap in place in each topic `.md` (position
-    // and type preserved), then move the reverse index. Topics are read from the LanceDB
-    // reverse index, mirroring remove_annotation — best-effort; recovery's unconditional
-    // reverse-index rebuild corrects any miss.
-    let topic_ids: Vec<String> = {
-        let db = state.embeddings_read.lock().unwrap().clone();
-        match db {
-            Some(db) => db
-                .find_topic_ids_by_entity_id(&old_id)
-                .await
-                .ok()
-                .flatten()
-                .unwrap_or_default(),
-            None => Vec::new(),
-        }
-    };
-    for topic_id in topic_ids {
-        if writer
-            .replace_topic_entity(
-                WriteTier::Interactive,
-                topic_id.clone(),
-                old_id.clone(),
-                xaga_core::types::Reference::Annotation {
-                    id: id.clone(),
-                    article_id: Some(article_id.clone()),
-                },
-            )
-            .await
-            .is_err()
-        {
-            continue;
-        }
-        state.enqueue(
-            Tier::Interactive,
-            Job::RemoveMember {
-                topic_id: topic_id.clone(),
-                member_id: old_id.clone(),
-            },
-        );
-        state.enqueue(
-            Tier::Interactive,
-            Job::AddMember {
-                topic_id,
-                member_id: id.clone(),
-            },
-        );
-    }
 
     let replacement = article
         .annotations
@@ -196,44 +147,6 @@ pub(crate) async fn remove_annotation(
         )
         .await
         .map_err(AppError::from)?;
-
-    // Evict the deleted annotation from any topic entities lists immediately, so topic entity
-    // lists don't serve stale data before LanceDB catches up. Read the annotation's topics
-    // from the LanceDB reverse index (the `topics` column, maintained by the topic-membership
-    // reconcile) instead of scanning every topic file — mirrors `list_entry_topics`. Best-effort:
-    // a missing read handle or read error just skips the eviction (the reconcile still corrects it).
-    let topic_ids: Vec<String> = {
-        let db = state.embeddings_read.lock().unwrap().clone();
-        match db {
-            Some(db) => db
-                .find_topic_ids_by_entity_id(&annotation_id)
-                .await
-                .ok()
-                .flatten()
-                .unwrap_or_default(),
-            None => Vec::new(),
-        }
-    };
-    for topic_id in topic_ids {
-        if writer
-            .remove_topic_entity(
-                WriteTier::Interactive,
-                topic_id.clone(),
-                annotation_id.clone(),
-            )
-            .await
-            .is_err()
-        {
-            continue;
-        }
-        state.enqueue(
-            Tier::Interactive,
-            Job::RemoveMember {
-                topic_id,
-                member_id: annotation_id.clone(),
-            },
-        );
-    }
 
     state.enqueue_annotations(article.clone()).await;
 

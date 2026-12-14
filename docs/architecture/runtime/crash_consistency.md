@@ -23,19 +23,10 @@ the next run.
   A crash between them leaves saved content not yet listed in the feed. The next
   refresh restores membership from the live feed and skips existing Entry files.
   Reversing the order could leave membership whose content was never saved.
-- **Topic membership updates in batches:** `reconcile_topic_membership` compares
-  the Topic file with its LanceDB `items` member-ID list, which saves the previous
-  processed membership across restarts. Only this operation writes the member
-  `topics` and Topic `items` columns; Entry and Annotation upserts preserve them.
-  Changes are applied in chunks of 1,024, saving the updated `items` checkpoint
-  after each chunk. Retry handles remaining differences rather than restarting
-  the whole set. A hard kill between a chunk’s deletions and additions can leave
-  partial database state, which recovery repairs
-  (`crates/xaga-core/src/embeddings/pipeline.rs`).
-- **Rebuild the reverse index on every recovery:** Topic membership changes do
-  not modify Entry Markdown or its content checksum. The reverse index must be
-  rebuilt regardless of whether Entry content needs embedding. This repairs both
-  dropped Topic events and interrupted batches (`crates/xaga-core/src/recovery/`).
+- **Manual Topic migration:** The explicit upgrade persists the tag registry
+  before patching article and annotation assignments. Retrying uses the same
+  tag identities and keeps existing assignments. Topic Markdown remains the
+  source of the legacy associations during conversion.
 - **Annotation color replacement:** `replace_annotation` assigns a new ID when
   color changes. One atomic frontmatter write removes the old Annotation and adds
   its replacement, so a crash cannot leave only the removal. The changed ID set
@@ -52,7 +43,7 @@ the next run.
   (`crates/xaga-core/src/recovery/embeddings.rs`). Annotation checksum comparison
   detects comment edits that retain the ID and do not affect the Entry checksum.
   The checks cover content, ID changes, missing vectors, and membership
-  checkpoints; the unconditional reverse-index rebuild covers Topic changes.
+  checkpoints. Topic edits refresh the Topic vector when the embedding input changes.
 - **Local resources before Entry Markdown:** body images are saved to
   `<library>/images/<id>/<hash>.<ext>` before Markdown referring to
   `../images/<id>/<hash>`. A fetched favicon replaces

@@ -1,10 +1,4 @@
-import {
-  waitForCaptureReady,
-  control,
-  test,
-  expect,
-  openArticle,
-} from "./fixtures";
+import { waitForCaptureReady, control, test, expect } from "./fixtures";
 
 async function openChoice(
   page: import("@playwright/test").Page,
@@ -207,9 +201,7 @@ for (const scenario of ["upgrade-model-delayed", "upgrade-model-unavailable"]) {
   });
 }
 
-test("failed recovery hides unknown counts and Topic checkboxes", async ({
-  page,
-}) => {
+test("failed recovery hides unknown counts", async ({ page }) => {
   const dialog = await openChoice(page, "upgrade-read-failure");
   await control(dialog, "button", "upgrade-library").click();
   await expect(dialog).toHaveAttribute("data-upgrade-state", "failed");
@@ -220,16 +212,6 @@ test("failed recovery hides unknown counts and Topic checkboxes", async ({
   await expect(
     control(page, "button", "all-items").locator("..")
   ).not.toContainText(/\d/);
-  await openArticle(page, "A garden for every season");
-  await control(page, "tab", "inspector-topics").click();
-  await expect(
-    control(page, "button", "retry-topic-memberships")
-  ).toBeVisible();
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
-  await control(page, "button", "retry-topic-memberships").click();
-  await expect(
-    control(page, "button", "retry-topic-memberships")
-  ).toBeVisible();
 });
 
 test("reopening checks status again after an external manifest change", async ({

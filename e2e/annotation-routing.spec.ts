@@ -19,18 +19,10 @@ for (const scope of ["article", "all", "topic", "feed"] as const) {
     // This full create → browse → recolor → remove workflow exceeds 30 seconds
     // under CPU throttling. Keep the individual assertion deadlines unchanged.
     test.setTimeout(60_000);
-    await startCapture(page);
+    await startCapture(page, "light", "topic-matches");
     await openArticle(page, garden);
     await reader(page).locator("article p").first().click({ clickCount: 3 });
     await control(page, "button", "violet").click();
-    if (scope === "topic") {
-      await control(page, "button", "annotation-details").click();
-      await control(page, "tab", "inspector-topics").click();
-      await page
-        .getByRole("checkbox", { name: "Everyday discoveries", exact: true })
-        .check();
-      await control(page, "button", "close-details").click();
-    }
     if (scope === "article") {
       await addArticleShortcut(page);
       await page.getByRole("button", { name: garden, exact: true }).click();

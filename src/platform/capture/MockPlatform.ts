@@ -1130,9 +1130,6 @@ export class MockPlatform implements Platform {
   removeAnnotation: Platform["removeAnnotation"] = async (_signal, input) => {
     const article = this.article(input.reference);
     article.annotations = article.annotations.filter((a) => a.id !== input.id);
-    this.data.topics.forEach((t) => {
-      t.members = t.members.filter((m) => m.id !== input.id);
-    });
     delete this.data.assignments[input.id];
     this.emit("onAnnotationRemoved", input.id);
     this.changed();
@@ -1160,11 +1157,6 @@ export class MockPlatform implements Platform {
       ...article.annotations.filter((a) => a.id !== oldId),
       annotation,
     ];
-    this.data.topics.forEach((topic) => {
-      topic.members = topic.members.map((member) =>
-        member.id === oldId ? { ...member, id: input.id } : member
-      );
-    });
     this.data.assignments[input.id] = this.data.assignments[oldId] ?? [];
     delete this.data.assignments[oldId];
     this.emit("onAnnotationReplaced", {
@@ -1207,14 +1199,6 @@ export class MockPlatform implements Platform {
     this.changed();
     return this.project(topic);
   };
-  createTopicWithMember: Platform["createTopicWithMember"] = async (
-    signal,
-    input,
-    member
-  ) => {
-    const topic = await this.createTopic(signal, input);
-    return this.addTopicEntity(signal, topic.id, member);
-  };
   saveTopic: Platform["saveTopic"] = async (signal, topic) => {
     if (this.scenario === "topic-conflict" && this.refuseNextTopic) {
       this.refuseNextTopic = false;
@@ -1241,37 +1225,6 @@ export class MockPlatform implements Platform {
     this.data.topics = this.data.topics.filter((t) => t.id !== id);
     this.changed();
   };
-  addTopicEntity: Platform["addTopicEntity"] = async (signal, id, entity) => {
-    const topic = this.topic(id);
-    if (!topic.members.some((m) => m.id === entity.id))
-      topic.members.push({
-        __kind: entity.__kind,
-        id: entity.id,
-        ...("reference" in entity ? { articleId: entity.reference } : {}),
-      });
-    this.changed();
-    return this.readTopic(signal, id);
-  };
-  removeTopicEntity: Platform["removeTopicEntity"] = async (
-    signal,
-    id,
-    entityId
-  ) => {
-    const t = this.topic(id);
-    t.members = t.members.filter((m) => m.id !== entityId);
-    this.changed();
-    return this.readTopic(signal, id);
-  };
-  listEntryTopics: Platform["listEntryTopics"] = async (_signal, id) => {
-    if (
-      this.scenario === "upgrade-read-failure" &&
-      this.upgrade.state === "failed"
-    )
-      throw new Error("Fixture memberships unavailable");
-    return this.data.topics
-      .filter((t) => t.members.some((m) => m.id === id))
-      .map((t) => t.id);
-  };
   private startupTopicRequests = 0;
   listTopicEntities: Platform["listTopicEntities"] = async (
     signal,
@@ -1295,6 +1248,12 @@ export class MockPlatform implements Platform {
       }
     }
     const ids = this.topic(id).members.map((m) => m.id);
+    if (id === "observations" && this.scenario === "topic-matches") {
+      ids.push(
+        "water",
+        ...this.article("garden").annotations.map((annotation) => annotation.id)
+      );
+    }
     return this.filter(
       [
         ...this.data.articles
@@ -1305,8 +1264,6 @@ export class MockPlatform implements Platform {
       filter
     );
   };
-  rankTopicsRelatedToEntity: Platform["rankTopicsRelatedToEntity"] =
-    async () => [];
   listSites: Platform["listSites"] = async () =>
     [...new Set(this.data.articles.map((a) => new URL(a.url).hostname))].map(
       (hostname) => ({

@@ -472,7 +472,6 @@ impl LibraryWriter {
         title: String,
         description: String,
         threshold: Option<f32>,
-        entities: Vec<Reference>,
     ) -> Result<Topic, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::SaveTopic {
@@ -480,7 +479,6 @@ impl LibraryWriter {
             title,
             description,
             threshold,
-            entities,
             resp,
         };
         self.submit(tier, op, rx).await
@@ -517,31 +515,8 @@ impl LibraryWriter {
         threshold: Option<f32>,
     ) -> Result<Topic, WriterError> {
         let id = uuid::Uuid::new_v4().to_string();
-        self.save_topic(tier, id, title, description, threshold, vec![])
+        self.save_topic(tier, id, title, description, threshold)
             .await
-    }
-
-    /// Creates a topic with one already-persisted member in the same writer operation and
-    /// topic-document write. The member is validated before the topic file is created.
-    pub async fn create_topic_with_member(
-        &self,
-        tier: Tier,
-        title: String,
-        description: String,
-        threshold: Option<f32>,
-        entity: Reference,
-    ) -> Result<Topic, WriterError> {
-        let id = uuid::Uuid::new_v4().to_string();
-        let (resp, rx) = oneshot::channel();
-        let op = Op::CreateTopicWithMember {
-            id,
-            title,
-            description,
-            threshold,
-            entity,
-            resp,
-        };
-        self.submit(tier, op, rx).await
     }
 
     pub async fn delete_topic(&self, tier: Tier, id: String) -> Result<(), WriterError> {
@@ -780,53 +755,6 @@ impl LibraryWriter {
             rx,
         )
         .await
-    }
-
-    pub async fn add_topic_entity(
-        &self,
-        tier: Tier,
-        topic_id: String,
-        entity: Reference,
-    ) -> Result<Topic, WriterError> {
-        let (resp, rx) = oneshot::channel();
-        let op = Op::AddTopicEntity {
-            topic_id,
-            entity,
-            resp,
-        };
-        self.submit(tier, op, rx).await
-    }
-
-    pub async fn replace_topic_entity(
-        &self,
-        tier: Tier,
-        topic_id: String,
-        old_id: String,
-        entity: Reference,
-    ) -> Result<Topic, WriterError> {
-        let (resp, rx) = oneshot::channel();
-        let op = Op::ReplaceTopicEntity {
-            topic_id,
-            old_id,
-            entity,
-            resp,
-        };
-        self.submit(tier, op, rx).await
-    }
-
-    pub async fn remove_topic_entity(
-        &self,
-        tier: Tier,
-        topic_id: String,
-        entity_id: String,
-    ) -> Result<Topic, WriterError> {
-        let (resp, rx) = oneshot::channel();
-        let op = Op::RemoveTopicEntity {
-            topic_id,
-            entity_id,
-            resp,
-        };
-        self.submit(tier, op, rx).await
     }
 
     pub async fn update_feed_settings(

@@ -98,9 +98,12 @@ export async function waitForCaptureReady(page: Page) {
 
 export async function startCapture(
   page: Page,
-  theme: "light" | "dark" = "light"
+  theme: "light" | "dark" = "light",
+  scenario?: string
 ) {
-  await page.goto(theme === "dark" ? "/?theme=dark" : "/");
+  const params = new URLSearchParams({ theme });
+  if (scenario) params.set("scenario", scenario);
+  await page.goto(`/?${params}`);
   await waitForCaptureReady(page);
   await expect(
     page.getByRole("button", {

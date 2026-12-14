@@ -379,7 +379,9 @@ mod tests {
 pub(crate) struct PendingDeletion {
     pub(crate) normalized_url: Option<String>,
     pub(crate) favicon: Option<String>,
-    pub(crate) annotation_ids: std::collections::HashSet<String>,
+    // Older pending deletions recorded annotation IDs to clean Topic references.
+    #[serde(default, rename = "annotation_ids", skip_serializing)]
+    _legacy_annotation_ids: Vec<String>,
 }
 
 fn deletion_journal(library: &Path, id: &str) -> PathBuf {
@@ -408,11 +410,7 @@ pub(crate) async fn begin_deletion(
             .as_deref()
             .and_then(super::parse_favicon_ref)
             .map(str::to_owned),
-        annotation_ids: article
-            .annotations
-            .into_iter()
-            .map(|annotation| annotation.id)
-            .collect(),
+        _legacy_annotation_ids: Vec::new(),
     };
     ensure_parents(library, &journal)?;
     let data = serde_json::to_vec(&deletion).map_err(io::Error::other)?;

@@ -192,12 +192,6 @@ pub(super) enum Op {
         retire: bool,
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
-    RemoveDeletedArticleReferences {
-        topic_id: String,
-        article_ids: Arc<std::collections::HashSet<String>>,
-        annotation_ids: Arc<std::collections::HashSet<String>>,
-        resp: oneshot::Sender<Result<(), WriterError>>,
-    },
     MoveArticle {
         id: String,
         to_trash: bool,
@@ -233,15 +227,6 @@ pub(super) enum Op {
         title: String,
         description: String,
         threshold: Option<f32>,
-        entities: Vec<Reference>,
-        resp: oneshot::Sender<Result<Topic, WriterError>>,
-    },
-    CreateTopicWithMember {
-        id: String,
-        title: String,
-        description: String,
-        threshold: Option<f32>,
-        entity: Reference,
         resp: oneshot::Sender<Result<Topic, WriterError>>,
     },
     /// Edits a topic's metadata without touching its member references. The existing
@@ -257,22 +242,6 @@ pub(super) enum Op {
     DeleteTopic {
         id: String,
         resp: oneshot::Sender<Result<(), WriterError>>,
-    },
-    AddTopicEntity {
-        topic_id: String,
-        entity: Reference,
-        resp: oneshot::Sender<Result<Topic, WriterError>>,
-    },
-    ReplaceTopicEntity {
-        topic_id: String,
-        old_id: String,
-        entity: Reference,
-        resp: oneshot::Sender<Result<Topic, WriterError>>,
-    },
-    RemoveTopicEntity {
-        topic_id: String,
-        entity_id: String,
-        resp: oneshot::Sender<Result<Topic, WriterError>>,
     },
     UpdateFeedSettings {
         id: String,
@@ -372,13 +341,8 @@ impl Op {
                 format!("entry/{id}")
             }
             Op::SaveTopic { id, .. }
-            | Op::CreateTopicWithMember { id, .. }
             | Op::EditTopicMeta { id, .. }
-            | Op::DeleteTopic { id, .. }
-            | Op::AddTopicEntity { topic_id: id, .. }
-            | Op::ReplaceTopicEntity { topic_id: id, .. }
-            | Op::RemoveDeletedArticleReferences { topic_id: id, .. }
-            | Op::RemoveTopicEntity { topic_id: id, .. } => format!("topic/{id}"),
+            | Op::DeleteTopic { id, .. } => format!("topic/{id}"),
             Op::UpdateFeedSettings { id, .. }
             | Op::MarkFeedArticlesDeleted { id, .. }
             | Op::RemoveFeed { id, .. }
@@ -424,18 +388,13 @@ impl Op {
             Op::SetEntryUnread { .. } => "set_entry_unread",
             Op::BeginTrashDeletion { .. } => "begin_trash_deletion",
             Op::FinishTrashDeletion { .. } => "finish_trash_deletion",
-            Op::RemoveDeletedArticleReferences { .. } => "remove_deleted_article_references",
             Op::MoveArticle { .. } => "move_article",
             Op::SetArticleNote { .. } => "set_article_note",
             Op::SetEntryColor { .. } => "set_entry_color",
             Op::BookmarkEntry { .. } => "bookmark_entry",
             Op::SaveTopic { .. } => "save_topic",
-            Op::CreateTopicWithMember { .. } => "create_topic_with_member",
             Op::EditTopicMeta { .. } => "edit_topic_meta",
             Op::DeleteTopic { .. } => "delete_topic",
-            Op::AddTopicEntity { .. } => "add_topic_entity",
-            Op::ReplaceTopicEntity { .. } => "replace_topic_entity",
-            Op::RemoveTopicEntity { .. } => "remove_topic_entity",
             Op::UpdateFeedSettings { .. } => "update_feed_settings",
             Op::RemoveFeed { .. } => "remove_feed",
             Op::MarkFeedArticlesDeleted { .. } => "mark_feed_article_deleted",
@@ -485,18 +444,13 @@ impl Op {
             Op::SetEntryUnread { resp, .. } => drop(resp.send(Err(error()))),
             Op::BeginTrashDeletion { resp, .. } => drop(resp.send(Err(error()))),
             Op::FinishTrashDeletion { resp, .. } => drop(resp.send(Err(error()))),
-            Op::RemoveDeletedArticleReferences { resp, .. } => drop(resp.send(Err(error()))),
             Op::MoveArticle { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetArticleNote { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetEntryColor { resp, .. } => drop(resp.send(Err(error()))),
             Op::BookmarkEntry { resp, .. } => drop(resp.send(Err(error()))),
             Op::SaveTopic { resp, .. } => drop(resp.send(Err(error()))),
-            Op::CreateTopicWithMember { resp, .. } => drop(resp.send(Err(error()))),
             Op::DeleteTopic { resp, .. } => drop(resp.send(Err(error()))),
             Op::EditTopicMeta { resp, .. } => drop(resp.send(Err(error()))),
-            Op::AddTopicEntity { resp, .. } => drop(resp.send(Err(error()))),
-            Op::ReplaceTopicEntity { resp, .. } => drop(resp.send(Err(error()))),
-            Op::RemoveTopicEntity { resp, .. } => drop(resp.send(Err(error()))),
             Op::UpdateFeedSettings { resp, .. } => drop(resp.send(Err(error()))),
             Op::RemoveFeed { resp, .. } => drop(resp.send(Err(error()))),
             Op::MarkFeedArticlesDeleted { resp, .. } => drop(resp.send(Err(error()))),
@@ -952,22 +906,6 @@ impl Op {
                     crate::library::trash::finish_deletion(library_dir, &id, retire, token).await;
                 let _ = resp.send(result.map_err(WriterError::from));
             }
-            Op::RemoveDeletedArticleReferences {
-                topic_id,
-                article_ids,
-                annotation_ids,
-                resp,
-            } => {
-                let result = topics::remove_deleted_article_references(
-                    library_dir,
-                    &topic_id,
-                    &article_ids,
-                    &annotation_ids,
-                    token,
-                )
-                .await;
-                let _ = resp.send(result.map_err(WriterError::from));
-            }
             Op::MoveArticle { id, to_trash, resp } => {
                 let _reference_change = favicon_writes.saves.read().await;
                 favicon_writes.generation.fetch_add(1, Ordering::Relaxed);
@@ -1034,63 +972,12 @@ impl Op {
                 title,
                 description,
                 threshold,
-                entities,
                 resp,
             } => {
-                let r = topics::save_topic(
-                    library_dir,
-                    &id,
-                    &title,
-                    &description,
-                    threshold,
-                    entities,
-                    token,
-                )
-                .await
-                .map_err(WriterError::from);
-                let _ = resp.send(r);
-            }
-            Op::CreateTopicWithMember {
-                id,
-                title,
-                description,
-                threshold,
-                entity,
-                resp,
-            } => {
-                let r = async {
-                    let article_id = match &entity {
-                        Reference::Entry { id } => id,
-                        Reference::Annotation {
-                            article_id: Some(article_id),
-                            ..
-                        } if !article_id.is_empty() => article_id,
-                        Reference::Annotation { .. } | Reference::Note { .. } => {
-                            return Err(WriterError::Entry(EntryError::NotFound));
-                        }
-                    };
-                    let article = articles::read_article(library_dir, article_id).await?;
-                    if let Reference::Annotation { id, .. } = &entity
-                        && !article
-                            .annotations
-                            .iter()
-                            .any(|annotation| annotation.id == *id)
-                    {
-                        return Err(WriterError::Entry(EntryError::NotFound));
-                    }
-                    topics::save_topic(
-                        library_dir,
-                        &id,
-                        &title,
-                        &description,
-                        threshold,
-                        vec![entity],
-                        token,
-                    )
-                    .await
-                    .map_err(WriterError::from)
-                }
-                .await;
+                let r =
+                    topics::save_topic(library_dir, &id, &title, &description, threshold, token)
+                        .await
+                        .map_err(WriterError::from);
                 let _ = resp.send(r);
             }
             Op::EditTopicMeta {
@@ -1116,39 +1003,6 @@ impl Op {
             }
             Op::DeleteTopic { id, resp } => {
                 let r = topics::delete_topic(library_dir, &id, token)
-                    .await
-                    .map_err(WriterError::from);
-                let _ = resp.send(r);
-            }
-
-            Op::AddTopicEntity {
-                topic_id,
-                entity,
-                resp,
-            } => {
-                let r = topics::add_topic_entity(library_dir, &topic_id, entity, token)
-                    .await
-                    .map_err(WriterError::from);
-                let _ = resp.send(r);
-            }
-            Op::ReplaceTopicEntity {
-                topic_id,
-                old_id,
-                entity,
-                resp,
-            } => {
-                let r =
-                    topics::replace_topic_entity(library_dir, &topic_id, &old_id, entity, token)
-                        .await
-                        .map_err(WriterError::from);
-                let _ = resp.send(r);
-            }
-            Op::RemoveTopicEntity {
-                topic_id,
-                entity_id,
-                resp,
-            } => {
-                let r = topics::remove_topic_entity(library_dir, &topic_id, &entity_id, token)
                     .await
                     .map_err(WriterError::from);
                 let _ = resp.send(r);

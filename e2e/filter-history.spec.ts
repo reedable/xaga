@@ -14,12 +14,8 @@ const water = "Following the water";
 test("Back and Forward restore Topic articles without restoring list filters", async ({
   page,
 }) => {
-  await startCapture(page);
+  await startCapture(page, "light", "topic-matches");
   await openArticle(page, water);
-  await control(page, "tab", "inspector-topics").click();
-  await page
-    .getByRole("checkbox", { name: "Everyday discoveries", exact: true })
-    .check();
   await control(page, "button", "sidebar-topics-toggle").click();
   await control(page, "list", "sidebar-topics-list")
     .getByRole("button", { name: "Everyday discoveries", exact: true })

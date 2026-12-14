@@ -11,7 +11,6 @@ Use the design target, rather than expected intake alone, when choosing and eval
 
 ## What the target changes
 
-- **Include bulk membership changes.** Topic deletion, import, and recovery can update thousands of members through the same code used for one live edit. The former per-row implementation created excessive database fragments and could repeatedly stall recovery. `reconcile_topic_membership` now processes batches with saved checkpoints (`crates/xaga-core/src/embeddings/pipeline.rs`; see `crash_consistency.md`).
 - **Performance analysis runs at the design target.** Costs that round to zero at the average do not at the target (a full-corpus embed takes hours; an unbounded in-memory queue of content-carrying jobs reaches tens of GB at the million scale).
 - **Record unverified choices.** Identify the assumption and its code location, such as an unmeasured batch size or sequential read loop. Leave severity and scheduling for an explicit decision instead of silently accepting or changing the choice.
 

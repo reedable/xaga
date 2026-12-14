@@ -53,11 +53,8 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "remove_feed",
     "set_feed_pinned",
     "create_topic",
-    "create_topic_with_member",
     "save_topic",
     "delete_topic",
-    "add_topic_entity",
-    "remove_topic_entity",
     "set_topic_pinned",
     "set_entry_pinned",
     "set_pin",
@@ -94,16 +91,11 @@ pub(crate) fn requires_document_indexing(command: &str) -> bool {
             | "list_sites"
             | "list_site_entries"
             | "create_topic"
-            | "create_topic_with_member"
             | "save_topic"
             | "list_topics"
             | "read_topic"
             | "delete_topic"
-            | "add_topic_entity"
-            | "remove_topic_entity"
             | "list_topic_entities"
-            | "list_entry_topics"
-            | "rank_topics_by_entity"
             | "search_by_entity"
             | "search_by_text"
             | "search_similar_topics"

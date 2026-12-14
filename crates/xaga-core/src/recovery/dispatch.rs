@@ -5,9 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::embeddings::pipeline::{
-    annotation_embedding_entry, embed_feed, reconcile_topic_membership,
-};
+use crate::embeddings::pipeline::{annotation_embedding_entry, embed_feed};
 use crate::embeddings::service::Senders;
 use crate::embeddings::{Embedder, EmbeddingEntry, EmbeddingsDb, EmbeddingsError, Job, Tier};
 use crate::types::{Article, Topic};
@@ -159,30 +157,6 @@ pub(crate) async fn dispatch_recovery(
             ids: residue.to_delete,
         },
     );
-
-    // Rebuild the member→topic reverse index from the topic files. Unconditional: a
-    // membership-only change doesn't alter a member's checksum, so repair_startup_embeddings
-    // would skip it. Bounded by drift via the topic-row `items` base.
-    match crate::persistence::topics::list_topics(library_dir).await {
-        Ok(topics) => {
-            for topic in &topics {
-                let member_ids: Vec<String> =
-                    topic.members.iter().map(|i| i.id().to_string()).collect();
-
-                if let Err(e) = reconcile_topic_membership(db, &topic.id, &member_ids).await {
-                    log::error!(
-                        "recovery: reverse-index reconcile for topic {} failed: {e}",
-                        topic.id
-                    );
-                    complete = false;
-                }
-            }
-        }
-        Err(e) => {
-            log::error!("recovery: list_topics for reverse-index rebuild failed: {e}");
-            complete = false;
-        }
-    }
 
     // A fresh recovery has already inserted its rows; only vectors are queued.
     // Otherwise answer once the row corrections queued above have been applied.

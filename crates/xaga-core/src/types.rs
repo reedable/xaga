@@ -18,11 +18,11 @@ pub enum EntityFilter {
     /// All entities. Default.
     #[default]
     All,
-    /// Entities with no saved `.md` body.
+    /// Entries marked unread.
     Unread,
     /// Only color-marked Entries.
     Bookmarked,
-    /// Color-marked Entries and annotation entities.
+    /// Tagged, bookmarked, or annotated Entries and annotation entities.
     Saved,
 }
 
@@ -44,7 +44,7 @@ impl std::str::FromStr for EntityFilter {
 /// Ordering for a topic's entity list. Mirrors the TypeScript sort options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EntitySort {
-    /// Unified similarity ranking, descending. Default.
+    /// Similarity ranking, descending. Default.
     #[default]
     Relevance,
     /// Most-recent timestamp, descending.

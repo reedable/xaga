@@ -22,7 +22,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { onTopicEntityAdded } from "../../events/topicMembership";
 import useAbortController from "../../hooks/useAbortController";
 import useEntries from "../../hooks/useEntries";
 import { useErrorSink } from "../../hooks/useErrorSink";
@@ -55,7 +54,6 @@ import {
   entityMatchesTextFilter,
   mergeAllEntitiesAnnotationChange,
 } from "../../utils/mergeAllEntitiesAnnotationChange";
-import { mergeTopicAddition } from "../../utils/mergeTopicAddition";
 import {
   matchesFilter,
   mergeNewFeedList,
@@ -706,51 +704,6 @@ export function useEntityListData({
   const selectedScopeRef = useRef(selectedScope);
   selectedScopeRef.current = selectedScope;
 
-  const mergeAddedTopicEntity = useCallback(
-    async (changedTopicId: string, entityId: string) => {
-      if (deferStartupList || changedTopicId !== topicId) return;
-      const signal = abortControllerRef.current.signal;
-      const request = listRequestRef.current;
-      const authoritative = await listTopicEntities(
-        changedTopicId,
-        filter ?? "unread",
-        topicSort
-      );
-      if (
-        !authoritative ||
-        signal.aborted ||
-        request !== listRequestRef.current ||
-        !isTopic(selectedScopeRef.current) ||
-        selectedScopeRef.current.id !== changedTopicId
-      )
-        return;
-      const filtered = await filterScopeTags(signal, authoritative).catch(
-        (error) => {
-          if (!signal.aborted) pushError(error);
-          return undefined;
-        }
-      );
-      if (
-        !filtered ||
-        signal.aborted ||
-        request !== listRequestRef.current ||
-        selectedScopeRef.current.id !== changedTopicId
-      )
-        return;
-      setEntities((current) => mergeTopicAddition(current, filtered, entityId));
-    },
-    [
-      deferStartupList,
-      topicId,
-      filter,
-      topicSort,
-      listTopicEntities,
-      filterScopeTags,
-      abortControllerRef,
-      pushError,
-    ]
-  );
-
   const restoredScopeId = startupView ? selectedScope.id : undefined;
   const selectionRevision = useRef(state.tagSelectionRevision);
   useEffect(() => {
@@ -855,15 +808,8 @@ export function useEntityListData({
           active.filterText
         )
       );
-      if (topicId) void mergeAddedTopicEntity(topicId, entity.id);
     });
-  }, [
-    onAnnotationChanged,
-    topicId,
-    mergeAddedTopicEntity,
-    articleScopeId,
-    requestArticleScope,
-  ]);
+  }, [onAnnotationChanged, articleScopeId, requestArticleScope]);
 
   useEffect(() => {
     return onAnnotationReplaced(({ oldId, entity }) => {
@@ -911,14 +857,6 @@ export function useEntityListData({
         return requestEntities(selectedScopeRef.current);
     });
   }, [onFeedsRefreshed, requestEntities, tagIds]);
-
-  useEffect(
-    () =>
-      onTopicEntityAdded(async ({ topicId: changedTopicId, entityId }) => {
-        await mergeAddedTopicEntity(changedTopicId, entityId);
-      }),
-    [mergeAddedTopicEntity]
-  );
 
   useEffect(
     () =>

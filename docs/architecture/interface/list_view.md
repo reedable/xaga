@@ -154,7 +154,7 @@ source-file list and text-only filter.
 Changing pills or text while pills are active establishes fresh membership from
 the current collection. Reading/color events continue to update retained results.
 Annotation edits cannot append an unrelated annotation to a tag-filtered list;
-Topic additions pass through the same scoped predicate. Aborted or superseded
+Aborted or superseded
 queries cannot replace a newer collection or filter result.
 
 The optional `entityIds` argument to `listTagEntities` restricts matches to the

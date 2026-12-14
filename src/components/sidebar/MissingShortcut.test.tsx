@@ -43,9 +43,6 @@ it("keeps initial loading as a skeleton and hides target IDs in the compact erro
   const render = (hasLoaded: boolean) => (
     <TopicsContext.Provider
       value={{
-        setMembership: vi.fn(),
-        setTopicMembers: vi.fn(),
-        getMemberships: (_id: string, ids: string[]) => ids,
         topics: [],
         pinnedTopicIds: ["pending"],
         hasLoaded,
@@ -118,9 +115,6 @@ it("refreshes shared Topics on successful retry", async () => {
     root.render(
       <TopicsContext.Provider
         value={{
-          setMembership: vi.fn(),
-          setTopicMembers: vi.fn(),
-          getMemberships: (_id: string, ids: string[]) => ids,
           topics: [],
           hasLoaded: true,
           pinnedTopicIds: [],
