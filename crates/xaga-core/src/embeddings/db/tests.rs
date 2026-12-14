@@ -146,7 +146,7 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
             .await
             .unwrap()
             .len(),
-        5
+        6
     );
 }
 
@@ -757,7 +757,8 @@ async fn color_queries_survive_cache_rebuild_and_index_creation() {
             .filter_entities(crate::types::EntityFilter::Saved)
             .await
             .unwrap();
-        assert_eq!(saved.len(), 7);
+        assert_eq!(saved.len(), 8);
+        assert!(saved.iter().any(|entity| entity.id == "unmarked"));
         assert!(
             saved.iter().any(|entity| entity.id == "highlight"
                 && entity.reference.as_deref() == Some("unmarked"))
