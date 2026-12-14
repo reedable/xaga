@@ -30,7 +30,11 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
     let mut empty = sample("empty", "entry", None);
     empty.tags.clear();
     empty.is_unread = false;
-    db.add_batch(vec![both, one, read, annotation, feed, empty])
+    let mut annotated = sample("annotated", "entry", None);
+    annotated.color.clear();
+    annotated.is_unread = false;
+    annotated.entities = vec!["annotation".into()];
+    db.add_batch(vec![both, one, read, annotation, feed, empty, annotated])
         .await
         .unwrap();
     db.ensure_indexes().await.unwrap();
@@ -49,22 +53,27 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
             .await
             .unwrap()
             .len(),
-        3
+        1
     );
     let saved = db
         .list_tag_entities(&ids, EntityFilter::Saved)
         .await
         .unwrap();
-    assert_eq!(saved.len(), 2);
+    assert_eq!(saved.len(), 3);
+    assert!(saved.iter().any(|entity| entity.id == "read"));
     assert!(saved.iter().any(|entity| entity.id == "annotation"));
     assert_eq!(
         db.list_tag_entities(&[], EntityFilter::All)
             .await
             .unwrap()
             .len(),
-        5
+        6
     );
     assert_eq!(db.count_tag_unread(&[]).await.unwrap(), 2);
+    let all_saved = db.filter_entities(EntityFilter::Saved).await.unwrap();
+    assert!(all_saved.iter().any(|entity| entity.id == "annotated"));
+    assert!(all_saved.iter().any(|entity| entity.id == "annotation"));
+    assert!(!all_saved.iter().any(|entity| entity.id == "empty"));
     for filter in [
         EntityFilter::All,
         EntityFilter::Unread,

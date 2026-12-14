@@ -124,10 +124,8 @@ export function useEntityListData({
       tagSelectionKey === undefined ? undefined : JSON.parse(tagSelectionKey),
     [tagSelectionKey]
   );
-  const hasSelectedTags = !!tagIds?.length;
   const filter =
-    (hasSelectedTags || historyPeriod) &&
-    (!listFilter || listFilter === "unread")
+    historyPeriod && (!listFilter || listFilter === "unread")
       ? "all"
       : listFilter;
   const { tags, renaming = [], deleting = [], merging = [] } = useTags();
@@ -529,7 +527,7 @@ export function useEntityListData({
                   ? isEntry(entity) && !!entity.isUnread
                   : filter === "saved"
                     ? isPartialAnnotation(entity) ||
-                      (isEntry(entity) && !!entity.color)
+                      (isEntry(entity) && matchesFilter(entity, filter))
                     : true
               ),
               { kind: "smartFolder", id: smartFolderId }
@@ -554,10 +552,10 @@ export function useEntityListData({
           const returned = newFeedRef.current;
           if (
             returned?.list.feedId === selectedList.id &&
-            returned.filter === filter
+            returned.filter === filter &&
+            filter !== "saved"
           ) {
-            // Returned articles are unread and uncolored, so Saved matches none.
-            await commit(filter === "saved" ? [] : returned.list.entries, {
+            await commit(returned.list.entries, {
               kind: "feed",
               id: selectedList.id,
             });
@@ -990,7 +988,6 @@ export function useEntityListData({
     setFilterTagIds,
     tagFilteringAvailable,
     tagIds,
-    hasSelectedTags,
     historyPeriod,
     nextHistoryPage,
     historyOptions,

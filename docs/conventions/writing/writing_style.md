@@ -24,8 +24,9 @@
 
 Distinguish operations as well as nouns. Removing a shortcut does not delete its
 destination. Removing a tag from one article does not delete the tag definition.
-Saved is the UI view containing bookmarked articles and annotations, not another
-name for bookmarks alone. Name the specific Xaga object the action changes.
+Saved includes tagged, bookmarked, and annotated articles, plus annotations as
+independent results within the current list. Name the specific Xaga object the
+action changes.
 
 ## Related conventions
 

@@ -358,7 +358,7 @@ impl VisitFilter {
             Err(EntryError::NotFound) => return Ok(false),
             Err(_) => return Err(io::Error::from(ErrorKind::InvalidData)),
         };
-        Ok((!self.saved_only || entry.color.is_some())
+        Ok((!self.saved_only || entry.is_saved())
             && (self.text.is_empty()
                 || entry.title.to_lowercase().contains(&self.text)
                 || entry.url.to_lowercase().contains(&self.text)

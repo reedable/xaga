@@ -8,7 +8,7 @@ pub trait Filterable {
     fn is_unread(&self) -> bool;
     fn color(&self) -> Option<&str>;
     fn url(&self) -> Option<&str>;
-    fn reference(&self) -> &str;
+    fn is_saved(&self) -> bool;
 }
 
 impl Filterable for Entry {
@@ -21,8 +21,8 @@ impl Filterable for Entry {
     fn url(&self) -> Option<&str> {
         Some(&self.url)
     }
-    fn reference(&self) -> &str {
-        ""
+    fn is_saved(&self) -> bool {
+        Entry::is_saved(self)
     }
 }
 
@@ -38,8 +38,11 @@ impl Filterable for EmbeddedEntry {
     fn url(&self) -> Option<&str> {
         Some(&self.entry.url)
     }
-    fn reference(&self) -> &str {
-        &self.reference
+    fn is_saved(&self) -> bool {
+        match self.kind {
+            crate::types::Kind::Entry => self.entry.is_saved(),
+            _ => !self.reference.is_empty(),
+        }
     }
 }
 
@@ -60,7 +63,7 @@ pub async fn filter_entities<T: Filterable>(
         }
 
         EntityFilter::Saved => {
-            entities.retain(|i| i.color().is_some() || !i.reference().is_empty());
+            entities.retain(Filterable::is_saved);
         }
     }
 

@@ -860,6 +860,7 @@ pub(crate) fn atom_to_entry(feed: &Atom, e: &AtomEntry) -> Entry {
     let published_at = e.published().map(|d| d.to_rfc3339());
 
     Entry {
+        has_saved_associations: false,
         tags: None,
         id: entry_article_id(url),
         url: url.to_owned(),

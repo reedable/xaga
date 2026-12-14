@@ -191,6 +191,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
     let is_unread = md.fm.is_unread.unwrap_or(false);
 
     Entry {
+        has_saved_associations: !md.fm.annotations.is_empty(),
         id: md.fm.id.unwrap_or(md.id),
         url: md.fm.source,
         title: md.fm.title,
@@ -203,6 +204,13 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
         color: md.fm.color,
         tags: Some(md.fm.tags),
     }
+}
+
+pub(crate) fn md_to_entry_with_annotations(mut md: Markdown) -> (Entry, Vec<Annotation>) {
+    let annotations = std::mem::take(&mut md.fm.annotations);
+    let mut entry = md_to_entry(md);
+    entry.has_saved_associations = !annotations.is_empty();
+    (entry, annotations)
 }
 
 // ── Frontmatter: the `---`-delimited header parsing (the `.md` inbound boundary) ──

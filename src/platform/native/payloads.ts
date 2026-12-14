@@ -100,6 +100,7 @@ export const toFeed = (data: z.infer<typeof FeedSchema>): Feed => {
 };
 
 export const EntrySchema = ManagedEntitySchema.extend({
+  is_saved: z.boolean().optional(),
   url: z.string(),
   published_at: z.string().nullable(),
   description: z.string().nullable(),
@@ -136,6 +137,7 @@ export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
   return {
     ...toManagedEntity(data),
     __kind: "entry",
+    ...(data.is_saved !== undefined && { isSaved: data.is_saved }),
     url: data.url,
     publishedAt: data.published_at ?? undefined,
     description: data.description ?? undefined,
@@ -195,6 +197,7 @@ const toAnnotation = (data: z.infer<typeof AnnotationSchema>): Annotation => ({
 });
 
 export const ListEntitySchema = z.object({
+  is_saved: z.boolean().optional(),
   effective_at: z.string().nullable().optional(),
   id: z.string(),
   title: z.string(),
@@ -225,6 +228,7 @@ export const toListEntity = (
     : // bookmark row -> Entry
       {
         __kind: "entry",
+        ...(data.is_saved !== undefined && { isSaved: data.is_saved }),
         id: data.id,
         title: data.title,
         createdAt: data.created_at,

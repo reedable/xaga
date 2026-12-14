@@ -349,6 +349,7 @@ mod tests {
             is_trashed: false,
             note: None,
             meta: Entry {
+                has_saved_associations: false,
                 id: id.into(),
                 tags: None,
                 url: "https://example.test/article".into(),

@@ -260,6 +260,7 @@ fn local_days_use_midnight_boundaries_across_dst_and_rolling_days_use_elapsed_ti
 #[test]
 fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
     let mut entry = crate::types::Entry {
+        has_saved_associations: false,
         id: "entry".into(),
         url: "https://example.org".into(),
         title: "Title".into(),

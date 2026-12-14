@@ -218,11 +218,20 @@ pub(super) struct BatchSummaryColumns<'a> {
     unread: &'a BooleanArray,
     pinned: Option<&'a BooleanArray>,
     kinds: Option<&'a StringArray>,
+    tags: Option<&'a ListArray>,
+    items: Option<&'a ListArray>,
 }
 
 impl<'a> BatchSummaryColumns<'a> {
     pub(super) fn from_batch(batch: &'a RecordBatch) -> Option<Self> {
+        let list = |name| {
+            batch
+                .column_by_name(name)
+                .and_then(|c| c.as_any().downcast_ref::<ListArray>())
+        };
         Some(Self {
+            tags: list("tags"),
+            items: list("items"),
             ids: batch
                 .column_by_name("id")?
                 .as_any()
@@ -290,7 +299,11 @@ impl<'a> BatchSummaryColumns<'a> {
         // An annotation row copies its article's publisher times, but an annotation
         // is dated by its own creation.
         let publisher_dated = self.kind_at(i) != Kind::Annotation;
+        let has_values = |column: Option<&ListArray>| {
+            column.is_some_and(|values| values.is_valid(i) && values.value_length(i) > 0)
+        };
         Entry {
+            has_saved_associations: has_values(self.tags) || has_values(self.items),
             tags: None,
             id: self.ids.value(i).to_string(),
             url: self.sources.value(i).to_string(),

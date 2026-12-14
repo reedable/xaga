@@ -193,8 +193,9 @@ or click outside the drawer to close it and continue reading.
 
 1. Open an article or stored PDF and click **Article comment and bookmark** in Xaga's toolbar.
 2. Choose a color. For example, choose blue for something you want to revisit.
-3. Choose **All items**, then **Saved**, to find your bookmarked articles, PDFs,
-   and annotations.
+3. Choose **All items**, then **Saved**, to find your bookmark. Saved shows
+   articles and PDFs you tagged, bookmarked, or annotated, along with their
+   annotations as separate rows.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/bookmark-dark.png">
@@ -288,8 +289,9 @@ Tag assignments save as you change them. Removing a tag from one article or
 annotation keeps the tag available elsewhere. Tagging an annotation does not tag
 its article or other annotations. Recoloring keeps its tags.
 
-With tags selected, **Saved** includes matching annotations and bookmarked
-articles and PDFs. Clear the selection to return to All items under your current filters.
+With tags selected, **Unread** shows unread articles with those tags.
+**Saved** and **All** show the same items in a Tag view. Clear the tag selection
+to return to All items under your current filters.
 Deleting a tag removes its assignments from articles and annotations while
 retaining that content; removing one chip assignment only affects its target.
 If the tag has a shortcut, the confirmation says so, and the shortcut stays as

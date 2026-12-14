@@ -194,7 +194,7 @@ impl EmbeddingsDb {
 
     /// Columns needed to build an `Entry` — everything except the vector, so these
     /// list reads never touch the large embedding column.
-    pub(super) const SUMMARY_COLUMNS: [&'static str; 13] = [
+    pub(super) const SUMMARY_COLUMNS: [&'static str; 14] = [
         "id",
         "kind",
         "source",
@@ -208,6 +208,7 @@ impl EmbeddingsDb {
         "is_unread",
         "is_pinned",
         "tags",
+        "items",
     ];
 
     /// Fetches entry rows for the given ids (e.g. a feed's atom-supplied id set),
@@ -236,18 +237,14 @@ impl EmbeddingsDb {
         Ok(entries_from_batches(&batches))
     }
 
+    const SAVED_ENTRY: &str = "color != '' OR array_length(tags) > 0 OR array_length(items) > 0";
+
     /// Mixed list membership is evaluated by indexed kind/color predicates in LanceDB.
     pub(crate) async fn filter_entities(
         &self,
         filter: crate::types::EntityFilter,
     ) -> Result<Vec<crate::types::ListEntity>, EmbeddingsError> {
-        use crate::types::EntityFilter;
-        let predicate = match filter {
-            EntityFilter::All => "kind IN ('entry', 'annotation')",
-            EntityFilter::Unread => "kind = 'entry' AND is_unread = true",
-            EntityFilter::Bookmarked => "kind = 'entry' AND color != ''",
-            EntityFilter::Saved => "(kind = 'entry' AND color != '') OR kind = 'annotation'",
-        };
+        let predicate = Self::tag_predicate_for(&[], filter, None)?;
         let batches: Vec<RecordBatch> = self
             .table
             .query()
@@ -291,13 +288,16 @@ impl EmbeddingsDb {
             crate::types::EntityFilter::Unread => {
                 predicate.push_str(" AND kind = 'entry' AND is_unread = true")
             }
-            crate::types::EntityFilter::Saved if kind.is_none() => {
-                predicate.push_str(" AND (kind = 'annotation' OR color != '')")
-            }
+            crate::types::EntityFilter::Saved if kind.is_none() => predicate.push_str(&format!(
+                " AND (kind = 'annotation' OR ({}))",
+                Self::SAVED_ENTRY
+            )),
             crate::types::EntityFilter::Bookmarked => {
                 predicate.push_str(" AND kind = 'entry' AND color != ''")
             }
-            crate::types::EntityFilter::Saved => predicate.push_str(" AND color != ''"),
+            crate::types::EntityFilter::Saved => {
+                predicate.push_str(&format!(" AND ({})", Self::SAVED_ENTRY))
+            }
             crate::types::EntityFilter::All => {}
         }
         Ok(predicate)
@@ -333,11 +333,6 @@ impl EmbeddingsDb {
         filter: crate::types::EntityFilter,
         entity_ids: Option<&[String]>,
     ) -> Result<Vec<crate::types::ListEntity>, EmbeddingsError> {
-        let filter = if !groups.is_empty() && filter == crate::types::EntityFilter::Unread {
-            crate::types::EntityFilter::All
-        } else {
-            filter
-        };
         let predicate = Self::tag_group_predicate_for(groups, filter, None)?;
         let scopes: Vec<Option<&[String]>> = match entity_ids {
             Some(ids) => ids.chunks(1_024).map(Some).collect(),
