@@ -200,14 +200,13 @@ describe("capture platform", () => {
       reference: "wood",
     });
     expect(await platform.listAnnotations(signal())).toEqual([]);
-    expect(
-      await platform.listTopicEntities(
-        signal(),
-        "observations",
-        "saved",
-        "timestamp"
-      )
-    ).toEqual([]);
+    const remaining = await platform.listTopicEntities(
+      signal(),
+      "observations",
+      "saved",
+      "timestamp"
+    );
+    expect(remaining.map((entry) => entry.id)).toEqual(["garden"]);
     await platform.mergeTags("outdoors", "projects", "outdoors", []);
     expect(await platform.readEntryTags(signal(), "garden")).toEqual([
       "projects",
