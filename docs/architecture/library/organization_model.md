@@ -108,7 +108,8 @@ while only the survivor remains available as a criterion. The reverse lookup
 finds folders with a saved reference even after the definition disappears.
 
 An Entry's read status and color come from its saved record. Its document
-type is PDF when the library has stored PDF bytes for its normalized URL.
+type is PDF when the Entry has a resource reference and the referenced file
+contains a recognized PDF.
 Annotations have their own color and tags and are always Read and Text.
 Unread counts include each matching unread Entry once, independently of
 temporary ListView filters.

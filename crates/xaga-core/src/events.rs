@@ -102,6 +102,7 @@ mod tests {
 
     fn entry() -> Entry {
         Entry {
+            resource_reference: Default::default(),
             tag_ids: Default::default(),
             is_trashed: false,
             has_saved_associations: false,

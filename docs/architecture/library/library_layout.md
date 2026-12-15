@@ -44,6 +44,13 @@ must apply the same precedence and return each ID once. A lookup failure due to
 unreadable storage must not be treated as absence or authorize a competing file.
 Resolving a record does not move, merge, or delete it.
 
+The selected Entry's optional frontmatter `reference` identifies its original
+binary. Xaga resolves `../pdfs/<id>` only for that Entry's own URL hash, within
+the live library or Trash as appropriate. It resolves only the binary path
+`pdfs/<id>.pdf`, never the Markdown companion. A missing binary leaves the
+Entry readable. The explicit 0.28 upgrade adds references for existing
+binaries with a selected Entry, including in Trash.
+
 All library paths, scan roots, and stored resource references must come from the
 owning `library` API. Callers, including tests, must not hardcode library paths,
 repeat the directory list, or implement their own location precedence. Keep

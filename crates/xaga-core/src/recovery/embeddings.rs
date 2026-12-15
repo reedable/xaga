@@ -257,23 +257,6 @@ async fn repair_embeddings<S: RepairSink>(
         fs_ids.insert(article.meta.id.clone());
         fs_ids.extend(article.annotations.iter().map(|a| a.id.clone()));
         let article_checksum = checksum(&article.meta.title, article_embed_text(&article));
-        let metadata_only = match crate::persistence::pdfs::is_metadata_only(
-            library_dir,
-            &article.meta,
-            &article.content,
-        )
-        .await
-        {
-            Ok(metadata_only) => metadata_only,
-            Err(error) => {
-                log::warn!(
-                    "Could not determine PDF representation for {}: {error}",
-                    path.display()
-                );
-                entries_outcome = WalkOutcome::Unreadable;
-                continue;
-            }
-        };
         let trash_differs = std::iter::once(article.meta.id.as_str())
             .chain(
                 article
@@ -285,13 +268,7 @@ async fn repair_embeddings<S: RepairSink>(
         if trash_differs {
             db.set_article_trash(&article.meta.id, is_trashed).await?;
         }
-        let needs_row = if metadata_only {
-            db_meta
-                .get(&article.meta.id)
-                .is_none_or(|(stored, ..)| stored != &article_checksum)
-        } else {
-            needs_embedding(&article.meta.id, &article_checksum)
-        };
+        let needs_row = needs_embedding(&article.meta.id, &article_checksum);
         let state_differs = db_meta.get(&article.meta.id).is_some_and(
             |(_, _, _, _, _, unread, color, stored_tags)| {
                 *unread != article.meta.is_unread
@@ -705,6 +682,7 @@ mod tests {
                 &Article {
                     note: None,
                     meta: crate::types::Entry {
+                        resource_reference: Default::default(),
                         tag_ids: Default::default(),
                         is_trashed: false,
                         has_saved_associations: false,
@@ -1101,6 +1079,18 @@ mod tests {
             .unwrap();
         sink.articles.clear();
         let residue = repair_entity_embeddings(library, &db, &mut sink, None)
+            .await
+            .unwrap();
+        assert_eq!(sink.articles, [id.clone()]);
+        db.upsert(EmbeddingEntry::from_article(
+            &article,
+            Some(vec![0.5; 384]),
+            Vec::new(),
+        ))
+        .await
+        .unwrap();
+        sink.articles.clear();
+        repair_entity_embeddings(library, &db, &mut sink, None)
             .await
             .unwrap();
         assert!(sink.articles.is_empty());

@@ -274,7 +274,7 @@ fn file_metadata(path: &Path) -> io::Result<Option<Metadata>> {
     }
 }
 
-pub(super) fn check_parents(library: &Path, path: &Path) -> io::Result<()> {
+pub(crate) fn check_parents(library: &Path, path: &Path) -> io::Result<()> {
     for parent in path
         .ancestors()
         .skip(1)

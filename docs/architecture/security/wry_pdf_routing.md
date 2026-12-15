@@ -45,7 +45,7 @@ New downloads require a writable library; cached files remain readable in a
 read-only library. Legacy PDFs without companions remain readable when the caller
 already knows their URL. Entry discovery includes companions under `pdfs/`, with
 canonical Entry precedence and saved-ID validation. Recovery indexes metadata-only
-PDF Entries for browsing without computing an Entry vector from their title or
+PDF Entries for browsing and computes an Entry vector from their title or
 source URL. See [persisted entity identity](../library/persisted_entity_identity.md).
 
 The General setting **Show PDFs in the reading pane** controls presentation.

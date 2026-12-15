@@ -37,6 +37,13 @@ identify the PDF. HTML saves retain a selected Markdown source under `pdfs/`; PD
 when the selected source is canonical. Later PDF saves preserve existing article
 content and annotations in either location. See [library layout](library_layout.md).
 
+The selected Entry's optional frontmatter `reference` identifies its original
+binary. Xaga resolves `../pdfs/<id>` only for that Entry's own URL hash, within
+the live library or Trash as appropriate. It resolves only the binary path
+`pdfs/<id>.pdf`, never the Markdown companion. A missing binary leaves the
+Entry readable. The explicit 0.28 upgrade adds references for existing
+binaries with a selected Entry, including in Trash.
+
 ## Local Feed fields
 
 The shared Atom implementation defines `urn:xaga:atom` as the stable namespace

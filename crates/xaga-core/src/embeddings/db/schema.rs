@@ -277,6 +277,7 @@ impl<'a> BatchSummaryColumns<'a> {
             column.is_some_and(|values| values.is_valid(i) && values.value_length(i) > 0)
         };
         Entry {
+            resource_reference: Default::default(),
             tag_ids: self.tags.map_or(crate::domain::TagValues::Unknown, |tags| {
                 let values = tags.value(i);
                 let values = values

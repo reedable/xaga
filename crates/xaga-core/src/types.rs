@@ -186,15 +186,40 @@ pub struct RankedEntity {
 /// An `Entry` returned from an embedding similarity query, carrying its score. For annotation
 /// rows, `reference` holds the parent article ID; the highlight color rides on the flattened
 /// `Entry.color`.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct EmbeddedEntry {
-    #[serde(flatten)]
     pub entry: Entry,
     /// Domain discriminator minted from the row's `kind` column; the frontend brands it `__kind`.
     pub kind: Kind,
     pub similarity: f32,
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub reference: String,
+}
+
+impl Serialize for EmbeddedEntry {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        struct Snapshot<'a>(&'a EmbeddedEntry);
+        impl Serialize for Snapshot<'_> {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                let parent = (!self.0.reference.is_empty()).then_some(self.0.reference.as_str());
+                self.0.entry.serialize_with_reference(serializer, parent)
+            }
+        }
+
+        #[derive(Serialize)]
+        struct Fields<'a> {
+            #[serde(flatten)]
+            entry: Snapshot<'a>,
+            kind: Kind,
+            similarity: f32,
+        }
+
+        Fields {
+            entry: Snapshot(self),
+            kind: self.kind,
+            similarity: self.similarity,
+        }
+        .serialize(serializer)
+    }
 }
 
 impl Entity for EmbeddedEntry {

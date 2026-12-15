@@ -444,6 +444,31 @@ pub fn parse_entry_image_ref(reference: &str) -> Option<(&str, &str)> {
     }
 }
 
+/// Extension-independent frontmatter reference for an Entry's original resource.
+pub(crate) fn resource_reference(id: &str) -> String {
+    format!("../{PDFS_SUBDIR}/{id}")
+}
+
+pub(crate) fn parse_resource_reference(reference: &str) -> Option<&str> {
+    let id = reference
+        .strip_prefix("../")?
+        .strip_prefix(PDFS_SUBDIR)?
+        .strip_prefix('/')?;
+    valid_resource_id(id).then_some(id)
+}
+
+pub(crate) fn valid_resource_id(id: &str) -> bool {
+    id.len() == 12
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// Resolve only the resource belonging to this Entry, within the selected library or Trash root.
+pub(crate) fn resolve_resource_path(root: &Path, id: &str, reference: &str) -> Option<PathBuf> {
+    (parse_resource_reference(reference)? == id).then(|| pdf_path(root, id))
+}
+
 // ── Single-writer lock ──────────────────────────────────────────────────────────
 
 /// Filename of the single-writer advisory lock inside a library's `.xaga/` directory. Private and

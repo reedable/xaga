@@ -466,7 +466,7 @@ pub async fn evaluate(
     }
 
     let pdfs = match criteria.document_type {
-        Some(_) => crate::persistence::pdfs::list_stored_stems(library_dir).await?,
+        Some(_) => crate::persistence::pdfs::list_pdf_stems(library_dir).await?,
         None => HashSet::new(),
     };
     let resolver = registry.resolver();
@@ -485,11 +485,8 @@ pub async fn evaluate(
                 && match criteria.document_type {
                     None => true,
                     Some(kind) => {
-                        let stem = crate::util::normalize_url(&entry.url)
-                            .ok()
-                            .map(|url| crate::util::url_hash12(&url));
-                        let is_pdf = stem.is_some_and(|stem| pdfs.contains(&stem));
-                        is_pdf == (kind == DocumentType::Pdf)
+                        (entry.resource_reference.as_deref().is_some() && pdfs.contains(&entry.id))
+                            == (kind == DocumentType::Pdf)
                     }
                 }
                 && resolver

@@ -780,10 +780,14 @@ impl Op {
                 .await
                 .map_err(WriterError::from);
                 let r = match r {
-                    Ok(article) => {
+                    Ok(mut article) => {
                         crate::persistence::pdfs::remove_after_html(library_dir, &url, token)
                             .await
-                            .map(|_| article)
+                            .map(|_| {
+                                article.meta.resource_reference =
+                                    crate::domain::ResourceReference::None;
+                                article
+                            })
                             .map_err(WriterError::from)
                     }
                     Err(error) => Err(error),
