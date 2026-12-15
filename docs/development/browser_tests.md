@@ -138,6 +138,11 @@ creation, browsing, recoloring, and removal workflows have a 60-second total tes
 budget; individual assertion deadlines and the suite's no-retry policy remain
 unchanged.
 
+`e2e/reading-history.spec.ts` checks opt-in recording, visit order, and
+clearing, and resumes Back and Forward in fresh windows. The resume workflow
+loads four pages and has a 60-second total test budget; individual assertion
+deadlines and the suite's no-retry policy remain unchanged.
+
 `e2e/filter-history.spec.ts` checks Topic/article Back and Forward after filter
 changes and read-status updates. It verifies that filters do not add history
 entries, that the current filter survives history and collection navigation, and

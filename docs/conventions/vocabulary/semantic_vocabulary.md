@@ -10,6 +10,14 @@ Xaga examples include `md_to_entry`, `find_entry_by_url`,
 [Conventional vocabulary](conventional_vocabulary.md) for Xaga's uses of
 `load` and `map`.
 
+## Message
+
+A **message** is anything sent on a queue.
+
+## None
+
+Never use `None` to indicate "Unknown".
+
 ## Index and cache
 
 Use the component name when describing its behavior.

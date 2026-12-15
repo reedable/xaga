@@ -171,6 +171,10 @@ test("applies the update at the current saved scroll anchor", async ({
     });
   await expect(saved).toBeVisible();
   await expect.poll(() => firstVisibleTitle(saved)).toBe("Previous title");
+  // The virtual list first renders one row to measure it, before it can scroll.
+  await expect
+    .poll(() => saved.evaluate((node) => node.scrollHeight - node.clientHeight))
+    .toBeGreaterThanOrEqual(540);
   await saved.evaluate((node) => {
     node.scrollTop = 540;
   });
