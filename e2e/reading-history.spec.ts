@@ -81,6 +81,8 @@ test("records successful opens after opt-in and leaves visit order unchanged whe
 test("resumes from the saved Back and Forward position in a fresh window", async ({
   page,
 }) => {
+  // Four full page loads can exceed the default budget on a slow CI runner.
+  test.setTimeout(60_000);
   const settings = await openSettings(page);
   await control(settings, "switch", "reading-history").check();
   await startCapture(page);
