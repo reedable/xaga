@@ -287,6 +287,7 @@ impl<'a> BatchSummaryColumns<'a> {
                     values.iter().flatten().map(str::to_owned).collect(),
                 )
             }),
+            is_trashed: false,
             has_saved_associations: has_values(self.tags) || has_values(self.items),
             tags: crate::domain::TagValues::Unknown,
             id: self.ids.value(i).to_string(),

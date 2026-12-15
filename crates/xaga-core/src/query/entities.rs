@@ -343,6 +343,7 @@ mod tests {
         EmbeddedEntry {
             entry: Entry {
                 tag_ids: Default::default(),
+                is_trashed: false,
                 has_saved_associations: false,
                 tags: crate::domain::TagValues::Unknown,
                 id: id.to_string(),

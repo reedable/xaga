@@ -215,8 +215,8 @@ impl AppState {
     }
 
     /// Queues saved Articles in bounded batches, keeping their snapshot tag IDs.
-    pub(crate) fn enqueue_entries(&self, tier: Tier, articles: Vec<xaga_core::types::Article>) {
-        for job in upsert_batches(articles.into_iter().map(Payload::Article).collect()) {
+    pub(crate) fn enqueue_entries(&self, tier: Tier, entries: Vec<xaga_core::types::Entry>) {
+        for job in upsert_batches(entries.into_iter().map(Payload::Entry).collect()) {
             self.enqueue(tier, job);
         }
     }

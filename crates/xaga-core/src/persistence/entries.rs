@@ -6,7 +6,7 @@ use thiserror::Error;
 use crate::{
     library_writer::WriteToken,
     md::{Markdown, md_to_entry},
-    types::{Article, Entry},
+    types::Entry,
     util::{normalize_url, url_hash12},
 };
 
@@ -122,7 +122,7 @@ pub(crate) async fn require_active_destination(
     Ok(())
 }
 
-/// Writes an Entry to `entries/{hash12}.md` with `is_unread: true`, returning its [`Article`].
+/// Writes an Entry to `entries/{hash12}.md` with `is_unread: true`, returning its [`Entry`].
 ///
 /// Existing entries are left untouched; new entries use the shared field-patch upsert.
 pub(crate) async fn write_entry(
@@ -133,7 +133,7 @@ pub(crate) async fn write_entry(
     updated_at: Option<&str>,
     summary: Option<&str>,
     _token: WriteToken,
-) -> Result<Article, EntryError> {
+) -> Result<Entry, EntryError> {
     write_initial_entry(
         library_dir,
         url,
@@ -151,7 +151,7 @@ pub(crate) async fn write_entry(
 }
 
 /// Writes a new Entry to `entries/{hash12}.md` with the supplied optional color.
-/// If an Entry already exists at that path it is left untouched. Returns the [`Article`] for the
+/// If an Entry already exists at that path it is left untouched. Returns the [`Entry`] for the
 /// saved entry so the caller can queue an embed.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn write_read_entry(
@@ -164,7 +164,7 @@ pub(crate) async fn write_read_entry(
     summary: Option<&str>,
     color: Option<&str>,
     _token: WriteToken,
-) -> Result<Article, EntryError> {
+) -> Result<Entry, EntryError> {
     write_initial_entry(
         library_dir,
         url,
@@ -194,7 +194,7 @@ async fn write_initial_entry(
     is_unread: bool,
     color: Option<&str>,
     _token: WriteToken,
-) -> Result<Article, EntryError> {
+) -> Result<Entry, EntryError> {
     validate_color(color)?;
     let normalized = normalize_url(url)?;
     let hash12 = url_hash12(&normalized);
@@ -227,7 +227,7 @@ async fn write_initial_entry(
         path
     };
     super::documents::repair_identity(&path, _token).await?;
-    super::articles::read_article(library_dir, &hash12).await
+    read_entry(library_dir, &hash12).await
 }
 
 /// Reads an entry by id and returns its metadata. Does not modify the file.
@@ -353,7 +353,9 @@ pub async fn list_trashed_entries(library_dir: &Path) -> Result<Vec<Entry>, Entr
                 .into());
             }
             let id = crate::util::entity_id(&path);
-            read_entry_metadata_file(library_dir, &path, &id).await
+            let mut entry = read_entry_metadata_file(library_dir, &path, &id).await?;
+            entry.is_trashed = true;
+            Ok(entry)
         })
         .try_collect()
         .await
@@ -697,9 +699,9 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(fetched.meta.is_unread);
+        assert!(fetched.is_unread);
         assert!(
-            read_entry_tags(dir.path(), &fetched.meta.id)
+            read_entry_tags(dir.path(), &fetched.id)
                 .await
                 .unwrap()
                 .is_empty()
@@ -717,12 +719,11 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(!imported.meta.is_unread);
+        assert!(!imported.is_unread);
         let raw =
-            std::fs::read_to_string(crate::library::entry_path(dir.path(), &imported.meta.id))
-                .unwrap();
+            std::fs::read_to_string(crate::library::entry_path(dir.path(), &imported.id)).unwrap();
         assert!(!crate::md::test_frontmatter_values(&raw).contains_key("is_unread"));
-        assert!(imported.meta.color.is_some());
+        assert!(imported.color.is_some());
     }
 
     #[tokio::test]
@@ -749,8 +750,7 @@ mod tests {
             std::fs::read_to_string(&path).unwrap(),
             original.replacen("---\n", &format!("---\nid: {id:?}\n"), 1)
         );
-        assert_eq!(result.meta.description.as_deref(), Some("Saved summary"));
-        assert_eq!(result.content, "Saved body");
+        assert_eq!(result.description.as_deref(), Some("Saved summary"));
         let result = write_read_entry(
             dir.path(),
             url,
@@ -768,8 +768,8 @@ mod tests {
             std::fs::read_to_string(&path).unwrap(),
             original.replacen("---\n", &format!("---\nid: {id:?}\n"), 1)
         );
-        assert_eq!(result.meta.description.as_deref(), Some("Saved summary"));
-        assert!(result.meta.color.is_some());
+        assert_eq!(result.description.as_deref(), Some("Saved summary"));
+        assert!(result.color.is_some());
     }
 
     #[tokio::test]
@@ -788,14 +788,14 @@ mod tests {
         .unwrap();
         set_entry_tags(
             dir.path(),
-            &article.meta.id,
+            &article.id,
             vec!["unread".into(), "bookmark".into()],
             crate::library_writer::WriteToken::for_test(),
         )
         .await
         .unwrap();
         assert_eq!(
-            read_entry_tags(dir.path(), &article.meta.id).await.unwrap(),
+            read_entry_tags(dir.path(), &article.id).await.unwrap(),
             vec!["unread", "bookmark"]
         );
     }
@@ -815,7 +815,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let saved = read_entry(dir.path(), &article.meta.id).await.unwrap();
+        let saved = read_entry(dir.path(), &article.id).await.unwrap();
         assert_eq!(saved.title, hostile);
         assert!(!saved.color.is_some());
     }

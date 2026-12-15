@@ -177,7 +177,6 @@ pub(crate) fn md_to_article(mut md: Markdown) -> Article {
     }
 
     Article {
-        is_trashed: false,
         note,
         meta,
         annotations,
@@ -192,6 +191,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
 
     Entry {
         tag_ids: Default::default(),
+        is_trashed: false,
         has_saved_associations: !md.fm.annotations.is_empty(),
         id: md.fm.id.unwrap_or(md.id),
         url: md.fm.source,

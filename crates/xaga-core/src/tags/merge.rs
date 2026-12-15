@@ -200,6 +200,7 @@ mod tests {
     struct Sink;
     impl crate::recovery::RepairSink for Sink {
         fn topic(&mut self, _: crate::types::Topic) {}
+        fn entry(&mut self, _: crate::types::Entry) {}
         fn article(
             &mut self,
             _: crate::types::Article,

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use xaga_core::embeddings::{Message, Payload, Tier};
 use xaga_core::library_writer::LibraryWriter;
 use xaga_core::persistence::feeds::{self, FeedError};
-use xaga_core::types::{Article, Feed};
+use xaga_core::types::{Entry, Feed};
 
 use crate::error::AppError;
 use crate::{AppState, get_bookmarked_ids, get_unread_ids};
@@ -64,7 +64,7 @@ impl FeedFetch {
         &self,
         url: &str,
         saved_id: Option<&str>,
-    ) -> Result<(Feed, Vec<Article>), FeedError> {
+    ) -> Result<(Feed, Vec<Entry>), FeedError> {
         match saved_id {
             Some(id) => {
                 feeds::refresh_saved_feed(
@@ -113,7 +113,7 @@ pub(crate) async fn add_feed_and_index(
 /// the tier supplied by the caller that requested the Feed operation.
 pub(crate) fn queue_feeds_indexing(
     state: &AppState,
-    saved: Vec<(Feed, Vec<Article>)>,
+    saved: Vec<(Feed, Vec<Entry>)>,
     feed_tier: Tier,
 ) {
     let (feeds, articles) = combine(saved);
@@ -124,7 +124,7 @@ pub(crate) fn queue_feeds_indexing(
 }
 
 /// The feeds, and the new articles of all of them in feed order.
-fn combine(saved: Vec<(Feed, Vec<Article>)>) -> (Vec<Feed>, Vec<Article>) {
+fn combine(saved: Vec<(Feed, Vec<Entry>)>) -> (Vec<Feed>, Vec<Entry>) {
     let mut feeds = Vec::with_capacity(saved.len());
     let mut articles = Vec::new();
     for (feed, created) in saved {
@@ -151,8 +151,8 @@ mod tests {
                 format!("---\nsource: https://example.org/{id}\ntitle: {id}\n---\n\nBody\n"),
             )
             .unwrap();
-            upserts.push(Payload::Article(
-                xaga_core::persistence::articles::read_article(library, &id)
+            upserts.push(Payload::Entry(
+                xaga_core::persistence::entries::read_entry(library, &id)
                     .await
                     .unwrap(),
             ));
@@ -166,7 +166,7 @@ mod tests {
                 Message::UpsertBatch(upserts) => upserts
                     .into_iter()
                     .map(|payload| match payload {
-                        Payload::Article(article) => article.meta.id,
+                        Payload::Entry(article) => article.id,
                         _ => unreachable!(),
                     })
                     .collect(),
@@ -202,7 +202,7 @@ mod tests {
             .await
             .into_iter()
             .map(|payload| match payload {
-                Payload::Article(entry) => entry,
+                Payload::Entry(entry) => entry,
                 _ => unreachable!(),
             });
         let feed = |id: &str| Feed {
@@ -236,7 +236,7 @@ mod tests {
         assert_eq!(
             articles
                 .iter()
-                .map(|article| article.meta.id.as_str())
+                .map(|article| article.id.as_str())
                 .collect::<Vec<_>>(),
             ["entry-0", "entry-1", "entry-2", "entry-3", "entry-4"]
         );

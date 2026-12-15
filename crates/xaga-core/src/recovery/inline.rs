@@ -25,12 +25,17 @@ pub struct RecoveryReport {
 #[derive(Default)]
 struct InlineSink {
     topics: Vec<Topic>,
+    entries: Vec<Entry>,
     articles: Vec<(Article, Vec<String>, crate::tags::AnnotationTagIds)>,
 }
 
 impl RepairSink for InlineSink {
     fn topic(&mut self, topic: Topic) {
         self.topics.push(topic);
+    }
+
+    fn entry(&mut self, entry: Entry) {
+        self.entries.push(entry);
     }
 
     fn article(
@@ -128,22 +133,63 @@ async fn process_inline(
             continue;
         }
 
-        let metadata_only =
-            match crate::persistence::pdfs::is_metadata_only(library_dir, article).await {
-                Ok(value) => value,
-                Err(error) => {
-                    report
-                        .errors
-                        .push(format!("resolve article {}: {error}", article.meta.id));
-                    continue;
-                }
-            };
+        let metadata_only = match crate::persistence::pdfs::is_metadata_only(
+            library_dir,
+            &article.meta,
+            &article.content,
+        )
+        .await
+        {
+            Ok(value) => value,
+            Err(error) => {
+                report
+                    .errors
+                    .push(format!("resolve article {}: {error}", article.meta.id));
+                continue;
+            }
+        };
         match embed_entry_vector(article, embedder, db, !metadata_only).await {
             Ok(()) if !metadata_only || !article.annotations.is_empty() => report.embedded += 1,
             Ok(()) => {}
             Err(e) => report
                 .errors
                 .push(format!("embed article {}: {e}", article.meta.id)),
+        }
+    }
+
+    for entry in &sink.entries {
+        if let Err(error) = crate::embeddings::pipeline::sync_snapshot_row(
+            entry.into(),
+            db,
+            &noop_unread_tx,
+            &noop_bookmarked_tx,
+            &noop_annotation_tx,
+            None,
+            None,
+            None,
+        )
+        .await
+        {
+            report
+                .errors
+                .push(format!("sync Entry {}: {error}", entry.id));
+            continue;
+        }
+        match crate::persistence::pdfs::is_metadata_only(library_dir, entry, "").await {
+            Ok(true) => continue,
+            Err(error) => {
+                report
+                    .errors
+                    .push(format!("resolve Entry {}: {error}", entry.id));
+                continue;
+            }
+            Ok(false) => {}
+        }
+        match crate::embeddings::pipeline::embed_snapshot(entry.into(), embedder, db, true).await {
+            Ok(()) => report.embedded += 1,
+            Err(error) => report
+                .errors
+                .push(format!("embed Entry {}: {error}", entry.id)),
         }
     }
 

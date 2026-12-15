@@ -178,6 +178,7 @@ impl From<&Reference> for Kind {
 
 #[derive(Debug, Clone)]
 pub struct Entry {
+    pub is_trashed: bool,
     pub(crate) has_saved_associations: bool,
     /// Readable file labels; an empty list explicitly carries no assignments.
     pub tags: TagValues,
@@ -229,7 +230,7 @@ impl Serialize for Entry {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut entry = serializer.serialize_struct(
             "Entry",
-            13 + usize::from(!self.tags.is_unknown()) - usize::from(self.tag_ids.is_unknown()),
+            14 + usize::from(!self.tags.is_unknown()) - usize::from(self.tag_ids.is_unknown()),
         )?;
         entry.serialize_field("is_saved", &self.is_saved())?;
         if let TagValues::Known(tags) = &self.tags {
@@ -246,6 +247,7 @@ impl Serialize for Entry {
         entry.serialize_field("updated_at", &self.updated_at)?;
         entry.serialize_field("description", &self.description)?;
         entry.serialize_field("is_unread", &self.is_unread)?;
+        entry.serialize_field("is_trashed", &self.is_trashed)?;
         entry.serialize_field("is_pinned", &self.is_pinned)?;
         entry.serialize_field("color", &self.color)?;
         entry.serialize_field("effective_at", &effective_at(self))?;
@@ -408,7 +410,6 @@ impl Pinnable for Topic {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Article {
-    pub is_trashed: bool,
     /// Whole-article comment from Entry frontmatter `note`, independent of color.
     pub note: Option<String>,
     #[serde(flatten)]

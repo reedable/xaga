@@ -14,9 +14,7 @@ pub enum ShutdownReason {
 use crate::types::{Article, Feed, Topic};
 
 use super::model::{Embedder, load_default_embedder};
-use super::pipeline::{
-    apply_state, embed_entry_vector, embed_feed, embed_topic_vector, sync_topic_row,
-};
+use super::pipeline::{apply_state, embed_feed, embed_topic_vector, sync_topic_row};
 use super::{EmbeddingsDb, EmbeddingsError};
 use crate::fs::FileLock;
 
@@ -151,6 +149,7 @@ pub const INDEX_BATCH_SIZE: usize = 64;
 #[derive(Debug)]
 pub enum Payload {
     Article(Article),
+    Entry(crate::types::Entry),
     Topic(Topic),
     Feed(Feed),
 }
@@ -883,7 +882,7 @@ async fn reconcile_article_trash(
     };
     match current {
         Ok(article) => {
-            db.set_article_trash(id, article.is_trashed).await?;
+            db.set_article_trash(id, article.meta.is_trashed).await?;
             let (_, tags) = writer
                 .resolve_entry_tags(id.into())
                 .await
@@ -918,17 +917,17 @@ async fn reconcile_article_trash(
 
 async fn can_sync_article_snapshot(
     writer: &crate::library_writer::LibraryWriter,
-    article: &Article,
+    entry: &crate::types::Entry,
 ) -> bool {
-    if !article.is_trashed {
-        return can_sync_article(writer, &article.meta.id).await;
+    if !entry.is_trashed {
+        return can_sync_article(writer, &entry.id).await;
     }
-    match crate::library::trash::find_entry_path(writer.library_dir(), &article.meta.id).await {
+    match crate::library::trash::find_entry_path(writer.library_dir(), &entry.id).await {
         Ok(path) => path.is_some(),
         Err(error) => {
             log::warn!(
                 "could not resolve article {} in Trash before indexing: {error}",
-                article.meta.id
+                entry.id
             );
             false
         }
@@ -963,7 +962,9 @@ async fn upsert_collection(
             &feed.id,
             arrival,
         ),
-        Payload::Article(_) => unreachable!("Article upserts use the Entry row pipeline"),
+        Payload::Article(_) | Payload::Entry(_) => {
+            unreachable!("Article upserts use the Entry row pipeline")
+        }
     };
     if let Err(error) = result {
         log::error!("upsert failed id={id}: {error}");
@@ -983,10 +984,10 @@ async fn prepare_upsert(
     annotation_parents: &std::collections::HashSet<String>,
     correction_failed: &mut bool,
 ) -> bool {
-    if !can_sync_article_snapshot(writer, article).await {
+    if !can_sync_article_snapshot(writer, &article.meta).await {
         return false;
     }
-    if article.is_trashed {
+    if article.meta.is_trashed {
         return true;
     }
     let result = async {
@@ -1009,9 +1010,77 @@ async fn prepare_upsert(
     true
 }
 
+fn entry_snapshot(payload: &Payload) -> super::pipeline::EntrySnapshot<'_> {
+    match payload {
+        Payload::Article(article) => article.into(),
+        Payload::Entry(entry) => entry.into(),
+        _ => unreachable!("only Entry or Article carries an Entry snapshot"),
+    }
+}
+
+async fn prepare_entry_payload(
+    payload: &mut Payload,
+    writer: &crate::library_writer::LibraryWriter,
+    db: &EmbeddingsDb,
+    tag_changes: &std::collections::HashMap<String, std::collections::HashMap<String, bool>>,
+    merged_tags: &std::collections::HashSet<String>,
+    annotation_parents: &std::collections::HashSet<String>,
+    correction_failed: &mut bool,
+) -> bool {
+    if let Payload::Entry(entry) = payload {
+        if !can_sync_article_snapshot(writer, entry).await {
+            return false;
+        }
+        if !entry.is_trashed && annotation_parents.contains(&entry.id) {
+            match crate::persistence::articles::read_article(writer.library_dir(), &entry.id).await
+            {
+                Ok(article) => *payload = Payload::Article(article),
+                Err(error) => {
+                    *correction_failed = true;
+                    log::error!("could not refresh annotations for {}: {error}", entry.id);
+                    return false;
+                }
+            }
+        } else {
+            if !entry.is_trashed {
+                if let crate::domain::TagValues::Known(ids) = &mut entry.tag_ids {
+                    if let Err(error) = prepare_entry_tags(
+                        writer,
+                        db,
+                        &entry.id,
+                        ids,
+                        tag_changes.get(&entry.id),
+                        merged_tags,
+                    )
+                    .await
+                    {
+                        writer.report_tag_error(error);
+                        *correction_failed = true;
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+    }
+    let Payload::Article(article) = payload else {
+        unreachable!("expected an Article or Entry");
+    };
+    prepare_upsert(
+        writer,
+        db,
+        article,
+        tag_changes,
+        merged_tags,
+        annotation_parents,
+        correction_failed,
+    )
+    .await
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn upsert_entries(
-    upserts: Vec<Article>,
+    upserts: Vec<Payload>,
     arrival: Tier,
     writer: &crate::library_writer::LibraryWriter,
     db: &EmbeddingsDb,
@@ -1026,10 +1095,10 @@ async fn upsert_entries(
     while upserts.peek().is_some() {
         let mut prepared = Vec::new();
         for mut upsert in upserts.by_ref().take(INDEX_BATCH_SIZE) {
-            if prepare_upsert(
+            if prepare_entry_payload(
+                &mut upsert,
                 writer,
                 db,
-                &mut upsert,
                 tag_changes,
                 merged_tags,
                 annotation_parents,
@@ -1041,7 +1110,7 @@ async fn upsert_entries(
             }
         }
         match super::pipeline::sync_entry_rows(
-            &prepared,
+            &prepared.iter().map(entry_snapshot).collect::<Vec<_>>(),
             db,
             &events.unread,
             &events.bookmarked,
@@ -1057,10 +1126,7 @@ async fn upsert_entries(
             }
         }
         for upsert in prepared {
-            senders.enqueue(
-                arrival.embed_follow(),
-                Message::Embed(Payload::Article(upsert)),
-            );
+            senders.enqueue(arrival.embed_follow(), Message::Embed(upsert));
         }
     }
 }
@@ -1248,11 +1314,11 @@ async fn handle_job(
                 });
             let _ = response.send(result);
         }
-        Message::Upsert(Payload::Article(mut article)) => {
-            if !prepare_upsert(
+        Message::Upsert(mut payload @ (Payload::Article(_) | Payload::Entry(_))) => {
+            if !prepare_entry_payload(
+                &mut payload,
                 writer,
                 db,
-                &mut article,
                 tag_changes,
                 merged_tags,
                 annotation_parents,
@@ -1262,8 +1328,9 @@ async fn handle_job(
             {
                 return;
             }
-            if let Err(e) = super::pipeline::sync_entry_row_with_tag_changes(
-                &article,
+            let snapshot = entry_snapshot(&payload);
+            if let Err(error) = super::pipeline::sync_snapshot_row(
+                snapshot,
                 db,
                 &events.unread,
                 &events.bookmarked,
@@ -1274,29 +1341,25 @@ async fn handle_job(
             )
             .await
             {
-                log::error!("upsert_entry failed id={}: {e}", article.meta.id);
+                log::error!("upsert_entry failed id={}: {error}", snapshot.entry.id);
                 *correction_failed = true;
             }
-            // Defer the ONNX embed to the appropriate lower tier, carrying the object forward
-            // so the embed pass never re-reads the file.
-            senders.enqueue(
-                arrival.embed_follow(),
-                Message::Embed(Payload::Article(article)),
-            );
+            senders.enqueue(arrival.embed_follow(), Message::Embed(payload));
         }
         Message::UpsertBatch(payloads) => {
             let mut payloads = payloads.into_iter().peekable();
             while let Some(payload) = payloads.next() {
                 match payload {
-                    Payload::Article(article) => {
-                        let mut articles = vec![article];
-                        while matches!(payloads.peek(), Some(Payload::Article(_))) {
-                            if let Some(Payload::Article(article)) = payloads.next() {
-                                articles.push(article);
-                            }
+                    payload @ (Payload::Article(_) | Payload::Entry(_)) => {
+                        let mut entries = vec![payload];
+                        while matches!(
+                            payloads.peek(),
+                            Some(Payload::Article(_) | Payload::Entry(_))
+                        ) {
+                            entries.extend(payloads.next());
                         }
                         upsert_entries(
-                            articles,
+                            entries,
                             arrival,
                             writer,
                             db,
@@ -1328,19 +1391,23 @@ async fn handle_job(
         Message::Upsert(payload) => {
             upsert_collection(payload, arrival, db, senders, correction_failed).await
         }
-        Message::Embed(Payload::Article(article)) => {
-            if !can_sync_article_snapshot(writer, &article).await {
+        Message::Embed(payload @ (Payload::Article(_) | Payload::Entry(_))) => {
+            let snapshot = entry_snapshot(&payload);
+            if !can_sync_article_snapshot(writer, snapshot.entry).await {
                 return;
             }
             let result = async {
-                let metadata_only =
-                    crate::persistence::pdfs::is_metadata_only(writer.library_dir(), &article)
-                        .await?;
-                embed_entry_vector(&article, embedder, db, !metadata_only).await
+                let metadata_only = crate::persistence::pdfs::is_metadata_only(
+                    writer.library_dir(),
+                    snapshot.entry,
+                    snapshot.body,
+                )
+                .await?;
+                super::pipeline::embed_snapshot(snapshot, embedder, db, !metadata_only).await
             }
             .await;
-            if let Err(e) = result {
-                log::error!("embed_entry failed id={}: {e}", article.meta.id);
+            if let Err(error) = result {
+                log::error!("embed_entry failed id={}: {error}", snapshot.entry.id);
             }
         }
         Message::Embed(Payload::Topic(topic)) => {
@@ -1416,13 +1483,16 @@ mod pdf_entry_tests {
     use crate::{library_writer::WriteToken, persistence::pdfs, types::EntityFilter};
 
     #[derive(Default)]
-    struct RecoveryEntries(Vec<Article>);
+    struct RecoveryEntries(Vec<crate::types::Entry>);
 
     impl crate::recovery::RepairSink for RecoveryEntries {
         fn topic(&mut self, _: Topic) {}
 
+        fn entry(&mut self, entry: crate::types::Entry) {
+            self.0.push(entry);
+        }
         fn article(&mut self, article: Article, _: Vec<String>, _: crate::tags::AnnotationTagIds) {
-            self.0.push(article);
+            self.0.push(article.meta);
         }
     }
 
@@ -1517,10 +1587,10 @@ mod pdf_entry_tests {
             let [recovered] = recovery.0.as_slice() else {
                 panic!("expected recovery to discover the PDF Entry");
             };
-            assert_eq!(recovered.meta.id, id);
-            assert_eq!(recovered.meta.title, original.title);
-            assert_eq!(recovered.meta.description, original.description);
-            assert_eq!(recovered.meta.color.as_deref(), Some("blue"));
+            assert_eq!(recovered.id, id);
+            assert_eq!(recovered.title, original.title);
+            assert_eq!(recovered.description, original.description);
+            assert_eq!(recovered.color.as_deref(), Some("blue"));
             sync_saved_entry(library, &db, &events, &id).await.unwrap();
             assert_eq!(db.count_tag_unread(&ids).await.unwrap(), 1);
 
@@ -1675,13 +1745,16 @@ mod pdf_entry_tests {
                 let [recovered] = recovery.0.as_slice() else {
                     panic!("expected recovery to discover the PDF Entry");
                 };
-                assert_eq!(recovered.meta.id, id);
-                super::super::pipeline::sync_entry_row(
-                    recovered,
+                assert_eq!(recovered.id, id);
+                super::super::pipeline::sync_snapshot_row(
+                    recovered.into(),
                     &db,
                     &events.unread,
                     &events.bookmarked,
                     &events.annotation,
+                    None,
+                    None,
+                    None,
                 )
                 .await
                 .unwrap();
