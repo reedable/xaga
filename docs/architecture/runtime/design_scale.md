@@ -29,6 +29,15 @@ files created for an earlier scan. The times cover the Rust read paths and
 serialization. Webview transfer, client filtering, and rendering were outside
 the measurement.
 
+A debug run on the same hardware and macOS version used two million freshly
+created Entry files, each with the same registered tag. Listing with the tag ID
+lookups took 312.93 seconds. JSON serialization produced 341,777,781 bytes in
+14.59 seconds. Resolving 10,000 Feed memberships read and resolved the tags in
+2.03 seconds. The benchmark asserted that the Feed Entries carried tag IDs.
+Fixture creation took 302.82 seconds outside those intervals. The earlier run
+reused untagged fixture files, so the timing difference does not isolate lookup
+cost from fixture differences.
+
 ## Feed conversion during recovery
 
 The measured implementation called `discover_feeds` with empty unread and
