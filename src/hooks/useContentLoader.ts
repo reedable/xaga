@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type RefObject } from "react";
 import { errorCode } from "../platform/errors";
 import { usePlatform } from "../platform/Platform";
-import { isAbortError, type Article } from "../types";
+import { isAbortError, type Article, type Entry } from "../types";
 import ArticleLoadAttempt from "../utils/ArticleLoadAttempt";
 import { base64ToBytes, useArticles } from "./useArticles";
 import { useErrorSink } from "./useErrorSink";
@@ -44,7 +44,8 @@ export function useContentLoader(
       url: string,
       refresh = false,
       allowLiveLoad = true,
-      savedId?: string
+      savedId?: string,
+      selected?: Pick<Entry, "id" | "reference">
     ) => {
       const { signal } = abortControllerRef.current;
       if (!refresh) {
@@ -70,13 +71,21 @@ export function useContentLoader(
         signal.throwIfAborted();
         const resolvedUrl = byId?.url ?? url;
         if (!refresh) {
-          const stored = await attempt.runStep("lookup", () =>
-            platform.readStoredPdf(signal, resolvedUrl)
-          );
+          const knownEntry = byId ?? selected;
+          const stored =
+            knownEntry?.reference === null
+              ? null
+              : await attempt.runStep("lookup", () =>
+                  knownEntry
+                    ? platform.readStoredPdfById(signal, knownEntry.id)
+                    : platform.readStoredPdf(signal, resolvedUrl)
+                );
           signal.throwIfAborted();
           if (stored) {
             if (!inlinePdfReader) {
-              await platform.openStoredPdf(resolvedUrl);
+              if (knownEntry)
+                await platform.openStoredPdf(resolvedUrl, knownEntry.id);
+              else await platform.openStoredPdf(resolvedUrl);
               signal.throwIfAborted();
             } else if (stored.pdfBase64) {
               setPdfBlobUrl(

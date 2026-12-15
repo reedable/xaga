@@ -9,7 +9,7 @@ import {
 import { subscribe } from "./useEvents";
 import { useErrorSink } from "./useErrorSink";
 import { usePlatform } from "../platform/Platform";
-import type { Annotation, Article } from "../types";
+import { isPartialAnnotation, type Annotation, type Article } from "../types";
 
 export function useAnnotations(abortControllerRef: RefObject<AbortController>) {
   const platform = usePlatform();
@@ -58,13 +58,19 @@ export function useAnnotations(abortControllerRef: RefObject<AbortController>) {
       }),
       subscribe(() =>
         platform.onAnnotationChanged((entity) => {
-          if ("reference" in entity && entity.reference === articleId.current)
+          if (
+            isPartialAnnotation(entity) &&
+            entity.reference === articleId.current
+          )
             void refresh();
         })
       ),
       subscribe(() =>
         platform.onAnnotationReplaced(({ entity }) => {
-          if ("reference" in entity && entity.reference === articleId.current)
+          if (
+            isPartialAnnotation(entity) &&
+            entity.reference === articleId.current
+          )
             void refresh();
         })
       ),

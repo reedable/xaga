@@ -94,18 +94,48 @@ pub(crate) async fn read_stored_pdf(
     Ok(result)
 }
 
-/// The renderer supplies a source URL, never a local path. Revalidate at opening.
+/// Read the resource on the selected Entry. Invalid or unavailable saved data
+/// leaves the normal article loader free to continue.
+#[tauri::command]
+pub(crate) async fn read_stored_pdf_by_id(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<Option<LoadArticleResult>, AppError> {
+    use xaga_core::persistence::pdfs;
+    let library = state.library_path();
+    let bytes = match pdfs::read_by_id(&library, &id).await {
+        Ok(Some((_, bytes))) => bytes,
+        Ok(None) => return Ok(None),
+        Err(error) => {
+            log::warn!("Could not read the original resource for {id}: {error}");
+            return Ok(None);
+        }
+    };
+    Ok(Some(LoadArticleResult {
+        mime_type: "application/pdf".into(),
+        article: None,
+        pdf_base64: Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
+        pdf_entry_id: Some(id),
+    }))
+}
+
+/// The renderer supplies an Entry ID or source URL. Revalidate at opening.
 #[tauri::command]
 pub async fn open_stored_pdf(
     url: String,
+    entry_id: Option<String>,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let library = state.library_path();
     use xaga_core::persistence::pdfs;
-    let pdf = match pdfs::read_with_writer(&library, &url, state.writer().as_ref()).await? {
-        Some(pdf) => Some(pdf),
-        None => pdfs::read_trashed_pdf(&library, &url).await?,
+    let pdf = if let Some(id) = entry_id {
+        pdfs::read_by_id(&library, &id).await?
+    } else {
+        match pdfs::read_with_writer(&library, &url, state.writer().as_ref()).await? {
+            Some(pdf) => Some(pdf),
+            None => pdfs::read_trashed_pdf(&library, &url).await?,
+        }
     };
     let (path, _) = pdf.ok_or_else(|| AppError::Message("stored PDF is missing".into()))?;
     use tauri_plugin_opener::OpenerExt;
@@ -587,6 +617,7 @@ mod pdf_comment_tests {
             .manage(state)
             .invoke_handler(tauri::generate_handler![
                 super::read_stored_pdf,
+                super::read_stored_pdf_by_id,
                 super::set_article_note,
                 super::set_article_trashed,
                 super::super::entries::read_article_scope
@@ -615,6 +646,14 @@ mod pdf_comment_tests {
             .deserialize::<serde_json::Value>()
             .unwrap();
         let id = pdf["pdfEntryId"].as_str().unwrap().to_owned();
+        let read_pdf_by_id = |id: &str| {
+            invoke("read_stored_pdf_by_id", serde_json::json!({ "id": id }))
+                .unwrap()
+                .deserialize::<serde_json::Value>()
+                .unwrap()
+        };
+        assert_eq!(read_pdf_by_id(&id), pdf);
+        assert!(read_pdf_by_id("../outside").is_null());
         let read = || {
             invoke("read_article_scope", serde_json::json!({ "id": id }))
                 .unwrap()
@@ -650,6 +689,7 @@ mod pdf_comment_tests {
             .unwrap();
         assert_eq!(trashed_pdf["pdfEntryId"], pdf["pdfEntryId"]);
         assert_eq!(trashed_pdf["pdfBase64"], pdf["pdfBase64"]);
+        assert_eq!(read_pdf_by_id(&id), trashed_pdf);
         assert!(
             invoke(
                 "set_article_note",

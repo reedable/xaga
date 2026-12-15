@@ -792,7 +792,7 @@ export function useEntityListData({
     return onAnnotationChanged((entity) => {
       if (
         articleScopeId &&
-        "reference" in entity &&
+        isPartialAnnotation(entity) &&
         entity.reference === articleScopeId
       ) {
         void requestArticleScope();
@@ -817,7 +817,7 @@ export function useEntityListData({
         replaceAnnotationSelection(oldId, entity);
       if (
         articleScopeId &&
-        "reference" in entity &&
+        isPartialAnnotation(entity) &&
         entity.reference === articleScopeId
       ) {
         void requestArticleScope();

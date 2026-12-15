@@ -42,16 +42,18 @@ failed PDF validation leaves all previous files intact.
 Local lookup precedes article ingestion. Stored PDFs are size-bounded and their
 signature is rechecked before use. Explicit refresh bypasses local lookup.
 New downloads require a writable library; cached files remain readable in a
-read-only library. Legacy PDFs without companions remain readable when the caller
-already knows their URL. Entry discovery includes companions under `pdfs/`, with
+read-only library. If a URL has no Entry, URL-based lookup can still open a
+validated legacy PDF at the URL's derived filename. An existing Entry must
+carry a valid reference. Entry discovery includes companions under `pdfs/`, with
 canonical Entry precedence and saved-ID validation. Recovery indexes metadata-only
 PDF Entries for browsing and computes an Entry vector from their title or
 source URL. See [persisted entity identity](../library/persisted_entity_identity.md).
 
 The General setting **Show PDFs in the reading pane** controls presentation.
 It is off by default (`inline_pdf_reader` defaults to `false`). When enabled, the frontend displays validated bytes through a local Blob URL.
-Otherwise, `open_stored_pdf` resolves and validates the library file from its
-source URL and asks the default application to open it. This trusted command
+Otherwise, `open_stored_pdf` resolves and validates the library file by Entry ID,
+or by source URL when the renderer has no Entry, and asks the default
+application to open it. This trusted command
 does not accept a caller-supplied filesystem path. The setting does not change
 the remote retrieval path.
 
