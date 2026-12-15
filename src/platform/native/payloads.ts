@@ -100,6 +100,7 @@ export const toFeed = (data: z.infer<typeof FeedSchema>): Feed => {
 };
 
 export const EntrySchema = ManagedEntitySchema.extend({
+  tag_ids: z.array(z.string()).optional(),
   is_saved: z.boolean().optional(),
   url: z.string(),
   published_at: z.string().nullable(),
@@ -137,6 +138,7 @@ export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
   return {
     ...toManagedEntity(data),
     __kind: "entry",
+    ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
     ...(data.is_saved !== undefined && { isSaved: data.is_saved }),
     url: data.url,
     publishedAt: data.published_at ?? undefined,
@@ -169,6 +171,7 @@ export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
 });
 
 const AnnotationSchema = z.object({
+  tag_ids: z.array(z.string()).optional(),
   id: z.string(),
   title: z.string(),
   reference: z.string(),
@@ -181,6 +184,7 @@ const AnnotationSchema = z.object({
 
 const toAnnotation = (data: z.infer<typeof AnnotationSchema>): Annotation => ({
   __kind: "annotation",
+  ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
   id: data.id,
   title: data.title,
   reference: data.reference,

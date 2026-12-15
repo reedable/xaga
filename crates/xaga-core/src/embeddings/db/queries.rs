@@ -81,16 +81,6 @@ impl EmbeddingsDb {
         }
     }
 
-    pub(crate) async fn resolve_tag_names(
-        &self,
-        names: &[String],
-    ) -> Result<Vec<String>, EmbeddingsError> {
-        self.tag_resolver
-            .resolve(names)
-            .await
-            .map_err(|e| std::io::Error::other(e).into())
-    }
-
     /// Queued snapshots may carry identities retired since their producer resolved them.
     pub(crate) async fn retain_current_tag_ids(
         &self,

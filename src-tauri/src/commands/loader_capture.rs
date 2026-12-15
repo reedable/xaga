@@ -732,8 +732,6 @@ pub(crate) async fn recover_entry_images(
         .recover_images(id, recovery, data)
         .await
         .map_err(AppError::from)?;
-    state
-        .enqueue_entry(Tier::Interactive, article.clone())
-        .await;
+    state.enqueue_entry(Tier::Interactive, article.clone());
     Ok(article)
 }

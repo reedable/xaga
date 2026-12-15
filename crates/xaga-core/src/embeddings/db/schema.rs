@@ -277,8 +277,19 @@ impl<'a> BatchSummaryColumns<'a> {
             column.is_some_and(|values| values.is_valid(i) && values.value_length(i) > 0)
         };
         Entry {
+            tag_ids: self.tags.map_or(crate::domain::TagValues::Unknown, |tags| {
+                let values = tags.value(i);
+                let values = values
+                    .as_any()
+                    .downcast_ref::<StringArray>()
+                    .expect("tag IDs are strings");
+                crate::domain::TagValues::Known(
+                    values.iter().flatten().map(str::to_owned).collect(),
+                )
+            }),
+            is_trashed: false,
             has_saved_associations: has_values(self.tags) || has_values(self.items),
-            tags: None,
+            tags: crate::domain::TagValues::Unknown,
             id: self.ids.value(i).to_string(),
             url: self.sources.value(i).to_string(),
             title: self.titles.value(i).to_string(),

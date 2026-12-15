@@ -794,7 +794,7 @@ impl LibraryWriter {
         published_at: Option<String>,
         updated_at: Option<String>,
         summary: Option<String>,
-    ) -> Result<Option<Article>, WriterError> {
+    ) -> Result<Option<Entry>, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::WriteFeedEntry {
             suppression,

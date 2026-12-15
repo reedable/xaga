@@ -78,6 +78,7 @@ export type Entry = WebResource &
   Pinnable &
   Colorable & {
     readonly __kind: "entry";
+    tagIds?: string[];
     isUnread?: boolean;
     isTrashed?: boolean;
     isSaved?: boolean;
@@ -124,6 +125,7 @@ export type Note = Document &
 export type Annotation = Document &
   Colorable & {
     readonly __kind: "annotation";
+    tagIds?: string[];
     reference: ManagedEntity["id"]; // parent article id
     text: string[]; // highlighted span(s); the title derives from these
     occurrence: number[];

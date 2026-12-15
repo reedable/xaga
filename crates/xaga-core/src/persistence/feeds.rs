@@ -13,7 +13,7 @@ use crate::{
         self_link_url, set_feed_created_at, set_title, unread_entries,
     },
     library_writer::{LibraryWriter, Tier as WriteTier, WriteToken},
-    types::{Article, ArticleView, Entry, Feed},
+    types::{ArticleView, Entry, Feed},
     util::{normalize_url, url_hash12},
 };
 
@@ -127,7 +127,7 @@ pub async fn add_feed(
     _bookmarked: &HashSet<String>,
     timeout_secs: u64,
     max_body_bytes: u64,
-) -> Result<(Feed, Vec<Article>)> {
+) -> Result<(Feed, Vec<Entry>)> {
     // Normalization defines identity, but www and trailing slashes can change
     // the server response. Keep the supplied address for network requests.
     let (url, id, path) = feed_location(library_dir, url)?;
@@ -267,7 +267,7 @@ async fn refresh_feed(
     unread: &HashSet<String>,
     timeout_secs: u64,
     max_body_bytes: u64,
-) -> Result<(Feed, Vec<Article>)> {
+) -> Result<(Feed, Vec<Entry>)> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
 
@@ -311,7 +311,7 @@ pub async fn refresh_saved_feed(
     unread: &HashSet<String>,
     timeout_secs: u64,
     max_body_bytes: u64,
-) -> Result<(Feed, Vec<Article>)> {
+) -> Result<(Feed, Vec<Entry>)> {
     refresh_feed(
         client,
         library_dir,
@@ -352,7 +352,7 @@ async fn commit_via_writer(
     atom: &Atom,
     new_entries: Vec<AtomEntry>,
     require_exists: bool,
-) -> Result<(Atom, Vec<Article>)> {
+) -> Result<(Atom, Vec<Entry>)> {
     let mut created = Vec::new();
     let suppression = std::sync::Arc::new(crate::library_writer::FeedSuppression::new(id.into()));
     for atom_entry in &new_entries {
@@ -421,7 +421,7 @@ pub async fn refresh_all_feeds(
     _bookmarked: &HashSet<String>,
     timeout_secs: u64,
     max_body_bytes: u64,
-) -> Vec<(String, String, Result<(Feed, Vec<Article>)>)> {
+) -> Vec<(String, String, Result<(Feed, Vec<Entry>)>)> {
     // Walk + parse each `.atom` once; the parsed feed flows straight into the refresh, so we
     // never re-read the file it was just walked from.
     let mut feeds: Vec<(String, String, Atom)> = Vec::new();
@@ -444,7 +444,7 @@ pub async fn refresh_all_feeds(
 
     for (id, created_at, mut existing) in feeds {
         let title = existing.title().value.clone();
-        let result: Result<(Feed, Vec<Article>)> = async {
+        let result: Result<(Feed, Vec<Entry>)> = async {
             let new_entries =
                 fetch_and_merge(client, &mut existing, &id, timeout_secs, max_body_bytes).await?;
             let (saved, created) =

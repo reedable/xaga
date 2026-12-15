@@ -472,7 +472,6 @@ pub async fn evaluate(
     let resolver = registry.resolver();
     let outcome = walk::for_each_entry(
         library_dir,
-        &crate::md::md_to_entry_with_annotations,
         |(entry, annotations)| {
             let effective_at = domain::effective_at(&entry);
             let accepted = criteria.matches(

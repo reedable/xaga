@@ -1,5 +1,5 @@
 use tauri::State;
-use xaga_core::embeddings::{EntityRef, INDEX_BATCH_SIZE, Job, StatePatch, Tier};
+use xaga_core::embeddings::{EntityRef, INDEX_BATCH_SIZE, Message, StatePatch, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::persistence::entries;
 use xaga_core::query::entities;
@@ -60,7 +60,7 @@ pub async fn mark_entry_read(
     }
     state.enqueue(
         Tier::Interactive,
-        Job::SyncState {
+        Message::SyncState {
             entity: EntityRef::new(id, Kind::Entry),
             state: StatePatch {
                 is_unread: Some(false),
@@ -179,7 +179,7 @@ pub async fn mark_entry_unread(
     }
     state.enqueue(
         Tier::Interactive,
-        Job::SyncState {
+        Message::SyncState {
             entity: EntityRef::new(id, Kind::Entry),
             state: StatePatch {
                 is_unread: Some(true),

@@ -1,5 +1,5 @@
 use tauri::State;
-use xaga_core::embeddings::{EntityRef, Job, Tier};
+use xaga_core::embeddings::{EntityRef, Message, Payload, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::persistence::topics;
 use xaga_core::types::{EntityFilter, EntitySort, Kind, ListEntity, Topic};
@@ -23,9 +23,7 @@ pub async fn save_topic(
         .map_err(AppError::from)?;
     state.enqueue(
         Tier::Interactive,
-        Job::UpsertTopic {
-            topic: topic.clone(),
-        },
+        Message::Upsert(Payload::Topic(topic.clone())),
     );
     Ok(topic)
 }
@@ -44,9 +42,7 @@ pub async fn create_topic(
         .map_err(AppError::from)?;
     state.enqueue(
         Tier::Interactive,
-        Job::UpsertTopic {
-            topic: topic.clone(),
-        },
+        Message::Upsert(Payload::Topic(topic.clone())),
     );
     Ok(topic)
 }
@@ -126,7 +122,7 @@ pub async fn delete_topic(
         .map_err(AppError::from)?;
     state.enqueue(
         Tier::Interactive,
-        Job::Delete {
+        Message::Delete {
             entity: EntityRef::new(id, Kind::Topic),
         },
     );
