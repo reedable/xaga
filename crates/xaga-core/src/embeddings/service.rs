@@ -1778,10 +1778,6 @@ mod annotation_assignment_queue_tests {
         let mut stale = crate::persistence::articles::read_article(dir.path(), "parent")
             .await
             .unwrap();
-        let (_, mut ids) = writer
-            .resolve_annotation_tags("parent".into())
-            .await
-            .unwrap();
         let change = writer
             .set_annotation_tag("parent".into(), "old".into(), tag.id.clone(), true)
             .await
@@ -1791,19 +1787,15 @@ mod annotation_assignment_queue_tests {
             .await
             .unwrap();
         assert!(db.get_entry("old").await.unwrap().is_none());
-        prepare_annotation_tags(
-            &writer,
-            &db,
-            &mut stale,
-            &mut ids,
-            &changes,
-            &Default::default(),
-        )
-        .await
-        .unwrap();
-        assert_eq!(ids["old"], vec![tag.id.clone()]);
+        prepare_annotation_tags(&writer, &db, &mut stale, &changes, &Default::default())
+            .await
+            .unwrap();
+        assert_eq!(
+            stale.annotations[0].tag_ids.as_deref(),
+            Some([tag.id.clone()].as_slice())
+        );
         let (events, _) = flume::unbounded();
-        super::super::pipeline::sync_annotations_with_tags(&stale, &db, &events, Some(&ids))
+        super::super::pipeline::sync_annotations_with_tags(&stale, &db, &events, None)
             .await
             .unwrap();
         assert_eq!(
@@ -1822,10 +1814,10 @@ mod annotation_assignment_queue_tests {
             )
             .await
             .unwrap();
-        refresh_annotation_snapshot(&writer, &mut stale, &mut ids)
+        refresh_annotation_snapshot(&writer, &mut stale)
             .await
             .unwrap();
-        super::super::pipeline::sync_annotations_with_tags(&stale, &db, &events, Some(&ids))
+        super::super::pipeline::sync_annotations_with_tags(&stale, &db, &events, None)
             .await
             .unwrap();
         assert!(db.get_entry("old").await.unwrap().is_none());
