@@ -239,7 +239,7 @@ pub async fn read_trashed_article(library_dir: &Path, id: &str) -> Result<Articl
     crate::tags::CachedResolver::new(library_dir)
         .project_entity_tags(&mut article.meta, &mut article.annotations)
         .await;
-    article.is_trashed = true;
+    article.meta.is_trashed = true;
     Ok(article)
 }
 
@@ -1731,6 +1731,7 @@ mod annotation_tag_index_tests {
         struct Sink(Vec<(Article, Vec<String>, crate::tags::AnnotationTagIds)>);
         impl crate::recovery::RepairSink for Sink {
             fn topic(&mut self, _: crate::types::Topic) {}
+            fn entry(&mut self, _: crate::types::Entry) {}
             fn article(
                 &mut self,
                 a: Article,
@@ -1811,7 +1812,7 @@ mod annotation_tag_index_tests {
         let mut rows = Vec::new();
         for a in &article.annotations {
             let mut row = crate::embeddings::pipeline::annotation_embedding_entry(
-                &article,
+                &article.meta,
                 a,
                 vec!["topic".into()],
                 Some(vec![0.5; 384]),
@@ -1859,7 +1860,7 @@ mod annotation_tag_index_tests {
         )];
         for a in &article.annotations {
             let mut row = crate::embeddings::pipeline::annotation_embedding_entry(
-                &article,
+                &article.meta,
                 a,
                 vec![],
                 Some(vec![0.5; 384]),

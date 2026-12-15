@@ -172,7 +172,7 @@ Entries whose rows are still unread, which recovery repairs from the files.
 Each batch updates existing rows in place, one commit per distinct value, so an
 interrupted batch does not remove rows.
 
-`UpsertEntryBatch` deletes the changed rows and then adds their replacements. A
+`UpsertBatch` deletes the changed rows and then adds their replacements. A
 hard kill between those commits loses up to one batch of rows until recovery
 recreates them from the files.
 

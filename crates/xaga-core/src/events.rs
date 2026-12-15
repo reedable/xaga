@@ -103,6 +103,7 @@ mod tests {
     fn entry() -> Entry {
         Entry {
             tag_ids: Default::default(),
+            is_trashed: false,
             has_saved_associations: false,
             tags: crate::domain::TagValues::Unknown,
             id: String::new(),
@@ -176,7 +177,6 @@ mod tests {
             }),
             DomainEvent::AnnotationRemoved { id: String::new() },
             DomainEvent::FaviconChanged(crate::types::Article {
-                is_trashed: false,
                 note: None,
                 meta: entry(),
                 content: String::new(),

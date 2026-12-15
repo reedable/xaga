@@ -56,10 +56,6 @@ impl Fixture {
     }
 }
 
-fn upsert(article: Article) -> EntryUpsert {
-    EntryUpsert { article }
-}
-
 fn changed_ids(events: &flume::Receiver<Vec<Entry>>) -> Vec<(String, bool)> {
     let mut ids: Vec<_> = events
         .try_iter()
@@ -178,13 +174,10 @@ async fn upsert_batch_keeps_events_embeds_and_the_latest_change() {
     let mut failed = false;
 
     upsert_entries(
-        vec![
-            upsert(new),
-            upsert(older),
-            upsert(gone),
-            upsert(existing),
-            upsert(newer),
-        ],
+        vec![new, older, gone, existing, newer]
+            .into_iter()
+            .map(Payload::Article)
+            .collect(),
         Tier::Interactive,
         &f.writer,
         &f.db,
@@ -209,9 +202,97 @@ async fn upsert_batch_keeps_events_embeds_and_the_latest_change() {
     assert!(
         embeds
             .try_iter()
-            .all(|job| matches!(job, Job::EmbedEntry { .. }))
+            .all(|job| matches!(job, Message::Embed(Payload::Article(_))))
     );
     let ids = ["new", "existing", "repeated"].map(String::from);
     assert_eq!(f.db.list_entries_by_ids(&ids).await.unwrap().len(), 3);
+    f.writer.shutdown().await;
+}
+
+#[tokio::test]
+async fn entry_upsert_removes_stale_annotations_but_preserves_queued_edits() {
+    use super::super::pipeline::{sync_entry_row, sync_snapshot_row};
+    let f = fixture().await;
+    let article = f.saved("parent", true).await;
+    let stale = Payload::Entry(article.meta);
+    let (frontmatter, _) = crate::md::parse_document(
+        "---
+annotations:
+- id: saved-note
+  text: [Passage]
+  occurrence: [0]
+  color: blue
+  created_at: today
+---
+",
+    )
+    .unwrap();
+    let article = f
+        .writer
+        .add_annotation(
+            WriteTier::Interactive,
+            "parent".into(),
+            frontmatter.annotations.into_iter().next().unwrap(),
+        )
+        .await
+        .unwrap();
+    let events = &f.events;
+    sync_entry_row(
+        &article,
+        &f.db,
+        &events.unread,
+        &events.bookmarked,
+        &events.annotation,
+    )
+    .await
+    .unwrap();
+    assert_eq!(f.indexed("parent").await.entities, ["saved-note"]);
+
+    sync_snapshot_row(
+        entry_snapshot(&stale),
+        &f.db,
+        &events.unread,
+        &events.bookmarked,
+        &events.annotation,
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(f.indexed("parent").await.entities.is_empty());
+    assert!(f.db.get_entry("saved-note").await.unwrap().is_none());
+
+    let mut stale = stale;
+    let mut failed = false;
+    assert!(
+        prepare_entry_payload(
+            &mut stale,
+            &f.writer,
+            &f.db,
+            &Default::default(),
+            &Default::default(),
+            &std::collections::HashSet::from(["parent".into()]),
+            &mut failed,
+        )
+        .await
+    );
+    assert!(!failed);
+    assert_eq!(entry_snapshot(&stale).annotations[0].id, "saved-note");
+
+    sync_snapshot_row(
+        entry_snapshot(&stale),
+        &f.db,
+        &events.unread,
+        &events.bookmarked,
+        &events.annotation,
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(f.indexed("parent").await.entities, ["saved-note"]);
+    assert!(f.db.get_entry("saved-note").await.unwrap().is_some());
     f.writer.shutdown().await;
 }

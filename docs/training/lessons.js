@@ -1898,7 +1898,7 @@ const TRAINING = {
         objective:
           "Assign queue priority by urgency and preserve each queue’s shutdown rules.",
         paragraphs: [
-          "A queued `Job` describes the work; its `Tier` determines which work runs first. The embedding service handles Control, Interactive, Regular, and Maintenance in that order. Choose the tier by who needs the result and how soon, not simply by how expensive the job is.",
+          "A queued `Message` describes the work; its `Tier` determines which work runs first. The embedding service handles Control, Interactive, Regular, and Maintenance in that order. Choose the tier by who needs the result and how soon, not simply by how expensive the job is.",
           "When the user adds a feed, they are waiting for articles to appear. The database update can therefore be Interactive, while creation of embedding vectors runs as Regular. A vector is a numerical representation of content used for semantic features. Recovery can create vectors as Maintenance because that work is not serving a newly requested result.",
           "`LibraryWriter` has its own Interactive and Regular queues, with different shutdown rules from the embedding service. Its Interactive backlog must finish because it can contain unsaved user input. Regular backlog may be dropped, so it must contain only work that can be recreated. Queued database work in the embedding service can be dropped and repaired by recovery.",
         ],

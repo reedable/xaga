@@ -10,7 +10,7 @@ pub mod dispatch;
 pub mod embeddings;
 pub mod inline;
 
-use crate::types::{Article, Feed, Topic};
+use crate::types::{Article, Entry, Feed, Topic};
 
 /// Receives each entity that needs embedding as `repair_entity_embeddings` walks the library, so the
 /// caller decides how to apply the work without the scan materializing the whole corpus. The
@@ -18,6 +18,7 @@ use crate::types::{Article, Feed, Topic};
 /// Sync by necessity — the walk's visitor cannot await (see `fs::for_each_file`).
 pub(crate) trait RepairSink {
     fn topic(&mut self, topic: Topic);
+    fn entry(&mut self, entry: Entry);
     fn article(
         &mut self,
         article: Article,

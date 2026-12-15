@@ -83,7 +83,7 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
     .await
     .unwrap();
     let mut annotation = crate::embeddings::pipeline::annotation_embedding_entry(
-        &article,
+        &article.meta,
         &article.annotations[0],
         Vec::new(),
         Some(vector),
@@ -285,6 +285,7 @@ fn local_days_use_midnight_boundaries_across_dst_and_rolling_days_use_elapsed_ti
 fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
     let mut entry = crate::types::Entry {
         tag_ids: Default::default(),
+        is_trashed: false,
         has_saved_associations: false,
         id: "entry".into(),
         url: "https://example.org".into(),

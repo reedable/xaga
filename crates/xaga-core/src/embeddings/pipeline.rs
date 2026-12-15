@@ -5,10 +5,7 @@ use sha2::Digest;
 
 use super::db::EmbeddingEntry;
 use super::model::Embedder;
-use super::row::{
-    article_embed_text, checksum, feed_dates_match, feed_embed_text, topic_embed_text,
-};
-use super::service::EntryUpsert;
+use super::row::{checksum, entry_embed_text, feed_dates_match, feed_embed_text, topic_embed_text};
 use super::{EmbeddingsDb, EmbeddingsError};
 use crate::types::{Annotation, Article, Entry, Feed, Kind, ListEntity, Topic};
 
@@ -59,6 +56,33 @@ pub(crate) fn annotation_checksum(annotation: &Annotation) -> String {
     hex::encode(h.finalize())
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct EntrySnapshot<'a> {
+    pub entry: &'a Entry,
+    pub body: &'a str,
+    pub annotations: &'a [Annotation],
+}
+
+impl<'a> From<&'a Article> for EntrySnapshot<'a> {
+    fn from(article: &'a Article) -> Self {
+        Self {
+            entry: &article.meta,
+            body: &article.content,
+            annotations: &article.annotations,
+        }
+    }
+}
+
+impl<'a> From<&'a Entry> for EntrySnapshot<'a> {
+    fn from(entry: &'a Entry) -> Self {
+        Self {
+            entry,
+            body: "",
+            annotations: &[],
+        }
+    }
+}
+
 /// Builds the LanceDB row for an annotation. `vector` is `None` while the embedding is
 /// still pending (row inserted by [`sync_annotations`]); `Some` once `embed_annotations`
 /// has computed it. The legacy `topics` column is retained for cache compatibility.
@@ -67,7 +91,7 @@ pub(crate) fn annotation_checksum(annotation: &Annotation) -> String {
 /// highlighted text; the note (if present) is the embedding body. The `reference` column
 /// holds the parent article ID; `color` holds the highlight color.
 pub(crate) fn annotation_embedding_entry(
-    article: &Article,
+    entry: &Entry,
     annotation: &Annotation,
     topics: Vec<String>,
     vector: Option<Vec<f32>>,
@@ -75,13 +99,13 @@ pub(crate) fn annotation_embedding_entry(
     EmbeddingEntry {
         id: annotation.id.clone(),
         kind: Kind::Annotation,
-        source: article.meta.url.clone(),
+        source: entry.url.clone(),
         title: annotation.text.join(" "),
         created_at: annotation.created_at.clone(),
-        published_at: article.meta.published_at.clone().unwrap_or_default(),
-        updated_at: article.meta.updated_at.clone().unwrap_or_default(),
+        published_at: entry.published_at.clone().unwrap_or_default(),
+        updated_at: entry.updated_at.clone().unwrap_or_default(),
         checksum: annotation_checksum(annotation),
-        reference: article.meta.id.clone(),
+        reference: entry.id.clone(),
         color: annotation.color.clone(),
         summary: String::new(),
         tags: vec![],
@@ -89,22 +113,22 @@ pub(crate) fn annotation_embedding_entry(
         entities: vec![],
         is_unread: false,
         is_pinned: false,
-        is_trashed: article.is_trashed,
+        is_trashed: entry.is_trashed,
         vector,
     }
 }
 
 /// The live-update payload the UI consumes to add/refresh a saved annotation.
-fn annotation_list_entity(article: &Article, annotation: &Annotation) -> ListEntity {
+fn annotation_list_entity(entry: &Entry, annotation: &Annotation) -> ListEntity {
     ListEntity {
         is_saved: true,
         id: annotation.id.clone(),
         title: annotation.text.join(" "),
         created_at: annotation.created_at.clone(),
-        url: article.meta.url.clone(),
+        url: entry.url.clone(),
         is_unread: false,
         is_pinned: false,
-        reference: Some(article.meta.id.clone()),
+        reference: Some(entry.id.clone()),
         color: Some(annotation.color.clone()),
         published_at: None,
         updated_at: None,
@@ -135,10 +159,20 @@ pub(crate) async fn sync_annotations_with_tags(
     annotation_tx: &flume::Sender<ListEntity>,
     resolved: Option<&crate::tags::AnnotationTagIds>,
 ) -> Result<(), EmbeddingsError> {
-    let article_id = &article.meta.id;
+    sync_snapshot_annotations(article.into(), db, annotation_tx, resolved).await
+}
+
+async fn sync_snapshot_annotations(
+    snapshot: EntrySnapshot<'_>,
+    db: &EmbeddingsDb,
+    annotation_tx: &flume::Sender<ListEntity>,
+    resolved: Option<&crate::tags::AnnotationTagIds>,
+) -> Result<(), EmbeddingsError> {
+    let entry = snapshot.entry;
+    let article_id = &entry.id;
     let existing = db.get_annotation_meta_for_article(article_id).await?;
 
-    let current_ids: HashSet<String> = article.annotations.iter().map(|a| a.id.clone()).collect();
+    let current_ids: HashSet<String> = snapshot.annotations.iter().map(|a| a.id.clone()).collect();
 
     let to_delete: Vec<String> = existing
         .keys()
@@ -147,7 +181,7 @@ pub(crate) async fn sync_annotations_with_tags(
         .collect();
 
     // Reuse vectors when an annotation's identity changes but its content stays the same.
-    let current_checksums: HashSet<String> = article
+    let current_checksums: HashSet<String> = snapshot
         .annotations
         .iter()
         .map(annotation_checksum)
@@ -173,7 +207,7 @@ pub(crate) async fn sync_annotations_with_tags(
         db.delete_by_ids(&to_delete).await?;
     }
 
-    for annotation in &article.annotations {
+    for annotation in snapshot.annotations {
         let checksum = annotation_checksum(annotation);
         let tags = if let Some(resolved) = resolved {
             resolved.get(&annotation.id).cloned().unwrap_or_default()
@@ -209,8 +243,8 @@ pub(crate) async fn sync_annotations_with_tags(
                 if let Some(mut existing_entry) = db.get_entry(&annotation.id).await? {
                     existing_entry.color = annotation.color.clone();
                     db.upsert(existing_entry).await?;
-                    if !article.is_trashed {
-                        let _ = annotation_tx.send(annotation_list_entity(article, annotation));
+                    if !entry.is_trashed {
+                        let _ = annotation_tx.send(annotation_list_entity(entry, annotation));
                     }
                 }
                 continue;
@@ -219,11 +253,11 @@ pub(crate) async fn sync_annotations_with_tags(
         }
 
         let vector = carried.get(&checksum).cloned().flatten();
-        let mut row = annotation_embedding_entry(article, annotation, Vec::new(), vector);
+        let mut row = annotation_embedding_entry(entry, annotation, Vec::new(), vector);
         row.tags = tags;
         db.upsert(row).await?;
-        if !article.is_trashed {
-            let _ = annotation_tx.send(annotation_list_entity(article, annotation));
+        if !entry.is_trashed {
+            let _ = annotation_tx.send(annotation_list_entity(entry, annotation));
         }
     }
 
@@ -232,7 +266,7 @@ pub(crate) async fn sync_annotations_with_tags(
     // rows present and the membership stale, so the next recovery diff flags this entry and
     // re-reconciles it (idempotent — the rows already match the `.md`). No-op if the entry row
     // doesn't exist yet (recovery will create it).
-    let member_ids: Vec<String> = article.annotations.iter().map(|a| a.id.clone()).collect();
+    let member_ids: Vec<String> = snapshot.annotations.iter().map(|a| a.id.clone()).collect();
     if let Some(mut entry_row) = db.get_entry(article_id).await? {
         if entry_row.entities != member_ids {
             entry_row.entities = member_ids;
@@ -247,7 +281,7 @@ pub(crate) async fn sync_annotations_with_tags(
 /// this queued snapshot. Row sync/recovery owns creation and metadata; an older
 /// embedding job must not recreate deleted rows or overwrite newer content.
 async fn embed_annotations<F, Fut>(
-    article: &Article,
+    annotations: &[Annotation],
     db: &EmbeddingsDb,
     mut embed: F,
 ) -> Result<(), EmbeddingsError>
@@ -255,7 +289,7 @@ where
     F: FnMut(String, String) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
 {
-    for annotation in &article.annotations {
+    for annotation in annotations {
         let Some(mut row) = db.get_entry(&annotation.id).await? else {
             continue;
         };
@@ -318,23 +352,46 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
     resolved_tags: Option<&[String]>,
     annotation_tag_ids: Option<&crate::tags::AnnotationTagIds>,
 ) -> Result<(), EmbeddingsError> {
-    let id = article.meta.id.clone();
+    sync_snapshot_row(
+        article.into(),
+        db,
+        unread_tx,
+        bookmarked_tx,
+        annotation_tx,
+        tag_changes,
+        resolved_tags,
+        annotation_tag_ids,
+    )
+    .await
+}
+
+pub(crate) async fn sync_snapshot_row(
+    snapshot: EntrySnapshot<'_>,
+    db: &EmbeddingsDb,
+    unread_tx: &flume::Sender<Vec<Entry>>,
+    bookmarked_tx: &flume::Sender<Entry>,
+    annotation_tx: &flume::Sender<ListEntity>,
+    tag_changes: Option<&std::collections::HashMap<String, bool>>,
+    resolved_tags: Option<&[String]>,
+    annotation_tag_ids: Option<&crate::tags::AnnotationTagIds>,
+) -> Result<(), EmbeddingsError> {
+    let id = snapshot.entry.id.clone();
 
     let existing = db.get_entry(&id).await?;
     let tags = if let Some(ids) = resolved_tags {
         ids.to_vec()
     } else {
-        snapshot_tag_ids(&article.meta, existing.as_ref())
+        snapshot_tag_ids(&snapshot.entry, existing.as_ref())
     };
-    if let Some(row) = changed_entry_row(article, existing.as_ref(), tags, tag_changes) {
+    if let Some(row) = changed_entry_row(snapshot, existing.as_ref(), tags, tag_changes) {
         db.upsert(row).await?;
-        if !article.is_trashed {
-            emit_entry_changes(&article.meta, existing.as_ref(), unread_tx, bookmarked_tx);
+        if !snapshot.entry.is_trashed {
+            emit_entry_changes(&snapshot.entry, existing.as_ref(), unread_tx, bookmarked_tx);
         }
     }
 
     sync_entry_annotations(
-        article,
+        snapshot,
         existing.as_ref(),
         db,
         annotation_tx,
@@ -354,12 +411,12 @@ fn snapshot_tag_ids(entry: &Entry, existing: Option<&EmbeddingEntry>) -> Vec<Str
 
 /// The row to write for `article`, or `None` when nothing the row stores changed.
 fn changed_entry_row(
-    article: &Article,
+    snapshot: EntrySnapshot<'_>,
     existing: Option<&EmbeddingEntry>,
     tags: Vec<String>,
     tag_changes: Option<&std::collections::HashMap<String, bool>>,
 ) -> Option<EmbeddingEntry> {
-    let mut row = EmbeddingEntry::from_article(article, None, tags);
+    let mut row = EmbeddingEntry::from_entry(snapshot.entry, snapshot.body, None, tags);
     if let Some(changes) = tag_changes {
         for (id, assigned) in changes {
             row.tags.retain(|existing| existing != id);
@@ -392,14 +449,14 @@ fn changed_entry_row(
 // a note edited outside the app). Reconcile rows before queuing vector work;
 // vector completion must never own creation or restore an older snapshot.
 async fn sync_entry_annotations(
-    article: &Article,
+    snapshot: EntrySnapshot<'_>,
     existing: Option<&EmbeddingEntry>,
     db: &EmbeddingsDb,
     annotation_tx: &flume::Sender<ListEntity>,
     annotation_tag_ids: Option<&crate::tags::AnnotationTagIds>,
 ) -> Result<(), EmbeddingsError> {
-    if !article.annotations.is_empty() || existing.is_some_and(|row| !row.entities.is_empty()) {
-        sync_annotations_with_tags(article, db, annotation_tx, annotation_tag_ids).await?;
+    if !snapshot.annotations.is_empty() || existing.is_some_and(|row| !row.entities.is_empty()) {
+        sync_snapshot_annotations(snapshot, db, annotation_tx, annotation_tag_ids).await?;
     }
     Ok(())
 }
@@ -409,15 +466,15 @@ async fn sync_entry_annotations(
 /// its own so one failure does not discard the others. A later upsert of the same
 /// Entry replaces an earlier one. Returns whether every Entry was written.
 pub(crate) async fn sync_entry_rows(
-    upserts: &[EntryUpsert],
+    upserts: &[EntrySnapshot<'_>],
     db: &EmbeddingsDb,
     unread_tx: &flume::Sender<Vec<Entry>>,
     bookmarked_tx: &flume::Sender<Entry>,
     annotation_tx: &flume::Sender<ListEntity>,
 ) -> Result<bool, EmbeddingsError> {
-    let latest: std::collections::HashMap<&str, &EntryUpsert> = upserts
+    let latest: std::collections::HashMap<&str, EntrySnapshot<'_>> = upserts
         .iter()
-        .map(|upsert| (upsert.article.meta.id.as_str(), upsert))
+        .map(|upsert| (upsert.entry.id.as_str(), *upsert))
         .collect();
     let ids: Vec<String> = latest.keys().map(|id| id.to_string()).collect();
     let existing = db.get_entries(&ids).await?;
@@ -427,9 +484,9 @@ pub(crate) async fn sync_entry_rows(
             .iter()
             .filter_map(|(id, upsert)| {
                 changed_entry_row(
-                    &upsert.article,
+                    *upsert,
                     existing.get(*id),
-                    snapshot_tag_ids(&upsert.article.meta, existing.get(*id)),
+                    snapshot_tag_ids(upsert.entry, existing.get(*id)),
                     None,
                 )
             })
@@ -462,11 +519,10 @@ pub(crate) async fn sync_entry_rows(
             continue;
         }
         let existing = existing.get(id);
-        if changed.contains(id) && !upsert.article.is_trashed {
-            emit_entry_changes(&upsert.article.meta, existing, unread_tx, bookmarked_tx);
+        if changed.contains(id) && !upsert.entry.is_trashed {
+            emit_entry_changes(upsert.entry, existing, unread_tx, bookmarked_tx);
         }
-        if let Err(error) =
-            sync_entry_annotations(&upsert.article, existing, db, annotation_tx, None).await
+        if let Err(error) = sync_entry_annotations(upsert, existing, db, annotation_tx, None).await
         {
             log::error!("sync_annotations failed id={id}: {error}");
             complete = false;
@@ -575,13 +631,38 @@ async fn embed_entry_vector_with<F, Fut>(
     article: &Article,
     db: &EmbeddingsDb,
     should_embed_entry: bool,
+    embed: F,
+) -> Result<(), EmbeddingsError>
+where
+    F: FnMut(String, String) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
+{
+    embed_snapshot_with(article.into(), db, should_embed_entry, embed).await
+}
+
+pub(crate) async fn embed_snapshot(
+    snapshot: EntrySnapshot<'_>,
+    embedder: &Arc<Embedder>,
+    db: &EmbeddingsDb,
+    should_embed_entry: bool,
+) -> Result<(), EmbeddingsError> {
+    embed_snapshot_with(snapshot, db, should_embed_entry, |title, body| {
+        compute_vector(embedder, title, body)
+    })
+    .await
+}
+
+async fn embed_snapshot_with<F, Fut>(
+    snapshot: EntrySnapshot<'_>,
+    db: &EmbeddingsDb,
+    should_embed_entry: bool,
     mut embed: F,
 ) -> Result<(), EmbeddingsError>
 where
     F: FnMut(String, String) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
 {
-    let id = article.meta.id.clone();
+    let id = snapshot.entry.id.clone();
 
     let existing = if should_embed_entry {
         db.get_entry(&id).await?
@@ -591,26 +672,29 @@ where
     let needs_vector = should_embed_entry
         && existing.as_ref().is_none_or(|row| {
             !can_reuse_vector(row, || {
-                checksum(&article.meta.title, article_embed_text(article))
+                checksum(
+                    &snapshot.entry.title,
+                    entry_embed_text(snapshot.entry, snapshot.body),
+                )
             })
         });
 
     if needs_vector {
         log::debug!(
             "embed_entry_vector: embedding id={id} title={:?}",
-            article.meta.title
+            snapshot.entry.title
         );
         let vector = embed(
-            article.meta.title.clone(),
-            article_embed_text(article).to_string(),
+            snapshot.entry.title.clone(),
+            entry_embed_text(snapshot.entry, snapshot.body).to_string(),
         )
         .await?;
-        store_entry_vector(article, vector, existing.as_ref(), db).await?;
+        store_entry_vector(snapshot, vector, existing.as_ref(), db).await?;
     }
 
     // Fill pending annotation vectors only where the row still matches this snapshot.
     // Reconciliation owns row creation and deletion, including during recovery.
-    embed_annotations(article, db, embed).await?;
+    embed_annotations(snapshot.annotations, db, embed).await?;
 
     Ok(())
 }
@@ -618,16 +702,16 @@ where
 /// Vector completion does not own state: a higher-priority state mutation may have
 /// overtaken the Article snapshot carried by this queued embedding job.
 async fn store_entry_vector(
-    article: &Article,
+    snapshot: EntrySnapshot<'_>,
     vector: Vec<f32>,
     existing: Option<&EmbeddingEntry>,
     db: &EmbeddingsDb,
 ) -> Result<(), EmbeddingsError> {
     let tags = match existing {
         Some(row) => row.tags.clone(),
-        None => snapshot_tag_ids(&article.meta, None),
+        None => snapshot_tag_ids(&snapshot.entry, None),
     };
-    let mut row = EmbeddingEntry::from_article(article, Some(vector), tags);
+    let mut row = EmbeddingEntry::from_entry(snapshot.entry, snapshot.body, Some(vector), tags);
     if let Some(existing) = existing {
         row.color = existing.color.clone();
         row.is_unread = existing.is_unread;
@@ -682,6 +766,7 @@ fn entry_from_row(row: &EmbeddingEntry) -> Entry {
     let opt = |s: &str| (!s.is_empty()).then(|| s.to_string());
     Entry {
         tag_ids: crate::domain::TagValues::Known(row.tags.clone()),
+        is_trashed: row.is_trashed,
         has_saved_associations: false,
         tags: crate::domain::TagValues::Unknown,
         id: row.id.clone(),
@@ -769,7 +854,24 @@ pub(crate) async fn apply_entry_tag(
     Ok(true)
 }
 
-/// Upsert a Feed row from the saved snapshot, reusing its vector when the title and description match.
+/// Upsert a Feed row without computing a vector. Date and pin changes preserve
+/// a vector whose inputs are still current.
+pub(crate) async fn sync_feed_row(feed: &Feed, db: &EmbeddingsDb) -> Result<(), EmbeddingsError> {
+    let mut row = EmbeddingEntry::from_feed(feed, None);
+    if let Some(existing) = db.get_entry(&feed.id).await? {
+        if existing.kind == Kind::Feed && existing.checksum == row.checksum {
+            if existing.is_pinned == feed.is_pinned
+                && feed_dates_match(feed, &existing.created_at, &existing.updated_at)
+            {
+                return Ok(());
+            }
+            row.vector = existing.vector;
+        }
+    }
+    db.upsert(row).await
+}
+
+/// Complete the pending vector on the Feed row written by the upsert.
 pub(crate) async fn embed_feed(
     feed: &Feed,
     embedder: &Arc<Embedder>,
@@ -790,25 +892,17 @@ where
     F: FnOnce(String, String) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
 {
-    let existing = db.get_entry(&feed.id).await?.filter(|row| {
-        row.kind == Kind::Feed
-            && can_reuse_vector(row, || checksum(&feed.title, feed_embed_text(feed)))
-    });
-    if let Some(row) = &existing {
-        if row.is_pinned == feed.is_pinned
-            && feed_dates_match(feed, &row.created_at, &row.updated_at)
-        {
-            return Ok(());
-        }
-    }
-
-    let vector = match existing.and_then(|row| row.vector) {
-        Some(vector) => vector,
-        None => embed(feed.title.clone(), feed_embed_text(feed).to_string()).await?,
+    let Some(mut row) = db.get_entry(&feed.id).await? else {
+        return Ok(());
     };
-    db.upsert(EmbeddingEntry::from_feed(feed, Some(vector)))
-        .await?;
-    Ok(())
+    if row.kind != Kind::Feed
+        || row.vector.is_some()
+        || row.checksum != checksum(&feed.title, feed_embed_text(feed))
+    {
+        return Ok(());
+    }
+    row.vector = Some(embed(feed.title.clone(), feed_embed_text(feed).to_string()).await?);
+    db.upsert(row).await
 }
 
 #[cfg(test)]
@@ -868,7 +962,10 @@ mod tests {
             assert_eq!(row.vector.as_ref(), Some(&vector));
             assert_eq!(
                 row.checksum,
-                checksum(&entry.meta.title, article_embed_text(&entry))
+                checksum(
+                    &entry.meta.title,
+                    entry_embed_text(&entry.meta, &entry.content)
+                )
             );
             embed_entry_vector_with(&entry, &db, true, |_, _| async {
                 panic!("matching vectors must be reused");
@@ -900,6 +997,15 @@ mod tests {
         db.upsert(wrong_kind).await.unwrap();
 
         let vector = vec![0.125; 384];
+        sync_feed_row(&feed, &db).await.unwrap();
+        assert!(
+            db.get_entry(&feed.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .vector
+                .is_none()
+        );
         embed_feed_with(&feed, &db, |_, _| std::future::ready(Ok(vector.clone())))
             .await
             .unwrap();
@@ -910,6 +1016,7 @@ mod tests {
         for updated_at in ["2026-01-02T00:00:00Z", "2026-02-01T00:00:00Z"] {
             feed.is_pinned = true;
             feed.updated_at = Some(updated_at.to_owned());
+            sync_feed_row(&feed, &db).await.unwrap();
             embed_feed_with(&feed, &db, |_, _| async {
                 panic!("Feed metadata must not invalidate the vector");
             })
@@ -939,10 +1046,10 @@ mod tests {
 
     fn article(annotations: Vec<Annotation>) -> Article {
         Article {
-            is_trashed: false,
             note: None,
             meta: Entry {
                 tag_ids: Default::default(),
+                is_trashed: false,
                 has_saved_associations: false,
                 tags: crate::domain::TagValues::Unknown,
                 id: "article-1".to_string(),
@@ -1202,7 +1309,7 @@ mod tests {
         latest.tags = registry.resolver().resolve(&["New".into()]).unwrap();
         db.upsert(latest).await.unwrap();
         let current = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
-        store_entry_vector(&queued, vec![0.5; 384], Some(&current), &db)
+        store_entry_vector((&queued).into(), vec![0.5; 384], Some(&current), &db)
             .await
             .unwrap();
         let completed = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
@@ -1258,7 +1365,7 @@ mod tests {
             .await
             .unwrap();
             let current = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
-            store_entry_vector(&queued, vec![0.1; 384], Some(&current), &db)
+            store_entry_vector((&queued).into(), vec![0.1; 384], Some(&current), &db)
                 .await
                 .unwrap();
             let row = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
@@ -1280,7 +1387,7 @@ mod tests {
             .unwrap();
         sync_annotations(&article(vec![]), &db, &tx).await.unwrap();
 
-        embed_annotations(&queued, &db, |_, _| async {
+        embed_annotations(&queued.annotations, &db, |_, _| async {
             panic!("a deleted annotation must not be embedded")
         })
         .await
@@ -1307,7 +1414,7 @@ mod tests {
         let (tx, _) = flume::unbounded();
         sync_annotations(&current, &db, &tx).await.unwrap();
 
-        embed_annotations(&queued, &db, |_, _| async {
+        embed_annotations(&queued.annotations, &db, |_, _| async {
             panic!("a superseded annotation snapshot must not be embedded")
         })
         .await
@@ -1326,7 +1433,7 @@ mod tests {
         let mut current = queued.clone();
         current.annotations[0].color = "blue".into();
         db.upsert(annotation_embedding_entry(
-            &current,
+            &current.meta,
             &current.annotations[0],
             vec!["topic".into()],
             None,
@@ -1334,9 +1441,11 @@ mod tests {
         .await
         .unwrap();
 
-        embed_annotations(&queued, &db, |_, _| async { Ok(vec![0.1; 384]) })
-            .await
-            .unwrap();
+        embed_annotations(&queued.annotations, &db, |_, _| async {
+            Ok(vec![0.1; 384])
+        })
+        .await
+        .unwrap();
 
         let row = db.get_entry("pending").await.unwrap().unwrap();
         assert_eq!(row.vector, Some(vec![0.1; 384]));
@@ -1370,7 +1479,7 @@ mod tests {
         )
         .await
         .unwrap();
-        embed_annotations(&current, &db, |_, body| async move {
+        embed_annotations(&current.annotations, &db, |_, body| async move {
             assert_eq!(body, "a note edited outside the app");
             Ok(vec![0.1; 384])
         })
@@ -1392,7 +1501,7 @@ mod tests {
         let old = annotation("old-id", "yellow");
         let vector = vec![0.5f32; 384];
         db.upsert(annotation_embedding_entry(
-            &article(vec![old.clone()]),
+            &article(vec![old.clone()]).meta,
             &old,
             vec!["topic-1".to_string()],
             Some(vector.clone()),

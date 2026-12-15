@@ -72,7 +72,15 @@ pub(crate) async fn import_feeds(
 
         // Each feed's articles are queued as soon as it is fetched, without waiting
         // for the later feeds.
-        match crate::commands::feed_ingest::add_feed_and_index(state, &fetch, &raw, None).await {
+        match crate::commands::feed_ingest::add_feed_and_index(
+            state,
+            &fetch,
+            &raw,
+            None,
+            xaga_core::embeddings::Tier::Maintenance,
+        )
+        .await
+        {
             Ok(feed) => {
                 added.push(feed);
             }

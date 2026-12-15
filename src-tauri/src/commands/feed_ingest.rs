@@ -8,10 +8,10 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use xaga_core::embeddings::{Job, Tier};
+use xaga_core::embeddings::{Message, Payload, Tier};
 use xaga_core::library_writer::LibraryWriter;
 use xaga_core::persistence::feeds::{self, FeedError};
-use xaga_core::types::{Article, Feed};
+use xaga_core::types::{Entry, Feed};
 
 use crate::error::AppError;
 use crate::{AppState, get_bookmarked_ids, get_unread_ids};
@@ -64,7 +64,7 @@ impl FeedFetch {
         &self,
         url: &str,
         saved_id: Option<&str>,
-    ) -> Result<(Feed, Vec<Article>), FeedError> {
+    ) -> Result<(Feed, Vec<Entry>), FeedError> {
         match saved_id {
             Some(id) => {
                 feeds::refresh_saved_feed(
@@ -102,32 +102,29 @@ pub(crate) async fn add_feed_and_index(
     fetch: &FeedFetch,
     url: &str,
     saved_id: Option<&str>,
+    feed_tier: Tier,
 ) -> Result<Feed, FeedError> {
     let (feed, created) = fetch.save(url, saved_id).await?;
-    queue_feed_indexing(state, &feed, created).await;
+    queue_feeds_indexing(state, vec![(feed.clone(), created)], feed_tier);
     Ok(feed)
 }
 
-/// Queues the index work for a feed and its new articles.
-pub(crate) async fn queue_feed_indexing(state: &AppState, feed: &Feed, created: Vec<Article>) {
-    queue_feeds_indexing(state, vec![(feed.clone(), created)]).await;
-}
-
-/// Queues the index work for feeds and their new articles. The user who added or
-/// refreshed them is waiting for the article rows, so the articles of all the feeds
-/// are queued together as Interactive batches; each article's embedding then follows
-/// at Regular priority (docs/architecture/runtime/definition_of_priority.md). Each
-/// feed's own embedding is Regular.
-pub(crate) async fn queue_feeds_indexing(state: &AppState, saved: Vec<(Feed, Vec<Article>)>) {
+/// New Articles get Interactive row updates. The Feed's row and embedding use
+/// the tier supplied by the caller that requested the Feed operation.
+pub(crate) fn queue_feeds_indexing(
+    state: &AppState,
+    saved: Vec<(Feed, Vec<Entry>)>,
+    feed_tier: Tier,
+) {
     let (feeds, articles) = combine(saved);
     state.enqueue_entries(Tier::Interactive, articles);
     for feed in feeds {
-        state.enqueue(Tier::Regular, Job::EmbedFeed { feed });
+        state.enqueue(feed_tier, Message::Upsert(Payload::Feed(feed)));
     }
 }
 
 /// The feeds, and the new articles of all of them in feed order.
-fn combine(saved: Vec<(Feed, Vec<Article>)>) -> (Vec<Feed>, Vec<Article>) {
+fn combine(saved: Vec<(Feed, Vec<Entry>)>) -> (Vec<Feed>, Vec<Entry>) {
     let mut feeds = Vec::with_capacity(saved.len());
     let mut articles = Vec::new();
     for (feed, created) in saved {
@@ -139,11 +136,11 @@ fn combine(saved: Vec<(Feed, Vec<Article>)>) -> (Vec<Feed>, Vec<Article>) {
 
 #[cfg(test)]
 mod tests {
-    use xaga_core::embeddings::{EntryUpsert, INDEX_BATCH_SIZE};
+    use xaga_core::embeddings::INDEX_BATCH_SIZE;
 
     use super::*;
 
-    async fn upserts(library: &std::path::Path, count: usize) -> Vec<EntryUpsert> {
+    async fn upserts(library: &std::path::Path, count: usize) -> Vec<Payload> {
         let mut upserts = Vec::new();
         for i in 0..count {
             let id = format!("entry-{i}");
@@ -154,21 +151,24 @@ mod tests {
                 format!("---\nsource: https://example.org/{id}\ntitle: {id}\n---\n\nBody\n"),
             )
             .unwrap();
-            upserts.push(EntryUpsert {
-                article: xaga_core::persistence::articles::read_article(library, &id)
+            upserts.push(Payload::Entry(
+                xaga_core::persistence::entries::read_entry(library, &id)
                     .await
                     .unwrap(),
-            });
+            ));
         }
         upserts
     }
 
-    fn batch_sizes_and_ids(jobs: Vec<Job>) -> Vec<Vec<String>> {
+    fn batch_sizes_and_ids(jobs: Vec<Message>) -> Vec<Vec<String>> {
         jobs.into_iter()
             .map(|job| match job {
-                Job::UpsertEntryBatch { upserts } => upserts
+                Message::UpsertBatch(upserts) => upserts
                     .into_iter()
-                    .map(|upsert| upsert.article.meta.id)
+                    .map(|payload| match payload {
+                        Payload::Entry(article) => article.id,
+                        _ => unreachable!(),
+                    })
                     .collect(),
                 _ => panic!("expected a batch job"),
             })
@@ -201,7 +201,10 @@ mod tests {
         let mut articles = upserts(dir.path(), 5)
             .await
             .into_iter()
-            .map(|upsert| upsert.article);
+            .map(|payload| match payload {
+                Payload::Entry(entry) => entry,
+                _ => unreachable!(),
+            });
         let feed = |id: &str| Feed {
             article_view: None,
             id: id.into(),
@@ -233,7 +236,7 @@ mod tests {
         assert_eq!(
             articles
                 .iter()
-                .map(|article| article.meta.id.as_str())
+                .map(|article| article.id.as_str())
                 .collect::<Vec<_>>(),
             ["entry-0", "entry-1", "entry-2", "entry-3", "entry-4"]
         );

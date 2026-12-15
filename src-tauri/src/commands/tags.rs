@@ -57,11 +57,11 @@ async fn merge_in_library(
     destination: String,
     confirmed: Option<xaga_core::tags::MergeImpact>,
     writer: Option<LibraryWriter>,
-    enqueue: impl FnOnce(xaga_core::embeddings::Job),
+    enqueue: impl FnOnce(xaga_core::embeddings::Message),
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
     let _writer = writer.ok_or(AppError::ReadOnly)?;
     let (response, receiver) = tokio::sync::oneshot::channel();
-    enqueue(xaga_core::embeddings::Job::BeginTagMerge {
+    enqueue(xaga_core::embeddings::Message::BeginTagMerge {
         source,
         destination,
         confirmed,
@@ -89,7 +89,7 @@ pub async fn delete_tag(
     delete_in_library(id, state.writer(), |id| {
         state.enqueue(
             xaga_core::embeddings::Tier::Interactive,
-            xaga_core::embeddings::Job::DeleteTag { id },
+            xaga_core::embeddings::Message::DeleteTag { id },
         );
     })
     .await
@@ -169,7 +169,7 @@ pub async fn set_annotation_tag(
         .await?;
     state.enqueue(
         xaga_core::embeddings::Tier::Interactive,
-        xaga_core::embeddings::Job::SetAnnotationTag(change.clone()),
+        xaga_core::embeddings::Message::SetAnnotationTag(change.clone()),
     );
     crate::events::emit_domain(
         &app,
@@ -204,7 +204,7 @@ pub async fn set_entry_tag(
     assign_in_library(id, tag_id, assigned, state.writer(), |change| {
         state.enqueue(
             xaga_core::embeddings::Tier::Interactive,
-            xaga_core::embeddings::Job::SetEntryTag(change.clone()),
+            xaga_core::embeddings::Message::SetEntryTag(change.clone()),
         );
         crate::events::emit_domain(
             &app,

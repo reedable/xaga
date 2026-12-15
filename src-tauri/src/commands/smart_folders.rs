@@ -51,7 +51,7 @@ pub async fn preview_tag_merge(
     let (response, receiver) = tokio::sync::oneshot::channel();
     state.enqueue(
         xaga_core::embeddings::Tier::Interactive,
-        xaga_core::embeddings::Job::PreviewTagMerge {
+        xaga_core::embeddings::Message::PreviewTagMerge {
             source: source_id,
             destination: destination_id,
             response,
