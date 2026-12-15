@@ -167,7 +167,8 @@ Open an article and choose **Share → Move to Trash**. You can keep reading it
 where it is. While the article is in Trash, you can view its content and
 annotations and restore it before making edits. The toolbar then hides the
 reload, share, bookmark, and article details buttons. Restore the article to use
-them again.
+them again. When the inline Inspector is visible, **Related** shows related
+items and **Tags** shows the assigned tags with editing disabled.
 
 Choose **Trash** in the sidebar to browse articles you've moved there. Open
 one and choose **Restore**, beside **In Trash** to the right of the article view

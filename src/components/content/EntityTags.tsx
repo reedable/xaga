@@ -23,9 +23,11 @@ function applyChange(ids: Set<string>, change: EntryTagChange) {
 export function EntityTags({
   entryId,
   annotationId,
+  readOnly: targetReadOnly = false,
 }: {
   entryId: string;
   annotationId?: string;
+  readOnly?: boolean;
 }) {
   const platform = usePlatform();
   const readAssignments = useCallback(
@@ -37,7 +39,8 @@ export function EntityTags({
   );
 
   const { pushError } = useErrorSink();
-  const readOnly = useLibraryReadOnly();
+  const libraryReadOnly = useLibraryReadOnly();
+  const readOnly = libraryReadOnly || targetReadOnly;
   const [tags, setTags] = useState<Tag[]>([]);
   const [deleting, setDeleting] = useState<string[]>([]);
   const [assigned, setAssigned] = useState<Set<string>>(new Set());

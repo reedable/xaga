@@ -421,6 +421,10 @@ transitions can still change. Names reserved by a rename cannot be taken by
 another definition. Merge/delete cannot begin on a participant of an active
 rename, merge, or deletion.
 
+The transition candidate queries include indexed article and annotation rows
+in Trash. The file patch resolves the saved article in its current location.
+Trash rows are excluded when the merge selects a surviving identity.
+
 ## Checkpoints and retirement
 
 Each `files` or `index` checkpoint contains optional `after`, a bounded `pending`

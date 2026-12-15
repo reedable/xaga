@@ -58,6 +58,7 @@ struct RowFields {
     color: String,
     tags: Vec<String>,
     is_unread: bool,
+    is_trashed: bool,
 }
 
 impl EmbeddingEntry {
@@ -86,6 +87,7 @@ impl EmbeddingEntry {
             entities: Vec::new(),
             is_unread: fields.is_unread,
             is_pinned: entity.is_pinned(),
+            is_trashed: fields.is_trashed,
             vector,
         }
     }
@@ -109,6 +111,7 @@ impl EmbeddingEntry {
                 color: meta.color.clone().unwrap_or_default(),
                 tags,
                 is_unread: meta.is_unread,
+                is_trashed: article.is_trashed,
             },
         )
     }
@@ -130,6 +133,7 @@ impl EmbeddingEntry {
                 color: String::new(),
                 tags: Vec::new(),
                 is_unread: false,
+                is_trashed: false,
             },
         )
     }
@@ -147,6 +151,7 @@ impl EmbeddingEntry {
                 color: String::new(),
                 tags: Vec::new(),
                 is_unread: false,
+                is_trashed: false,
             },
         )
     }

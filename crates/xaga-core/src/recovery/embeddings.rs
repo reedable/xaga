@@ -56,6 +56,7 @@ async fn repair_embeddings<S: RepairSink>(
         .await
         .map_err(std::io::Error::other)?;
     let pin_targets: HashSet<_> = pins.targets().into_iter().collect();
+    let trashed_ids = db.trashed_ids().await?;
     let pinned_ids = db.pinned_ids(Kind::Entry).await?;
     let pinned_topics = db.pinned_ids(Kind::Topic).await?;
     let pinned_feeds = db.pinned_ids(Kind::Feed).await?;
@@ -141,7 +142,13 @@ async fn repair_embeddings<S: RepairSink>(
             .map(|generation| (writer, generation))
     });
     let mut favicons = HashSet::new();
-    let paths = library::scan_entry_documents(library_dir);
+    use futures::StreamExt as _;
+    let trash = library::trash_dir(library_dir);
+    let trash_paths = match library::check_trash_entry_roots(library_dir) {
+        Ok(()) => library::scan_entry_documents(&trash).left_stream(),
+        Err(error) => futures::stream::iter([Err(error)]).right_stream(),
+    };
+    let paths = library::scan_entry_documents(library_dir).chain(trash_paths);
     futures::pin_mut!(paths);
     while let Some(path) = futures::StreamExt::next(&mut paths).await {
         let (path, selected) = match path {
@@ -158,7 +165,13 @@ async fn repair_embeddings<S: RepairSink>(
         }
         // A shadowed companion still owns its resource references, but should
         // not be repaired or used as the indexed Entry.
-        let identity_writer = writer.filter(|_| selected);
+        let is_trashed = path.starts_with(&trash);
+        if is_trashed && selected && fs_ids.contains(&crate::util::entity_id(&path)) {
+            entries_outcome = WalkOutcome::Unreadable;
+            favicon_scan = None;
+            continue;
+        }
+        let identity_writer = writer.filter(|_| selected && !is_trashed);
         let raw =
             match crate::persistence::walk::read_entry(&path, identity_writer, "Entry recovery")
                 .await
@@ -186,6 +199,7 @@ async fn repair_embeddings<S: RepairSink>(
             fm,
             body,
         });
+        article.is_trashed = is_trashed;
         let names = article.meta.tags.as_deref().unwrap_or_default();
         let observations = tags.observation_ids(names);
         let mut resolved_tags = resolver.resolve(names).ok();
@@ -236,9 +250,10 @@ async fn repair_embeddings<S: RepairSink>(
                 .get(id)
                 .is_none_or(|(_, _, _, _, _, _, _, stored)| stored != tags)
         });
-        article.meta.is_pinned = pin_targets.contains(&crate::pins::PinTarget::Entry {
-            id: article.meta.id.clone(),
-        });
+        article.meta.is_pinned = !is_trashed
+            && pin_targets.contains(&crate::pins::PinTarget::Entry {
+                id: article.meta.id.clone(),
+            });
         fs_ids.insert(article.meta.id.clone());
         fs_ids.extend(article.annotations.iter().map(|a| a.id.clone()));
         let article_checksum = checksum(&article.meta.title, article_embed_text(&article));
@@ -254,6 +269,17 @@ async fn repair_embeddings<S: RepairSink>(
                     continue;
                 }
             };
+        let trash_differs = std::iter::once(article.meta.id.as_str())
+            .chain(
+                article
+                    .annotations
+                    .iter()
+                    .map(|annotation| annotation.id.as_str()),
+            )
+            .any(|id| db_meta.contains_key(id) && trashed_ids.contains(id) != is_trashed);
+        if trash_differs {
+            db.set_article_trash(&article.meta.id, is_trashed).await?;
+        }
         let needs_row = if metadata_only {
             db_meta
                 .get(&article.meta.id)
@@ -309,18 +335,11 @@ async fn repair_embeddings<S: RepairSink>(
         .collect();
 
     if let Some((writer, generation)) = favicon_scan {
-        match library::trash::collect_favicon_references(library_dir, false, &mut favicons).await {
-            Ok(()) => {
-                if let Err(error) = writer
-                    .remove_unreferenced_favicons(generation, favicons, None)
-                    .await
-                {
-                    log::warn!("recovery: shared favicon cleanup failed: {error}");
-                }
-            }
-            Err(error) => {
-                log::warn!("recovery: retaining favicons because Trash could not be read: {error}")
-            }
+        if let Err(error) = writer
+            .remove_unreferenced_favicons(generation, favicons, None)
+            .await
+        {
+            log::warn!("recovery: shared favicon cleanup failed: {error}");
         }
     }
 
@@ -405,6 +424,7 @@ mod tests {
             entities: vec![],
             is_unread: false,
             is_pinned: false,
+            is_trashed: false,
             vector: Some(vec![0.5f32; 384]),
         }
     }
@@ -1276,5 +1296,62 @@ mod tag_tests {
                 .is_err()
         );
         assert!(!library::tags_path(dir.path()).exists());
+    }
+}
+
+#[cfg(test)]
+mod trash_recovery_tests {
+    use super::*;
+    use crate::embeddings::pipeline::sync_entry_row;
+
+    #[derive(Default)]
+    struct Articles(Vec<Article>);
+
+    impl RepairSink for Articles {
+        fn topic(&mut self, _: crate::types::Topic) {}
+
+        fn article(&mut self, article: Article, _: Vec<String>, _: crate::tags::AnnotationTagIds) {
+            self.0.push(article);
+        }
+    }
+
+    #[tokio::test]
+    async fn recovery_discovers_articles_already_in_trash_and_repairs_drift() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let path = library::entry_path(&library::trash_dir(library), "saved");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            "---\nid: saved\nsource: https://example.org/saved\ntitle: Saved\n---\nSome text",
+        )
+        .unwrap();
+
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        let mut sink = Articles::default();
+        let residue = repair_entity_embeddings(library, &db, &mut sink, None)
+            .await
+            .unwrap();
+        assert!(residue.complete);
+        let [article] = &sink.0[..] else {
+            panic!("expected one article from Trash");
+        };
+        assert!(article.is_trashed);
+        let mut stale = article.clone();
+        stale.is_trashed = false;
+        let (unread, _) = flume::unbounded();
+        let (bookmarked, _) = flume::unbounded();
+        let (annotations, _) = flume::unbounded();
+        sync_entry_row(&stale, &db, &unread, &bookmarked, &annotations)
+            .await
+            .unwrap();
+
+        sink.0.clear();
+        let residue = repair_entity_embeddings(library, &db, &mut sink, None)
+            .await
+            .unwrap();
+        assert!(residue.to_delete.is_empty());
+        assert!(db.get_entry("saved").await.unwrap().unwrap().is_trashed);
+        assert!(db.list_entries().await.unwrap().is_empty());
     }
 }

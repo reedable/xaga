@@ -42,6 +42,7 @@ pub(super) fn make_schema() -> Arc<Schema> {
             ),
             true,
         ),
+        Field::new("is_trashed", DataType::Boolean, true),
     ]))
 }
 
@@ -75,6 +76,7 @@ pub(super) fn entries_to_batch(
     let mut summaries = Vec::with_capacity(n);
     let mut unread = Vec::with_capacity(n);
     let mut pinned = Vec::with_capacity(n);
+    let mut trashed = Vec::with_capacity(n);
 
     let mut tags_builder = ListBuilder::new(StringBuilder::new());
     let mut topics_builder = ListBuilder::new(StringBuilder::new());
@@ -97,6 +99,7 @@ pub(super) fn entries_to_batch(
         summaries.push(entry.summary);
         unread.push(entry.is_unread);
         pinned.push(entry.is_pinned);
+        trashed.push(entry.is_trashed);
 
         for tag in &entry.tags {
             tags_builder.values().append_value(tag);
@@ -153,6 +156,7 @@ pub(super) fn entries_to_batch(
             Arc::new(BooleanArray::from(unread)),
             Arc::new(BooleanArray::from(pinned)),
             Arc::new(vector_array),
+            Arc::new(BooleanArray::from(trashed)),
         ],
     )?)
 }
@@ -161,37 +165,7 @@ pub(super) async fn create_empty_documents_table(
     connection: &lancedb::Connection,
     schema: &Arc<Schema>,
 ) -> Result<(), EmbeddingsError> {
-    let empty_vector = FixedSizeListArray::try_new(
-        Arc::new(Field::new("item", DataType::Float32, true)),
-        EMBEDDING_DIM,
-        Arc::new(Float32Array::from(Vec::<f32>::new())),
-        None,
-    )?;
-    let empty_tags = ListBuilder::new(StringBuilder::new()).finish();
-    let empty_topics = ListBuilder::new(StringBuilder::new()).finish();
-    let empty_entities = ListBuilder::new(StringBuilder::new()).finish();
-    let empty_batch = RecordBatch::try_new(
-        schema.clone(),
-        vec![
-            Arc::new(StringArray::from(Vec::<&str>::new())), // id
-            Arc::new(StringArray::from(Vec::<&str>::new())), // kind
-            Arc::new(StringArray::from(Vec::<&str>::new())), // source
-            Arc::new(StringArray::from(Vec::<&str>::new())), // title
-            Arc::new(StringArray::from(Vec::<&str>::new())), // created_at
-            Arc::new(StringArray::from(Vec::<&str>::new())), // published_at
-            Arc::new(StringArray::from(Vec::<&str>::new())), // updated_at
-            Arc::new(StringArray::from(Vec::<&str>::new())), // checksum
-            Arc::new(StringArray::from(Vec::<&str>::new())), // reference
-            Arc::new(StringArray::from(Vec::<&str>::new())), // color
-            Arc::new(StringArray::from(Vec::<&str>::new())), // summary
-            Arc::new(empty_tags),                            // tags
-            Arc::new(empty_topics),                          // topics
-            Arc::new(empty_entities),                        // items
-            Arc::new(BooleanArray::from(Vec::<bool>::new())), // is_unread
-            Arc::new(BooleanArray::from(Vec::<bool>::new())), // is_pinned
-            Arc::new(empty_vector),
-        ],
-    )?;
+    let empty_batch = entries_to_batch(Vec::new(), schema)?;
     let reader: Box<dyn RecordBatchReader + Send> = Box::new(RecordBatchIterator::new(
         vec![Ok(empty_batch)],
         schema.clone(),

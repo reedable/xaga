@@ -78,7 +78,9 @@ files. A completed move or restore removes its journal record. Empty Trash
 commits Feed suppression and removes saved Topic and pin references before
 removing the article files, then removes the article's image directory. Each
 store update uses its existing writer lane. Writable startup resumes pending
-work before indexing. See [Crash Consistency](../runtime/crash_consistency.md).
+work before indexing. LanceDB retains article and annotation rows while their
+source is in Trash. The derived `is_trashed` flag excludes them from ordinary
+queries. Empty Trash removes their rows. See [Crash Consistency](../runtime/crash_consistency.md).
 
 ## Data ownership and derived indexes
 

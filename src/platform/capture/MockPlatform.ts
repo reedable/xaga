@@ -1827,7 +1827,10 @@ export class MockPlatform implements Platform {
     if (this.scenario !== "reader-overflow") return [];
     return this.data.articles
       .filter(
-        (article) => article.id.startsWith("related-") && article.id !== id
+        (article) =>
+          article.id.startsWith("related-") &&
+          !article.isTrashed &&
+          article.id !== id
       )
       .slice(0, limit ?? 12)
       .map((article) => ({ ...this.project(article), similarity: 0.9 }));

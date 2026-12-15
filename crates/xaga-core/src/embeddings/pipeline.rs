@@ -89,6 +89,7 @@ pub(crate) fn annotation_embedding_entry(
         entities: vec![],
         is_unread: false,
         is_pinned: false,
+        is_trashed: article.is_trashed,
         vector,
     }
 }
@@ -199,7 +200,9 @@ pub(crate) async fn sync_annotations_with_tags(
                 if let Some(mut existing_entry) = db.get_entry(&annotation.id).await? {
                     existing_entry.color = annotation.color.clone();
                     db.upsert(existing_entry).await?;
-                    let _ = annotation_tx.send(annotation_list_entity(article, annotation));
+                    if !article.is_trashed {
+                        let _ = annotation_tx.send(annotation_list_entity(article, annotation));
+                    }
                 }
                 continue;
             }
@@ -210,7 +213,9 @@ pub(crate) async fn sync_annotations_with_tags(
         let mut row = annotation_embedding_entry(article, annotation, Vec::new(), vector);
         row.tags = tags;
         db.upsert(row).await?;
-        let _ = annotation_tx.send(annotation_list_entity(article, annotation));
+        if !article.is_trashed {
+            let _ = annotation_tx.send(annotation_list_entity(article, annotation));
+        }
     }
 
     // Record the entry's annotation membership (in the entry row's `items`) as the *final* step,
@@ -320,7 +325,9 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
     };
     if let Some(row) = changed_entry_row(article, existing.as_ref(), tags, tag_changes) {
         db.upsert(row).await?;
-        emit_entry_changes(&article.meta, existing.as_ref(), unread_tx, bookmarked_tx);
+        if !article.is_trashed {
+            emit_entry_changes(&article.meta, existing.as_ref(), unread_tx, bookmarked_tx);
+        }
     }
 
     sync_entry_annotations(
@@ -359,6 +366,7 @@ fn changed_entry_row(
                 || e.is_unread != row.is_unread
                 || e.summary != row.summary
                 || e.is_pinned != row.is_pinned
+                || e.is_trashed != row.is_trashed
         }
     };
     if !changed {
@@ -442,7 +450,7 @@ pub(crate) async fn sync_entry_rows(
             continue;
         }
         let existing = existing.get(id);
-        if changed.contains(id) {
+        if changed.contains(id) && !upsert.article.is_trashed {
             emit_entry_changes(&upsert.article.meta, existing, unread_tx, bookmarked_tx);
         }
         if let Err(error) = sync_entry_annotations(
@@ -621,6 +629,7 @@ async fn store_entry_vector(
         row.color = existing.color.clone();
         row.is_unread = existing.is_unread;
         row.is_pinned = existing.is_pinned;
+        row.is_trashed = existing.is_trashed;
         row.topics = existing.topics.clone();
         row.entities = existing.entities.clone();
     }

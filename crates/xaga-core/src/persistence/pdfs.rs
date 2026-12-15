@@ -45,7 +45,21 @@ pub(crate) async fn is_metadata_only(
         return Ok(false);
     }
     let id = &article.meta.id;
-    let selected = crate::library::resolve_entry_path(library, id).await?;
+    let trash;
+    let (library, selected) = if article.is_trashed {
+        trash = crate::library::trash_dir(library);
+        (
+            trash.as_path(),
+            crate::library::trash::find_entry_path(library, id)
+                .await
+                .map_err(std::io::Error::other)?,
+        )
+    } else {
+        (
+            library,
+            crate::library::resolve_entry_path(library, id).await?,
+        )
+    };
     if selected.as_deref() == Some(crate::library::pdf_entry_path(library, id).as_path()) {
         return Ok(true);
     }

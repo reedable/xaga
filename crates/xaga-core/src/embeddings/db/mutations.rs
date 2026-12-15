@@ -1,6 +1,22 @@
 use super::*;
 
 impl EmbeddingsDb {
+    pub(crate) async fn set_article_trash(
+        &self,
+        id: &str,
+        trashed: bool,
+    ) -> Result<(), EmbeddingsError> {
+        let id = id.replace('\'', "''");
+        self.ensure_owned()?;
+        self.table.update()
+            .only_if(format!(
+                "((kind = 'entry' AND id = '{id}') OR (kind = 'annotation' AND reference = '{id}')) AND coalesce(is_trashed, false) != {trashed}"
+            ))
+            .column("is_trashed", trashed.to_string())
+            .execute().await?;
+        Ok(())
+    }
+
     /// Remove one identity from a bounded Entry batch, preserving every other column.
     pub(crate) async fn patch_tag_batch(
         &self,

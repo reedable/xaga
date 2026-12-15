@@ -326,6 +326,10 @@ cover direct assignment intersection, active-merge groups, empty scopes, escaped
 IDs, and candidate batching. Browser tests do not establish native IPC or LanceDB
 query correctness.
 
+`e2e/trash.spec.ts` checks that the inline Inspector shows Related and read-only
+tag assignments in Trash and that the narrow layout offers no Article Inspector
+drawer for the trashed article.
+
 ## Error console
 
 `e2e/error-console.spec.ts` uses the existing capture platform to open retained

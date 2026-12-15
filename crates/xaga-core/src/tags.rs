@@ -735,8 +735,12 @@ pub(crate) async fn patch_file(
     new: Option<&str>,
     token: crate::library_writer::WriteToken,
 ) -> Result<(), crate::library_writer::WriterError> {
-    let Some(path) = crate::persistence::entries::find_entry_path(dir, id).await? else {
-        return Ok(());
+    let path = match crate::persistence::entries::find_entry_path(dir, id).await? {
+        Some(path) => path,
+        None => match crate::library::trash::find_entry_path(dir, id).await? {
+            Some(path) => path,
+            None => return Ok(()),
+        },
     };
     let raw = match crate::fs::read_md_capped(&path).await {
         Ok(raw) => raw,
