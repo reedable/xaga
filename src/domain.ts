@@ -78,6 +78,8 @@ export type Entry = WebResource &
   Pinnable &
   Colorable & {
     readonly __kind: "entry";
+    /** Undefined for an index row; null for a saved Entry without a resource. */
+    reference?: string | null;
     tagIds?: string[];
     isUnread?: boolean;
     isTrashed?: boolean;

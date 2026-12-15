@@ -100,6 +100,7 @@ export const toFeed = (data: z.infer<typeof FeedSchema>): Feed => {
 };
 
 export const EntrySchema = ManagedEntitySchema.extend({
+  reference: z.string().nullable().optional(),
   tag_ids: z.array(z.string()).optional(),
   is_saved: z.boolean().optional(),
   url: z.string(),
@@ -138,6 +139,7 @@ export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
   return {
     ...toManagedEntity(data),
     __kind: "entry",
+    reference: data.reference,
     ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
     ...(data.is_saved !== undefined && { isSaved: data.is_saved }),
     url: data.url,
@@ -214,6 +216,7 @@ export const toListEntity = (
   data.reference !== undefined
     ? // annotation row -> PartialAnnotation
       {
+        __kind: "annotation",
         id: data.id,
         reference: data.reference,
         title: data.title,
@@ -224,9 +227,10 @@ export const toListEntity = (
           : { effectiveAt: data.effective_at }),
         url: data.url,
       }
-    : // bookmark row -> Entry
+    : // Entry rows carry no resource reference.
       {
         __kind: "entry",
+        reference: undefined,
         ...(data.is_saved !== undefined && { isSaved: data.is_saved }),
         id: data.id,
         title: data.title,
@@ -252,6 +256,7 @@ export const PartialAnnotationSchema = z.object({
 export const toPartialAnnotation = (
   data: z.infer<typeof PartialAnnotationSchema>
 ): PartialAnnotation => ({
+  __kind: "annotation",
   id: data.id,
   reference: data.reference,
   title: data.title,
@@ -279,6 +284,7 @@ const EmbeddedAnnotationResultSchema = z.object({
 const toEmbeddedAnnotationResult = (
   data: z.infer<typeof EmbeddedAnnotationResultSchema>
 ) => ({
+  __kind: "annotation" as const,
   id: data.id,
   title: data.title,
   createdAt: data.created_at,
@@ -328,7 +334,7 @@ const EmbeddedTopicSchema = TopicSchema.extend(EmbeddedSchema.shape).extend({
 const EmbeddedEntitySchema = ManagedEntitySchema.extend(EmbeddedSchema.shape);
 // Detection order (each branch identified by brand AND shape together):
 // 1. Annotation: `kind === "annotation"`; shape guaranteed by the schema's required `reference`
-//    (entries/feeds/topics never serialize it, so coloring an entry can't collide here)
+//    (Entry resource references use the same field name, so this requires the row kind)
 // 2. Feed: `kind === "feed"` (feed/entry share shape — only the brand separates them)
 // 3. Topic: `kind === "topic"` (a Topic has no url/is_unread/content — only the brand is reliable)
 // 4. Entry: has `is_unread` (topics don't — they have no url/is_unread fields)

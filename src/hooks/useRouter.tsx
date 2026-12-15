@@ -195,6 +195,7 @@ export default function useRouter() {
         openingOrigin: "ordinary",
         openingRevision: ++openingRevision,
         entryId: entry.id,
+        entryResourceReference: entry.reference,
         savedArticleOnly: undefined,
         url: entry.url,
       };
@@ -245,6 +246,7 @@ export default function useRouter() {
         openingRevision: ++openingRevision,
         localHistoryReplay: undefined,
         entryId: entry.id,
+        entryResourceReference: entry.reference,
         url: entry.url,
         annotationId: undefined,
         mimeType: undefined, // article_loader to determine mimeType
@@ -262,6 +264,7 @@ export default function useRouter() {
         state: {
           ...state,
           entryId,
+          entryResourceReference: undefined,
           annotationId,
           openingFeedId,
           savedArticleOnly: true,
@@ -290,6 +293,9 @@ export default function useRouter() {
         localHistoryReplay: sameArticle ? state.localHistoryReplay : undefined,
         annotationId: annotation.id,
         entryId: annotation.reference,
+        entryResourceReference: sameArticle
+          ? state.entryResourceReference
+          : undefined,
         savedArticleOnly: sameArticle ? state.savedArticleOnly : undefined,
         // Keep the resolved presentation when only the passage changes.
         // Clearing it makes the reader backfill the URL and render again.
@@ -324,6 +330,7 @@ export default function useRouter() {
       const next = {
         ...current,
         entryId: undefined,
+        entryResourceReference: undefined,
         annotationId: undefined,
         url: undefined,
         mimeType: undefined,
@@ -347,6 +354,7 @@ export default function useRouter() {
         openingRevision: ++openingRevision,
         localHistoryReplay: undefined,
         entryId: undefined,
+        entryResourceReference: undefined,
         savedArticleOnly: undefined,
         openingFeedId: undefined,
         annotationId: undefined,
@@ -366,7 +374,12 @@ export default function useRouter() {
     (entry: Entry) =>
       navigate(`/?${searchParams.toString()}`, {
         replace: true,
-        state: { ...state, entryId: entry.id, mimeType: undefined },
+        state: {
+          ...state,
+          entryId: entry.id,
+          entryResourceReference: entry.reference,
+          mimeType: undefined,
+        },
       }),
     [navigate, searchParams, state]
   );
@@ -389,7 +402,16 @@ export default function useRouter() {
       if (mimeType === state.mimeType && entryId === state.entryId) return;
       navigate(`/?${searchParams.toString()}`, {
         replace: true,
-        state: { ...state, mimeType, entryId, annotationId: undefined },
+        state: {
+          ...state,
+          mimeType,
+          entryId,
+          entryResourceReference:
+            entryId === state.entryId
+              ? state.entryResourceReference
+              : undefined,
+          annotationId: undefined,
+        },
       });
     },
     [navigate, searchParams, state]

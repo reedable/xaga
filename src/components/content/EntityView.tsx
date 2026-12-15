@@ -264,29 +264,49 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   // Resolve each selected URL before mounting the HTML reader: even a saved
   // feed entry may need ingestion, or may have a persisted PDF representation.
   // Route classification changes must not restart that same resolution.
+  const selectedEntryRef = useRef<
+    { id: string; reference?: string | null } | undefined
+  >(undefined);
+  selectedEntryRef.current = entryId
+    ? { id: entryId, reference: state.entryResourceReference }
+    : undefined;
   const resolveRef = useRef(resolve);
   useEffect(() => {
     resolveRef.current = resolve;
   }, [resolve]);
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
-  const completedLookup = useRef<string | null>(null);
+  const completedLookup = useRef<{ url: string; revision?: number } | null>(
+    null
+  );
   useEffect(() => {
     if (!viewReady || savedArticleOnly) return;
-    if (completedLookup.current === url) return;
+    if (
+      completedLookup.current?.url === url &&
+      completedLookup.current?.revision === openingRevision
+    )
+      return;
     completedLookup.current = null;
     abort();
     if (!url) return;
     const signal = abortControllerRef.current.signal;
     void resolveRef
-      .current(url, false, htmlReaderView === "reader" && !localHistoryReplay)
+      .current(
+        url,
+        false,
+        htmlReaderView === "reader" && !localHistoryReplay,
+        undefined,
+        selectedEntryRef.current
+      )
       .then((result) => {
         if (signal.aborted) return;
-        if (result === true) completedLookup.current = url;
+        if (result === true)
+          completedLookup.current = { url, revision: openingRevision };
         setResolvedUrl(url);
       });
     return abort;
   }, [
     url,
+    openingRevision,
     htmlReaderView,
     localHistoryReplay,
     viewReady,
@@ -346,7 +366,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
         const signal = abortControllerRef.current.signal;
         const succeeded = await resolve(url, true);
         if (succeeded && !signal.aborted && reloadAttempt.current === attempt) {
-          completedLookup.current = url;
+          completedLookup.current = { url, revision: openingRevision };
           setReaderRevision((value) => value + 1);
         }
       } else await articleReaderRef.current?.reload();
@@ -356,7 +376,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
         setReloading(false);
       }
     }
-  }, [entryId, url, abort, resolve, abortControllerRef]);
+  }, [entryId, url, abort, resolve, abortControllerRef, openingRevision]);
 
   // The current URL's downloaded content was rejected.
   const blocked = !!url && blockedUrl === url;

@@ -219,6 +219,27 @@ fn read_pdf_bytes(resource: PathBuf) -> Result<Option<(PathBuf, Vec<u8>)>, Entry
     Ok(Some((resource, bytes)))
 }
 
+/// Read the selected Entry's validated resource by ID in the library or in Trash.
+pub async fn read_by_id(
+    library: &Path,
+    id: &str,
+) -> Result<Option<(PathBuf, Vec<u8>)>, EntryError> {
+    if !crate::library::valid_resource_id(id) {
+        return Ok(None);
+    }
+    let root = library.to_owned();
+    let id = id.to_owned();
+    tokio::task::spawn_blocking(move || {
+        if crate::library::resolve_entry_path_sync(&root, &id)?.is_some() {
+            return read_resource(&root, &id);
+        }
+        crate::library::check_trash_entry_roots(&root)?;
+        read_resource(&crate::library::trash_dir(&root), &id)
+    })
+    .await
+    .map_err(std::io::Error::other)?
+}
+
 /// Read PDF bytes and optionally repair the selected Markdown record through its Entry lane.
 pub async fn read_with_writer(
     library: &Path,

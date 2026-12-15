@@ -665,8 +665,8 @@ export class TauriPlatform implements Platform {
     return ArticleDiagnosticSchema.nullable().parse(result);
   }
 
-  async openStoredPdf(url: string): Promise<void> {
-    await invoke("open_stored_pdf", { url });
+  async openStoredPdf(url: string, entryId?: string): Promise<void> {
+    await invoke("open_stored_pdf", { url, entryId });
   }
 
   async readStoredPdf(
@@ -678,6 +678,11 @@ export class TauriPlatform implements Platform {
       pdfEntryId?: string;
     } | null>("read_stored_pdf", { url });
   }
+
+  readStoredPdfById: Platform["readStoredPdfById"] = (signal, id) =>
+    decorate(invoke).with(abortable, { signal })("read_stored_pdf_by_id", {
+      id,
+    });
 
   async loadArticle(
     signal: AbortSignal,

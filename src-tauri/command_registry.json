@@ -34,6 +34,7 @@
     "commands::articles::load_article",
     "commands::articles::cancel_article_load",
     "commands::articles::read_stored_pdf",
+    "commands::articles::read_stored_pdf_by_id",
     "commands::articles::open_stored_pdf",
     "commands::loader_capture::create_article_diagnostic",
     "commands::loader_capture::add_article_diagnostic_event",

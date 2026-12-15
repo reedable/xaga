@@ -1760,8 +1760,12 @@ export class MockPlatform implements Platform {
     this.emit("onFeedsRefreshed", undefined);
     return { feeds, failures };
   };
-  openStoredPdf: Platform["openStoredPdf"] = async (url) => {
-    if (!(await this.readStoredPdf(new AbortController().signal, url))) {
+  openStoredPdf: Platform["openStoredPdf"] = async (url, entryId) => {
+    const signal = new AbortController().signal;
+    const pdf = entryId
+      ? await this.readStoredPdfById(signal, entryId)
+      : await this.readStoredPdf(signal, url);
+    if (!pdf) {
       this.unsupported("Opening PDFs");
     }
   };
@@ -1775,6 +1779,10 @@ export class MockPlatform implements Platform {
       return { pdfBase64: capturePdfBase64(), pdfEntryId: capturePdf.id };
     }
     return null;
+  };
+  readStoredPdfById: Platform["readStoredPdfById"] = async (signal, id) => {
+    const article = this.data.articles.find((entry) => entry.id === id);
+    return article ? this.readStoredPdf(signal, article.url) : null;
   };
   loadArticle: Platform["loadArticle"] = async (_signal, url) => {
     if (
