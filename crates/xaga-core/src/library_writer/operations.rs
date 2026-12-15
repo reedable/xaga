@@ -272,7 +272,7 @@ pub(super) enum Op {
         published_at: Option<String>,
         updated_at: Option<String>,
         summary: Option<String>,
-        resp: oneshot::Sender<Result<Option<Article>, WriterError>>,
+        resp: oneshot::Sender<Result<Option<Entry>, WriterError>>,
     },
     /// Write a feed's `.atom` (feed lane). Submitted by the orchestration only AFTER every
     /// `WriteFeedEntry` for the feed has completed, preserving the entries-before-atom

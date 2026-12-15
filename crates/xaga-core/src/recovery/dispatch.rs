@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::embeddings::pipeline::annotation_embedding_entry;
 use crate::embeddings::service::Senders;
 use crate::embeddings::{EmbeddingEntry, EmbeddingsDb, EmbeddingsError, Message, Payload, Tier};
-use crate::types::{Article, Feed, Topic};
+use crate::types::{Article, Entry, Feed, Topic};
 
 use super::RepairSink;
 use super::embeddings::repair_startup_embeddings;
@@ -24,6 +24,7 @@ struct DispatchSink<'a> {
         Vec<Topic>,
         Vec<(Article, Vec<String>, crate::tags::AnnotationTagIds)>,
     )>,
+    entries: Option<Vec<Entry>>,
     topic_count: usize,
     article_count: usize,
 }
@@ -33,6 +34,7 @@ impl<'a> DispatchSink<'a> {
         Self {
             senders,
             fresh: fresh.then(|| (Vec::new(), Vec::new())),
+            entries: fresh.then(Vec::new),
             topic_count: 0,
             article_count: 0,
         }
@@ -52,6 +54,17 @@ impl<'a> DispatchSink<'a> {
             let enqueue = |tier, job| self.senders.enqueue(tier, job);
             bulk_insert_topics(topics, write, enqueue).await;
             bulk_insert_articles(articles, write, enqueue).await;
+            bulk_insert_rows(
+                self.entries.take().expect("fresh recovery"),
+                "bulk_insert_entries",
+                write,
+                |entry, rows| {
+                    let ids = entry.tag_ids.as_deref().unwrap_or_default().to_vec();
+                    rows.push(EmbeddingEntry::from_entry(&entry, "", None, ids));
+                    enqueue(Tier::Maintenance, Message::Embed(Payload::Entry(entry)));
+                },
+            )
+            .await;
             bulk_insert_rows(feeds, "bulk_insert_feeds", write, |feed, rows| {
                 rows.push(EmbeddingEntry::from_feed(&feed, None));
                 enqueue(Tier::Maintenance, Message::Embed(Payload::Feed(feed)));
@@ -75,6 +88,16 @@ impl RepairSink for DispatchSink<'_> {
             None => self
                 .senders
                 .enqueue(Tier::Maintenance, Message::Upsert(Payload::Topic(topic))),
+        }
+    }
+
+    fn entry(&mut self, entry: Entry) {
+        self.article_count += 1;
+        if let Some(entries) = &mut self.entries {
+            entries.push(entry);
+        } else {
+            self.senders
+                .enqueue(Tier::Maintenance, Message::Upsert(Payload::Entry(entry)));
         }
     }
 
@@ -220,7 +243,8 @@ async fn bulk_insert_articles(
             rows.push(EmbeddingEntry::from_article(&article, None, tags));
 
             for annotation in &article.annotations {
-                let mut row = annotation_embedding_entry(&article, annotation, Vec::new(), None);
+                let mut row =
+                    annotation_embedding_entry(&article.meta, annotation, Vec::new(), None);
                 row.tags = annotation_tag_ids
                     .get(&annotation.id)
                     .cloned()
@@ -315,10 +339,10 @@ mod tests {
 
     fn article(id: &str) -> Article {
         Article {
-            is_trashed: false,
             note: None,
             meta: Entry {
                 tag_ids: Default::default(),
+                is_trashed: false,
                 has_saved_associations: false,
                 id: id.into(),
                 tags: crate::domain::TagValues::Unknown,

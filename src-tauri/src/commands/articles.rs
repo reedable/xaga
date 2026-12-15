@@ -63,7 +63,7 @@ async fn stored_pdf_result(
     let article = articles::find_saved_article(library, url, writer).await?;
     let pdf_entry_id = article.as_ref().map(|article| article.meta.id.clone());
     if let (Some(state), Some(article)) = (index_saved_entry, article)
-        && !article.is_trashed
+        && !article.meta.is_trashed
     {
         state.enqueue_entry(Tier::Interactive, article);
     }

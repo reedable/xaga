@@ -6,7 +6,7 @@ use thiserror::Error;
 
 use crate::{
     library_writer::{BookmarkOutcome, LibraryWriter, Tier as WriteTier},
-    types::{Article, Entry},
+    types::Entry,
     util::{normalize_url, url_hash12},
 };
 
@@ -162,6 +162,7 @@ fn parse(html: &str) -> Vec<Entry> {
 
         entries.push(Entry {
             tag_ids: Default::default(),
+            is_trashed: false,
             has_saved_associations: false,
             tags: crate::domain::TagValues::Unknown,
             id: url_hash12(&normalized),
@@ -186,9 +187,9 @@ fn parse(html: &str) -> Vec<Entry> {
 // ── Public API ────────────────────────────────────────────────────────────────
 
 pub struct BookmarkImportResult {
-    /// [`Article`]s for Entries newly created by the import, so the caller can enqueue their
+    /// [`Entry`] values for Entries newly created by the import, so the caller can enqueue their
     /// indexing without re-reading the files.
-    pub added: Vec<Article>,
+    pub added: Vec<Entry>,
     /// Entries that already existed, carrying their committed color for cache updates.
     pub updated: Vec<Entry>,
     /// URLs that could not be processed.
@@ -209,7 +210,7 @@ pub async fn import_bookmarks(
 ) -> Result<BookmarkImportResult, BookmarksError> {
     let parsed = parse(html);
     let mut seen = std::collections::HashSet::new();
-    let mut added: Vec<Article> = Vec::new();
+    let mut added: Vec<Entry> = Vec::new();
     let mut updated: Vec<Entry> = Vec::new();
     let mut failed: Vec<String> = Vec::new();
 
@@ -286,7 +287,7 @@ mod tests {
         let colors: Vec<_> = result
             .added
             .iter()
-            .map(|article| article.meta.color.as_deref().unwrap())
+            .map(|entry| entry.color.as_deref().unwrap())
             .collect();
         assert_eq!(colors, ["blue", "green"]);
         let exported = dir.path().join("bookmarks.html");
@@ -335,8 +336,8 @@ mod tests {
         .unwrap();
         assert!(result.failed.is_empty());
         assert_eq!(result.added.len(), 1);
-        assert_eq!(result.added[0].meta.title, "First title");
-        assert_eq!(result.added[0].meta.color.as_deref(), Some("blue"));
+        assert_eq!(result.added[0].title, "First title");
+        assert_eq!(result.added[0].color.as_deref(), Some("blue"));
         assert_eq!(result.updated.len(), 1);
         assert_eq!(result.updated[0].id, id);
         assert_eq!(result.updated[0].color.as_deref(), Some("green"));
@@ -348,9 +349,7 @@ mod tests {
             serde_json::to_value(saved.annotations).unwrap(),
             serde_json::to_value(before.annotations).unwrap()
         );
-        let added = read_article(dir.path(), &result.added[0].meta.id)
-            .await
-            .unwrap();
+        let added = read_article(dir.path(), &result.added[0].id).await.unwrap();
         assert_eq!(added.meta.title, "First title");
         assert_eq!(added.meta.color.as_deref(), Some("blue"));
         writer.shutdown().await;
