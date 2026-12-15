@@ -416,13 +416,13 @@ during the operation.
 
 The rows have short synthetic content and no vectors. The fixture calls the writer
 and embedding service directly, leaving out IPC, webview event handling, and
-concurrent feed or embedding work. `UpsertEntryBatch` has not been measured.
+concurrent feed or embedding work. `UpsertBatch` has not been measured.
 
 ## Entry embedding writes
 
 The Entry row is normally present when vector computation starts. Fresh recovery
 bulk-inserts pending rows and queues Maintenance jobs. An incremental
-`UpsertEntry` reconciles the row and clears an obsolete vector before it queues
+`Upsert` reconciles the row and clears an obsolete vector before it queues
 embedding. The embedding job reads the row to decide whether to reuse the
 vector. Today it saves the result by rebuilding the row, copying reconciled
 fields from the existing row, then deleting and inserting it in two commits.

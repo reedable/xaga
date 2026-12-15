@@ -1,5 +1,5 @@
 use tauri::{AppHandle, State};
-use xaga_core::embeddings::{Job, Tier};
+use xaga_core::embeddings::{Message, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::types::Entry;
 
@@ -56,7 +56,7 @@ async fn set_bookmark(
     let (response, receiver) = tokio::sync::oneshot::channel();
     state.enqueue(
         Tier::Interactive,
-        Job::SyncBookmark {
+        Message::SyncBookmark {
             id,
             color: entry.color.clone(),
             response,

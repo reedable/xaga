@@ -27,8 +27,8 @@ pub(super) async fn save(dir: &std::path::Path, id: &str) -> Article {
         .unwrap()
 }
 
-fn sync_state(id: &str, is_unread: bool) -> Job {
-    Job::SyncState {
+fn sync_state(id: &str, is_unread: bool) -> Message {
+    Message::SyncState {
         entity: EntityRef::new(id, Kind::Entry),
         state: StatePatch {
             is_unread: Some(is_unread),
@@ -104,7 +104,7 @@ async fn batched(
             let (response, done) = tokio::sync::oneshot::channel();
             service.enqueue(
                 Tier::Interactive,
-                Job::SyncStateBatch {
+                Message::SyncStateBatch {
                     ids,
                     response: Some(response),
                 },
@@ -274,17 +274,17 @@ async fn mark_all_read_at_design_scale() {
         let (response, done) = tokio::sync::oneshot::channel();
         service.enqueue(
             Tier::Interactive,
-            Job::SyncStateBatch {
+            Message::SyncStateBatch {
                 ids: ids.clone(),
                 response: Some(response),
             },
         );
         done.await.unwrap();
-        service.enqueue(Tier::Interactive, Job::Compact);
+        service.enqueue(Tier::Interactive, Message::Compact);
         let (response, done) = tokio::sync::oneshot::channel();
         service.enqueue(
             Tier::Interactive,
-            Job::SyncStateBatch {
+            Message::SyncStateBatch {
                 ids: Vec::new(),
                 response: Some(response),
             },

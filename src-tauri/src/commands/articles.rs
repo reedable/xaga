@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
-use xaga_core::embeddings::{EntityRef, Job, StatePatch, Tier};
+use xaga_core::embeddings::{EntityRef, Message, StatePatch, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::persistence::articles;
 use xaga_core::types::{Article, Kind};
@@ -471,7 +471,7 @@ pub async fn read_article(
 
         state.enqueue(
             Tier::Interactive,
-            Job::SyncState {
+            Message::SyncState {
                 entity: EntityRef::new(id, Kind::Entry),
                 state: StatePatch {
                     is_unread: Some(false),
@@ -552,9 +552,9 @@ pub(crate) async fn set_article_note(
         state.enqueue_annotations(article.clone());
         state.enqueue(
             xaga_core::embeddings::Tier::Regular,
-            xaga_core::embeddings::Job::EmbedEntry {
-                article: article.clone(),
-            },
+            xaga_core::embeddings::Message::Embed(xaga_core::embeddings::Payload::Article(
+                article.clone(),
+            )),
         );
         return Ok(article);
     }

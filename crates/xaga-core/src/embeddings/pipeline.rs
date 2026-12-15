@@ -8,7 +8,6 @@ use super::model::Embedder;
 use super::row::{
     article_embed_text, checksum, feed_dates_match, feed_embed_text, topic_embed_text,
 };
-use super::service::EntryUpsert;
 use super::{EmbeddingsDb, EmbeddingsError};
 use crate::types::{Annotation, Article, Entry, Feed, Kind, ListEntity, Topic};
 
@@ -409,15 +408,15 @@ async fn sync_entry_annotations(
 /// its own so one failure does not discard the others. A later upsert of the same
 /// Entry replaces an earlier one. Returns whether every Entry was written.
 pub(crate) async fn sync_entry_rows(
-    upserts: &[EntryUpsert],
+    upserts: &[Article],
     db: &EmbeddingsDb,
     unread_tx: &flume::Sender<Vec<Entry>>,
     bookmarked_tx: &flume::Sender<Entry>,
     annotation_tx: &flume::Sender<ListEntity>,
 ) -> Result<bool, EmbeddingsError> {
-    let latest: std::collections::HashMap<&str, &EntryUpsert> = upserts
+    let latest: std::collections::HashMap<&str, &Article> = upserts
         .iter()
-        .map(|upsert| (upsert.article.meta.id.as_str(), upsert))
+        .map(|upsert| (upsert.meta.id.as_str(), upsert))
         .collect();
     let ids: Vec<String> = latest.keys().map(|id| id.to_string()).collect();
     let existing = db.get_entries(&ids).await?;
@@ -427,9 +426,9 @@ pub(crate) async fn sync_entry_rows(
             .iter()
             .filter_map(|(id, upsert)| {
                 changed_entry_row(
-                    &upsert.article,
+                    &upsert,
                     existing.get(*id),
-                    snapshot_tag_ids(&upsert.article.meta, existing.get(*id)),
+                    snapshot_tag_ids(&upsert.meta, existing.get(*id)),
                     None,
                 )
             })
@@ -462,11 +461,10 @@ pub(crate) async fn sync_entry_rows(
             continue;
         }
         let existing = existing.get(id);
-        if changed.contains(id) && !upsert.article.is_trashed {
-            emit_entry_changes(&upsert.article.meta, existing, unread_tx, bookmarked_tx);
+        if changed.contains(id) && !upsert.is_trashed {
+            emit_entry_changes(&upsert.meta, existing, unread_tx, bookmarked_tx);
         }
-        if let Err(error) =
-            sync_entry_annotations(&upsert.article, existing, db, annotation_tx, None).await
+        if let Err(error) = sync_entry_annotations(&upsert, existing, db, annotation_tx, None).await
         {
             log::error!("sync_annotations failed id={id}: {error}");
             complete = false;
@@ -769,7 +767,24 @@ pub(crate) async fn apply_entry_tag(
     Ok(true)
 }
 
-/// Upsert a Feed row from the saved snapshot, reusing its vector when the title and description match.
+/// Upsert a Feed row without computing a vector. Date and pin changes preserve
+/// a vector whose inputs are still current.
+pub(crate) async fn sync_feed_row(feed: &Feed, db: &EmbeddingsDb) -> Result<(), EmbeddingsError> {
+    let mut row = EmbeddingEntry::from_feed(feed, None);
+    if let Some(existing) = db.get_entry(&feed.id).await? {
+        if existing.kind == Kind::Feed && existing.checksum == row.checksum {
+            if existing.is_pinned == feed.is_pinned
+                && feed_dates_match(feed, &existing.created_at, &existing.updated_at)
+            {
+                return Ok(());
+            }
+            row.vector = existing.vector;
+        }
+    }
+    db.upsert(row).await
+}
+
+/// Complete the pending vector on the Feed row written by the upsert.
 pub(crate) async fn embed_feed(
     feed: &Feed,
     embedder: &Arc<Embedder>,
@@ -790,25 +805,17 @@ where
     F: FnOnce(String, String) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
 {
-    let existing = db.get_entry(&feed.id).await?.filter(|row| {
-        row.kind == Kind::Feed
-            && can_reuse_vector(row, || checksum(&feed.title, feed_embed_text(feed)))
-    });
-    if let Some(row) = &existing {
-        if row.is_pinned == feed.is_pinned
-            && feed_dates_match(feed, &row.created_at, &row.updated_at)
-        {
-            return Ok(());
-        }
-    }
-
-    let vector = match existing.and_then(|row| row.vector) {
-        Some(vector) => vector,
-        None => embed(feed.title.clone(), feed_embed_text(feed).to_string()).await?,
+    let Some(mut row) = db.get_entry(&feed.id).await? else {
+        return Ok(());
     };
-    db.upsert(EmbeddingEntry::from_feed(feed, Some(vector)))
-        .await?;
-    Ok(())
+    if row.kind != Kind::Feed
+        || row.vector.is_some()
+        || row.checksum != checksum(&feed.title, feed_embed_text(feed))
+    {
+        return Ok(());
+    }
+    row.vector = Some(embed(feed.title.clone(), feed_embed_text(feed).to_string()).await?);
+    db.upsert(row).await
 }
 
 #[cfg(test)]
@@ -900,6 +907,15 @@ mod tests {
         db.upsert(wrong_kind).await.unwrap();
 
         let vector = vec![0.125; 384];
+        sync_feed_row(&feed, &db).await.unwrap();
+        assert!(
+            db.get_entry(&feed.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .vector
+                .is_none()
+        );
         embed_feed_with(&feed, &db, |_, _| std::future::ready(Ok(vector.clone())))
             .await
             .unwrap();
@@ -910,6 +926,7 @@ mod tests {
         for updated_at in ["2026-01-02T00:00:00Z", "2026-02-01T00:00:00Z"] {
             feed.is_pinned = true;
             feed.updated_at = Some(updated_at.to_owned());
+            sync_feed_row(&feed, &db).await.unwrap();
             embed_feed_with(&feed, &db, |_, _| async {
                 panic!("Feed metadata must not invalidate the vector");
             })

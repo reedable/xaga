@@ -51,13 +51,13 @@ async fn save_article(writer: &LibraryWriter, i: usize) -> Article {
     article
 }
 
-async fn mark_read(writer: &LibraryWriter, id: &str) -> Job {
+async fn mark_read(writer: &LibraryWriter, id: &str) -> Message {
     let saved = writer
         .set_entry_unread(WriteTier::Interactive, id.to_owned(), false)
         .await
         .unwrap();
     assert!(!saved.is_unread);
-    Job::SyncState {
+    Message::SyncState {
         entity: EntityRef::new(id, Kind::Entry),
         state: StatePatch {
             is_unread: Some(saved.is_unread),
@@ -125,8 +125,8 @@ async fn probe(
 async fn sample_list(
     stage: &str,
     db: &EmbeddingsDb,
-    interactive: &flume::Sender<Job>,
-    regular: &flume::Sender<Job>,
+    interactive: &flume::Sender<Message>,
+    regular: &flume::Sender<Message>,
     stop: &AtomicBool,
     list_count: usize,
 ) {
@@ -167,9 +167,7 @@ fn enqueue_embeddings(service: &EmbeddingService, articles: &[Article]) {
     for article in articles {
         service.enqueue(
             Tier::Regular,
-            Job::EmbedEntry {
-                article: article.clone(),
-            },
+            Message::Embed(Payload::Article(article.clone())),
         );
     }
 }

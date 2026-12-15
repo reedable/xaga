@@ -3,12 +3,11 @@
 //! embedding, deletes, and the reverse-index rebuild.
 
 use std::path::Path;
-use std::sync::Arc;
 
-use crate::embeddings::pipeline::{annotation_embedding_entry, embed_feed};
+use crate::embeddings::pipeline::annotation_embedding_entry;
 use crate::embeddings::service::Senders;
-use crate::embeddings::{Embedder, EmbeddingEntry, EmbeddingsDb, EmbeddingsError, Job, Tier};
-use crate::types::{Article, Topic};
+use crate::embeddings::{EmbeddingEntry, EmbeddingsDb, EmbeddingsError, Message, Payload, Tier};
+use crate::types::{Article, Feed, Topic};
 
 use super::RepairSink;
 use super::embeddings::repair_startup_embeddings;
@@ -42,7 +41,7 @@ impl<'a> DispatchSink<'a> {
     /// Fresh recovery only: bulk-insert the collected rows and queue their embeds. A no-op when
     /// incremental (already enqueued during the walk). Topics first so they embed before articles.
     /// Returns whether every batch was written.
-    async fn flush(&mut self, db: &EmbeddingsDb) -> bool {
+    async fn flush(&mut self, db: &EmbeddingsDb, feeds: Vec<Feed>) -> bool {
         let failed = std::cell::Cell::new(false);
         if let Some((topics, articles)) = self.fresh.take() {
             let write = async |rows| {
@@ -53,6 +52,16 @@ impl<'a> DispatchSink<'a> {
             let enqueue = |tier, job| self.senders.enqueue(tier, job);
             bulk_insert_topics(topics, write, enqueue).await;
             bulk_insert_articles(articles, write, enqueue).await;
+            bulk_insert_rows(feeds, "bulk_insert_feeds", write, |feed, rows| {
+                rows.push(EmbeddingEntry::from_feed(&feed, None));
+                enqueue(Tier::Maintenance, Message::Embed(Payload::Feed(feed)));
+            })
+            .await;
+        } else {
+            for feed in feeds {
+                self.senders
+                    .enqueue(Tier::Maintenance, Message::Upsert(Payload::Feed(feed)));
+            }
         }
         !failed.get()
     }
@@ -65,7 +74,7 @@ impl RepairSink for DispatchSink<'_> {
             Some((topics, _)) => topics.push(topic),
             None => self
                 .senders
-                .enqueue(Tier::Maintenance, Job::UpsertTopic { topic }),
+                .enqueue(Tier::Maintenance, Message::Upsert(Payload::Topic(topic))),
         }
     }
 
@@ -78,9 +87,10 @@ impl RepairSink for DispatchSink<'_> {
         self.article_count += 1;
         match &mut self.fresh {
             Some((_, articles)) => articles.push((article, tag_ids, annotation_tag_ids)),
-            None => self
-                .senders
-                .enqueue(Tier::Maintenance, Job::UpsertEntry { article }),
+            None => self.senders.enqueue(
+                Tier::Maintenance,
+                Message::Upsert(Payload::Article(article)),
+            ),
         }
     }
 }
@@ -88,7 +98,7 @@ impl RepairSink for DispatchSink<'_> {
 /// Walks the library and repairs the embeddings, streaming the corrections onto the service's tiers.
 /// Lives here (the bridge), not in `embeddings`, so the filesystem reads it performs
 /// (`repair_startup_embeddings`, `list_topics`) stay out of the indexing layer.
-/// Driven by the service's control loop via `Job::StartRecovery`.
+/// Driven by the service's control loop via `Message::StartRecovery`.
 ///
 /// Topics are enqueued before articles so they index first. Recovery is system-initiated, so its
 /// work rides the Maintenance tier (lowest precedence) — except topic embedding, which is always
@@ -96,7 +106,6 @@ impl RepairSink for DispatchSink<'_> {
 pub(crate) async fn dispatch_recovery(
     library_dir: &Path,
     db: &EmbeddingsDb,
-    embedder: &Arc<Embedder>,
     senders: &Senders,
     writer: &crate::library_writer::LibraryWriter,
     reconciled: Option<tokio::sync::oneshot::Sender<bool>>,
@@ -126,29 +135,20 @@ pub(crate) async fn dispatch_recovery(
         }
     };
 
-    // Fresh recovery: flush the collected rows via the bulk path. Incremental already streamed.
-    let mut complete = sink.flush(db).await && residue.complete;
-
+    let feed_count = residue.to_embed_feeds.len();
+    let complete = sink.flush(db, residue.to_embed_feeds).await && residue.complete;
     log::info!(
-        "recovery: {} topics + {} articles repaired, {} feeds to embed, {} to delete",
+        "recovery: {} topics + {} articles repaired, {} feeds to repair, {} to delete",
         sink.topic_count,
         sink.article_count,
-        residue.to_embed_feeds.len(),
+        feed_count,
         residue.to_delete.len(),
     );
-
-    // Embed feed rows synchronously (few; run here in the bridge).
-    for feed in &residue.to_embed_feeds {
-        if let Err(e) = embed_feed(feed, embedder, db).await {
-            log::error!("recovery: embed feed {}: {e}", feed.id);
-            complete = false;
-        }
-    }
 
     // All deletes (entities + stale feed rows) as a single batch (one LanceDB version).
     senders.enqueue(
         Tier::Maintenance,
-        Job::DeleteBatch {
+        Message::DeleteBatch {
             ids: residue.to_delete,
         },
     );
@@ -161,14 +161,14 @@ pub(crate) async fn dispatch_recovery(
         } else {
             senders.enqueue(
                 Tier::Maintenance,
-                Job::ConfirmRecovery { complete, response },
+                Message::ConfirmRecovery { complete, response },
             );
         }
     }
 
     // After all background work drains, compact + prune, then (re)build scalar indexes.
-    senders.enqueue(Tier::Maintenance, Job::Compact);
-    senders.enqueue(Tier::Maintenance, Job::EnsureIndexes);
+    senders.enqueue(Tier::Maintenance, Message::Compact);
+    senders.enqueue(Tier::Maintenance, Message::EnsureIndexes);
 }
 
 /// Batch size for the fresh-recovery bulk inserts. Safe only when the table has no pre-existing
@@ -210,7 +210,7 @@ async fn flush_rows(
 async fn bulk_insert_articles(
     articles: Vec<(Article, Vec<String>, crate::tags::AnnotationTagIds)>,
     write: impl AsyncFnMut(Vec<EmbeddingEntry>) -> Result<(), EmbeddingsError>,
-    mut enqueue: impl FnMut(Tier, Job),
+    mut enqueue: impl FnMut(Tier, Message),
 ) {
     bulk_insert_rows(
         articles,
@@ -228,7 +228,7 @@ async fn bulk_insert_articles(
                 rows.push(row);
             }
 
-            enqueue(Tier::Maintenance, Job::EmbedEntry { article });
+            enqueue(Tier::Maintenance, Message::Embed(Payload::Article(article)));
         },
     )
     .await;
@@ -238,12 +238,12 @@ async fn bulk_insert_articles(
 async fn bulk_insert_topics(
     topics: Vec<Topic>,
     write: impl AsyncFnMut(Vec<EmbeddingEntry>) -> Result<(), EmbeddingsError>,
-    mut enqueue: impl FnMut(Tier, Job),
+    mut enqueue: impl FnMut(Tier, Message),
 ) {
     bulk_insert_rows(topics, "bulk_insert_topics", write, |topic, rows| {
         rows.push(EmbeddingEntry::from_topic(&topic, None));
         // Topic embeddings stay Interactive even when scheduled by recovery.
-        enqueue(Tier::Interactive, Job::EmbedTopic { topic });
+        enqueue(Tier::Interactive, Message::Embed(Payload::Topic(topic)));
     })
     .await;
 }
@@ -294,7 +294,7 @@ mod tests {
                 result
             },
             |tier, job| {
-                let Job::EmbedTopic { topic } = job else {
+                let Message::Embed(Payload::Topic(topic)) = job else {
                     panic!("expected a Topic embedding job");
                 };
                 events.borrow_mut().push(Event::Enqueue(tier, topic.id));
@@ -381,7 +381,7 @@ mod tests {
                 Ok(())
             },
             |tier, job| {
-                let Job::EmbedEntry { article } = job else {
+                let Message::Embed(Payload::Article(article)) = job else {
                     panic!("expected an Article embedding job");
                 };
                 events

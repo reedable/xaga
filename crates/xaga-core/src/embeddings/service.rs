@@ -48,10 +48,10 @@ pub struct StatePatch {
 }
 
 /// The unit of work for the embedding service: a semantic action plus (where
-/// relevant) the entity it acts on. The tier a `Job` is enqueued on — not the
+/// relevant) the entity it acts on. The tier a `Message` is enqueued on — not the
 /// variant — sets its priority, so the same action may ride different tiers
-/// (e.g. `EmbedEntry` on Regular from a live save, Maintenance from recovery).
-pub enum Job {
+/// (e.g. `Embed(Payload::Article(...))` on Regular from a live save, Maintenance from recovery).
+pub enum Message {
     SetAnnotationTag(crate::tags::AnnotationTagChange),
     SetEntryTag(crate::tags::EntryTagChange),
     /// Count populations and reserve the explicit merge in the cache write order.
@@ -94,28 +94,16 @@ pub enum Job {
         id: String,
         response: tokio::sync::oneshot::Sender<Result<(), EmbeddingsError>>,
     },
-    /// Entry created/edited: sync the row from the carried `Article`, then defer an
-    /// `EmbedEntry` follow-up (carrying the same object) if the checksum changed.
-    /// The producer holds the domain object; merged tag identities may require
-    /// a fresh source assignment read before indexing.
-    UpsertEntry {
-        article: Article,
-    },
-    /// [`Job::UpsertEntry`] for many Entries, writing their rows together. Producers
-    /// queue at most [`INDEX_BATCH_SIZE`] per job so other work can run between jobs.
-    UpsertEntryBatch {
-        upserts: Vec<EntryUpsert>,
-    },
+    /// Reconcile the entity row before scheduling vector work.
+    Upsert(Payload),
+    /// Reconcile multiple rows. Article runs are written in bounded batches.
+    UpsertBatch(Vec<Payload>),
     /// Copy the saved reading state and color of many Entries to their rows. The
     /// values are read from the files when the job runs: a later change can be saved
     /// and queued before this job is. `response` fires when the rows are written.
     SyncStateBatch {
         ids: Vec<String>,
         response: Option<tokio::sync::oneshot::Sender<()>>,
-    },
-    /// Topic created/edited: sync the row from the carried `Topic`, then defer an `EmbedTopic`.
-    UpsertTopic {
-        topic: Topic,
     },
     /// Reconcile an entry's annotation rows (embedder-free) from the carried `Article`.
     SyncAnnotations {
@@ -127,18 +115,8 @@ pub enum Job {
     },
 
     // ── Embedding (ONNX vector compute) ──
-    /// Compute/refresh an entry vector from the carried `Article` (checksum-gated).
-    EmbedEntry {
-        article: Article,
-    },
-    /// Compute/refresh a topic vector from the carried `Topic` (checksum-gated).
-    EmbedTopic {
-        topic: Topic,
-    },
-    /// Compute/refresh a feed row's vector from the carried domain `Feed` (feeds have no `.md`).
-    EmbedFeed {
-        feed: Feed,
-    },
+    /// Compute or refresh the entity's vector if the indexed inputs still match.
+    Embed(Payload),
 
     // ── Maintenance ──
     /// Bulk-delete a batch of ids in one LanceDB operation (one version, not N).
@@ -169,12 +147,15 @@ pub enum Job {
 /// Most Entries a batch job writes per database commit.
 pub const INDEX_BATCH_SIZE: usize = 64;
 
-/// One Entry of a [`Job::UpsertEntryBatch`], carrying what [`Job::UpsertEntry`] does.
-pub struct EntryUpsert {
-    pub article: Article,
+/// Entity snapshots carried by indexing actions.
+#[derive(Debug)]
+pub enum Payload {
+    Article(Article),
+    Topic(Topic),
+    Feed(Feed),
 }
 
-/// Priority tiers. A `Job` is enqueued onto exactly one tier; the loop drains
+/// Priority tiers. A `Message` is enqueued onto exactly one tier; the loop drains
 /// strictly Control > Interactive > Regular > Maintenance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tier {
@@ -185,11 +166,11 @@ pub enum Tier {
 }
 
 impl Tier {
-    /// Helper for entry embeds only: given the tier an `UpsertEntry` arrived on, the tier its
-    /// deferred `EmbedEntry` follow-up rides — one step toward Maintenance, floored there
+    /// Helper for entry embeds only: given the tier an `Upsert` arrived on, the tier its
+    /// deferred `Embed(Payload::Article(...))` follow-up rides — one step toward Maintenance, floored there
     /// (Control/Interactive → Regular; Regular/Maintenance → Maintenance). This is a convenience,
     /// not the routing authority, and topic embedding does not use it (topics are always
-    /// Interactive — see `Job::UpsertTopic` in `handle_job`).
+    /// Interactive — see the collection upsert handler in `handle_job`).
     fn embed_follow(self) -> Tier {
         match self {
             Tier::Control | Tier::Interactive => Tier::Regular,
@@ -203,14 +184,14 @@ impl Tier {
 /// enqueue work onto the service tiers.
 #[derive(Clone)]
 pub(crate) struct Senders {
-    control: flume::Sender<Job>,
-    interactive: flume::Sender<Job>,
-    regular: flume::Sender<Job>,
-    maintenance: flume::Sender<Job>,
+    control: flume::Sender<Message>,
+    interactive: flume::Sender<Message>,
+    regular: flume::Sender<Message>,
+    maintenance: flume::Sender<Message>,
 }
 
 impl Senders {
-    pub(crate) fn enqueue(&self, tier: Tier, job: Job) {
+    pub(crate) fn enqueue(&self, tier: Tier, job: Message) {
         let tx = match tier {
             Tier::Control => &self.control,
             Tier::Interactive => &self.interactive,
@@ -286,10 +267,10 @@ impl EmbeddingService {
         // reads see the service's writes (and the post-compaction reload) without a per-read reload.
         let read_db = db.clone();
 
-        let (control_tx, control_rx) = flume::unbounded::<Job>();
-        let (interactive_tx, interactive_rx) = flume::unbounded::<Job>();
-        let (regular_tx, regular_rx) = flume::unbounded::<Job>();
-        let (maintenance_tx, maintenance_rx) = flume::unbounded::<Job>();
+        let (control_tx, control_rx) = flume::unbounded::<Message>();
+        let (interactive_tx, interactive_rx) = flume::unbounded::<Message>();
+        let (regular_tx, regular_rx) = flume::unbounded::<Message>();
+        let (maintenance_tx, maintenance_rx) = flume::unbounded::<Message>();
         let (priority_drained_tx, priority_drained_rx) = flume::unbounded::<()>();
         let (background_drained_tx, background_drained_rx) = flume::unbounded::<()>();
         let (unread_changed_tx, unread_changed_rx) = flume::unbounded();
@@ -372,7 +353,7 @@ impl EmbeddingService {
     /// Enqueues a job onto the given priority tier. The tier *is* the priority;
     /// the same job may be enqueued on different tiers. This is the single
     /// producer surface used by the command layer.
-    pub fn enqueue(&self, tier: Tier, job: Job) {
+    pub fn enqueue(&self, tier: Tier, job: Message) {
         self.senders.enqueue(tier, job);
     }
 
@@ -405,7 +386,7 @@ impl EmbeddingService {
     pub fn trigger_recovery(&self, library_dir: PathBuf) {
         self.senders.enqueue(
             Tier::Control,
-            Job::StartRecovery {
+            Message::StartRecovery {
                 library_dir,
                 reconciled: None,
             },
@@ -419,7 +400,7 @@ impl EmbeddingService {
         let (response, reconciled) = tokio::sync::oneshot::channel();
         self.senders.enqueue(
             Tier::Control,
-            Job::StartRecovery {
+            Message::StartRecovery {
                 library_dir,
                 reconciled: Some(response),
             },
@@ -435,7 +416,7 @@ impl EmbeddingService {
     /// Resets the embeddings DB and re-runs recovery (non-blocking).
     pub fn reset(&self, library_dir: PathBuf) {
         self.senders
-            .enqueue(Tier::Control, Job::Reset { library_dir });
+            .enqueue(Tier::Control, Message::Reset { library_dir });
     }
 
     /// Marks the service as needing a restart after shutdown.  Must be called
@@ -500,10 +481,10 @@ impl CompactionInterval {
 #[allow(clippy::too_many_arguments)]
 async fn run_loop(
     shutdown: Arc<tokio::sync::Notify>,
-    control_rx: flume::Receiver<Job>,
-    interactive_rx: flume::Receiver<Job>,
-    regular_rx: flume::Receiver<Job>,
-    maintenance_rx: flume::Receiver<Job>,
+    control_rx: flume::Receiver<Message>,
+    interactive_rx: flume::Receiver<Message>,
+    regular_rx: flume::Receiver<Message>,
+    maintenance_rx: flume::Receiver<Message>,
     senders: Senders,
     priority_drained_tx: flume::Sender<()>,
     background_drained_tx: flume::Sender<()>,
@@ -557,7 +538,7 @@ async fn run_loop(
             // T0 — Control: App-wide commands (and commands only)
             //      StartRecovery, Reset, Shutdown, etc
             result = control_rx.recv_async() => match result {
-                Ok(Job::StartRecovery { library_dir: dir, reconciled }) => {
+                Ok(Message::StartRecovery { library_dir: dir, reconciled }) => {
                     correction_failed = false;
                     match crate::tags::Tags::read(&dir).await {
                         Ok(store) => remember_merges(&mut merged_tags, &store.snapshot()),
@@ -566,23 +547,22 @@ async fn run_loop(
                     annotation_parents.clear();
                     tag_changes.retain(|_, changes| changes.keys().any(|id| merged_tags.contains(id)));
                     log::info!("embedding service: starting recovery for {}", dir.display());
-                    crate::recovery::dispatch::dispatch_recovery(&dir, &db, &embedder, &senders, &writer, reconciled).await;
+                    crate::recovery::dispatch::dispatch_recovery(&dir, &db, &senders, &writer, reconciled).await;
                     log::info!("embedding service: recovery dispatch complete");
                 }
-                Ok(Job::Reset { library_dir: dir }) => {
+                Ok(Message::Reset { library_dir: dir }) => {
                     if let Err(e) = db.reset().await {
                         log::error!("embedding service: reset failed: {e}");
                     } else {
-                        senders.enqueue(Tier::Control, Job::StartRecovery { library_dir: dir, reconciled: None });
+                        senders.enqueue(Tier::Control, Message::StartRecovery { library_dir: dir, reconciled: None });
                     }
                 }
                 Ok(_) => log::warn!("control tier: unexpected non-control job"),
                 Err(_) => { log::warn!("control tier: disconnected"); break; }
             },
 
-            // T1 — Interactive: User initiated activity
-            //      All user initiated CRUD except embedding
-            //      Topic embedding is on this channel
+            // T1 — Interactive: User initiated activity, including both Feed
+            //      messages for add and edit, plus all Topic embeddings.
 
             result = interactive_rx.recv_async() => match result {
                 Ok(job) => {
@@ -610,7 +590,7 @@ async fn run_loop(
             },
 
             // T2 — Regular: ONNX vector compute.
-            //      All user initiated embedding except Topics embedding
+            //      Deferred Article embeds from Interactive upserts.
 
             result = regular_rx.recv_async() => match result {
                 Ok(job) => {
@@ -623,8 +603,8 @@ async fn run_loop(
             // T3 — Maintenance: System maintenance tasks, such as the side effect of recovery
             //      The Recovery command is dispatched via Control, but its side effects, such
             //      as resulting CRUD operations include embeddings are maintenance.
-            //      Topic embeddings, however, is one exception, which goes though Interactive
-            //      even if it is a side effect of system activity.
+            //      Feed upserts and embeds for import, refresh, and recovery.
+            //      Topic embeds always run at Interactive.
 
             result = maintenance_rx.recv_async() => match result {
                 Ok(job) => {
@@ -643,7 +623,7 @@ async fn run_loop(
                         let _ = priority_drained_tx.send(());
                     }
 
-                    let resets_interval = matches!(job, Job::Compact | Job::EnsureIndexes);
+                    let resets_interval = matches!(job, Message::Compact | Message::EnsureIndexes);
                     handle_job(job, Tier::Maintenance, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer, &mut correction_failed).await;
 
                     if resets_interval {
@@ -965,18 +945,44 @@ async fn can_sync_article(writer: &crate::library_writer::LibraryWriter, id: &st
     }
 }
 
+async fn upsert_collection(
+    payload: Payload,
+    arrival: Tier,
+    db: &EmbeddingsDb,
+    senders: &Senders,
+    correction_failed: &mut bool,
+) {
+    let (result, id, embed_tier) = match &payload {
+        Payload::Topic(topic) => (
+            sync_topic_row(topic, db).await,
+            &topic.id,
+            Tier::Interactive,
+        ),
+        Payload::Feed(feed) => (
+            super::pipeline::sync_feed_row(feed, db).await,
+            &feed.id,
+            arrival,
+        ),
+        Payload::Article(_) => unreachable!("Article upserts use the Entry row pipeline"),
+    };
+    if let Err(error) = result {
+        log::error!("upsert failed id={id}: {error}");
+        *correction_failed = true;
+    }
+    senders.enqueue(embed_tier, Message::Embed(payload));
+}
+
 /// Applies the checks and tag corrections an upsert needs before its row is
 /// written. False when the Entry must be skipped.
 async fn prepare_upsert(
     writer: &crate::library_writer::LibraryWriter,
     db: &EmbeddingsDb,
-    upsert: &mut EntryUpsert,
+    article: &mut Article,
     tag_changes: &std::collections::HashMap<String, std::collections::HashMap<String, bool>>,
     merged_tags: &std::collections::HashSet<String>,
     annotation_parents: &std::collections::HashSet<String>,
     correction_failed: &mut bool,
 ) -> bool {
-    let article = &mut upsert.article;
     if !can_sync_article_snapshot(writer, article).await {
         return false;
     }
@@ -1005,7 +1011,7 @@ async fn prepare_upsert(
 
 #[allow(clippy::too_many_arguments)]
 async fn upsert_entries(
-    upserts: Vec<EntryUpsert>,
+    upserts: Vec<Article>,
     arrival: Tier,
     writer: &crate::library_writer::LibraryWriter,
     db: &EmbeddingsDb,
@@ -1053,9 +1059,7 @@ async fn upsert_entries(
         for upsert in prepared {
             senders.enqueue(
                 arrival.embed_follow(),
-                Job::EmbedEntry {
-                    article: upsert.article,
-                },
+                Message::Embed(Payload::Article(upsert)),
             );
         }
     }
@@ -1078,13 +1082,13 @@ async fn sync_saved_states(
     super::pipeline::apply_saved_states(db, saved, &events.unread, &events.bookmarked).await
 }
 
-/// Executes a single work `Job`. The control-flow variants (Shutdown / Reset /
+/// Executes a single work `Message`. The control-flow variants (Shutdown / Reset /
 /// StartRecovery) are handled by the loop's control arm, not here. `arrival` is the tier
 /// the job was dequeued from; deferred embeddings follow the existing tier policy,
 /// while tag conversion continuations retain their arriving priority.
 #[allow(clippy::too_many_arguments)]
 async fn handle_job(
-    job: Job,
+    job: Message,
     arrival: Tier,
     db: &EmbeddingsDb,
     embedder: &Arc<Embedder>,
@@ -1097,17 +1101,17 @@ async fn handle_job(
     correction_failed: &mut bool,
 ) {
     match job {
-        Job::ConfirmRecovery { complete, response } => {
+        Message::ConfirmRecovery { complete, response } => {
             let _ = response.send(complete && !*correction_failed);
         }
-        Job::PreviewTagMerge {
+        Message::PreviewTagMerge {
             source,
             destination,
             response,
         } => {
             let _ = response.send(crate::tags::merge::losing_id(db, &source, &destination).await);
         }
-        Job::BeginTagMerge {
+        Message::BeginTagMerge {
             source,
             destination,
             confirmed,
@@ -1123,21 +1127,21 @@ async fn handle_job(
             .await;
             if let Ok(snapshot) = &result {
                 remember_merges(merged_tags, snapshot);
-                senders.enqueue(arrival, Job::ContinueTagConversion { id: source });
+                senders.enqueue(arrival, Message::ContinueTagConversion { id: source });
             }
             let _ = response.send(result);
         }
-        Job::ContinueTagConversion { id } | Job::DeleteTag { id } => {
+        Message::ContinueTagConversion { id } | Message::DeleteTag { id } => {
             match crate::tags::conversion::step(writer, db, &id).await {
                 Ok(true)
                 | Err(crate::library_writer::WriterError::Tags(crate::tags::TagsError::Stale)) => {
-                    senders.enqueue(arrival, Job::ContinueTagConversion { id })
+                    senders.enqueue(arrival, Message::ContinueTagConversion { id })
                 }
                 Ok(false) => {}
                 Err(error) => writer.report_tag_error(error),
             }
         }
-        Job::SetAnnotationTag(change) => {
+        Message::SetAnnotationTag(change) => {
             annotation_parents.insert(change.entry_id.clone());
             // Reading the current source also handles a later removal or merge.
             // Missing/replaced targets never create cache rows.
@@ -1153,7 +1157,7 @@ async fn handle_job(
                 }
             }
         }
-        Job::SetEntryTag(mut change) => {
+        Message::SetEntryTag(mut change) => {
             if merged_tags.contains(&change.tag_id) {
                 tag_changes
                     .entry(change.entry_id.clone())
@@ -1197,7 +1201,7 @@ async fn handle_job(
                 log::error!("set_entry_tag failed id={}: {e}", change.entry_id);
             }
         }
-        Job::SyncState { entity, state } => {
+        Message::SyncState { entity, state } => {
             #[cfg(test)]
             if std::env::var_os("XAGA_BURST_ROWS").is_some() {
                 eprintln!(
@@ -1220,7 +1224,7 @@ async fn handle_job(
                 log::error!("sync_state failed id={}: {e}", entity.id);
             }
         }
-        Job::SyncBookmark {
+        Message::SyncBookmark {
             id,
             color,
             response,
@@ -1228,12 +1232,15 @@ async fn handle_job(
             let result = sync_bookmark(writer.library_dir(), db, events, &id, color).await;
             let _ = response.send(result);
         }
-        Job::ReconcileArticleTrash { id, response } => {
+        Message::ReconcileArticleTrash { id, response } => {
             let result = reconcile_article_trash(writer, db, events, &id)
                 .await
                 .map(|article| {
                     if let Some(article) = article {
-                        senders.enqueue(arrival.embed_follow(), Job::EmbedEntry { article });
+                        senders.enqueue(
+                            arrival.embed_follow(),
+                            Message::Embed(Payload::Article(article)),
+                        );
                     } else {
                         annotation_parents.remove(&id);
                         tag_changes.remove(&id);
@@ -1241,12 +1248,11 @@ async fn handle_job(
                 });
             let _ = response.send(result);
         }
-        Job::UpsertEntry { article } => {
-            let mut upsert = EntryUpsert { article };
+        Message::Upsert(Payload::Article(mut article)) => {
             if !prepare_upsert(
                 writer,
                 db,
-                &mut upsert,
+                &mut article,
                 tag_changes,
                 merged_tags,
                 annotation_parents,
@@ -1256,7 +1262,6 @@ async fn handle_job(
             {
                 return;
             }
-            let EntryUpsert { article } = upsert;
             if let Err(e) = super::pipeline::sync_entry_row_with_tag_changes(
                 &article,
                 db,
@@ -1274,24 +1279,43 @@ async fn handle_job(
             }
             // Defer the ONNX embed to the appropriate lower tier, carrying the object forward
             // so the embed pass never re-reads the file.
-            senders.enqueue(arrival.embed_follow(), Job::EmbedEntry { article });
+            senders.enqueue(
+                arrival.embed_follow(),
+                Message::Embed(Payload::Article(article)),
+            );
         }
-        Job::UpsertEntryBatch { upserts } => {
-            upsert_entries(
-                upserts,
-                arrival,
-                writer,
-                db,
-                senders,
-                events,
-                tag_changes,
-                merged_tags,
-                annotation_parents,
-                correction_failed,
-            )
-            .await;
+        Message::UpsertBatch(payloads) => {
+            let mut payloads = payloads.into_iter().peekable();
+            while let Some(payload) = payloads.next() {
+                match payload {
+                    Payload::Article(article) => {
+                        let mut articles = vec![article];
+                        while matches!(payloads.peek(), Some(Payload::Article(_))) {
+                            if let Some(Payload::Article(article)) = payloads.next() {
+                                articles.push(article);
+                            }
+                        }
+                        upsert_entries(
+                            articles,
+                            arrival,
+                            writer,
+                            db,
+                            senders,
+                            events,
+                            tag_changes,
+                            merged_tags,
+                            annotation_parents,
+                            correction_failed,
+                        )
+                        .await;
+                    }
+                    payload => {
+                        upsert_collection(payload, arrival, db, senders, correction_failed).await
+                    }
+                }
+            }
         }
-        Job::SyncStateBatch { ids, response } => {
+        Message::SyncStateBatch { ids, response } => {
             for ids in ids.chunks(INDEX_BATCH_SIZE) {
                 if let Err(e) = sync_saved_states(writer.library_dir(), db, events, ids).await {
                     log::error!("sync_state batch failed n={}: {e}", ids.len());
@@ -1301,18 +1325,10 @@ async fn handle_job(
                 let _ = response.send(());
             }
         }
-        Job::UpsertTopic { topic } => {
-            if let Err(e) = sync_topic_row(&topic, db).await {
-                log::error!("upsert_topic failed id={}: {e}", topic.id);
-                *correction_failed = true;
-            }
-            // All topic embeddings are dispatched at Interactive priority, regardless of the
-            // arriving tier, per the priority definitions documented in `run_loop` (T1). This
-            // does not use `embed_follow`: that helper only encodes the entry "step toward
-            // Maintenance" rule and is not the authority for topic routing.
-            senders.enqueue(Tier::Interactive, Job::EmbedTopic { topic });
+        Message::Upsert(payload) => {
+            upsert_collection(payload, arrival, db, senders, correction_failed).await
         }
-        Job::EmbedEntry { article } => {
+        Message::Embed(Payload::Article(article)) => {
             if !can_sync_article_snapshot(writer, &article).await {
                 return;
             }
@@ -1327,17 +1343,17 @@ async fn handle_job(
                 log::error!("embed_entry failed id={}: {e}", article.meta.id);
             }
         }
-        Job::EmbedTopic { topic } => {
+        Message::Embed(Payload::Topic(topic)) => {
             if let Err(e) = embed_topic_vector(&topic, embedder, db).await {
                 log::error!("embed_topic failed id={}: {e}", topic.id);
             }
         }
-        Job::EmbedFeed { feed } => {
+        Message::Embed(Payload::Feed(feed)) => {
             if let Err(e) = embed_feed(&feed, embedder, db).await {
                 log::error!("embed_feed failed id={}: {e}", feed.id);
             }
         }
-        Job::SyncAnnotations { mut article } => {
+        Message::SyncAnnotations { mut article } => {
             if !can_sync_article(writer, &article.meta.id).await {
                 return;
             }
@@ -1360,14 +1376,14 @@ async fn handle_job(
                 log::error!("sync_annotations failed id={}: {e}", article.meta.id);
             }
         }
-        Job::Delete { entity } => {
+        Message::Delete { entity } => {
             annotation_parents.remove(&entity.id);
             tag_changes.remove(&entity.id);
             if let Err(e) = db.delete_by_id(&entity.id).await {
                 log::error!("delete failed id={}: {e}", entity.id);
             }
         }
-        Job::DeleteBatch { ids } => {
+        Message::DeleteBatch { ids } => {
             for id in &ids {
                 annotation_parents.remove(id);
                 tag_changes.remove(id);
@@ -1378,17 +1394,17 @@ async fn handle_job(
                 *correction_failed = true;
             }
         }
-        Job::Compact => {
+        Message::Compact => {
             db.compact_and_report("maintenance tier: compaction starting", "compact failed")
                 .await;
         }
-        Job::EnsureIndexes => {
+        Message::EnsureIndexes => {
             if let Err(e) = db.ensure_indexes().await {
                 log::error!("ensure_indexes failed: {e}");
             }
         }
         // Control variants never reach the work dispatcher (handled by the control arm).
-        Job::Reset { .. } | Job::StartRecovery { .. } => {
+        Message::Reset { .. } | Message::StartRecovery { .. } => {
             log::warn!("handle_job: control job reached work dispatcher (ignored)");
         }
     }

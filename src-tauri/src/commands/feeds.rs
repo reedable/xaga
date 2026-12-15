@@ -1,5 +1,5 @@
 use tauri::State;
-use xaga_core::embeddings::{Job, Tier};
+use xaga_core::embeddings::{Message, Payload, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::persistence::feeds;
 use xaga_core::types::{ArticleView, Entry, Feed};
@@ -59,18 +59,24 @@ pub async fn add_feed(
             None => !feeds::is_saved_feed(&state.library_path(), &url).map_err(AppError::from)?,
         };
     let fetch = super::feed_ingest::FeedFetch::new(&state).await?;
-    let feed = super::feed_ingest::add_feed_and_index(&state, &fetch, &url, saved_id.as_deref())
-        .await
-        .map_err(|error| {
-            let saved_feed_id = match &error {
-                feeds::FeedError::SavedRefresh { id, .. } => Some(id.clone()),
-                _ => saved_id,
-            };
-            AddFeedError {
-                error: AppError::from(error).serialized(),
-                saved_feed_id,
-            }
-        })?;
+    let feed = super::feed_ingest::add_feed_and_index(
+        &state,
+        &fetch,
+        &url,
+        saved_id.as_deref(),
+        Tier::Interactive,
+    )
+    .await
+    .map_err(|error| {
+        let saved_feed_id = match &error {
+            feeds::FeedError::SavedRefresh { id, .. } => Some(id.clone()),
+            _ => saved_id,
+        };
+        AddFeedError {
+            error: AppError::from(error).serialized(),
+            saved_feed_id,
+        }
+    })?;
     let entries = if returns_entries {
         feeds::list_atom_entries(&state.library_path(), &feed.id, state.writer().as_ref())
             .await
@@ -164,7 +170,7 @@ pub async fn refresh_all_feeds(
 
     // User-initiated CRUD: the user clicked Refresh and is waiting, so the new
     // articles of every refreshed feed are queued together, at Interactive priority.
-    super::feed_ingest::queue_feeds_indexing(&state, saved).await;
+    super::feed_ingest::queue_feeds_indexing(&state, saved, Tier::Maintenance);
 
     // One aggregate signal after the whole refresh completes, so list views re-fetch once
     // instead of once per feed. The per-feed `feed:refreshed` above still drives the sidebar's
@@ -207,8 +213,11 @@ pub async fn update_feed_settings(
         .await
         .map_err(AppError::from)?;
 
-    // Feed titles are indexed. The job reuses the vector when its inputs are unchanged.
-    state.enqueue(Tier::Regular, Job::EmbedFeed { feed: feed.clone() });
+    // Update the row immediately and reuse the vector when its inputs are unchanged.
+    state.enqueue(
+        Tier::Interactive,
+        Message::Upsert(Payload::Feed(feed.clone())),
+    );
 
     Ok(feed)
 }

@@ -56,10 +56,6 @@ impl Fixture {
     }
 }
 
-fn upsert(article: Article) -> EntryUpsert {
-    EntryUpsert { article }
-}
-
 fn changed_ids(events: &flume::Receiver<Vec<Entry>>) -> Vec<(String, bool)> {
     let mut ids: Vec<_> = events
         .try_iter()
@@ -178,13 +174,7 @@ async fn upsert_batch_keeps_events_embeds_and_the_latest_change() {
     let mut failed = false;
 
     upsert_entries(
-        vec![
-            upsert(new),
-            upsert(older),
-            upsert(gone),
-            upsert(existing),
-            upsert(newer),
-        ],
+        vec![new, older, gone, existing, newer],
         Tier::Interactive,
         &f.writer,
         &f.db,
@@ -209,7 +199,7 @@ async fn upsert_batch_keeps_events_embeds_and_the_latest_change() {
     assert!(
         embeds
             .try_iter()
-            .all(|job| matches!(job, Job::EmbedEntry { .. }))
+            .all(|job| matches!(job, Message::Embed(Payload::Article(_))))
     );
     let ids = ["new", "existing", "repeated"].map(String::from);
     assert_eq!(f.db.list_entries_by_ids(&ids).await.unwrap().len(), 3);

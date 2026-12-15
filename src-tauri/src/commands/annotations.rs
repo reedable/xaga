@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::error::AppError;
 use tauri::State;
-use xaga_core::embeddings::{EmbeddingsDb, Job, Tier};
+use xaga_core::embeddings::{EmbeddingsDb, Message, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::types::{Article, PartialAnnotation};
 
@@ -40,9 +40,7 @@ pub(crate) async fn add_annotation(
     state.enqueue_annotations(article.clone());
     state.enqueue(
         Tier::Regular,
-        Job::EmbedEntry {
-            article: article.clone(),
-        },
+        Message::Embed(xaga_core::embeddings::Payload::Article(article.clone())),
     );
     Ok(article)
 }
@@ -91,14 +89,12 @@ pub(crate) async fn replace_annotation(
         .map_err(AppError::from)?;
 
     // Row reconcile first: SyncAnnotations deletes the old id's row (gone from the `.md`) and
-    // inserts the new one with a pending vector; the deferred EmbedEntry fills it. Enqueued
+    // inserts the new one with a pending vector; the deferred Embed message fills it. Enqueued
     // Tier mirrors add_annotation.
     state.enqueue_annotations(article.clone());
     state.enqueue(
         Tier::Regular,
-        Job::EmbedEntry {
-            article: article.clone(),
-        },
+        Message::Embed(xaga_core::embeddings::Payload::Article(article.clone())),
     );
 
     let replacement = article

@@ -59,7 +59,7 @@ use tauri::window::Color;
 use tauri::{Manager, Runtime, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_window_state::StateFlags;
 use xaga_core::embeddings::{
-    Embedder, EmbeddingService, EmbeddingsDb, EntryUpsert, INDEX_BATCH_SIZE, Job, ShutdownReason,
+    Embedder, EmbeddingService, EmbeddingsDb, INDEX_BATCH_SIZE, Message, Payload, ShutdownReason,
     Tier,
 };
 use xaga_core::network_proxy;
@@ -163,7 +163,7 @@ impl AppState {
     /// Enqueues a job onto the embedding service if it is running. No-op when the
     /// service isn't present (e.g. another instance holds the library lock). The
     /// `flume` send is non-blocking and is never held across an `.await`.
-    pub(crate) fn enqueue(&self, tier: Tier, job: Job) {
+    pub(crate) fn enqueue(&self, tier: Tier, job: Message) {
         if !self.document_indexing() {
             return;
         }
@@ -181,7 +181,7 @@ impl AppState {
         let (response, done) = tokio::sync::oneshot::channel();
         self.enqueue(
             Tier::Interactive,
-            Job::SyncStateBatch {
+            Message::SyncStateBatch {
                 ids,
                 response: Some(response),
             },
@@ -199,7 +199,7 @@ impl AppState {
             };
             service.enqueue(
                 Tier::Interactive,
-                Job::ReconcileArticleTrash { id, response },
+                Message::ReconcileArticleTrash { id, response },
             );
         }
         match done.await {
@@ -211,23 +211,18 @@ impl AppState {
 
     /// Queues the Article with the tag IDs captured with its source snapshot.
     pub(crate) fn enqueue_entry(&self, tier: Tier, article: xaga_core::types::Article) {
-        self.enqueue(tier, Job::UpsertEntry { article });
+        self.enqueue(tier, Message::Upsert(Payload::Article(article)));
     }
 
     /// Queues saved Articles in bounded batches, keeping their snapshot tag IDs.
     pub(crate) fn enqueue_entries(&self, tier: Tier, articles: Vec<xaga_core::types::Article>) {
-        for job in upsert_batches(
-            articles
-                .into_iter()
-                .map(|article| EntryUpsert { article })
-                .collect(),
-        ) {
+        for job in upsert_batches(articles.into_iter().map(Payload::Article).collect()) {
             self.enqueue(tier, job);
         }
     }
 
     pub(crate) fn enqueue_annotations(&self, article: xaga_core::types::Article) {
-        self.enqueue(Tier::Interactive, Job::SyncAnnotations { article });
+        self.enqueue(Tier::Interactive, Message::SyncAnnotations { article });
     }
 
     /// The open library's path.
@@ -414,13 +409,13 @@ pub fn run() {
 }
 
 /// Splits Entries into the batch jobs that write their rows, in order.
-pub(crate) fn upsert_batches(upserts: Vec<EntryUpsert>) -> Vec<Job> {
+pub(crate) fn upsert_batches(upserts: Vec<Payload>) -> Vec<Message> {
     let mut upserts = upserts.into_iter().peekable();
     let mut jobs = Vec::new();
     while upserts.peek().is_some() {
-        jobs.push(Job::UpsertEntryBatch {
-            upserts: upserts.by_ref().take(INDEX_BATCH_SIZE).collect(),
-        });
+        jobs.push(Message::UpsertBatch(
+            upserts.by_ref().take(INDEX_BATCH_SIZE).collect(),
+        ));
     }
     jobs
 }

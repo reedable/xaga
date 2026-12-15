@@ -29,7 +29,7 @@ fn main() {}
 #[cfg(target_os = "macos")]
 fn main() {
     use std::time::Duration;
-    use xaga_core::embeddings::{Job, Tier};
+    use xaga_core::embeddings::{Message, Payload, Tier};
     use xaga_core::library_writer::{LibraryWriter, Tier as WriteTier};
 
     if std::env::var_os("XAGA_TEST_INTERACTIVE_READ_STATE_WEBVIEW").is_none() {
@@ -92,7 +92,10 @@ fn main() {
 
                 let service = EmbeddingService::start(path, writer.clone()).await.unwrap();
                 let db = service.read_handle();
-                service.enqueue(Tier::Interactive, Job::UpsertEntry { article });
+                service.enqueue(
+                    Tier::Interactive,
+                    Message::Upsert(Payload::Article(article)),
+                );
                 loop {
                     let rows = db.list_entries_by_ids(&[id.into()]).await.unwrap();
                     if rows.iter().any(|entry| entry.is_unread) {

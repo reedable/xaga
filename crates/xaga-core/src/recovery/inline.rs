@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::embeddings::pipeline::{
-    embed_entry_vector, embed_feed, embed_topic_vector, sync_topic_row,
+    embed_entry_vector, embed_feed, embed_topic_vector, sync_feed_row, sync_topic_row,
 };
 use crate::embeddings::{Embedder, EmbeddingsDb};
 use crate::types::{Article, Entry, ListEntity, Topic};
@@ -148,6 +148,12 @@ async fn process_inline(
     }
 
     for feed in &residue.to_embed_feeds {
+        if let Err(error) = sync_feed_row(feed, db).await {
+            report
+                .errors
+                .push(format!("sync feed {}: {error}", feed.id));
+            continue;
+        }
         match embed_feed(feed, embedder, db).await {
             Ok(()) => report.embedded += 1,
             Err(e) => report.errors.push(format!("embed feed {}: {e}", feed.id)),
