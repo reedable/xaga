@@ -749,9 +749,31 @@ async fn refresh_annotation_snapshot(
     writer: &crate::library_writer::LibraryWriter,
     article: &mut Article,
 ) -> Result<(), crate::library_writer::WriterError> {
-    let (_, annotations, current_ids) = writer
+    let (_, annotations, current_ids) = match writer
         .resolve_annotation_snapshot(article.meta.id.clone())
-        .await?;
+        .await
+    {
+        Ok(snapshot) => snapshot,
+        Err(crate::library_writer::WriterError::Tags(
+            error @ (crate::tags::TagsError::Io(_) | crate::tags::TagsError::Invalid(_)),
+        )) => {
+            // Reread live annotation membership and content even when tag
+            // discovery fails. Unknown IDs preserve the index's assignments.
+            log::warn!(
+                "could not refresh annotation tag IDs for {}: {error}",
+                article.meta.id
+            );
+            let current =
+                crate::persistence::articles::read_article(writer.library_dir(), &article.meta.id)
+                    .await?;
+            article.annotations = current.annotations;
+            for annotation in &mut article.annotations {
+                annotation.tag_ids = crate::domain::TagValues::Unknown;
+            }
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    };
     article.annotations = annotations;
     for annotation in &mut article.annotations {
         if let Some(ids) = current_ids.get(&annotation.id) {
@@ -1761,6 +1783,59 @@ mod tag_deletion_tests {
 #[cfg(test)]
 mod annotation_assignment_queue_tests {
     use super::*;
+    #[tokio::test]
+    async fn annotation_refresh_preserves_indexed_tags_when_registry_is_invalid() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crate::library::entry_path(dir.path(), "parent");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let saved = "---
+source: https://example.org/a
+annotations:
+- id: note
+  text: [Passage]
+  occurrence: [0]
+  color: blue
+  created_at: today
+  note: Old
+  tags: [Research]
+---
+
+Body
+";
+        std::fs::write(&path, saved).unwrap();
+        let writer = crate::library_writer::LibraryWriter::start(
+            dir.path().into(),
+            crate::library::acquire_lock(dir.path()).unwrap(),
+        );
+        writer.create_tag("Research".into()).await.unwrap();
+        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+            .await
+            .unwrap();
+        let mut queued = crate::persistence::articles::read_article(dir.path(), "parent")
+            .await
+            .unwrap();
+        let (events, _) = flume::unbounded();
+        super::super::pipeline::sync_annotations_with_tags(&queued, &db, &events, None)
+            .await
+            .unwrap();
+        let old_row = db.get_entry("note").await.unwrap().unwrap();
+        assert_eq!(old_row.tags.len(), 1);
+        std::fs::write(&path, saved.replace("note: Old", "note: Current")).unwrap();
+        std::fs::write(crate::library::tags_path(dir.path()), "[").unwrap();
+
+        refresh_annotation_snapshot(&writer, &mut queued)
+            .await
+            .unwrap();
+        assert_eq!(queued.annotations[0].content, "Current");
+        super::super::pipeline::sync_annotations_with_tags(&queued, &db, &events, None)
+            .await
+            .unwrap();
+        let current = db.get_entry("note").await.unwrap().unwrap();
+        assert_ne!(current.checksum, old_row.checksum);
+        assert_eq!(current.tags, old_row.tags);
+        writer.shutdown().await;
+    }
+
     #[tokio::test]
     async fn committed_assignments_survive_missing_rows_stale_snapshots_and_replacement() {
         let dir = tempfile::tempdir().unwrap();
