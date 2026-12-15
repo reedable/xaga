@@ -65,7 +65,7 @@ async fn stored_pdf_result(
     if let (Some(state), Some(article)) = (index_saved_entry, article)
         && !article.is_trashed
     {
-        state.enqueue_entry(Tier::Interactive, article).await;
+        state.enqueue_entry(Tier::Interactive, article);
     }
     Ok(Some(LoadArticleResult {
         mime_type: "application/pdf".into(),
@@ -311,9 +311,7 @@ pub async fn save_article(
             )
             .await
             .map_err(AppError::from)?;
-        state
-            .enqueue_entry(Tier::Interactive, article.clone())
-            .await;
+        state.enqueue_entry(Tier::Interactive, article.clone());
         crate::events::emit_domain(
             &app,
             xaga_core::events::DomainEvent::FaviconChanged(article.clone()),
@@ -369,9 +367,7 @@ pub async fn create_article(
             )
             .await
             .map_err(AppError::from)?;
-        state
-            .enqueue_entry(Tier::Interactive, article.clone())
-            .await;
+        state.enqueue_entry(Tier::Interactive, article.clone());
         crate::events::emit_domain(
             &app,
             xaga_core::events::DomainEvent::FaviconChanged(article.clone()),
@@ -553,7 +549,7 @@ pub(crate) async fn set_article_note(
             )
             .await
             .map_err(AppError::from)?;
-        state.enqueue_annotations(article.clone()).await;
+        state.enqueue_annotations(article.clone());
         state.enqueue(
             xaga_core::embeddings::Tier::Regular,
             xaga_core::embeddings::Job::EmbedEntry {

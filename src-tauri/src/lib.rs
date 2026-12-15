@@ -209,99 +209,25 @@ impl AppState {
         }
     }
 
-    /// Carry source-resolved assignments with content before a rename can retire its aliases.
-    pub(crate) async fn enqueue_entry(&self, tier: Tier, article: xaga_core::types::Article) {
-        if self.embedding_service.lock().unwrap().is_none() {
-            return;
-        }
-        let Some(writer) = self.writer() else {
-            return;
-        };
-        match writer.resolve_entry_tags(article.meta.id.clone()).await {
-            Ok((_, tag_ids)) => match writer
-                .resolve_annotation_tags(article.meta.id.clone())
-                .await
-            {
-                Ok((_, annotation_tag_ids)) => self.enqueue(
-                    tier,
-                    Job::UpsertEntry {
-                        article,
-                        tag_ids,
-                        annotation_tag_ids,
-                    },
-                ),
-                Err(error) => log::error!("resolve annotation tags before indexing: {error}"),
-            },
-            Err(error) => log::error!(
-                "resolve entry tags before indexing {}: {error}",
-                article.meta.id
-            ),
-        }
+    /// Queues the Article with the tag IDs captured with its source snapshot.
+    pub(crate) fn enqueue_entry(&self, tier: Tier, article: xaga_core::types::Article) {
+        self.enqueue(tier, Job::UpsertEntry { article });
     }
 
-    /// [`Self::enqueue_entry`] for many Entries, queuing them as batch jobs. Each batch
-    /// is queued once its Entries are resolved, so indexing starts without waiting
-    /// for the rest. An Entry whose saved tag assignments cannot be resolved is
-    /// skipped and logged, and the others are still queued.
-    pub(crate) async fn enqueue_entries(
-        &self,
-        tier: Tier,
-        articles: Vec<xaga_core::types::Article>,
-    ) {
-        if articles.is_empty() || self.embedding_service.lock().unwrap().is_none() {
-            return;
-        }
-        let Some(writer) = self.writer() else {
-            return;
-        };
-        let mut upserts = Vec::with_capacity(INDEX_BATCH_SIZE.min(articles.len()));
-        for article in articles {
-            let id = article.meta.id.clone();
-            let resolved = async {
-                let (_, tag_ids) = writer.resolve_entry_tags(id.clone()).await?;
-                let (_, annotation_tag_ids) = writer.resolve_annotation_tags(id.clone()).await?;
-                Ok::<_, xaga_core::library_writer::WriterError>((tag_ids, annotation_tag_ids))
-            }
-            .await;
-            match resolved {
-                Ok((tag_ids, annotation_tag_ids)) => upserts.push(EntryUpsert {
-                    article,
-                    tag_ids,
-                    annotation_tag_ids,
-                }),
-                Err(error) => log::error!("resolve tags before indexing {id}: {error}"),
-            }
-            if upserts.len() == INDEX_BATCH_SIZE {
-                for job in upsert_batches(std::mem::take(&mut upserts)) {
-                    self.enqueue(tier, job);
-                }
-            }
-        }
-        for job in upsert_batches(upserts) {
+    /// Queues saved Articles in bounded batches, keeping their snapshot tag IDs.
+    pub(crate) fn enqueue_entries(&self, tier: Tier, articles: Vec<xaga_core::types::Article>) {
+        for job in upsert_batches(
+            articles
+                .into_iter()
+                .map(|article| EntryUpsert { article })
+                .collect(),
+        ) {
             self.enqueue(tier, job);
         }
     }
 
-    pub(crate) async fn enqueue_annotations(&self, article: xaga_core::types::Article) {
-        if !self.document_indexing() {
-            return;
-        }
-        let Some(writer) = self.writer() else {
-            return;
-        };
-        match writer
-            .resolve_annotation_tags(article.meta.id.clone())
-            .await
-        {
-            Ok((_, annotation_tag_ids)) => self.enqueue(
-                Tier::Interactive,
-                Job::SyncAnnotations {
-                    article,
-                    annotation_tag_ids,
-                },
-            ),
-            Err(error) => log::error!("resolve annotation tags before indexing: {error}"),
-        }
+    pub(crate) fn enqueue_annotations(&self, article: xaga_core::types::Article) {
+        self.enqueue(Tier::Interactive, Job::SyncAnnotations { article });
     }
 
     /// The open library's path.

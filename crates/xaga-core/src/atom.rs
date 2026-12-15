@@ -860,8 +860,9 @@ pub(crate) fn atom_to_entry(feed: &Atom, e: &AtomEntry) -> Entry {
     let published_at = e.published().map(|d| d.to_rfc3339());
 
     Entry {
+        tag_ids: Default::default(),
         has_saved_associations: false,
-        tags: None,
+        tags: crate::domain::TagValues::Unknown,
         id: entry_article_id(url),
         url: url.to_owned(),
         title,

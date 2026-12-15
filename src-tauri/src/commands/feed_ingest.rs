@@ -120,7 +120,7 @@ pub(crate) async fn queue_feed_indexing(state: &AppState, feed: &Feed, created: 
 /// feed's own embedding is Regular.
 pub(crate) async fn queue_feeds_indexing(state: &AppState, saved: Vec<(Feed, Vec<Article>)>) {
     let (feeds, articles) = combine(saved);
-    state.enqueue_entries(Tier::Interactive, articles).await;
+    state.enqueue_entries(Tier::Interactive, articles);
     for feed in feeds {
         state.enqueue(Tier::Regular, Job::EmbedFeed { feed });
     }
@@ -158,8 +158,6 @@ mod tests {
                 article: xaga_core::persistence::articles::read_article(library, &id)
                     .await
                     .unwrap(),
-                tag_ids: Vec::new(),
-                annotation_tag_ids: Default::default(),
             });
         }
         upserts

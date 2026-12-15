@@ -10,29 +10,14 @@ use crate::embeddings::EmbeddingEntry;
 use crate::library_writer::LibraryWriter;
 
 fn upsert(article: Article) -> EntryUpsert {
-    EntryUpsert {
-        article,
-        tag_ids: Vec::new(),
-        annotation_tag_ids: Default::default(),
-    }
+    EntryUpsert { article }
 }
 
 /// The pre-batching path: one Interactive job for every new article.
 fn per_article(service: &EmbeddingService, articles: &[Article]) {
     for article in articles {
-        let EntryUpsert {
-            article,
-            tag_ids,
-            annotation_tag_ids,
-        } = upsert(article.clone());
-        service.enqueue(
-            Tier::Interactive,
-            Job::UpsertEntry {
-                article,
-                tag_ids,
-                annotation_tag_ids,
-            },
-        );
+        let EntryUpsert { article } = upsert(article.clone());
+        service.enqueue(Tier::Interactive, Job::UpsertEntry { article });
     }
 }
 

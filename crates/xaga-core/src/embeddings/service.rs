@@ -100,8 +100,6 @@ pub enum Job {
     /// a fresh source assignment read before indexing.
     UpsertEntry {
         article: Article,
-        tag_ids: Vec<String>,
-        annotation_tag_ids: crate::tags::AnnotationTagIds,
     },
     /// [`Job::UpsertEntry`] for many Entries, writing their rows together. Producers
     /// queue at most [`INDEX_BATCH_SIZE`] per job so other work can run between jobs.
@@ -122,7 +120,6 @@ pub enum Job {
     /// Reconcile an entry's annotation rows (embedder-free) from the carried `Article`.
     SyncAnnotations {
         article: Article,
-        annotation_tag_ids: crate::tags::AnnotationTagIds,
     },
     /// Precise reverse-index delta the producer already knows (single member).
     Delete {
@@ -175,8 +172,6 @@ pub const INDEX_BATCH_SIZE: usize = 64;
 /// One Entry of a [`Job::UpsertEntryBatch`], carrying what [`Job::UpsertEntry`] does.
 pub struct EntryUpsert {
     pub article: Article,
-    pub tag_ids: Vec<String>,
-    pub annotation_tag_ids: crate::tags::AnnotationTagIds,
 }
 
 /// Priority tiers. A `Job` is enqueued onto exactly one tier; the loop drains
@@ -753,13 +748,16 @@ async fn apply_annotation_tag_change(
 async fn refresh_annotation_snapshot(
     writer: &crate::library_writer::LibraryWriter,
     article: &mut Article,
-    ids: &mut crate::tags::AnnotationTagIds,
 ) -> Result<(), crate::library_writer::WriterError> {
     let (_, annotations, current_ids) = writer
         .resolve_annotation_snapshot(article.meta.id.clone())
         .await?;
     article.annotations = annotations;
-    *ids = current_ids;
+    for annotation in &mut article.annotations {
+        if let Some(ids) = current_ids.get(&annotation.id) {
+            annotation.tag_ids = crate::domain::TagValues::Known(ids.clone());
+        }
+    }
     Ok(())
 }
 
@@ -767,19 +765,30 @@ async fn prepare_annotation_tags(
     writer: &crate::library_writer::LibraryWriter,
     db: &EmbeddingsDb,
     article: &mut Article,
-    assignments: &mut crate::tags::AnnotationTagIds,
     changes: &std::collections::HashMap<String, std::collections::HashMap<String, bool>>,
     merged: &std::collections::HashSet<String>,
 ) -> Result<(), crate::library_writer::WriterError> {
-    if assignments.iter().any(|(id, tags)| {
-        tags.iter()
-            .chain(changes.get(id).into_iter().flat_map(|c| c.keys()))
+    if article.annotations.iter().any(|annotation| {
+        annotation
+            .tag_ids
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .chain(
+                changes
+                    .get(&annotation.id)
+                    .into_iter()
+                    .flat_map(|c| c.keys()),
+            )
             .any(|tag| merged.contains(tag))
     }) {
-        refresh_annotation_snapshot(writer, article, assignments).await?;
+        refresh_annotation_snapshot(writer, article).await?;
     } else {
-        for (id, tags) in assignments.iter_mut() {
-            if let Some(changes) = changes.get(id) {
+        for annotation in &mut article.annotations {
+            let crate::domain::TagValues::Known(tags) = &mut annotation.tag_ids else {
+                continue;
+            };
+            if let Some(changes) = changes.get(&annotation.id) {
                 for (tag, assigned) in changes {
                     tags.retain(|t| t != tag);
                     if *assigned {
@@ -945,11 +954,7 @@ async fn prepare_upsert(
     annotation_parents: &std::collections::HashSet<String>,
     correction_failed: &mut bool,
 ) -> bool {
-    let EntryUpsert {
-        article,
-        tag_ids,
-        annotation_tag_ids,
-    } = upsert;
+    let article = &mut upsert.article;
     if !can_sync_article_snapshot(writer, article).await {
         return false;
     }
@@ -958,19 +963,14 @@ async fn prepare_upsert(
     }
     let result = async {
         if annotation_parents.contains(&article.meta.id) {
-            refresh_annotation_snapshot(writer, article, annotation_tag_ids).await?;
+            refresh_annotation_snapshot(writer, article).await?;
         }
-        prepare_annotation_tags(
-            writer,
-            db,
-            article,
-            annotation_tag_ids,
-            tag_changes,
-            merged_tags,
-        )
-        .await?;
+        prepare_annotation_tags(writer, db, article, tag_changes, merged_tags).await?;
         let changes = tag_changes.get(&article.meta.id);
-        prepare_entry_tags(writer, db, &article.meta.id, tag_ids, changes, merged_tags).await
+        if let crate::domain::TagValues::Known(tag_ids) = &mut article.meta.tag_ids {
+            prepare_entry_tags(writer, db, &article.meta.id, tag_ids, changes, merged_tags).await?;
+        }
+        Ok(())
     }
     .await;
     if let Err(error) = result {
@@ -1219,16 +1219,8 @@ async fn handle_job(
                 });
             let _ = response.send(result);
         }
-        Job::UpsertEntry {
-            article,
-            tag_ids,
-            annotation_tag_ids,
-        } => {
-            let mut upsert = EntryUpsert {
-                article,
-                tag_ids,
-                annotation_tag_ids,
-            };
+        Job::UpsertEntry { article } => {
+            let mut upsert = EntryUpsert { article };
             if !prepare_upsert(
                 writer,
                 db,
@@ -1242,11 +1234,7 @@ async fn handle_job(
             {
                 return;
             }
-            let EntryUpsert {
-                article,
-                tag_ids,
-                annotation_tag_ids,
-            } = upsert;
+            let EntryUpsert { article } = upsert;
             if let Err(e) = super::pipeline::sync_entry_row_with_tag_changes(
                 &article,
                 db,
@@ -1254,8 +1242,8 @@ async fn handle_job(
                 &events.bookmarked,
                 &events.annotation,
                 None,
-                Some(&tag_ids),
-                Some(&annotation_tag_ids),
+                None,
+                None,
             )
             .await
             {
@@ -1327,41 +1315,25 @@ async fn handle_job(
                 log::error!("embed_feed failed id={}: {e}", feed.id);
             }
         }
-        Job::SyncAnnotations {
-            mut article,
-            mut annotation_tag_ids,
-        } => {
+        Job::SyncAnnotations { mut article } => {
             if !can_sync_article(writer, &article.meta.id).await {
                 return;
             }
             annotation_parents.insert(article.meta.id.clone());
-            if let Err(error) =
-                refresh_annotation_snapshot(writer, &mut article, &mut annotation_tag_ids).await
-            {
+            if let Err(error) = refresh_annotation_snapshot(writer, &mut article).await {
                 writer.report_tag_error(error);
                 return;
             }
 
-            if let Err(error) = prepare_annotation_tags(
-                writer,
-                db,
-                &mut article,
-                &mut annotation_tag_ids,
-                tag_changes,
-                merged_tags,
-            )
-            .await
+            if let Err(error) =
+                prepare_annotation_tags(writer, db, &mut article, tag_changes, merged_tags).await
             {
                 writer.report_tag_error(error);
                 return;
             }
-            if let Err(e) = super::pipeline::sync_annotations_with_tags(
-                &article,
-                db,
-                &events.annotation,
-                Some(&annotation_tag_ids),
-            )
-            .await
+            if let Err(e) =
+                super::pipeline::sync_annotations_with_tags(&article, db, &events.annotation, None)
+                    .await
             {
                 log::error!("sync_annotations failed id={}: {e}", article.meta.id);
             }

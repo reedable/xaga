@@ -284,6 +284,7 @@ fn local_days_use_midnight_boundaries_across_dst_and_rolling_days_use_elapsed_ti
 #[test]
 fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
     let mut entry = crate::types::Entry {
+        tag_ids: Default::default(),
         has_saved_associations: false,
         id: "entry".into(),
         url: "https://example.org".into(),
@@ -295,7 +296,7 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
         is_pinned: false,
         is_unread: true,
         color: None,
-        tags: None,
+        tags: crate::domain::TagValues::Unknown,
     };
     for (update, published, expected) in [
         (

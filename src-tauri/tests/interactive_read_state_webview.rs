@@ -92,14 +92,7 @@ fn main() {
 
                 let service = EmbeddingService::start(path, writer.clone()).await.unwrap();
                 let db = service.read_handle();
-                service.enqueue(
-                    Tier::Interactive,
-                    Job::UpsertEntry {
-                        article,
-                        tag_ids: vec![],
-                        annotation_tag_ids: Default::default(),
-                    },
-                );
+                service.enqueue(Tier::Interactive, Job::UpsertEntry { article });
                 loop {
                     let rows = db.list_entries_by_ids(&[id.into()]).await.unwrap();
                     if rows.iter().any(|entry| entry.is_unread) {

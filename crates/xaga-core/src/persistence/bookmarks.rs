@@ -6,7 +6,6 @@ use thiserror::Error;
 
 use crate::{
     library_writer::{BookmarkOutcome, LibraryWriter, Tier as WriteTier},
-    md::md_to_entry,
     types::{Article, Entry},
     util::{normalize_url, url_hash12},
 };
@@ -162,8 +161,9 @@ fn parse(html: &str) -> Vec<Entry> {
         })();
 
         entries.push(Entry {
+            tag_ids: Default::default(),
             has_saved_associations: false,
-            tags: None,
+            tags: crate::domain::TagValues::Unknown,
             id: url_hash12(&normalized),
             url: normalized,
             title,
@@ -263,7 +263,7 @@ pub async fn export_bookmarks_with_writer(
 ) -> Result<(), BookmarksError> {
     let mut entries: Vec<Entry> = Vec::new();
 
-    super::walk::for_each_entry(library_dir, &md_to_entry, |e| entries.push(e), writer).await;
+    super::walk::for_each_entry(library_dir, |(entry, _)| entries.push(entry), writer).await;
 
     entries.retain(|e| e.color.is_some());
 

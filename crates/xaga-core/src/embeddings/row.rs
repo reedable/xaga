@@ -189,6 +189,7 @@ mod tests {
             is_trashed: false,
             note: None,
             meta: Entry {
+                tag_ids: Default::default(),
                 has_saved_associations: false,
                 id: "entry".into(),
                 url: "https://example.com/article".into(),
@@ -197,7 +198,7 @@ mod tests {
                 published_at: Some("published".into()),
                 updated_at: None,
                 description: None,
-                tags: Some(vec!["Readable tag".into()]),
+                tags: crate::domain::TagValues::Known(vec!["Readable tag".into()]),
                 is_unread: true,
                 is_pinned: true,
                 color: Some("blue".into()),

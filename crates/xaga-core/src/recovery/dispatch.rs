@@ -78,14 +78,9 @@ impl RepairSink for DispatchSink<'_> {
         self.article_count += 1;
         match &mut self.fresh {
             Some((_, articles)) => articles.push((article, tag_ids, annotation_tag_ids)),
-            None => self.senders.enqueue(
-                Tier::Maintenance,
-                Job::UpsertEntry {
-                    article,
-                    tag_ids,
-                    annotation_tag_ids,
-                },
-            ),
+            None => self
+                .senders
+                .enqueue(Tier::Maintenance, Job::UpsertEntry { article }),
         }
     }
 }
@@ -323,9 +318,10 @@ mod tests {
             is_trashed: false,
             note: None,
             meta: Entry {
+                tag_ids: Default::default(),
                 has_saved_associations: false,
                 id: id.into(),
-                tags: None,
+                tags: crate::domain::TagValues::Unknown,
                 url: "https://example.test/article".into(),
                 title: "Article".into(),
                 created_at: "2026-01-01T00:00:00Z".into(),
@@ -348,6 +344,7 @@ mod tests {
         let mut annotated = article("annotated");
         annotated.annotations = (0..BULK_BATCH)
             .map(|index| Annotation {
+                tag_ids: Default::default(),
                 id: format!("annotation-{index}"),
                 tags: vec![],
                 title: "Highlight".into(),

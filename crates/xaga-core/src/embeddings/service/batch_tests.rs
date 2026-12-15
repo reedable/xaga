@@ -57,11 +57,7 @@ impl Fixture {
 }
 
 fn upsert(article: Article) -> EntryUpsert {
-    EntryUpsert {
-        article,
-        tag_ids: Vec::new(),
-        annotation_tag_ids: Default::default(),
-    }
+    EntryUpsert { article }
 }
 
 fn changed_ids(events: &flume::Receiver<Vec<Entry>>) -> Vec<(String, bool)> {

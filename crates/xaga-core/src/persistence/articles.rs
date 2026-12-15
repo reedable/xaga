@@ -236,6 +236,9 @@ pub async fn read_trashed_article(library_dir: &Path, id: &str) -> Result<Articl
     let raw = super::identity::read_markdown(&path, None, super::identity::Record::Entry).await?;
     let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
     let mut article = article_from_document(id, fm, body);
+    crate::tags::CachedResolver::new(library_dir)
+        .project_entity_tags(&mut article.meta, &mut article.annotations)
+        .await;
     article.is_trashed = true;
     Ok(article)
 }
@@ -520,6 +523,7 @@ mod tests {
 
     fn annotation(id: &str, color: &str, note: &str) -> Annotation {
         Annotation {
+            tag_ids: Default::default(),
             tags: vec![],
             id: id.to_string(),
             title: "highlighted text".to_string(),
@@ -1456,6 +1460,9 @@ pub(super) async fn project_pin(
     library_dir: &Path,
     mut article: Article,
 ) -> Result<Article, EntryError> {
+    crate::tags::CachedResolver::new(library_dir)
+        .project_entity_tags(&mut article.meta, &mut article.annotations)
+        .await;
     article.meta.is_pinned = crate::pins::Pins::read(library_dir)
         .await
         .map_err(std::io::Error::other)?
@@ -1471,6 +1478,47 @@ mod annotation_tag_tests {
     use crate::library_writer::LibraryWriter;
 
     const SOURCE: &str = "---\nsource: https://example.org/a\ncustom: '001' # retain\ntags: [Article]\nannotations:\n  - id: note\n    text: [selection]\n    occurrence: [0]\n    color: yellow\n    note: Original\n    created_at: yesterday\n    custom: retained # annotation metadata\n  - id: sibling\n    text: [other]\n    occurrence: [0]\n    color: blue\n    created_at: yesterday\n---\n\nExact **body**\n\n";
+
+    #[tokio::test]
+    async fn reads_registered_tag_ids_without_discovering_labels() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crate::library::entry_path(dir.path(), "a");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, SOURCE).unwrap();
+        let mut registry = crate::tags::Tags::default();
+        registry.discover(&["Work".into()]).unwrap();
+        let lock = crate::library::acquire_lock(dir.path()).unwrap();
+        registry.write_upgrade(dir.path(), &lock).await.unwrap();
+
+        let article = read_article(dir.path(), "a").await.unwrap();
+        assert_eq!(article.meta.tag_ids.as_deref(), Some([].as_slice()));
+        assert_eq!(
+            tokio::fs::read_to_string(crate::library::tags_path(dir.path()))
+                .await
+                .unwrap(),
+            registry.serialize().unwrap(),
+        );
+
+        let source = SOURCE.replace("tags: [Article]", "tags: [Article, Work]");
+        std::fs::write(&path, source).unwrap();
+        let article = read_article(dir.path(), "a").await.unwrap();
+        assert_eq!(
+            article.meta.tag_ids.as_deref(),
+            Some([registry.tags[0].id.clone()].as_slice())
+        );
+        let json = serde_json::to_value(&article.meta).unwrap();
+        assert_eq!(json["tag_ids"][0], registry.tags[0].id);
+
+        std::fs::write(crate::library::tags_path(dir.path()), "[").unwrap();
+        let article = read_article(dir.path(), "a").await.unwrap();
+        assert_eq!(article.meta.tag_ids, crate::domain::TagValues::Unknown);
+        assert!(
+            serde_json::to_value(&article.meta)
+                .unwrap()
+                .get("tag_ids")
+                .is_none()
+        );
+    }
 
     #[tokio::test]
     async fn assignment_preserves_other_bytes_and_latest_tags_through_edits() {

@@ -254,16 +254,33 @@ pub(crate) async fn read_entry_file(
     id: &str,
     writer: Option<&crate::library_writer::LibraryWriter>,
 ) -> Result<Entry, EntryError> {
+    read_entry_with_tags(
+        library_dir,
+        id,
+        writer,
+        &crate::tags::CachedResolver::new(library_dir),
+    )
+    .await
+}
+
+async fn read_entry_with_tags(
+    library_dir: &Path,
+    id: &str,
+    writer: Option<&crate::library_writer::LibraryWriter>,
+    resolver: &crate::tags::CachedResolver,
+) -> Result<Entry, EntryError> {
     let path = find_entry_path(library_dir, id)
         .await?
         .ok_or(EntryError::NotFound)?;
     let raw = super::identity::read_markdown(&path, writer, super::identity::Record::Entry).await?;
     let fm = crate::md::parse_indexed(&raw, &path)?.0;
-    Ok(md_to_entry(Markdown {
+    let mut entry = md_to_entry(Markdown {
         id: id.into(),
         fm,
         body: String::new(),
-    }))
+    });
+    resolver.project_entity_tags(&mut entry, &mut []).await;
+    Ok(entry)
 }
 
 /// Resolve stored membership IDs directly against saved Entry files.
@@ -273,8 +290,12 @@ pub async fn list_entries_from_files(
     writer: Option<&crate::library_writer::LibraryWriter>,
 ) -> Vec<Entry> {
     use futures::{StreamExt, stream};
+    let resolver = crate::tags::CachedResolver::new(library_dir);
     stream::iter(ids)
-        .map(|id| async move { read_entry_file(library_dir, &id, writer).await })
+        .map(|id| {
+            let resolver = &resolver;
+            async move { read_entry_with_tags(library_dir, &id, writer, resolver).await }
+        })
         .buffered(16)
         .filter_map(|result| async {
             match result {
@@ -294,17 +315,25 @@ pub(crate) async fn read_entry_metadata(library_dir: &Path, id: &str) -> Result<
     let path = find_entry_path(library_dir, id)
         .await?
         .ok_or(EntryError::NotFound)?;
-    read_entry_metadata_file(&path, id).await
+    read_entry_metadata_file(library_dir, &path, id).await
 }
 
-async fn read_entry_metadata_file(path: &Path, id: &str) -> Result<Entry, EntryError> {
+async fn read_entry_metadata_file(
+    library_dir: &Path,
+    path: &Path,
+    id: &str,
+) -> Result<Entry, EntryError> {
     let raw = crate::fs::read_md_capped(path).await?;
     let fm = crate::md::parse_indexed(&raw, path)?.0;
-    Ok(md_to_entry(Markdown {
+    let mut entry = md_to_entry(Markdown {
         id: id.to_owned(),
         fm,
         body: String::new(),
-    }))
+    });
+    crate::tags::CachedResolver::new(library_dir)
+        .project_entity_tags(&mut entry, &mut [])
+        .await;
+    Ok(entry)
 }
 
 /// List the current Trash contents from Markdown, even with indexing disabled.
@@ -324,7 +353,7 @@ pub async fn list_trashed_entries(library_dir: &Path) -> Result<Vec<Entry>, Entr
                 .into());
             }
             let id = crate::util::entity_id(&path);
-            read_entry_metadata_file(&path, &id).await
+            read_entry_metadata_file(library_dir, &path, &id).await
         })
         .try_collect()
         .await
@@ -440,6 +469,9 @@ pub(crate) async fn set_entry_color(
         fm,
         body: String::new(),
     });
+    crate::tags::CachedResolver::new(library_dir)
+        .project_entity_tags(&mut entry, &mut [])
+        .await;
     entry.is_pinned = pins.contains(&crate::pins::PinTarget::Entry { id: id.into() });
     Ok(entry)
 }
@@ -469,6 +501,9 @@ pub(crate) async fn set_entry_unread(
         fm,
         body: String::new(),
     });
+    crate::tags::CachedResolver::new(library_dir)
+        .project_entity_tags(&mut entry, &mut [])
+        .await;
     entry.is_pinned = crate::pins::Pins::read(library_dir)
         .await
         .map_err(std::io::Error::other)?

@@ -102,8 +102,9 @@ mod tests {
 
     fn entry() -> Entry {
         Entry {
+            tag_ids: Default::default(),
             has_saved_associations: false,
-            tags: None,
+            tags: crate::domain::TagValues::Unknown,
             id: String::new(),
             url: String::new(),
             title: String::new(),

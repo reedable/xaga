@@ -178,7 +178,16 @@ pub(crate) async fn sync_annotations_with_tags(
         let tags = if let Some(resolved) = resolved {
             resolved.get(&annotation.id).cloned().unwrap_or_default()
         } else {
-            db.resolve_tag_names(&annotation.tags).await?
+            annotation
+                .tag_ids
+                .as_deref()
+                .map(<[String]>::to_vec)
+                .or_else(|| {
+                    existing
+                        .get(&annotation.id)
+                        .map(|(_, _, stored)| stored.clone())
+                })
+                .unwrap_or_default()
         };
         if existing
             .get(&annotation.id)
@@ -315,13 +324,7 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
     let tags = if let Some(ids) = resolved_tags {
         ids.to_vec()
     } else {
-        match &article.meta.tags {
-            Some(names) => db.resolve_tag_names(names).await?,
-            None => existing
-                .as_ref()
-                .map(|row| row.tags.clone())
-                .unwrap_or_default(),
-        }
+        snapshot_tag_ids(&article.meta, existing.as_ref())
     };
     if let Some(row) = changed_entry_row(article, existing.as_ref(), tags, tag_changes) {
         db.upsert(row).await?;
@@ -338,6 +341,15 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
         annotation_tag_ids,
     )
     .await
+}
+
+fn snapshot_tag_ids(entry: &Entry, existing: Option<&EmbeddingEntry>) -> Vec<String> {
+    entry
+        .tag_ids
+        .as_deref()
+        .map(<[String]>::to_vec)
+        .or_else(|| existing.map(|row| row.tags.clone()))
+        .unwrap_or_default()
 }
 
 /// The row to write for `article`, or `None` when nothing the row stores changed.
@@ -417,7 +429,7 @@ pub(crate) async fn sync_entry_rows(
                 changed_entry_row(
                     &upsert.article,
                     existing.get(*id),
-                    upsert.tag_ids.clone(),
+                    snapshot_tag_ids(&upsert.article.meta, existing.get(*id)),
                     None,
                 )
             })
@@ -453,14 +465,8 @@ pub(crate) async fn sync_entry_rows(
         if changed.contains(id) && !upsert.article.is_trashed {
             emit_entry_changes(&upsert.article.meta, existing, unread_tx, bookmarked_tx);
         }
-        if let Err(error) = sync_entry_annotations(
-            &upsert.article,
-            existing,
-            db,
-            annotation_tx,
-            Some(&upsert.annotation_tag_ids),
-        )
-        .await
+        if let Err(error) =
+            sync_entry_annotations(&upsert.article, existing, db, annotation_tx, None).await
         {
             log::error!("sync_annotations failed id={id}: {error}");
             complete = false;
@@ -492,7 +498,7 @@ pub(crate) async fn apply_saved_states(
             continue;
         };
         entry.is_pinned = row.is_pinned;
-        entry.tags = None;
+        entry.tags = crate::domain::TagValues::Unknown;
         let color = entry.color.clone().unwrap_or_default();
         if row.color.clone().unwrap_or_default() != color {
             colors.entry(color).or_default().push(entry.clone());
@@ -619,10 +625,7 @@ async fn store_entry_vector(
 ) -> Result<(), EmbeddingsError> {
     let tags = match existing {
         Some(row) => row.tags.clone(),
-        None => {
-            db.resolve_tag_names(article.meta.tags.as_deref().unwrap_or_default())
-                .await?
-        }
+        None => snapshot_tag_ids(&article.meta, None),
     };
     let mut row = EmbeddingEntry::from_article(article, Some(vector), tags);
     if let Some(existing) = existing {
@@ -678,8 +681,9 @@ pub async fn embed_topic_vector(
 fn entry_from_row(row: &EmbeddingEntry) -> Entry {
     let opt = |s: &str| (!s.is_empty()).then(|| s.to_string());
     Entry {
+        tag_ids: crate::domain::TagValues::Known(row.tags.clone()),
         has_saved_associations: false,
-        tags: None,
+        tags: crate::domain::TagValues::Unknown,
         id: row.id.clone(),
         url: row.source.clone(),
         title: row.title.clone(),
@@ -920,6 +924,7 @@ mod tests {
 
     fn annotation(id: &str, color: &str) -> Annotation {
         Annotation {
+            tag_ids: Default::default(),
             tags: vec![],
             id: id.to_string(),
             title: "highlighted".to_string(),
@@ -937,8 +942,9 @@ mod tests {
             is_trashed: false,
             note: None,
             meta: Entry {
+                tag_ids: Default::default(),
                 has_saved_associations: false,
-                tags: None,
+                tags: crate::domain::TagValues::Unknown,
                 id: "article-1".to_string(),
                 url: "https://example.com/a".to_string(),
                 title: "Title".to_string(),
@@ -1074,7 +1080,10 @@ mod tests {
             .await
             .unwrap();
         let mut source = article(vec![]);
-        source.meta.tags = Some(vec!["Research".into()]);
+        source.meta.tags = crate::domain::TagValues::Known(vec!["Research".into()]);
+        source.meta.tag_ids = crate::domain::TagValues::Known(
+            registry.resolver().resolve(&["Research".into()]).unwrap(),
+        );
         source.meta.is_unread = true;
         source.meta.color = Some("blue".into());
         let (events, _) = flume::unbounded();
@@ -1141,7 +1150,9 @@ mod tests {
             db.get_entry(&source.meta.id).await.unwrap().unwrap().tags,
             row.tags
         );
-        source.meta.tags = Some(vec!["Work".into()]);
+        source.meta.tags = crate::domain::TagValues::Known(vec!["Work".into()]);
+        source.meta.tag_ids =
+            crate::domain::TagValues::Known(registry.resolver().resolve(&["Work".into()]).unwrap());
         sync_entry_row(&source, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
@@ -1149,7 +1160,7 @@ mod tests {
             db.get_entry(&source.meta.id).await.unwrap().unwrap().tags,
             vec![registry.tags[1].id.clone()]
         );
-        source.meta.tags = Some(vec![]);
+        source.meta.tag_ids = crate::domain::TagValues::Known(vec![]);
         sync_entry_row(&source, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
@@ -1179,7 +1190,9 @@ mod tests {
             .await
             .unwrap();
         let mut queued = article(vec![]);
-        queued.meta.tags = Some(vec!["Old".into()]);
+        queued.meta.tags = crate::domain::TagValues::Known(vec!["Old".into()]);
+        queued.meta.tag_ids =
+            crate::domain::TagValues::Known(registry.resolver().resolve(&["Old".into()]).unwrap());
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
         sync_entry_row(&queued, &db, &events, &flume::unbounded().0, &annotations)
@@ -1199,7 +1212,7 @@ mod tests {
         );
         assert_eq!(completed.vector, Some(vec![0.5; 384]));
         let mut summary = queued.clone();
-        summary.meta.tags = None;
+        summary.meta.tag_ids = crate::domain::TagValues::Unknown;
         sync_entry_row(&summary, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
@@ -1207,7 +1220,7 @@ mod tests {
             db.get_entry(&queued.meta.id).await.unwrap().unwrap().tags,
             completed.tags
         );
-        summary.meta.tags = Some(Vec::new());
+        summary.meta.tag_ids = crate::domain::TagValues::Known(Vec::new());
         sync_entry_row(&summary, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();

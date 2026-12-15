@@ -1922,7 +1922,7 @@ custom:
         );
         let original = fs::read(&path).unwrap();
         let mut article = read_article(dir.path(), "entry").await.unwrap();
-        article.meta.tags = None;
+        article.meta.tags = crate::domain::TagValues::Unknown;
         let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();

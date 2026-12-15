@@ -2,6 +2,7 @@ use super::*;
 
 fn annotation(id: &str) -> Annotation {
     Annotation {
+        tag_ids: Default::default(),
         tags: vec![],
         id: id.to_string(),
         title: "highlighted".to_string(),

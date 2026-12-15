@@ -179,9 +179,9 @@ impl From<&Reference> for Kind {
 #[derive(Debug, Clone)]
 pub struct Entry {
     pub(crate) has_saved_associations: bool,
-    /// Readable file labels. None means this summary has no assignment snapshot;
-    /// Some(empty) explicitly carries no assignments. Never indexed IDs.
-    pub tags: Option<Vec<String>>,
+    /// Readable file labels; an empty list explicitly carries no assignments.
+    pub tags: TagValues,
+    pub tag_ids: TagValues,
     pub id: String,
     pub url: String,
     pub title: String,
@@ -195,21 +195,48 @@ pub struct Entry {
     pub color: Option<String>,
 }
 
+/// Tag names or IDs carried in an entity snapshot.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TagValues {
+    Known(Vec<String>),
+    #[default]
+    Unknown,
+}
+
+impl TagValues {
+    pub(crate) fn as_deref(&self) -> Option<&[String]> {
+        match self {
+            Self::Known(ids) => Some(ids),
+            Self::Unknown => None,
+        }
+    }
+
+    fn is_unknown(&self) -> bool {
+        matches!(self, Self::Unknown)
+    }
+}
+
 impl Entry {
     pub(crate) fn is_saved(&self) -> bool {
         self.color.is_some()
             || self.has_saved_associations
-            || self.tags.as_ref().is_some_and(|tags| !tags.is_empty())
+            || self.tags.as_deref().is_some_and(|tags| !tags.is_empty())
     }
 }
 
 impl Serialize for Entry {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut entry =
-            serializer.serialize_struct("Entry", 12 + usize::from(self.tags.is_some()))?;
+        let mut entry = serializer.serialize_struct(
+            "Entry",
+            13 + usize::from(!self.tags.is_unknown()) - usize::from(self.tag_ids.is_unknown()),
+        )?;
         entry.serialize_field("is_saved", &self.is_saved())?;
-        if let Some(tags) = &self.tags {
+        if let TagValues::Known(tags) = &self.tags {
             entry.serialize_field("tags", tags)?;
+        }
+        if let TagValues::Known(ids) = &self.tag_ids {
+            entry.serialize_field("tag_ids", ids)?;
         }
         entry.serialize_field("id", &self.id)?;
         entry.serialize_field("url", &self.url)?;
@@ -472,7 +499,9 @@ impl Colorable for Note {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Annotation {
-    /// Readable source labels; indexed identities are resolved separately.
+    #[serde(default, skip_serializing_if = "TagValues::is_unknown")]
+    pub tag_ids: TagValues,
+    /// Readable source labels.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     pub id: String,

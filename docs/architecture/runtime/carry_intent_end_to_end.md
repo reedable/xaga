@@ -32,13 +32,11 @@ assigned to scheduling tiers.
   `add_feed_and_index` (`src-tauri/src/commands/feed_ingest.rs`), which saves the
   feed and its new articles through core and then queues `queue_feed_indexing`:
   the articles as Interactive `UpsertEntryBatch` jobs in saved order, each
-  queued as soon as its Entries' tags are resolved and each article's embedding
-  following at Regular priority, then the feed's own
-  Regular `EmbedFeed`. Queuing is separate from adding so that other feed
-  producers can use it. An article whose saved tag assignments cannot be resolved
-  is skipped and logged without discarding the others, and recovery indexes it
-  later from its saved file. A saved feed whose first refresh failed is refreshed
-  again from its saved address and queues the same way.
+  with each article's embedding following at Regular priority, then the feed's
+  own Regular `EmbedFeed`. Each article carries its tag IDs from the saved
+  snapshot. Queuing is separate from adding so other feed producers can use
+  it. A saved feed whose first refresh failed is refreshed again from its saved
+  address and queues the same way.
 - **Feed import adds feeds through the same function.** `import_feeds` calls
   `add_feed_and_index` for each OPML feed, so each fetched feed's articles are
   queued as soon as it is fetched, without waiting for the later feeds, and each

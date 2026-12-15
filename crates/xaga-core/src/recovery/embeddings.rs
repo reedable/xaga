@@ -300,6 +300,12 @@ async fn repair_embeddings<S: RepairSink>(
             || annotation_tags_differ
             || pinned_ids.contains(&article.meta.id) != article.meta.is_pinned
         {
+            article.meta.tag_ids = crate::domain::TagValues::Known(resolved_tags.clone());
+            for annotation in &mut article.annotations {
+                if let Some(ids) = annotation_tag_ids.get(&annotation.id) {
+                    annotation.tag_ids = crate::domain::TagValues::Known(ids.clone());
+                }
+            }
             sink.article(article, resolved_tags, annotation_tag_ids);
         }
     }
@@ -594,8 +600,7 @@ mod tests {
         let mut entries = Vec::new();
         let entries_outcome = crate::persistence::walk::for_each_entry(
             library,
-            &crate::md::md_to_entry,
-            |entry| entries.push(entry.id),
+            |(entry, _)| entries.push(entry.id),
             None,
         )
         .await;
@@ -689,6 +694,7 @@ mod tests {
                     is_trashed: false,
                     note: None,
                     meta: crate::types::Entry {
+                        tag_ids: Default::default(),
                         has_saved_associations: false,
                         id: "absent".into(),
                         url: "https://example.org/a".into(),
@@ -700,7 +706,7 @@ mod tests {
                         is_unread: false,
                         is_pinned: false,
                         color: None,
-                        tags: None,
+                        tags: crate::domain::TagValues::Unknown,
                     },
                     content: "Body".into(),
                     annotations: vec![],
@@ -738,6 +744,7 @@ mod tests {
         .unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
         let live = Annotation {
+            tag_ids: Default::default(),
             tags: vec![],
             id: "live".into(),
             title: "Passage".into(),
@@ -900,6 +907,7 @@ mod tests {
             lib,
             "abcdef123456",
             Annotation {
+                tag_ids: Default::default(),
                 tags: vec![],
                 id: "a1".to_string(),
                 title: "highlighted".to_string(),
@@ -1214,7 +1222,10 @@ mod tag_tests {
             .await
             .unwrap();
         assert_eq!(sink.articles.len(), 1);
-        assert_eq!(sink.articles[0].meta.tags, Some(vec!["Research".into()]));
+        assert_eq!(
+            sink.articles[0].meta.tags,
+            crate::domain::TagValues::Known(vec!["Research".into()])
+        );
         let mut row =
             EmbeddingEntry::from_article(&sink.articles[0], Some(vec![0.5; 384]), Vec::new());
         row.tags = crate::tags::Tags::read(dir.path())

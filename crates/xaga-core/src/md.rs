@@ -191,6 +191,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
     let is_unread = md.fm.is_unread.unwrap_or(false);
 
     Entry {
+        tag_ids: Default::default(),
         has_saved_associations: !md.fm.annotations.is_empty(),
         id: md.fm.id.unwrap_or(md.id),
         url: md.fm.source,
@@ -202,7 +203,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
         is_unread,
         is_pinned: false,
         color: md.fm.color,
-        tags: Some(md.fm.tags),
+        tags: crate::domain::TagValues::Known(md.fm.tags),
     }
 }
 
@@ -261,6 +262,7 @@ pub(crate) struct FrontmatterAnnotation {
 impl From<FrontmatterAnnotation> for Annotation {
     fn from(a: FrontmatterAnnotation) -> Self {
         Annotation {
+            tag_ids: Default::default(),
             tags: a.tags,
             title: a.text.join(" "),
             content: a.note.unwrap_or_default(),

@@ -143,33 +143,40 @@ where
 
 /// Discover each filename index once, including PDF companions. A rejected
 /// canonical record never authorizes falling back to a competing companion.
-pub(crate) async fn for_each_entry<T, P, V>(
+pub(crate) async fn for_each_entry<V>(
     library: &Path,
-    parse: &P,
     visit: V,
     writer: Option<&LibraryWriter>,
 ) -> WalkOutcome
 where
-    P: Fn(Markdown) -> T,
-    V: FnMut(T),
+    V: FnMut((crate::domain::Entry, Vec<crate::domain::Annotation>)),
 {
     let mut visit = visit;
     let mut outcome = WalkOutcome::Enumerated;
     // Overlap filesystem reads while keeping visitor order and bounding the
     // amount of document content buffered during a large walk.
+    let resolver = crate::tags::CachedResolver::new(library);
     let entries = crate::library::scan_entry_paths(library)
-        .map(|path| async move {
-            let path = path?;
-            let raw = read_entry(&path, writer, "Entry discovery").await?;
-            let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
-            let id = crate::md::resolve_identity(&fm, &path)?;
-            Ok::<_, super::entries::EntryError>(Markdown { id, fm, body })
+        .map(|path| {
+            let resolver = &resolver;
+            async move {
+                let path = path?;
+                let raw = read_entry(&path, writer, "Entry discovery").await?;
+                let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
+                let id = crate::md::resolve_identity(&fm, &path)?;
+                let (mut entry, mut annotations) =
+                    crate::md::md_to_entry_with_annotations(Markdown { id, fm, body });
+                resolver
+                    .project_entity_tags(&mut entry, &mut annotations)
+                    .await;
+                Ok::<_, super::entries::EntryError>((entry, annotations))
+            }
         })
         .buffered(16);
     futures::pin_mut!(entries);
     while let Some(result) = entries.next().await {
         match result {
-            Ok(markdown) => visit(parse(markdown)),
+            Ok(entity) => visit(entity),
             Err(_) => outcome = WalkOutcome::Unreadable,
         }
     }
