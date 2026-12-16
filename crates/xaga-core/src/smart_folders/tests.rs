@@ -40,11 +40,13 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
     let dir = dir.path();
     let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
     let url = "https://example.org/document";
-    let entry = "paper";
+    let id = crate::util::url_hash12(url);
+    let entry = id.as_str();
+    let resource = library::resource_reference(entry);
     write(
         &library::entry_path(dir, entry),
         format!(
-            "---\nid: {entry}\nsource: {url}\ntitle: Paper\ncreated: 2026-01-01\npublished: 2026-02-01\nupdated: 2026-03-01\nis_unread: true\ncolor: red\ntags: [Research]\nannotations:\n  - id: note\n    text: [Passage]\n    occurrence: [0]\n    color: red\n    created_at: '2026-03-01'\n    tags: [Research]\n---\nBody\n"
+            "---\nid: \"{entry}\"\nsource: {url}\nreference: {resource}\ntitle: Paper\ncreated: 2026-01-01\npublished: 2026-02-01\nupdated: 2026-03-01\nis_unread: true\ncolor: red\ntags: [Research]\nannotations:\n  - id: note\n    text: [Passage]\n    occurrence: [0]\n    color: red\n    created_at: '2026-03-01'\n    tags: [Research]\n---\nBody\n"
         ),
     );
     write(
@@ -109,11 +111,11 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
             .iter()
             .map(|row| row.id.as_str())
             .collect::<Vec<_>>(),
-        ["note", "paper"]
+        [entry, "note"]
     );
     assert_eq!(found.topic_names["second"], "Original Topic");
     assert_eq!(found.tag_names[&tag.id], "Research");
-    let effective = crate::domain::effective_at(&found.entities[1]).unwrap();
+    let effective = crate::domain::effective_at(&found.entities[0]).unwrap();
     assert_eq!(effective.to_rfc3339(), "2026-03-01T00:00:00+00:00");
 
     writer
@@ -174,7 +176,7 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
     save(&writer, "folder", criteria).await;
     let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
     assert_eq!(found.entities.len(), 1);
-    assert_eq!(found.entities[0].id, "paper");
+    assert_eq!(found.entities[0].id, entry);
     assert_eq!(found.unread_count, 1);
 
     let path = library::smart_folders_path(dir);
@@ -284,6 +286,7 @@ fn local_days_use_midnight_boundaries_across_dst_and_rolling_days_use_elapsed_ti
 #[test]
 fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
     let mut entry = crate::types::Entry {
+        resource_reference: Default::default(),
         tag_ids: Default::default(),
         is_trashed: false,
         has_saved_associations: false,

@@ -221,3 +221,11 @@ the library version and leaves existing Feed files readable. Feed writes preserv
 the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
 index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).
+
+## Original resource references in 0.28
+
+Explicit upgrade adds a frontmatter `reference` for each stored PDF with a
+selected Entry, including in Trash. An Entry in `entries/` takes precedence
+over a companion in `pdfs/`. A PDF without an Entry stays in place. A failed
+write leaves the manifest pending, and rerunning the upgrade skips references
+that already match.

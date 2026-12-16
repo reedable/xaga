@@ -52,22 +52,23 @@ export type AllEntitiesCounts = {
 /** An annotation record as stored in the embeddings DB — no text[]/occurrence[]/content. */
 export type PartialAnnotation = Pick<
   Annotation,
-  "id" | "title" | "createdAt" | "reference" | "color"
+  "__kind" | "id" | "title" | "createdAt" | "reference" | "color"
 > & { url: string };
 
-// An annotation in list form (saved list or embedding-query result). Identified by reference +
-// color + url; a full `Annotation` carries no url, which is what separates the two forms.
+/** A list Annotation has the annotation brand and its parent's URL. */
 export function isPartialAnnotation(
   entity?: unknown
 ): entity is PartialAnnotation {
   return (
     isManagedEntity(entity) &&
-    "color" in entity &&
-    typeof (entity as PartialAnnotation).color === "string" &&
+    "__kind" in entity &&
+    entity.__kind === "annotation" &&
     "reference" in entity &&
-    typeof (entity as PartialAnnotation).reference === "string" &&
+    typeof entity.reference === "string" &&
+    "color" in entity &&
+    typeof entity.color === "string" &&
     "url" in entity &&
-    typeof (entity as PartialAnnotation).url === "string"
+    typeof entity.url === "string"
   );
 }
 
@@ -170,6 +171,7 @@ export type NavigationState = {
   shortcutId?: Shortcut["id"];
   articleScopeId?: Entry["id"];
   entryId?: Entry["id"];
+  entryResourceReference?: Entry["reference"];
   annotationId?: Annotation["id"];
   url?: Entry["url"];
   mimeType?: string;

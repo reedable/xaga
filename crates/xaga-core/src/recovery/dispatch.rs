@@ -341,6 +341,7 @@ mod tests {
         Article {
             note: None,
             meta: Entry {
+                resource_reference: Default::default(),
                 tag_ids: Default::default(),
                 is_trashed: false,
                 has_saved_associations: false,

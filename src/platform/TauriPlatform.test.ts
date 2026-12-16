@@ -651,6 +651,7 @@ it("maps tag browsing annotation results to their parent reference", async () =>
     await platform.listTagEntities(new AbortController().signal, [], "all")
   ).toEqual([
     {
+      __kind: "annotation",
       id: "annotation",
       title: "Passage",
       reference: "parent",

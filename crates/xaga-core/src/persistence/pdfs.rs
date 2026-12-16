@@ -30,42 +30,6 @@ fn invalid(message: impl Into<String>) -> EntryError {
     Error::new(ErrorKind::InvalidData, message.into()).into()
 }
 
-/// A metadata-only PDF record remains listable without embedding its placeholder title.
-pub(crate) async fn is_metadata_only(
-    library: &Path,
-    entry: &crate::types::Entry,
-    body: &str,
-) -> std::io::Result<bool> {
-    if !body.trim().is_empty()
-        || entry
-            .description
-            .as_deref()
-            .is_some_and(|summary| !summary.trim().is_empty())
-    {
-        return Ok(false);
-    }
-    let id = &entry.id;
-    let trash;
-    let (library, selected) = if entry.is_trashed {
-        trash = crate::library::trash_dir(library);
-        (
-            trash.as_path(),
-            crate::library::trash::find_entry_path(library, id)
-                .await
-                .map_err(std::io::Error::other)?,
-        )
-    } else {
-        (
-            library,
-            crate::library::resolve_entry_path(library, id).await?,
-        )
-    };
-    if selected.as_deref() == Some(crate::library::pdf_entry_path(library, id).as_path()) {
-        return Ok(true);
-    }
-    tokio::fs::try_exists(crate::library::pdf_path(library, id)).await
-}
-
 fn pdf_paths(library: &Path, url: &str) -> Result<PdfPaths, EntryError> {
     let normalized_url = crate::util::normalize_url(url)?;
     let parsed = url::Url::parse(&normalized_url)?;
@@ -114,7 +78,7 @@ pub(crate) async fn list_stored_stems(
             .to_str()
             .and_then(|name| name.strip_suffix(".pdf"))
         {
-            if valid_stem(stem) && entry.file_type().await?.is_file() {
+            if crate::library::valid_resource_id(stem) && entry.file_type().await?.is_file() {
                 stems.insert(stem.to_owned());
             }
         }
@@ -122,11 +86,33 @@ pub(crate) async fn list_stored_stems(
     Ok(stems)
 }
 
-fn valid_stem(stem: &str) -> bool {
-    stem.len() == 12
-        && stem
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+/// Inventory recognized resources for the Smart Folder's document-type filter.
+pub(crate) async fn list_pdf_stems(
+    library: &Path,
+) -> std::io::Result<std::collections::HashSet<String>> {
+    let mut pdfs = std::collections::HashSet::new();
+    for id in list_stored_stems(library).await? {
+        use tokio::io::AsyncReadExt;
+        let path = crate::library::pdf_path(library, &id);
+        let mut file = match tokio::fs::File::open(path).await {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        if file.metadata().await?.len() > MAX_PDF_BYTES {
+            continue;
+        }
+        let mut header = [0; 5];
+        match file.read_exact(&mut header).await {
+            Ok(_) if validate(&header).is_ok() => {
+                pdfs.insert(id);
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == ErrorKind::UnexpectedEof => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(pdfs)
 }
 
 fn read_capped_regular_file(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>, EntryError> {
@@ -156,7 +142,7 @@ pub fn read_source_entry(
     library: &Path,
     stem: &str,
 ) -> Result<Option<crate::md::Frontmatter>, EntryError> {
-    if !valid_stem(stem) {
+    if !crate::library::valid_resource_id(stem) {
         return Err(invalid("invalid PDF companion filename stem"));
     }
     if !check_directory(library)? {
@@ -189,23 +175,69 @@ pub fn read_source_entry(
 
 pub fn read(library: &Path, url: &str) -> Result<Option<(PathBuf, Vec<u8>)>, EntryError> {
     let paths = pdf_paths(library, url)?;
+    if crate::library::resolve_entry_path_sync(library, &paths.stem)?.is_some() {
+        return read_resource(library, &paths.stem);
+    }
+    // URL-only navigation can reopen a legacy download that predates Entry creation.
     if !check_directory(library)? {
         return Ok(None);
     }
-    let Some(bytes) = read_capped_regular_file(&paths.pdf, MAX_PDF_BYTES)? else {
+    read_pdf_bytes(paths.pdf)
+}
+
+fn read_resource(root: &Path, id: &str) -> Result<Option<(PathBuf, Vec<u8>)>, EntryError> {
+    if !crate::library::valid_resource_id(id) || !check_directory(root)? {
+        return Ok(None);
+    }
+    let Some(path) = crate::library::resolve_entry_path_sync(root, id)? else {
+        return Ok(None);
+    };
+    crate::library::trash::check_parents(root, &path)?;
+    let Some(document) = read_capped_regular_file(&path, crate::fs::MAX_MD_BYTES)? else {
+        return Ok(None);
+    };
+    let raw = String::from_utf8(document).map_err(|error| invalid(error.to_string()))?;
+    let (frontmatter, body) = crate::md::parse_indexed(&raw, &path)?;
+    let Some(resource) = frontmatter
+        .resource_reference
+        .as_deref()
+        .and_then(|reference| crate::library::resolve_resource_path(root, id, reference))
+    else {
+        return Ok(None);
+    };
+    if path == crate::library::pdf_entry_path(root, id) && body.is_empty() {
+        read_source_entry(root, id)?;
+    }
+    read_pdf_bytes(resource)
+}
+
+fn read_pdf_bytes(resource: PathBuf) -> Result<Option<(PathBuf, Vec<u8>)>, EntryError> {
+    let Some(bytes) = read_capped_regular_file(&resource, MAX_PDF_BYTES)? else {
         return Ok(None);
     };
     validate(&bytes).map_err(invalid)?;
-    if let Some(path) = crate::library::resolve_entry_path_sync(library, &paths.stem)? {
-        let document = read_capped_regular_file(&path, crate::fs::MAX_MD_BYTES)?
-            .ok_or(EntryError::NotFound)?;
-        let raw = String::from_utf8(document).map_err(|e| invalid(e.to_string()))?;
-        let (_, body) = crate::md::parse_indexed(&raw, &path)?;
-        if path == paths.companion && body.is_empty() {
-            read_source_entry(library, &paths.stem)?;
-        }
+    Ok(Some((resource, bytes)))
+}
+
+/// Read the selected Entry's validated resource by ID in the library or in Trash.
+pub async fn read_by_id(
+    library: &Path,
+    id: &str,
+) -> Result<Option<(PathBuf, Vec<u8>)>, EntryError> {
+    if !crate::library::valid_resource_id(id) {
+        return Ok(None);
     }
-    Ok(Some((paths.pdf, bytes)))
+    let root = library.to_owned();
+    let id = id.to_owned();
+    tokio::task::spawn_blocking(move || {
+        if crate::library::resolve_entry_path_sync(&root, &id)?.is_some() {
+            return read_resource(&root, &id);
+        }
+        crate::library::check_trash_entry_roots(&root)?;
+        read_resource(&crate::library::trash_dir(&root), &id)
+    })
+    .await
+    .map_err(std::io::Error::other)?
 }
 
 /// Read PDF bytes and optionally repair the selected Markdown record through its Entry lane.
@@ -257,17 +289,24 @@ async fn ensure_pdf_identity(
     paths: &PdfPaths,
     token: WriteToken,
 ) -> Result<(), EntryError> {
+    let reference = (
+        "reference",
+        serde_json::json!(crate::library::resource_reference(&paths.stem)),
+    );
     match super::entries::find_entry_path(library, &paths.stem).await? {
         Some(path) => {
-            if path == paths.companion {
-                // Refuse to place bytes behind malformed or mismatched identity.
-                let raw = crate::fs::read_md_capped(&path).await?;
-                let (_, body) = crate::md::parse_indexed(&raw, &path)?;
-                if body.is_empty() {
-                    read_source_entry(library, &paths.stem)?;
-                }
+            let raw = crate::fs::read_md_capped(&path).await?;
+            let (frontmatter, body) = crate::md::parse_indexed(&raw, &path)?;
+            if path == paths.companion && body.is_empty() {
+                read_source_entry(library, &paths.stem)?;
             }
-            super::documents::repair_identity(&path, token).await?;
+            // Keep an already committed reference byte-for-byte on replacement.
+            if frontmatter.id.is_none()
+                || frontmatter.resource_reference.as_deref() != reference.1.as_str()
+            {
+                super::documents::upsert_from_snapshot(&path, &[reference], None, Some(raw), token)
+                    .await?;
+            }
         }
         None => {
             let updates = [
@@ -276,6 +315,7 @@ async fn ensure_pdf_identity(
                 ("aliases", serde_json::json!([paths.normalized_url])),
                 ("created", serde_json::json!(Utc::now().to_rfc3339())),
                 ("tags", serde_json::json!([])),
+                reference,
             ];
             super::documents::upsert_from_snapshot(&paths.companion, &updates, None, None, token)
                 .await?;
@@ -330,21 +370,50 @@ pub(crate) async fn save(
 
         ensure_pdf_identity(library, &paths, token).await?;
 
-        // Identity lands first. A hard kill may leave a harmless companion-only
-        // state, but never newly committed PDF bytes without reversible identity.
+        // A failed byte write can leave a reference to a missing resource.
         crate::fs::write_atomic_async(paths.pdf, bytes, token).await?;
-    } else if check_directory(library)? {
-        if let Some(path) = super::entries::find_entry_path(library, &paths.stem).await? {
-            let raw = crate::fs::read_md_capped(&path).await?;
-            crate::md::parse_indexed(&raw, &path)?;
+    } else {
+        remove_resource(library, &paths, token, false).await?;
+    }
+    Ok(())
+}
+
+async fn remove_resource(
+    library: &Path,
+    paths: &PdfPaths,
+    token: WriteToken,
+    preserve_selected: bool,
+) -> Result<(), EntryError> {
+    let selected = super::entries::find_entry_path(library, &paths.stem).await?;
+    let mut document = None;
+    if let Some(path) = &selected {
+        let raw = crate::fs::read_md_capped(path).await?;
+        let (frontmatter, _) = crate::md::parse_indexed(&raw, path)?;
+        if frontmatter.resource_reference.is_some() {
+            document = Some(raw);
         }
-        // A stale or conflicting companion must not be removed under another identity.
+    }
+    // Refuse to discard a conflicting companion.
+    let has_directory = check_directory(library)?;
+    if has_directory {
         if let Some(bytes) = read_capped_regular_file(&paths.companion, crate::fs::MAX_MD_BYTES)? {
             let raw = String::from_utf8(bytes).map_err(|e| invalid(e.to_string()))?;
             crate::md::parse_indexed(&raw, &paths.companion)?;
         }
-        // Bytes disappear first. A hard kill may leave a harmless companion-only state.
         remove_if_exists(&paths.pdf, token)?;
+        std::fs::File::open(crate::library::pdfs_dir(library))?.sync_all()?;
+    }
+    if let (Some(path), Some(raw)) = (&selected, document) {
+        super::documents::upsert_from_snapshot(
+            path,
+            &[("reference", serde_json::Value::Null)],
+            None,
+            Some(raw),
+            token,
+        )
+        .await?;
+    }
+    if has_directory && (!preserve_selected || selected.as_ref() != Some(&paths.companion)) {
         remove_if_exists(&paths.companion, token)?;
     }
     Ok(())
@@ -358,16 +427,7 @@ pub(crate) async fn remove_after_html(
     token: WriteToken,
 ) -> Result<(), EntryError> {
     let paths = pdf_paths(library, url)?;
-    let selected = super::entries::find_entry_path(library, &paths.stem).await?;
-    if selected.as_ref() == Some(&paths.companion) {
-        let raw = crate::fs::read_md_capped(&paths.companion).await?;
-        crate::md::parse_indexed(&raw, &paths.companion)?;
-        if check_directory(library)? {
-            remove_if_exists(&paths.pdf, token)?;
-        }
-        return Ok(());
-    }
-    save(library, url, None, token).await
+    remove_resource(library, &paths, token, true).await
 }
 
 #[cfg(test)]
@@ -386,11 +446,18 @@ mod tests {
         crate::library::pdf_entry_path(library, &stem(url))
     }
 
-    #[test]
-    fn rejects_invalid_oversized_and_symlink_pdf_files() {
+    #[tokio::test]
+    async fn rejects_invalid_oversized_and_symlink_pdf_files() {
         let dir = tempfile::tempdir().unwrap();
         let url = "https://example.org/paper";
-        std::fs::create_dir(crate::library::pdfs_dir(dir.path())).unwrap();
+        save(
+            dir.path(),
+            url,
+            Some(b"%PDF-initial".to_vec()),
+            WriteToken::for_test(),
+        )
+        .await
+        .unwrap();
         let file = pdf_path(dir.path(), url);
         std::fs::write(&file, b"not PDF").unwrap();
         assert!(read(dir.path(), url).is_err());
@@ -465,9 +532,18 @@ mod tests {
         )
         .await
         .unwrap();
+        let saved = crate::persistence::articles::read_article(dir.path(), &stem(url))
+            .await
+            .unwrap();
+        assert_eq!(saved.meta.title, "Authored");
+        assert_eq!(saved.content, "Body");
         assert_eq!(
-            std::fs::read_to_string(entry).unwrap(),
-            original.replacen("---\n", &format!("---\nid: {:?}\n", stem(url)), 1)
+            saved.meta.tags.as_deref(),
+            Some(["bookmark".to_owned()].as_slice())
+        );
+        assert_eq!(
+            saved.meta.resource_reference.as_deref(),
+            Some(crate::library::resource_reference(&stem(url)).as_str())
         );
         assert!(!companion_path(dir.path(), url).exists());
         assert!(read(dir.path(), url).unwrap().is_some());
@@ -489,7 +565,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(existing.title, url);
-        assert!(is_metadata_only(library, &existing, "").await.unwrap());
+        assert_eq!(
+            existing.resource_reference.as_deref(),
+            Some(crate::library::resource_reference(&id).as_str())
+        );
 
         entries::set_entry_color(library, &id, Some("blue".into()), token)
             .await
@@ -520,11 +599,40 @@ mod tests {
         assert!(!pdf_path(library, url).exists());
         assert!(companion_path(library, url).exists());
         assert!(!crate::library::entry_path(library, &id).exists());
-        assert!(
-            !is_metadata_only(library, &saved.meta, &saved.content)
+        assert_eq!(saved.meta.resource_reference.as_deref(), None);
+    }
+
+    #[tokio::test]
+    async fn resource_reference_cannot_select_another_entry_or_escape_the_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let url = "https://example.org/paper";
+        let id = stem(url);
+        let token = WriteToken::for_test();
+        save(root, url, Some(b"%PDF-valid".to_vec()), token)
+            .await
+            .unwrap();
+        let path = companion_path(root, url);
+        for reference in ["../../outside", "../pdfs/000000000000", "../pdfs/paper.pdf"] {
+            let raw = crate::fs::read_md_capped(&path).await.unwrap();
+            super::super::documents::upsert_from_snapshot(
+                &path,
+                &[("reference", serde_json::json!(reference))],
+                None,
+                Some(raw),
+                token,
+            )
+            .await
+            .unwrap();
+            let entry = crate::persistence::entries::read_entry(root, &id)
                 .await
-                .unwrap()
-        );
+                .unwrap();
+            assert_eq!(
+                entry.resource_reference,
+                crate::domain::ResourceReference::None
+            );
+            assert!(read(root, url).unwrap().is_none());
+        }
     }
 
     #[tokio::test]
@@ -623,7 +731,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_pdf_without_companion_remains_readable() {
+    fn legacy_pdf_without_an_entry_can_be_opened_by_url() {
         let dir = tempfile::tempdir().unwrap();
         let url = "https://example.org/legacy";
         std::fs::create_dir(crate::library::pdfs_dir(dir.path())).unwrap();

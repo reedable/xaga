@@ -529,12 +529,12 @@ async fn html_save_retains_selected_companion_identity_and_later_pdf_preserves_a
     assert!(path.exists());
     assert!(!library::pdf_path(dir.path(), &id).exists());
     assert!(!library::entry_path(dir.path(), &id).exists());
-    let before = std::fs::read_to_string(&path).unwrap();
+    let before = articles::read_article(dir.path(), &id).await.unwrap();
     writer
         .save_pdf(url.into(), Some(b"%PDF-second".to_vec()))
         .await
         .unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+
     assert_eq!(
         super::pdfs::read_with_writer(dir.path(), url, Some(&writer))
             .await
@@ -548,6 +548,12 @@ async fn html_save_retains_selected_companion_identity_and_later_pdf_preserves_a
     assert_eq!(reopened.annotations[0].id, "note");
     assert_eq!(reopened.annotations[0].reference, id);
     assert_eq!(reopened.meta.id, id);
+    assert_eq!(reopened.meta.title, before.meta.title);
+    assert_eq!(reopened.annotations.len(), before.annotations.len());
+    assert_eq!(
+        reopened.meta.resource_reference.as_deref(),
+        Some(library::resource_reference(&id).as_str())
+    );
     writer.shutdown().await;
 }
 

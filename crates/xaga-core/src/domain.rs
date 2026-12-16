@@ -179,6 +179,7 @@ impl From<&Reference> for Kind {
 #[derive(Debug, Clone)]
 pub struct Entry {
     pub is_trashed: bool,
+    pub resource_reference: ResourceReference,
     pub(crate) has_saved_associations: bool,
     /// Readable file labels; an empty list explicitly carries no assignments.
     pub tags: TagValues,
@@ -218,6 +219,24 @@ impl TagValues {
     }
 }
 
+/// Original binary resource recorded by the Entry file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ResourceReference {
+    #[default]
+    Unknown,
+    None,
+    Stored(String),
+}
+
+impl ResourceReference {
+    pub fn as_deref(&self) -> Option<&str> {
+        match self {
+            Self::Stored(reference) => Some(reference),
+            Self::Unknown | Self::None => None,
+        }
+    }
+}
+
 impl Entry {
     pub(crate) fn is_saved(&self) -> bool {
         self.color.is_some()
@@ -228,9 +247,23 @@ impl Entry {
 
 impl Serialize for Entry {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.serialize_with_reference(serializer, None)
+    }
+}
+
+impl Entry {
+    pub(crate) fn serialize_with_reference<S: Serializer>(
+        &self,
+        serializer: S,
+        annotation_parent: Option<&str>,
+    ) -> Result<S::Ok, S::Error> {
+        let has_reference =
+            annotation_parent.is_some() || self.resource_reference != ResourceReference::Unknown;
         let mut entry = serializer.serialize_struct(
             "Entry",
-            14 + usize::from(!self.tags.is_unknown()) - usize::from(self.tag_ids.is_unknown()),
+            13 + usize::from(!self.tags.is_unknown())
+                + usize::from(!self.tag_ids.is_unknown())
+                + usize::from(has_reference),
         )?;
         entry.serialize_field("is_saved", &self.is_saved())?;
         if let TagValues::Known(tags) = &self.tags {
@@ -238,6 +271,10 @@ impl Serialize for Entry {
         }
         if let TagValues::Known(ids) = &self.tag_ids {
             entry.serialize_field("tag_ids", ids)?;
+        }
+        if has_reference {
+            let reference = annotation_parent.or_else(|| self.resource_reference.as_deref());
+            entry.serialize_field("reference", &reference)?;
         }
         entry.serialize_field("id", &self.id)?;
         entry.serialize_field("url", &self.url)?;

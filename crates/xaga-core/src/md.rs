@@ -93,9 +93,13 @@ fn patch_fields(
     }
     if updates
         .iter()
-        .any(|(key, value)| *key == "note" && value.is_null())
+        .any(|(key, value)| matches!(*key, "note" | "reference") && value.is_null())
     {
-        fields.remove("note");
+        for (key, value) in updates {
+            if matches!(*key, "note" | "reference") && value.is_null() {
+                fields.remove(*key);
+            }
+        }
     }
     // Unsupported image-map storage is omitted on every save (crash_consistency.md).
     if cleanup {
@@ -188,12 +192,24 @@ pub(crate) fn md_to_article(mut md: Markdown) -> Article {
 /// Converts .md storage format to Entry domain object
 pub(crate) fn md_to_entry(md: Markdown) -> Entry {
     let is_unread = md.fm.is_unread.unwrap_or(false);
+    let id = md.fm.id.unwrap_or(md.id);
+    let resource_reference = md
+        .fm
+        .resource_reference
+        .filter(|reference| {
+            crate::library::parse_resource_reference(reference) == Some(id.as_str())
+        })
+        .map_or(
+            crate::domain::ResourceReference::None,
+            crate::domain::ResourceReference::Stored,
+        );
 
     Entry {
+        resource_reference,
         tag_ids: Default::default(),
         is_trashed: false,
         has_saved_associations: !md.fm.annotations.is_empty(),
-        id: md.fm.id.unwrap_or(md.id),
+        id,
         url: md.fm.source,
         title: md.fm.title,
         created_at: md.fm.created_at,
@@ -218,6 +234,7 @@ pub(crate) fn md_to_entry_with_annotations(mut md: Markdown) -> (Entry, Vec<Anno
 
 /// The parsed header fields of a `.md` document.
 pub struct Frontmatter {
+    pub resource_reference: Option<String>,
     pub id: Option<String>,
     pub source: String,
     pub title: String,
@@ -293,6 +310,8 @@ impl From<&Annotation> for FrontmatterAnnotation {
 
 #[derive(serde::Deserialize, Default)]
 struct FrontmatterRaw {
+    #[serde(default, rename = "reference")]
+    resource_reference: Option<noyalib::Value>,
     #[serde(default, deserialize_with = "deserialize_identity")]
     id: Option<String>,
     #[serde(default)]
@@ -488,6 +507,10 @@ pub(crate) fn parse_document_with_diagnostic(
 
     Ok((
         Frontmatter {
+            resource_reference: match fm.resource_reference {
+                Some(noyalib::Value::String(reference)) => Some(reference),
+                _ => None,
+            },
             id: fm.id,
             source: fm.source,
             title: fm.title,

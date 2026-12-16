@@ -765,6 +765,7 @@ pub async fn embed_topic_vector(
 fn entry_from_row(row: &EmbeddingEntry) -> Entry {
     let opt = |s: &str| (!s.is_empty()).then(|| s.to_string());
     Entry {
+        resource_reference: Default::default(),
         tag_ids: crate::domain::TagValues::Known(row.tags.clone()),
         is_trashed: row.is_trashed,
         has_saved_associations: false,
@@ -1048,6 +1049,7 @@ mod tests {
         Article {
             note: None,
             meta: Entry {
+                resource_reference: Default::default(),
                 tag_ids: Default::default(),
                 is_trashed: false,
                 has_saved_associations: false,

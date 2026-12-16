@@ -45,9 +45,12 @@ operation. Xaga's invoke surface accepts no user-selected disk paths.
 
 ## PDF lookup, opening, and cancellation
 
-`read_stored_pdf` and `open_stored_pdf` are trusted-UI commands. Both derive a
-library PDF path from a normalized HTTP(S) source URL and validate the stored
-bytes. The opener accepts no filesystem path from JavaScript. `cancel_article_load`
+The trusted UI calls `read_stored_pdf_by_id` when it has an Entry, including
+when a list row leaves the reference unknown. Rust selects the Entry by ID,
+reads its Markdown, checks its resource reference, and validates the bytes.
+`read_stored_pdf` keeps the URL lookup for a route without an Entry.
+`open_stored_pdf` uses the same lookup and validates the bytes again before
+opening. The renderer supplies an Entry ID or source URL. `cancel_article_load`
 is also trusted-only: it cancels the diagnostic attempt, removes matching pending
 captures, and destroys their loader windows. The seven remote loader callbacks do
 not gain access to these operations. PDF writes occur inside `load_article` using

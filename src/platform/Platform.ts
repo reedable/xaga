@@ -255,11 +255,15 @@ export interface Platform {
   ): Promise<void>;
   getArticleDiagnostic(id: string): Promise<ArticleDiagnostic | null>;
   readEntry(signal: AbortSignal, id: string): Promise<Entry>;
-  openStoredPdf(url: string): Promise<void>;
+  openStoredPdf(url: string, entryId?: string): Promise<void>;
   readStoredPdf(
     signal: AbortSignal,
     url: string
   ): Promise<{ pdfBase64?: string | null; pdfEntryId?: string } | null>;
+  readStoredPdfById(
+    signal: AbortSignal,
+    id: string
+  ): ReturnType<Platform["readStoredPdf"]>;
   loadArticle(
     signal: AbortSignal,
     url: string,

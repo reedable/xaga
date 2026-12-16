@@ -328,30 +328,19 @@ Verified against the running `tauri dev` server (Vite at `http://localhost:1420`
 
 ## Stored PDFs
 
-PDF lookup derives `pdfs/{hash12}.pdf` from a normalized HTTP(S) source URL inside
-the active library. Reads reject nonregular files and symlink directories, bound
-the bytes to 64 MiB, and recheck the `%PDF-` signature. A missing file proceeds to
-normal article lookup/ingestion; an invalid stored file reports an error. Refresh
-can replace it after validation. These are format and path checks, not a guarantee
-of PDF parser safety.
+When the renderer has an Entry, it asks for stored PDF bytes by ID only if the
+resource reference is present or unknown. Rust reads the selected Entry's
+Markdown and checks that its reference is exactly `../pdfs/<id>` for that Entry.
+A route opened from a URL without an Entry looks up the saved Entry by normalized
+HTTP(S) URL. If no Entry exists, URL lookup can still open a validated legacy
+PDF at the URL-derived filename. Both paths reject
+symlinks and nonregular resource files, limit the bytes to 64 MiB, and check
+the `%PDF-` signature within the active library or Trash. The external viewer path validates the file again.
+A missing or refused reference permits ordinary article loading to continue.
 
-Every newly persisted PDF has exactly one Markdown identity record for its
-normalized source URL. An existing `entries/{hash12}.md` is authoritative and
-is preserved rather than duplicated. Otherwise persistence creates a
-frontmatter-only `pdfs/{hash12}.md` companion using the standard Entry document
-format. Companion reads treat the file as untrusted: they reject
-unsafe stems, symlinks, nonregular or oversized files, malformed Markdown,
-non-HTTP(S) or non-normalized source URLs, nonempty bodies, and URLs that do not
-hash back to the filename stem, and conflicting saved local IDs. Missing local IDs
-are inferred on read and repaired only through the library writer. The companion is migration evidence, not
-authorization to open an arbitrary path. Legacy PDFs without one remain
-readable through the existing URL-keyed API. In a writable library with Reading
-History enabled, opening a validated legacy PDF can create the standard Entry
-companion through the writer. It preserves the saved PDF bytes and gives History
-a local identity to reopen.
-
-The trusted `read_stored_pdf` command returns validated bytes for local Blob
-presentation. The trusted `open_stored_pdf` command derives and validates the same
-file before opening it in the default app; it accepts a source URL, never a local
-path. Loader pages cannot invoke either command. Cached reads work in read-only
-libraries, while new PDF persistence requires the active library writer.
+An existing `entries/{hash12}.md` takes precedence over the companion at
+`pdfs/{hash12}.md`. If there is no Entry when a new PDF is saved, the writer
+creates a frontmatter-only companion with the resource reference. The source
+URL in a frontmatter-only companion must be normalized HTTP(S) and hash back to
+its filename. Missing local IDs are inferred on read and repaired through
+the library writer.

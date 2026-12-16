@@ -1396,17 +1396,8 @@ async fn handle_job(
             if !can_sync_article_snapshot(writer, snapshot.entry).await {
                 return;
             }
-            let result = async {
-                let metadata_only = crate::persistence::pdfs::is_metadata_only(
-                    writer.library_dir(),
-                    snapshot.entry,
-                    snapshot.body,
-                )
-                .await?;
-                super::pipeline::embed_snapshot(snapshot, embedder, db, !metadata_only).await
-            }
-            .await;
-            if let Err(error) = result {
+            if let Err(error) = super::pipeline::embed_snapshot(snapshot, embedder, db, true).await
+            {
                 log::error!("embed_entry failed id={}: {error}", snapshot.entry.id);
             }
         }

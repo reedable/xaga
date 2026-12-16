@@ -342,6 +342,7 @@ mod tests {
     fn embedded_entry(id: &str, kind: Kind, similarity: f32) -> EmbeddedEntry {
         EmbeddedEntry {
             entry: Entry {
+                resource_reference: Default::default(),
                 tag_ids: Default::default(),
                 is_trashed: false,
                 has_saved_associations: false,

@@ -73,6 +73,7 @@ export async function articleScopeEntities(
   return [
     article,
     ...annotations.map(({ annotation }) => ({
+      __kind: "annotation" as const,
       id: annotation.id,
       reference: article.id,
       title: annotation.title,

@@ -118,7 +118,13 @@ it("waits for URL classification before mounting a saved entry's HTML reader", a
 it("resolves a history selection even when its route already carries PDF MIME", async () => {
   mocks.state.mimeType = "application/pdf";
   await act(() => root.render(<EntityView />));
-  expect(mocks.resolve).toHaveBeenCalledWith(mocks.state.url, false, true);
+  expect(mocks.resolve).toHaveBeenCalledWith(
+    mocks.state.url,
+    false,
+    true,
+    undefined,
+    { id: mocks.state.entryId, reference: undefined }
+  );
   expect(container.querySelector('[role="status"]')).not.toBeNull();
   await act(async () => {
     finish();
@@ -202,10 +208,22 @@ it("waits for the saved view and starts a deferred live load when switching to R
 
   mocks.appearance.htmlReaderViewReady = true;
   await act(async () => root.render(<EntityView />));
-  expect(mocks.resolve).toHaveBeenLastCalledWith(mocks.state.url, false, false);
+  expect(mocks.resolve).toHaveBeenLastCalledWith(
+    mocks.state.url,
+    false,
+    false,
+    undefined,
+    { id: mocks.state.entryId, reference: undefined }
+  );
 
   mocks.appearance.htmlReaderView = "reader";
   await act(async () => root.render(<EntityView />));
-  expect(mocks.resolve).toHaveBeenLastCalledWith(mocks.state.url, false, true);
+  expect(mocks.resolve).toHaveBeenLastCalledWith(
+    mocks.state.url,
+    false,
+    true,
+    undefined,
+    { id: mocks.state.entryId, reference: undefined }
+  );
   expect(mocks.readerMounted).toHaveBeenCalledOnce();
 });

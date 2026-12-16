@@ -4,7 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useContentLoader } from "./useContentLoader";
 
 const mocks = vi.hoisted(() => ({
-  platform: { readStoredPdf: vi.fn(), openStoredPdf: vi.fn() },
+  platform: {
+    readStoredPdf: vi.fn(),
+    readStoredPdfById: vi.fn(),
+    openStoredPdf: vi.fn(),
+  },
   articles: { findArticleByUrl: vi.fn(), loadArticleByUrl: vi.fn() },
   router: { replaceEntry: vi.fn(), replaceMimeType: vi.fn() },
   sink: { pushError: vi.fn() },
@@ -41,6 +45,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   mocks.settings.inlinePdfReader = true;
   mocks.platform.readStoredPdf.mockResolvedValue(null);
+  mocks.platform.readStoredPdfById.mockResolvedValue(null);
   mocks.platform.openStoredPdf.mockResolvedValue(undefined);
   mocks.articles.findArticleByUrl.mockResolvedValue(null);
   mocks.articles.loadArticleByUrl.mockResolvedValue({
@@ -71,6 +76,52 @@ it("reuses the stored PDF without article lookup or network loading", async () =
     "saved"
   );
 });
+it("skips the stored resource request when the Entry has no reference", async () => {
+  await act(() =>
+    hook.resolve("https://example.org/article", false, true, undefined, {
+      id: "saved",
+      reference: null,
+    })
+  );
+  expect(mocks.platform.readStoredPdf).not.toHaveBeenCalled();
+  expect(mocks.platform.readStoredPdfById).not.toHaveBeenCalled();
+  expect(mocks.articles.findArticleByUrl).toHaveBeenCalledOnce();
+});
+
+it.each([undefined, "../pdfs/8b0b64789b04"])(
+  "looks up the saved resource by Entry ID for reference %s",
+  async (reference) => {
+    mocks.platform.readStoredPdfById.mockResolvedValue({
+      pdfBase64: "JVBERi0=",
+      pdfEntryId: "saved",
+    });
+    mocks.settings.inlinePdfReader = false;
+    await act(() => root.render(<Host />));
+    const url = "https://example.org/paper";
+    await act(() =>
+      hook.resolve(url, false, true, undefined, { id: "saved", reference })
+    );
+    expect(mocks.platform.readStoredPdf).not.toHaveBeenCalled();
+    expect(mocks.platform.readStoredPdfById).toHaveBeenCalledWith(
+      controller.current.signal,
+      "saved"
+    );
+    expect(mocks.platform.openStoredPdf).toHaveBeenCalledWith(url, "saved");
+  }
+);
+
+it("falls back to saved Markdown when by-ID lookup cannot resolve the resource", async () => {
+  const article = { id: "saved", content: "saved body" };
+  mocks.articles.findArticleByUrl.mockResolvedValue(article);
+  await act(() =>
+    hook.resolve("https://example.org/article", false, true, undefined, {
+      id: "saved",
+    })
+  );
+  expect(mocks.router.replaceEntry).toHaveBeenCalledWith(article);
+  expect(mocks.articles.loadArticleByUrl).not.toHaveBeenCalled();
+});
+
 it("opens the persisted PDF in the default app after ingestion", async () => {
   mocks.settings.inlinePdfReader = false;
   // Settings are read during render.

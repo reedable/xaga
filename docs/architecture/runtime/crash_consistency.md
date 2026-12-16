@@ -81,23 +81,18 @@ Annotation row. Recovery still withholds deletes when the library cannot be full
 
 ### PDF representation replacement
 
-PDF bytes and their Markdown identity are validated before durable mutation.
-One normalized URL has one Markdown identity record: an existing
-`entries/{hash12}.md` takes precedence, because it may contain richer feed
-metadata and user-authored state. When that Entry is absent, the writer
-atomically commits a frontmatter-only `pdfs/{hash12}.md` before atomically
-committing `pdfs/{hash12}.pdf`. A crash can leave a harmless companion without
-bytes; it cannot leave newly committed PDF bytes without a Markdown record identifying their source URL.
-A failed companion commit prevents PDF replacement, while a failed PDF commit
-leaves the complete identity record and previous PDF bytes.
+The selected Entry's frontmatter `reference` points to the original binary.
+For a PDF save, the writer validates the bytes, atomically commits the
+reference in the selected Markdown record, then atomically commits the PDF.
+An interrupted save can leave a reference to missing bytes. A failed
+reference commit prevents the byte write. PDF replacement preserves existing
+bytes until the atomic byte write succeeds.
 
-A successful HTML Markdown save removes the URL-associated PDF first and its
-companion second when the saved Entry is canonical, under the same writer lane.
-When the HTML save updates the selected Markdown record under `pdfs/`, cleanup
-retains that record and removes only the PDF bytes. A crash between removals can leave
-only the companion. Markdown persistence and PDF-resource removal are not one transaction:
-a crash before removal can still leave both representations, and local lookup
-prefers the PDF. A successful HTML refresh removes those stale PDF resources.
+After an HTML save or explicit PDF removal, the Entry lane deletes and syncs
+the PDF before clearing its reference. An HTML save retains the selected
+Markdown document, including when it resides under `pdfs/`. If interrupted
+before deletion, the old PDF can still open until cleanup completes. If
+interrupted after deletion, the existing reference resolves to no resource.
 Download staging remains outside the library.
 
 ### Article Trash

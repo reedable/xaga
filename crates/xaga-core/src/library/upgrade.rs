@@ -322,12 +322,16 @@ pub(super) fn read_capped(path: &Path) -> Result<String, Error> {
 }
 
 pub(super) fn patch_favicon(raw: &str, reference: &str) -> Result<String, Error> {
+    patch_string_field(raw, "favicon", reference)
+}
+
+fn patch_string_field(raw: &str, key: &str, value: &str) -> Result<String, Error> {
     let trimmed = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let rest = trimmed.strip_prefix("---\n").ok_or("missing frontmatter")?;
     let end = rest.find("\n---").ok_or("missing closing frontmatter")?;
     let mut fields = BTreeMap::new();
-    fields.insert("favicon".into(), Value::String(reference.into()));
-    let yaml = patch_migration_fields(&rest[..end], &fields, &["favicon"])?;
+    fields.insert(key.into(), Value::String(value.into()));
+    let yaml = patch_migration_fields(&rest[..end], &fields, &[key])?;
     let prefix = if raw.starts_with('\u{feff}') {
         "\u{feff}"
     } else {
@@ -557,6 +561,67 @@ fn convert_markdown_pin(raw: &str) -> Result<Option<String>, Error> {
     )))
 }
 
+async fn migrate_resource_references(
+    dir: &Path,
+    lock: &FileLock,
+    source: Option<library::LibraryVersion>,
+    target: library::LibraryVersion,
+    report: &mut UpgradeReport,
+) {
+    let reference_version = library::LibraryVersion::new(0, 28);
+    if !report.errors.is_empty()
+        || target < reference_version
+        || source.is_some_and(|version| version >= reference_version)
+    {
+        return;
+    }
+    if let Err(error) = library::check_trash_entry_roots(dir) {
+        report
+            .errors
+            .push(format!("PDF references in Trash: {error}"));
+        return;
+    }
+    for root in [dir.to_owned(), library::trash_dir(dir)] {
+        match crate::persistence::pdfs::list_stored_stems(&root).await {
+            Ok(stems) => {
+                for id in stems {
+                    match migrate_resource_reference(&root, &id, lock) {
+                        Ok(true) => report.converted += 1,
+                        Ok(false) => {}
+                        Err(error) => report
+                            .errors
+                            .push(format!("PDF reference for {id}: {error}")),
+                    }
+                }
+            }
+            Err(error) => report
+                .errors
+                .push(format!("PDF inventory at {}: {error}", root.display())),
+        }
+    }
+}
+
+fn migrate_resource_reference(root: &Path, id: &str, lock: &FileLock) -> Result<bool, Error> {
+    let Some(path) = library::resolve_entry_path_sync(root, id)? else {
+        return Ok(false);
+    };
+    library::trash::check_parents(root, &path)?;
+    if !fs::symlink_metadata(&path)?.is_file() {
+        return Err("selected Entry is not a regular file".into());
+    }
+    let raw = read_capped(&path)?;
+    let (frontmatter, _) = crate::md::parse_indexed(&raw, &path)?;
+    let reference = library::resource_reference(id);
+    if frontmatter.resource_reference.as_deref() == Some(&reference) {
+        return Ok(false);
+    }
+    let rendered = patch_string_field(&raw, "reference", &reference)?;
+    crate::md::parse_indexed(&rendered, &path)?;
+    checkpoint(&path, "resource_reference")?;
+    write_atomic(&path, &rendered, lock)?;
+    Ok(true)
+}
+
 fn complete_upgrade(
     dir: &Path,
     target: library::LibraryVersion,
@@ -633,6 +698,7 @@ pub async fn upgrade_library(
         if should_migrate_topic_tags(source_version, target) && report.errors.is_empty() {
             migrate_topic_tags(dir, lock, &mut report).await;
         }
+        migrate_resource_references(dir, lock, source_version, target, &mut report).await;
         if report.errors.is_empty() {
             if let Err(error) = complete_upgrade(dir, target, upgrade) {
                 report
@@ -908,6 +974,7 @@ pub async fn upgrade_library(
     if should_migrate_topic_tags(source_version, target) && report.errors.is_empty() {
         migrate_topic_tags(dir, lock, &mut report).await;
     }
+    migrate_resource_references(dir, lock, source_version, target, &mut report).await;
     progress(UpgradeProgress::from_report(
         UpgradePhase::Finishing,
         &report,
@@ -2355,4 +2422,78 @@ fn application_version() -> library::LibraryVersion {
 #[cfg(test)]
 async fn run_upgrade(dir: &Path, lock: &FileLock) -> UpgradeReport {
     upgrade_library(dir, lock, application_version(), |_| {}).await
+}
+
+#[cfg(test)]
+mod resource_reference_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn upgrades_selected_live_and_trashed_entries_with_recoverable_writes() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let old = library::LibraryVersion::new(0, 27);
+        let target = library::LibraryVersion::new(0, 28);
+        let lock = library::open(root, old).unwrap().unwrap();
+        let id = crate::util::url_hash12("https://example.org/paper");
+        let orphan = crate::util::url_hash12("https://example.org/orphan");
+        let trash = library::trash_dir(root);
+        let source = "---
+source: https://example.org/paper
+custom: '001' # retain
+---
+
+Exact body
+";
+        for location in [root, trash.as_path()] {
+            fs::create_dir_all(library::pdfs_dir(location)).unwrap();
+            fs::write(library::pdf_path(location, &id), b"%PDF-existing").unwrap();
+        }
+        fs::create_dir_all(library::entry_path(root, &id).parent().unwrap()).unwrap();
+        let live = library::entry_path(root, &id);
+        let shadowed = library::pdf_entry_path(root, &id);
+        let trashed = library::pdf_entry_path(&trash, &id);
+        for path in [&live, &shadowed, &trashed] {
+            fs::write(path, source).unwrap();
+        }
+        fs::write(library::pdf_path(root, &orphan), b"%PDF-orphan").unwrap();
+
+        faults()
+            .lock()
+            .unwrap()
+            .insert((trashed.clone(), "resource_reference".into()));
+        let failed = upgrade_library(root, &lock, target, |_| {}).await;
+        assert_eq!(failed.errors.len(), 1);
+        assert_eq!(
+            library::LibraryManifest::read(root)
+                .unwrap()
+                .unwrap()
+                .format_version(),
+            Some(old)
+        );
+        let converted = upgrade_library(root, &lock, target, |_| {}).await;
+        assert!(converted.errors.is_empty(), "{:?}", converted.errors);
+        assert_eq!(converted.converted, 1);
+        for path in [live, trashed] {
+            let raw = fs::read_to_string(path).unwrap();
+            assert!(raw.contains("custom: '001' # retain"));
+            assert!(raw.ends_with(
+                "
+
+Exact body
+"
+            ));
+            let fm = crate::md::parse_document(&raw).unwrap().0;
+            assert_eq!(
+                fm.resource_reference.as_deref(),
+                Some(library::resource_reference(&id).as_str())
+            );
+        }
+        assert_eq!(fs::read_to_string(shadowed).unwrap(), source);
+        assert_eq!(
+            fs::read(library::pdf_path(root, &orphan)).unwrap(),
+            b"%PDF-orphan"
+        );
+        assert!(!library::pdf_entry_path(root, &orphan).exists());
+    }
 }
