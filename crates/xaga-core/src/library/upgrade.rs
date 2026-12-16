@@ -181,9 +181,20 @@ fn patch_migration_fields(
                     &format!("{comma}{}: {fragment}", serde_json::to_string(key)?),
                 );
             } else {
-                let mut document = document;
-                document.insert_entry("", key, &fragment)?;
-                rendered = document.to_string();
+                // noyalib 0.0.15 spans a block sequence written at its key's column as its first
+                // `-` only, so `insert_entry` after such a last value splices into that sequence's
+                // first item. A new key after the whole document closes every nested scope instead.
+                let indent = rendered
+                    .lines()
+                    .find(|line| {
+                        let content = line.trim_start();
+                        !content.is_empty() && !content.starts_with('#')
+                    })
+                    .map_or(0, |line| line.len() - line.trim_start().len());
+                if !rendered.ends_with('\n') {
+                    rendered.push('\n');
+                }
+                rendered.push_str(&format!("{}{key}: {fragment}\n", " ".repeat(indent)));
             }
         }
         let _: BTreeMap<String, Value> = noyalib::from_str_with_config(&rendered, &config)?;

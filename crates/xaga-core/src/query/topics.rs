@@ -2,6 +2,10 @@ use std::{collections::HashSet, path::Path};
 
 use crate::{library, persistence::topics::TopicsError};
 
+/// How far below a Topic's threshold the vector query reaches. It exceeds f32 rounding
+/// in the stored distance; the exact threshold is applied to the results.
+const THRESHOLD_QUERY_MARGIN: f32 = 1e-3;
+
 /// Lists the Topic’s semantic matches with the given filter and sort.
 pub async fn list_topic_entities(
     library_dir: &Path,
@@ -41,9 +45,11 @@ pub async fn list_topic_entities_with_writer(
         crate::query::entities::EmbeddedEntitySource::RelatedTo {
             id: id.to_string(),
             limit: None,
-            // The vector query's distance ceiling is exclusive. Apply the saved
-            // threshold below so exact-threshold matches are included.
-            min_similarity: Some(-1.0),
+            // The vector query's distance ceiling is exclusive, so query just below
+            // the saved threshold and apply it exactly below; exact-threshold matches
+            // stay included. An unbounded query fetches every row once per Topic,
+            // which stalls Topic listing on a large library.
+            min_similarity: Some(threshold - THRESHOLD_QUERY_MARGIN),
             max_similarity: None,
         },
         entity_filter,
@@ -70,4 +76,71 @@ pub async fn list_topic_entities_with_writer(
         crate::query::filter::sort_entities(&mut entities);
     }
     Ok(entities)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::embeddings::{EmbeddingsDb, db::EmbeddingEntry};
+    use crate::library;
+    use crate::types::{EntityFilter, EntitySort};
+
+    fn vector(x: f32, y: f32) -> Vec<f32> {
+        let mut vector = vec![0.0; 384];
+        vector[0] = x;
+        vector[1] = y;
+        vector
+    }
+
+    #[tokio::test]
+    async fn topic_members_include_the_exact_threshold_and_exclude_rows_below_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let lock = library::acquire_lock(dir).unwrap();
+        let topic = library::topic_path(dir, "topic");
+        std::fs::create_dir_all(topic.parent().unwrap()).unwrap();
+        std::fs::write(
+            &topic,
+            "---\nid: topic\ntitle: Topic\nthreshold: 0.0\n---\n",
+        )
+        .unwrap();
+        for id in ["exact", "below", "close"] {
+            let path = library::entry_path(dir, id);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(
+                &path,
+                format!("---\nid: {id}\nsource: https://example.org/{id}\n---\nBody\n"),
+            )
+            .unwrap();
+        }
+        let topic = crate::persistence::topics::read_topic(dir, "topic")
+            .await
+            .unwrap();
+        let article = |id: &'static str| async move {
+            crate::persistence::articles::read_article(dir, id)
+                .await
+                .unwrap()
+        };
+        let db = EmbeddingsDb::open_writer(dir, &lock).await.unwrap();
+        // Orthogonal vectors have cosine similarity exactly 0.0, the saved threshold.
+        db.add_batch(vec![
+            EmbeddingEntry::from_topic(&topic, Some(vector(1.0, 0.0))),
+            EmbeddingEntry::from_article(&article("exact").await, Some(vector(0.0, 1.0)), vec![]),
+            EmbeddingEntry::from_article(&article("below").await, Some(vector(-0.1, 1.0)), vec![]),
+            EmbeddingEntry::from_article(&article("close").await, Some(vector(1.0, 0.1)), vec![]),
+        ])
+        .await
+        .unwrap();
+
+        let matches =
+            super::list_topic_entities(dir, "topic", EntityFilter::All, EntitySort::Similarity)
+                .await
+                .unwrap();
+        assert_eq!(
+            matches
+                .into_iter()
+                .map(|entry| entry.id)
+                .collect::<Vec<_>>(),
+            ["close", "exact"]
+        );
+    }
 }
