@@ -40,7 +40,7 @@ pub async fn set_pin(
     if let Some((id, kind)) = entity {
         state.enqueue(
             xaga_core::embeddings::Tier::Interactive,
-            xaga_core::embeddings::Job::SyncState {
+            xaga_core::embeddings::Message::SyncState {
                 entity: xaga_core::embeddings::EntityRef::new(id, kind),
                 state: xaga_core::embeddings::StatePatch {
                     is_pinned: Some(pinned),

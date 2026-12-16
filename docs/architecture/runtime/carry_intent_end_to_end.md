@@ -5,19 +5,19 @@ assigned to scheduling tiers.
 
 - **Commands queue work after saving.** The Tauri command writes through core,
   then queues the typed embedding-service job itself (`state.enqueue(Tier::…,
-  Job::…)` in `src-tauri/src/commands/`). Filesystem events do not replace this
+  Message::…)` in `src-tauri/src/commands/`). Filesystem events do not replace this
   communication.
 - **Jobs include information the command already has.** `SyncState` carries the
   saved values in a `StatePatch`, avoiding another file read. `AddMember` and
   `RemoveMember` carry the individual membership change instead of requiring a
-  full comparison (`Job` in `crates/xaga-core/src/embeddings/`).
-- **Bulk actions use batch jobs.** `SyncStateBatch` and `UpsertEntryBatch` write
+  full comparison (`Message` in `crates/xaga-core/src/embeddings/`).
+- **Bulk actions use batch jobs.** `SyncStateBatch` and `UpsertBatch` write
   many rows per database commit, at most `INDEX_BATCH_SIZE` (64) Entries at a
   time. Producers queue one bounded job at a time or several in order. Each
   successful batch write of read status sends one `unread:changed` event
   containing the Entries whose read status changed in that write. Individual
   changes send a one-entry array. Upserts keep their follow-up embedding.
-  `UpsertEntryBatch` carries the same values as `UpsertEntry`.
+  `UpsertBatch` carries the same values as `Upsert`.
 - **`SyncStateBatch` reads the saved values.** It carries Entry IDs and copies
   read status and color from the files when it runs. A batch is queued after all
   of its files are saved, so a later change to one of them can be saved and
@@ -31,22 +31,19 @@ assigned to scheduling tiers.
 - **Add Feed queues new articles as batches.** `add_feed` calls
   `add_feed_and_index` (`src-tauri/src/commands/feed_ingest.rs`), which saves the
   feed and its new articles through core and then queues `queue_feed_indexing`:
-  the articles as Interactive `UpsertEntryBatch` jobs in saved order, each
-  queued as soon as its Entries' tags are resolved and each article's embedding
-  following at Regular priority, then the feed's own
-  Regular `EmbedFeed`. Queuing is separate from adding so that other feed
-  producers can use it. An article whose saved tag assignments cannot be resolved
-  is skipped and logged without discarding the others, and recovery indexes it
-  later from its saved file. A saved feed whose first refresh failed is refreshed
-  again from its saved address and queues the same way.
+  the articles as Interactive `UpsertBatch` jobs in saved order, each
+  with each article's embedding following at Regular priority, then the Feed's own Interactive `Upsert`. The Feed embed follows at the same tier without blocking the row write. Each article carries its tag IDs from the saved
+  snapshot. Queuing is separate from adding so other feed producers can use
+  it. A saved feed whose first refresh failed is refreshed again from its saved
+  address and queues the same way.
 - **Feed import adds feeds through the same function.** `import_feeds` calls
   `add_feed_and_index` for each OPML feed, so each fetched feed's articles are
   queued as soon as it is fetched, without waiting for the later feeds, and each
-  imported feed queues its own embedding. Feed fetching settings and the unread
+  imported Feed queues its own upsert and embed at Maintenance. Feed fetching settings and the unread
   and bookmarked sets are read once for the whole import (`FeedFetch`).
 - **Bookmark import saves first, then indexes in batches.** After
   `import_bookmarks` has saved every bookmark file, new Entries queue through
-  `enqueue_entries` as Interactive `UpsertEntryBatch` jobs, with each embedding
+  `enqueue_entries` as Interactive `UpsertBatch` jobs, with each embedding
   following at Regular priority. Existing Entries that only received a color
   queue as `SyncStateBatch`, one batch at a time, copying the saved color. Their
   files stay authoritative, and recovery repairs the index after an interruption.

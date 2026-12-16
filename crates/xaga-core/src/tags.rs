@@ -627,6 +627,26 @@ impl TagResolver {
         selected.iter().all(|id| assigned.contains(id))
     }
 
+    fn registered_ids(&self, names: &[String]) -> crate::domain::TagValues {
+        let mut seen = HashSet::new();
+        let ids = names
+            .iter()
+            .filter_map(|name| {
+                let label = key(name);
+                match self.names.get(&label)? {
+                    Some(id) => Some(id),
+                    None => self
+                        .deleting_names
+                        .iter()
+                        .find_map(|(id, current)| (key(current) == label).then_some(id)),
+                }
+            })
+            .filter(|id| seen.insert(*id))
+            .cloned()
+            .collect();
+        crate::domain::TagValues::Known(ids)
+    }
+
     pub fn resolve(&self, names: &[String]) -> Result<Vec<String>, TagsError> {
         let mut ids = Vec::new();
         let mut seen = HashSet::new();
@@ -666,17 +686,53 @@ impl CachedResolver {
             state: Default::default(),
         }
     }
-    pub async fn resolve(&self, names: &[String]) -> Result<Vec<String>, TagsError> {
+    #[cfg(test)]
+    async fn resolve(&self, names: &[String]) -> Result<Vec<String>, TagsError> {
         if names.is_empty() {
             return Ok(Vec::new());
         }
-        self.project(|resolver| resolver.resolve(names)).await
+        self.project(false, |resolver| resolver.resolve(names))
+            .await
     }
+    pub(crate) async fn project_entity_tags(
+        &self,
+        entry: &mut crate::domain::Entry,
+        annotations: &mut [crate::domain::Annotation],
+    ) {
+        if entry.tags.as_deref().is_none_or(<[String]>::is_empty)
+            && annotations
+                .iter()
+                .all(|annotation| annotation.tags.is_empty())
+        {
+            if let crate::domain::TagValues::Known(_) = entry.tags {
+                entry.tag_ids = crate::domain::TagValues::Known(Vec::new());
+            }
+            for annotation in annotations {
+                annotation.tag_ids = crate::domain::TagValues::Known(Vec::new());
+            }
+            return;
+        }
+        if let Err(error) = self
+            .project(true, |resolver| {
+                if let crate::domain::TagValues::Known(names) = &entry.tags {
+                    entry.tag_ids = resolver.registered_ids(names);
+                }
+                for annotation in annotations {
+                    annotation.tag_ids = resolver.registered_ids(&annotation.tags);
+                }
+                Ok(())
+            })
+            .await
+        {
+            log::warn!("could not resolve saved tag IDs for {}: {error}", entry.id);
+        }
+    }
+
     pub(crate) async fn retain_ids(&self, ids: &mut Vec<String>) -> Result<Vec<String>, TagsError> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        self.project(|resolver| {
+        self.project(false, |resolver| {
             let deleting = ids
                 .iter()
                 .filter_map(|id| resolver.deleting_names.get(id).cloned())
@@ -688,6 +744,7 @@ impl CachedResolver {
     }
     async fn project<T>(
         &self,
+        require_store: bool,
         apply: impl FnOnce(&TagResolver) -> Result<T, TagsError>,
     ) -> Result<T, TagsError> {
         let mut state = self.state.lock().await;
@@ -712,6 +769,9 @@ impl CachedResolver {
         match identity {
             None => {
                 *state = None;
+                if require_store {
+                    return Err(invalid("tag store is missing"));
+                }
                 apply(&TagResolver::default())
             }
             Some(identity) => {

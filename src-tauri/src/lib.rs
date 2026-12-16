@@ -59,7 +59,7 @@ use tauri::window::Color;
 use tauri::{Manager, Runtime, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_window_state::StateFlags;
 use xaga_core::embeddings::{
-    Embedder, EmbeddingService, EmbeddingsDb, EntryUpsert, INDEX_BATCH_SIZE, Job, ShutdownReason,
+    Embedder, EmbeddingService, EmbeddingsDb, INDEX_BATCH_SIZE, Message, Payload, ShutdownReason,
     Tier,
 };
 use xaga_core::network_proxy;
@@ -163,7 +163,7 @@ impl AppState {
     /// Enqueues a job onto the embedding service if it is running. No-op when the
     /// service isn't present (e.g. another instance holds the library lock). The
     /// `flume` send is non-blocking and is never held across an `.await`.
-    pub(crate) fn enqueue(&self, tier: Tier, job: Job) {
+    pub(crate) fn enqueue(&self, tier: Tier, job: Message) {
         if !self.document_indexing() {
             return;
         }
@@ -181,7 +181,7 @@ impl AppState {
         let (response, done) = tokio::sync::oneshot::channel();
         self.enqueue(
             Tier::Interactive,
-            Job::SyncStateBatch {
+            Message::SyncStateBatch {
                 ids,
                 response: Some(response),
             },
@@ -199,7 +199,7 @@ impl AppState {
             };
             service.enqueue(
                 Tier::Interactive,
-                Job::ReconcileArticleTrash { id, response },
+                Message::ReconcileArticleTrash { id, response },
             );
         }
         match done.await {
@@ -209,99 +209,20 @@ impl AppState {
         }
     }
 
-    /// Carry source-resolved assignments with content before a rename can retire its aliases.
-    pub(crate) async fn enqueue_entry(&self, tier: Tier, article: xaga_core::types::Article) {
-        if self.embedding_service.lock().unwrap().is_none() {
-            return;
-        }
-        let Some(writer) = self.writer() else {
-            return;
-        };
-        match writer.resolve_entry_tags(article.meta.id.clone()).await {
-            Ok((_, tag_ids)) => match writer
-                .resolve_annotation_tags(article.meta.id.clone())
-                .await
-            {
-                Ok((_, annotation_tag_ids)) => self.enqueue(
-                    tier,
-                    Job::UpsertEntry {
-                        article,
-                        tag_ids,
-                        annotation_tag_ids,
-                    },
-                ),
-                Err(error) => log::error!("resolve annotation tags before indexing: {error}"),
-            },
-            Err(error) => log::error!(
-                "resolve entry tags before indexing {}: {error}",
-                article.meta.id
-            ),
-        }
+    /// Queues the Article with the tag IDs captured with its source snapshot.
+    pub(crate) fn enqueue_entry(&self, tier: Tier, article: xaga_core::types::Article) {
+        self.enqueue(tier, Message::Upsert(Payload::Article(article)));
     }
 
-    /// [`Self::enqueue_entry`] for many Entries, queuing them as batch jobs. Each batch
-    /// is queued once its Entries are resolved, so indexing starts without waiting
-    /// for the rest. An Entry whose saved tag assignments cannot be resolved is
-    /// skipped and logged, and the others are still queued.
-    pub(crate) async fn enqueue_entries(
-        &self,
-        tier: Tier,
-        articles: Vec<xaga_core::types::Article>,
-    ) {
-        if articles.is_empty() || self.embedding_service.lock().unwrap().is_none() {
-            return;
-        }
-        let Some(writer) = self.writer() else {
-            return;
-        };
-        let mut upserts = Vec::with_capacity(INDEX_BATCH_SIZE.min(articles.len()));
-        for article in articles {
-            let id = article.meta.id.clone();
-            let resolved = async {
-                let (_, tag_ids) = writer.resolve_entry_tags(id.clone()).await?;
-                let (_, annotation_tag_ids) = writer.resolve_annotation_tags(id.clone()).await?;
-                Ok::<_, xaga_core::library_writer::WriterError>((tag_ids, annotation_tag_ids))
-            }
-            .await;
-            match resolved {
-                Ok((tag_ids, annotation_tag_ids)) => upserts.push(EntryUpsert {
-                    article,
-                    tag_ids,
-                    annotation_tag_ids,
-                }),
-                Err(error) => log::error!("resolve tags before indexing {id}: {error}"),
-            }
-            if upserts.len() == INDEX_BATCH_SIZE {
-                for job in upsert_batches(std::mem::take(&mut upserts)) {
-                    self.enqueue(tier, job);
-                }
-            }
-        }
-        for job in upsert_batches(upserts) {
+    /// Queues saved Articles in bounded batches, keeping their snapshot tag IDs.
+    pub(crate) fn enqueue_entries(&self, tier: Tier, entries: Vec<xaga_core::types::Entry>) {
+        for job in upsert_batches(entries.into_iter().map(Payload::Entry).collect()) {
             self.enqueue(tier, job);
         }
     }
 
-    pub(crate) async fn enqueue_annotations(&self, article: xaga_core::types::Article) {
-        if !self.document_indexing() {
-            return;
-        }
-        let Some(writer) = self.writer() else {
-            return;
-        };
-        match writer
-            .resolve_annotation_tags(article.meta.id.clone())
-            .await
-        {
-            Ok((_, annotation_tag_ids)) => self.enqueue(
-                Tier::Interactive,
-                Job::SyncAnnotations {
-                    article,
-                    annotation_tag_ids,
-                },
-            ),
-            Err(error) => log::error!("resolve annotation tags before indexing: {error}"),
-        }
+    pub(crate) fn enqueue_annotations(&self, article: xaga_core::types::Article) {
+        self.enqueue(Tier::Interactive, Message::SyncAnnotations { article });
     }
 
     /// The open library's path.
@@ -488,13 +409,13 @@ pub fn run() {
 }
 
 /// Splits Entries into the batch jobs that write their rows, in order.
-pub(crate) fn upsert_batches(upserts: Vec<EntryUpsert>) -> Vec<Job> {
+pub(crate) fn upsert_batches(upserts: Vec<Payload>) -> Vec<Message> {
     let mut upserts = upserts.into_iter().peekable();
     let mut jobs = Vec::new();
     while upserts.peek().is_some() {
-        jobs.push(Job::UpsertEntryBatch {
-            upserts: upserts.by_ref().take(INDEX_BATCH_SIZE).collect(),
-        });
+        jobs.push(Message::UpsertBatch(
+            upserts.by_ref().take(INDEX_BATCH_SIZE).collect(),
+        ));
     }
     jobs
 }

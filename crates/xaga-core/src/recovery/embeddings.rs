@@ -199,7 +199,7 @@ async fn repair_embeddings<S: RepairSink>(
             fm,
             body,
         });
-        article.is_trashed = is_trashed;
+        article.meta.is_trashed = is_trashed;
         let names = article.meta.tags.as_deref().unwrap_or_default();
         let observations = tags.observation_ids(names);
         let mut resolved_tags = resolver.resolve(names).ok();
@@ -257,18 +257,23 @@ async fn repair_embeddings<S: RepairSink>(
         fs_ids.insert(article.meta.id.clone());
         fs_ids.extend(article.annotations.iter().map(|a| a.id.clone()));
         let article_checksum = checksum(&article.meta.title, article_embed_text(&article));
-        let metadata_only =
-            match crate::persistence::pdfs::is_metadata_only(library_dir, &article).await {
-                Ok(metadata_only) => metadata_only,
-                Err(error) => {
-                    log::warn!(
-                        "Could not determine PDF representation for {}: {error}",
-                        path.display()
-                    );
-                    entries_outcome = WalkOutcome::Unreadable;
-                    continue;
-                }
-            };
+        let metadata_only = match crate::persistence::pdfs::is_metadata_only(
+            library_dir,
+            &article.meta,
+            &article.content,
+        )
+        .await
+        {
+            Ok(metadata_only) => metadata_only,
+            Err(error) => {
+                log::warn!(
+                    "Could not determine PDF representation for {}: {error}",
+                    path.display()
+                );
+                entries_outcome = WalkOutcome::Unreadable;
+                continue;
+            }
+        };
         let trash_differs = std::iter::once(article.meta.id.as_str())
             .chain(
                 article
@@ -300,7 +305,17 @@ async fn repair_embeddings<S: RepairSink>(
             || annotation_tags_differ
             || pinned_ids.contains(&article.meta.id) != article.meta.is_pinned
         {
-            sink.article(article, resolved_tags, annotation_tag_ids);
+            article.meta.tag_ids = crate::domain::TagValues::Known(resolved_tags.clone());
+            for annotation in &mut article.annotations {
+                if let Some(ids) = annotation_tag_ids.get(&annotation.id) {
+                    annotation.tag_ids = crate::domain::TagValues::Known(ids.clone());
+                }
+            }
+            if article.content.is_empty() && article.annotations.is_empty() {
+                sink.entry(article.meta);
+            } else {
+                sink.article(article, resolved_tags, annotation_tag_ids);
+            }
         }
     }
 
@@ -396,6 +411,9 @@ mod tests {
     }
     impl RepairSink for CollectingSink {
         fn topic(&mut self, _topic: Topic) {}
+        fn entry(&mut self, entry: crate::types::Entry) {
+            self.articles.push(entry.id);
+        }
         fn article(
             &mut self,
             article: Article,
@@ -594,8 +612,7 @@ mod tests {
         let mut entries = Vec::new();
         let entries_outcome = crate::persistence::walk::for_each_entry(
             library,
-            &crate::md::md_to_entry,
-            |entry| entries.push(entry.id),
+            |(entry, _)| entries.push(entry.id),
             None,
         )
         .await;
@@ -686,9 +703,10 @@ mod tests {
             let db = EmbeddingsDb::open(dir.path()).await.unwrap();
             let row = EmbeddingEntry::from_article(
                 &Article {
-                    is_trashed: false,
                     note: None,
                     meta: crate::types::Entry {
+                        tag_ids: Default::default(),
+                        is_trashed: false,
                         has_saved_associations: false,
                         id: "absent".into(),
                         url: "https://example.org/a".into(),
@@ -700,7 +718,7 @@ mod tests {
                         is_unread: false,
                         is_pinned: false,
                         color: None,
-                        tags: None,
+                        tags: crate::domain::TagValues::Unknown,
                     },
                     content: "Body".into(),
                     annotations: vec![],
@@ -738,6 +756,7 @@ mod tests {
         .unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
         let live = Annotation {
+            tag_ids: Default::default(),
             tags: vec![],
             id: "live".into(),
             title: "Passage".into(),
@@ -900,6 +919,7 @@ mod tests {
             lib,
             "abcdef123456",
             Annotation {
+                tag_ids: Default::default(),
                 tags: vec![],
                 id: "a1".to_string(),
                 title: "highlighted".to_string(),
@@ -1180,6 +1200,7 @@ mod tag_tests {
     }
     impl RepairSink for Sink {
         fn topic(&mut self, _: crate::types::Topic) {}
+        fn entry(&mut self, _: crate::types::Entry) {}
         fn article(
             &mut self,
             article: Article,
@@ -1214,7 +1235,10 @@ mod tag_tests {
             .await
             .unwrap();
         assert_eq!(sink.articles.len(), 1);
-        assert_eq!(sink.articles[0].meta.tags, Some(vec!["Research".into()]));
+        assert_eq!(
+            sink.articles[0].meta.tags,
+            crate::domain::TagValues::Known(vec!["Research".into()])
+        );
         let mut row =
             EmbeddingEntry::from_article(&sink.articles[0], Some(vec![0.5; 384]), Vec::new());
         row.tags = crate::tags::Tags::read(dir.path())
@@ -1309,6 +1333,7 @@ mod trash_recovery_tests {
 
     impl RepairSink for Articles {
         fn topic(&mut self, _: crate::types::Topic) {}
+        fn entry(&mut self, _: crate::types::Entry) {}
 
         fn article(&mut self, article: Article, _: Vec<String>, _: crate::tags::AnnotationTagIds) {
             self.0.push(article);
@@ -1336,9 +1361,9 @@ mod trash_recovery_tests {
         let [article] = &sink.0[..] else {
             panic!("expected one article from Trash");
         };
-        assert!(article.is_trashed);
+        assert!(article.meta.is_trashed);
         let mut stale = article.clone();
-        stale.is_trashed = false;
+        stale.meta.is_trashed = false;
         let (unread, _) = flume::unbounded();
         let (bookmarked, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();

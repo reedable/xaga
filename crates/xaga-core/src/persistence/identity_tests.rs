@@ -348,13 +348,8 @@ async fn pdf_companions_share_identity_validation_and_canonical_precedence() {
     put(&canonical, &markdown(Some("other")));
     assert!(entries::read_entry(dir.path(), &id).await.is_err());
     let mut found = vec![];
-    let outcome = super::walk::for_each_entry(
-        dir.path(),
-        &md::md_to_entry,
-        |entry| found.push(entry),
-        None,
-    )
-    .await;
+    let outcome =
+        super::walk::for_each_entry(dir.path(), |(entry, _)| found.push(entry), None).await;
     assert!(found.is_empty());
     assert_eq!(outcome, crate::fs::WalkOutcome::Unreadable);
     writer.shutdown().await;

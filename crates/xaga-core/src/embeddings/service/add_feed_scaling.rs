@@ -1,5 +1,5 @@
-//! Adding a large feed at the design target: one `UpsertEntry` job per new article
-//! against `UpsertEntryBatch` jobs, with single status changes made during each.
+//! Adding a large feed at the design target: one `Upsert` job per new article
+//! against `UpsertBatch` jobs, with single status changes made during each.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -9,29 +9,12 @@ use super::*;
 use crate::embeddings::EmbeddingEntry;
 use crate::library_writer::LibraryWriter;
 
-fn upsert(article: Article) -> EntryUpsert {
-    EntryUpsert {
-        article,
-        tag_ids: Vec::new(),
-        annotation_tag_ids: Default::default(),
-    }
-}
-
 /// The pre-batching path: one Interactive job for every new article.
 fn per_article(service: &EmbeddingService, articles: &[Article]) {
     for article in articles {
-        let EntryUpsert {
-            article,
-            tag_ids,
-            annotation_tag_ids,
-        } = upsert(article.clone());
         service.enqueue(
             Tier::Interactive,
-            Job::UpsertEntry {
-                article,
-                tag_ids,
-                annotation_tag_ids,
-            },
+            Message::Upsert(Payload::Article(article.clone())),
         );
     }
 }
@@ -41,9 +24,7 @@ fn batched(service: &EmbeddingService, articles: &[Article]) {
     for chunk in articles.chunks(INDEX_BATCH_SIZE) {
         service.enqueue(
             Tier::Interactive,
-            Job::UpsertEntryBatch {
-                upserts: chunk.iter().cloned().map(upsert).collect(),
-            },
+            Message::UpsertBatch(chunk.iter().cloned().map(Payload::Article).collect()),
         );
     }
 }

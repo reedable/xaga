@@ -52,8 +52,8 @@ pub(crate) async fn import_bookmarks(
     // parsed payload. An existing Entry only received a bookmark color, so its batch copies
     // the saved color to its row, queued one batch at a time so another change waits behind
     // at most one of them.
-    let added_ids: Vec<String> = result.added.iter().map(|a| a.meta.id.clone()).collect();
-    state.enqueue_entries(Tier::Interactive, result.added).await;
+    let added_ids: Vec<String> = result.added.iter().map(|entry| entry.id.clone()).collect();
+    state.enqueue_entries(Tier::Interactive, result.added);
     let updated_ids: Vec<String> = result.updated.into_iter().map(|entry| entry.id).collect();
     for ids in updated_ids.chunks(INDEX_BATCH_SIZE) {
         state.sync_saved_states(ids.to_vec()).await;

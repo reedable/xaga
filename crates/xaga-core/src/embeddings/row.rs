@@ -1,15 +1,14 @@
 //! The domain-object → `EmbeddingEntry` mapping — the indexing layer's inbound boundary.
 //!
 //! Lives here (not in persistence) so persistence has no dependency on `embeddings::db`. The
-//! indexing consumer builds a LanceDB row directly from the domain object (`Article`/`Topic`) it
-//! received on the queue — the object is carried end-to-end, never flattened into an intermediate
-//! and never re-read from a file.
+//! indexing consumer builds LanceDB rows from queued `Entry`, `Article`, `Topic`, and `Feed`
+//! values. An `Entry` carries metadata alone; an `Article` also carries its body and annotations.
 //!
 //! Reading state, color markings, and derived pin state have dedicated columns.
 
 use sha2::Digest;
 
-use crate::types::{Article, Feed, Kind, Pinnable, Topic};
+use crate::types::{Article, Entry, Feed, Kind, Pinnable, Topic};
 
 use super::db::EmbeddingEntry;
 
@@ -26,11 +25,11 @@ pub(crate) fn checksum(title: &str, embed_text: &str) -> String {
 
 /// The text embedded for an entry: its summary when present, otherwise the article body.
 pub(crate) fn article_embed_text(article: &Article) -> &str {
-    article
-        .meta
-        .description
-        .as_deref()
-        .unwrap_or(&article.content)
+    entry_embed_text(&article.meta, &article.content)
+}
+
+pub(crate) fn entry_embed_text<'a>(entry: &'a Entry, body: &'a str) -> &'a str {
+    entry.description.as_deref().unwrap_or(body)
 }
 
 /// The text embedded for a topic: its description (the `summary` key); empty when absent.
@@ -98,11 +97,19 @@ impl EmbeddingEntry {
         vector: Option<Vec<f32>>,
         tags: Vec<String>,
     ) -> Self {
-        let meta = &article.meta;
+        Self::from_entry(&article.meta, &article.content, vector, tags)
+    }
+
+    pub(crate) fn from_entry(
+        meta: &Entry,
+        body: &str,
+        vector: Option<Vec<f32>>,
+        tags: Vec<String>,
+    ) -> Self {
         Self::from_entity(
             meta,
             Kind::Entry,
-            article_embed_text(article),
+            entry_embed_text(meta, body),
             vector,
             RowFields {
                 source: meta.url.clone(),
@@ -111,7 +118,7 @@ impl EmbeddingEntry {
                 color: meta.color.clone().unwrap_or_default(),
                 tags,
                 is_unread: meta.is_unread,
-                is_trashed: article.is_trashed,
+                is_trashed: meta.is_trashed,
             },
         )
     }
@@ -186,9 +193,10 @@ mod tests {
     #[test]
     fn article_row_preserves_metadata_and_uses_the_body_without_a_summary() {
         let mut article = Article {
-            is_trashed: false,
             note: None,
             meta: Entry {
+                tag_ids: Default::default(),
+                is_trashed: false,
                 has_saved_associations: false,
                 id: "entry".into(),
                 url: "https://example.com/article".into(),
@@ -197,7 +205,7 @@ mod tests {
                 published_at: Some("published".into()),
                 updated_at: None,
                 description: None,
-                tags: Some(vec!["Readable tag".into()]),
+                tags: crate::domain::TagValues::Known(vec!["Readable tag".into()]),
                 is_unread: true,
                 is_pinned: true,
                 color: Some("blue".into()),

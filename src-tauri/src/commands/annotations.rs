@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::error::AppError;
 use tauri::State;
-use xaga_core::embeddings::{EmbeddingsDb, Job, Tier};
+use xaga_core::embeddings::{EmbeddingsDb, Message, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::types::{Article, PartialAnnotation};
 
@@ -17,6 +17,7 @@ pub(crate) async fn add_annotation(
 ) -> Result<Article, AppError> {
     let writer = crate::commands::require_writer(&state)?;
     let annotation = xaga_core::types::Annotation {
+        tag_ids: Default::default(),
         tags: vec![],
         id,
         title: text.join(" "),
@@ -36,12 +37,10 @@ pub(crate) async fn add_annotation(
     // raise "id not found". embed_entry_vector is checksum-gated, so it skips the unchanged article
     // body and only fills the pending annotation vector via embed_annotations. Tier mirrors the
     // live-edit embed_follow() (Interactive -> Regular). Both jobs carry the domain object.
-    state.enqueue_annotations(article.clone()).await;
+    state.enqueue_annotations(article.clone());
     state.enqueue(
         Tier::Regular,
-        Job::EmbedEntry {
-            article: article.clone(),
-        },
+        Message::Embed(xaga_core::embeddings::Payload::Article(article.clone())),
     );
     Ok(article)
 }
@@ -67,6 +66,7 @@ pub(crate) async fn replace_annotation(
     let _indexing = state.indexing_reads.read().await;
     let writer = crate::commands::require_writer(&state)?;
     let annotation = xaga_core::types::Annotation {
+        tag_ids: Default::default(),
         tags: vec![],
         id: id.clone(),
         title: text.join(" "),
@@ -89,14 +89,12 @@ pub(crate) async fn replace_annotation(
         .map_err(AppError::from)?;
 
     // Row reconcile first: SyncAnnotations deletes the old id's row (gone from the `.md`) and
-    // inserts the new one with a pending vector; the deferred EmbedEntry fills it. Enqueued
+    // inserts the new one with a pending vector; the deferred Embed message fills it. Enqueued
     // Tier mirrors add_annotation.
-    state.enqueue_annotations(article.clone()).await;
+    state.enqueue_annotations(article.clone());
     state.enqueue(
         Tier::Regular,
-        Job::EmbedEntry {
-            article: article.clone(),
-        },
+        Message::Embed(xaga_core::embeddings::Payload::Article(article.clone())),
     );
 
     let replacement = article
@@ -148,7 +146,7 @@ pub(crate) async fn remove_annotation(
         .await
         .map_err(AppError::from)?;
 
-    state.enqueue_annotations(article.clone()).await;
+    state.enqueue_annotations(article.clone());
 
     crate::events::emit_domain(
         &window,

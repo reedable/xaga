@@ -118,9 +118,7 @@ Interactive `SetAnnotationTag` work. Failed writes emit no assignment event.
 The cache patch changes only tags on an existing matching annotation row and
 parent reference. Missing or replaced targets are not recreated by assignment jobs.
 
-Producers resolve annotation labels through the registry writer and carry a
-separate annotation-ID-to-tag-IDs map with content jobs. Readable labels never
-become indexed UUIDs in domain objects. Synchronization compares assignments
+Annotation snapshots carry readable labels and a separate list of registered tag IDs. Synchronization compares assignments
 independently of annotation checksums and preserves vectors on tag-only changes.
 Vector completion owns only the vector on an existing matching pending row.
 Recovery discovers annotation labels, compares their resolved IDs, and carries
@@ -183,14 +181,13 @@ requests cannot create separate identities for the same comparison value. A
 registry mutation atomically replaces the entire YAML file. The CLI's offline
 conversion holds the exclusive library lock instead of using runtime lanes.
 
-Source-file Entry values retain readable labels from frontmatter, including an
-explicit empty list. Index summaries omit that snapshot; syncing such a summary
-preserves existing assignments rather than interpreting omission as removal.
-Index producers
-resolve those labels through definitions and active transitions. Unknown labels
-must be registered before indexing; the indexing consumer cannot invent an ID.
-The registry resolver uses a name lookup map. Its cached read-side copy checks
-registry file identity before reuse and rebuilds after atomic replacement.
+File-backed Entries carry readable labels and a separate list of registered tag
+IDs. Index-backed Entries carry the stored IDs and unknown labels. An
+unregistered label has no ID until recovery registers it. If the registry
+cannot be read, the file remains readable and the tag IDs are unknown, so
+indexing retains any existing assignments. An empty list clears assignments.
+Reads use a name lookup map, and bulk reads reuse a resolver until the registry
+file identity changes.
 
 Recovery loads the registry before discovering article labels, registers unknown
 names through the library writer, and compares resolved assignments independently
@@ -243,13 +240,11 @@ rename on that identity.
 Inspector chips remain assignment controls. Definition events refresh names in
 navigation and chips without changing selected IDs or the current list.
 
-Queued Entry upserts carry resolved UUID assignments alongside their Article
-snapshot. Native producers obtain those IDs through the registry writer lane,
-which reads current source assignments before discovery/resolution. Recovery
-carries its resolved IDs to both incremental jobs and fresh-cache bulk inserts;
-when discovery is needed, it also uses that writer operation, which rereads the current source assignments. This
-prevents a stale source snapshot from recreating an old definition after alias
-retirement, and lets queued index jobs finish without depending on retired names.
+Queued upserts carry the tag IDs on the Entry and its Annotations. Producers
+queue the saved snapshots directly. During recovery, discovery rereads saved
+assignments in the writer lane before registering names and refreshing the IDs
+on those snapshots. The consumer applies rename, merge, and delete corrections
+to the IDs it received, so queued snapshots cannot recreate retired names.
 
 The dispatcher allows four active tag workers. Each queries the existing LanceDB
 read table for parent Entry IDs whose article or annotations carry the tag UUID, ordered by
@@ -321,7 +316,7 @@ Discovery that checks the current source file and finds a deleting label records
 work and invalidates progress, including when the cache missed that file. The
 pending list retains the 1,024-ID bound; if full, discovery refuses the operation
 with `tags:busy` rather than dropping cleanup work or overflowing the checkpoint.
-Retries and recovery can resolve the source after the batch drains. Older queued
+Recovery can resolve the source after the batch drains. Ordinary reads and queue submission do not record pending cleanup, so a file absent from the index can retain a stale label. Older queued
 article/assignment jobs also patch a currently deleting source label before
 removing its cached ID, so they cannot hide a file from indexed cleanup. The registry resolver checks the current registry file’s identity and filters retired IDs from queued snapshots
 and assignment deltas; it does not map them to a new identity with the same name.

@@ -33,20 +33,20 @@ fn invalid(message: impl Into<String>) -> EntryError {
 /// A metadata-only PDF record remains listable without embedding its placeholder title.
 pub(crate) async fn is_metadata_only(
     library: &Path,
-    article: &crate::types::Article,
+    entry: &crate::types::Entry,
+    body: &str,
 ) -> std::io::Result<bool> {
-    if !article.content.trim().is_empty()
-        || article
-            .meta
+    if !body.trim().is_empty()
+        || entry
             .description
             .as_deref()
             .is_some_and(|summary| !summary.trim().is_empty())
     {
         return Ok(false);
     }
-    let id = &article.meta.id;
+    let id = &entry.id;
     let trash;
-    let (library, selected) = if article.is_trashed {
+    let (library, selected) = if entry.is_trashed {
         trash = crate::library::trash_dir(library);
         (
             trash.as_path(),
@@ -488,8 +488,8 @@ mod tests {
         let existing = entries::write_entry(library, url, "Feed title", None, None, None, token)
             .await
             .unwrap();
-        assert_eq!(existing.meta.title, url);
-        assert!(is_metadata_only(library, &existing).await.unwrap());
+        assert_eq!(existing.title, url);
+        assert!(is_metadata_only(library, &existing, "").await.unwrap());
 
         entries::set_entry_color(library, &id, Some("blue".into()), token)
             .await
@@ -520,7 +520,11 @@ mod tests {
         assert!(!pdf_path(library, url).exists());
         assert!(companion_path(library, url).exists());
         assert!(!crate::library::entry_path(library, &id).exists());
-        assert!(!is_metadata_only(library, &saved).await.unwrap());
+        assert!(
+            !is_metadata_only(library, &saved.meta, &saved.content)
+                .await
+                .unwrap()
+        );
     }
 
     #[tokio::test]

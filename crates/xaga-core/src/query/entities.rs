@@ -144,7 +144,6 @@ pub async fn list_entities_from_files(
     let mut entities = Vec::new();
     crate::persistence::walk::for_each_entry(
         library_dir,
-        &crate::md::md_to_entry_with_annotations,
         |(entry, annotations)| {
             let include_entry = match entity_filter {
                 EntityFilter::All => true,
@@ -277,13 +276,18 @@ mod tests {
             let example = crate::library::entry_path(path, "fixture");
             std::fs::create_dir_all(example.parent().unwrap()).unwrap();
 
+            let mut registry = crate::tags::Tags::default();
+            registry.discover(&["Benchmark".into()]).unwrap();
+            let lock = crate::library::acquire_lock(path).unwrap();
+            registry.write_upgrade(path, &lock).await.unwrap();
+
             let fixture_start = std::time::Instant::now();
             for index in 0..ENTRY_COUNT {
                 let url = format!("https://example.com/{index}");
                 let id = crate::util::url_hash12(&url);
                 std::fs::write(
                 crate::library::entry_path(path, &id),
-                format!("---\nid: \"{id}\"\nsource: {url}\ntitle: Article {index}\ncreated_at: 2026-01-01T12:00:00Z\n---\nSaved article\n"),
+                format!("---\nid: \"{id}\"\nsource: {url}\ntitle: Article {index}\ncreated_at: 2026-01-01T12:00:00Z\ntags: [Benchmark]\n---\nSaved article\n"),
             ).unwrap();
             }
             eprintln!(
@@ -323,6 +327,11 @@ mod tests {
             .unwrap();
         let entries = crate::persistence::entries::list_entries_from_files(path, ids, None).await;
         assert_eq!(entries.len(), FEED_COUNT);
+        assert!(
+            entries
+                .iter()
+                .all(|entry| entry.tag_ids.as_deref().is_some_and(|ids| !ids.is_empty()))
+        );
         eprintln!(
             "Resolved {FEED_COUNT} feed articles in {:?}",
             start.elapsed()
@@ -333,8 +342,10 @@ mod tests {
     fn embedded_entry(id: &str, kind: Kind, similarity: f32) -> EmbeddedEntry {
         EmbeddedEntry {
             entry: Entry {
+                tag_ids: Default::default(),
+                is_trashed: false,
                 has_saved_associations: false,
-                tags: None,
+                tags: crate::domain::TagValues::Unknown,
                 id: id.to_string(),
                 url: format!("https://index.example/{id}"),
                 title: format!("Indexed {id}"),

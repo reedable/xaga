@@ -171,7 +171,7 @@ impl WriterError {
 /// entry (carrying its Article, for indexing) or marked an existing one (its Entry). The
 /// loaded Article payload is boxed rather than inlined in every outcome.
 pub(crate) enum BookmarkOutcome {
-    Added(Box<Article>),
+    Added(Box<Entry>),
     Updated(Entry),
 }
 
