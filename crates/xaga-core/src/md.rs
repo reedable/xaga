@@ -77,7 +77,7 @@ fn patch_fields(
     let rest = trimmed.strip_prefix("---\n").ok_or(MdError::Delimiter)?;
     let end = rest.find("\n---\n").ok_or(MdError::Delimiter)?;
     let mut fields: std::collections::BTreeMap<String, noyalib::Value> =
-        noyalib::from_str_with_config(&rest[..end], &FM_PARSER)
+        noyalib::from_str_with_config(&quote_numeric_references(&rest[..end]), &FM_PARSER)
             .map_err(|e| MdError::Frontmatter(e.to_string()))?;
     for (key, value) in updates {
         fields.insert(
@@ -367,6 +367,37 @@ pub(crate) fn parse_indexed(
     Ok((fm, body))
 }
 
+/// Older writers left annotation parent IDs unquoted. A 12-hex-digit ID made only of digits, or of
+/// digits around one `e`, is a YAML integer or float, which discards the ID's text. Quote exactly
+/// those plain scalars so they read back as the strings that were written.
+fn quote_numeric_references(yaml: &str) -> std::borrow::Cow<'_, str> {
+    let Ok(document) = noyalib::cst::parse_document(yaml) else {
+        return yaml.into();
+    };
+    let mut edits = Vec::new();
+    // Entry members carry no reference, so visit every member rather than stopping at the first gap.
+    let mut index = 0;
+    while document.span_at(&format!("items[{index}]")).is_some() {
+        if let Some(span) = document.span_at(&format!("items[{index}].reference")) {
+            let text = yaml[span.0..span.1].trim();
+            let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
+            let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+            if digits(mantissa) && digits(exponent) {
+                edits.push((span, serde_json::Value::from(text).to_string()));
+            }
+        }
+        index += 1;
+    }
+    if edits.is_empty() {
+        return yaml.into();
+    }
+    let mut quoted = yaml.to_owned();
+    for ((start, end), replacement) in edits.into_iter().rev() {
+        quoted.replace_range(start..end, &replacement);
+    }
+    quoted.into()
+}
+
 // Translate the existing frontmatter encoding into the shared domain Reference.
 fn deserialize_references<'de, D>(deserializer: D) -> Result<Vec<Reference>, D::Error>
 where
@@ -433,7 +464,8 @@ pub(crate) fn parse_document_with_diagnostic(
     let yaml = &rest[..end];
     let body = rest[end + 5..].trim_matches('\n').to_string();
 
-    let fm: FrontmatterRaw = noyalib::from_str_with_config(yaml, &FM_PARSER).map_err(|error| {
+    let yaml = quote_numeric_references(yaml);
+    let fm: FrontmatterRaw = noyalib::from_str_with_config(&yaml, &FM_PARSER).map_err(|error| {
         let mut diagnostic = format!("invalid YAML frontmatter ({:?})", error.kind());
         if let Some(location) = error.location() {
             diagnostic.push_str(&format!(
@@ -549,6 +581,41 @@ mod tests {
             let stored = serialize_references(&references).unwrap();
             let patched = patch_document(&raw, &[("items", stored)], None).unwrap();
             assert_eq!(parse_frontmatter(&patched).unwrap().entities, references);
+        }
+    }
+
+    #[test]
+    fn unquoted_numeric_looking_annotation_references_read_back_as_written() {
+        let ids = [
+            "118256e93615",
+            "20e591422251",
+            "29688640e516",
+            "012345678901",
+            "123456789012",
+        ];
+        for id in ids {
+            // An entry member has no reference; the members after it must still be read as written.
+            for layout in [
+                format!(
+                    "items:\n- type: entry\n  id: e\n- type: annotation\n  id: a\n  reference: {id}"
+                ),
+                format!(
+                    "items:\n- {{type: entry, id: e}}\n- {{type: annotation, id: a, reference: {id}}}"
+                ),
+            ] {
+                let raw = doc(&layout);
+                let references = parse_frontmatter(&raw).unwrap().entities;
+                let expected = vec![
+                    Reference::Entry { id: "e".into() },
+                    Reference::Annotation {
+                        id: "a".into(),
+                        article_id: Some(id.into()),
+                    },
+                ];
+                assert_eq!(references, expected, "{layout}");
+                let patched = patch_document(&raw, &[("title", "T".into())], None).unwrap();
+                assert_eq!(parse_frontmatter(&patched).unwrap().entities, expected);
+            }
         }
     }
 

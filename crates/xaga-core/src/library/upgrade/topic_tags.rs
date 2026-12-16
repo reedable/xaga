@@ -251,6 +251,19 @@ fn render_entry_tags(raw: &str, tags: &[String]) -> Result<String, Error> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn entry_tags_follow_a_trailing_sequence_written_at_its_key_column() {
+        let raw = "---\nid: \"entry\"\ntitle: T\nannotations:\n- id: a\n  text:\n  - t\n  occurrence:\n  - 0\n  color: yellow\n  created_at: c\n  tags: [\"C\"]\n---\n\nbody\n";
+        let rendered = render_entry_tags(raw, &["Work".into()]).unwrap();
+        let (entry, body) = md::parse_document(&rendered).unwrap();
+        assert_eq!(entry.tags, ["Work"]);
+        assert_eq!(entry.annotations.len(), 1);
+        assert_eq!(entry.annotations[0].id, "a");
+        assert_eq!(entry.annotations[0].tags, ["C"]);
+        assert_eq!(body, "body");
+        assert!(rendered.ends_with("\n---\n\nbody\n"));
+    }
+
     #[tokio::test]
     async fn topic_tags_resume_and_reuse_existing_tag_identity() {
         let temp = tempfile::tempdir().unwrap();
