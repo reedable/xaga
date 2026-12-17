@@ -105,26 +105,32 @@ function filterPinTreeByName(
   });
 }
 
-function filterUnreadShortcuts(nodes: ShortcutNode[]): ShortcutNode[] {
+function filterUnreadShortcuts(
+  nodes: ShortcutNode[],
+  listed: ReadonlySet<string>
+): ShortcutNode[] {
   return nodes.flatMap((node) => {
     if (node.children) {
-      const children = filterUnreadShortcuts(node.children);
+      const children = filterUnreadShortcuts(node.children, listed);
       return children.length ? [{ ...node, children }] : [];
     }
-    return node.reference.type === "entry" || node.unreadCount > 0
-      ? [node]
-      : [];
+    const { type } = node.reference;
+    // These shortcuts carry no count; `listed` says whether their list has rows.
+    if (type === "tag" || type === "history")
+      return listed.has(pinKey(node.reference)) ? [node] : [];
+    return type === "entry" || node.unreadCount > 0 ? [node] : [];
   });
 }
 
 export function filterPinTree(
   nodes: ShortcutNode[],
   filter: string,
-  unreadOnly = false
+  unreadOnly = false,
+  listed: ReadonlySet<string> = new Set()
 ): ShortcutNode[] {
   const matching = filterPinTreeByName(
     nodes,
     filter.trim().toLocaleLowerCase()
   );
-  return unreadOnly ? filterUnreadShortcuts(matching) : matching;
+  return unreadOnly ? filterUnreadShortcuts(matching, listed) : matching;
 }

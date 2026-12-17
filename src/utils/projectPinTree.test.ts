@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   filterPinTree,
   projectPinTree,
+  type ShortcutNode,
   type ShortcutTarget,
 } from "./projectPinTree";
 import type { PinNode } from "../pins";
@@ -135,4 +136,35 @@ it("keeps article shortcuts and existing group counts when filtering collections
   expect(filterPinTree(tree, "article", true)[0].unreadCount).toBe(
     research.unreadCount
   );
+});
+
+it("keeps pinned Tags and History periods only when their list has articles", () => {
+  const tag = (id: string) =>
+    ({
+      reference: { type: "tag", id },
+      title: id,
+      unreadCount: 0,
+      target: { __kind: "tag", id, title: id, entryCount: 0, unreadCount: 0 },
+    }) as ShortcutNode;
+  const history = {
+    reference: { type: "history", id: "today" },
+    title: "Today",
+    unreadCount: 0,
+  } as ShortcutNode;
+  const group = {
+    reference: { type: "group", id: "g" },
+    title: "Group",
+    unreadCount: 0,
+    children: [tag("unread"), tag("read")],
+  } as ShortcutNode;
+  const tree = [group, history];
+
+  expect(filterPinTree(tree, "", true)).toEqual([]);
+  expect(
+    filterPinTree(tree, "", true, new Set(["tag:unread", "history:today"]))
+  ).toEqual([{ ...group, children: [tree[0].children![0]] }, history]);
+  expect(filterPinTree(tree, "", false).map((node) => node.title)).toEqual([
+    "Group",
+    "Today",
+  ]);
 });

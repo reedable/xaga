@@ -41,6 +41,7 @@ import { useErrorSink } from "../../hooks/useErrorSink";
 import { getViewState, setViewState } from "../../storage/viewState";
 import { filterPinTree, type ShortcutNode } from "../../utils/projectPinTree";
 import UnreadCount from "./UnreadCount";
+import { useUnreadShortcutMembership } from "../../hooks/useUnreadShortcutMembership";
 import cx from "../../utils/cx";
 import css from "./ShortcutTree.module.css";
 
@@ -61,9 +62,10 @@ export default function ShortcutTree({
   createRequest,
   renderTarget,
 }: Props) {
+  const listed = useUnreadShortcutMembership(nodes, unreadOnly);
   const visibleNodes = useMemo(
-    () => filterPinTree(nodes, filter, unreadOnly),
-    [nodes, filter, unreadOnly]
+    () => filterPinTree(nodes, filter, unreadOnly, listed),
+    [nodes, filter, unreadOnly, listed]
   );
   const rootRef = useRef<HTMLDivElement>(null);
   const { organizePins, setPin, tree } = usePins();

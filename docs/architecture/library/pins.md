@@ -192,7 +192,15 @@ their current unread count is positive. A matching shortcut group name admits
 its subtree to the name filter, then the unread filter removes collection
 shortcuts without a positive count, including unavailable collections. Article
 shortcuts admitted by name remain visible, and groups without visible children
-are hidden. Filtering preserves the existing order and unread totals. Count
+are hidden. A pinned Tag stays visible when it has unread articles, and a
+pinned History period when its list shows any article; History treats Unread as
+All. The sidebar decides this only while the option is on, counting each pinned
+Tag with `countTagUnread` and reading one History page per period. It recounts,
+after a 400 ms debounce, on unread, index, and History-cleared notifications.
+These counts are not displayed and add nothing to totals or sorting. A newly
+recorded visit is seen at the next such notification. Their cost at the
+[design scale](../runtime/design_scale.md) has not been measured.
+Filtering preserves the existing order and unread totals. Count
 updates can hide an open collection in the sidebar while its list and reading
 pane stay open. All items stays available above the lists.
 
