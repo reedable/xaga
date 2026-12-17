@@ -70,9 +70,9 @@ fn completed_new_layout_cli_reads_are_not_blocked_by_version_mismatch() {
     std::fs::write(library::entry_path(dir.path(), "article"), "---\nsource: https://example.org\ntitle: Kept title\ncreated: yesterday\n---\nUser content\n").unwrap();
     std::fs::create_dir_all(dir.path().join("metadata")).unwrap();
     for raw in [
-        "format_version: '0.17'\n",
+        "format_version: '0.18'\n",
         "format_version: '999.1'\n",
-        "format_version: '0.17'\nmigration: {target_version: '0.18'}\n",
+        "format_version: '0.18'\nmigration: {target_version: '0.19'}\n",
     ] {
         std::fs::write(dir.path().join("metadata/library.yaml"), raw).unwrap();
         let result = cli(dir.path(), &["articles", "read", "article"]);

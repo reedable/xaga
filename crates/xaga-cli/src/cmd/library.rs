@@ -38,7 +38,7 @@ pub async fn handle(command: LibraryCommand, data_dir: &Path) {
                 library::LibraryManifest::read(data_dir).unwrap_or_else(|error| die(error));
             println!("Library: {}", data_dir.display());
             match manifest {
-                None => println!("Library version: unversioned; explicit upgrade required"),
+                None => println!("Library version: unversioned"),
                 Some(manifest) => {
                     let version = manifest
                         .format_version()
@@ -53,11 +53,18 @@ pub async fn handle(command: LibraryCommand, data_dir: &Path) {
             println!("Application major.minor: {}", application_version());
         }
         LibraryCommand::Upgrade => {
-            if !data_dir.is_dir() {
-                die("library directory does not exist");
-            }
+            let target = application_version();
+            let check_supported = || {
+                if library::LibraryStatus::read(data_dir, target, false).open_blocked {
+                    die(
+                        "This Xaga version cannot upgrade this library. A supported library version and directory layout are required.",
+                    );
+                }
+            };
+            check_supported();
             let lock = library::acquire_lock(data_dir).unwrap_or_else(|| die("Could not acquire the library write lock. Close other Xaga instances and retry."));
-            let report = upgrade_library(data_dir, &lock, application_version(), |_| {}).await;
+            check_supported();
+            let report = upgrade_library(data_dir, &lock, target, |_| {}).await;
             println!(
                 "library upgrade: {} converted, {} unchanged, {} cache entries reconciled, {} errors",
                 report.converted,

@@ -16,3 +16,14 @@ pub(super) fn update_imports<R: Runtime>(
     }
     Ok(())
 }
+
+pub(super) fn disable_when_library_cannot_open<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> tauri::Result<()> {
+    if let Some(MenuItemKind::Submenu(file_menu)) =
+        app.menu().and_then(|menu| menu.get("file_menu"))
+    {
+        file_menu.set_enabled(false)?;
+    }
+    Ok(())
+}

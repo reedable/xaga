@@ -191,16 +191,17 @@ from legacy markers. Conversion and cache errors make the CLI exit nonzero.
 
 ### Library version transitions
 
-The core manifest API atomically records the pending target before the shared converter opens
-or changes a cache or converts source files. The last completed version is
-retained while conversion is in progress; an initially unversioned library records
-null as that source version. Only successful conversion and cache reconciliation
+When the user chooses **Backup and Upgrade**, the app publishes the archive
+under the library lock before calling the converter. Failed backup leaves the
+manifest untouched. The core manifest API atomically records the pending target
+before the shared converter changes a cache or converts source files.
+The last completed version is retained while conversion is in progress. Only successful conversion and cache reconciliation
 allows core to atomically replace the manifest with the completed target version.
 A crash or reported failure leaves the pending marker. The same or a newer app
 can retry, reapplying migrations from the original completed version. A newer
 retry atomically advances the pending target before mutation; older apps cannot
-lower it. Normal app startup opens mismatched, absent, incomplete or unreadable
-metadata read-only and never alters it. The app keeps ordinary writes disabled
+lower it. Normal app startup opens supported version mismatches and incomplete upgrades
+read-only. An unsupported or unknown version blocks opening. The app keeps ordinary writes disabled
 through conversion and restart. Restart failure does not undo the completed
 manifest, and reopening always rechecks compatibility and lock ownership. See [library version](../library/library_version.md).
 

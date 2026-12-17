@@ -10,18 +10,19 @@ Open Library** to select your library folder. See the
 [library upgrade instructions](library_upgrade.md) when preparing a new folder
 or opening a library from an older version. Opening a folder does not upgrade it.
 
-An old directory layout must be upgraded before you can browse it. Choose
-**Upgrade**, **Choose another Library**, or **Quit** in the startup explanation.
-Failed or interrupted layout conversion must finish before opening that library.
-For a library already using the new layout, **Continue read-only** remains
-available when applicable. The **Read-only** button reopens its explanation.
-Back up the entire library folder and close other Xaga windows before upgrading.
-To undo the upgrade, restore that backup. Keep Xaga open for progress and retry
-feedback; after success it restarts and checks write access again.
+Xaga refuses to open libraries at version 0.17 or earlier or libraries whose
+version it cannot determine. The startup dialog offers **Quit**. For supported
+libraries, **Continue read-only** is available when applicable. The
+**Read-only** button reopens the explanation.
+
+Close other Xaga windows using the library before upgrading. Choose
+**Backup and Upgrade** to save a compressed archive beside the library folder
+before conversion. The archive excludes index files. If you already made a
+backup, you can choose **Upgrade**. Restore the backup to undo an upgrade.
+Keep Xaga open while it reports progress. After success, it restarts and checks
+write access again.
 
 For a newer library or upgrade target, **Upgrade Xaga** opens the releases page.
-Invalid metadata and unavailable write access explain their causes without
-an upgrade action.
 
 If another process was using your library when you opened it, close that
 process and return to the Xaga window. Xaga checks again and enables changes

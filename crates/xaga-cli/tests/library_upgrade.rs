@@ -6,7 +6,7 @@ use xaga_core::library::{self, LibraryManifest, LibraryVersion};
 async fn cli_process_excludes_other_writers_and_matches_shared_converter() {
     let cli = tempfile::tempdir().unwrap();
     let shared = tempfile::tempdir().unwrap();
-    let source = LibraryVersion::new(0, 15);
+    let source = LibraryVersion::new(0, 18);
     let target = LibraryVersion::new(
         env!("CARGO_PKG_VERSION_MAJOR").parse().unwrap(),
         env!("CARGO_PKG_VERSION_MINOR").parse().unwrap(),
@@ -63,16 +63,18 @@ async fn cli_process_excludes_other_writers_and_matches_shared_converter() {
 }
 
 #[test]
-fn ordinary_commands_refuse_old_layout_without_creating_new_stores() {
+fn cli_refuses_browsing_and_upgrade_on_old_layout_without_creating_new_stores() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("library.yaml"), "format_version: '0.16'\n").unwrap();
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_xaga-cli"))
-        .arg("--data-dir")
-        .arg(dir.path())
-        .args(["feeds", "list"])
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
+    for args in [["feeds", "list"], ["library", "upgrade"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_xaga-cli"))
+            .arg("--data-dir")
+            .arg(dir.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+    }
     assert!(!dir.path().join("metadata").exists());
     assert!(!dir.path().join(".xaga").exists());
     assert_eq!(

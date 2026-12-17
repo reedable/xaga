@@ -76,7 +76,7 @@ Do not route import/export through JavaScript merely to match other operations. 
 
 `retain_error_notification`, `read_error_console`, and `open_error_console` are
 trusted-UI commands for process-local history. They accept no filesystem path,
-perform no library writes, and remain available during library layout conversion.
+perform no library writes, and remain available when library compatibility blocks opening.
 The native window constructor applies the existing UI proxy, WebKit policy,
 download refusal, and new-window refusal before loading the local application.
 Remote loaders cannot access these commands. See [Error console](../interface/error_console.md).

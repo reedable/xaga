@@ -69,9 +69,9 @@ async fn main() {
             cmd::library::application_version(),
             false,
         );
-        if status.layout_upgrade_required {
+        if status.open_blocked {
             die(
-                "This library must finish its directory layout upgrade before use. Back up the library, close other library users, and run library upgrade with this Xaga version.",
+                "This Xaga version cannot open this library. A supported library version and directory layout are required.",
             );
         }
     }

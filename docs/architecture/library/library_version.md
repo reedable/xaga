@@ -19,14 +19,13 @@ The manifest owns the last completed version. An explicit upgrade first writes a
 pending target while retaining that version:
 
 ```yaml
-format_version: "0.9"
+format_version: "0.18"
 migration:
-  target_version: "0.10"
+  target_version: "0.19"
 ```
 
-A library without a manifest is unversioned. Its initial upgrade uses
-`format_version: null` with the pending target; absence is never interpreted as a
-specific historical version. Opening an empty directory initializes a new library at
+A library without a manifest is unversioned. Xaga refuses to open it.
+Absence never implies a specific historical version. Opening an empty directory initializes a new library at
 the running app version while holding the library lock. Only the lock file may
 already exist; directories containing any other files remain unversioned.
 
@@ -47,14 +46,16 @@ model initialization or download. The explanation dialog is mounted outside the
 embedding readiness gate. **Continue read-only** releases startup; the sidebar
 button reopens the dialog without a tooltip or menu.
 
-Older, unversioned and resumable interrupted libraries offer **Upgrade**. A newer
-library or future pending target offers **Upgrade Xaga**, opening the fixed GitHub
-Releases page. Invalid metadata and lock contention explain the problem without
-offering a format upgrade.
+Supported older and resumable interrupted libraries offer **Upgrade** and
+**Backup and Upgrade**. A newer library or future pending target offers
+**Upgrade Xaga**, opening the fixed GitHub Releases page. Version 0.17 or
+earlier, an unknown version, or an old layout blocks library access and offers
+only **Quit**.
 
-Explicit confirmation explains full backup, restoration and older-app
-compatibility. The app reserves the operation before starting a blocking worker,
-acquires the exclusive lock and rechecks metadata. Progress is typed and polled;
+The app reserves the upgrade before starting a blocking worker, acquires the
+exclusive lock, and rechecks metadata. **Backup and Upgrade** publishes the
+archive under that lock before any conversion starts. Backup errors stop the
+operation before the converter records a pending target. Progress is typed and polled;
 observation failures retry without cancelling conversion. Duplicate submissions
 and library switching cannot start competing operations. Ordinary writes remain
 refused: conversion does not construct a runtime writer. No embedding model is
@@ -180,10 +181,9 @@ webview or starting a writer or embedding service:
 - An empty directory is initialized at the app version and may open writable.
   On first launch, the app creates the default directory if it is missing.
   An explicitly configured library path must already exist at startup.
-- A different version, missing manifest in a nonempty directory, or incomplete
-  migration opens read-only.
-- Malformed or unreadable metadata also opens read-only; startup reports the
-  metadata error without replacing the manifest.
+- A supported version mismatch or incomplete migration opens read-only.
+- A version at or below 0.17, unknown version, or unsupported directory layout
+  blocks opening. Startup preserves the original metadata.
 
 Having a writer determines read-write mode; its absence means read-only. The
 same command checks and disabled controls apply for every read-only cause. Such startup
@@ -193,26 +193,21 @@ Library switching restarts the app and checks the newly selected library again.
 
 The `library info` CLI command reports the selected library's stored version and
 pending target without taking a write lock, reading the corpus, or changing the
-manifest. Apart from the mandatory layout conversion below, these app startup checks do not restrict CLI commands.
+manifest. The CLI refuses ordinary library commands and upgrades for unsupported libraries.
 
 Manifest reads are bounded to 64 KiB, use strict YAML without anchors, and reject
 nonregular manifest files, unknown fields and malformed major/minor strings.
-These parse errors preserve the original file. Explicit upgrade failures remain
-errors; the read-only fallback applies to app startup.
+These parse errors preserve the original file. Explicit upgrade failures remain errors.
 
 The advisory library lock excludes writers, not existing readers. Close library
 users before an explicit upgrade. Already released binaries that do not read the
 manifest cannot enforce its meaning.
 
-## Directory layout conversion
+## Directory layout compatibility
 
-The 0.17 layout transition is required before ordinary reads as well as writes.
-Legacy manifests are inspected at the root until they move to `metadata/`;
-simultaneous manifests are an error, never resolved by guessing. The pending
-source version remains authoritative across partial moves. Startup blocks
-library IPC and model startup until conversion and restart complete. A completed
-new-layout library retains the usual compatibility and read-only rules. See
-[Library directory layout](library_layout.md).
+Xaga requires the layout introduced in 0.17 and a recorded version above 0.17.
+A manifest found only at the root identifies an old layout. Simultaneous
+manifests are an error. See [Library directory layout](library_layout.md).
 
 ## Feed timestamps
 

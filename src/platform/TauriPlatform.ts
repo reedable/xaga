@@ -436,9 +436,10 @@ export class TauriPlatform implements Platform {
     return invoke("get_library_upgrade");
   }
   async startLibraryUpgrade(
-    path: string
+    path: string,
+    backup: boolean
   ): Promise<import("./Platform").LibraryUpgrade> {
-    return invoke("start_library_upgrade", { path });
+    return invoke("start_library_upgrade", { path, backup });
   }
   async restartAfterLibraryUpgrade(): Promise<string | null> {
     return invoke("restart_after_library_upgrade");

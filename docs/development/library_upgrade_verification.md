@@ -9,22 +9,22 @@ keyboard access, narrow layouts, and both themes without prescribing UI wording.
 The desktop smoke test supplements those checks. Use disposable copies of
 libraries; retain their complete backups and note the app version and OS.
 
-1. Open an old-layout library. Confirm the explanation appears before model
-   startup and offers Upgrade, Choose another Library, and Quit. Escape and
-   backdrop clicks must not open browsing. Cancel library selection and confirm
-   the gate remains. Separately open a completed new-layout library under another
-   writer's lock; Continue read-only must still permit browsing.
-2. Open a fresh copy and choose **Upgrade**. Confirm progress remains visible,
-   ordinary writes stay disabled, and completion replaces the backup instructions.
-   After restart, verify the same library folder opens and counts, reading state,
-   colors, annotations, pins, and tags match the source copy. For a library with
-   manual Topic assignments, confirm the upgrade makes those items retrievable
-   through the migrated tags.
-3. If a machine without an installed model is available, repeat with networking
-   disabled: layout upgrade must remain reachable without a download. Separately
-   use a completed new-layout library under lock contention to verify **Continue
-   read-only** attempts normal startup and reports unavailable features if model
-   initialization fails. Do not remove an installed model for this check.
+1. Open a library at version 0.17 or earlier, then one with no readable version.
+   Confirm the explanation appears before model startup and offers only **Quit**.
+   Escape and backdrop clicks leave the dialog open. Separately open a supported
+   library under another writer’s lock and confirm **Continue read-only** permits
+   browsing.
+2. Open a fresh, supported older copy and choose **Backup and Upgrade**. Confirm
+   backup progress appears before conversion and the completed archive is beside
+   the library. Extract it and verify the folder name contains the original
+   version and local timestamp, saved files are present, and `.xaga` is absent.
+   After restart, verify the same library opens and saved reading state, colors,
+   annotations, pins, and tags are present. For a library with manual Topic
+   assignments, verify the migrated tags identify the assigned items.
+3. Repeat with a library in a parent directory where you cannot create a file.
+   Confirm the backup fails, the dialog allows retry and other actions, and the
+   library version and pending target are unchanged. On a machine without an
+   installed model, verify that a supported upgrade can run without a download.
 4. Open a disposable new-layout library with a newer completed version or future pending
    target. Choose **Upgrade Xaga** and verify the default browser opens
    `https://github.com/reedable/xaga/releases`. No conversion should start.

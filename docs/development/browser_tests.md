@@ -299,8 +299,8 @@ registry transitions, or upgrades; Rust and platform tests cover those boundarie
 `e2e/library-upgrade.spec.ts` covers read-only badge layout in both themes,
 automatic startup explanation and reopening, model-independent upgrade,
 read-only continuation, progress polling recovery, failure/retry, restart failure,
-unknown counts and memberships, unversioned/interrupted targets, metadata errors
-and lock-only status.
+unknown counts and memberships, backup failure and retry, unsupported or unknown
+versions, interrupted upgrades, and lock-only status.
 Screenshots attached to confirmation tests support visual review. The capture
 platform owns these scenarios; no personal library is converted. Native browser
 opening, process spawning and disk locks require platform and Rust checks.

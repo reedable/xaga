@@ -23,8 +23,8 @@ for (const theme of ["light", "dark"] as const) {
   }, testInfo) => {
     await page.emulateMedia({ colorScheme: theme });
     const dialog = await openChoice(page, `upgrade-older&theme=${theme}`);
-    await expect(dialog).toHaveAttribute("data-library-version", "0.15");
-    await expect(dialog).toHaveAttribute("data-target-version", "0.16");
+    await expect(dialog).toHaveAttribute("data-library-version", "0.19");
+    await expect(dialog).toHaveAttribute("data-target-version", "0.20");
     await testInfo.attach(`confirmation-${theme}`, {
       body: await page.screenshot({
         animations: "disabled",
@@ -104,12 +104,12 @@ test("failure retry and restart failure preserve read-only state", async ({
   ).toBeDisabled();
 });
 
-for (const scenario of ["unversioned", "resume", "resume-earlier"]) {
+for (const scenario of ["resume", "resume-earlier"]) {
   test(`${scenario} offers explicit upgrade`, async ({ page }) => {
     const dialog = await openChoice(page, `upgrade-${scenario}`);
     await expect(dialog).toHaveAttribute(
       "data-read-only-cause",
-      scenario.startsWith("resume") ? "pending_upgrade" : "unversioned"
+      "pending_upgrade"
     );
     await expect(control(dialog, "button", "upgrade-library")).toBeEnabled();
     const gaps = await dialog
@@ -143,10 +143,7 @@ for (const scenario of ["newer", "pending-other"]) {
   });
 }
 
-for (const [scenario, cause] of [
-  ["upgrade-invalid", "invalid_metadata"],
-  ["read-only", "lock_unavailable"],
-]) {
+for (const [scenario, cause] of [["read-only", "lock_unavailable"]]) {
   test(`${scenario} explains without unsafe action`, async ({ page }) => {
     const dialog = await openChoice(page, scenario);
     await expect(dialog).toHaveAttribute("data-read-only-cause", cause);
@@ -235,32 +232,21 @@ test("reopening checks status again after an external manifest change", async ({
   );
 });
 
-for (const theme of ["light", "dark"] as const) {
-  test(`layout conversion is required before browsing in ${theme}`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    const dialog = await openChoice(page, "upgrade-layout");
-    await expect(control(dialog, "button", "continue-read-only")).toHaveCount(
-      0
-    );
-    await expect(control(dialog, "button", "choose-library")).toBeEnabled();
+for (const scenario of [
+  "upgrade-layout",
+  "upgrade-unversioned",
+  "upgrade-unversioned-pending",
+  "upgrade-invalid",
+]) {
+  test(`${scenario} offers only Quit and blocks browsing`, async ({ page }) => {
+    const dialog = await openChoice(page, scenario);
+    await expect(dialog.getByRole("button")).toHaveCount(1);
     await expect(control(dialog, "button", "quit-xaga")).toBeEnabled();
+    if (scenario === "upgrade-unversioned-pending") {
+      await expect(dialog).toContainText("its version is unknown");
+    }
     await page.keyboard.press("Escape");
     await expect(dialog).toBeVisible();
-    await expect(page.locator("html")).not.toHaveAttribute(
-      "data-capture-ready",
-      "true"
-    );
-    await control(dialog, "button", "choose-library").click();
-    // A cancelled or failed native selection keeps the current library gated.
-    await expect(dialog.getByRole("alert")).toBeVisible();
-    await expect(dialog).toBeVisible();
-    await control(dialog, "button", "upgrade-library").click();
-    await expect(dialog).toHaveAttribute("data-upgrade-state", "succeeded");
-    await expect(control(dialog, "button", "continue-read-only")).toHaveCount(
-      0
-    );
     await expect(page.locator("html")).not.toHaveAttribute(
       "data-capture-ready",
       "true"
@@ -268,22 +254,25 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("failed layout conversion remains gated through retry and restart failure", async ({
+test("backup progress and failure leave upgrade choices available for retry", async ({
   page,
 }) => {
-  const dialog = await openChoice(page, "upgrade-layout-failure");
-  await control(dialog, "button", "upgrade-library").click();
-  await expect(dialog).toHaveAttribute("data-upgrade-state", "failed");
-  await expect(control(dialog, "button", "continue-read-only")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeVisible();
-  await expect(control(dialog, "button", "choose-library")).toBeEnabled();
-  await control(dialog, "button", "retry-library-upgrade").click();
-  await expect(dialog).toHaveAttribute("data-upgrade-state", "succeeded");
-  await expect(dialog.getByRole("alert")).toBeVisible();
-  await expect(control(dialog, "button", "continue-read-only")).toHaveCount(0);
-  await expect(page.locator("html")).not.toHaveAttribute(
-    "data-capture-ready",
-    "true"
+  const dialog = await openChoice(page, "upgrade-backup-failure");
+  const backup = dialog.getByRole("button", { name: "Backup and Upgrade" });
+  await expect(dialog).toContainText("Index files are excluded");
+  await backup.click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Backing up the library"
   );
+  await expect(backup).toBeDisabled();
+  await expect(dialog).toHaveAttribute("data-upgrade-state", "failed");
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Could not back up the library"
+  );
+  await expect(control(dialog, "button", "continue-read-only")).toBeEnabled();
+  await expect(
+    control(dialog, "button", "retry-library-upgrade")
+  ).toBeEnabled();
+  await backup.click();
+  await expect(dialog).toHaveAttribute("data-upgrade-state", "succeeded");
 });

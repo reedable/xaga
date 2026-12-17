@@ -27,6 +27,9 @@ scraper           = "0.22"
 futures           = "0.3"
 bytes             = "1"
 tempfile          = "3"
+flate2            = "1"
+tar               = "0.4"
+rustix            = { version = "1", features = ["fs"] }
 
 # Embeddings pipeline
 fastembed           = "=3.14.1"
@@ -40,4 +43,3 @@ arrow-schema        = "58"
 chrono-tz = "0.10"
 
 tokio               = { version = "1", features = ["rt-multi-thread", "macros"] }
-flate2              = "1"
