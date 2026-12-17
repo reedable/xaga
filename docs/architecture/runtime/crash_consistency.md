@@ -152,7 +152,7 @@ never performs this format conversion automatically.
 Index reconciliation updates existing Entry rows in bounded batches of at most
 1024 file identities, partitioned by the new boolean state. Each update changes
 only `is_unread` and removes the legacy `unread` tag; vectors, memberships and
-other columns survive. The bound limits SQL expression size and avoids a commit
+other columns survive. The bound limits LanceDB filter size and avoids a commit
 per file. Missing rows are left for ordinary recovery. The converter retains at
 most one article document and one batch of identities, rather than accumulating
 the corpus in memory. Failed batches are retried from files on the next invocation.
