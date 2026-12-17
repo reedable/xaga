@@ -122,6 +122,18 @@ The library writer serializes edits and replaces the store atomically. Reads
 are available without a writer. The store saves IDs, names, and criteria.
 Evaluation returns members, unread counts and Saved counts without writing or caching them.
 
+The Smart Folder dialog marks Name as required and says that every criterion is
+optional. Choosing Between two dates also requires both of its dates. It labels each unset criterion Any, such as "Any Topic",
+and says that a result must match every criterion set. Topics, Tags, and colors
+use the ListView filter's interaction: an autocomplete input shows each selection
+as a removable chip, typing narrows the suggestions, and chips already selected
+are not suggested. Enter chooses a highlighted suggestion and does not save the
+folder. Read status is a radio group of Any, Unread, and Read. Document type and
+Date remain dropdowns. A saved Topic or Tag that no longer exists is a chip
+labeled "Unavailable Topic (id)" or "Unavailable Tag (id)", the dialog keeps its
+alert, and removing the chip removes the ID from the criteria without offering it
+as a suggestion.
+
 Each supplied criterion must match. An entity must be in every selected Topic
 and have every selected Tag directly assigned. Topic selection uses the
 same membership query as Topic browsing and requires document indexing.

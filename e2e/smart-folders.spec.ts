@@ -27,9 +27,18 @@ async function openCreation(page: Page) {
   return dialog;
 }
 
-async function choose(page: Page, field: string, value: string) {
-  await page.getByTestId(`smart-folder-${field}`).getByRole("combobox").click();
-  await page.locator(`[role="option"][data-value="${value}"]`).click();
+/** Choose a suggestion, by its fixture name, in a chip control. */
+async function choose(page: Page, field: string, title: string) {
+  const control = page.getByTestId(`smart-folder-${field}`);
+  await control.getByRole("combobox").click();
+  await page.getByRole("option", { name: title, exact: true }).click();
+  await expect(
+    control.locator("[data-item-index]").filter({ hasText: title })
+  ).toBeVisible();
+}
+
+async function chooseReadStatus(page: Page, value: string) {
+  await page.locator(`input[name="read-status"][value="${value}"]`).check();
 }
 
 async function folderAction(page: Page, action: string) {
@@ -58,7 +67,7 @@ test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
   const all = await rows.count();
 
   await folderAction(page, "edit-smart-folder");
-  await choose(page, "read-status", "read");
+  await chooseReadStatus(page, "read");
   await control(page.getByRole("dialog"), "button", "save").click();
   await expect.poll(() => rows.count()).toBeLessThan(all);
 
@@ -101,8 +110,7 @@ test("deleting a referenced Tag names the folder and leaves it in Error", async 
   page,
 }) => {
   const dialog = await openCreation(page);
-  await choose(page, "tagIds", "outdoors");
-  await page.keyboard.press("Escape");
+  await choose(page, "tagIds", "Outdoors");
   await control(dialog, "button", "save").click();
   await folderShortcut(page).click();
 
@@ -123,8 +131,11 @@ test("deleting a referenced Tag names the folder and leaves it in Error", async 
   await expect(page.getByTestId("missing-tag")).toContainText("outdoors");
 
   await folderAction(page, "edit-smart-folder");
-  await choose(page, "tagIds", "outdoors");
-  await page.keyboard.press("Escape");
+  // The deleted Tag is an unavailable chip, not a suggestion. Backspace removes it.
+  const tagControl = page.getByTestId("smart-folder-tagIds");
+  await expect(tagControl.locator("[data-item-index]")).toHaveCount(1);
+  await tagControl.getByRole("combobox").press("Backspace");
+  await expect(tagControl.locator("[data-item-index]")).toHaveCount(0);
   await control(page.getByRole("dialog"), "button", "save").click();
   await expect(page.getByTestId("smart-folder-error")).toHaveCount(0);
   await expect(page.getByTestId("smart-folder-count-unavailable")).toHaveCount(
@@ -154,8 +165,7 @@ test("deleting a referenced Topic warns before removing it", async ({
   page,
 }) => {
   const dialog = await openCreation(page);
-  await choose(page, "topicIds", "observations");
-  await page.keyboard.press("Escape");
+  await choose(page, "topicIds", "Everyday discoveries");
   await control(dialog, "button", "save").click();
 
   await control(page, "button", "sidebar-topics-toggle").click();

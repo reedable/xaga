@@ -390,8 +390,18 @@ the window taller to see the shortcuts beneath them.
 A Smart Folder lists the articles and annotations that match criteria you choose.
 
 1. Click the **+** beside **Shortcuts** and choose **Smart Folder**.
-2. Enter a **Name**, then choose any of: Topics, Tags, read status, colors,
-   document type, and date. A result must match every criterion you set.
+2. Enter a **Name**, which is required. Every criterion is optional: choose any
+   of Topics, Tags, read status, colors, document type, and date. A criterion
+   left on Any, such as **Any Topic**, does not restrict the results, and a result
+   must match every criterion you set.
+   - For Topics, Tags, and colors, click the field and type to narrow the
+     suggestions, then choose one with the arrow keys and **Enter** or a click.
+     Each choice appears as a chip. Remove a chip with its delete control or by
+     pressing **Backspace** or **Delete**.
+   - A saved Topic or Tag that no longer exists appears as an unavailable chip.
+     Remove the chip to use the folder.
+   - Choose **Any**, **Unread**, or **Read** for read status.
+   - If you choose **Between two dates**, enter both days.
 3. Click **Create Smart Folder**, then select it under **Shortcuts**.
 
 The folder opens with **All** selected, and its count shows matching unread

@@ -116,8 +116,9 @@ other targets. Removing one removes the definition.
 The Smart Folder dialog's “Has all of these Tags” options list the available tags
 in the order of `sortTagsByName`, the sort that orders the Inspector's tag chips
 ([Tags](tags.md)). Sorting changes only the displayed order, not the registry's
-saved order or the folder's criteria. Options for saved tags that are unavailable
-keep their position after the available tags and their labels.
+saved order or the folder's criteria. A saved tag that is unavailable is a
+removable chip and is not offered as an option
+([Smart Folder criteria](organization_model.md)).
 
 Shortcuts show the derived unread count. The same evaluation derives a Saved
 count, which the shortcut carries but does not show. The frontend counts one folder at a time

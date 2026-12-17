@@ -1,11 +1,19 @@
 import {
   Alert,
+  Autocomplete,
   Button,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
+  DialogContentText,
   DialogTitle,
+  FormControl,
+  FormControlLabel,
+  FormLabel,
   MenuItem,
+  Radio,
+  RadioGroup,
   TextField,
   useMediaQuery,
 } from "@mui/material";
@@ -15,13 +23,13 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { TagsContext } from "../../providers/TagsContext";
 import TopicsContext from "../../providers/TopicsContext";
-import { sortTagsByName } from "../../utils/tags";
 import {
   EMPTY_CRITERIA,
   missingCriteria,
   type SmartFolder,
   type SmartFolderCriteria,
 } from "../../smartFolders";
+import { sortTagsByName, tagNameComparison } from "../../utils/tags";
 
 const COLORS = ["red", "orange", "yellow", "green", "blue", "violet"];
 
@@ -31,6 +39,8 @@ export default function SmartFolderDialog() {
     <SmartFolderForm key={editing?.id ?? "new"} folder={editing} />
   );
 }
+
+type Option = { id: string; title: string };
 
 function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   const { setEditing, editSmartFolder } = useSmartFolders();
@@ -49,13 +59,6 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   const tagIds = new Set(tags.map((tag) => tag.id));
   const missing = missingCriteria(
     { id: "", name: "", criteria },
-    topicIds,
-    tagIds
-  );
-  // Saved unavailable options stay listed after deselection, so an open menu
-  // does not remove the focused option.
-  const saved = missingCriteria(
-    folder ?? { id: "", name: "", criteria },
     topicIds,
     tagIds
   );
@@ -94,32 +97,72 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
     }
   };
 
+  // Each selection is a removable chip. A saved identity that no longer exists
+  // stays a chip, so that it can be removed, but is not offered as a suggestion.
   const multiple = (
     field: "topicIds" | "tagIds" | "colors",
     label: string,
-    options: { id: string; title: string }[]
-  ) => (
-    <TextField
-      select
-      fullWidth
-      margin="dense"
-      name={field}
-      data-testid={`smart-folder-${field}`}
-      label={label}
-      value={criteria[field]}
-      disabled={busy || readOnly}
-      slotProps={{ select: { multiple: true } }}
-      onChange={(event) =>
-        change({ [field]: event.target.value as unknown as string[] })
-      }
-    >
-      {options.map((option) => (
-        <MenuItem key={option.id} value={option.id}>
-          {option.title}
-        </MenuItem>
-      ))}
-    </TextField>
-  );
+    anyLabel: string,
+    options: Option[],
+    unavailableTitle: (id: string) => string
+  ) => {
+    const selected = criteria[field].map(
+      (id) =>
+        options.find((option) => option.id === id) ?? {
+          id,
+          title: unavailableTitle(id),
+        }
+    );
+    return (
+      <Autocomplete
+        multiple
+        fullWidth
+        disabled={busy || readOnly}
+        data-testid={`smart-folder-${field}`}
+        options={options}
+        value={selected}
+        getOptionLabel={(option) => option.title}
+        isOptionEqualToValue={(a, b) => a.id === b.id}
+        filterSelectedOptions
+        filterOptions={(candidates, { inputValue }) =>
+          candidates.filter((option) =>
+            tagNameComparison(option.title).includes(
+              tagNameComparison(inputValue)
+            )
+          )
+        }
+        clearOnBlur={false}
+        onChange={(_event, values) =>
+          change({ [field]: values.map((option) => option.id) })
+        }
+        renderValue={(values, getItemProps) =>
+          values.map((option, index) => {
+            const { key, ...props } = getItemProps({ index });
+            return (
+              <Chip key={key} {...props} label={option.title} size="small" />
+            );
+          })
+        }
+        // Enter chooses a highlighted suggestion; it does not save the folder.
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.preventDefault();
+        }}
+        renderInput={(params) => (
+          <TextField
+            {...params}
+            margin="dense"
+            name={field}
+            label={label}
+            helperText={selected.length ? undefined : anyLabel}
+            slotProps={{
+              ...params.slotProps,
+              inputLabel: { ...params.slotProps.inputLabel, shrink: true },
+            }}
+          />
+        )}
+      />
+    );
+  };
 
   const single = (
     id: string,
@@ -159,12 +202,18 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
       onClose={close}
       transitionDuration={animate ? undefined : 0}
       aria-labelledby="smart-folder-title"
+      aria-describedby="smart-folder-help"
     >
       <form onSubmit={submit} data-testid="smart-folder-form">
         <DialogTitle id="smart-folder-title">
           {folder ? "Smart Folder" : "Create Smart Folder"}
         </DialogTitle>
         <DialogContent>
+          <DialogContentText id="smart-folder-help" sx={{ mb: 1 }}>
+            Name is required. Every criterion is optional, and a criterion left
+            on Any does not restrict the results. A result must match every
+            criterion you set.
+          </DialogContentText>
           {unavailable && (
             <Alert severity="info" data-testid="smart-folder-unavailable">
               A saved Topic or Tag is unavailable. Remove it from the criteria
@@ -173,6 +222,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
           )}
           <TextField
             autoFocus
+            required
             fullWidth
             margin="dense"
             name="smart-folder-name"
@@ -181,50 +231,66 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
             disabled={busy || readOnly}
             onChange={(event) => setName(event.target.value)}
           />
-          {multiple("topicIds", "In all of these Topics", [
-            ...topics,
-            ...saved.topicIds.map((id) => ({
-              id,
-              title:
-                topicsContext?.hasLoaded === false
-                  ? `Topic (${id})`
-                  : `Unavailable Topic (${id})`,
-            })),
-          ])}
-          {multiple("tagIds", "Has all of these Tags", [
-            ...sortTagsByName(tags).map((tag) => ({
+          {multiple(
+            "topicIds",
+            "In all of these Topics",
+            "Any Topic",
+            topics.map((topic) => ({ id: topic.id, title: topic.title })),
+            (id) =>
+              topicsContext?.hasLoaded === false
+                ? `Topic (${id})`
+                : `Unavailable Topic (${id})`
+          )}
+          {multiple(
+            "tagIds",
+            "Has all of these Tags",
+            "Any Tag",
+            sortTagsByName(tags).map((tag) => ({
               id: tag.id,
               title: tag.name,
             })),
-            ...saved.tagIds.map((id) => ({
-              id,
-              title: tagsContext?.hasLoaded
-                ? `Unavailable Tag (${id})`
-                : `Tag (${id})`,
-            })),
-          ])}
-          {single(
-            "read-status",
-            "Read status",
-            criteria.readStatus ?? "",
-            [
-              ["", "Any"],
-              ["unread", "Unread"],
-              ["read", "Read"],
-            ],
-            (value) =>
-              change({
-                readStatus: (value ||
-                  null) as SmartFolderCriteria["readStatus"],
-              })
+            (id) =>
+              tagsContext?.hasLoaded ? `Unavailable Tag (${id})` : `Tag (${id})`
           )}
+          <FormControl
+            fullWidth
+            margin="dense"
+            disabled={busy || readOnly}
+            data-testid="smart-folder-read-status"
+          >
+            <FormLabel id="smart-folder-read-status-label">
+              Read status
+            </FormLabel>
+            <RadioGroup
+              row
+              name="read-status"
+              aria-labelledby="smart-folder-read-status-label"
+              value={criteria.readStatus ?? ""}
+              onChange={(event) =>
+                change({
+                  readStatus: (event.target.value ||
+                    null) as SmartFolderCriteria["readStatus"],
+                })
+              }
+            >
+              <FormControlLabel value="" control={<Radio />} label="Any" />
+              <FormControlLabel
+                value="unread"
+                control={<Radio />}
+                label="Unread"
+              />
+              <FormControlLabel value="read" control={<Radio />} label="Read" />
+            </RadioGroup>
+          </FormControl>
           {multiple(
             "colors",
             "Any of these colors",
+            "Any color",
             COLORS.map((color) => ({
               id: color,
               title: color[0].toUpperCase() + color.slice(1),
-            }))
+            })),
+            (id) => id
           )}
           {single(
             "document-type",
@@ -265,6 +331,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
               <TextField
                 key={bound}
                 type="date"
+                required
                 fullWidth
                 margin="dense"
                 name={`date-${bound}`}
