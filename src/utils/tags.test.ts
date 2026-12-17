@@ -3,6 +3,7 @@ import {
   groupTagsByFirstCharacter,
   resolveMergedTagIds,
   retainTagMerges,
+  sortTagsByName,
 } from "./tags";
 
 it("retains every losing identity when the same survivor wins successive merges", () => {
@@ -61,4 +62,18 @@ it("does not normalize names when grouping", () => {
     { id: "2", name: decomposed },
   ]);
   expect(groups.map(({ key }) => key).sort()).toEqual(["e", "\u00e9"].sort());
+});
+
+it("sorts tags by name without reordering the input", () => {
+  const tags = [
+    { id: "1", name: "banana" },
+    { id: "2", name: "Apple" },
+    { id: "3", name: "apricot" },
+  ];
+  const sorted = sortTagsByName(tags);
+  expect(sorted.map(({ name }) => name)).toEqual(
+    [...tags.map(({ name }) => name)].sort((a, b) => a.localeCompare(b))
+  );
+  expect(sorted).not.toBe(tags);
+  expect(tags.map(({ id }) => id)).toEqual(["1", "2", "3"]);
 });

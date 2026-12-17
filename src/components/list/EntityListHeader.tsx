@@ -1,5 +1,5 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
-import { tagNameComparison } from "../../utils/tags";
+import { sortTagsByName, tagNameComparison } from "../../utils/tags";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
 import { Clear, Refresh, Settings } from "@mui/icons-material";
@@ -426,7 +426,9 @@ export function EntityListHeader({
           multiple
           fullWidth
           className={css.FilterInput}
-          options={tags.filter((tag) => !deleting.includes(tag.id))}
+          options={sortTagsByName(
+            tags.filter((tag) => !deleting.includes(tag.id))
+          )}
           value={filterTagIds.map(
             (id) =>
               tags.find((tag) => tag.id === id) ?? {

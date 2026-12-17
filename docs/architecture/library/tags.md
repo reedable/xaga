@@ -59,8 +59,9 @@ Chips are grouped by the first character of the tag name, shown after the search
 text filters the tags. A character is a Unicode code point, and grouping lowercases
 it as tag identity does (`tagNameComparison`). Names are not normalized. Tags whose
 first character is neither a letter nor a Unicode decimal digit form one group
-per symbol, and these groups come first. Group keys and the tags within each
-group sort with `localeCompare`, the same comparator as before grouping.
+per symbol, and these groups come first. `sortTagsByName` sorts the tags by name
+with `localeCompare` before grouping, and group keys sort with the same
+comparator. The ListView filter's suggestions use `sortTagsByName` too.
 A plain line separates adjacent groups, and each group starts on its own row.
 The lines carry no role or label, and the group's character is not shown.
 Every chip reserves the space of the check mark, hidden while the tag is
