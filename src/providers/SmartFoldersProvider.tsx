@@ -58,7 +58,13 @@ export default function SmartFoldersProvider({
       subscribe(() => platform.onAnnotationRemoved(recountLater)),
       subscribe(() => platform.onEntryTagsChanged(recountLater)),
       subscribe(() => platform.onAnnotationTagsChanged(recountLater)),
-      subscribe(() => platform.onTagsChanged(recountLater)),
+      // Retiring a Tag rewrites the folders that referenced it.
+      subscribe(() =>
+        platform.onTagsChanged(() => {
+          void refresh().catch(pushError);
+          recountLater();
+        })
+      ),
       onArticleMoved(recountLater),
       onTrashEmptied(recountLater),
     ];

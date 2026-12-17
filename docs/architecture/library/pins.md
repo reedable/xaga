@@ -113,6 +113,10 @@ startup retry that fails is logged, and the journal stays. Matching articles and
 annotations are never modified. Smart Folder shortcuts move between folders like
 other targets. Removing one removes the definition.
 
+Deleting or merging a Tag also rewrites the definitions that reference it, in the
+same writer lane and before the Tag is retired. See
+[Smart Folder criteria](organization_model.md#smart-folder-criteria).
+
 Shortcuts show the derived unread count. The frontend counts one folder at a time
 and recounts, after a 400 ms debounce, on reading-state, bookmark, annotation,
 tag, Trash, and index notifications. A folder whose saved Topic

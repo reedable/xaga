@@ -1306,6 +1306,18 @@ export class MockPlatform implements Platform {
         message: "The affected Smart Folders changed. Review them again.",
       };
   }
+  /** Mirrors the native step before retirement: remove the Tag, or replace it once. */
+  private retireTagInSmartFolders(losing: string, survivor?: string) {
+    for (const folder of this.smartFolders) {
+      const ids = folder.criteria.tagIds;
+      const position = ids.indexOf(losing);
+      if (position < 0) continue;
+      ids.splice(position, 1);
+      if (survivor && !ids.includes(survivor))
+        ids.splice(position, 0, survivor);
+    }
+    this.emit("onSmartFoldersChanged", undefined);
+  }
   // The capture merge always keeps the destination identity.
   previewTagMerge: Platform["previewTagMerge"] = async (sourceId) => sourceId;
   listSmartFolders: Platform["listSmartFolders"] = async () =>
@@ -1562,6 +1574,7 @@ export class MockPlatform implements Platform {
   };
   deleteTag: Platform["deleteTag"] = async (id, smartFolderIds) => {
     this.requireImpact({ tagId: id }, smartFolderIds);
+    this.retireTagInSmartFolders(id);
     this.data.tags = this.data.tags.filter((t) => t.id !== id);
     Object.keys(this.data.assignments).forEach((key) => {
       this.data.assignments[key] = this.data.assignments[key].filter(
@@ -1978,6 +1991,7 @@ export class MockPlatform implements Platform {
       !this.data.tags.some((tag) => tag.id === sourceId)
     )
       return this.unsupported("Unknown tag merge");
+    this.retireTagInSmartFolders(sourceId, destinationId);
     Object.keys(this.data.assignments).forEach((id) => {
       this.data.assignments[id] = [
         ...new Set(

@@ -190,6 +190,21 @@ impl SmartFolder {
     }
 }
 
+impl SmartFolder {
+    /// Drop Tag IDs that the registry does not offer, so that a save cannot
+    /// restore an identity retired after its dialog opened.
+    async fn keep_existing_tags(&mut self, library_dir: &Path) -> Result<(), SmartFolderError> {
+        if self.criteria.tag_ids.is_empty() {
+            return Ok(());
+        }
+        let visible = Tags::read(library_dir).await?.snapshot();
+        self.criteria.tag_ids.retain(|id| {
+            visible.tags.iter().any(|tag| &tag.id == id) && !visible.deleting.contains(id)
+        });
+        Ok(())
+    }
+}
+
 pub async fn list(library_dir: &Path) -> Result<Vec<SmartFolder>, SmartFolderError> {
     let path = library::smart_folders_path(library_dir);
     match tokio::fs::symlink_metadata(&path).await {
@@ -225,8 +240,9 @@ pub(crate) async fn edit(
 ) -> Result<(), SmartFolderError> {
     resume(library_dir, token).await?;
     let pending = match edit {
-        SmartFolderEdit::Create { folder } => {
+        SmartFolderEdit::Create { mut folder } => {
             folder.validate()?;
+            folder.keep_existing_tags(library_dir).await?;
             if list(library_dir)
                 .await?
                 .iter()
@@ -242,8 +258,9 @@ pub(crate) async fn edit(
             }
             Pending::Delete { id }
         }
-        SmartFolderEdit::Save { folder } => {
+        SmartFolderEdit::Save { mut folder } => {
             folder.validate()?;
+            folder.keep_existing_tags(library_dir).await?;
             let mut folders = list(library_dir).await?;
             let saved = folders
                 .iter_mut()
@@ -299,6 +316,37 @@ pub(crate) async fn resume(library_dir: &Path, token: WriteToken) -> Result<(), 
     }
     token.ensure_owned()?;
     tokio::fs::remove_file(journal).await?;
+    Ok(())
+}
+
+/// The last step of deleting or merging a Tag, run before its definition is retired.
+/// Deleting removes `losing` from each folder's Tag criteria. Merging replaces it
+/// with `survivor`, once, in the position the losing Tag held. The transition
+/// record survives until its retirement, so an interrupted run repeats this step.
+pub(crate) async fn retire_tag(
+    library_dir: &Path,
+    losing: &str,
+    survivor: Option<&str>,
+    token: WriteToken,
+) -> Result<(), SmartFolderError> {
+    // A recorded creation can still add a folder that references the Tag.
+    resume(library_dir, token).await?;
+    let mut folders = list(library_dir).await?;
+    let mut changed = false;
+    for folder in &mut folders {
+        let ids = &mut folder.criteria.tag_ids;
+        let Some(position) = ids.iter().position(|id| id == losing) else {
+            continue;
+        };
+        changed = true;
+        ids.remove(position);
+        if let Some(survivor) = survivor.filter(|survivor| !ids.iter().any(|id| id == survivor)) {
+            ids.insert(position, survivor.to_owned());
+        }
+    }
+    if changed {
+        write(library_dir, &folders, token).await?;
+    }
     Ok(())
 }
 

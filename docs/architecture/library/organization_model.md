@@ -101,11 +101,18 @@ Each supplied criterion must match. An entity must be in every selected Topic
 and have every selected Tag directly assigned. Topic selection uses the
 same membership query as Topic browsing and requires document indexing.
 Topic and Tag criteria use stable
-IDs and resolve their current names on evaluation. If a definition becomes
+IDs and resolve their current names on evaluation. If a Topic becomes
 unavailable, evaluation reports the affected criteria and preserves the saved
-IDs. During a committed Tag merge, both old labels resolve to the survivor
-while only the survivor remains available as a criterion. The reverse lookup
-finds folders with a saved reference even after the definition disappears.
+IDs. Retiring a Tag updates the folders instead, as described below. During a
+committed Tag merge, both old labels resolve to the survivor while only the
+survivor remains available as a criterion. The reverse lookup finds folders with
+a saved reference even after a definition disappears.
+
+Saving a folder keeps only the Tag IDs that the registry offers when the writer
+processes the save and drops the others. A dialog opened before a Tag was deleted
+or merged therefore cannot restore the retired ID. A Tag ID that has never been
+in the registry, for example from an edit of `smart-folders.json`, is dropped
+the same way on the next save.
 
 An Entry's read status and color come from its saved record. Its document
 type is PDF when the Entry has a resource reference and the referenced file
@@ -128,12 +135,25 @@ reference a Topic or Tag, and evaluate a folder with or without its member list.
 and removal.
 
 Deleting a Topic or Tag, or merging Tags, names the Smart Folders that reference
-the identity to be retired. `delete_topic`, `delete_tag`, and `merge_tags` take
+the identity to be retired. Deleting or merging a Tag also updates those folders.
+The confirmation says whether the Tag will be removed from their criteria or
+replaced by the survivor, and names the folders left with no criteria, which then
+list every article and annotation. Deleting a Topic does not update folders: they
+keep the saved Topic ID and show it as unavailable. `delete_topic`, `delete_tag`, and `merge_tags` take
 the folder IDs the user was shown, and `merge_tags` also takes the losing Tag ID
 reported by `preview_tag_merge`. A change in either refuses the operation, and
 the interface refreshes the warning for another confirmation. The merge check
 runs on the indexing service immediately before it persists the survivor. A
-folder edit that lands between a check and its write is not detected.
+folder edit that lands between a check and its write is not detected, but the
+update below still covers it.
+
+The update is the last step before the Tag's definition is retired, after the
+pin update of a merge. It runs in the pin writer lane, where folder edits
+also run. Deleting removes the Tag ID from each folder's `tagIds`. Merging
+replaces the losing ID with the survivor in the losing ID's position and keeps
+the survivor once when a folder referenced both. The transition record survives
+until retirement, so a retry after an interruption repeats the step and finds
+nothing left to change. See [Tag storage](tags.md#runtime-deletion).
 Count requests skip list construction. Evaluation reads persisted Entries
 and annotations through the bounded Entry discovery path. It still scans the
 corpus for broad criteria. The

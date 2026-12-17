@@ -729,6 +729,25 @@ impl LibraryWriter {
         .await
     }
 
+    /// Remove or replace a retiring Tag in every Smart Folder's criteria.
+    pub(crate) async fn retire_smart_folder_tag(
+        &self,
+        losing: String,
+        survivor: Option<String>,
+    ) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::RetireSmartFolderTag {
+                losing,
+                survivor,
+                resp,
+            },
+            rx,
+        )
+        .await
+    }
+
     pub async fn set_pin(
         &self,
         target: crate::pins::PinTarget,
