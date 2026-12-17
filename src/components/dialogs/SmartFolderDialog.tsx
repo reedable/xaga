@@ -15,6 +15,7 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { TagsContext } from "../../providers/TagsContext";
 import TopicsContext from "../../providers/TopicsContext";
+import { sortTagsByName } from "../../utils/tags";
 import {
   EMPTY_CRITERIA,
   missingCriteria,
@@ -191,7 +192,10 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
             })),
           ])}
           {multiple("tagIds", "Has all of these Tags", [
-            ...tags.map((tag) => ({ id: tag.id, title: tag.name })),
+            ...sortTagsByName(tags).map((tag) => ({
+              id: tag.id,
+              title: tag.name,
+            })),
             ...saved.tagIds.map((id) => ({
               id,
               title: tagsContext?.hasLoaded

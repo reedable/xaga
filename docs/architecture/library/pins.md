@@ -113,6 +113,12 @@ startup retry that fails is logged, and the journal stays. Matching articles and
 annotations are never modified. Smart Folder shortcuts move between folders like
 other targets. Removing one removes the definition.
 
+The Smart Folder dialog's “Has all of these Tags” options list the available tags
+in the order of `sortTagsByName`, the sort that orders the Inspector's tag chips
+([Tags](tags.md)). Sorting changes only the displayed order, not the registry's
+saved order or the folder's criteria. Options for saved tags that are unavailable
+keep their position after the available tags and their labels.
+
 Shortcuts show the derived unread count. The frontend counts one folder at a time
 and recounts, after a 400 ms debounce, on reading-state, bookmark, annotation,
 tag, Trash, and index notifications. A folder whose saved Topic
