@@ -50,7 +50,7 @@ cannot replace newer history or selection.
 The native window uses the shared UI proxy and WebKit configuration before
 construction. The trusted command policy permits the local console alongside
 Main and Settings; remote loader windows cannot retain, read, or open console
-history. Session diagnostics remain available while library layout conversion
+history. Session diagnostics remain available when library compatibility
 blocks ordinary library commands. Network enforcement limits remain those
 [documented for trusted UI windows](../security/fetching_remote_content.md#main-and-settings-network-policy).
 

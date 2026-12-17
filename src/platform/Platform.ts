@@ -103,14 +103,14 @@ export type LibraryStatus = {
   pendingTarget: string | null;
   readOnlyCause: LibraryReadOnlyCause | null;
   metadataError: string | null;
-  layoutUpgradeRequired: boolean;
+  openBlocked: boolean;
 };
 export type LibraryUpgrade =
   | { state: "idle" }
   | {
       state: "running";
       progress: {
-        phase: "preparing" | "converting" | "finishing";
+        phase: "backing_up" | "preparing" | "converting" | "finishing";
         converted: number;
         unchanged: number;
         reconciled: number;
@@ -161,7 +161,7 @@ export interface Platform {
   getLibraryStatus(): Promise<LibraryStatus>;
   continueLibraryReadOnly(): Promise<void>;
   getLibraryUpgrade(): Promise<LibraryUpgrade>;
-  startLibraryUpgrade(path: string): Promise<LibraryUpgrade>;
+  startLibraryUpgrade(path: string, backup: boolean): Promise<LibraryUpgrade>;
   restartAfterLibraryUpgrade(): Promise<string | null>;
   setLibrary(path: string): Promise<string>;
   /** Whether this instance is read-only for the open library (another xaga

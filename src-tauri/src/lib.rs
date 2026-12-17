@@ -320,8 +320,8 @@ pub(crate) async fn get_bookmarked_ids(
 pub fn run() {
     let startup = startup::prepare();
     let gate_library = Arc::clone(&startup.state.library);
-    let gate_layout = Arc::clone(&startup.layout_gate);
-    let setup_gate_layout = Arc::clone(&startup.layout_gate);
+    let gate_library_open = Arc::clone(&startup.library_open_gate);
+    let setup_gate_library_open = Arc::clone(&startup.library_open_gate);
     let app = tauri::Builder::default()
         .manage(startup.state)
         .manage(article_loader::PendingRequests::default())
@@ -352,7 +352,7 @@ pub fn run() {
         .on_menu_event(menus::on_event)
         .setup(move |app| {
             let state = app.state::<AppState>();
-            startup::initialize(app, &state, setup_gate_layout)
+            startup::initialize(app, &state, setup_gate_library_open)
         })
         .invoke_handler({
             // Apply the native command policy before dispatching any invoke.
@@ -376,8 +376,8 @@ pub fn run() {
                     (
                         commands::is_invoke_allowed(label, command),
                         commands::is_write_refused(command, is_library_read_only)
-                            || (gate_layout.load(std::sync::atomic::Ordering::SeqCst)
-                                && !commands::is_layout_gate_allowed(command)),
+                            || (gate_library_open.load(std::sync::atomic::Ordering::SeqCst)
+                                && !commands::is_library_open_gate_allowed(command)),
                         !library.document_indexing && commands::requires_document_indexing(command),
                     )
                 };

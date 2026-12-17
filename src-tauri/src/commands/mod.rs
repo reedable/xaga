@@ -256,9 +256,8 @@ mod tests {
     }
 }
 
-/// Only startup, settings, and explicit conversion operations are available
-/// until the old directory layout has been converted and the app restarted.
-pub(crate) fn is_layout_gate_allowed(command: &str) -> bool {
+/// Startup and settings commands available when the selected library cannot open.
+pub(crate) fn is_library_open_gate_allowed(command: &str) -> bool {
     matches!(
         command,
         "quit_app"
@@ -266,9 +265,6 @@ pub(crate) fn is_layout_gate_allowed(command: &str) -> bool {
             | "get_library_status"
             | "get_library_upgrade"
             | "is_library_read_only"
-            | "start_library_upgrade"
-            | "restart_after_library_upgrade"
-            | "set_library"
             | "embedding_startup_state"
             | "take_ui_errors"
             | "retain_error_notification"
@@ -281,20 +277,21 @@ pub(crate) fn is_layout_gate_allowed(command: &str) -> bool {
 }
 
 #[cfg(test)]
-mod layout_gate_tests {
+mod library_open_gate_tests {
     #[test]
-    fn gate_allows_conversion_and_exit_but_refuses_library_browsing() {
+    fn gate_allows_exit_and_refuses_library_operations() {
         for command in [
             "get_library_status",
-            "start_library_upgrade",
             "get_library_upgrade",
-            "set_library",
             "quit_app",
             "get_theme",
         ] {
-            assert!(super::is_layout_gate_allowed(command), "{command}");
+            assert!(super::is_library_open_gate_allowed(command), "{command}");
         }
         for command in [
+            "start_library_upgrade",
+            "restart_after_library_upgrade",
+            "set_library",
             "continue_library_read_only",
             "read_article",
             "list_feeds",
@@ -303,7 +300,7 @@ mod layout_gate_tests {
             "list_all_entities",
             "create_article",
         ] {
-            assert!(!super::is_layout_gate_allowed(command), "{command}");
+            assert!(!super::is_library_open_gate_allowed(command), "{command}");
         }
     }
 }

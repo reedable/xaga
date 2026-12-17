@@ -2390,6 +2390,7 @@ mod annotation_tag_upgrade_tests {
 #[derive(Debug, Clone, Copy, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UpgradePhase {
+    BackingUp,
     Preparing,
     Converting,
     Finishing,

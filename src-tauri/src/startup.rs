@@ -175,7 +175,7 @@ mod embedding_startup_state_tests {
 pub(super) struct Startup {
     pub(super) state: AppState,
     pub(super) proxy_config: network_proxy::ProxyConfig,
-    pub(super) layout_gate: Arc<std::sync::atomic::AtomicBool>,
+    pub(super) library_open_gate: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(super) fn prepare() -> Startup {
@@ -291,7 +291,7 @@ pub(super) fn prepare() -> Startup {
     Startup {
         state,
         proxy_config,
-        layout_gate: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        library_open_gate: Arc::new(std::sync::atomic::AtomicBool::new(true)),
     }
 }
 
@@ -316,7 +316,7 @@ pub(super) fn open_main_window(
 pub(super) fn initialize(
     app: &tauri::App,
     state: &AppState,
-    setup_gate_layout: Arc<std::sync::atomic::AtomicBool>,
+    setup_gate_library_open: Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let setup_allowed_domains = Arc::clone(&state.allowed_domains);
     let setup_load_remote_image = Arc::clone(&state.load_remote_image);
@@ -393,18 +393,6 @@ pub(super) fn initialize(
         // The journal stays, and the next Smart Folder change retries it.
         log::error!("startup: could not finish a Smart Folder change: {error}");
     }
-    if let Some(error) = metadata_error {
-        log::error!("startup: library metadata could not be read: {error}");
-        use tauri_plugin_dialog::DialogExt;
-        app.dialog()
-            .message(format!(
-                "{} Check the library options before opening this library.",
-                error.user_message()
-            ))
-            .title("Library could not open for writing")
-            .kind(tauri_plugin_dialog::MessageDialogKind::Error)
-            .blocking_show();
-    }
     let status = xaga_core::library::LibraryStatus::read(
         &lib_path,
         xaga_core::library::LibraryVersion::new(
@@ -413,10 +401,21 @@ pub(super) fn initialize(
         ),
         writer.is_some(),
     );
-    setup_gate_layout.store(
-        status.layout_upgrade_required,
-        std::sync::atomic::Ordering::SeqCst,
-    );
+    if let Some(error) = metadata_error {
+        log::error!("startup: library metadata could not be read: {error}");
+        if !status.open_blocked {
+            use tauri_plugin_dialog::DialogExt;
+            app.dialog()
+                .message(format!(
+                    "{} Check the library options before opening this library.",
+                    error.user_message()
+                ))
+                .title("Library could not open for writing")
+                .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+                .blocking_show();
+        }
+    }
+    setup_gate_library_open.store(status.open_blocked, std::sync::atomic::Ordering::SeqCst);
     state.write_reacquisition_eligible.store(
         status.read_only_cause == Some(xaga_core::library::LibraryReadOnlyCause::LockUnavailable),
         std::sync::atomic::Ordering::SeqCst,
@@ -475,6 +474,9 @@ pub(super) fn initialize(
     let show_sidebar = settings.show_sidebar.unwrap_or(true);
     let sidebar_sort = settings.sidebar_sort.unwrap_or_default();
     library_menu::update_imports(app.handle(), service_lock.is_some())?;
+    if status.open_blocked {
+        library_menu::disable_when_library_cannot_open(app.handle())?;
+    }
     // Announce the mode to any already-loaded frontend; late-loading frontends
     // read it via the `is_library_read_only` command instead. Later changes come
     // from focus checks.

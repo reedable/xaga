@@ -22,19 +22,23 @@ import css from "./Sidebar.module.css";
 const releasesUrl = "https://github.com/reedable/xaga/releases";
 
 function explanation(status: LibraryStatus): string {
+  if (status.openBlocked) {
+    if (status.storedVersion) {
+      return `Xaga cannot open this library. Its version or directory layout is unsupported (library version ${status.storedVersion}).`;
+    }
+    return status.metadataError
+      ? `Xaga cannot determine this library’s version. ${status.metadataError}`
+      : "Xaga cannot open this library because its version is unknown.";
+  }
   switch (status.readOnlyCause) {
     case "older":
       return `Library version ${status.storedVersion} needs an upgrade for Xaga ${status.appVersion}.`;
     case "newer":
       return `Library version ${status.storedVersion} requires a compatible Xaga release. This Xaga uses ${status.appVersion}.`;
-    case "unversioned":
-      return "This library has no version metadata. An explicit upgrade is required.";
     case "pending_upgrade":
       return `A previous upgrade was interrupted. Xaga can resume it and upgrade this library to ${status.appVersion}.`;
     case "pending_other_version":
       return `A newer Xaga version started upgrading this library to ${status.pendingTarget}. Update Xaga to finish the upgrade.`;
-    case "invalid_metadata":
-      return `${status.metadataError} Correct the metadata problem before reopening the library. Xaga has left it unchanged.`;
     case "lock_unavailable":
       return "This Xaga instance has no library write lock. Close other processes using this library, then return to this window. If it stays read-only, reopen the library. No upgrade is required.";
     default:
@@ -156,13 +160,13 @@ export default function LibraryUpgradeControl({
     void restart();
   }, [upgrade.state, restart]);
 
-  const start = async () => {
+  const start = async (backup: boolean) => {
     if (!status || submitGuard.current) return;
     submitGuard.current = true;
     setSubmitting(true);
     setError(null);
     try {
-      setUpgrade(await platform.startLibraryUpgrade(status.path));
+      setUpgrade(await platform.startLibraryUpgrade(status.path, backup));
     } catch {
       // A lost IPC response does not prove the conversion failed to start.
       setUpgrade({ state: "running", progress: null });
@@ -175,10 +179,11 @@ export default function LibraryUpgradeControl({
     }
   };
   const cause = status?.readOnlyCause;
+  const mandatory = status?.openBlocked ?? true;
   const canUpgrade =
-    cause === "older" || cause === "unversioned" || cause === "pending_upgrade";
-  const needsNewApp = cause === "newer" || cause === "pending_other_version";
-  const mandatory = status?.layoutUpgradeRequired ?? true;
+    !mandatory && (cause === "older" || cause === "pending_upgrade");
+  const needsNewApp =
+    !mandatory && (cause === "newer" || cause === "pending_other_version");
   const busy = submitting || upgrade.state === "running" || restarting;
   const description = status
     ? explanation(status)
@@ -258,7 +263,9 @@ export default function LibraryUpgradeControl({
                 ? "Upgrade Xaga"
                 : canUpgrade && status
                   ? `Upgrade Library ${status.storedVersion ? `from ${status.storedVersion} ` : ""}to ${status.appVersion}`
-                  : "Read-only library"}
+                  : mandatory && status
+                    ? "Library cannot open"
+                    : "Read-only library"}
         </DialogTitle>
         <DialogContent>
           <div
@@ -273,12 +280,14 @@ export default function LibraryUpgradeControl({
               </DialogContentText>
             ) : upgrade.state === "running" ? (
               <div role="status">
-                {progress?.phase === "finishing"
-                  ? "Finishing conversion and cache reconciliation…"
-                  : progress?.phase === "converting"
-                    ? "Converting library and reconciling cache…"
-                    : "Preparing library upgrade…"}
-                {progress && (
+                {progress?.phase === "backing_up"
+                  ? "Backing up the library…"
+                  : progress?.phase === "finishing"
+                    ? "Finishing conversion and cache reconciliation…"
+                    : progress?.phase === "converting"
+                      ? "Converting library and reconciling cache…"
+                      : "Preparing library upgrade…"}
+                {progress && progress.phase !== "backing_up" && (
                   <p>
                     {progress.converted} files converted · {progress.unchanged}{" "}
                     unchanged · {progress.reconciled} cache entries reconciled
@@ -291,13 +300,6 @@ export default function LibraryUpgradeControl({
                 {(cause !== "older" || !canUpgrade) && (
                   <DialogContentText>{description}</DialogContentText>
                 )}
-                {mandatory && (
-                  <DialogContentText>
-                    This library must finish its directory layout upgrade before
-                    it can be opened. You can upgrade it, choose another
-                    library, or quit.
-                  </DialogContentText>
-                )}
                 {canUpgrade && (
                   <>
                     <DialogContentText>
@@ -305,9 +307,11 @@ export default function LibraryUpgradeControl({
                       library after the upgrade.
                     </DialogContentText>
                     <DialogContentText>
-                      Back up the entire library folder and close other Xaga
-                      windows before upgrading. To undo the upgrade, you must
-                      restore that backup.
+                      Close other Xaga windows before upgrading. Backup and
+                      Upgrade saves an archive beside your library. Index files
+                      are excluded and can be rebuilt. If you choose Upgrade,
+                      back up the library folder yourself first. To undo an
+                      upgrade, restore a backup of the library.
                     </DialogContentText>
                   </>
                 )}
@@ -343,28 +347,12 @@ export default function LibraryUpgradeControl({
         </DialogContent>
         <DialogActions>
           {!busy && mandatory && (
-            <>
-              <Button
-                disabled={succeeded}
-                data-testid="choose-library"
-                onClick={async () => {
-                  try {
-                    const path = await platform.openFileDialog(true);
-                    if (path) await platform.setLibrary(path);
-                  } catch {
-                    setError("The library could not be switched. Try again.");
-                  }
-                }}
-              >
-                Choose another Library
-              </Button>
-              <Button
-                data-testid="quit-xaga"
-                onClick={() => void platform.quitApp()}
-              >
-                Quit
-              </Button>
-            </>
+            <Button
+              data-testid="quit-xaga"
+              onClick={() => void platform.quitApp()}
+            >
+              Quit
+            </Button>
           )}
           {!busy && !mandatory && (
             <Button
@@ -406,11 +394,16 @@ export default function LibraryUpgradeControl({
                   : "upgrade-library"
               }
               disabled={busy}
-              onClick={() => void start()}
+              onClick={() => void start(false)}
             >
               {upgrade.state === "failed" ? "Retry Library Upgrade" : "Upgrade"}
             </Button>
           ) : null}
+          {canUpgrade && !succeeded && (
+            <Button disabled={busy} onClick={() => void start(true)}>
+              Backup and Upgrade
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
     </>

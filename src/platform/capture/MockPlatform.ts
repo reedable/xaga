@@ -322,7 +322,9 @@ export class MockPlatform implements Platform {
         ? "newer"
         : kind === "pending-other"
           ? "pending_other_version"
-          : kind === "resume" || kind === "resume-earlier"
+          : kind === "resume" ||
+              kind === "resume-earlier" ||
+              kind === "unversioned-pending"
             ? "pending_upgrade"
             : kind === "invalid"
               ? "invalid_metadata"
@@ -335,35 +337,45 @@ export class MockPlatform implements Platform {
                     : null;
     return {
       path: await this.getLibrary(),
-      appVersion: "0.16",
+      appVersion: "0.20",
       storedVersion:
-        kind === "unversioned" || kind === "invalid"
+        kind === "unversioned" ||
+        kind === "unversioned-pending" ||
+        kind === "invalid"
           ? null
           : kind === "resume-earlier"
-            ? "0.9"
-            : kind === "newer"
+            ? "0.18"
+            : kind?.startsWith("layout")
               ? "0.17"
-              : cause === "older" || cause?.startsWith("pending")
-                ? "0.15"
-                : "0.16",
+              : kind === "newer"
+                ? "0.21"
+                : cause === "older" || cause?.startsWith("pending")
+                  ? "0.19"
+                  : "0.20",
       pendingTarget:
         kind === "pending-other"
-          ? "0.17"
+          ? "0.21"
           : kind === "resume-earlier"
-            ? "0.12"
-            : kind === "resume"
-              ? "0.16"
+            ? "0.19"
+            : kind === "resume" || kind === "unversioned-pending"
+              ? "0.20"
               : null,
       readOnlyCause: cause,
-      layoutUpgradeRequired:
-        this.scenario?.startsWith("upgrade-layout") ?? false,
+      openBlocked:
+        kind === "unversioned" ||
+        kind === "unversioned-pending" ||
+        kind === "invalid" ||
+        (kind?.startsWith("layout") ?? false),
       metadataError:
         kind === "invalid"
           ? "The library version metadata is malformed."
           : null,
     };
   };
-  startLibraryUpgrade: Platform["startLibraryUpgrade"] = async (path) => {
+  startLibraryUpgrade: Platform["startLibraryUpgrade"] = async (
+    path,
+    backup
+  ) => {
     if (this.upgrade.state === "running" || this.upgrade.state === "succeeded")
       return structuredClone(this.upgrade);
     if (path !== (await this.getLibrary()))
@@ -373,8 +385,8 @@ export class MockPlatform implements Platform {
     this.upgrade = {
       state: "running",
       progress: {
-        phase: "converting",
-        converted: 2,
+        phase: backup ? "backing_up" : "converting",
+        converted: backup ? 0 : 2,
         unchanged: 1,
         reconciled: 3,
       },
@@ -393,7 +405,7 @@ export class MockPlatform implements Platform {
         [
           "upgrade-failure",
           "upgrade-read-failure",
-          "upgrade-layout-failure",
+          "upgrade-backup-failure",
         ].includes(this.scenario ?? "") && this.upgradeAttempts === 1
           ? {
               state: "failed",
@@ -402,7 +414,9 @@ export class MockPlatform implements Platform {
                   ? "Fixture read handle unavailable"
                   : null,
               message:
-                "Library upgrade incomplete. Resolve the reported problems and retry with this Xaga version.",
+                this.scenario === "upgrade-backup-failure"
+                  ? "Could not back up the library."
+                  : "Library upgrade incomplete. Resolve the reported problems and retry with this Xaga version.",
               errors: [
                 "A library file could not be converted. Check its permissions and retry.",
               ],

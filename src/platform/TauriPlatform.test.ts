@@ -693,8 +693,9 @@ it("passes typed library status, selected upgrade path and restart through nativ
   expect(await platform.getLibraryStatus()).toEqual(status);
   expect(invokeMock).toHaveBeenLastCalledWith("get_library_status");
   invokeMock.mockResolvedValueOnce({ state: "running", progress: null });
-  await platform.startLibraryUpgrade(status.path);
+  await platform.startLibraryUpgrade(status.path, true);
   expect(invokeMock).toHaveBeenLastCalledWith("start_library_upgrade", {
+    backup: true,
     path: status.path,
   });
   invokeMock.mockResolvedValueOnce({

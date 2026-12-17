@@ -24,7 +24,7 @@ pub struct LibraryStatus {
     pub pending_target: Option<LibraryVersion>,
     pub read_only_cause: Option<LibraryReadOnlyCause>,
     pub metadata_error: Option<String>,
-    pub layout_upgrade_required: bool,
+    pub open_blocked: bool,
 }
 impl LibraryStatus {
     pub fn read(dir: &Path, app_version: LibraryVersion, has_writer: bool) -> Self {
@@ -35,7 +35,7 @@ impl LibraryStatus {
             pending_target: None,
             read_only_cause: None,
             metadata_error: None,
-            layout_upgrade_required: super::layout::upgrade_required(dir),
+            open_blocked: true,
         };
         match LibraryManifest::read(dir) {
             Err(error) => {
@@ -44,6 +44,10 @@ impl LibraryStatus {
             }
             Ok(manifest) => {
                 status.stored_version = manifest.as_ref().and_then(LibraryManifest::format_version);
+                status.open_blocked = status
+                    .stored_version
+                    .is_none_or(|version| version <= LibraryVersion::new(0, 17))
+                    || dir.join(super::MANIFEST_NAME).exists();
                 status.pending_target = manifest
                     .as_ref()
                     .and_then(LibraryManifest::migration_target);
@@ -67,24 +71,36 @@ impl LibraryStatus {
         status
     }
     pub fn can_upgrade(&self) -> bool {
-        matches!(
-            self.read_only_cause,
-            Some(
-                LibraryReadOnlyCause::Older
-                    | LibraryReadOnlyCause::Unversioned
-                    | LibraryReadOnlyCause::PendingUpgrade
+        !self.open_blocked
+            && matches!(
+                self.read_only_cause,
+                Some(LibraryReadOnlyCause::Older | LibraryReadOnlyCause::PendingUpgrade)
             )
-        )
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
+    fn opening_and_upgrade_require_supported_completed_version_even_during_a_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = super::super::metadata_manifest_path(dir.path());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for (version, blocked) in [("0.16", true), ("0.17", true), ("0.18", false)] {
+            let raw =
+                format!("format_version: '{version}'\nmigration: {{target_version: '0.28'}}\n");
+            std::fs::write(&path, raw).unwrap();
+            let status = LibraryStatus::read(dir.path(), LibraryVersion::new(0, 28), false);
+            assert_eq!(status.open_blocked, blocked);
+            assert_eq!(status.can_upgrade(), !blocked);
+        }
+    }
+
+    #[test]
     fn comparisons_are_numeric_and_errors_preserve_metadata() {
         let dir = tempfile::tempdir().unwrap();
         let app = LibraryVersion::new(0, 16);
-        assert!(LibraryStatus::read(dir.path(), app, false).can_upgrade());
+        assert!(!LibraryStatus::read(dir.path(), app, false).can_upgrade());
         for (raw, expected) in [
             ("format_version: '0.9'\n", LibraryReadOnlyCause::Older),
             (
