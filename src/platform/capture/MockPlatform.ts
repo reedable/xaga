@@ -250,7 +250,10 @@ export class MockPlatform implements Platform {
   ): T {
     return structuredClone({
       ...value,
-      ...(value.__kind === "entry" && { isSaved: this.isSaved(value) }),
+      ...(value.__kind === "entry" && {
+        isSaved: this.isSaved(value),
+        tagIds: this.data.assignments[value.id] ?? [],
+      }),
       isPinned: pinTargets(this.pins).some(
         (pin) => pin.type === value.__kind && "id" in pin && pin.id === value.id
       ),
@@ -268,6 +271,7 @@ export class MockPlatform implements Platform {
     return this.data.articles.flatMap((article) =>
       article.annotations.map((annotation) => ({
         ...annotation,
+        tagIds: this.data.assignments[annotation.id] ?? [],
         url: article.url,
       }))
     );
@@ -1535,15 +1539,11 @@ export class MockPlatform implements Platform {
   listTagEntities: Platform["listTagEntities"] = async (
     signal,
     ids,
-    filter,
-    entityIds
+    filter
   ) => {
     const entities = await this.listAllEntities(signal, filter ?? "unread");
-    const scope = entityIds && new Set(entityIds);
-    return entities.filter(
-      (entity) =>
-        (!scope || scope.has(entity.id)) &&
-        ids.every((id) => this.data.assignments[entity.id]?.includes(id))
+    return entities.filter((entity) =>
+      ids.every((id) => entity.tagIds?.includes(id))
     );
   };
   countTagUnread: Platform["countTagUnread"] = async (signal, ids) => {

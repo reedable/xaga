@@ -69,6 +69,7 @@ impl std::str::FromStr for EntitySort {
 /// (annotations set reference/color).
 #[derive(Debug)]
 pub struct ListEntity {
+    pub tag_ids: crate::domain::TagValues,
     pub is_saved: bool,
     pub id: String,
     pub title: String,
@@ -87,6 +88,7 @@ impl From<Entry> for ListEntity {
     fn from(entry: Entry) -> Self {
         Self {
             is_saved: entry.is_saved(),
+            tag_ids: entry.tag_ids,
             id: entry.id,
             title: entry.title,
             created_at: entry.created_at,
@@ -105,8 +107,9 @@ impl From<Entry> for ListEntity {
 impl Serialize for ListEntity {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let optional = usize::from(self.reference.is_some()) + usize::from(self.color.is_some());
-        let mut entity = serializer.serialize_struct("ListEntity", 8 + optional)?;
+        let mut entity = serializer.serialize_struct("ListEntity", 9 + optional)?;
         entity.serialize_field("is_saved", &self.is_saved)?;
+        entity.serialize_field("tag_ids", self.tag_ids.as_deref().unwrap_or_default())?;
         entity.serialize_field("id", &self.id)?;
         entity.serialize_field("title", &self.title)?;
         entity.serialize_field("created_at", &self.created_at)?;

@@ -44,9 +44,11 @@ import {
   isTopic,
   type Entry,
   type Filter,
+  type ListEntity,
   type ManagedEntity,
   type NewFeedList,
   type Site,
+  type TagSnapshot,
   type TopicSort,
 } from "../../types";
 import { articleScopeEntities } from "../../utils/articleScopeEntities";
@@ -126,7 +128,13 @@ export function useEntityListData({
     historyPeriod && (!listFilter || listFilter === "unread")
       ? "all"
       : listFilter;
-  const { tags, renaming = [], deleting = [], merging = [] } = useTags();
+  const {
+    tags,
+    hasLoaded,
+    renaming = [],
+    deleting = [],
+    merging = [],
+  } = useTags();
   const tagOptions = useMemo(
     () =>
       [
@@ -347,22 +355,40 @@ export function useEntityListData({
     );
   }, [entities, filterText]);
 
+  const tagStatusRef = useRef({ hasLoaded, tags, deleting, merging });
+  tagStatusRef.current = { hasLoaded, tags, deleting, merging };
+
   const filterScopeTags = useCallback(
-    async <T extends ManagedEntity>(
-      signal: AbortSignal,
-      entries: T[]
-    ): Promise<T[]> => {
+    (
+      entries: ListEntity[],
+      {
+        tags,
+        deleting,
+        merging,
+      }: Pick<TagSnapshot, "tags" | "deleting" | "merging">
+    ): ListEntity[] => {
       if (!queryTagIds.length || !entries.length) return entries;
-      const matches = await platform.listTagEntities(
-        signal,
-        queryTagIds,
-        "all",
-        entries.map((entity) => entity.id)
+      const groups: string[][] = [];
+      for (const id of queryTagIds) {
+        const merge = merging.find(
+          ({ sourceId, destinationId }) =>
+            id === sourceId || id === destinationId
+        );
+        const currentId = merge?.survivorId ?? id;
+        if (
+          deleting.includes(currentId) ||
+          !tags.some((tag) => tag.id === currentId)
+        )
+          return [];
+        groups.push(merge ? [merge.sourceId, merge.destinationId] : [id]);
+      }
+      return entries.filter(
+        ({ tagIds }) =>
+          tagIds?.length &&
+          groups.every((group) => group.some((id) => tagIds.includes(id)))
       );
-      const ids = new Set(matches.map((entity) => entity.id));
-      return entries.filter((entity) => ids.has(entity.id));
     },
-    [platform, queryTagIds]
+    [queryTagIds]
   );
 
   const requestArticleScope = useCallback(async () => {
@@ -457,27 +483,36 @@ export function useEntityListData({
       }
       const signal = abortControllerRef.current.signal;
       const request = ++listRequestRef.current;
-      const commit = async (
-        entries: ManagedEntity[],
-        collection: StartupCollection
-      ) => {
+      let initialTagStatus: TagSnapshot | undefined;
+      const commit = (entries: ListEntity[], collection: StartupCollection) => {
         if (signal.aborted || request !== listRequestRef.current) return;
-        if (selectedList.id !== TRASH.id)
-          entries = await filterScopeTags(signal, entries);
-        if (!signal.aborted && request === listRequestRef.current) {
-          setEntities(entries);
-          setSnapshotResult({
-            key: resultKey,
-            platform,
-            collection,
-            entities: startupView ? entries : undefined,
-          });
+        if (selectedList.id !== TRASH.id) {
+          const latest = tagStatusRef.current;
+          entries = filterScopeTags(
+            entries,
+            latest.hasLoaded ? latest : (initialTagStatus ?? latest)
+          );
         }
+        setEntities(entries);
+        setSnapshotResult({
+          key: resultKey,
+          platform,
+          collection,
+          entities: startupView ? entries : undefined,
+        });
       };
       setLoading(true);
       listLoading.current = true;
 
       try {
+        if (
+          queryTagIds.length &&
+          selectedList.id !== TRASH.id &&
+          !tagStatusRef.current.hasLoaded
+        ) {
+          initialTagStatus = await platform.readTagStatus(signal);
+          if (signal.aborted || request !== listRequestRef.current) return;
+        }
         if (historyPeriod) {
           after ??= startupView ? (pendingHistoryPage.current ?? null) : null;
           pendingHistoryPage.current = undefined;
@@ -508,7 +543,7 @@ export function useEntityListData({
             setOnFirstHistoryPage(!after);
           }
         } else if (selectedList.id === TRASH.id) {
-          await commit(await platform.listTrashedEntries(signal), {
+          commit(await platform.listTrashedEntries(signal), {
             kind: "trash",
           });
         } else if (indexing && smartFolderId) {
@@ -519,7 +554,7 @@ export function useEntityListData({
               smartFolderId,
               true
             );
-            await commit(
+            commit(
               entities.filter((entity) =>
                 filter === "unread"
                   ? isEntry(entity) && !!entity.isUnread
@@ -545,15 +580,16 @@ export function useEntityListData({
             tagIds,
             filter ?? "unread"
           );
-          await commit(entries, { kind: "tags", ids: tagIds });
+          commit(entries, { kind: "tags", ids: tagIds });
         } else if (isFeed(selectedList)) {
           const returned = newFeedRef.current;
           if (
             returned?.list.feedId === selectedList.id &&
             returned.filter === filter &&
-            filter !== "saved"
+            filter !== "saved" &&
+            !queryTagIds.length
           ) {
-            await commit(returned.list.entries, {
+            commit(returned.list.entries, {
               kind: "feed",
               id: selectedList.id,
             });
@@ -573,7 +609,7 @@ export function useEntityListData({
                 ? mergeNewFeedList(indexed.filter(isEntry), saved)
                 : undefined;
             if (merged && !merged.complete) {
-              await commit(
+              commit(
                 merged.entries.filter((entry) => matchesFilter(entry, filter)),
                 { kind: "feed", id: selectedList.id }
               );
@@ -582,7 +618,7 @@ export function useEntityListData({
                 void removeNewFeedList(library, selectedList.id);
               const entries = await listEntries(selectedList, filter);
               if (entries)
-                await commit(entries, { kind: "feed", id: selectedList.id });
+                commit(entries, { kind: "feed", id: selectedList.id });
             }
           }
         } else if (indexing && isTopic(selectedList)) {
@@ -599,14 +635,13 @@ export function useEntityListData({
                 topicSort
               );
           if (entities)
-            await commit(entities, { kind: "topic", id: selectedList.id });
+            commit(entities, { kind: "topic", id: selectedList.id });
         } else if (indexing && isSite(selectedList)) {
           const entries = await listSiteEntries(selectedList.id, filter);
-          if (entries)
-            await commit(entries, { kind: "site", id: selectedList.id });
+          if (entries) commit(entries, { kind: "site", id: selectedList.id });
         } else {
           const entries = await listAllEntities(filter);
-          if (entries) await commit(entries, { kind: "all" });
+          if (entries) commit(entries, { kind: "all" });
         }
       } catch (error) {
         if (!signal.aborted && request === listRequestRef.current)
@@ -636,6 +671,7 @@ export function useEntityListData({
       smartFolderId,
       tagIds,
       filterScopeTags,
+      queryTagIds,
       platform,
       abortControllerRef,
       pushError,

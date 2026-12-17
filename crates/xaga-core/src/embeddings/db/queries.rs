@@ -335,45 +335,17 @@ impl EmbeddingsDb {
         groups: &[Vec<String>],
         filter: crate::types::EntityFilter,
     ) -> Result<Vec<crate::types::ListEntity>, EmbeddingsError> {
-        self.list_tag_entity_groups_in_scope(groups, filter, None)
-            .await
-    }
-
-    /// Restrict tag matches to an existing collection, querying at most 1,024 IDs per batch.
-    pub async fn list_tag_entity_groups_in_scope(
-        &self,
-        groups: &[Vec<String>],
-        filter: crate::types::EntityFilter,
-        entity_ids: Option<&[String]>,
-    ) -> Result<Vec<crate::types::ListEntity>, EmbeddingsError> {
         let predicate = Self::tag_group_predicate_for(groups, filter, None)?;
-        let scopes: Vec<Option<&[String]>> = match entity_ids {
-            Some(ids) => ids.chunks(1_024).map(Some).collect(),
-            None => vec![None],
-        };
-        let mut entries = Vec::new();
-        for scope in scopes {
-            let scoped_predicate = match scope {
-                Some(ids) => format!(
-                    "({predicate}) AND id IN ({})",
-                    ids.iter()
-                        .map(|id| format!("'{}'", id.replace('\'', "''")))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                None => predicate.clone(),
-            };
-            let batches: Vec<RecordBatch> = self
-                .table
-                .query()
-                .select(Select::columns(&Self::SUMMARY_COLUMNS))
-                .only_if(self.visible_rows(&scoped_predicate, None))
-                .execute()
-                .await?
-                .try_collect()
-                .await?;
-            entries.extend(list_entities_from_batches(&batches));
-        }
+        let batches: Vec<RecordBatch> = self
+            .table
+            .query()
+            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .only_if(self.visible_rows(&predicate, None))
+            .execute()
+            .await?
+            .try_collect()
+            .await?;
+        let mut entries = list_entities_from_batches(&batches);
         crate::query::filter::sort_entities(&mut entries);
         Ok(entries)
     }

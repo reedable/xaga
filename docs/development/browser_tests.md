@@ -326,9 +326,9 @@ read-only access.
 intersection, no matches, keyboard selection/removal, and collection-preserving
 Feed, Topic, and Site filtering with the existing reading-state controls. It uses
 the shared capture fixtures and direct article/annotation assignments. Component
-checks cover unavailable indexing and superseded scoped queries; Rust checks
-cover direct assignment intersection, active-merge groups, empty scopes, escaped
-IDs, and candidate batching. Browser tests do not establish native IPC or LanceDB
+checks cover unavailable indexing, superseded collection queries, and direct
+assignment intersection during active merges. Rust checks cover tag IDs in
+serialized collection rows and active-merge groups in Tags browsing. Browser tests do not establish native IPC or LanceDB
 query correctness.
 
 `e2e/trash.spec.ts` checks that the inline Inspector shows Related and read-only

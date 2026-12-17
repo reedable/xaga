@@ -154,6 +154,7 @@ pub async fn list_entities_from_files(
             if matches!(entity_filter, EntityFilter::All | EntityFilter::Saved) {
                 entities.extend(annotations.into_iter().map(|annotation| ListEntity {
                     is_saved: true,
+                    tag_ids: annotation.tag_ids.clone(),
                     id: annotation.id,
                     title: annotation.title,
                     created_at: annotation.created_at,

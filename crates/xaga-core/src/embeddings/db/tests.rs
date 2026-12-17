@@ -1157,7 +1157,7 @@ async fn read_handle_visibility_across_connections() {
 }
 
 #[tokio::test]
-async fn scoped_tag_queries_intersect_direct_assignments_and_escape_ids_across_batches() {
+async fn collection_rows_serialize_their_own_tag_ids() {
     use crate::types::EntityFilter;
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
@@ -1166,49 +1166,24 @@ async fn scoped_tag_queries_intersect_direct_assignments_and_escape_ids_across_b
     let mut annotation = sample("annotation", "annotation", None);
     annotation.reference = "parent".into();
     annotation.tags = vec![TAG_B.into()];
-    let mut both = sample("quoted'id", "entry", None);
-    both.tags = vec![TAG_A.into(), TAG_B.into()];
-    let mut outside = sample("outside", "entry", None);
-    outside.tags = vec![TAG_A.into(), TAG_B.into()];
-    db.add_batch(vec![parent, annotation, both, outside])
+    let mut untagged = sample("untagged", "entry", None);
+    untagged.tags.clear();
+    db.add_batch(vec![parent, annotation, untagged])
         .await
         .unwrap();
-    let mut scope: Vec<String> = (0..1_024).map(|i| format!("missing-{i}")).collect();
-    scope.extend(["parent".into(), "annotation".into(), "quoted'id".into()]);
-    let groups = vec![vec![TAG_A.into()], vec![TAG_B.into()]];
-    let matches = db
-        .list_tag_entity_groups_in_scope(&groups, EntityFilter::All, Some(&scope))
-        .await
-        .unwrap();
-    assert_eq!(
-        matches
-            .iter()
-            .map(|entity| entity.id.as_str())
-            .collect::<Vec<_>>(),
-        vec!["quoted'id"]
-    );
-    assert!(
-        db.list_tag_entity_groups_in_scope(&groups, EntityFilter::All, Some(&[]))
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    let matches = db
-        .list_tag_entity_groups_in_scope(&[vec![TAG_B.into()]], EntityFilter::All, Some(&scope))
-        .await
-        .unwrap();
-    assert_eq!(matches.len(), 2);
-    assert!(matches.iter().any(|entity| entity.id == "annotation"));
-    assert!(!matches.iter().any(|entity| entity.id == "parent"));
-    let matches = db
-        .list_tag_entity_groups_in_scope(
-            &[vec![TAG_A.into(), TAG_B.into()]],
-            EntityFilter::All,
-            Some(&scope),
-        )
-        .await
-        .unwrap();
-    assert_eq!(matches.len(), 3);
+
+    let rows = db.filter_entities(EntityFilter::All).await.unwrap();
+    for (id, expected) in [
+        ("parent", vec![TAG_A]),
+        ("annotation", vec![TAG_B]),
+        ("untagged", vec![]),
+    ] {
+        let row = rows.iter().find(|row| row.id == id).unwrap();
+        assert_eq!(
+            serde_json::to_value(row).unwrap()["tag_ids"],
+            serde_json::json!(expected)
+        );
+    }
 }
 
 #[tokio::test]

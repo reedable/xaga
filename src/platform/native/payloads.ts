@@ -198,6 +198,7 @@ const toAnnotation = (data: z.infer<typeof AnnotationSchema>): Annotation => ({
 });
 
 export const ListEntitySchema = z.object({
+  tag_ids: z.array(z.string()).optional(),
   is_saved: z.boolean().optional(),
   effective_at: z.string().nullable().optional(),
   id: z.string(),
@@ -218,6 +219,7 @@ export const toListEntity = (
       {
         __kind: "annotation",
         id: data.id,
+        ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
         reference: data.reference,
         title: data.title,
         color: data.color ?? "",
@@ -233,6 +235,7 @@ export const toListEntity = (
         reference: undefined,
         ...(data.is_saved !== undefined && { isSaved: data.is_saved }),
         id: data.id,
+        ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
         title: data.title,
         createdAt: data.created_at,
         ...(data.effective_at === undefined

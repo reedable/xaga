@@ -149,6 +149,7 @@ mod tests {
             },
             DomainEvent::AnnotationChanged(ListEntity {
                 is_saved: true,
+                tag_ids: Default::default(),
                 id: String::new(),
                 title: String::new(),
                 created_at: String::new(),
@@ -164,6 +165,7 @@ mod tests {
                 old_id: String::new(),
                 entity: ListEntity {
                     is_saved: true,
+                    tag_ids: Default::default(),
                     id: String::new(),
                     title: String::new(),
                     created_at: String::new(),
