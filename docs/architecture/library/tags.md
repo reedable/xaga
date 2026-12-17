@@ -49,24 +49,30 @@ a tag to an Entry. These APIs use the existing 0.14 storage format.
 ## Entry assignment API
 
 The Article Inspector's Tags view provides searchable toggle chips and creation
-with immediate assignment. Assigned chips are filled, carry a check mark, and
+with immediate assignment. Assigned chips are filled and
 expose `aria-pressed`; unassigned chips are outlined. Chip buttons support keyboard
 activation. There is no Save action. Read-only inspection shows assignments while
 disabling assignment and creation. A stored PDF uses the same picker and assignment
 API with its resolved Entry. Annotation inspection shares this picker through its own assignment API.
 
-Chips are grouped by the first character of the tag name, shown after the search
-text filters the tags. A character is a Unicode code point, and grouping lowercases
-it as tag identity does (`tagNameComparison`). Names are not normalized. Tags whose
-first character is neither a letter nor a Unicode decimal digit form one group
-per symbol, and these groups come first. `sortTagsByName` sorts the tags by name
-with `localeCompare` before grouping, and group keys sort with the same
-comparator. The ListView filter's suggestions use `sortTagsByName` too.
+Chips are grouped after the search text filters the tags. A character is a
+Unicode code point, and symbol grouping lowercases it as tag identity does
+(`tagNameComparison`). Names are not normalized. Tags whose first character is
+neither a letter nor a Unicode decimal digit form one group per symbol. All tags
+whose first character is a decimal digit form one group, and all other tags form
+one group. Groups appear in that order: symbols, digits, everything else.
+`sortTagsByName` sorts the tags by name with `localeCompare` before grouping, and
+symbol groups sort by their symbol with the same comparator. The ListView
+filter's suggestions use `sortTagsByName` too.
+
 A plain line separates adjacent groups, and each group starts on its own row.
-The lines carry no role or label, and the group's character is not shown.
-Every chip reserves the space of the check mark, hidden while the tag is
-unassigned, so selecting a tag does not move other chips. Article and Annotation
-tags are grouped alike.
+The lines carry no role or label, and the group's character is not shown. The
+space around a line is larger than the gap between chips and between rows inside
+a group, and a group has no box, border, or background. Chips have no check mark.
+An assigned chip is filled and an unassigned chip is outlined. The assigned chip
+also has a heavier border, which is the cue when forced colors replace the fill.
+Each chip's border plus label padding totals the same in both states, so selecting
+a tag does not move other chips. Article and Annotation tags are grouped alike.
 
 `readEntryTags(signal, id)` reads assignments from the Entry file and resolves
 them to registry IDs, independently of index readiness. `setEntryTag(id, tagId,
