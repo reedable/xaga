@@ -155,6 +155,15 @@ Changing pills or text while pills are active establishes fresh membership from
 the current collection. Reading/color events continue to update retained results.
 Annotation edits cannot append an unrelated annotation to a tag-filtered list.
 Aborted or superseded queries cannot replace a newer collection or filter result.
+
+The optional `entityIds` argument to `listTagEntities` restricts matches to the
+already selected collection. Core queries at most 1,024 candidate IDs per
+LanceDB filter, escapes IDs as literals, and reuses tag validation and
+active-merge resolution. An explicitly empty candidate set returns no matches.
+This bounds individual LanceDB filters, not whole-list memory: existing
+collection APIs materialize their results, and filtering additionally carries
+their IDs through IPC and retains a matching-ID set. End-to-end latency and
+memory for dense multi-million-entity lists with pills have not been measured.
 See [Design scale](../runtime/design_scale.md#tag-query-scaling).
 
 ## Article shortcuts
