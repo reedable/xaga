@@ -307,6 +307,8 @@ export function AppLayout({
                 onFilterChange={sidebarFilter.setFilter}
                 unreadOnly={sidebarFilter.unreadOnly}
                 onUnreadOnlyChange={sidebarFilter.setUnreadOnly}
+                savedOnly={sidebarFilter.savedOnly}
+                onSavedOnlyChange={sidebarFilter.setSavedOnly}
                 onAddFeed={() => setIsAddingFeed(true)}
                 onAddTopic={() => setIsAddingTopic(true)}
               />

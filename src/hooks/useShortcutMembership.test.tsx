@@ -1,7 +1,7 @@
 import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useUnreadShortcutMembership } from "./useUnreadShortcutMembership";
+import { useShortcutMembership } from "./useShortcutMembership";
 import type { ShortcutNode } from "../utils/projectPinTree";
 
 const mocks = vi.hoisted(() => ({
@@ -10,7 +10,11 @@ const mocks = vi.hoisted(() => ({
   onUnreadChanged: vi.fn(),
   onEmbeddingsChanged: vi.fn(),
   onReadingHistoryCleared: vi.fn(),
+  onSavedStateChanged: vi.fn(),
   pushError: vi.fn(),
+}));
+vi.mock("../events/savedChanges", () => ({
+  onSavedStateChanged: mocks.onSavedStateChanged,
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => mocks }));
 vi.mock("./useErrorSink", () => ({ useErrorSink: () => mocks }));
@@ -43,15 +47,22 @@ const nodes = [
 let root: ReturnType<typeof createRoot>;
 let observed: ReadonlySet<string>;
 let unreadChanged: () => void;
-function Observer({ enabled }: { enabled: boolean }) {
-  const membership = useUnreadShortcutMembership(nodes, enabled);
+let savedChanged: () => void;
+function Observer({
+  filter,
+  enabled,
+}: {
+  filter: "unread" | "saved";
+  enabled: boolean;
+}) {
+  const membership = useShortcutMembership(nodes, filter, enabled);
   useEffect(() => {
     observed = membership;
   }, [membership]);
   return null;
 }
-const render = (enabled = true) =>
-  act(async () => root.render(<Observer enabled={enabled} />));
+const render = (enabled = true, filter: "unread" | "saved" = "unread") =>
+  act(async () => root.render(<Observer filter={filter} enabled={enabled} />));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -67,6 +78,10 @@ beforeEach(() => {
   );
   mocks.onUnreadChanged.mockImplementation(async (callback) => {
     unreadChanged = callback;
+    return () => {};
+  });
+  mocks.onSavedStateChanged.mockImplementation((_platform, callback) => {
+    savedChanged = callback;
     return () => {};
   });
   mocks.onEmbeddingsChanged.mockResolvedValue(() => {});
@@ -104,4 +119,24 @@ it("queries nothing while the unread filter is off", async () => {
   expect(observed.size).toBe(0);
   expect(mocks.countTagUnread).not.toHaveBeenCalled();
   expect(mocks.listHistoryEntries).not.toHaveBeenCalled();
+});
+
+it("keeps a History period that lists a Saved article and recounts on Saved changes", async () => {
+  let savedPeriod = "today";
+  mocks.listHistoryEntries.mockImplementation(
+    async (_signal, period: { type: string }, _asOf, _after, savedOnly) => ({
+      entries: !savedOnly || period.type === savedPeriod ? [{ id: "a" }] : [],
+      next: null,
+    })
+  );
+  await render(true, "saved");
+  expect([...observed]).toEqual(["history:today"]);
+  expect(mocks.countTagUnread).not.toHaveBeenCalled();
+
+  savedPeriod = "yearToDate";
+  await act(async () => {
+    savedChanged();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+  expect([...observed]).toEqual(["history:yearToDate"]);
 });
