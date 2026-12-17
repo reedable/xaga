@@ -12,7 +12,7 @@
 | One running application process                                             | Xaga process                                                               |
 | Saved web article                                                           | article; use `Entry` or `Article` when discussing those exact code types   |
 | Highlighted passage and optional comment                                    | annotation; use `Annotation` for the code type                             |
-| Inspector tab listing Topics similar to the inspected article or annotation | Topics view                                                                |
+| Inspector view showing Topics similar to an inspected article or annotation | Topics view                                                                |
 | External website where an article was published                             | website                                                                    |
 | List of saved articles sharing a website hostname                           | articles from that website                                                 |
 | Navigation section listing those websites                                   | Sites section                                                              |

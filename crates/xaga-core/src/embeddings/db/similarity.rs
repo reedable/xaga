@@ -293,6 +293,19 @@ impl EmbeddingsDb {
         max_similarity: Option<f32>,
         row_kind: Option<Kind>,
     ) -> Result<Vec<EmbeddedEntry>, EmbeddingsError> {
+        self.search_related_if_available(id, limit, min_similarity, max_similarity, row_kind)
+            .await?
+            .ok_or_else(|| EmbeddingsError::LanceDb(format!("id not found: {id}")))
+    }
+
+    pub(crate) async fn search_related_if_available(
+        &self,
+        id: &str,
+        limit: Option<usize>,
+        min_similarity: Option<f32>,
+        max_similarity: Option<f32>,
+        row_kind: Option<Kind>,
+    ) -> Result<Option<Vec<EmbeddedEntry>>, EmbeddingsError> {
         use arrow_array::Array as _;
 
         // 1. Fetch the query vector for this id.
@@ -337,7 +350,7 @@ impl EmbeddingsDb {
             Some(values)
         });
         let Some(query_vector) = query_vector else {
-            return Err(EmbeddingsError::LanceDb(format!("id not found: {id}")));
+            return Ok(None);
         };
 
         // 2. Search, excluding the entity itself.
@@ -354,13 +367,32 @@ impl EmbeddingsDb {
                     row_kind.as_ref(),
                     trash_parent,
                 )
-                .await;
+                .await
+                .map(Some);
         }
 
-        let effective_limit = match limit {
-            Some(n) => n,
-            None => self.count().await?.saturating_sub(1),
+        let candidates = self.visible_rows(
+            &match &row_kind {
+                Some(k) => format!(
+                    "id != '{escaped}' AND {} AND vector IS NOT NULL",
+                    k.predicate()
+                ),
+                None => format!("id != '{escaped}' AND vector IS NOT NULL"),
+            },
+            trash_parent,
+        );
+        let effective_limit = match (limit, row_kind) {
+            (Some(n), _) => n,
+            (None, Some(_)) => self
+                .table
+                .count_rows(Some(candidates.clone()))
+                .await
+                .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?,
+            (None, None) => self.count().await?.saturating_sub(1),
         };
+        if limit.is_none() && effective_limit == 0 {
+            return Ok(Some(Vec::new()));
+        }
 
         let (_, upper_distance) = similarity_bounds(min_similarity, max_similarity);
 
@@ -372,16 +404,7 @@ impl EmbeddingsDb {
             .bypass_vector_index()
             .distance_type(DistanceType::Cosine)
             .distance_range(None, upper_distance)
-            .only_if(self.visible_rows(
-                &match &row_kind {
-                    Some(k) => format!(
-                        "id != '{escaped}' AND {} AND vector IS NOT NULL",
-                        k.predicate()
-                    ),
-                    None => format!("id != '{escaped}' AND vector IS NOT NULL"),
-                },
-                trash_parent,
-            ))
+            .only_if(candidates)
             .limit(effective_limit)
             .execute()
             .await?
@@ -419,7 +442,7 @@ impl EmbeddingsDb {
             }
         }
 
-        Ok(results)
+        Ok(Some(results))
     }
 
     /// Returns entities whose vectors are most similar to the given query vector.

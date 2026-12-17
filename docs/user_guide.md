@@ -169,7 +169,7 @@ where it is. While the article is in Trash, you can view its content and
 annotations and restore it before making edits. The toolbar then hides the
 reload, share, bookmark, and article details buttons. Restore the article to use
 them again. When the inline Inspector is visible, **Related** shows related
-items and **Tags** shows the assigned tags with editing disabled.
+items, **Topics** shows similar Topics, and **Tags** shows the assigned tags with editing disabled.
 
 Choose **Trash** in the sidebar to browse articles you've moved there. Open
 one and choose **Restore**, beside **In Trash** to the right of the article view
@@ -244,6 +244,12 @@ its similarity threshold. Choose **Sort by most relevant** to put the closest
 matches first, or **Sort by most recent** to order them by date. Choose **All**
 to include read articles. Use tags
 on articles and annotations you want to retrieve by a label you choose.
+
+To browse from an open article or annotation, choose **Topics** in its
+Inspector and select a title. The closest Topics appear first. Selecting a
+title opens that Topic's list and closes the Inspector drawer if it is open.
+Xaga uses each Topic's own threshold to decide which items appear in that
+Topic's list.
 
 After upgrading a library with manually added Topic items, look under **Tags**
 for the Topic’s name. If that tag already existed, the migrated assignments
@@ -340,8 +346,7 @@ For an open article, choose **Share → Add to Shortcuts**, select **Top level**
 or a folder in **Shortcut destination**, and click **Add**. The shortcut
 appears under **Shortcuts** in the sidebar.
 
-Use the same dropdown when adding or editing a feed or Topic, creating a Topic
-in Inspector, or opening **Site Settings**. For a tag, open its actions menu
+Use the same dropdown when adding or editing a feed or Topic, or opening **Site Settings**. For a tag, open its actions menu
 in **Tags** and choose **Shortcut for “name”**. Opening a tag shortcut selects only
 that tag and shows no unread count. In a read-only library you can open a tag
 shortcut but not change it. The edit form shows the current

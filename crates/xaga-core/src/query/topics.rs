@@ -6,6 +6,42 @@ use crate::{library, persistence::topics::TopicsError};
 /// in the stored distance; the exact threshold is applied to the results.
 const THRESHOLD_QUERY_MARGIN: f32 = 1e-3;
 
+/// A Topic the Inspector can display and select by identity.
+#[derive(serde::Serialize)]
+pub struct SimilarTopic {
+    id: String,
+    title: String,
+}
+
+/// Returns all Topics at or above the threshold in similarity order.
+pub async fn list_similar_topics(
+    library_dir: &Path,
+    id: &str,
+    threshold: f32,
+) -> Result<Option<Vec<SimilarTopic>>, crate::query::entities::EntityError> {
+    let db = crate::embeddings::EmbeddingsDb::open_readonly(library_dir).await?;
+    let matches = db
+        .search_related_if_available(
+            id,
+            None,
+            Some(threshold - THRESHOLD_QUERY_MARGIN),
+            None,
+            Some(crate::types::Kind::Topic),
+        )
+        .await?;
+    let mut seen = HashSet::new();
+    Ok(matches.map(|matches| {
+        matches
+            .into_iter()
+            .filter(|row| row.similarity >= threshold && seen.insert(row.entry.id.clone()))
+            .map(|row| SimilarTopic {
+                id: row.entry.id,
+                title: row.entry.title,
+            })
+            .collect()
+    }))
+}
+
 /// Lists the Topic’s semantic matches with the given filter and sort.
 pub async fn list_topic_entities(
     library_dir: &Path,
@@ -89,6 +125,64 @@ mod tests {
         vector[0] = x;
         vector[1] = y;
         vector
+    }
+
+    #[tokio::test]
+    async fn inspector_topics_include_all_matches_at_or_above_the_threshold() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let lock = library::acquire_lock(dir).unwrap();
+        let path = library::entry_path(dir, "article");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            "---\nid: article\nsource: https://example.org/article\n---\nBody\n",
+        )
+        .unwrap();
+        let article = crate::persistence::articles::read_article(dir, "article")
+            .await
+            .unwrap();
+        let db = EmbeddingsDb::open_writer(dir, &lock).await.unwrap();
+        let mut rows = vec![EmbeddingEntry::from_article(
+            &article,
+            Some(vector(1.0, 0.0)),
+            vec![],
+        )];
+        for i in 0..16 {
+            let id = format!("topic-{i:02}");
+            let path = library::topic_path(dir, &id);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(
+                &path,
+                format!("---\nid: {id}\ntitle: Topic {i}\nthreshold: 1.0\n---\n"),
+            )
+            .unwrap();
+            let topic = crate::persistence::topics::read_topic(dir, &id)
+                .await
+                .unwrap();
+            let embedding = match i {
+                0 => Some(vector(0.0, 1.0)),
+                14 => Some(vector(-0.1, 1.0)),
+                15 => None,
+                _ => Some(vector(1.0, 0.0)),
+            };
+            rows.push(EmbeddingEntry::from_topic(&topic, embedding));
+        }
+        db.add_batch(rows).await.unwrap();
+
+        let topics = super::list_similar_topics(dir, "article", 0.0)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(topics.len(), 14);
+        assert_eq!(topics.last().unwrap().title, "Topic 0");
+        assert!(topics[..13].iter().all(|topic| topic.id != "topic-00"));
+        assert!(
+            super::list_similar_topics(dir, "missing", 0.0)
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]

@@ -27,6 +27,8 @@ pub(crate) const DEFAULT_IMPORT_MAX_BYTES: u64 = 64 * 1024 * 1024;
 pub(crate) struct UserSettings {
     pub(crate) library: Option<String>,
     pub(crate) theme: Option<String>,
+    /// Minimum cosine similarity for the Inspector Topics view.
+    pub(crate) inspector_topic_similarity_threshold: Option<f32>,
     pub(crate) model_download_prompt: Option<bool>,
     pub(crate) refresh_on_startup: Option<bool>,
     /// Maximum seconds to wait for a loader webview to deliver its HTML before

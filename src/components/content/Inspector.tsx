@@ -6,10 +6,11 @@ import { useEffect, useState } from "react";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { RelatedEntityList } from "./RelatedEntityList";
+import { SimilarTopics } from "./SimilarTopics";
 import { EntityTags } from "./EntityTags";
 import css from "./Inspector.module.css";
 
-export type InspectorView = "related" | "tags";
+export type InspectorView = "related" | "topics" | "tags";
 
 export type InspectorTarget = { entryId: string; annotationId?: string };
 
@@ -17,12 +18,14 @@ export function Inspector({
   target,
   view,
   onViewChange,
+  onSelectTopic,
   showHeading = true,
   inline = false,
 }: {
   target: InspectorTarget;
   view: InspectorView;
   onViewChange: (view: InspectorView) => void;
+  onSelectTopic: (id: string) => void;
   showHeading?: boolean;
   inline?: boolean;
 }) {
@@ -77,6 +80,9 @@ export function Inspector({
 
   const inTrash = lookup?.targetKey === targetKey && lookup.inTrash;
 
+  const refreshOnEmbeddingChange = inline && !!inTrash;
+  const similarityKey = JSON.stringify([targetKey, refreshOnEmbeddingChange]);
+
   return (
     <div className={css.Inspector}>
       {showHeading && (
@@ -112,6 +118,12 @@ export function Inspector({
             label="Related"
           />
           <Tab
+            data-testid="inspector-topics"
+            disableRipple
+            value="topics"
+            label="Topics"
+          />
+          <Tab
             data-testid="inspector-tags"
             disableRipple
             value="tags"
@@ -136,12 +148,23 @@ export function Inspector({
           )}
         </TabPanel>
 
+        <TabPanel className={css.View} value="topics" tabIndex={0} keepMounted>
+          {(inline || !inTrash) && (
+            <SimilarTopics
+              key={similarityKey}
+              entityId={entityId}
+              refreshOnEmbeddingChange={refreshOnEmbeddingChange}
+              onSelect={onSelectTopic}
+            />
+          )}
+        </TabPanel>
+
         <TabPanel className={css.View} value="related" tabIndex={0} keepMounted>
           {(inline || !inTrash) && (
             <RelatedEntityList
-              key={JSON.stringify([targetKey, inline && !!inTrash])}
+              key={similarityKey}
               entityId={entityId}
-              refreshOnEmbeddingChange={inline && !!inTrash}
+              refreshOnEmbeddingChange={refreshOnEmbeddingChange}
             />
           )}
         </TabPanel>

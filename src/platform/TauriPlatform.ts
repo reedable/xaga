@@ -27,6 +27,7 @@ import {
   SitesSchema,
   toEntry,
   TopicSchema,
+  SimilarTopicsSchema,
   toTopic,
   ListEntitySchema,
   toListEntity,
@@ -1049,6 +1050,15 @@ export class TauriPlatform implements Platform {
 
     const result = await invoker<unknown>("read_topic", { id });
     return TopicSchema.transform(toTopic).parse(result);
+  }
+
+  async listSimilarTopics(signal: AbortSignal, id: string) {
+    const name = "list_similar_topics";
+    const invoker = decorate(invoke)
+      .with(abortable, { signal })
+      .with(logged, { logger, name });
+    const result = await invoker<unknown>(name, { id });
+    return SimilarTopicsSchema.parse(result);
   }
 
   async listTopicEntities(
