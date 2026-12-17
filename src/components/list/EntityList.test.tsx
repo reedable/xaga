@@ -1,6 +1,7 @@
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => false,
 }));
+import type { TagMerge } from "../../domain";
 import type { ShortcutNode } from "../../utils/projectPinTree";
 import {
   act,
@@ -56,6 +57,7 @@ const mocks = vi.hoisted(() => {
         { id: "tag-a", name: "Research" },
         { id: "tag-b", name: "Work" },
       ],
+      merging: [] as TagMerge[],
       hasLoaded: true,
       unreadCount: 1,
     },
@@ -251,6 +253,7 @@ beforeEach(() => {
     { id: "tag-a", name: "Research" },
     { id: "tag-b", name: "Work" },
   ];
+  mocks.tagContext.merging = [];
   mocks.tagEntries.mockResolvedValue([article]);
   mocks.pins = [article];
   mocks.shortcutHierarchy = [];
@@ -1212,10 +1215,10 @@ it("keeps text filtering available without indexing and makes no tag query", asy
   expect(mocks.tagEntries).not.toHaveBeenCalled();
 });
 
-it("discards a scoped tag result after navigating to another collection", async () => {
+it("discards a filtered collection result after navigating to another collection", async () => {
   mocks.embeddingState = "available";
-  const other = { ...article, id: "other", title: "Other" };
-  mocks.entries.listAllEntities.mockResolvedValue([article]);
+  const other = { ...article, id: "other", title: "Other", tagIds: ["tag-a"] };
+  mocks.entries.listAllEntities.mockResolvedValueOnce([article]);
   mocks.feeds.feeds = [
     {
       __kind: "feed",
@@ -1231,14 +1234,12 @@ it("discards a scoped tag result after navigating to another collection", async 
   ];
   mocks.entries.listEntries.mockResolvedValue([other]);
   let resolveOld!: (value: ListEntity[]) => void;
-  mocks.tagEntries
-    .mockImplementationOnce(
-      () =>
-        new Promise<ListEntity[]>((resolve) => {
-          resolveOld = resolve;
-        })
-    )
-    .mockResolvedValue([other]);
+  mocks.entries.listAllEntities.mockImplementationOnce(
+    () =>
+      new Promise<ListEntity[]>((resolve) => {
+        resolveOld = resolve;
+      })
+  );
   await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
   await typeListFilter("Res");
   await act(async () => {
@@ -1246,16 +1247,12 @@ it("discards a scoped tag result after navigating to another collection", async 
     option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     option.click();
   });
-  expect(mocks.tagEntries).toHaveBeenCalledWith(
-    expect.any(AbortSignal),
-    ["tag-a"],
-    "all",
-    [article.id]
-  );
+  expect(resolveOld).toBeTypeOf("function");
   await act(async () => route.selectCollection(mocks.feeds.feeds[0]));
   expect(rows().map((row) => row.textContent)).toEqual(["Other"]);
-  await act(async () => resolveOld([article]));
+  await act(async () => resolveOld([{ ...article, tagIds: ["tag-a"] }]));
   expect(rows().map((row) => row.textContent)).toEqual(["Other"]);
+  expect(mocks.tagEntries).not.toHaveBeenCalled();
   expect(route.state.feedId).toBe("feed");
   await vi.waitFor(() =>
     expect(mocks.saveViewState.mock.lastCall?.[1]).toMatchObject({
@@ -1264,6 +1261,62 @@ it("discards a scoped tag result after navigating to another collection", async 
     })
   );
 });
+
+it.each(["Research", "Source"])(
+  "matches direct assignments with the %s pill during a merge",
+  async (firstPill) => {
+    mocks.embeddingState = "available";
+    mocks.tagContext.tags.push({ id: "tag-source", name: "Source" });
+    mocks.entries.listAllEntities.mockResolvedValue([
+      { ...article, title: "Parent", tagIds: ["tag-a"] },
+      {
+        ...article.annotations[0],
+        title: "Passage",
+        url: article.url,
+        tagIds: ["tag-b"],
+      },
+      {
+        ...article,
+        id: "source",
+        title: "Source article",
+        tagIds: ["tag-source", "tag-b"],
+      },
+      {
+        ...article,
+        id: "destination",
+        title: "Destination article",
+        tagIds: ["tag-a", "tag-b"],
+      },
+    ]);
+    await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
+    for (const name of [firstPill, "Work"]) {
+      if (name === "Work") {
+        mocks.tagContext.tags = mocks.tagContext.tags.filter(
+          ({ id }) => id !== "tag-source"
+        );
+        mocks.tagContext.merging = [
+          {
+            sourceId: "tag-source",
+            destinationId: "tag-a",
+            survivorId: "tag-a",
+            destinationName: "Research",
+          },
+        ];
+      }
+      await typeListFilter(name);
+      await act(async () => {
+        const option = document.querySelector<HTMLElement>('[role="option"]')!;
+        option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        option.click();
+      });
+    }
+    expect(rows().map((row) => row.textContent)).toEqual([
+      "Source article",
+      "Destination article",
+    ]);
+    expect(mocks.tagEntries).not.toHaveBeenCalled();
+  }
+);
 
 it("uses existing tag-name character handling for suggestions", async () => {
   mocks.embeddingState = "available";

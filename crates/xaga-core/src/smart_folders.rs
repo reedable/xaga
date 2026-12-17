@@ -512,6 +512,7 @@ pub async fn evaluate(
                     {
                         result.entities.push(ListEntity {
                             is_saved: true,
+                            tag_ids: annotation.tag_ids.clone(),
                             id: annotation.id,
                             title: annotation.title,
                             created_at: annotation.created_at,

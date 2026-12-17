@@ -233,6 +233,14 @@ at the design target therefore retain that list architecture's output-volume
 cost. The LabelList index avoids scanning all tag lists for selective queries;
 it does not remove the cost of returning millions of matching summaries.
 
+Collection list queries carry direct tag IDs with article and annotation summaries.
+ListView pills match those summaries in the UI in collection order, without a
+second membership query or an IPC payload of candidate IDs. Summary payload size grows
+with the number of assignments on the returned rows. Client filtering checks
+each row against the selected groups and their alternatives. The measurements
+above cover core tag browsing only. End-to-end latency and memory for dense
+multi-million-row collections with pills remain unmeasured.
+
 ## Tag rename scaling
 
 Rename queries indexed tag UUID assignments and fetches only candidate Entry IDs,

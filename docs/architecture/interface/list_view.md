@@ -138,24 +138,23 @@ The ListView filter combines free text and removable tag pills without changing
 the selected collection or navigation history. Text retains its existing match
 rules. All selected tag identities intersect with the current All items, Feed,
 Topic, Site, or Tags browsing results and their effective reading-state filter.
-The collection query establishes membership and ordering first; the scoped tag
-query then retains only entities with every selected identity assigned directly
-to that indexed row. Parent article and Annotation assignments are independent.
-Topic similarity ordering survives this intersection.
+The collection query establishes membership and ordering and returns each row's
+direct tag IDs. The UI retains a row when its IDs match every selected pill.
+Either participant ID satisfies a pill during an active merge. An unavailable
+or deleting selection matches no rows. Parent article and Annotation assignments
+are independent, and Topic similarity ordering survives the intersection.
 
 Pills and text are ListView component state and remain active across collection
 navigation, like the existing text filter. Choosing a suggestion clears the
 input text so additional text or tags can be entered. Up/Down and Enter select
 suggestions; pill controls and Backspace support keyboard removal. Tag filtering
-is available read-only. When indexing is unavailable, the existing text field
-remains usable and no scoped tag query runs. Article shortcuts retain their
-source-file list and text-only filter.
+is available read-only. Without indexing, the text field remains usable.
+Article shortcuts retain their source-file list and text-only filter.
 
 Changing pills or text while pills are active establishes fresh membership from
 the current collection. Reading/color events continue to update retained results.
-Annotation edits cannot append an unrelated annotation to a tag-filtered list;
-Aborted or superseded
-queries cannot replace a newer collection or filter result.
+Annotation edits cannot append an unrelated annotation to a tag-filtered list.
+Aborted or superseded queries cannot replace a newer collection or filter result.
 
 The optional `entityIds` argument to `listTagEntities` restricts matches to the
 already selected collection. Core queries at most 1,024 candidate IDs per
@@ -165,7 +164,7 @@ This bounds individual LanceDB filters, not whole-list memory: existing
 collection APIs materialize their results, and filtering additionally carries
 their IDs through IPC and retains a matching-ID set. End-to-end latency and
 memory for dense multi-million-entity lists with pills have not been measured.
-See [Design scale](../runtime/design_scale.md).
+See [Design scale](../runtime/design_scale.md#tag-query-scaling).
 
 ## Article shortcuts
 
@@ -251,7 +250,8 @@ index read, with the current filter; Saved matches none of them. Selecting anoth
 collection, changing the filter, or refreshing ends this display and reads the
 list from the index, with the saved articles below filling in for any it lacks.
 Opening one of these articles works before it is indexed because it opens by its
-saved Entry ID.
+saved Entry ID. When tag pills are active, the feed list reads the index for
+article tag IDs.
 
 `AppLayout` also saves the returned articles in the IndexedDB view-state store,
 separately for each library and feed and apart from the startup snapshot. When the

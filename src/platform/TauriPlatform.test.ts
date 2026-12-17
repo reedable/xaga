@@ -296,6 +296,33 @@ it("carries bookmark colors through commands, list payloads, and events", async 
   }
 });
 
+it("maps each collection row's own tag IDs", async () => {
+  const entry = {
+    id: "article",
+    title: "Article",
+    url: "https://example.org",
+    created_at: "2026-10-31",
+    is_unread: false,
+    tag_ids: ["46fa4a27-1ddf-448a-a5e6-95691a29c602"],
+  };
+  const annotation = {
+    ...entry,
+    id: "annotation",
+    reference: entry.id,
+    tag_ids: ["46fa4a27-1ddf-448a-a5e6-95691a29c603"],
+  };
+  invokeMock.mockResolvedValueOnce([entry, annotation]);
+  const platform = new TauriPlatform();
+  const entities = await platform.listAllEntities(
+    new AbortController().signal,
+    "all"
+  );
+  expect(entities.map(({ tagIds }) => tagIds)).toEqual([
+    entry.tag_ids,
+    annotation.tag_ids,
+  ]);
+});
+
 it("carries Site pin hostnames through discovery and generic mutation commands", async () => {
   const platform = new TauriPlatform();
   const target = { type: "site" as const, hostname: "www.example.com" };
@@ -397,16 +424,6 @@ it("queries tag intersections and counts over the native read boundary", async (
   expect(invokeMock).toHaveBeenLastCalledWith("list_tag_entities", {
     tagIds: ids,
     entityFilter: "saved",
-  });
-  invokeMock.mockResolvedValueOnce([]);
-  await platform.listTagEntities(new AbortController().signal, ids, "all", [
-    "entry-1",
-    "annotation-1",
-  ]);
-  expect(invokeMock).toHaveBeenLastCalledWith("list_tag_entities", {
-    tagIds: ids,
-    entityFilter: "all",
-    entityIds: ["entry-1", "annotation-1"],
   });
   invokeMock.mockResolvedValueOnce(3);
   expect(await platform.countTagUnread(new AbortController().signal, ids)).toBe(

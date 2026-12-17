@@ -122,6 +122,7 @@ pub(crate) fn annotation_embedding_entry(
 fn annotation_list_entity(entry: &Entry, annotation: &Annotation) -> ListEntity {
     ListEntity {
         is_saved: true,
+        tag_ids: annotation.tag_ids.clone(),
         id: annotation.id.clone(),
         title: annotation.text.join(" "),
         created_at: annotation.created_at.clone(),
