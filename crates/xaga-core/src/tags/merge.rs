@@ -209,6 +209,39 @@ mod tests {
         ) {
         }
     }
+    fn write_folders(dir: &Path, folders: &[(&str, &[&str])]) {
+        let folders: Vec<_> = folders
+            .iter()
+            .map(|(id, tags)| {
+                serde_json::json!({ "id": id, "name": id, "criteria": { "tagIds": tags } })
+            })
+            .collect();
+        let path = crate::library::smart_folders_path(dir);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, serde_json::to_vec(&folders).unwrap()).unwrap();
+    }
+    fn folder_tags(dir: &Path) -> Vec<(String, Vec<String>)> {
+        let saved: Vec<serde_json::Value> = serde_json::from_slice(
+            &std::fs::read(crate::library::smart_folders_path(dir)).unwrap(),
+        )
+        .unwrap();
+        saved
+            .iter()
+            .map(|folder| {
+                (
+                    folder["id"].as_str().unwrap().to_owned(),
+                    folder["criteria"]["tagIds"]
+                        .as_array()
+                        .map(|ids| {
+                            ids.iter()
+                                .map(|id| id.as_str().unwrap().to_owned())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
     async fn recover(writer: &LibraryWriter, db: &EmbeddingsDb) {
         crate::recovery::embeddings::repair_entity_embeddings(
             writer.library_dir(),
@@ -480,6 +513,72 @@ mod tests {
                 writer.shutdown().await;
             }
         }
+    }
+
+    #[tokio::test]
+    async fn tag_merge_replaces_the_losing_tag_in_smart_folders_with_the_survivor() {
+        for source_wins in [false, true] {
+            let (dir, writer, db, source, destination) = fixture(source_wins).await;
+            let (survivor, losing) = if source_wins {
+                (&source, &destination)
+            } else {
+                (&destination, &source)
+            };
+            let other = Tags::read(dir.path()).await.unwrap().tags[2].id.clone();
+            write_folders(
+                dir.path(),
+                &[
+                    ("losing", &[losing, &other]),
+                    ("both", &[&other, losing, survivor]),
+                    ("survivor", &[survivor]),
+                    ("none", &[&other]),
+                ],
+            );
+            begin(&writer, &db, source.clone(), destination.clone(), None)
+                .await
+                .unwrap();
+            conversion::resume(&writer, &db).await.unwrap();
+            assert!(Tags::read(dir.path()).await.unwrap().transitions.is_empty());
+            assert_eq!(
+                folder_tags(dir.path()),
+                vec![
+                    ("losing".into(), vec![survivor.clone(), other.clone()]),
+                    ("both".into(), vec![other.clone(), survivor.clone()]),
+                    ("survivor".into(), vec![survivor.clone()]),
+                    ("none".into(), vec![other]),
+                ]
+            );
+            writer.shutdown().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn tag_merge_folder_update_is_repeatable_after_an_interruption_before_retirement() {
+        let (dir, original, db, source, destination) = fixture(true).await;
+        write_folders(dir.path(), &[("folder", &[&destination])]);
+        begin(&original, &db, source.clone(), destination.clone(), None)
+            .await
+            .unwrap();
+        // The folder update committed, then the process stopped before Finish.
+        original
+            .retire_smart_folder_tag(destination.clone(), Some(source.clone()))
+            .await
+            .unwrap();
+        assert!(!Tags::read(dir.path()).await.unwrap().transitions.is_empty());
+        original.shutdown().await;
+        drop(db);
+        drop(original);
+        let reopened = writer(dir.path());
+        let db = EmbeddingsDb::open_writer(dir.path(), &reopened.lock())
+            .await
+            .unwrap();
+        conversion::resume(&reopened, &db).await.unwrap();
+        assert!(Tags::read(dir.path()).await.unwrap().transitions.is_empty());
+        assert_eq!(
+            folder_tags(dir.path()),
+            vec![("folder".into(), vec![source])]
+        );
+        reopened.shutdown().await;
     }
 
     #[tokio::test]

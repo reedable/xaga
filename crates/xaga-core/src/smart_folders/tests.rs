@@ -249,7 +249,7 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
     let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
     let loser = "00000000-0000-4000-8000-000000000001";
     let winner = "00000000-0000-4000-8000-000000000002";
-    let tags = Tags {
+    let mut tags = Tags {
         tags: vec![
             Tag {
                 id: loser.into(),
@@ -260,21 +260,14 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
                 name: "Current name".into(),
             },
         ],
-        transitions: vec![Transition::Merge {
-            source_id: loser.into(),
-            destination_id: winner.into(),
-            survivor_id: winner.into(),
-            destination_name: "Current name".into(),
-            index: Progress::default(),
-            files: Progress::default(),
-            revision: 1,
-        }],
+        transitions: vec![],
     };
     write(&library::tags_path(dir), tags.serialize().unwrap());
     write(
         &library::entry_path(dir, "article"),
         "---\nid: article\nsource: https://example.org/\ntitle: Article\nis_unread: true\ntags: [Old name]\n---\n",
     );
+    // Both folders were saved before the merge began.
     for id in [winner, loser] {
         save(
             &writer,
@@ -286,6 +279,16 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
         )
         .await;
     }
+    tags.transitions = vec![Transition::Merge {
+        source_id: loser.into(),
+        destination_id: winner.into(),
+        survivor_id: winner.into(),
+        destination_name: "Current name".into(),
+        index: Progress::default(),
+        files: Progress::default(),
+        revision: 1,
+    }];
+    write(&library::tags_path(dir), tags.serialize().unwrap());
     let resolved = evaluate_saved(dir, winner, false, None).await.unwrap();
     assert_eq!(resolved.tag_names[winner], "Current name");
     assert_eq!(resolved.unread_count, 1);
@@ -543,4 +546,140 @@ async fn saved_count_at_design_scale() {
     );
     assert_eq!(all.unread_count, entry_count / 2);
     assert_eq!(all.saved_count, saved_articles + annotations);
+}
+
+fn tag_criteria(ids: &[&str]) -> Criteria {
+    Criteria {
+        tag_ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+        ..Criteria::default()
+    }
+}
+
+async fn saved_tag_ids(dir: &Path) -> Vec<(String, Vec<String>)> {
+    list(dir)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|folder| (folder.id, folder.criteria.tag_ids))
+        .collect()
+}
+
+#[tokio::test]
+async fn retiring_a_tag_removes_or_replaces_it_in_every_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let mut ids = Vec::new();
+    for name in ["Losing", "Survivor", "Other"] {
+        ids.push(writer.create_tag(name.into()).await.unwrap().tag.id);
+    }
+    let [losing, survivor, other] = [&ids[0], &ids[1], &ids[2]];
+    save(&writer, "first", tag_criteria(&[losing, other])).await;
+    save(&writer, "second", tag_criteria(&[other, losing])).await;
+    save(&writer, "both", tag_criteria(&[losing, survivor])).await;
+    save(&writer, "unrelated", tag_criteria(&[other])).await;
+    save(&writer, "empty", tag_criteria(&[])).await;
+    let token = WriteToken::for_test();
+
+    retire_tag(dir, losing, Some(survivor), token)
+        .await
+        .unwrap();
+    assert_eq!(
+        saved_tag_ids(dir).await,
+        vec![
+            ("first".into(), vec![survivor.clone(), other.clone()]),
+            ("second".into(), vec![other.clone(), survivor.clone()]),
+            ("both".into(), vec![survivor.clone()]),
+            ("unrelated".into(), vec![other.clone()]),
+            ("empty".into(), vec![]),
+        ]
+    );
+
+    // Repeating the step, as after an interruption, changes nothing.
+    let before = std::fs::read(library::smart_folders_path(dir)).unwrap();
+    retire_tag(dir, losing, Some(survivor), token)
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read(library::smart_folders_path(dir)).unwrap(),
+        before
+    );
+
+    retire_tag(dir, survivor, None, token).await.unwrap();
+    assert_eq!(
+        saved_tag_ids(dir).await,
+        vec![
+            ("first".into(), vec![other.clone()]),
+            ("second".into(), vec![other.clone()]),
+            ("both".into(), vec![]),
+            ("unrelated".into(), vec![other.clone()]),
+            ("empty".into(), vec![]),
+        ]
+    );
+    writer.shutdown().await;
+}
+
+#[tokio::test]
+async fn retiring_a_tag_keeps_the_other_criteria_and_finishes_a_recorded_creation() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let tag = writer.create_tag("Research".into()).await.unwrap().tag.id;
+    let mut criteria = tag_criteria(&[&tag]);
+    criteria.colors = vec!["red".into()];
+    criteria.read_status = Some(ReadStatus::Unread);
+    save(&writer, "kept", criteria).await;
+    // A creation recorded before the interruption still references the Tag.
+    write(
+        &library::smart_folder_journal_path(dir),
+        serde_json::to_vec(&Pending::Create {
+            folder: SmartFolder {
+                id: "recorded".into(),
+                name: "Recorded".into(),
+                criteria: tag_criteria(&[&tag]),
+            },
+        })
+        .unwrap(),
+    );
+
+    retire_tag(dir, &tag, None, WriteToken::for_test())
+        .await
+        .unwrap();
+
+    let folders = list(dir).await.unwrap();
+    assert_eq!(folders.len(), 2);
+    assert!(
+        folders
+            .iter()
+            .all(|folder| folder.criteria.tag_ids.is_empty())
+    );
+    let kept = folders.iter().find(|folder| folder.id == "kept").unwrap();
+    assert_eq!(kept.criteria.colors, vec!["red"]);
+    assert!(matches!(
+        kept.criteria.read_status,
+        Some(ReadStatus::Unread)
+    ));
+    assert!(!library::smart_folder_journal_path(dir).exists());
+    writer.shutdown().await;
+}
+
+#[tokio::test]
+async fn saving_keeps_only_tags_the_registry_offers() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let kept = writer.create_tag("Kept".into()).await.unwrap().tag.id;
+    let retired = writer.create_tag("Retired".into()).await.unwrap().tag.id;
+    writer.delete_tag(retired.clone()).await.unwrap();
+    let unknown = "00000000-0000-4000-8000-000000000000";
+
+    // A dialog opened before the deletion still sends the retired ID.
+    save(&writer, "new", tag_criteria(&[&kept, &retired, unknown])).await;
+    assert_eq!(
+        saved_tag_ids(dir).await,
+        vec![("new".into(), vec![kept.clone()])]
+    );
+    save(&writer, "new", tag_criteria(&[&retired, &kept])).await;
+    assert_eq!(saved_tag_ids(dir).await, vec![("new".into(), vec![kept])]);
+    writer.shutdown().await;
 }

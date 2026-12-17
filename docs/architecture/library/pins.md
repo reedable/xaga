@@ -120,6 +120,10 @@ saved order or the folder's criteria. A saved tag that is unavailable is a
 removable chip and is not offered as an option
 ([Smart Folder criteria](organization_model.md)).
 
+Deleting or merging a Tag also rewrites the definitions that reference it, in the
+same writer lane and before the Tag is retired. See
+[Smart Folder criteria](organization_model.md#smart-folder-criteria).
+
 Shortcuts show the derived unread count. The same evaluation derives a Saved
 count, which the shortcut carries but does not show. The frontend counts one folder at a time
 and recounts, after a 400 ms debounce, on reading-state, bookmark, annotation,

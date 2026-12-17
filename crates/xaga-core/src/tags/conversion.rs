@@ -119,9 +119,9 @@ pub(crate) async fn step(
             },
         )
         .await?;
-        // The last step before retirement. The transition record survives until
-        // Finish, so an interrupted merge repeats this idempotent pin update.
-        if let Some(survivor) = survivor {
+        // The last steps before retirement. The transition record survives until
+        // Finish, so an interrupted run repeats these idempotent updates.
+        if let Some(survivor) = &survivor {
             writer
                 .merge_tag_pins(
                     candidates[0].clone(),
@@ -130,6 +130,9 @@ pub(crate) async fn step(
                 )
                 .await?;
         }
+        writer
+            .retire_smart_folder_tag(losing.clone(), survivor.clone())
+            .await?;
         writer
             .mutate_tags(Mutation::Finish {
                 id: id.into(),
@@ -262,6 +265,40 @@ mod tests {
         db.add_batch(vec![row]).await.unwrap();
         db
     }
+    fn write_folders(dir: &Path, folders: &[(&str, &[&str])]) {
+        let folders: Vec<_> = folders
+            .iter()
+            .map(|(id, tags)| {
+                serde_json::json!({ "id": id, "name": id, "criteria": { "tagIds": tags } })
+            })
+            .collect();
+        let path = crate::library::smart_folders_path(dir);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, serde_json::to_vec(&folders).unwrap()).unwrap();
+    }
+    fn folder_tags(dir: &Path) -> Vec<(String, Vec<String>)> {
+        let saved: Vec<serde_json::Value> = serde_json::from_slice(
+            &std::fs::read(crate::library::smart_folders_path(dir)).unwrap(),
+        )
+        .unwrap();
+        saved
+            .iter()
+            .map(|folder| {
+                (
+                    folder["id"].as_str().unwrap().to_owned(),
+                    folder["criteria"]["tagIds"]
+                        .as_array()
+                        .map(|ids| {
+                            ids.iter()
+                                .map(|id| id.as_str().unwrap().to_owned())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
+
     struct Sink;
     impl crate::recovery::RepairSink for Sink {
         fn topic(&mut self, _: crate::types::Topic) {}
@@ -363,6 +400,69 @@ mod tests {
                 .contains(&pin)
         );
         writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn tag_delete_removes_the_tag_from_smart_folders_before_retirement() {
+        let dir = tempfile::tempdir().unwrap();
+        entry(dir.path(), "a", "Research, Other");
+        let writer = writer(dir.path());
+        let db = index(&writer, "a").await;
+        let store = Tags::read(dir.path()).await.unwrap();
+        let id = store.tags[0].id.clone();
+        let other = store.tags[1].id.clone();
+        write_folders(
+            dir.path(),
+            &[
+                ("both", &[&id, &other]),
+                ("only", &[&id]),
+                ("none", &[&other]),
+            ],
+        );
+        writer.delete_tag(id.clone()).await.unwrap();
+        // The folders keep the reserved ID while the work runs.
+        assert_eq!(folder_tags(dir.path())[1].1, vec![id.clone()]);
+        while step(&writer, &db, &id).await.unwrap() {}
+        assert!(Tags::read(dir.path()).await.unwrap().transitions.is_empty());
+        assert_eq!(
+            folder_tags(dir.path()),
+            vec![
+                ("both".into(), vec![other.clone()]),
+                ("only".into(), vec![]),
+                ("none".into(), vec![other]),
+            ]
+        );
+        writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn tag_delete_folder_update_is_repeatable_after_an_interruption_before_retirement() {
+        let dir = tempfile::tempdir().unwrap();
+        entry(dir.path(), "a", "Research, Other");
+        let original = writer(dir.path());
+        let db = index(&original, "a").await;
+        let store = Tags::read(dir.path()).await.unwrap();
+        let id = store.tags[0].id.clone();
+        let other = store.tags[1].id.clone();
+        write_folders(dir.path(), &[("both", &[&id, &other])]);
+        original.delete_tag(id.clone()).await.unwrap();
+        // The folder update committed, then the process stopped before Finish.
+        original
+            .retire_smart_folder_tag(id.clone(), None)
+            .await
+            .unwrap();
+        assert!(!Tags::read(dir.path()).await.unwrap().transitions.is_empty());
+        original.shutdown().await;
+        drop(db);
+        drop(original);
+        let reopened = writer(dir.path());
+        let db = EmbeddingsDb::open_writer(dir.path(), &reopened.lock())
+            .await
+            .unwrap();
+        resume(&reopened, &db).await.unwrap();
+        assert!(Tags::read(dir.path()).await.unwrap().transitions.is_empty());
+        assert_eq!(folder_tags(dir.path()), vec![("both".into(), vec![other])]);
+        reopened.shutdown().await;
     }
 
     #[tokio::test]

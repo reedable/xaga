@@ -62,6 +62,14 @@ the next run.
 - **Smart Folder definition and shortcut:** a journal precedes the two writes, so
   an interrupted creation or removal is finished on the next writable startup or
   Smart Folder change. See [Smart Folder shortcuts](../library/pins.md#smart-folder-shortcuts-024).
+- **Tag retirement and Smart Folders:** deleting or merging a Tag removes or
+  replaces its ID in every Smart Folder's criteria before the transition record
+  is finished. The step is the last one before retirement and is safe to repeat:
+  a crash before it leaves the record, so recovery runs it again, and a crash
+  after it leaves folders that no longer reference the Tag. Folder edits and this
+  step share the pin writer lane. Saving a folder drops Tag IDs the registry does
+  not offer, so a late save cannot restore a retired ID. See
+  [Smart Folder criteria](../library/organization_model.md#smart-folder-criteria).
 - **External changes:** startup recovery reconciles external edits and migrations
   from files. They are not synchronized live.
 

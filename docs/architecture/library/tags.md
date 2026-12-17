@@ -334,7 +334,9 @@ work, surface through the existing error sink, and prevent recovery from proceed
 past unfinished cleanup.
 
 Deletion finishes when indexed candidates and pending work are exhausted and both
-checkpoints are complete. It retires the definition and name reservation immediately;
+checkpoints are complete. Before retirement it removes the Tag ID from the
+criteria of every Smart Folder, and an interrupted deletion repeats that step. It
+retires the definition and name reservation immediately;
 there is no full-source scan, verification pass, or retained tombstone. A file
 missed by the index may keep its label. After retirement, recovery or ordinary
 discovery can create a new identity from that label, as with missed rename labels.
@@ -383,8 +385,10 @@ tombstone. Recovery remembers active participants before resuming conversion and
 then discovers source labels under the resulting registry.
 
 Before retirement, the same conversion step replaces pins on either tag with one
-pin on the survivor, in the [pin store](pins.md#tag-shortcuts-025). A resumed
-merge repeats this step safely. Retirement then removes the losing definition.
+pin on the survivor, in the [pin store](pins.md#tag-shortcuts-025). It then
+replaces the losing ID with the survivor in the criteria of every Smart Folder,
+once per folder. A resumed merge repeats both steps safely. Retirement then
+removes the losing definition.
 
 Sidebar/header status shows Merging… on the surviving tag. Selection IDs follow
 committed merges, deduplicate, and retain the reading pane and current article list.

@@ -106,7 +106,7 @@ test("Saved keeps uncolored tagged articles and annotations in a Smart Folder", 
   await expect(annotation).toBeVisible();
 });
 
-test("deleting a referenced Tag names the folder and leaves it in Error", async ({
+test("deleting a referenced Tag removes it from the folder's criteria", async ({
   page,
 }) => {
   const dialog = await openCreation(page);
@@ -121,26 +121,21 @@ test("deleting a referenced Tag names the folder and leaves it in Error", async 
   const confirmation = page.getByRole("dialog");
   const impact = confirmation.getByTestId("smart-folder-impact");
   await expect(impact).toContainText(name);
+  // The folder's only criterion is the Tag, so the folder will list everything.
+  await expect(impact.getByTestId("smart-folder-emptied")).toContainText(name);
   await control(confirmation, "button", "delete").click();
 
-  await expect(page.getByTestId("smart-folder-error")).toBeVisible();
-  await control(page, "button", "sidebar-shortcuts-toggle").click();
-  await expect(
-    page.getByTestId("smart-folder-count-unavailable")
-  ).toBeVisible();
-  await expect(page.getByTestId("missing-tag")).toContainText("outdoors");
-
-  await folderAction(page, "edit-smart-folder");
-  // The deleted Tag is an unavailable chip, not a suggestion. Backspace removes it.
-  const tagControl = page.getByTestId("smart-folder-tagIds");
-  await expect(tagControl.locator("[data-item-index]")).toHaveCount(1);
-  await tagControl.getByRole("combobox").press("Backspace");
-  await expect(tagControl.locator("[data-item-index]")).toHaveCount(0);
-  await control(page.getByRole("dialog"), "button", "save").click();
   await expect(page.getByTestId("smart-folder-error")).toHaveCount(0);
+  await control(page, "button", "sidebar-shortcuts-toggle").click();
   await expect(page.getByTestId("smart-folder-count-unavailable")).toHaveCount(
     0
   );
+  await expect(page.getByTestId("missing-tag")).toHaveCount(0);
+
+  await folderAction(page, "edit-smart-folder");
+  await expect(
+    page.getByTestId("smart-folder-tagIds").locator("[data-item-index]")
+  ).toHaveCount(0);
 });
 
 test("Back skips a history entry for a removed Smart Folder", async ({

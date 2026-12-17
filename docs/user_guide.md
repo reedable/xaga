@@ -411,8 +411,12 @@ folder, or **Remove Smart Folder**. Removing it keeps the matching articles and
 annotations.
 
 Xaga names the affected Smart Folders before you delete a Topic or Tag or merge
-Tags. An affected folder shows an error until you edit its criteria. Smart Folders
-are available while **Index documents** is on.
+Tags. Deleting a Tag removes it from the criteria of those folders, and merging
+Tags replaces it with the merged Tag. A folder whose only criterion was the deleted
+Tag has no criteria left and lists every article and annotation; the confirmation
+names those folders. Deleting a Topic leaves an affected folder showing an error
+until you edit its criteria. Smart Folders are available while **Index documents**
+is on.
 
 ## Adjust Settings
 

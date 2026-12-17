@@ -53,6 +53,12 @@ export default function SmartFoldersProvider({
       subscribe(() => platform.onUnreadChanged(recountLater)),
       subscribe(() => platform.onEmbeddingsChanged(recountLater)),
       onSavedStateChanged(platform, recountLater),
+      // Retiring a Tag rewrites the folders that referenced it.
+      subscribe(() =>
+        platform.onTagsChanged(() => {
+          void refresh().catch(pushError);
+        })
+      ),
     ];
     void platform
       .listSmartFolders(new AbortController().signal)
