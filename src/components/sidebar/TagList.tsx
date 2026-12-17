@@ -3,6 +3,10 @@ import { Typography } from "@mui/material";
 import type { Tag } from "../../domain";
 import useRouter from "../../hooks/useRouter";
 import { useTags } from "../../providers/TagsContext";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useTagCounts } from "../../providers/TagCountsContext";
+import { findCounts, sortCollections } from "../../utils/collectionCounts";
+import CollectionCount from "./CollectionCount";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
 import { TagActions } from "../TagActions";
@@ -25,17 +29,22 @@ export default function TagList({
     merging = [],
   } = useTags();
   const selected = state.tagIds ?? [];
+  const { countKind } = useCollectionFilter();
+  const tagCounts = useTagCounts();
 
-  const options = [
-    ...tags,
-    ...selected
-      .filter((id) => !definitions.some((tag) => tag.id === id))
-      .map((id) => ({ id, name: "Unavailable tag" })),
-  ].sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, {
-      numeric: true,
-      sensitivity: "base",
-    })
+  const options = sortCollections(
+    [
+      ...tags,
+      ...selected
+        .filter((id) => !definitions.some((tag) => tag.id === id))
+        .map((id) => ({ id, name: "Unavailable tag" })),
+    ].map((tag) => ({
+      tag,
+      title: tag.name,
+      entryCount: 0,
+      ...findCounts(tagCounts, tag.id),
+    })),
+    countKind
   );
 
   return (
@@ -48,17 +57,12 @@ export default function TagList({
     >
       {!hasLoaded && <Typography role="status">Loading tags…</Typography>}
 
-      {options.map((tag) => (
+      {options.map(({ tag, ...counted }) => (
         <div key={tag.id} className="TagActionRow">
           <SidebarEntity
             component="div"
             testId="tag-row"
-            collection={{
-              id: tag.id,
-              title: tag.name,
-              entryCount: 0,
-              unreadCount: 0,
-            }}
+            collection={counted}
             icon={LocalOffer}
             selected={selected.includes(tag.id)}
             status={
@@ -74,7 +78,12 @@ export default function TagList({
             onSelectCollection={() => selectTags([tag.id])}
             renderSecondaryAction={
               definitions.some((item) => item.id === tag.id)
-                ? () => <TagActions tag={tag} />
+                ? () => (
+                    <>
+                      <CollectionCount collection={counted} />
+                      <TagActions tag={tag} />
+                    </>
+                  )
                 : undefined
             }
           />

@@ -9,7 +9,7 @@ import {
 } from "../utils/feedRefreshError";
 import type { Feed } from "../types";
 import { debounced, decorate } from "../utils/Decorator";
-import sortByUnreadCount from "../utils/sortByUnreadCount";
+import sortByTitle from "../utils/sortByTitle";
 import { useSidebar } from "./useSidebar";
 
 export function useFeeds(abortControllerRef: RefObject<AbortController>) {
@@ -121,7 +121,7 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
   );
 
   const requestFeeds = useCallback(async () => {
-    const results = await listFeeds(sortByUnreadCount);
+    const results = await listFeeds(sortByTitle);
     if (results) setFeeds(results);
   }, [listFeeds, setFeeds]);
 

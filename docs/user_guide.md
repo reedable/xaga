@@ -106,15 +106,16 @@ limited to 500 groups and 5 MiB, so older groups can disappear as new errors arr
 ## Find and read an article
 
 Choose a feed, or choose **All items** at the top of the sidebar to browse across
-your library. Click **All** to include material you have already read; **Unread** shows
-articles you have not read yet. Type in **Filter items…** to narrow the current
+your library. To show only what you have not read, open
+[**Filter collections and items**](#filter-collections-and-items) at the top of the
+sidebar and choose **Unread**. Type in **Filter items…** to narrow the current
 list, then click an article to open it in the reading pane.
 
 To filter by tag, type a tag name in **Filter items…** and choose a matching
 suggestion. The tag appears as a removable pill. Add more tags or type free text
 to narrow the results further: each result must match every selected tag and the
-text, within your current Feed, Topic, Site, or All items list and its active
-All/Saved/Unread filter. Tags belong directly to each article or annotation;
+text, within your current Feed, Topic, Site, or All items list and your
+**All**, **Saved**, or **Unread** choice. Tags belong directly to each article or annotation;
 an article’s tags do not include its annotations, or vice versa.
 
 Suggestions are listed alphabetically. Use Up/Down and Enter to choose a suggestion. Remove a pill with its remove
@@ -133,8 +134,8 @@ minute. The estimate appears when the article has readable body text. Summary
 view omits it.
 
 Opening an article marks it as read. To change that status, open **Share** in the
-reading pane's toolbar and choose **Mark as unread** or **Mark as read**. The
-unread counts beside collections update. An article can stay in the open list
+reading pane's toolbar and choose **Mark as unread** or **Mark as read**. With **Unread** chosen, the
+counts beside collections update. An article can stay in the open list
 until you change views or filters, so reading does not make your place disappear.
 
 If another editor changes an article or Topic file while Xaga is saving it,
@@ -196,7 +197,9 @@ or click outside the drawer to close it and continue reading.
 
 1. Open an article or stored PDF and click **Article comment and bookmark** in Xaga's toolbar.
 2. Choose a color. For example, choose blue for something you want to revisit.
-3. Choose **All items**, then **Saved**, to find your bookmark. Saved shows
+3. Choose **All items**, then **Saved** in
+   [**Filter collections and items**](#filter-collections-and-items), to find your
+   bookmark. Saved shows
    articles and PDFs you tagged, bookmarked, or annotated, along with their
    annotations as separate rows.
 
@@ -228,8 +231,8 @@ saved comments and colors.
   <img src="images/user-guide/annotation.png" alt="A passage highlighted in violet, with the comment Try this on my next walk. in the annotation controls.">
 </picture>
 
-The highlight and optional comment form an annotation. Choose **All items →
-Saved**, then click the quoted passage in the list to return to its place in the
+The highlight and optional comment form an annotation. Choose **All items**, then
+**Saved** in **Filter collections and items**, and click the quoted passage in the list to return to its place in the
 article. Click the highlight to edit its comment or color. **Remove marking**,
 followed by **Remove**, removes the annotation.
 
@@ -241,8 +244,7 @@ Topic, you can open it, revise your draft, or create a separate Topic.
 
 Select a Topic in the sidebar to browse articles and annotations that match
 its similarity threshold. Choose **Sort by most relevant** to put the closest
-matches first, or **Sort by most recent** to order them by date. Choose **All**
-to include read articles. Use tags
+matches first, or **Sort by most recent** to order them by date. Use tags
 on articles and annotations you want to retrieve by a label you choose.
 
 To browse from an open article or annotation, choose **Topics** in its
@@ -288,7 +290,7 @@ its article or other annotations. Recoloring keeps its tags.
 
 With tags selected, **Unread** shows unread articles with those tags.
 **Saved** and **All** show the same items in a Tag view. Clear the tag selection
-to return to All items under your current filters.
+to return to All items with the same choice.
 Deleting a tag removes its assignments from articles and annotations while
 retaining that content; removing one chip assignment only affects its target.
 If the tag has a shortcut, the confirmation says so, and the shortcut stays as
@@ -316,36 +318,36 @@ the window, the dropdown initially shows Shortcuts with indexing on and Feeds
 with indexing off. Making the window taller restores the collapsed state
 unless you choose another list.
 
-## Sort and filter sidebar collections
+## Filter collections and items
 
-Click **Sort and filter collections**, immediately left of **Refresh** at the top
-of the sidebar. In the **Sort collections** dropdown, choose **Sort by unread** or
-**Sort by name**. The same sorting choices are available in the macOS **View**
-menu, beside **Show Sidebar**.
+Click **Filter collections and items**, immediately left of **Refresh** at the top
+of the sidebar, and choose what to show. Your choice applies to the sidebar and to
+the open list together:
 
-Type in **Filter collections** to narrow the sidebar lists by name. With
-document indexing enabled, select **Show only collections with unread items**
-to show only Feeds, Topics, and Sites with unread items, including their
-shortcuts. A pinned Tag stays when it has unread articles, and a pinned History
-period stays when it lists any articles.
+| Choice     | Sidebar collections                                              | Open list                                                                     |
+| ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| **All**    | Every collection, by name, without counts                        | Every item                                                                    |
+| **Unread** | Those with unread articles, most unread first, with their counts | Articles you have not read                                                    |
+| **Saved**  | Those with saved items, most saved first, with their counts      | Articles and PDFs you tagged, bookmarked, or annotated, and their annotations |
 
-Select **Show only collections with saved items** to show only Feeds, Topics, and
-Sites with saved items, including their shortcuts. A pinned Tag or Smart Folder
-stays when it has saved items, and a pinned History period stays when it lists a
-saved article.
+Xaga starts with **All**. With **Keep main window state between launches** on, it
+starts with your last choice when it restores your last view. On macOS, the
+**View** menu has the same three choices beside **Show Sidebar**. Use them to
+change the filter while the sidebar is hidden.
 
-When you use more than one filter, collections must pass all of them. Article
-shortcuts still follow the name filter. If a collection stops matching while
-you have it open, its article list and reading pane stay open.
+The choice covers Shortcuts, Topics, Feeds, Sites, Tags, and History. Collections
+with the same count are listed by name, and History keeps its order. A shortcut
+folder shows the total for the shortcuts inside it, and is hidden when none of them
+match. **All items**, **Trash**, and article shortcuts always stay available. If a
+collection stops matching while you have it open, its list and the reading pane stay
+open. Selecting another collection keeps your choice.
 
-Closing the popup keeps your filters active. A dot on the toolbar button
-indicates filtering. Open the popup again to change your filters.
-**Clear collection filter** clears the name filter. **All items** stays available
-above the sidebar lists.
+Type in **Filter collections** to narrow the sidebar by name as well.
+**Clear collection filter** clears the name. A dot on the button shows that a
+choice other than **All**, or a name, is active. Closing the popup keeps both.
 
-Your sort choice applies to Shortcuts, Topics, Feeds, and Sites, including nested
-shortcut folders, and is remembered when you reopen Xaga. Tags stay sorted by
-name. Sorting is also available when your library is read-only.
+With **Index documents** off, the sidebar shows no counts and lists every
+collection by name. Your choice still filters the open list.
 
 ## Keep a shortcut
 
@@ -355,7 +357,7 @@ appears under **Shortcuts** in the sidebar.
 
 Use the same dropdown when adding or editing a feed or Topic, or opening **Site Settings**. For a tag, open its actions menu
 in **Tags** and choose **Shortcut for “name”**. Opening a tag shortcut selects only
-that tag and shows no unread count. In a read-only library you can open a tag
+that tag. In a read-only library you can open a tag
 shortcut but not change it. The edit form shows the current
 shortcut location. Choose another location and save to move the shortcut, or
 choose **No shortcut** and save to remove it. **Cancel** leaves Shortcuts as
@@ -404,8 +406,8 @@ A Smart Folder lists the articles and annotations that match criteria you choose
    - If you choose **Between two dates**, enter both days.
 3. Click **Create Smart Folder**, then select it under **Shortcuts**.
 
-The folder opens with **All** selected, and its count shows matching unread
-articles. The list stays as it is while you read; use **Refresh** to update it.
+The folder follows your **All**, **Unread**, or **Saved** choice, as other
+collections do, and shows the matching count beside its name. The list stays as it is while you read; use **Refresh** to update it.
 Use the folder's three-dot menu to **Edit Smart Folder**, **Move to…** another
 folder, or **Remove Smart Folder**. Removing it keeps the matching articles and
 annotations.

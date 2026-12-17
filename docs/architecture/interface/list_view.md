@@ -7,11 +7,12 @@ Assigning, recoloring, or removing an article bookmark likewise updates the
 displayed article without changing which articles are in the list, including a Site’s Saved list.
 Explicit navigation or changing the filter establishes a new list.
 
-All/Saved/Unread is UI component state owned by `AppLayout`, with Unread as the
-initial value. It carries across collection changes and is not stored in route
-state or persisted as a preference. Changing it updates list membership without
-adding a navigation-history entry. Saving a Topic retains the existing reset to
-Unread.
+The ListView follows the [collection
+filter](../library/pins.md#collection-filter), the one Unread, Saved, or All choice
+that also filters the sidebar. It has no filter control of its own. The choice
+starts at All, carries across collection changes, and is not stored in route state or
+persisted as a preference. Changing it updates list membership without adding a
+navigation-history entry.
 
 Back/Forward restores collection and article selection using the current filter;
 it neither restores an earlier filter nor resets it to All. An article restored
@@ -132,8 +133,8 @@ See [Tag query API](../library/tags.md#tag-query-api) and
 
 Opening a tag shortcut, from the sidebar, the selectable header, or the native
 menu, opens Tags browsing with only that tag selected, as choosing its sidebar
-row does. It uses the typed target identity and existing navigation behavior, and
-a shortcut shows no unread count. A shortcut whose tag is retired stays as a
+row does. It uses the typed target identity and existing navigation behavior. A
+shortcut whose tag is retired stays as a
 "Shortcut unavailable" row until the user removes it. See
 [Tag shortcuts](../library/pins.md#tag-shortcuts-025).
 
@@ -195,9 +196,8 @@ from the article file. Text filtering remains available; reading-state filters a
 Mark all read are omitted in this scope. Selection and keyboard movement use the Annotation ID when an Annotation is selected.
 
 Pinned articles appear alongside pinned Feeds and Topics, including in the
-selectable header when the sidebar is hidden. Article shortcuts display no count
-and contribute zero to unread-count sorting regardless of their reading state;
-alphabetical sorting uses their titles.
+selectable header when the sidebar is hidden. Article shortcuts display no count,
+contribute zero to sorting by count, and sort by title.
 
 ## Nested Shortcuts navigation
 
@@ -210,9 +210,8 @@ references retain the existing Retry/Remove shortcut access. See
 
 ## Smart Folders
 
-Opening a Smart Folder shortcut lists its evaluated members with the
-All/Saved/Unread filter at All. A filter chosen there applies only to that visit
-and leaves the other collections' filter unchanged. The text filter and tag pills
+Opening a Smart Folder shortcut lists its evaluated members under the current
+collection filter, which opening it does not change. The text filter and tag pills
 keep their usual behavior across navigation.
 
 Membership is fixed until the user changes a filter, refreshes, saves the
@@ -232,8 +231,8 @@ saved with a removed folder.
 History is opt-in for each library. Today, YTD, and prior-year Collections use
 local calendar boundaries. Last 7 days and Last 30 days use elapsed time.
 Each result is ordered by the article’s latest qualifying visit. History
-Collections use All and Saved and preserve the stored reading-state filter for
-other Collections. Local text filtering applies before the History page limit.
+Collections follow the collection filter, so Unread lists visited articles that were
+marked unread again. Local text filtering applies before the History page limit.
 
 Opening a History Collection or shortcut changes the browsing view. Opening an
 article from it preserves that origin on the route, including during saved
@@ -303,7 +302,8 @@ leave ordinary browsing available.
 
 After the library startup gate permits browsing, the main shell opens while
 an enabled index is initializing. The main WebView reads the open library's
-snapshot once. It presents a matching snapshot as **Saved view** and defers
+snapshot once and applies its filter to the sidebar and the ListView. It presents a
+matching snapshot as **Saved view** and defers
 the live list query until initialization settles. Without a snapshot the
 list shows **Initializing list…**. **Read-only** takes precedence over
 **Updating…** in the sidebar.

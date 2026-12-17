@@ -42,13 +42,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(badge).toHaveAttribute("aria-haspopup", "dialog");
     await badge.focus();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
-    const sort = control(page, "button", "sidebar-sort-trigger");
+    const filter = control(page, "button", "sidebar-filter-trigger");
     const badgeBox = (await badge.boundingBox())!;
-    const sortBox = (await sort.boundingBox())!;
-    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(sortBox.x);
+    const filterBox = (await filter.boundingBox())!;
+    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(filterBox.x);
     expect(
       Math.abs(
-        badgeBox.y + badgeBox.height / 2 - sortBox.y - sortBox.height / 2
+        badgeBox.y + badgeBox.height / 2 - filterBox.y - filterBox.height / 2
       )
     ).toBeLessThan(2);
     await testInfo.attach(`badge-${theme}`, {
@@ -61,7 +61,7 @@ for (const theme of ["light", "dark"] as const) {
       contentType: "image/png",
     });
     // A normal sidebar rerender must not reopen the choice.
-    await sort.click();
+    await filter.click();
     await page.keyboard.press("Escape");
     await expect(dialog).not.toBeVisible();
     await badge.click();

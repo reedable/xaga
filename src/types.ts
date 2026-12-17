@@ -45,6 +45,7 @@ export type ListEntity = Entry | PartialAnnotation;
 export type AllEntitiesCounts = {
   entryCount: number;
   unreadCount: number;
+  savedCount: number;
 };
 
 // ── Cache projection (derived) ──────────────────────────────────────────────────

@@ -1,5 +1,11 @@
 type Titled = { title: string };
 
+const names = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
+/** Ignores case and compares numbers by value, so "Week 2" precedes "Week 10". */
 export default function sortByTitle(a: Titled, b: Titled) {
-  return a.title.localeCompare(b.title);
+  return names.compare(a.title, b.title);
 }

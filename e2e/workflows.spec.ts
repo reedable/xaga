@@ -1,4 +1,7 @@
 import {
+  selectFilterFromMenu,
+  expectFilter,
+  selectFilter,
   waitForCaptureReady,
   control,
   setSidebarVisible,
@@ -24,7 +27,7 @@ test("All items remains available while collection filtering is in the popup", a
   page,
 }) => {
   const allItems = control(page, "button", "all-items");
-  const trigger = control(page, "button", "sidebar-sort-trigger");
+  const trigger = control(page, "button", "sidebar-filter-trigger");
   const filter = control(page, "textbox", "filter-collections");
   await expect(allItems).toHaveCount(1);
   await expect(filter).not.toBeVisible();
@@ -85,31 +88,32 @@ test("collapsing sidebar rows cannot compete with the newly opened section", asy
 test("read status updates Unread membership and collection counts", async ({
   page,
 }) => {
+  await selectFilter(page, "unread");
   const allItems = page.getByRole("listitem").filter({
     has: control(page, "button", "all-items"),
   });
-  await expect(allItems.locator("[data-unread-count]")).toHaveAttribute(
-    "data-unread-count",
+  await expect(allItems.locator("[data-collection-count]")).toHaveAttribute(
+    "data-collection-count",
     "2"
   );
   await openArticle(page, garden);
-  await expect(allItems.locator("[data-unread-count]")).toHaveAttribute(
-    "data-unread-count",
+  await expect(allItems.locator("[data-collection-count]")).toHaveAttribute(
+    "data-collection-count",
     "1"
   );
   await shareAction(page, "toggle-read");
-  await expect(allItems.locator("[data-unread-count]")).toHaveAttribute(
-    "data-unread-count",
+  await expect(allItems.locator("[data-collection-count]")).toHaveAttribute(
+    "data-collection-count",
     "2"
   );
   await shareAction(page, "toggle-read");
-  await expect(allItems.locator("[data-unread-count]")).toHaveAttribute(
-    "data-unread-count",
+  await expect(allItems.locator("[data-collection-count]")).toHaveAttribute(
+    "data-collection-count",
     "1"
   );
   // The open list intentionally stays stable until navigation reloads membership.
-  await control(page, "button", "filter-all").click();
-  await control(page, "button", "filter-unread").click();
+  await selectFilter(page, "all");
+  await selectFilter(page, "unread");
   await expect(articleButton(page, garden)).toHaveCount(0);
   await expect(articleButton(page, water)).toBeVisible();
   await control(page, "button", "sidebar-feeds-toggle").click();
@@ -118,8 +122,8 @@ test("read status updates Unread membership and collection counts", async ({
     .filter({
       has: page.getByRole("button", { name: "Field notes", exact: true }),
     });
-  await expect(feed.locator("[data-unread-count]")).toHaveAttribute(
-    "data-unread-count",
+  await expect(feed.locator("[data-collection-count]")).toHaveAttribute(
+    "data-collection-count",
     "1"
   );
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
@@ -156,9 +160,8 @@ test("a colored bookmark appears in Saved and can be removed", async ({
   await expect(
     articleButton(page, water).locator('[data-testid="BookmarkIcon"]')
   ).toHaveCount(0);
-  const saved = control(page, "button", "filter-saved");
-  await saved.click();
-  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await selectFilter(page, "saved");
+  await expectFilter(page, "saved");
   await expect(articleButton(page, garden)).toBeVisible();
   await openArticle(page, water);
   const blueLabel = await articleButton(page, water).ariaSnapshot();
@@ -189,12 +192,11 @@ test("a colored bookmark appears in Saved and can be removed", async ({
     .toBe(unmarkedLabel);
   // Bookmark edits preserve the open list. Wait for All to finish navigating
   // before returning to Saved; otherwise the second click can hit the old view.
-  const all = control(page, "button", "filter-all");
-  await all.click();
-  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await selectFilter(page, "all");
+  await expectFilter(page, "all");
   await expect(articleButton(page, garden)).toBeVisible();
-  await saved.click();
-  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await selectFilter(page, "saved");
+  await expectFilter(page, "saved");
   await expect(articleButton(page, water)).toHaveCount(0);
   await expect(articleButton(page, "Making room for a workshop")).toBeVisible();
 });
@@ -210,7 +212,7 @@ test("an annotation can be created and its passage revisited from Saved", async 
   await control(page, "textbox", "annotation-comment").fill(
     "Return to this idea"
   );
-  await control(page, "button", "filter-saved").click();
+  await selectFilter(page, "saved");
   const annotation = page.getByRole("button", { name: /^Small changes/ });
   await expect(annotation).toBeVisible();
   // Leave the article before revisiting the saved annotation.
@@ -241,7 +243,7 @@ test("Topic matches are visible when browsing with the sidebar hidden", async ({
   await setSidebarVisible(page, false);
   await page.setViewportSize({ width: 960, height: 900 });
   await expect(
-    control(page, "button", "sidebar-sort-trigger")
+    control(page, "button", "sidebar-filter-trigger")
   ).not.toBeVisible();
   await control(page, "combobox", "collection-selector").click();
   await page
@@ -249,7 +251,9 @@ test("Topic matches are visible when browsing with the sidebar hidden", async ({
     .first()
     .click();
   await page.keyboard.press("Escape");
-  await control(page, "button", "filter-all").click();
+  await selectFilterFromMenu(page, "unread");
+  await expect(articleButton(page, water)).toHaveCount(0);
+  await selectFilterFromMenu(page, "all");
   await expect(articleButton(page, water)).toBeVisible();
   await expect(articleButton(page, garden)).toBeVisible();
   await articleButton(page, garden).focus();
@@ -294,20 +298,16 @@ test("pinning and unpinning updates Shortcuts without clearing the reading conte
 test("capture reset clears edits, navigation, filters, and expansion", async ({
   page,
 }) => {
-  const initialUnreadSelection = await control(
-    page,
-    "button",
-    "filter-unread"
-  ).getAttribute("aria-pressed");
+  await expectFilter(page, "all");
   await openArticle(page, garden);
   await addArticleShortcut(page);
   await control(page, "button", "bookmark-toggle").click();
   await control(page, "dialog", "bookmark-palette")
     .locator('[data-color="blue"]')
     .click();
-  await control(page, "button", "filter-saved").click();
+  await selectFilter(page, "saved");
   await control(page, "button", "sidebar-feeds-toggle").click();
-  await control(page, "button", "sidebar-sort-trigger").click();
+  await control(page, "button", "sidebar-filter-trigger").click();
   await control(page, "textbox", "filter-collections").fill("Field");
   await page.keyboard.press("Escape");
   await control(page, "combobox", "filter-items").fill("garden");
@@ -324,17 +324,14 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
   await expect(
     control(page, "button", "sidebar-shortcuts-toggle")
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(control(page, "button", "filter-unread")).toHaveAttribute(
-    "aria-pressed",
-    initialUnreadSelection!
-  );
-  await control(page, "button", "sidebar-sort-trigger").click();
+  await expectFilter(page, "all");
+  await control(page, "button", "sidebar-filter-trigger").click();
   await expect(control(page, "textbox", "filter-collections")).toBeEmpty();
   await page.keyboard.press("Escape");
   await expect(control(page, "combobox", "filter-items")).toBeEmpty();
   await expect(articleButton(page, garden)).toBeVisible();
   await expect(articleButton(page, water)).toBeVisible();
-  await control(page, "button", "filter-saved").click();
+  await selectFilter(page, "saved");
   await expect(articleButton(page, garden)).toHaveAttribute(
     "data-bookmark-color",
     ""

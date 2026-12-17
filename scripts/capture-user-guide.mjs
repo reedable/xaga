@@ -34,6 +34,11 @@ try {
     const reader = (page) =>
       page.getByTitle("Entry reader", { exact: true }).contentFrame();
     await mkdir(output, { recursive: true });
+    async function selectFilter(filter) {
+      await page.getByTestId("sidebar-filter-trigger").click();
+      await page.getByTestId(`filter-${filter}`).check();
+      await page.keyboard.press("Escape");
+    }
     async function capture(name) {
       await page.mouse.move(0, 0);
       await page.evaluate(() => document.fonts.ready);
@@ -76,7 +81,6 @@ try {
       "data-capture-ready",
       "true"
     );
-    await page.getByRole("button", { name: "All", exact: true }).click();
     await page
       .getByRole("button", { name: /^A garden for every season / })
       .click();
@@ -87,7 +91,7 @@ try {
       page.getByRole("listitem").filter({
         has: page.getByRole("button", { name: "All items", exact: true }),
       })
-    ).toHaveText("All items1");
+    ).toHaveText("All items");
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await capture("reading");
 
@@ -127,11 +131,11 @@ try {
       reader(page).locator("mark").filter({ hasText: "Small changes" })
     ).toBeVisible();
     await capture("annotation");
-    await page.getByRole("button", { name: "Saved", exact: true }).click();
+    await selectFilter("saved");
     await expect(
       page.getByRole("button", { name: /^Small changes/ })
     ).toBeVisible();
-    await page.getByRole("button", { name: "All", exact: true }).click();
+    await selectFilter("all");
 
     await page.getByRole("button", { name: /^Following the water / }).click();
     await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
@@ -160,7 +164,6 @@ try {
       "data-capture-ready",
       "true"
     );
-    await page.getByRole("button", { name: "All", exact: true }).click();
     await page
       .getByRole("button", { name: /^A garden for every season / })
       .click();

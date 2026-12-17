@@ -1,11 +1,12 @@
-import { SidebarSortProvider } from "../providers/SidebarSortProvider";
+import { CollectionFilterProvider } from "../providers/CollectionFilterProvider";
 import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "../test/NavigationRouter";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ShortcutsMenu from "./ShortcutsMenu";
 import useRouter from "../hooks/useRouter";
-import { useSidebarSort } from "../hooks/useSidebarSort";
+import { useCollectionFilter } from "../hooks/useCollectionFilter";
+import type { CollectionFilter } from "../collectionFilter";
 import { PinsContext } from "../providers/PinsContext";
 import FeedsContext from "../providers/FeedsContext";
 import TopicsContext from "../providers/TopicsContext";
@@ -18,9 +19,8 @@ import { ALL_ENTITIES } from "../Shortcuts";
 const mocks = vi.hoisted(() => ({
   entries: [] as Entry[],
   platform: {
-    getSidebarSort: vi.fn(),
-    setSidebarSort: vi.fn(),
-    onSidebarSortChanged: vi.fn(),
+    setCollectionFilterMenu: vi.fn().mockResolvedValue(undefined),
+    onCollectionFilterSelected: vi.fn().mockResolvedValue(() => {}),
     setShortcutsMenu: vi.fn(),
     onShortcutMenuSelected: vi.fn(),
     readTopic: vi.fn(),
@@ -71,7 +71,7 @@ const article: Entry = {
 };
 let root: ReturnType<typeof createRoot>;
 let router: ReturnType<typeof useRouter>;
-let setSort: ReturnType<typeof useSidebarSort>[1];
+let chooseFilter: (filter: CollectionFilter) => void;
 let selected: (key: string) => void;
 let unlisten: ReturnType<typeof vi.fn>;
 let pins: PinTarget[];
@@ -81,18 +81,18 @@ let topics: Topic[];
 let loaded: boolean;
 function Host() {
   const value = useRouter();
-  const [, setMode] = useSidebarSort();
+  const { setFilter } = useCollectionFilter();
   useEffect(() => {
     router = value;
-    setSort = setMode;
-  }, [value, setMode]);
+    chooseFilter = setFilter;
+  }, [value, setFilter]);
   return <ShortcutsMenu />;
 }
 async function render() {
   await act(async () =>
     root.render(
       <MemoryRouter initialEntries={[{ pathname: "/", state: {} }]}>
-        <SidebarSortProvider>
+        <CollectionFilterProvider>
           <PinsContext.Provider
             value={{
               pins,
@@ -140,7 +140,7 @@ async function render() {
               </TopicsContext.Provider>
             </FeedsContext.Provider>
           </PinsContext.Provider>
-        </SidebarSortProvider>
+        </CollectionFilterProvider>
       </MemoryRouter>
     )
   );
@@ -166,15 +166,6 @@ beforeEach(() => {
     selected = callback;
     return unlisten;
   });
-  let sortChanged: (mode: string) => void;
-  mocks.platform.getSidebarSort.mockResolvedValue("unread");
-  mocks.platform.onSidebarSortChanged.mockImplementation(async (callback) => {
-    sortChanged = callback;
-    return vi.fn();
-  });
-  mocks.platform.setSidebarSort.mockImplementation(async (value) =>
-    sortChanged(value)
-  );
   mocks.storage.getViewState.mockResolvedValue(undefined);
   mocks.storage.setViewState.mockResolvedValue(undefined);
   mocks.setPin.mockResolvedValue(undefined);
@@ -199,22 +190,23 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-it("shares sidebar sorting and updates titles, counts and membership", async () => {
+it("shares the sidebar order and updates titles, counts and membership", async () => {
   await render();
+  await act(async () => chooseFilter("unread"));
   expect(items().map((i) => i.title)).toEqual([
     "Zulu Feed",
     "Alpha Topic",
     "Article",
     "example.com",
   ]);
-  await act(async () => setSort("alphabetical"));
+  await act(async () => chooseFilter("all"));
   expect(items().map((i) => i.title)).toEqual([
     "Alpha Topic",
     "Article",
     "example.com",
     "Zulu Feed",
   ]);
-  await act(async () => setSort("unread"));
+  await act(async () => chooseFilter("unread"));
   expect(items().map((i) => i.title)).toEqual([
     "Zulu Feed",
     "Alpha Topic",
@@ -358,6 +350,7 @@ it("projects nested sorted submenus, empty groups, and current descendant naviga
     { type: "site", hostname: "example.com" },
   ];
   await render();
+  await act(async () => chooseFilter("unread"));
   expect(items().map((item) => item.title)).toEqual([
     "Research",
     "Empty group",
@@ -372,7 +365,7 @@ it("projects nested sorted submenus, empty groups, and current descendant naviga
   const articleKey = items()[0].children?.[2].children?.[0].key;
   await act(async () => selected(articleKey!));
   expect(router.state.articleScopeId).toBe("article");
-  await act(async () => setSort("alphabetical"));
+  await act(async () => chooseFilter("all"));
   expect(items().map((item) => item.title)).toEqual([
     "Empty group",
     "example.com",

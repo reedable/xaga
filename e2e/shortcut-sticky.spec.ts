@@ -89,11 +89,7 @@ for (const [height, theme] of [
       (await geometry(page, "research")).height
     );
     const accessible = await groupButton(page, "research").ariaSnapshot();
-    const count = heading(page, "research")
-      .locator("[data-unread-count]")
-      .locator("..");
     await heading(page, "research").hover();
-    await expect(count).toHaveCSS("opacity", "0");
     expect(await groupButton(page, "research").ariaSnapshot()).toBe(accessible);
     const actions = control(
       heading(page, "research"),
@@ -182,7 +178,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
       "aria-expanded",
       "false"
     );
-    await control(page, "button", "sidebar-sort-trigger").click();
+    await control(page, "button", "sidebar-filter-trigger").click();
     await control(page, "textbox", "filter-collections").fill("Collection 10");
     await page.keyboard.press("Escape");
     await expect(groupButton(page, "background")).toHaveAttribute(
@@ -199,7 +195,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
         exact: true,
       })
     ).toBeVisible();
-    await control(page, "button", "sidebar-sort-trigger").click();
+    await control(page, "button", "sidebar-filter-trigger").click();
     await control(page, "button", "clear-collection-filter").click();
     await page.keyboard.press("Escape");
     await expect(groupButton(page, "background")).toHaveAttribute(

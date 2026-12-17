@@ -7,7 +7,8 @@ import type {
   SavedHistoryDestination,
 } from "../readingHistory";
 import type { FetchSettings, FetchSettingChange } from "./fetchSettings";
-import type { SidebarSortMode } from "../sidebarSort";
+import type { CollectionFilter } from "../collectionFilter";
+import type { Counts } from "../utils/collectionCounts";
 import type { ImageRecovery } from "../text/imageReferences";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { createContext, useContext } from "react";
@@ -221,9 +222,15 @@ export interface Platform {
     period: HistoryPeriod,
     asOf: string,
     after: HistoryPosition | null,
-    savedOnly: boolean,
+    filter: CollectionFilter,
     text: string
   ): Promise<HistoryPage>;
+  /** The counts of each period, in the order requested. */
+  countHistoryEntries(
+    signal: AbortSignal,
+    periods: HistoryPeriod[],
+    asOf: string
+  ): Promise<Counts[]>;
   onEmbeddingStartupChanged(
     callback: (status: EmbeddingStartupStatus) => void
   ): Promise<UnlistenFn>;
@@ -420,10 +427,10 @@ export interface Platform {
   setHtmlReaderFontFamily(value: string): Promise<void>;
   setHtmlReaderFontSize(value: number): Promise<void>;
   setHtmlReaderLineHeight(value: number): Promise<void>;
-  getSidebarSort(): Promise<SidebarSortMode>;
-  setSidebarSort(value: SidebarSortMode): Promise<void>;
-  onSidebarSortChanged(
-    callback: (value: SidebarSortMode) => void
+  /** Checks the native View menu's item for the current filter. */
+  setCollectionFilterMenu(value: CollectionFilter): Promise<void>;
+  onCollectionFilterSelected(
+    callback: (value: CollectionFilter) => void
   ): Promise<UnlistenFn>;
   getShowSidebar(): Promise<boolean>;
   setShowSidebar(value: boolean): Promise<void>;
@@ -520,7 +527,8 @@ export interface Platform {
     filter?: Filter
   ): Promise<ListEntity[]>;
   countTagUnread(signal: AbortSignal, tagIds: string[]): Promise<number>;
-  countTagSaved(signal: AbortSignal, tagIds: string[]): Promise<number>;
+  /** The counts of every Tag that has an unread or Saved item. */
+  countTags(signal: AbortSignal): Promise<({ id: string } & Counts)[]>;
   readTagStatus(signal: AbortSignal): Promise<TagSnapshot>;
   renameTag(id: string, name: string): Promise<TagSnapshot>;
   deleteTag(id: string, smartFolderIds: string[]): Promise<TagSnapshot>;

@@ -1,4 +1,4 @@
-import { control } from "./fixtures";
+import { expectFilter, selectFilter, control } from "./fixtures";
 import {
   test,
   expect,
@@ -31,15 +31,15 @@ for (const scope of ["article", "all", "topic", "feed"] as const) {
       await control(page, "list", "sidebar-topics-list")
         .getByRole("button", { name: "Everyday discoveries", exact: true })
         .click();
-      await control(page, "button", "filter-all").click();
+      await selectFilter(page, "all");
     } else if (scope === "feed") {
       await control(page, "button", "sidebar-feeds-toggle").click();
       await control(page, "list", "sidebar-feeds-list")
         .getByRole("button", { name: "Field notes", exact: true })
         .click();
-      await control(page, "button", "filter-all").click();
+      await selectFilter(page, "all");
     } else {
-      await control(page, "button", "filter-all").click();
+      await selectFilter(page, "all");
     }
     const annotation = page.getByRole("button", { name: passage });
     if (scope !== "feed") {
@@ -81,10 +81,6 @@ for (const scope of ["article", "all", "topic", "feed"] as const) {
     await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
       garden
     );
-    if (scope !== "article")
-      await expect(control(page, "button", "filter-all")).toHaveAttribute(
-        "aria-pressed",
-        "true"
-      );
+    if (scope !== "article") await expectFilter(page, "all");
   });
 }

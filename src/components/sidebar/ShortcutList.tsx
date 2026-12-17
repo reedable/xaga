@@ -17,7 +17,7 @@ import {
   Tooltip,
   useMediaQuery,
 } from "@mui/material";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import ShortcutTree from "./ShortcutTree";
 import {
@@ -28,11 +28,10 @@ import {
 } from "../../utils/projectPinTree";
 import useAbortController from "../../hooks/useAbortController";
 import { useFeeds } from "../../hooks/useFeeds";
-import { useSidebarSort } from "../../hooks/useSidebarSort";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
 import { isEntry, isFeed, isTopic, isSite } from "../../types";
-import sortSidebarCollections from "../../utils/sortSidebarCollections";
 import ExpandableList from "./ExpandableList";
 import css from "./ShortcutList.module.css";
 import SidebarEntity from "./SidebarEntity";
@@ -44,8 +43,6 @@ type ShortcutListProps = {
   missing?: PinTarget[];
   hierarchy?: ShortcutNode[];
   filter?: string;
-  unreadOnly?: boolean;
-  savedOnly?: boolean;
   isExpanded?: boolean;
   shortcuts: ShortcutTarget[];
   onClickHeader: () => void;
@@ -55,8 +52,6 @@ export default function ShortcutList({
   missing = [],
   hierarchy,
   filter = "",
-  unreadOnly = false,
-  savedOnly = false,
   isExpanded = false,
   shortcuts,
   onClickHeader,
@@ -78,11 +73,7 @@ export default function ShortcutList({
   } = state;
   const [, abortControllerRef] = useAbortController();
   const { loadingFeedIds } = useFeeds(abortControllerRef);
-  const [sortMode] = useSidebarSort();
-  const sortedShortcuts = useMemo(
-    () => sortSidebarCollections(shortcuts, sortMode),
-    [shortcuts, sortMode]
-  );
+  const { countKind } = useCollectionFilter();
 
   return (
     <ExpandableList
@@ -144,17 +135,15 @@ export default function ShortcutList({
         nodes={
           hierarchy ??
           projectPinTree(
-            [...sortedShortcuts.map(shortcutReference), ...missing],
-            sortedShortcuts,
-            sortMode,
+            [...shortcuts.map(shortcutReference), ...missing],
+            shortcuts,
+            countKind,
             () => false
           )
         }
         filter={filter}
-        unreadOnly={unreadOnly}
-        savedOnly={savedOnly}
         createRequest={createRequest}
-        renderTarget={(node, unreadCount) => {
+        renderTarget={(node, count) => {
           const shortcut = node.target;
           if (shortcut?.__kind === "smart-folder")
             return (
@@ -170,15 +159,13 @@ export default function ShortcutList({
                     ? () => (
                         <span
                           data-testid="smart-folder-count-unavailable"
-                          aria-label="Error: unread count unavailable"
+                          aria-label="Error: a saved Topic or Tag is unavailable"
                           role="img"
                         >
                           —
                         </span>
                       )
-                    : shortcut.unreadCount > 0
-                      ? () => unreadCount
-                      : undefined
+                    : () => count
                 }
               />
             );
@@ -227,9 +214,7 @@ export default function ShortcutList({
               }
               onSelectCollection={selectShortcutTarget}
               renderSecondaryAction={
-                !isEntry(shortcut) && shortcut.unreadCount > 0
-                  ? () => unreadCount
-                  : undefined
+                isEntry(shortcut) ? undefined : () => count
               }
             />
           ) : node.reference.type !== "group" ? (

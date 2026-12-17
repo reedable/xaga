@@ -2,7 +2,9 @@ import { useHistoryNavigation } from "../providers/HistoryNavigationContext";
 import { historyCollection, historyPeriodFromId } from "../readingHistory";
 import { useCallback, useContext, useMemo } from "react";
 import { usePins } from "../providers/PinsContext";
-import { useSidebarSort } from "./useSidebarSort";
+import { useCollectionFilter } from "./useCollectionFilter";
+import { useHistoryCounts } from "../providers/HistoryCountsContext";
+import { findCounts } from "../utils/collectionCounts";
 import { projectPinTree } from "../utils/projectPinTree";
 import FeedsContext from "../providers/FeedsContext";
 import TopicsContext from "../providers/TopicsContext";
@@ -12,14 +14,14 @@ import { useMissingPins } from "./useMissingPins";
 import { useSmartFolders } from "../providers/SmartFoldersContext";
 import { TagsContext } from "../providers/TagsContext";
 import { findPinnedTag } from "../utils/tags";
-import { usePinnedTagCounts } from "../providers/PinnedTagCountsContext";
+import { useTagCounts } from "../providers/TagCountsContext";
 
 /** The same resolved targets serve sidebar and native menu presentation. */
 export function useShortcutTargets() {
   const entries = usePinnedEntries();
   const { tree, pins } = usePins();
   const historyEnabled = useHistoryNavigation()?.enabled ?? false;
-  const [sortMode] = useSidebarSort();
+  const { countKind } = useCollectionFilter();
   const feeds = useContext(FeedsContext);
   const topics = useContext(TopicsContext);
   const sites = useContext(SitesContext);
@@ -30,7 +32,8 @@ export function useShortcutTargets() {
   const missing = useMissingPins(entries, feedItems, topicItems);
   const smartFolders = useSmartFolders();
   const tagState = useContext(TagsContext);
-  const pinnedTagCounts = usePinnedTagCounts();
+  const tagCounts = useTagCounts();
+  const historyCounts = useHistoryCounts();
   const targets = useMemo(
     () => [
       ...(sites.pinnedSites ?? []),
@@ -39,9 +42,10 @@ export function useShortcutTargets() {
         id: folder.id,
         title: folder.name,
         entryCount: 0,
-        // An unavailable count contributes zero to sorting and totals.
+        // An unavailable folder has no items, so Unread and Saved hide it.
         unreadCount: smartFolders.status.get(folder.id)?.unreadCount ?? 0,
         savedCount: smartFolders.status.get(folder.id)?.savedCount ?? 0,
+        countPending: !smartFolders.status.has(folder.id),
         unavailable: !!smartFolders.status.get(folder.id)?.unavailable,
       })),
       ...pins.flatMap((pin) => {
@@ -57,8 +61,7 @@ export function useShortcutTargets() {
                 id: pin.id,
                 title: tag.name,
                 entryCount: 0,
-                unreadCount: 0,
-                savedCount: pinnedTagCounts.saved.get(pin.id) ?? 0,
+                ...findCounts(tagCounts, tag.id),
               },
             ]
           : [];
@@ -67,10 +70,10 @@ export function useShortcutTargets() {
         ? pins.flatMap((pin) => {
             const period =
               pin.type === "history" ? historyPeriodFromId(pin.id) : undefined;
-            return period ? [historyCollection(period)] : [];
+            return period ? [historyCollection(period, historyCounts)] : [];
           })
         : []),
-      // Article shortcuts show no counts and contribute zero to unread sorting.
+      // Article shortcuts show no counts and contribute zero to sorting.
       ...entries.map((entry) => ({
         ...entry,
         entryCount: 0,
@@ -95,7 +98,8 @@ export function useShortcutTargets() {
       smartFolders.status,
       tagState?.tags,
       tagState?.merging,
-      pinnedTagCounts.saved,
+      tagCounts,
+      historyCounts,
       pins,
       historyEnabled,
     ]
@@ -124,11 +128,11 @@ export function useShortcutTargets() {
       projectPinTree(
         tree,
         targets,
-        sortMode,
+        countKind,
         pending,
         (target) => target.type !== "history" || historyEnabled
       ),
-    [tree, targets, sortMode, pending, historyEnabled]
+    [tree, targets, countKind, pending, historyEnabled]
   );
   return { targets, missing, pending, hierarchy };
 }

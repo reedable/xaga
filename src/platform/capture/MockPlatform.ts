@@ -4,7 +4,7 @@ import {
 } from "../../components/list/startupViewSnapshot";
 import { emitDocumentConflict } from "../../events/documentConflict";
 import type { FetchSettings } from "../fetchSettings";
-import type { SidebarSortMode } from "../../sidebarSort";
+import type { CollectionFilter } from "../../collectionFilter";
 import type { Platform } from "../Platform";
 import type { Entry, Filter, ListEntity, Topic, Annotation } from "../../types";
 import { pinKey, pinTargets, type PinNode, type PinNodeRef } from "../../pins";
@@ -111,7 +111,6 @@ export class MockPlatform implements Platform {
   private refreshOnStartup = false;
   private settingsAttempts = 0;
   private theme = "light";
-  private sidebarSort: SidebarSortMode = "unread";
 
   constructor(theme: "light" | "dark" = "light") {
     this.theme = theme;
@@ -196,11 +195,6 @@ export class MockPlatform implements Platform {
           members: [],
         });
     }
-    if (
-      globalThis.localStorage?.getItem("xaga-capture-sidebar-sort") ===
-      "alphabetical"
-    )
-      this.sidebarSort = "alphabetical";
   }
   private sidebar = true;
   private view = "reader";
@@ -672,15 +666,11 @@ export class MockPlatform implements Platform {
       .filter((year) => year < current)
       .sort((a, b) => b - a);
   };
-  listHistoryEntries: Platform["listHistoryEntries"] = async (
-    signal,
-    period,
-    asOf,
-    after,
-    savedOnly,
-    text
-  ) => {
-    signal.throwIfAborted();
+  /** The available articles visited in a period, latest visit first. */
+  private historyRows(
+    period: import("../../readingHistory").HistoryPeriod,
+    asOf: string
+  ) {
     const now = new Date(asOf);
     const year = now.getFullYear();
     const dayMs = 24 * 60 * 60 * 1000;
@@ -712,24 +702,47 @@ export class MockPlatform implements Platform {
       if (!previous || compare(visit, previous) < 0)
         latest.set(visit.entryId, visit);
     }
-    const lower = text.toLowerCase();
     const rows = [...latest.values()].sort(compare).flatMap((visit) => {
-      if (after && compare(visit, after) <= 0) return [];
       const article = this.data.articles.find(({ id }) => id === visit.entryId);
-      if (
-        !article ||
-        article.isTrashed ||
-        (savedOnly && !this.isSaved(article))
-      )
-        return [];
-      if (
-        ![article.title, article.url, article.description].some((value) =>
+      return article && !article.isTrashed ? [{ visit, article }] : [];
+    });
+    return { rows, compare };
+  }
+  countHistoryEntries: Platform["countHistoryEntries"] = async (
+    signal,
+    periods,
+    asOf
+  ) => {
+    signal.throwIfAborted();
+    return periods.map((period) => {
+      const articles = this.historyRows(period, asOf).rows.map(({ article }) =>
+        this.project(article)
+      );
+      return {
+        unreadCount: this.filter(articles, "unread").length,
+        savedCount: this.filter(articles, "saved").length,
+      };
+    });
+  };
+  listHistoryEntries: Platform["listHistoryEntries"] = async (
+    signal,
+    period,
+    asOf,
+    after,
+    filter,
+    text
+  ) => {
+    signal.throwIfAborted();
+    const lower = text.toLowerCase();
+    const { rows: visited, compare } = this.historyRows(period, asOf);
+    const rows = visited.filter(
+      ({ visit, article }) =>
+        (!after || compare(visit, after) > 0) &&
+        this.filter([this.project(article)], filter).length > 0 &&
+        [article.title, article.url, article.description].some((value) =>
           value?.toLowerCase().includes(lower)
         )
-      )
-        return [];
-      return [{ visit, article }];
-    });
+    );
     const page = rows.slice(0, 128);
     return {
       entries: page.map(({ article }) => this.project(article)),
@@ -826,7 +839,7 @@ export class MockPlatform implements Platform {
     }
     await saveStartupView(await this.getLibrary(), {
       collection: { kind: "topic", id: "observations" },
-      filter: "all",
+      filter: this.scenario === "startup-view-unread" ? "unread" : "all",
       text: "",
       filterTagIds: [],
       topicSort: "similarity",
@@ -973,7 +986,12 @@ export class MockPlatform implements Platform {
   getAllEntitiesCounts: Platform["getAllEntitiesCounts"] = async () =>
     this.scenario === "upgrade-read-failure" && this.upgrade.state === "failed"
       ? null
-      : this.counts(this.data.articles.map((a) => a.id));
+      : {
+          ...this.counts(this.data.articles.map((a) => a.id)),
+          savedCount: (
+            await this.listAllEntities(new AbortController().signal, "saved")
+          ).length,
+        };
   readEntry: Platform["readEntry"] = async (_signal, id) =>
     this.project(this.article(id));
   listTrashedEntries: Platform["listTrashedEntries"] = async () =>
@@ -1609,11 +1627,18 @@ export class MockPlatform implements Platform {
       ids.every((id) => this.data.assignments[entity.id]?.includes(id))
     ).length;
   };
-  countTagSaved: Platform["countTagSaved"] = async (signal, ids) => {
-    const entities = await this.listAllEntities(signal, "saved");
-    return entities.filter((entity) =>
-      ids.every((id) => this.data.assignments[entity.id]?.includes(id))
-    ).length;
+  countTags: Platform["countTags"] = async (signal) => {
+    const unread = await this.listAllEntities(signal, "unread");
+    const saved = await this.listAllEntities(signal, "saved");
+    const count = (entities: ListEntity[], id: string) =>
+      entities.filter((entity) =>
+        this.data.assignments[entity.id]?.includes(id)
+      ).length;
+    return this.data.tags.map(({ id }) => ({
+      id,
+      unreadCount: count(unread, id),
+      savedCount: count(saved, id),
+    }));
   };
   renameTag: Platform["renameTag"] = async (id, name) => {
     const tag = this.data.tags.find((t) => t.id === id);
@@ -1664,21 +1689,22 @@ export class MockPlatform implements Platform {
           members: [],
         });
     }
-    if (
-      globalThis.localStorage?.getItem("xaga-capture-sidebar-sort") ===
-      "alphabetical"
-    )
-      this.sidebarSort = "alphabetical";
     this.emit("onThemeChangedFromSettings", theme);
   };
-  getSidebarSort: Platform["getSidebarSort"] = async () => this.sidebarSort;
-  setSidebarSort: Platform["setSidebarSort"] = async (value) => {
-    globalThis.localStorage?.setItem("xaga-capture-sidebar-sort", value);
-    this.sidebarSort = value;
-    this.emit("onSidebarSortChanged", value);
+  setCollectionFilterMenu: Platform["setCollectionFilterMenu"] = async (
+    value
+  ) => {
+    this.collectionFilterMenu = value;
   };
-  onSidebarSortChanged: Platform["onSidebarSortChanged"] = (callback) =>
-    this.subscribe("onSidebarSortChanged", callback);
+  onCollectionFilterSelected: Platform["onCollectionFilterSelected"] = (
+    callback
+  ) => this.subscribe("onCollectionFilterSelected", callback);
+  /** The View menu item that the native menu would show checked. */
+  collectionFilterMenu: CollectionFilter = "all";
+  /** Chooses a View menu item, as the native menu does. */
+  selectCollectionFilterMenu(value: CollectionFilter) {
+    this.emit("onCollectionFilterSelected", value);
+  }
   getShowSidebar: Platform["getShowSidebar"] = async () => this.sidebar;
   setShowSidebar: Platform["setShowSidebar"] = async (show) => {
     if (this.sidebar === show) return;

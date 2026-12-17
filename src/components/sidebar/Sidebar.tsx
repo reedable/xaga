@@ -1,6 +1,6 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
-import SidebarSortControl from "./SidebarSortControl";
+import SidebarFilterControl from "./SidebarFilterControl";
 import { DeleteOutlined, Newspaper, Refresh } from "@mui/icons-material";
 import {
   ButtonBase,
@@ -15,7 +15,14 @@ import { ALL_ENTITIES, TRASH } from "../../Shortcuts";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
 import useRouter from "../../hooks/useRouter";
 import SidebarEntity from "./SidebarEntity";
-import UnreadCount from "./UnreadCount";
+import CollectionCount from "./CollectionCount";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useTagCounts } from "../../providers/TagCountsContext";
+import {
+  findCounts,
+  matchesCount,
+  type Counted,
+} from "../../utils/collectionCounts";
 import useAbortController from "../../hooks/useAbortController";
 import { useFeeds } from "../../hooks/useFeeds";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
@@ -33,18 +40,13 @@ import { useTags } from "../../providers/TagsContext";
 import SiteList from "./SiteList";
 import HistoryList from "./HistoryList";
 import { SidebarListLayoutContext } from "./SidebarListLayoutContext";
-import type { Countable } from "../../types";
 import type { ListType } from "../../providers/ExpandedListContext";
 
 type SidebarProps = {
   className?: string;
   historyYears?: number[];
-  filter: string;
-  onFilterChange: (filter: string) => void;
-  unreadOnly: boolean;
-  onUnreadOnlyChange: (value: boolean) => void;
-  savedOnly: boolean;
-  onSavedOnlyChange: (value: boolean) => void;
+  nameFilter: string;
+  onNameFilterChange: (text: string) => void;
   onAddFeed: () => void;
   onAddTopic: () => void;
   startupListStatus?: StartupListStatus;
@@ -54,12 +56,8 @@ type SidebarProps = {
 export function Sidebar({
   className,
   historyYears,
-  filter,
-  onFilterChange,
-  unreadOnly,
-  onUnreadOnlyChange,
-  savedOnly,
-  onSavedOnlyChange,
+  nameFilter,
+  onNameFilterChange,
   onAddFeed,
   onAddTopic,
   libraryBadgeRef,
@@ -97,15 +95,14 @@ export function Sidebar({
 
   const { expandedList, setExpandedList } = useSidebar(abortControllerRef);
   const { sites } = useSites(abortControllerRef);
-  const filterUnread = indexing && unreadOnly;
-  const filterSaved = indexing && savedOnly;
-  const normalizedFilter = filter.trim().toLocaleLowerCase();
+  const { countKind } = useCollectionFilter();
+  const tagCounts = useTagCounts();
+  const normalizedFilter = nameFilter.trim().toLocaleLowerCase();
   const matchesFilter = useCallback(
-    ({ title, unreadCount, savedCount }: Countable & { title: string }) =>
-      title.toLocaleLowerCase().includes(normalizedFilter) &&
-      (!filterUnread || unreadCount > 0) &&
-      (!filterSaved || savedCount > 0),
-    [filterSaved, filterUnread, normalizedFilter]
+    (collection: Counted & { title: string }) =>
+      collection.title.toLocaleLowerCase().includes(normalizedFilter) &&
+      matchesCount(collection, countKind),
+    [countKind, normalizedFilter]
   );
   const filteredTopics = useMemo(
     () => topics.filter(matchesFilter),
@@ -118,6 +115,14 @@ export function Sidebar({
   const filteredSites = useMemo(
     () => sites.filter(matchesFilter),
     [matchesFilter, sites]
+  );
+
+  const filteredTags = useMemo(
+    () =>
+      tags.filter((tag) =>
+        matchesFilter({ title: tag.name, ...findCounts(tagCounts, tag.id) })
+      ),
+    [matchesFilter, tags, tagCounts]
   );
 
   const historyEnabled = historyYears !== undefined;
@@ -251,15 +256,11 @@ export function Sidebar({
             Update
           </ButtonBase>
         ) : null}
-        <SidebarSortControl
+        <SidebarFilterControl
           className={css.ToolbarButton}
           menuAnchor={() => toolbarRef.current}
-          filter={filter}
-          onFilterChange={onFilterChange}
-          unreadOnly={filterUnread}
-          onUnreadOnlyChange={indexing ? onUnreadOnlyChange : undefined}
-          savedOnly={filterSaved}
-          onSavedOnlyChange={indexing ? onSavedOnlyChange : undefined}
+          nameFilter={nameFilter}
+          onNameFilterChange={onNameFilterChange}
         />
         <Tooltip
           title={
@@ -297,9 +298,7 @@ export function Sidebar({
           }
           onSelectCollection={selectShortcutTarget}
           renderSecondaryAction={
-            counts
-              ? () => <UnreadCount count={counts.unreadCount} />
-              : undefined
+            counts ? () => <CollectionCount collection={counts} /> : undefined
           }
         />
         <SidebarEntity
@@ -325,9 +324,7 @@ export function Sidebar({
               <ShortcutList
                 shortcuts={pinnedTargets}
                 hierarchy={hierarchy}
-                filter={filter}
-                unreadOnly={filterUnread}
-                savedOnly={filterSaved}
+                filter={nameFilter}
                 missing={missingPins}
                 onClickHeader={() => handleExpandedList("SHORTCUTS")}
                 isExpanded={selectedList === "SHORTCUTS"}
@@ -368,9 +365,7 @@ export function Sidebar({
               />
 
               <TagList
-                tags={tags.filter((tag) =>
-                  tag.name.toLowerCase().includes(normalizedFilter)
-                )}
+                tags={filteredTags}
                 isExpanded={selectedList === "TAGS"}
                 onClickHeader={() => handleExpandedList("TAGS")}
               />

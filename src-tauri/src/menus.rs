@@ -129,7 +129,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(app, "find", "Find\u{2026}", false, Some("cmd+f"))?,
         ],
     )?;
-    let sidebar_sort_items = sidebar_sort::build(app)?;
+    let filter_items = collection_filter::build(app)?;
     let view_menu = Submenu::with_id_and_items(
         app,
         "view_menu",
@@ -169,8 +169,9 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 true,
                 None::<&str>,
             )?,
-            &sidebar_sort_items[0],
-            &sidebar_sort_items[1],
+            &filter_items[0],
+            &filter_items[1],
+            &filter_items[2],
             &PredefinedMenuItem::separator(app)?,
             &CheckMenuItem::with_id(
                 app,
@@ -304,16 +305,6 @@ pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
             update_theme_checkmarks(app, theme);
             events::emit_app(app, events::AppEvent::MenuSetTheme(theme.to_string()));
         }
-        id @ ("sidebar_sort_unread" | "sidebar_sort_name") => {
-            let value = sidebar_sort::selection(id).unwrap();
-            if let Err(error) =
-                commands::settings::save_sidebar_sort(app, &app.state::<AppState>(), value)
-            {
-                // Native check items toggle before their handler; restore the saved state on refusal.
-                sidebar_sort::update(app, *app.state::<AppState>().sidebar_sort.read().unwrap());
-                events::emit_app(app, events::AppEvent::Error(error.serialized()));
-            }
-        }
         "show_sidebar" => {
             let checked = app
                 .menu()
@@ -346,7 +337,11 @@ pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
             app.exit(0);
         }
         id => {
-            if let Some(key) = shortcuts_menu::selection(id)
+            if let Some(filter) = collection_filter::selection(id) {
+                // A native check item toggles itself before this handler runs.
+                collection_filter::update(app, filter);
+                events::emit_app(app, events::AppEvent::MenuCollectionFilter(filter));
+            } else if let Some(key) = shortcuts_menu::selection(id)
                 && app.state::<AppState>().document_indexing()
             {
                 // Native menus belong to the app; shortcut navigation belongs

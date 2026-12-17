@@ -61,18 +61,18 @@ for (const height of [900, 480]) {
     }).toPass({ timeout: 5_000 });
     await expect(last).toHaveClass(/Mui-selected/);
 
-    await control(page, "button", "sidebar-sort-trigger").click();
+    await control(page, "button", "sidebar-filter-trigger").click();
     const filter = control(page, "textbox", "filter-collections");
     await filter.fill("Collection 00");
     await page.keyboard.press("Escape");
     await expect(first).toBeInViewport();
     await expect(last).toHaveCount(0);
-    await control(page, "button", "sidebar-sort-trigger").click();
+    await control(page, "button", "sidebar-filter-trigger").click();
     await filter.fill("no matching collection");
     await page.keyboard.press("Escape");
     await expect(list.getByRole("listitem")).toHaveCount(0);
     await expect(list.locator("[data-virtuoso-scroller]")).toHaveCount(0);
-    await control(page, "button", "sidebar-sort-trigger").click();
+    await control(page, "button", "sidebar-filter-trigger").click();
     await control(page, "button", "clear-collection-filter").click();
     await page.keyboard.press("Escape");
     await expect(first).toBeVisible();
@@ -96,7 +96,7 @@ test("Tab and Shift+Tab traverse virtual rows and leave the list at its boundari
     .and(page.locator('[data-value="TOPICS"]'))
     .click();
   const list = control(page, "list", "sidebar-topics-list");
-  await control(page, "button", "sidebar-sort-trigger").click();
+  await control(page, "button", "sidebar-filter-trigger").click();
   await control(page, "textbox", "filter-collections").fill("Collection");
   await page.keyboard.press("Escape");
   await list

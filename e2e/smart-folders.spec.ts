@@ -1,4 +1,6 @@
 import {
+  expectFilter,
+  selectFilter,
   control,
   expect,
   startCapture,
@@ -55,13 +57,11 @@ test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
   await control(dialog, "button", "save").click();
   await expect(dialog).toBeHidden();
 
-  const savedFilter = control(page, "button", "filter-unread");
-  await expect(savedFilter).toHaveAttribute("aria-pressed", "true");
+  await selectFilter(page, "unread");
   await folderShortcut(page).click();
-  await expect(control(page, "button", "filter-all")).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+  // Opening a collection never changes the filter.
+  await expectFilter(page, "unread");
+  await selectFilter(page, "all");
   const rows = page.getByTestId("entity-list-scroller").getByRole("button");
   await expect(rows.first()).toBeVisible();
   const all = await rows.count();
@@ -72,7 +72,7 @@ test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
   await expect.poll(() => rows.count()).toBeLessThan(all);
 
   await control(page, "button", "all-items").click();
-  await expect(savedFilter).toHaveAttribute("aria-pressed", "true");
+  await expectFilter(page, "all");
 
   await folderShortcut(page).click();
   await folderAction(page, "remove-node");
@@ -100,7 +100,7 @@ test("Saved keeps uncolored tagged articles and annotations in a Smart Folder", 
   });
   await expect(plain).toBeVisible();
 
-  await control(page, "button", "filter-saved").click();
+  await selectFilter(page, "saved");
   await expect(plain).toHaveCount(0);
   await expect(tagged).toBeVisible();
   await expect(annotation).toBeVisible();
@@ -146,7 +146,7 @@ test("Back skips a history entry for a removed Smart Folder", async ({
   const rows = page.getByTestId("entity-list-scroller").getByRole("button");
   await rows.first().click();
   await control(page, "button", "all-items").click();
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await rows.nth(1).click();
   await folderAction(page, "remove-node");
 
@@ -205,10 +205,11 @@ test("the Shortcuts header also creates a Folder", async ({ page }) => {
 
 test("the unread count follows reading status", async ({ page }) => {
   await control(await openCreation(page), "button", "save").click();
+  await selectFilter(page, "unread");
   const row = folderShortcut(page).locator(
-    "xpath=ancestor::*[.//*[@data-unread-count]][1]"
+    "xpath=ancestor::*[.//*[@data-collection-count]][1]"
   );
-  const count = row.locator("[data-unread-count]").first();
+  const count = row.locator("[data-collection-count]").first();
   await expect(count).toBeVisible();
   const before = await count.textContent();
 

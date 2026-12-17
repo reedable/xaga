@@ -1,4 +1,5 @@
 import {
+  selectFilterFromMenu,
   test,
   expect,
   startCapture,
@@ -57,7 +58,7 @@ test("Recoloring from the annotation pop-up preserves the selected passage and c
   await control(page, "button", "blue").click();
   const comment = "Keep this observation";
   await control(page, "textbox", "annotation-comment").fill(comment);
-  await control(page, "button", "filter-saved").click();
+  await selectFilterFromMenu(page, "saved");
   const passage = page.getByRole("button", { name: /^Small changes/ });
   await passage.click();
   await expect(passage).toHaveClass(/Mui-selected/);

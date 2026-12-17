@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createRoot } from "react-dom/client";
 import ErrorSinkProvider from "./providers/ErrorSinkProvider";
 import App from "./App";
+import type { CollectionFilter } from "./collectionFilter";
 import "@reedable/lliwio-css/colors.css";
 import "@reedable/lliwio-css/semanticColors.css";
 import "./index.css";
@@ -41,6 +42,15 @@ if (isCaptureMode) {
         location.reload();
       },
       setShowSidebar: (show: boolean) => platform.setShowSidebar(show),
+      // Stand in for the native View menu's Unread, Saved and All items.
+      selectCollectionFilterMenu: (value: CollectionFilter) => {
+        if ("selectCollectionFilterMenu" in platform)
+          platform.selectCollectionFilterMenu(value);
+      },
+      getCollectionFilterMenu: () =>
+        "collectionFilterMenu" in platform
+          ? platform.collectionFilterMenu
+          : undefined,
       setLibraryReadOnly: (readOnly: boolean) => {
         if ("setLibraryReadOnly" in platform)
           platform.setLibraryReadOnly(readOnly);

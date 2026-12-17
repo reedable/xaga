@@ -2,10 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createElement, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import UnreadCount from "../src/components/sidebar/UnreadCount";
+import CollectionCount from "../src/components/sidebar/CollectionCount";
 import { useAllEntitiesCounts } from "../src/hooks/useAllEntitiesCounts";
 import { PlatformContext } from "../src/platform/Platform";
 import { TauriPlatform } from "../src/platform/TauriPlatform";
+import { CollectionFilterContext } from "../src/providers/CollectionFilterContext";
 import { AllEntitiesCountsProvider } from "../src/providers/AllEntitiesCountsProvider";
 
 const id = "interactive-read-state";
@@ -88,15 +89,23 @@ function CountProbe() {
       countCommitted(performance.now());
     }
   }, [unread]);
-  return createElement(UnreadCount, { count: unread ?? 0 });
+  return createElement(CollectionCount, {
+    collection: counts ?? { unreadCount: 0, savedCount: 0 },
+  });
 }
 
 createRoot(document.querySelector("#counts")!).render(
   createElement(
     PlatformContext.Provider,
     { value: platform },
-    createElement(AllEntitiesCountsProvider, {
-      children: createElement(CountProbe),
-    })
+    createElement(
+      CollectionFilterContext.Provider,
+      {
+        value: { filter: "unread", countKind: "unread", setFilter: () => {} },
+      },
+      createElement(AllEntitiesCountsProvider, {
+        children: createElement(CountProbe),
+      })
+    )
   )
 );

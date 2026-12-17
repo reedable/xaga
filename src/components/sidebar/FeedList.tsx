@@ -1,17 +1,16 @@
-import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { Add, RssFeed } from "@mui/icons-material";
 import { IconButton, Tooltip } from "@mui/material";
 import { useCallback, useMemo } from "react";
 import useAbortController from "../../hooks/useAbortController";
 import { useFeeds } from "../../hooks/useFeeds";
-import { useSidebarSort } from "../../hooks/useSidebarSort";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
 import { type Feed } from "../../types";
-import sortSidebarCollections from "../../utils/sortSidebarCollections";
+import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import css from "./FeedList.module.css";
 import SidebarEntity from "./SidebarEntity";
-import UnreadCount from "./UnreadCount";
+import CollectionCount from "./CollectionCount";
 
 type FeedListProps = {
   isExpanded?: boolean;
@@ -29,15 +28,14 @@ export default function FeedList({
   onAddFeed,
   onClickHeader,
 }: FeedListProps) {
-  const indexing = useEmbeddingStartupState() !== "disabled";
   const { selectFeed, state } = useRouter();
   const { feedId } = state;
   const [, abortControllerRef] = useAbortController();
   const { loadingFeedIds } = useFeeds(abortControllerRef);
-  const [sortMode] = useSidebarSort();
+  const { countKind } = useCollectionFilter();
   const sortedFeeds = useMemo(
-    () => sortSidebarCollections(feeds, sortMode),
-    [feeds, sortMode]
+    () => sortCollections(feeds, countKind),
+    [feeds, countKind]
   );
 
   const handleSelectFeed = useCallback(
@@ -79,11 +77,7 @@ export default function FeedList({
           loading={loadingFeedIds.has(feed.id)}
           selected={feedId === feed.id}
           onSelectCollection={handleSelectFeed}
-          renderSecondaryAction={
-            indexing
-              ? () => <UnreadCount count={feed.unreadCount} />
-              : undefined
-          }
+          renderSecondaryAction={() => <CollectionCount collection={feed} />}
         />
       ))}
     </ExpandableList>

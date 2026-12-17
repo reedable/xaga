@@ -1,6 +1,6 @@
 import { ERROR_CODE, isAppError, type AppError } from "../errors";
 import { z } from "zod";
-import { SIDEBAR_SORT_MODES } from "../../sidebarSort";
+import { COLLECTION_FILTERS } from "../../collectionFilter";
 import type { PinNode } from "../../pins";
 import type {
   ArticleDiagnostic,
@@ -121,6 +121,7 @@ export const ReadEntryImagesSchema = z.array(z.string().nullable());
 export const AllEntitiesCountsSchema = z.object({
   entry_count: z.number(),
   unread_count: z.number(),
+  saved_count: z.number(),
 });
 
 const SiteSchema = z.object({
@@ -461,9 +462,15 @@ export const AnnotationReplacementSchema = z.object({
   entity: ListEntitySchema.transform(toListEntity),
 });
 
-export const SidebarSortSchema = z.enum(SIDEBAR_SORT_MODES);
+export const CollectionFilterSchema = z.enum(COLLECTION_FILTERS);
 export const TagIdsSchema = z.array(z.uuid({ version: "v4" }));
 export const CountSchema = z.number().int().nonnegative();
+const CountsSchema = z.object({
+  unreadCount: CountSchema,
+  savedCount: CountSchema,
+});
+export const HistoryCountsSchema = z.array(CountsSchema);
+export const TagCountsSchema = z.array(CountsSchema.extend({ id: z.string() }));
 
 export const AddedFeedSchema = z.object({
   feed: FeedSchema.transform(toFeed),

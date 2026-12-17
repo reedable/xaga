@@ -152,27 +152,45 @@ export function control(
     .and(target.or(target.getByRole(role, { includeHidden })));
 }
 
-/** Check the dropdown's accessible selected option without prescribing its copy. */
-export async function expectSidebarSort(
-  page: Page,
-  value: "unread" | "alphabetical"
-) {
-  await control(page, "combobox", "sidebar-sort-select").click();
-  await expect(
-    page.getByRole("option").and(page.locator(`[data-value="${value}"]`))
-  ).toHaveAttribute("aria-selected", "true");
+/** The one choice that filters both Sidebar collections and the open list. */
+type CollectionFilter = "unread" | "saved" | "all";
+
+/** Choose the filter in the Sidebar popup, as a person would. */
+export async function selectFilter(page: Page, filter: CollectionFilter) {
+  await control(page, "button", "sidebar-filter-trigger").click();
+  await control(page, "radio", `filter-${filter}`).check();
   await page.keyboard.press("Escape");
+  await expect(control(page, "radio", `filter-${filter}`)).toHaveCount(0);
 }
 
-export async function selectSidebarSort(
+/** Choose the filter from the native View menu, which also works without a Sidebar. */
+export async function selectFilterFromMenu(
   page: Page,
-  value: "unread" | "alphabetical"
+  filter: CollectionFilter
 ) {
-  await control(page, "combobox", "sidebar-sort-select").click();
-  await page
-    .getByRole("option")
-    .and(page.locator(`[data-value="${value}"]`))
-    .click();
+  await page.evaluate((value) => {
+    (
+      window as unknown as {
+        xagaCapture: { selectCollectionFilterMenu(value: string): void };
+      }
+    ).xagaCapture.selectCollectionFilterMenu(value);
+  }, filter);
+  await expectFilter(page, filter);
+}
+
+/** Read the View menu's checked item, without opening the popup or moving focus. */
+export async function expectFilter(page: Page, filter: CollectionFilter) {
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as {
+            xagaCapture?: { getCollectionFilterMenu(): string | undefined };
+          }
+        ).xagaCapture?.getCollectionFilterMenu()
+      )
+    )
+    .toBe(filter);
 }
 
 /** Exercise the native Show Sidebar preference through the capture adapter. */

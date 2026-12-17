@@ -393,7 +393,7 @@ const TRAINING = {
         objective:
           "Explain what a shortcut saves and what happens when its destination is unavailable.",
         paragraphs: [
-          "A shortcut can open an article, Feed, Topic, Tag, or the list of saved articles from a website. A Tag shortcut opens Tags browsing with only that tag selected and shows no unread count. Deleting the tag leaves its shortcut as an unavailable shortcut until the user removes it, and merging two tags keeps one shortcut. A shortcut points to existing content rather than making a copy. The library stores these references in `pins.yaml`.",
+          "A shortcut can open an article, Feed, Topic, Tag, or the list of saved articles from a website. A Tag shortcut opens Tags browsing with only that tag selected. Deleting the tag leaves its shortcut as an unavailable shortcut until the user removes it, and merging two tags keeps one shortcut. A shortcut points to existing content rather than making a copy. The library stores these references in `pins.yaml`.",
           "A Smart Folder is also listed under Shortcuts. It saves criteria and lists whatever currently matches them. Removing a Smart Folder removes its criteria and shortcut, and keeps the matching articles and annotations.",
           "When adding a shortcut, choose the top level or an existing folder. A collection edit form shows the shortcut’s current location. Saving a different location moves the shortcut, and choosing No shortcut removes it.",
           "Shortcut folders can have the same title in different locations. When an edit would create a duplicate folder path, Xaga shows the conflicting path and leaves the tree as it was. Existing duplicates stay visible so the user can resolve them.",

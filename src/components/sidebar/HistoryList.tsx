@@ -11,6 +11,10 @@ import {
   standardHistoryPeriods,
   type HistoryPeriod,
 } from "../../readingHistory";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useHistoryCounts } from "../../providers/HistoryCountsContext";
+import { matchesCount } from "../../utils/collectionCounts";
+import CollectionCount from "./CollectionCount";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
 
@@ -30,6 +34,8 @@ export default function HistoryList({
   const readOnly = useLibraryReadOnly();
   const indexing = useEmbeddingStartupState() !== "disabled";
   const { pushError } = useErrorSink();
+  const { countKind } = useCollectionFilter();
+  const counts = useHistoryCounts();
   const current =
     state.historyPeriod && historyCollection(state.historyPeriod).id;
   const periods: HistoryPeriod[] = [
@@ -37,9 +43,14 @@ export default function HistoryList({
     ...years.map((year) => ({ type: "year" as const, year })),
   ];
   const rows = periods
-    .map((period) => ({ period, collection: historyCollection(period) }))
-    .filter(({ collection }) =>
-      collection.title.toLowerCase().includes(filter)
+    .map((period) => ({
+      period,
+      collection: historyCollection(period, counts),
+    }))
+    .filter(
+      ({ collection }) =>
+        collection.title.toLowerCase().includes(filter) &&
+        matchesCount(collection, countKind)
     );
   return (
     <ExpandableList
@@ -69,29 +80,35 @@ export default function HistoryList({
             renderSecondaryAction={
               indexing
                 ? () => (
-                    <Tooltip
-                      title={readOnly ? "This library is read-only" : pinLabel}
-                    >
-                      <span>
-                        <IconButton
-                          size="small"
-                          disabled={readOnly}
-                          aria-label={pinLabel}
-                          data-testid={`history-pin:${id}`}
-                          onClick={() =>
-                            void setPin({ type: "history", id }, !pinned).catch(
-                              pushError
-                            )
-                          }
-                        >
-                          {pinned ? (
-                            <PushPin fontSize="small" />
-                          ) : (
-                            <PushPinOutlined fontSize="small" />
-                          )}
-                        </IconButton>
-                      </span>
-                    </Tooltip>
+                    <>
+                      <CollectionCount collection={collection} />
+                      <Tooltip
+                        title={
+                          readOnly ? "This library is read-only" : pinLabel
+                        }
+                      >
+                        <span>
+                          <IconButton
+                            size="small"
+                            disabled={readOnly}
+                            aria-label={pinLabel}
+                            data-testid={`history-pin:${id}`}
+                            onClick={() =>
+                              void setPin(
+                                { type: "history", id },
+                                !pinned
+                              ).catch(pushError)
+                            }
+                          >
+                            {pinned ? (
+                              <PushPin fontSize="small" />
+                            ) : (
+                              <PushPinOutlined fontSize="small" />
+                            )}
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                    </>
                   )
                 : undefined
             }

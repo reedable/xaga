@@ -1,13 +1,13 @@
 import { Language } from "@mui/icons-material";
 import { useCallback, useMemo } from "react";
-import { useSidebarSort } from "../../hooks/useSidebarSort";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
 import type { Site } from "../../types";
-import sortSidebarCollections from "../../utils/sortSidebarCollections";
+import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import css from "./SiteList.module.css";
 import SidebarEntity from "./SidebarEntity";
-import UnreadCount from "./UnreadCount";
+import CollectionCount from "./CollectionCount";
 
 type SiteListProps = {
   isExpanded?: boolean;
@@ -22,10 +22,10 @@ export default function SiteList({
 }: SiteListProps) {
   const { selectSite, state } = useRouter();
   const { siteHostname } = state;
-  const [sortMode] = useSidebarSort();
+  const { countKind } = useCollectionFilter();
   const sortedSites = useMemo(
-    () => sortSidebarCollections(sites, sortMode),
-    [sites, sortMode]
+    () => sortCollections(sites, countKind),
+    [sites, countKind]
   );
   const handleSelectSite = useCallback(
     (site: Site) => selectSite(site),
@@ -49,7 +49,7 @@ export default function SiteList({
           icon={Language}
           selected={siteHostname === site.id}
           onSelectCollection={handleSelectSite}
-          renderSecondaryAction={() => <UnreadCount count={site.unreadCount} />}
+          renderSecondaryAction={() => <CollectionCount collection={site} />}
         />
       ))}
     </ExpandableList>

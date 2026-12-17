@@ -1,4 +1,11 @@
-import { control, expect, openArticle, reader, test } from "./fixtures";
+import {
+  selectFilter,
+  control,
+  expect,
+  openArticle,
+  reader,
+  test,
+} from "./fixtures";
 
 const garden = "A garden for every season";
 const water = "Following the water";
@@ -19,7 +26,7 @@ test("Reader estimates only visible article text and updates when the body chang
   await openArticle(page, water);
   await expect(estimate).toHaveAttribute("datetime", "PT3M");
 
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, wood);
   await expect(reader(page).locator("article img")).toBeVisible();
   await expect(estimate).toHaveCount(0);

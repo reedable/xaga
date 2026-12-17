@@ -1,4 +1,5 @@
 import {
+  selectFilter,
   waitForCaptureReady,
   control,
   expect,
@@ -179,9 +180,7 @@ test("the unread collection filter keeps a pinned tag while its list has unread 
     name: "Outdoors",
     exact: true,
   });
-  await control(page, "button", "sidebar-sort-trigger").click();
-  await control(page, "checkbox", "filter-collections-unread").check();
-  await page.keyboard.press("Escape");
+  await selectFilter(page, "unread");
   await expect(shortcut).toBeVisible();
 
   // Opening the only tagged article reads it, so the tag has nothing unread.

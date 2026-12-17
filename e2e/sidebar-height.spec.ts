@@ -155,7 +155,7 @@ test("filtering reaches empty lists and clearing restores them in compact mode",
   await page.setViewportSize({ width: 1440, height: 480 });
   await startCapture(page);
   await chooseList(page, "TOPICS");
-  await control(page, "button", "sidebar-sort-trigger").click();
+  await control(page, "button", "sidebar-filter-trigger").click();
   await control(page, "textbox", "filter-collections").fill(
     "no matching collection"
   );
@@ -167,7 +167,7 @@ test("filtering reaches empty lists and clearing restores them in compact mode",
   await expect(
     control(page, "list", "sidebar-feeds-list").getByRole("button")
   ).toHaveCount(0);
-  await control(page, "button", "sidebar-sort-trigger").click();
+  await control(page, "button", "sidebar-filter-trigger").click();
   await control(page, "button", "clear-collection-filter").click();
   await page.keyboard.press("Escape");
   await expect(

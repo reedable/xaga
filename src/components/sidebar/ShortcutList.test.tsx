@@ -6,7 +6,7 @@ import type { Topic } from "../../types";
 import ShortcutList from "./ShortcutList";
 
 const mocks = vi.hoisted(() => ({
-  sortMode: "alphabetical",
+  countKind: null as "unread" | null,
   selectShortcutTarget: vi.fn(),
   state: {} as { articleScopeId?: string; siteHostname?: string },
 }));
@@ -40,8 +40,8 @@ vi.mock("../../hooks/useRouter", () => ({
 vi.mock("../../hooks/useAllEntitiesCounts", () => ({
   useAllEntitiesCounts: () => undefined,
 }));
-vi.mock("../../hooks/useSidebarSort", () => ({
-  useSidebarSort: () => [mocks.sortMode, vi.fn()],
+vi.mock("../../hooks/useCollectionFilter", () => ({
+  useCollectionFilter: () => ({ countKind: mocks.countKind }),
 }));
 vi.mock("./ExpandableList", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -66,10 +66,6 @@ vi.mock("./SidebarEntity", () => ({
     />
   ),
 }));
-vi.mock("./SidebarSortControl", () => ({
-  default: () => <div data-sort-control />,
-}));
-vi.mock("./UnreadCount", () => ({ default: () => null }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 const shortcuts: Topic[] = [
@@ -101,7 +97,7 @@ let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
-  mocks.sortMode = "alphabetical";
+  mocks.countKind = null;
   mocks.state = {};
   vi.clearAllMocks();
   container = document.createElement("div");
@@ -112,7 +108,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
 });
 
-it("renders sorted pinned collections without a per-section control", async () => {
+it("renders pinned collections in name order", async () => {
   await act(async () => {
     root.render(
       <ShortcutList isExpanded shortcuts={shortcuts} onClickHeader={vi.fn()} />
@@ -120,24 +116,14 @@ it("renders sorted pinned collections without a per-section control", async () =
   });
 
   expect(
-    [...container.firstElementChild!.children].map(
-      (element) =>
-        element.getAttribute("data-collection-title") ??
-        (element.hasAttribute("data-sort-control") ? "sort-control" : null)
+    [...container.firstElementChild!.children].map((element) =>
+      element.getAttribute("data-collection-title")
     )
   ).toEqual(["Alpha", "Zulu"]);
 });
 
-it("does not render the sort control while collapsed", async () => {
-  await act(async () => {
-    root.render(<ShortcutList shortcuts={shortcuts} onClickHeader={vi.fn()} />);
-  });
-
-  expect(container.querySelector("[data-sort-control]")).toBeNull();
-});
-
 it("sorts article shortcuts at zero, displays no count, and selects their article scope", async () => {
-  mocks.sortMode = "unread";
+  mocks.countKind = "unread";
   mocks.state = { articleScopeId: "article" };
   const article = {
     __kind: "entry" as const,
@@ -184,7 +170,7 @@ it("sorts pinned Sites with other shortcuts and selects Site scope", async () =>
     unreadCount: 5,
     savedCount: 0,
   };
-  mocks.sortMode = "unread";
+  mocks.countKind = "unread";
   mocks.state = { siteHostname: site.id };
   await act(async () =>
     root.render(

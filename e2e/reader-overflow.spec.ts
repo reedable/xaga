@@ -54,7 +54,9 @@ for (const [width, height] of [
     await related.getByRole("button").last().scrollIntoViewIfNeeded();
     await expect(related.getByRole("button").last()).toBeInViewport();
     await expect(control(page, "button", "back")).toBeInViewport();
-    await expect(control(page, "button", "filter-all")).toBeInViewport();
+    await expect(
+      control(page, "button", "sidebar-filter-trigger")
+    ).toBeInViewport();
     await expect(page.getByTestId("entity-list-scroller")).toBeInViewport();
     await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
       garden

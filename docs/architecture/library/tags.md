@@ -148,10 +148,12 @@ contracts. Read-only inspection shows assignments and disables writes and creati
 ## Tag query API
 
 `listTagEntities(signal, tagIds, filter)`, `countTagUnread(signal, tagIds)` and
-`countTagSaved(signal, tagIds)` call native `list_tag_entities`, `count_tag_unread`
-and `count_tag_saved`. All are read operations. `countTagSaved` counts the articles
-and annotations that carry every selected tag, which are all Saved, once each. A
-pinned Tag shortcut carries it.
+`countTags(signal)` call native `list_tag_entities`, `count_tag_unread` and
+`count_tags`. All are read operations. `countTags` returns the unread and Saved
+counts of every Tag for the [collection filter](pins.md#collection-filter). It
+makes one scan of the tagged rows, so its cost does not grow with the number of
+Tags. An item that carries both participants of an active merge counts once for the
+surviving Tag.
 ListView pills intersect tag IDs in the [current collection's rows](../interface/list_view.md#filtering-within-a-collection).
 Selection resolves through the library's current definitions and aliases before
 querying indexed UUIDs. A missing/deleting selected definition produces an empty
@@ -163,7 +165,7 @@ individual row. Tags split between a parent and annotation never satisfy one res
 active merge, either participant in the cache satisfies the surviving selection;
 each selected group ORs its participant IDs, and groups are ANDed. Ordinary
 single-ID selections use `array_has_all(tags, [id])`.
-With a nonempty selection, retained Unread is treated as All. Saved includes
+Unread restricts a nonempty selection to unread Entries. Saved includes
 annotations and color-marked articles. Empty selection omits the tags predicate
 and applies the same All/Saved/Unread membership as All items. Unread counts
 always restrict to unread Entries and never count annotations. Summary reads return mixed `ListEntity` records, omit vectors and article

@@ -1,55 +1,60 @@
 import { Clear, FilterList } from "@mui/icons-material";
 import {
   Badge,
-  Checkbox,
+  FormControl,
   FormControlLabel,
+  FormLabel,
   IconButton,
   InputAdornment,
-  MenuItem,
   Popover,
+  Radio,
+  RadioGroup,
   TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
 import { useId, useRef, useState } from "react";
-import { useSidebarSort } from "../../hooks/useSidebarSort";
-import type { SidebarSortMode } from "../../sidebarSort";
+import {
+  COLLECTION_FILTERS,
+  isCollectionFilter,
+  type CollectionFilter,
+} from "../../collectionFilter";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 
-export default function SidebarSortControl({
+const labels: Record<CollectionFilter, string> = {
+  unread: "Unread",
+  saved: "Saved",
+  all: "All",
+};
+
+export default function SidebarFilterControl({
   className,
   menuAnchor,
-  filter,
-  onFilterChange,
-  unreadOnly,
-  onUnreadOnlyChange,
-  savedOnly,
-  onSavedOnlyChange,
+  nameFilter,
+  onNameFilterChange,
 }: {
   className?: string;
   menuAnchor: () => HTMLElement | null;
-  filter: string;
-  onFilterChange: (filter: string) => void;
-  unreadOnly: boolean;
-  onUnreadOnlyChange?: (value: boolean) => void;
-  savedOnly: boolean;
-  onSavedOnlyChange?: (value: boolean) => void;
+  nameFilter: string;
+  onNameFilterChange: (text: string) => void;
 }) {
-  const [sortMode, setSortMode] = useSidebarSort();
+  const { filter, setFilter } = useCollectionFilter();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   const popupId = useId();
   const titleId = useId();
-  const active = !!filter.trim() || unreadOnly || savedOnly;
+  const optionsId = useId();
+  const active = filter !== "all" || !!nameFilter.trim();
 
   const label = active
-    ? "Sort and filter collections (filter active)"
-    : "Sort and filter collections";
+    ? "Filter collections and items (filter active)"
+    : "Filter collections and items";
 
   return (
     <>
       <Tooltip title={label} disableInteractive>
         <IconButton
-          data-testid="sidebar-sort-trigger"
+          data-testid="sidebar-filter-trigger"
           className={className}
           size="small"
           aria-label={label}
@@ -91,35 +96,48 @@ export default function SidebarSortControl({
         onClose={() => setAnchor(null)}
       >
         <Typography id={titleId} component="h2" variant="subtitle1">
-          Sort and filter collections
+          Filter collections and items
         </Typography>
 
-        <TextField
-          select
-          data-testid="sidebar-sort-select"
-          autoFocus
-          label="Sort collections"
-          size="small"
-          value={sortMode}
-          slotProps={{ select: { MenuProps: { transitionDuration: 0 } } }}
-          onChange={(event) =>
-            void setSortMode(event.target.value as SidebarSortMode)
-          }
-        >
-          <MenuItem value="unread">Sort by unread</MenuItem>
-          <MenuItem value="alphabetical">Sort by name</MenuItem>
-        </TextField>
+        <FormControl>
+          <FormLabel id={optionsId}>Show</FormLabel>
+          <RadioGroup
+            aria-labelledby={optionsId}
+            name="collection-filter"
+            value={filter}
+            onChange={(_event, value) => {
+              if (isCollectionFilter(value)) setFilter(value);
+            }}
+          >
+            {COLLECTION_FILTERS.map((value) => (
+              <FormControlLabel
+                key={value}
+                value={value}
+                label={labels[value]}
+                control={
+                  <Radio
+                    size="small"
+                    autoFocus={filter === value}
+                    slotProps={{
+                      input: { ...{ "data-testid": `filter-${value}` } },
+                    }}
+                  />
+                }
+              />
+            ))}
+          </RadioGroup>
+        </FormControl>
 
         <TextField
           inputRef={filterRef}
           label="Filter collections"
           size="small"
-          value={filter}
-          onChange={(event) => onFilterChange(event.target.value)}
+          value={nameFilter}
+          onChange={(event) => onNameFilterChange(event.target.value)}
           slotProps={{
             htmlInput: { "data-testid": "filter-collections" },
             input: {
-              endAdornment: filter ? (
+              endAdornment: nameFilter ? (
                 <InputAdornment position="end">
                   <Tooltip title="Clear collection filter">
                     <IconButton
@@ -128,7 +146,7 @@ export default function SidebarSortControl({
                       edge="end"
                       size="small"
                       onClick={() => {
-                        onFilterChange("");
+                        onNameFilterChange("");
                         filterRef.current?.focus();
                       }}
                     >
@@ -140,34 +158,6 @@ export default function SidebarSortControl({
             },
           }}
         />
-        {onUnreadOnlyChange && (
-          <FormControlLabel
-            control={
-              <Checkbox
-                checked={unreadOnly}
-                onChange={(event) => onUnreadOnlyChange(event.target.checked)}
-                slotProps={{
-                  input: { name: "filter-collections-unread" },
-                }}
-              />
-            }
-            label="Show only collections with unread items"
-          />
-        )}
-        {onSavedOnlyChange && (
-          <FormControlLabel
-            control={
-              <Checkbox
-                checked={savedOnly}
-                onChange={(event) => onSavedOnlyChange(event.target.checked)}
-                slotProps={{
-                  input: { name: "filter-collections-saved" },
-                }}
-              />
-            }
-            label="Show only collections with saved items"
-          />
-        )}
       </Popover>
     </>
   );

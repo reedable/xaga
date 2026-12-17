@@ -1,4 +1,6 @@
 import {
+  expectFilter,
+  selectFilter,
   waitForCaptureReady,
   articleButton,
   control,
@@ -51,8 +53,7 @@ test("first PDF bookmark reaches Saved and removal preserves the viewer and list
   await expect(palette).toHaveCount(0);
   await expect(viewer).toHaveAttribute("data-test-viewer", "original");
 
-  const saved = control(page, "button", "filter-saved");
-  await saved.click();
+  await selectFilter(page, "saved");
   const row = articleButton(page, title);
   await expect(row).toHaveAttribute("data-bookmark-color", "blue");
   await row.click();
@@ -75,10 +76,9 @@ test("first PDF bookmark reaches Saved and removal preserves the viewer and list
   await expect(viewer).toHaveAttribute("data-test-viewer", "original");
   await remove(); // Retrying an already committed removal is still possible.
 
-  const all = control(page, "button", "filter-all");
-  await all.click();
-  await expect(all).toHaveAttribute("aria-pressed", "true");
-  await saved.click();
+  await selectFilter(page, "all");
+  await expectFilter(page, "all");
+  await selectFilter(page, "saved");
   await expect(row).toHaveCount(0);
 });
 
@@ -93,7 +93,7 @@ test("external PDF presentation retains the bookmark controls", async ({
     "button",
     "blue"
   ).click();
-  await control(page, "button", "filter-saved").click();
+  await selectFilter(page, "saved");
   await expect(articleButton(page, title)).toHaveAttribute(
     "data-bookmark-color",
     "blue"
@@ -106,7 +106,7 @@ test("read-only and legacy PDFs remain viewable with marking unavailable", async
 }) => {
   await start(page, "pdf-bookmarks-read-only");
   const toggle = control(page, "button", "bookmark-toggle");
-  await control(page, "button", "filter-saved").click();
+  await selectFilter(page, "saved");
   await articleButton(page, title).click();
   await expect(page.getByTestId("pdf-reader")).toBeVisible();
   await toggle.click();
@@ -158,7 +158,7 @@ test("tags a PDF and reopens it from Tags without replacing the current viewer o
   await control(page, "list", "sidebar-tags-list")
     .getByRole("button", { name: "Field research", exact: true })
     .click();
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   const result = articleButton(page, title);
   await result.click();
   await expect(viewer).toBeVisible();

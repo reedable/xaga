@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { onSavedStateChanged } from "../events/savedChanges";
 import { subscribe } from "../hooks/useEvents";
 import { usePlatform } from "../platform/Platform";
 import type { AllEntitiesCounts } from "../types";
@@ -18,7 +19,10 @@ export function AllEntitiesCountsProvider({
   children: ReactNode;
 }) {
   const platform = usePlatform();
-  const indexing = useEmbeddingStartupState() !== "disabled";
+  const startup = useEmbeddingStartupState();
+  const indexing = startup !== "disabled";
+  // The counts are null until the index opens.
+  const initializing = startup === "initializing";
   const [counts, setCounts] = useState<AllEntitiesCounts | null>(null);
 
   const refresh = useCallback(async () => {
@@ -40,11 +44,13 @@ export function AllEntitiesCountsProvider({
     const stopEmbeddings = subscribe(() =>
       platform.onEmbeddingsChanged(refreshAfterChange)
     );
+    const stopSaved = onSavedStateChanged(platform, refreshAfterChange);
     return () => {
+      stopSaved();
       stopUnread();
       stopEmbeddings();
     };
-  }, [indexing, platform, refresh]);
+  }, [indexing, initializing, platform, refresh]);
 
   const value = useMemo(() => (indexing ? counts : null), [indexing, counts]);
   return (

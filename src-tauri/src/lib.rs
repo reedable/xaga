@@ -25,6 +25,7 @@ mod article_loader;
 #[cfg(target_os = "macos")]
 mod article_loader_bridge;
 mod article_processor;
+mod collection_filter;
 mod command_policy;
 mod commands;
 mod error;
@@ -44,7 +45,6 @@ mod model_download_native;
 mod native;
 mod resource_download;
 mod shortcuts_menu;
-mod sidebar_sort;
 mod ui_network;
 #[cfg(target_os = "macos")]
 mod webview_policy;
@@ -109,7 +109,6 @@ pub(crate) struct AppState {
     pub(crate) html_reader_font_size: Arc<RwLock<f64>>,
     pub(crate) html_reader_line_height: Arc<RwLock<f64>>,
     pub(crate) show_sidebar: Arc<RwLock<bool>>,
-    pub(crate) sidebar_sort: Arc<RwLock<sidebar_sort::SidebarSort>>,
     pub(crate) embedding_service: Arc<Mutex<Option<EmbeddingService>>>,
     /// Model used by interactive text queries. Kept separately from the
     /// writer service so read-only instances can still search.
