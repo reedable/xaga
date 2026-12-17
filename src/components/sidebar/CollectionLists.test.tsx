@@ -28,9 +28,15 @@ const feed: Feed = {
   isPinned: false,
   entryCount: 5,
   unreadCount: 3,
+  savedCount: 0,
 };
 const topic: Topic = { ...feed, __kind: "topic", id: "topic", title: "Topic" };
-const site = { ...emptySite("example.org"), entryCount: 5, unreadCount: 3 };
+const site = {
+  ...emptySite("example.org"),
+  entryCount: 5,
+  unreadCount: 3,
+  savedCount: 0,
+};
 let root: ReturnType<typeof createRoot>;
 let container: HTMLDivElement;
 let router: ReturnType<typeof useRouter>;

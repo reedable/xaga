@@ -14,6 +14,13 @@ const platform = vi.hoisted(() => ({
   listSites: vi.fn(),
   onEmbeddingsChanged: vi.fn(),
   onUnreadChanged: vi.fn(),
+  onBookmarkChanged: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationChanged: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationReplaced: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationRemoved: vi.fn().mockResolvedValue(() => {}),
+  onEntryTagsChanged: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationTagsChanged: vi.fn().mockResolvedValue(() => {}),
+  onTagsChanged: vi.fn().mockResolvedValue(() => {}),
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => platform }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -70,6 +77,25 @@ it("loads one-entry Sites and refreshes after live changes", async () => {
   await act(async () => {
     embeddingsChanged();
     unreadChanged({});
+    await vi.advanceTimersByTimeAsync(400);
+  });
+
+  expect(platform.listSites).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  "onBookmarkChanged",
+  "onAnnotationChanged",
+  "onAnnotationReplaced",
+  "onAnnotationRemoved",
+  "onEntryTagsChanged",
+  "onAnnotationTagsChanged",
+  "onTagsChanged",
+] as const)("refreshes the Saved counts after %s", async (event) => {
+  const changed = platform[event].mock.calls[0][0];
+
+  await act(async () => {
+    changed({});
     await vi.advanceTimersByTimeAsync(400);
   });
 

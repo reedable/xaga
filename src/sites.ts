@@ -8,5 +8,6 @@ export function emptySite(hostname: string): Site {
     title: hostname,
     entryCount: 0,
     unreadCount: 0,
+    savedCount: 0,
   };
 }

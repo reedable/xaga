@@ -51,6 +51,7 @@ const feed: Feed = {
   isPinned: true,
   entryCount: 10,
   unreadCount: 5,
+  savedCount: 0,
 };
 const topic: Topic = {
   ...feed,
@@ -58,6 +59,7 @@ const topic: Topic = {
   id: "topic",
   title: "Alpha Topic",
   unreadCount: 2,
+  savedCount: 0,
 };
 const article: Entry = {
   __kind: "entry",
@@ -219,7 +221,9 @@ it("shares sidebar sorting and updates titles, counts and membership", async () 
     "Article",
     "example.com",
   ]);
-  topics = [{ ...topic, unreadCount: 20, title: "Renamed Topic" }];
+  topics = [
+    { ...topic, unreadCount: 20, savedCount: 0, title: "Renamed Topic" },
+  ];
   await render();
   expect(items().map((i) => i.title)).toEqual([
     "Renamed Topic",

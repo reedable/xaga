@@ -98,6 +98,13 @@ impl EmbeddingsDb {
         self.state_ids("is_unread = true").await
     }
 
+    /// The set of entry ids that are Saved, read with the LanceDB filter for Saved
+    /// ([`crate::saved::index_predicate`]) and selecting only `id`. Used for Feed Saved counts.
+    pub async fn saved_ids(&self) -> Result<HashSet<String>, EmbeddingsError> {
+        self.state_ids(&crate::saved::index_predicate(Some(Kind::Entry)))
+            .await
+    }
+
     /// Entry pin identities, also used to detect pin-only drift during recovery.
     pub(crate) async fn pinned_ids(&self, kind: Kind) -> Result<HashSet<String>, EmbeddingsError> {
         self.ids_matching(&format!("kind = '{}' AND is_pinned = true", kind.as_str()))
@@ -495,6 +502,20 @@ impl EmbeddingsDb {
                 &Self::tag_group_predicate(groups, crate::types::EntityFilter::Unread)?,
                 None,
             )))
+            .await?)
+    }
+
+    /// Count the Saved articles and annotations carrying every selected tag identity group,
+    /// as the ListView shows them under the Saved filter.
+    pub async fn count_tag_group_saved(
+        &self,
+        groups: &[Vec<String>],
+    ) -> Result<usize, EmbeddingsError> {
+        let predicate =
+            Self::tag_group_predicate_for(groups, crate::types::EntityFilter::Saved, None)?;
+        Ok(self
+            .table
+            .count_rows(Some(self.visible_rows(&predicate, None)))
             .await?)
     }
 

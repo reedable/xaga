@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { onArticleMoved, onTrashEmptied } from "../events/trash";
+import { onSavedStateChanged } from "../events/savedChanges";
 import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
@@ -51,16 +51,8 @@ export default function SmartFoldersProvider({
         })
       ),
       subscribe(() => platform.onUnreadChanged(recountLater)),
-      subscribe(() => platform.onBookmarkChanged(recountLater)),
       subscribe(() => platform.onEmbeddingsChanged(recountLater)),
-      subscribe(() => platform.onAnnotationChanged(recountLater)),
-      subscribe(() => platform.onAnnotationReplaced(recountLater)),
-      subscribe(() => platform.onAnnotationRemoved(recountLater)),
-      subscribe(() => platform.onEntryTagsChanged(recountLater)),
-      subscribe(() => platform.onAnnotationTagsChanged(recountLater)),
-      subscribe(() => platform.onTagsChanged(recountLater)),
-      onArticleMoved(recountLater),
-      onTrashEmptied(recountLater),
+      onSavedStateChanged(platform, recountLater),
     ];
     void platform
       .listSmartFolders(new AbortController().signal)
@@ -79,15 +71,16 @@ export default function SmartFoldersProvider({
       for (const folder of folders) {
         let next: SmartFolderStatus | undefined;
         try {
-          const { unreadCount } = await platform.evaluateSmartFolder(
-            controller.signal,
-            folder.id,
-            false
-          );
-          next = { unreadCount, unavailable: false };
+          const { unreadCount, savedCount } =
+            await platform.evaluateSmartFolder(
+              controller.signal,
+              folder.id,
+              false
+            );
+          next = { unreadCount, savedCount, unavailable: false };
         } catch (error) {
           if (errorCode(error) === "smart-folder:missing-criteria")
-            next = { unreadCount: 0, unavailable: true };
+            next = { unreadCount: 0, savedCount: 0, unavailable: true };
         }
         if (controller.signal.aborted) return;
         setStatus((current) => {

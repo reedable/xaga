@@ -763,14 +763,14 @@ impl LibraryWriter {
         id: String,
         title: String,
         article_view: Option<crate::types::ArticleView>,
-        unread: HashSet<String>,
+        ids: crate::persistence::feeds::FeedStateIds,
     ) -> Result<Feed, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::UpdateFeedSettings {
             id,
             title,
             article_view,
-            unread,
+            ids,
             resp,
         };
         self.submit(tier, op, rx).await

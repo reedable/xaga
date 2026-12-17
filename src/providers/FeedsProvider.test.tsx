@@ -13,6 +13,14 @@ import type {
 const platform = vi.hoisted(() => ({
   onFeedRefreshed: vi.fn().mockResolvedValue(() => {}),
   onUnreadChanged: vi.fn().mockResolvedValue(() => {}),
+  onEmbeddingsChanged: vi.fn().mockResolvedValue(() => {}),
+  onBookmarkChanged: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationChanged: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationReplaced: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationRemoved: vi.fn().mockResolvedValue(() => {}),
+  onEntryTagsChanged: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationTagsChanged: vi.fn().mockResolvedValue(() => {}),
+  onTagsChanged: vi.fn().mockResolvedValue(() => {}),
   onFeedsImported: vi.fn().mockResolvedValue(() => {}),
   onFeedsExported: vi.fn().mockResolvedValue(() => {}),
   onBookmarksImported: vi.fn().mockResolvedValue(() => {}),
@@ -55,6 +63,30 @@ const bookmarksImported = (outcome: BookmarkImportOutcome) =>
   platform.onBookmarksImported.mock.calls[0][0](outcome);
 const bookmarksExported = (outcome: ExportOutcome) =>
   platform.onBookmarksExported.mock.calls[0][0](outcome);
+
+it.each([
+  "onUnreadChanged",
+  "onEmbeddingsChanged",
+  "onBookmarkChanged",
+  "onAnnotationChanged",
+  "onAnnotationReplaced",
+  "onAnnotationRemoved",
+  "onEntryTagsChanged",
+  "onAnnotationTagsChanged",
+  "onTagsChanged",
+] as const)("lists the feeds again after %s", async (event) => {
+  vi.useFakeTimers();
+  try {
+    platform.listFeeds.mockClear();
+    await act(async () => {
+      platform[event].mock.calls[0][0]({});
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(platform.listFeeds).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it("reports partial feed failure and refreshes successfully imported feeds", async () => {
   await act(async () =>

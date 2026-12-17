@@ -9,13 +9,21 @@ use thiserror::Error;
 use crate::{
     atom::{
         Atom, AtomEntry, apply_incoming_xml, atom_to_entry, atom_to_feed, atom_to_xml,
-        count_unread_feed_entries, entry_ids, feed_created_at, feed_to_atom, parse_atom,
-        self_link_url, set_feed_created_at, set_title, unread_entries,
+        count_feed_entries_in, entry_ids, feed_created_at, feed_to_atom, parse_atom, self_link_url,
+        set_feed_created_at, set_title, unread_entries,
     },
     library_writer::{LibraryWriter, Tier as WriteTier, WriteToken},
     types::{ArticleView, Entry, Feed},
     util::{normalize_url, url_hash12},
 };
+
+/// The indexed article IDs a Feed's counts join with its Atom entries. The Atom file
+/// stores no read state or Saved state, so both come from the index.
+#[derive(Debug, Clone, Default)]
+pub struct FeedStateIds {
+    pub unread: HashSet<String>,
+    pub saved: HashSet<String>,
+}
 
 // ── Shared error + result ────────────────────────────────────────────────────
 
@@ -123,7 +131,7 @@ pub async fn add_feed(
     library_dir: &Path,
     writer: &LibraryWriter,
     url: &str,
-    unread: &HashSet<String>,
+    ids: &FeedStateIds,
     _bookmarked: &HashSet<String>,
     timeout_secs: u64,
     max_body_bytes: u64,
@@ -141,7 +149,7 @@ pub async fn add_feed(
             writer,
             &id,
             Some(&url),
-            unread,
+            ids,
             timeout_secs,
             max_body_bytes,
         )
@@ -174,7 +182,7 @@ pub async fn add_feed(
         Ok((atom, created)) => Ok((
             project_saved_feed(
                 library_dir,
-                atom_to_feed_with_unread(&id, &atom, unread, created_at(&path, &atom)),
+                atom_to_feed_with_ids(&id, &atom, ids, created_at(&path, &atom)),
             )
             .await,
             created,
@@ -250,6 +258,7 @@ fn seed_atom(id: String, url: String) -> Atom {
         is_pinned: false,
         entry_count: 0,
         unread_count: 0,
+        saved_count: 0,
         members: vec![],
     })
 }
@@ -264,7 +273,7 @@ async fn refresh_feed(
     writer: &LibraryWriter,
     id: &str,
     url: Option<&str>,
-    unread: &HashSet<String>,
+    ids: &FeedStateIds,
     timeout_secs: u64,
     max_body_bytes: u64,
 ) -> Result<(Feed, Vec<Entry>)> {
@@ -295,7 +304,7 @@ async fn refresh_feed(
     Ok((
         project_saved_feed(
             library_dir,
-            atom_to_feed_with_unread(id, &saved, unread, created_at),
+            atom_to_feed_with_ids(id, &saved, ids, created_at),
         )
         .await,
         created,
@@ -308,7 +317,7 @@ pub async fn refresh_saved_feed(
     library_dir: &Path,
     writer: &LibraryWriter,
     id: &str,
-    unread: &HashSet<String>,
+    ids: &FeedStateIds,
     timeout_secs: u64,
     max_body_bytes: u64,
 ) -> Result<(Feed, Vec<Entry>)> {
@@ -318,7 +327,7 @@ pub async fn refresh_saved_feed(
         writer,
         id,
         None,
-        unread,
+        ids,
         timeout_secs,
         max_body_bytes,
     )
@@ -417,7 +426,7 @@ pub async fn refresh_all_feeds(
     client: &reqwest::Client,
     library_dir: &Path,
     writer: &LibraryWriter,
-    unread: &HashSet<String>,
+    ids: &FeedStateIds,
     _bookmarked: &HashSet<String>,
     timeout_secs: u64,
     max_body_bytes: u64,
@@ -452,7 +461,7 @@ pub async fn refresh_all_feeds(
             Ok((
                 project_pin(
                     library_dir,
-                    atom_to_feed_with_unread(&id, &saved, unread, created_at),
+                    atom_to_feed_with_ids(&id, &saved, ids, created_at),
                 )
                 .await?,
                 created,
@@ -466,36 +475,34 @@ pub async fn refresh_all_feeds(
 }
 
 /// List all feeds on disk, parsed from their Atom XML.
-pub async fn list_feeds(library_dir: &Path, unread: &HashSet<String>) -> Result<Vec<Feed>> {
-    list_feeds_with_writer(library_dir, unread, None).await
+pub async fn list_feeds(library_dir: &Path, ids: &FeedStateIds) -> Result<Vec<Feed>> {
+    list_feeds_with_writer(library_dir, ids, None).await
 }
 
 pub async fn list_feeds_with_writer(
     library_dir: &Path,
-    unread: &HashSet<String>,
+    ids: &FeedStateIds,
     writer: Option<&LibraryWriter>,
 ) -> Result<Vec<Feed>> {
-    let summarize_unread = |atom: &Atom| count_unread_feed_entries(atom, unread);
-    Ok(discover_feeds(
-        library_dir,
-        Some(&summarize_unread),
-        writer,
-        "Feed discovery",
+    let summarize = |atom: &Atom| {
+        (
+            count_feed_entries_in(atom, &ids.unread),
+            count_feed_entries_in(atom, &ids.saved),
+        )
+    };
+    Ok(
+        discover_feeds(library_dir, Some(&summarize), writer, "Feed discovery")
+            .await?
+            .0,
     )
-    .await?
-    .0)
 }
 
-fn atom_to_feed_with_unread(
-    id: &str,
-    atom: &Atom,
-    unread: &HashSet<String>,
-    created_at: String,
-) -> Feed {
+fn atom_to_feed_with_ids(id: &str, atom: &Atom, ids: &FeedStateIds, created_at: String) -> Feed {
     atom_to_feed(
         id,
         atom,
-        count_unread_feed_entries(atom, unread),
+        count_feed_entries_in(atom, &ids.unread),
+        count_feed_entries_in(atom, &ids.saved),
         created_at,
     )
 }
@@ -528,11 +535,12 @@ pub(super) fn preserve_created_at(
     Ok(())
 }
 
-type FeedUnreadVisitor<'a> = dyn Fn(&Atom) -> usize + Sync + 'a;
+/// Counts a parsed Feed's unread and Saved entries, in that order.
+type FeedCountVisitor<'a> = dyn Fn(&Atom) -> (usize, usize) + Sync + 'a;
 
 pub(crate) async fn discover_feeds(
     library_dir: &Path,
-    summarize_unread: Option<&FeedUnreadVisitor<'_>>,
+    summarize: Option<&FeedCountVisitor<'_>>,
     writer: Option<&LibraryWriter>,
     operation: &str,
 ) -> Result<(Vec<Feed>, crate::fs::WalkOutcome)> {
@@ -543,11 +551,12 @@ pub(crate) async fn discover_feeds(
         operation,
         |path, atom_feed| {
             let id = crate::util::entity_id(&path);
-            let unread_count = summarize_unread.map_or(0, |visit| visit(&atom_feed));
+            let (unread_count, saved_count) = summarize.map_or((0, 0), |visit| visit(&atom_feed));
             feeds.push(atom_to_feed(
                 &id,
                 &atom_feed,
                 unread_count,
+                saved_count,
                 created_at(&path, &atom_feed),
             ));
         },
@@ -573,7 +582,7 @@ pub(crate) async fn discover_feeds(
 pub(crate) async fn read_feed(
     library_dir: &Path,
     id: &str,
-    unread: &HashSet<String>,
+    ids: &FeedStateIds,
     _bookmarked: &HashSet<String>,
 ) -> Result<Feed> {
     validate_lookup(id)?;
@@ -583,7 +592,7 @@ pub(crate) async fn read_feed(
     crate::atom::resolve_local_id(&feed, &path).map_err(FeedError::AtomParse)?;
     project_pin(
         library_dir,
-        atom_to_feed_with_unread(id, &feed, unread, created_at(&path, &feed)),
+        atom_to_feed_with_ids(id, &feed, ids, created_at(&path, &feed)),
     )
     .await
 }
@@ -594,7 +603,7 @@ pub(crate) async fn update_feed_settings(
     id: &str,
     new_title: &str,
     article_view: Option<ArticleView>,
-    unread: &HashSet<String>,
+    ids: &FeedStateIds,
     token: WriteToken,
 ) -> Result<Feed> {
     validate_lookup(id)?;
@@ -611,7 +620,7 @@ pub(crate) async fn update_feed_settings(
     let feed = write_atom_atomic(library_dir, id, &feed, false, token).await?;
     Ok(project_saved_feed(
         library_dir,
-        atom_to_feed_with_unread(id, &feed, unread, created_at),
+        atom_to_feed_with_ids(id, &feed, ids, created_at),
     )
     .await)
 }
@@ -825,7 +834,7 @@ mod tests {
     fn feed_article_view_comes_from_the_local_atom_extension() {
         let id = "feedid123456";
         let mut atom = seed_atom(id.into(), "https://example.test/feed".into());
-        let article_view = |atom: &Atom| atom_to_feed(id, atom, 0, String::new()).article_view;
+        let article_view = |atom: &Atom| atom_to_feed(id, atom, 0, 0, String::new()).article_view;
         assert_eq!(article_view(&atom), None);
 
         let incoming = r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:xaga="urn:xaga:atom">
@@ -858,21 +867,16 @@ mod tests {
             .await
             .unwrap();
 
-        let unread = HashSet::new();
+        let ids = FeedStateIds::default();
+        let bookmarked = HashSet::new();
         let path = crate::library::feed_path(library, id);
-        let read = || read_feed(library, id, &unread, &unread);
+        let read = || read_feed(library, id, &ids, &bookmarked);
         for view in [Some(ArticleView::Reader), Some(ArticleView::Summary), None] {
             let stale = parse_atom(&tokio::fs::read_to_string(&path).await.unwrap()).unwrap();
-            let updated = update_feed_settings(
-                library,
-                id,
-                "Example",
-                view,
-                &unread,
-                WriteToken::for_test(),
-            )
-            .await
-            .unwrap();
+            let updated =
+                update_feed_settings(library, id, "Example", view, &ids, WriteToken::for_test())
+                    .await
+                    .unwrap();
             assert_eq!(updated.article_view, view);
             write_feed_atom(library, id, &stale, true, WriteToken::for_test())
                 .await
@@ -890,13 +894,13 @@ mod tests {
         let writer = LibraryWriter::start(dir.path().into(), lock);
         let client = reqwest::Client::new();
         let url = "ftp://example.test/feed";
-        let unread = HashSet::new();
+        let ids = FeedStateIds::default();
         let result = add_feed(
             &client,
             dir.path(),
             &writer,
             url,
-            &unread,
+            &ids,
             &HashSet::new(),
             1,
             1024,
@@ -905,16 +909,16 @@ mod tests {
         let Err(FeedError::SavedRefresh { id, .. }) = result else {
             panic!("expected a saved Feed ID after the refresh failed: {result:?}");
         };
-        let saved = read_feed(dir.path(), &id, &unread, &HashSet::new())
+        let saved = read_feed(dir.path(), &id, &ids, &HashSet::new())
             .await
             .unwrap();
         assert_eq!(saved.url, url);
         assert!(
-            refresh_saved_feed(&client, dir.path(), &writer, &id, &unread, 1, 1024)
+            refresh_saved_feed(&client, dir.path(), &writer, &id, &ids, 1, 1024)
                 .await
                 .is_err()
         );
-        assert_eq!(list_feeds(dir.path(), &unread).await.unwrap().len(), 1);
+        assert_eq!(list_feeds(dir.path(), &ids).await.unwrap().len(), 1);
         writer.shutdown().await;
     }
 
@@ -949,8 +953,14 @@ mod tests {
             .await
             .unwrap();
 
-        let unread = HashSet::from([url_hash12("https://example.com/unread")]);
-        let listed = list_feeds_with_writer(lib, &unread, Some(&writer))
+        let ids = FeedStateIds {
+            unread: HashSet::from([url_hash12("https://example.com/unread")]),
+            saved: HashSet::from([
+                url_hash12("https://example.com/unread"),
+                url_hash12("https://example.com/read"),
+            ]),
+        };
+        let listed = list_feeds_with_writer(lib, &ids, Some(&writer))
             .await
             .unwrap();
         let (recovered, outcome) = discover_feeds(lib, None, Some(&writer), "Feed recovery")
@@ -965,6 +975,8 @@ mod tests {
         };
         assert_eq!(listed.unread_count, 1);
         assert_eq!(recovered.unread_count, 0);
+        assert_eq!(listed.saved_count, 2);
+        assert_eq!(recovered.saved_count, 0);
         assert_eq!(listed.entry_count, 2);
         assert_eq!(recovered.id, id);
         assert_eq!(recovered.title, listed.title);
@@ -1192,7 +1204,7 @@ mod tests {
             &client,
             library,
             &writer,
-            &HashSet::new(),
+            &FeedStateIds::default(),
             &HashSet::new(),
             2,
             1 << 20,
@@ -1218,7 +1230,7 @@ mod tests {
         let library = dir.path();
         let id = "feed";
         let path = crate::library::feed_path(library, id);
-        let unread = HashSet::new();
+        let ids = FeedStateIds::default();
         let mut atom = seed_atom(id.into(), "https://example.org/feed".into());
         write_feed_atom(library, id, &atom, false, WriteToken::for_test())
             .await
@@ -1237,16 +1249,9 @@ mod tests {
 
         let saved = parse_atom(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(feed_created_at(&saved), Some(initial_creation.as_str()));
-        let feed = update_feed_settings(
-            library,
-            id,
-            "Renamed",
-            None,
-            &unread,
-            WriteToken::for_test(),
-        )
-        .await
-        .unwrap();
+        let feed = update_feed_settings(library, id, "Renamed", None, &ids, WriteToken::for_test())
+            .await
+            .unwrap();
         assert_eq!(feed.created_at, initial_creation);
         assert_eq!(
             feed.updated_at.as_deref(),
@@ -1258,7 +1263,7 @@ mod tests {
             </feed>"#;
         apply_incoming_xml(&mut atom, atom_xml, id).unwrap();
         assert_eq!(
-            atom_to_feed(id, &atom, 0, initial_creation.clone())
+            atom_to_feed(id, &atom, 0, 0, initial_creation.clone())
                 .updated_at
                 .as_deref(),
             Some("2026-03-01T12:00:00+00:00")
@@ -1268,7 +1273,7 @@ mod tests {
             rss.replace("<pubDate>Thu, 01 Jan 2026 00:00:00 GMT</pubDate>", "");
         apply_incoming_xml(&mut atom, &rss_without_pub_date, id).unwrap();
         assert_eq!(
-            atom_to_feed(id, &atom, 0, initial_creation).updated_at,
+            atom_to_feed(id, &atom, 0, 0, initial_creation).updated_at,
             None
         );
     }
@@ -1337,6 +1342,7 @@ mod tests {
             is_pinned: false,
             entry_count: 0,
             unread_count: 0,
+            saved_count: 0,
             members: vec![],
         });
         let path = crate::library::feed_path(lib, id);

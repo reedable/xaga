@@ -81,6 +81,7 @@ pub trait Document: ManagedEntity {
 pub trait Countable {
     fn entry_count(&self) -> usize;
     fn unread_count(&self) -> usize;
+    fn saved_count(&self) -> usize;
 }
 pub trait Pinnable: ManagedEntity {
     fn is_pinned(&self) -> bool;
@@ -351,6 +352,7 @@ pub struct Feed {
     pub is_pinned: bool,
     pub entry_count: usize,
     pub unread_count: usize,
+    pub saved_count: usize,
     /// The feed's entries, as references (`ManagedCollection<Entry>` membership).
     pub members: Vec<Reference>,
 }
@@ -386,6 +388,9 @@ impl Countable for Feed {
     fn unread_count(&self) -> usize {
         self.unread_count
     }
+    fn saved_count(&self) -> usize {
+        self.saved_count
+    }
 }
 impl Pinnable for Feed {
     fn is_pinned(&self) -> bool {
@@ -406,6 +411,7 @@ pub struct Topic {
     pub is_pinned: bool,
     pub entry_count: usize,
     pub unread_count: usize,
+    pub saved_count: usize,
     /// Curated members (`ManagedCollection<Entry | Annotation | Note>` membership).
     pub members: Vec<Reference>,
 }
@@ -435,6 +441,9 @@ impl Countable for Topic {
     }
     fn unread_count(&self) -> usize {
         self.unread_count
+    }
+    fn saved_count(&self) -> usize {
+        self.saved_count
     }
 }
 impl Pinnable for Topic {

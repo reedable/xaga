@@ -247,6 +247,7 @@ mod tests {
             is_pinned: true,
             entry_count: 1,
             unread_count: 1,
+            saved_count: 0,
             members: vec![Reference::Entry { id: "entry".into() }],
         };
         let row = EmbeddingEntry::from_topic(&topic, Some(vec![0.25]));
@@ -272,6 +273,7 @@ mod tests {
             is_pinned: false,
             entry_count: 1,
             unread_count: 1,
+            saved_count: 0,
             members: vec![Reference::Entry { id: "entry".into() }],
         };
         let before = Utc::now();

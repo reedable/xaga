@@ -105,6 +105,7 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
     save(&writer, "folder", criteria.clone()).await;
     let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
     assert_eq!(found.unread_count, 1);
+    assert_eq!(found.saved_count, 2);
     assert_eq!(
         found
             .entities
@@ -159,6 +160,7 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
 
     let count = evaluate_saved(dir, "folder", false, None).await.unwrap();
     assert_eq!(count.unread_count, 1);
+    assert_eq!(count.saved_count, 2);
     assert!(count.entities.is_empty());
     assert_eq!(count.topic_names["second"], "Renamed Topic");
     assert_eq!(count.tag_names[&tag.id], "Renamed Tag");
@@ -168,8 +170,12 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
     save(&writer, "folder", criteria.clone()).await;
     let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
     assert_eq!(found.unread_count, 0);
+    assert_eq!(found.saved_count, 1);
     assert_eq!(found.entities[0].id, "note");
     assert_eq!(found.entities.len(), 1);
+    // A count request for a read-status folder walks the saved files as well.
+    let count = evaluate_saved(dir, "folder", false, None).await.unwrap();
+    assert_eq!((count.unread_count, count.saved_count), (0, 1));
 
     criteria.read_status = Some(ReadStatus::Unread);
     criteria.document_type = Some(DocumentType::Pdf);
@@ -178,6 +184,7 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
     assert_eq!(found.entities.len(), 1);
     assert_eq!(found.entities[0].id, entry);
     assert_eq!(found.unread_count, 1);
+    assert_eq!(found.saved_count, 1);
 
     let path = library::smart_folders_path(dir);
     let before = std::fs::read(&path).unwrap();
@@ -192,6 +199,46 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
         list_referencing(dir, Some("second"), None).await.unwrap()[0].name,
         "  My folder  "
     );
+    writer.shutdown().await;
+}
+
+#[tokio::test]
+async fn saved_count_matches_the_saved_articles_and_annotations_the_list_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let article = |url: &str, extra: &str| {
+        let id = crate::util::url_hash12(url);
+        write(
+            &library::entry_path(dir, &id),
+            format!(
+                "---\nid: \"{id}\"\nsource: {url}\ntitle: Article\ncreated: 2026-01-01\n{extra}---\nBody\n"
+            ),
+        );
+    };
+    article("https://example.org/plain", "");
+    article("https://example.org/colored", "color: red\n");
+    article(
+        "https://example.org/annotated",
+        "annotations:\n  - id: note\n    text: [Passage]\n    occurrence: [0]\n    color: blue\n    created_at: '2026-01-02'\n",
+    );
+    let reading = |read_status| Criteria {
+        read_status,
+        ..Criteria::default()
+    };
+
+    for status in [None, Some(ReadStatus::Read)] {
+        save(&writer, "folder", reading(status)).await;
+        let count = evaluate_saved(dir, "folder", false, None).await.unwrap();
+        let listed = evaluate_saved(dir, "folder", true, None).await.unwrap();
+        // The colored and the annotated article, plus the annotation.
+        assert_eq!(count.saved_count, 3, "{status:?}");
+        assert_eq!(
+            listed.entities.iter().filter(|row| row.is_saved).count(),
+            count.saved_count
+        );
+        assert_eq!(listed.entities.len(), 4);
+    }
     writer.shutdown().await;
 }
 
@@ -406,4 +453,94 @@ async fn saving_cannot_recreate_a_removed_folder_and_impact_must_match() {
     require_impact(dir, Some("topic"), None, &["folder".into()])
         .await
         .unwrap();
+}
+
+/// Explicit scale verification of Smart Folder counts: two million saved articles, half
+/// of them unread, a quarter colored and a tenth with one annotation. No index or model.
+#[tokio::test]
+#[ignore = "creates two million saved articles"]
+async fn saved_count_at_design_scale() {
+    // The design target; a smaller multiple of 20 checks the fixture quickly.
+    let entry_count: usize = std::env::var("XAGA_SMART_FOLDER_ENTRIES")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(2_000_000);
+    assert_eq!(entry_count % 20, 0);
+    // Unread: even indexes. Colored: multiples of four (all unread). Annotated: indexes
+    // ending in 1 (all read).
+    let annotations = entry_count / 10;
+    let saved_articles = entry_count / 4 + annotations;
+
+    let existing = std::env::var_os("XAGA_SMART_FOLDER_FIXTURE").map(std::path::PathBuf::from);
+    let scratch = existing.is_none().then(|| tempfile::tempdir().unwrap());
+    let dir = existing
+        .as_deref()
+        .unwrap_or_else(|| scratch.as_ref().unwrap().path());
+    if scratch.is_some() {
+        std::fs::create_dir_all(library::entry_path(dir, "fixture").parent().unwrap()).unwrap();
+        let start = std::time::Instant::now();
+        for index in 0..entry_count {
+            let url = format!("https://example.com/{index}");
+            let id = crate::util::url_hash12(&url);
+            let unread = if index % 2 == 0 {
+                "is_unread: true\n"
+            } else {
+                ""
+            };
+            let color = if index % 4 == 0 { "color: red\n" } else { "" };
+            let annotation = if index % 10 == 1 {
+                format!(
+                    "annotations:\n  - id: note-{index}\n    text: [Passage]\n    occurrence: [0]\n    color: yellow\n    created_at: '2026-01-02'\n"
+                )
+            } else {
+                String::new()
+            };
+            std::fs::write(
+                library::entry_path(dir, &id),
+                format!(
+                    "---\nid: \"{id}\"\nsource: {url}\ntitle: Article {index}\ncreated: 2026-01-01\n{unread}{color}{annotation}---\nBody\n"
+                ),
+            )
+            .unwrap();
+        }
+        eprintln!(
+            "Created {entry_count} article files in {:?}",
+            start.elapsed()
+        );
+    }
+
+    let folder = |read_status| SmartFolder {
+        id: "benchmark".into(),
+        name: "Benchmark".into(),
+        criteria: Criteria {
+            read_status,
+            ..Criteria::default()
+        },
+    };
+
+    // Read status Read: before Saved counts, a count request returned before the walk.
+    let start = std::time::Instant::now();
+    let read = evaluate(dir, folder(Some(ReadStatus::Read)), false, None)
+        .await
+        .unwrap();
+    eprintln!(
+        "Counted a Read-status folder in {:?}: unread {}, Saved {}",
+        start.elapsed(),
+        read.unread_count,
+        read.saved_count
+    );
+    assert_eq!(read.unread_count, 0);
+    assert_eq!(read.saved_count, 2 * annotations);
+
+    // No criteria: the walk every other folder already pays for its unread count.
+    let start = std::time::Instant::now();
+    let all = evaluate(dir, folder(None), false, None).await.unwrap();
+    eprintln!(
+        "Counted an unrestricted folder in {:?}: unread {}, Saved {}",
+        start.elapsed(),
+        all.unread_count,
+        all.saved_count
+    );
+    assert_eq!(all.unread_count, entry_count / 2);
+    assert_eq!(all.saved_count, saved_articles + annotations);
 }

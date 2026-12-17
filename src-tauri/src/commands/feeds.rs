@@ -6,14 +6,14 @@ use xaga_core::types::{ArticleView, Entry, Feed};
 
 use super::parse_entity_filter;
 use crate::error::AppError;
-use crate::{AppState, get_bookmarked_ids, get_unread_ids};
+use crate::{AppState, get_bookmarked_ids, get_feed_state_ids};
 
 #[tauri::command]
 pub async fn list_feeds(state: State<'_, AppState>) -> Result<Vec<Feed>, AppError> {
     let _indexing = state.indexing_reads.read().await;
     let library = state.library_path();
-    let unread = get_unread_ids(&state).await?;
-    feeds::list_feeds_with_writer(&library, &unread, state.writer().as_ref())
+    let ids = get_feed_state_ids(&state).await?;
+    feeds::list_feeds_with_writer(&library, &ids, state.writer().as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -128,10 +128,10 @@ pub async fn refresh_all_feeds(
         *state.referer_allowed.read().unwrap(),
         *state.gzip_allowed.read().unwrap(),
     );
-    let (unread, bookmarked) = {
+    let (ids, bookmarked) = {
         let _indexing = state.indexing_reads.read().await;
         (
-            get_unread_ids(&state).await?,
+            get_feed_state_ids(&state).await?,
             get_bookmarked_ids(&state).await?,
         )
     };
@@ -139,7 +139,7 @@ pub async fn refresh_all_feeds(
         &client,
         &library,
         &writer,
-        &unread,
+        &ids,
         &bookmarked,
         timeout_secs,
         max_body_bytes,
@@ -206,10 +206,10 @@ pub async fn update_feed_settings(
 ) -> Result<Feed, AppError> {
     let _indexing = state.indexing_reads.read().await;
     let writer = crate::commands::require_writer(&state)?;
-    let unread = get_unread_ids(&state).await?;
+    let ids = get_feed_state_ids(&state).await?;
 
     let feed = writer
-        .update_feed_settings(WriteTier::Interactive, id, title, article_view, unread)
+        .update_feed_settings(WriteTier::Interactive, id, title, article_view, ids)
         .await
         .map_err(AppError::from)?;
 

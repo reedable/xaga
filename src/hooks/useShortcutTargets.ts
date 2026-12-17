@@ -12,6 +12,7 @@ import { useMissingPins } from "./useMissingPins";
 import { useSmartFolders } from "../providers/SmartFoldersContext";
 import { TagsContext } from "../providers/TagsContext";
 import { findPinnedTag } from "../utils/tags";
+import { usePinnedTagCounts } from "../providers/PinnedTagCountsContext";
 
 /** The same resolved targets serve sidebar and native menu presentation. */
 export function useShortcutTargets() {
@@ -29,6 +30,7 @@ export function useShortcutTargets() {
   const missing = useMissingPins(entries, feedItems, topicItems);
   const smartFolders = useSmartFolders();
   const tagState = useContext(TagsContext);
+  const pinnedTagCounts = usePinnedTagCounts();
   const targets = useMemo(
     () => [
       ...(sites.pinnedSites ?? []),
@@ -39,6 +41,7 @@ export function useShortcutTargets() {
         entryCount: 0,
         // An unavailable count contributes zero to sorting and totals.
         unreadCount: smartFolders.status.get(folder.id)?.unreadCount ?? 0,
+        savedCount: smartFolders.status.get(folder.id)?.savedCount ?? 0,
         unavailable: !!smartFolders.status.get(folder.id)?.unavailable,
       })),
       ...pins.flatMap((pin) => {
@@ -55,6 +58,7 @@ export function useShortcutTargets() {
                 title: tag.name,
                 entryCount: 0,
                 unreadCount: 0,
+                savedCount: pinnedTagCounts.saved.get(pin.id) ?? 0,
               },
             ]
           : [];
@@ -67,7 +71,12 @@ export function useShortcutTargets() {
           })
         : []),
       // Article shortcuts show no counts and contribute zero to unread sorting.
-      ...entries.map((entry) => ({ ...entry, entryCount: 0, unreadCount: 0 })),
+      ...entries.map((entry) => ({
+        ...entry,
+        entryCount: 0,
+        unreadCount: 0,
+        savedCount: 0,
+      })),
       ...topics.pinnedTopicIds.flatMap((id) =>
         topicItems.filter((topic) => topic.id === id)
       ),
@@ -86,6 +95,7 @@ export function useShortcutTargets() {
       smartFolders.status,
       tagState?.tags,
       tagState?.merging,
+      pinnedTagCounts.saved,
       pins,
       historyEnabled,
     ]

@@ -89,6 +89,7 @@ pub async fn list_topics(state: State<'_, AppState>) -> Result<Vec<Topic>, AppEr
             .iter()
             .filter(|entity| unread.contains(&entity.id))
             .count();
+        topic.saved_count = entities.iter().filter(|entity| entity.is_saved).count();
     }
 
     Ok(topics)

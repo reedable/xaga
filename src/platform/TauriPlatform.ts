@@ -1621,6 +1621,12 @@ export class TauriPlatform implements Platform {
     return CountSchema.parse(result);
   }
 
+  async countTagSaved(signal: AbortSignal, tagIds: string[]): Promise<number> {
+    const result = await invoke("count_tag_saved", { tagIds });
+    signal.throwIfAborted();
+    return CountSchema.parse(result);
+  }
+
   async readTagStatus(signal: AbortSignal): Promise<TagSnapshot> {
     const result = await invoke("read_tag_status");
     signal.throwIfAborted();

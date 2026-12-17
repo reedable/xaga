@@ -191,19 +191,15 @@ pub async fn list_entities_from_files(
 pub async fn enrich_embedded(
     library_dir: &Path,
     entries: Vec<EmbeddedEntry>,
-    unread: &HashSet<String>,
+    ids: &crate::persistence::feeds::FeedStateIds,
     bookmarked: &HashSet<String>,
 ) -> Vec<EmbeddedEntity> {
     let mut result = Vec::with_capacity(entries.len());
     for entry in entries {
         if entry.kind == Kind::Feed {
-            if let Ok(mut feed) = crate::persistence::feeds::read_feed(
-                library_dir,
-                &entry.entry.id,
-                unread,
-                bookmarked,
-            )
-            .await
+            if let Ok(mut feed) =
+                crate::persistence::feeds::read_feed(library_dir, &entry.entry.id, ids, bookmarked)
+                    .await
             {
                 feed.created_at = entry.entry.created_at;
                 feed.updated_at = entry.entry.updated_at;
@@ -409,7 +405,10 @@ mod tests {
         )
         .await
         .unwrap();
-        let unread = HashSet::from([crate::util::url_hash12("https://example.com/one")]);
+        let ids = crate::persistence::feeds::FeedStateIds {
+            unread: HashSet::from([crate::util::url_hash12("https://example.com/one")]),
+            saved: HashSet::from([crate::util::url_hash12("https://example.com/two")]),
+        };
         let bookmarked = HashSet::from([crate::util::url_hash12("https://example.com/two")]);
         let mut feed_result = embedded_entry("feed", Kind::Feed, 0.8);
         let indexed_created_at = "2026-01-02T00:00:00Z".to_owned();
@@ -423,7 +422,7 @@ mod tests {
             embedded_entry("last", Kind::Entry, 0.6),
         ];
 
-        let enriched = enrich_embedded(library_dir, entries, &unread, &bookmarked).await;
+        let enriched = enrich_embedded(library_dir, entries, &ids, &bookmarked).await;
 
         assert_eq!(enriched.len(), 3);
         assert!(matches!(
@@ -439,6 +438,7 @@ mod tests {
                 assert_eq!(feed.feed.url, "https://example.com/feed.xml");
                 assert_eq!(feed.feed.entry_count, 2);
                 assert_eq!(feed.feed.unread_count, 1);
+                assert_eq!(feed.feed.saved_count, 1);
                 assert!(feed.feed.is_pinned);
                 assert_eq!(feed.similarity, 0.8);
             }

@@ -77,6 +77,7 @@ export const FeedSchema = ManagedEntitySchema.extend({
   url: z.string(),
   entry_count: z.number(),
   unread_count: z.number(),
+  saved_count: z.number(),
   is_pinned: z.boolean(),
 });
 
@@ -94,6 +95,7 @@ export const toFeed = (data: z.infer<typeof FeedSchema>): Feed => {
     url: data.url,
     entryCount: data.entry_count,
     unreadCount: data.unread_count,
+    savedCount: data.saved_count,
     isPinned: data.is_pinned,
     members: [],
   };
@@ -125,6 +127,7 @@ const SiteSchema = z.object({
   hostname: z.string(),
   entry_count: z.number(),
   unread_count: z.number(),
+  saved_count: z.number(),
 });
 
 const toSite = (data: z.infer<typeof SiteSchema>): Site => ({
@@ -133,6 +136,7 @@ const toSite = (data: z.infer<typeof SiteSchema>): Site => ({
   title: data.hostname,
   entryCount: data.entry_count,
   unreadCount: data.unread_count,
+  savedCount: data.saved_count,
 });
 
 export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
@@ -157,6 +161,7 @@ export const TopicSchema = ManagedEntitySchema.extend({
   threshold: z.number().nullable().optional(),
   entry_count: z.number(),
   unread_count: z.number(),
+  saved_count: z.number(),
   is_pinned: z.boolean(),
   members: z.array(ReferenceSchema).optional(),
 });
@@ -168,6 +173,7 @@ export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
   threshold: data.threshold ?? undefined,
   entryCount: data.entry_count,
   unreadCount: data.unread_count,
+  savedCount: data.saved_count,
   isPinned: data.is_pinned,
   members: data.members ?? [],
 });
@@ -590,5 +596,6 @@ export const SmartFolderSchema = z.object({
 export const SmartFoldersSchema = z.array(SmartFolderSchema);
 export const SmartFolderEvaluationSchema = z.object({
   unreadCount: CountSchema,
+  savedCount: CountSchema,
   entities: ListEntitiesSchema,
 });

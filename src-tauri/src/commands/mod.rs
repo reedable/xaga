@@ -118,6 +118,7 @@ pub(crate) fn requires_document_indexing(command: &str) -> bool {
             | "set_entry_tag"
             | "list_tag_entities"
             | "count_tag_unread"
+            | "count_tag_saved"
     )
 }
 

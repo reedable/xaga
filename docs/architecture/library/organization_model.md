@@ -81,6 +81,21 @@ database test checks both forms against the same fixtures. List payloads carry
 `is_saved` for each article and annotation, which the ListView uses when it
 filters results locally.
 
+Feeds, Topics and Sites carry a Saved count beside their entry count and unread
+count. It is the number of articles and annotations in the collection that the
+Saved rule accepts, each counted once, and equals the number the ListView shows
+for that collection under the Saved filter. A Feed lists only articles, and its
+Atom file stores no Saved state. The Feed count therefore joins the Atom entries
+with the Saved Entry IDs that LanceDB returns for the Saved filter, as unread
+counts join the unread IDs. A Topic counts the Saved items among the entities
+its ListView lists, and a Site counts the Saved Entries in the same index read
+as its other counts. A pinned Smart folder carries a Saved count from its
+evaluation, and a pinned Tag carries one from `count_tag_saved`. A pinned History
+period carries none.
+Collection counts add no stored data and do not change the storage model. They
+update through the events that refresh unread counts, and also after any change
+to a bookmark, annotation, tag assignment or tag definition, or to Trash.
+
 ## Pins and Shortcuts
 
 Pinning makes an article, collection or Tag available through Shortcuts. Library-scoped YAML
@@ -105,7 +120,7 @@ Unpinning preserves the open list and reading pane context.
 Each library stores named Smart Folders under `metadata/smart-folders.json`.
 The library writer serializes edits and replaces the store atomically. Reads
 are available without a writer. The store saves IDs, names, and criteria.
-Evaluation returns members and unread counts without writing or caching them.
+Evaluation returns members, unread counts and Saved counts without writing or caching them.
 
 Each supplied criterion must match. An entity must be in every selected Topic
 and have every selected Tag directly assigned. Topic selection uses the
@@ -122,7 +137,10 @@ type is PDF when the Entry has a resource reference and the referenced file
 contains a recognized PDF.
 Annotations have their own color and tags and are always Read and Text.
 Unread counts include each matching unread Entry once, independently of
-temporary ListView filters.
+temporary ListView filters. The Saved count is the number of matching Saved
+Entries plus matching annotations, each counted once, and is computed in the same
+walk as the unread count. A count request walks the saved files for every folder,
+whatever its criteria.
 
 Rust uses the same effective timestamp for evaluation and date display.
 Entries use the first valid, non-epoch timestamp in updated, published,
@@ -156,7 +174,8 @@ scale has yet to be measured.
 Unread is Entry reading state, separate from organizational Tags. Its lifecycle
 and storage are described in [Article reading state](../runtime/crash_consistency.md#article-reading-state-and-explicit-library-upgrades).
 Feed, Topic, and Site unread counts summarize member Entries rather than express
-reading state on those collections.
+reading state on those collections. Their [Saved counts](#saved) summarize Saved
+members in the same way.
 
 Bookmarking an article or a stored PDF assigns a color from the annotation swatch palette.
 Color is optional; removal of the color removes the bookmark. There is no separate

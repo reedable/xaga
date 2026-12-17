@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useBookmarkImportEvents } from "../hooks/useBookmarkImportEvents";
 import { importFailure } from "../utils/importFailure";
+import { onSavedStateChanged } from "../events/savedChanges";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
 import { usePlatform } from "../platform/Platform";
@@ -77,7 +78,14 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!indexing) return;
     const refresh = debounced(refreshFeeds, { wait: 1000 });
-    return subscribe(() => platform.onUnreadChanged(refresh));
+    // Saved IDs come from the index, so a change of Saved state also waits for the
+    // index to apply it.
+    const stops = [
+      subscribe(() => platform.onUnreadChanged(refresh)),
+      subscribe(() => platform.onEmbeddingsChanged(refresh)),
+      onSavedStateChanged(platform, refresh),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, [indexing, platform, refreshFeeds]);
 
   // Import/export are orchestrated natively (no webview command — see

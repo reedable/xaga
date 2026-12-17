@@ -140,8 +140,11 @@ contracts. Read-only inspection shows assignments and disables writes and creati
 
 ## Tag query API
 
-`listTagEntities(signal, tagIds, filter)` and `countTagUnread(signal, tagIds)`
-call native `list_tag_entities` and `count_tag_unread`. Both are read operations.
+`listTagEntities(signal, tagIds, filter)`, `countTagUnread(signal, tagIds)` and
+`countTagSaved(signal, tagIds)` call native `list_tag_entities`, `count_tag_unread`
+and `count_tag_saved`. All are read operations. `countTagSaved` counts the articles
+and annotations that carry every selected tag, which are all Saved, once each. A
+pinned Tag shortcut carries it.
 `listTagEntities` also accepts optional `entityIds` to intersect direct tag
 assignments with an existing ListView scope. An omitted candidate set preserves
 library-wide tag browsing; an empty set matches nothing. Candidate predicates

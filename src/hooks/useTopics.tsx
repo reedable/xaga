@@ -51,6 +51,7 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
                 ...topic,
                 entryCount: value.entryCount,
                 unreadCount: value.unreadCount,
+                savedCount: value.savedCount,
               }
             : value
         )

@@ -55,6 +55,9 @@ cargo test --release -p xaga-core --lib --locked add_feed_at_design_scale -- --i
 
 # Annotation tag scaling
 cargo test -p xaga-core annotation_tag_scaling -- --ignored --nocapture
+
+# Smart Folder counts (two million files; XAGA_SMART_FOLDER_ENTRIES sets a smaller multiple of 20)
+cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored --nocapture
 ```
 
 For the tag upgrade curve, run the scaling point with `XAGA_TAG_SCALE_ROWS`

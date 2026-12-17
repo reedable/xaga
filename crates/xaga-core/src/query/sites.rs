@@ -21,9 +21,11 @@ pub async fn list_sites(db: &EmbeddingsDb) -> Result<Vec<SiteSummary>, Embedding
             hostname,
             entry_count: 0,
             unread_count: 0,
+            saved_count: 0,
         });
         summary.entry_count += 1;
         summary.unread_count += usize::from(entry.is_unread);
+        summary.saved_count += usize::from(entry.is_saved());
     }
 
     Ok(summaries.into_values().collect())
@@ -105,11 +107,13 @@ mod tests {
                     hostname: "example.com".to_string(),
                     entry_count: 2,
                     unread_count: 1,
+                    saved_count: 1,
                 },
                 SiteSummary {
                     hostname: "news.example.com".to_string(),
                     entry_count: 1,
                     unread_count: 1,
+                    saved_count: 0,
                 },
             ]
         );
@@ -150,11 +154,13 @@ mod tests {
                     hostname: "example.com".to_string(),
                     entry_count: 1,
                     unread_count: 1,
+                    saved_count: 0,
                 },
                 SiteSummary {
                     hostname: "other.example".to_string(),
                     entry_count: 1,
                     unread_count: 1,
+                    saved_count: 0,
                 },
             ]
         );

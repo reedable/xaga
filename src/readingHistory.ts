@@ -52,6 +52,7 @@ export function historyCollection(period: HistoryPeriod): HistoryCollection {
     createdAt: new Date(0).toISOString(),
     entryCount: 0,
     unreadCount: 0,
+    savedCount: 0,
     filter: "all",
   };
 }

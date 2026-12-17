@@ -152,6 +152,7 @@ pub struct SiteSummary {
     pub hostname: String,
     pub entry_count: usize,
     pub unread_count: usize,
+    pub saved_count: usize,
 }
 
 impl Entity for ListEntity {

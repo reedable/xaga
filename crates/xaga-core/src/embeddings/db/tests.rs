@@ -62,6 +62,19 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
     assert_eq!(saved.len(), 3);
     assert!(saved.iter().any(|entity| entity.id == "read"));
     assert!(saved.iter().any(|entity| entity.id == "annotation"));
+    let groups: Vec<Vec<String>> = ids.iter().map(|id| vec![id.clone()]).collect();
+    assert_eq!(
+        db.count_tag_group_saved(&groups).await.unwrap(),
+        saved.len()
+    );
+    let first = db
+        .list_tag_entities(&ids[..1], EntityFilter::Saved)
+        .await
+        .unwrap();
+    assert_eq!(
+        db.count_tag_group_saved(&groups[..1]).await.unwrap(),
+        first.len()
+    );
     assert_eq!(
         db.list_tag_entities(&[], EntityFilter::All)
             .await
@@ -724,6 +737,48 @@ async fn color_events_include_recolor_and_removal_and_preserve_cached_data() {
 }
 
 #[tokio::test]
+async fn saved_ids_are_the_entries_with_a_color_a_tag_or_an_annotation() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let row = |id: &str, kind: Kind| EmbeddingEntry {
+        id: id.to_string(),
+        kind,
+        source: format!("https://example.org/{id}"),
+        title: id.to_string(),
+        created_at: id.to_string(),
+        published_at: String::new(),
+        updated_at: String::new(),
+        reference: String::new(),
+        color: String::new(),
+        summary: String::new(),
+        tags: vec![],
+        is_unread: false,
+        is_pinned: false,
+        is_trashed: false,
+        topics: vec![],
+        entities: vec![],
+        checksum: String::new(),
+        vector: None,
+    };
+    let mut colored = row("colored", Kind::Entry);
+    colored.color = "red".into();
+    let mut tagged = row("tagged", Kind::Entry);
+    tagged.tags = vec!["tag".into()];
+    let mut annotated = row("annotated", Kind::Entry);
+    annotated.entities = vec!["note".into()];
+    let mut note = row("note", Kind::Annotation);
+    note.reference = "annotated".into();
+    for entry in [row("plain", Kind::Entry), colored, tagged, annotated, note] {
+        db.upsert(entry).await.unwrap();
+    }
+
+    assert_eq!(
+        db.saved_ids().await.unwrap(),
+        HashSet::from(["colored".into(), "tagged".into(), "annotated".into()])
+    );
+}
+
+#[tokio::test]
 async fn color_queries_survive_cache_rebuild_and_index_creation() {
     let dir = tempfile::tempdir().unwrap();
     let writer = crate::library_writer::LibraryWriter::start(
@@ -797,6 +852,8 @@ async fn color_queries_survive_cache_rebuild_and_index_creation() {
                 .all(|entity| entity.color.is_some() && entity.reference.is_none())
         );
         assert_eq!(db.get_bookmarked_ids().await.unwrap().len(), 6);
+        // All seven Entries carry tags, so all are Saved, including the one with an annotation.
+        assert_eq!(db.saved_ids().await.unwrap().len(), 7);
         let saved = db
             .filter_entities(crate::types::EntityFilter::Saved)
             .await

@@ -29,6 +29,7 @@ const feed: Feed = {
   isPinned: false,
   entryCount: 0,
   unreadCount: 0,
+  savedCount: 0,
   members: [],
 };
 const failure = {

@@ -991,6 +991,7 @@ mod tests {
             is_pinned: false,
             entry_count: 0,
             unread_count: 0,
+            saved_count: 0,
             members: vec![],
         };
         let mut wrong_kind = EmbeddingEntry::from_feed(&feed, Some(vec![0.25; 384]));
@@ -1138,6 +1139,7 @@ mod tests {
             is_pinned: false,
             entry_count: 0,
             unread_count: 0,
+            saved_count: 0,
             members: vec![],
         };
 

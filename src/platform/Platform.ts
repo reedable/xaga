@@ -82,6 +82,7 @@ export type CreateTopicInput = Omit<
   | "id"
   | "createdAt"
   | "unreadCount"
+  | "savedCount"
   | "entryCount"
   | "isPinned"
   | "__kind"
@@ -516,6 +517,7 @@ export interface Platform {
     entityIds?: string[]
   ): Promise<ListEntity[]>;
   countTagUnread(signal: AbortSignal, tagIds: string[]): Promise<number>;
+  countTagSaved(signal: AbortSignal, tagIds: string[]): Promise<number>;
   readTagStatus(signal: AbortSignal): Promise<TagSnapshot>;
   renameTag(id: string, name: string): Promise<TagSnapshot>;
   deleteTag(id: string, smartFolderIds: string[]): Promise<TagSnapshot>;

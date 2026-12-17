@@ -4,7 +4,7 @@ use xaga_core::types::{EmbeddedEntity, EmbeddedEntry, Topic};
 
 use super::parse_entity_filter;
 use crate::error::AppError;
-use crate::{AppState, get_bookmarked_ids, get_unread_ids};
+use crate::{AppState, get_bookmarked_ids, get_feed_state_ids};
 
 #[tauri::command]
 pub async fn search_by_entity(
@@ -65,8 +65,8 @@ pub async fn search_by_text(
     .await
     .map_err(AppError::from)?;
 
-    let (unread, bookmarked) = tokio::join!(get_unread_ids(&state), get_bookmarked_ids(&state));
-    let result = entities::enrich_embedded(&library, entries, &unread?, &bookmarked?).await;
+    let (ids, bookmarked) = tokio::join!(get_feed_state_ids(&state), get_bookmarked_ids(&state));
+    let result = entities::enrich_embedded(&library, entries, &ids?, &bookmarked?).await;
     log::debug!("search_by_text: ok ({} entries)", result.len());
     Ok(result)
 }

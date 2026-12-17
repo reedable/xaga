@@ -200,6 +200,7 @@ mod tests {
                 is_pinned: false,
                 entry_count: 0,
                 unread_count: 0,
+                saved_count: 0,
                 members: Vec::new(),
             }),
             DomainEvent::FeedsRefreshed,
