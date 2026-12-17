@@ -4,7 +4,7 @@ import {
   getViewState,
   setViewState,
 } from "../../storage/viewState";
-import type { Entry, Filter } from "../../types";
+import { isEntry, type Entry, type Filter, type ListEntity } from "../../types";
 import { mergeTopicAddition } from "../../utils/mergeTopicAddition";
 
 const id = z.string().min(1);
@@ -19,7 +19,7 @@ const entry = z.object({
   publishedAt: z.string().optional(),
   description: z.string().optional(),
   isUnread: z.boolean().optional(),
-  isSaved: z.boolean().optional(),
+  isSaved: z.boolean(),
   isTrashed: z.boolean().optional(),
   isPinned: z.boolean().optional(),
   color: z.string().optional(),
@@ -92,8 +92,8 @@ export function mergeNewFeedList(
   return { entries, complete };
 }
 
-export function matchesFilter(entry: Entry, filter: Filter | undefined) {
-  if (filter === "saved") return entry.isSaved ?? entry.color != null;
-  if (filter === "unread") return !!entry.isUnread;
+export function matchesFilter(entity: ListEntity, filter: Filter | undefined) {
+  if (filter === "saved") return entity.isSaved === true;
+  if (filter === "unread") return isEntry(entity) && !!entity.isUnread;
   return true;
 }

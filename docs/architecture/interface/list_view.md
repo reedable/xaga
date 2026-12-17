@@ -257,8 +257,8 @@ saved Entry ID.
 separately for each library and feed and apart from the startup snapshot. When the
 list is read from the index for that feed, each saved article the index has uses
 the index's information, and each it lacks stays as saved, placed by its saved
-neighbors. The filter applies to both, and Saved matches only articles with a
-bookmark color. Once the index has every saved article, the saved copy is removed
+neighbors. The filter uses the Saved state supplied by Rust for both sets of
+articles. Once the index has every saved article, the saved copy is removed
 and the list is the ordinary index read. A missing or unreadable copy is a cache
 miss, and the list is read as usual.
 

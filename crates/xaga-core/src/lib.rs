@@ -19,6 +19,7 @@ pub mod persistence;
 pub mod pins;
 pub mod query;
 pub mod recovery;
+mod saved;
 pub(crate) mod site;
 pub mod smart_folders;
 pub mod tags;

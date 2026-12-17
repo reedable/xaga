@@ -52,7 +52,7 @@ export type AllEntitiesCounts = {
 /** An annotation record as stored in the embeddings DB — no text[]/occurrence[]/content. */
 export type PartialAnnotation = Pick<
   Annotation,
-  "__kind" | "id" | "title" | "createdAt" | "reference" | "color"
+  "__kind" | "id" | "title" | "createdAt" | "reference" | "color" | "isSaved"
 > & { url: string };
 
 /** A list Annotation has the annotation brand and its parent's URL. */

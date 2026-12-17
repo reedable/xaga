@@ -256,6 +256,7 @@ export class MockPlatform implements Platform {
       ),
     });
   }
+  // The capture platform supplies the same payload fields as the native backend.
   private isSaved(entry: Entry) {
     return (
       !!entry.color ||
@@ -278,7 +279,7 @@ export class MockPlatform implements Platform {
         const entry = "isPinned" in value;
         if (filter === "unread") return entry && value.isUnread;
         if (filter === "bookmarked") return entry && !!value.color;
-        if (filter === "saved") return !entry || this.isSaved(value);
+        if (filter === "saved") return value.isSaved === true;
         if (filter === "archived") return entry && !value.isUnread;
         return true;
       })
@@ -891,6 +892,7 @@ export class MockPlatform implements Platform {
       .map((article) => ({
         ...this.project(article),
         isUnread: true,
+        isSaved: false,
         isPinned: false,
         color: undefined,
       })) as Entry[];
@@ -1097,6 +1099,7 @@ export class MockPlatform implements Platform {
     const annotation: Annotation = {
       ...structuredClone(input),
       __kind: "annotation",
+      isSaved: true,
       createdAt: existing?.createdAt ?? captureDate,
       updatedAt: captureDate,
     };
@@ -1150,6 +1153,7 @@ export class MockPlatform implements Platform {
       ...structuredClone(input),
       content: preserveNote && old ? old.content : input.content,
       __kind: "annotation",
+      isSaved: true,
       createdAt: captureDate,
       updatedAt: captureDate,
     };

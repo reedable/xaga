@@ -74,6 +74,29 @@ test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
   );
 });
 
+test("Saved keeps uncolored tagged articles and annotations in a Smart Folder", async ({
+  page,
+}) => {
+  await control(await openCreation(page), "button", "save").click();
+  await folderShortcut(page).click();
+  const list = page.getByTestId("entity-list-scroller");
+  const tagged = list.getByRole("button", {
+    name: /^A garden for every season/,
+  });
+  const plain = list.getByRole("button", {
+    name: /^Following the water/,
+  });
+  const annotation = list.getByRole("button", {
+    name: /^Begin with one question/,
+  });
+  await expect(plain).toBeVisible();
+
+  await control(page, "button", "filter-saved").click();
+  await expect(plain).toHaveCount(0);
+  await expect(tagged).toBeVisible();
+  await expect(annotation).toBeVisible();
+});
+
 test("deleting a referenced Tag names the folder and leaves it in Error", async ({
   page,
 }) => {

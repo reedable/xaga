@@ -198,7 +198,7 @@ mod tests {
                 resource_reference: Default::default(),
                 tag_ids: Default::default(),
                 is_trashed: false,
-                has_saved_associations: false,
+                has_annotations: None,
                 id: "entry".into(),
                 url: "https://example.com/article".into(),
                 title: "Article".into(),

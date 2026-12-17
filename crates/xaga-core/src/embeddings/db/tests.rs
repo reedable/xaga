@@ -381,6 +381,50 @@ fn sample(id: &str, kind: &str, vector: Option<Vec<f32>>) -> EmbeddingEntry {
     }
 }
 
+#[tokio::test]
+async fn saved_rust_and_index_predicates_select_the_same_entities() {
+    use crate::types::EntityFilter;
+    use std::collections::BTreeSet;
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let mut bookmarked = sample("bookmarked", "entry", None);
+    bookmarked.color = "blue".into();
+    let mut tagged = sample("tagged", "entry", None);
+    tagged.tags = vec![TAG_A.into()];
+    let mut annotated = sample("annotated", "entry", None);
+    annotated.entities = vec!["annotation".into()];
+    let mut annotation = sample("annotation", "annotation", None);
+    annotation.reference = "annotated".into();
+    let plain = sample("plain", "entry", None);
+    db.add_batch(vec![bookmarked, tagged, annotated, annotation, plain])
+        .await
+        .unwrap();
+
+    let rust: BTreeSet<_> = db
+        .filter_entities(EntityFilter::All)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|entity| entity.is_saved)
+        .map(|entity| entity.id)
+        .collect();
+    let index: BTreeSet<_> = db
+        .filter_entities(EntityFilter::Saved)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|entity| entity.id)
+        .collect();
+    assert_eq!(
+        rust,
+        ["annotated", "annotation", "bookmarked", "tagged"]
+            .map(String::from)
+            .into()
+    );
+    assert_eq!(index, rust);
+}
+
 /// The schema round-trips a row both with a vector and with a null vector,
 /// preserving the new `kind`/state/`summary`/`topics` columns. This guards the
 /// Arrow null-validity buffer and column ordering before the single DB reset.

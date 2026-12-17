@@ -71,6 +71,16 @@ a tag, a bookmark, or at least one annotation. An annotation qualifies as an
 independent result in any list that already includes it. Article and annotation
 tag assignments remain independent.
 
+The authoritative predicates live in `crates/xaga-core/src/saved.rs`.
+Markdown supplies readable tag labels and annotation presence. LanceDB supplies
+tag IDs and indexed annotation IDs. An Atom-only preview has no local Saved
+metadata. Missing association data is represented as unknown.
+
+The LanceDB predicate mirrors the Rust rule for filtering in the index. A
+database test checks both forms against the same fixtures. List payloads carry
+`is_saved` for each article and annotation, which the ListView uses when it
+filters results locally.
+
 ## Pins and Shortcuts
 
 Pinning makes an article, collection or Tag available through Shortcuts. Library-scoped YAML

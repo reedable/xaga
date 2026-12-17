@@ -102,7 +102,7 @@ export const toFeed = (data: z.infer<typeof FeedSchema>): Feed => {
 export const EntrySchema = ManagedEntitySchema.extend({
   reference: z.string().nullable().optional(),
   tag_ids: z.array(z.string()).optional(),
-  is_saved: z.boolean().optional(),
+  is_saved: z.boolean(),
   url: z.string(),
   published_at: z.string().nullable(),
   description: z.string().nullable(),
@@ -141,7 +141,7 @@ export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
     __kind: "entry",
     reference: data.reference,
     ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
-    ...(data.is_saved !== undefined && { isSaved: data.is_saved }),
+    isSaved: data.is_saved,
     url: data.url,
     publishedAt: data.published_at ?? undefined,
     description: data.description ?? undefined,
@@ -173,6 +173,7 @@ export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
 });
 
 const AnnotationSchema = z.object({
+  is_saved: z.boolean(),
   tag_ids: z.array(z.string()).optional(),
   id: z.string(),
   title: z.string(),
@@ -186,6 +187,7 @@ const AnnotationSchema = z.object({
 
 const toAnnotation = (data: z.infer<typeof AnnotationSchema>): Annotation => ({
   __kind: "annotation",
+  isSaved: data.is_saved,
   ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
   id: data.id,
   title: data.title,
@@ -198,7 +200,7 @@ const toAnnotation = (data: z.infer<typeof AnnotationSchema>): Annotation => ({
 });
 
 export const ListEntitySchema = z.object({
-  is_saved: z.boolean().optional(),
+  is_saved: z.boolean(),
   effective_at: z.string().nullable().optional(),
   id: z.string(),
   title: z.string(),
@@ -217,6 +219,7 @@ export const toListEntity = (
     ? // annotation row -> PartialAnnotation
       {
         __kind: "annotation",
+        isSaved: data.is_saved,
         id: data.id,
         reference: data.reference,
         title: data.title,
@@ -231,7 +234,7 @@ export const toListEntity = (
       {
         __kind: "entry",
         reference: undefined,
-        ...(data.is_saved !== undefined && { isSaved: data.is_saved }),
+        isSaved: data.is_saved,
         id: data.id,
         title: data.title,
         createdAt: data.created_at,
@@ -245,6 +248,7 @@ export const toListEntity = (
       };
 
 export const PartialAnnotationSchema = z.object({
+  is_saved: z.boolean(),
   id: z.string(),
   reference: z.string(),
   title: z.string(),
@@ -257,6 +261,7 @@ export const toPartialAnnotation = (
   data: z.infer<typeof PartialAnnotationSchema>
 ): PartialAnnotation => ({
   __kind: "annotation",
+  isSaved: data.is_saved,
   id: data.id,
   reference: data.reference,
   title: data.title,
@@ -270,6 +275,7 @@ export const toPartialAnnotation = (
 // `url` is the row's `source` column (the parent article url), flattened from the
 // EmbeddedEntry `entry.url` by the Rust query path.
 const EmbeddedAnnotationResultSchema = z.object({
+  is_saved: z.boolean(),
   id: z.string(),
   title: z.string(),
   created_at: z.string(),
@@ -285,6 +291,7 @@ const toEmbeddedAnnotationResult = (
   data: z.infer<typeof EmbeddedAnnotationResultSchema>
 ) => ({
   __kind: "annotation" as const,
+  isSaved: data.is_saved,
   id: data.id,
   title: data.title,
   createdAt: data.created_at,

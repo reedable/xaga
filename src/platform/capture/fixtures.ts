@@ -79,6 +79,7 @@ export function createFixtures() {
   articles[2].note = "Notes from the workshop visit.";
   articles[2].annotations.push({
     __kind: "annotation",
+    isSaved: true,
     id: "observation",
     reference: "wood",
     title: "Begin with one question",

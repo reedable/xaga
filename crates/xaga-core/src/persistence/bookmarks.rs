@@ -164,7 +164,7 @@ fn parse(html: &str) -> Vec<Entry> {
             resource_reference: Default::default(),
             tag_ids: Default::default(),
             is_trashed: false,
-            has_saved_associations: false,
+            has_annotations: None,
             tags: crate::domain::TagValues::Unknown,
             id: url_hash12(&normalized),
             url: normalized,

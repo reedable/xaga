@@ -127,6 +127,7 @@ export type Note = Document &
 export type Annotation = Document &
   Colorable & {
     readonly __kind: "annotation";
+    isSaved?: boolean;
     tagIds?: string[];
     reference: ManagedEntity["id"]; // parent article id
     text: string[]; // highlighted span(s); the title derives from these

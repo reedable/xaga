@@ -863,7 +863,7 @@ pub(crate) fn atom_to_entry(feed: &Atom, e: &AtomEntry) -> Entry {
         resource_reference: Default::default(),
         tag_ids: Default::default(),
         is_trashed: false,
-        has_saved_associations: false,
+        has_annotations: None,
         tags: crate::domain::TagValues::Unknown,
         id: entry_article_id(url),
         url: url.to_owned(),

@@ -101,18 +101,8 @@ pub(crate) async fn replace_annotation(
         .annotations
         .iter()
         .find(|annotation| annotation.id == id)
-        .map(|annotation| xaga_core::types::ListEntity {
-            is_saved: true,
-            id: annotation.id.clone(),
-            title: annotation.title.clone(),
-            created_at: annotation.created_at.clone(),
-            url: article.meta.url.clone(),
-            is_unread: false,
-            is_pinned: false,
-            reference: Some(annotation.reference.clone()),
-            color: Some(annotation.color.clone()),
-            published_at: None,
-            updated_at: None,
+        .map(|annotation| {
+            xaga_core::types::ListEntity::from_annotation(annotation, &article.meta.url)
         })
         .ok_or_else(|| AppError::Message("replacement annotation missing".into()))?;
     crate::events::emit_domain(

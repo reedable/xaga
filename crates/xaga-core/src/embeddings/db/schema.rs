@@ -273,23 +273,26 @@ impl<'a> BatchSummaryColumns<'a> {
         // An annotation row copies its article's publisher times, but an annotation
         // is dated by its own creation.
         let publisher_dated = self.kind_at(i) != Kind::Annotation;
-        let has_values = |column: Option<&ListArray>| {
-            column.is_some_and(|values| values.is_valid(i) && values.value_length(i) > 0)
-        };
         Entry {
             resource_reference: Default::default(),
-            tag_ids: self.tags.map_or(crate::domain::TagValues::Unknown, |tags| {
-                let values = tags.value(i);
-                let values = values
-                    .as_any()
-                    .downcast_ref::<StringArray>()
-                    .expect("tag IDs are strings");
-                crate::domain::TagValues::Known(
-                    values.iter().flatten().map(str::to_owned).collect(),
-                )
-            }),
+            tag_ids: self.tags.filter(|tags| tags.is_valid(i)).map_or(
+                crate::domain::TagValues::Unknown,
+                |tags| {
+                    let values = tags.value(i);
+                    let values = values
+                        .as_any()
+                        .downcast_ref::<StringArray>()
+                        .expect("tag IDs are strings");
+                    crate::domain::TagValues::Known(
+                        values.iter().flatten().map(str::to_owned).collect(),
+                    )
+                },
+            ),
             is_trashed: false,
-            has_saved_associations: has_values(self.tags) || has_values(self.items),
+            has_annotations: self
+                .items
+                .filter(|items| items.is_valid(i))
+                .map(|items| items.value_length(i) > 0),
             tags: crate::domain::TagValues::Unknown,
             id: self.ids.value(i).to_string(),
             url: self.sources.value(i).to_string(),
@@ -334,9 +337,17 @@ pub(super) fn list_entities_from_batches(batches: &[RecordBatch]) -> Vec<crate::
     for batch in batches {
         if let Some(cols) = BatchSummaryColumns::from_batch(batch) {
             for i in 0..batch.num_rows() {
+                let kind = cols.kind_at(i);
+                let reference = (kind == Kind::Annotation).then(|| cols.reference_at(i));
+                let entry = cols.summary_at(i);
                 entities.push(ListEntity {
-                    reference: (cols.kind_at(i) == Kind::Annotation).then(|| cols.reference_at(i)),
-                    ..cols.summary_at(i).into()
+                    is_saved: crate::saved::embedded_is_saved(
+                        kind,
+                        &entry,
+                        reference.as_deref().unwrap_or_default(),
+                    ),
+                    reference,
+                    ..entry.into()
                 });
             }
         }
