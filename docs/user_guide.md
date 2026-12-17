@@ -319,7 +319,8 @@ menu, beside **Show Sidebar**.
 Type in **Filter collections** to narrow the sidebar lists by name. With
 document indexing enabled, select **Show only collections with unread items**
 to show only Feeds, Topics, and Sites with unread items, including their
-shortcuts. When you use both filters, collections must pass both. Article
+shortcuts. A pinned Tag stays when it has unread articles, and a pinned History
+period stays when it lists any articles. When you use both filters, collections must pass both. Article
 shortcuts still follow the name filter. If a collection stops matching while
 you have it open, its article list and reading pane stay open.
 
