@@ -39,10 +39,7 @@ impl Filterable for EmbeddedEntry {
         Some(&self.entry.url)
     }
     fn is_saved(&self) -> bool {
-        match self.kind {
-            crate::types::Kind::Entry => self.entry.is_saved(),
-            _ => !self.reference.is_empty(),
-        }
+        crate::saved::embedded_is_saved(self.kind, &self.entry, &self.reference)
     }
 }
 

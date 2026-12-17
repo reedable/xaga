@@ -151,9 +151,14 @@ pub async fn list_entities_from_files(
                 EntityFilter::Bookmarked => entry.color.is_some(),
                 EntityFilter::Saved => entry.is_saved(),
             };
-            if matches!(entity_filter, EntityFilter::All | EntityFilter::Saved) {
+            let include_annotations = match entity_filter {
+                EntityFilter::All => true,
+                EntityFilter::Saved => crate::saved::ANNOTATION_IS_SAVED,
+                EntityFilter::Unread | EntityFilter::Bookmarked => false,
+            };
+            if include_annotations {
                 entities.extend(annotations.into_iter().map(|annotation| ListEntity {
-                    is_saved: true,
+                    is_saved: crate::saved::ANNOTATION_IS_SAVED,
                     tag_ids: annotation.tag_ids.clone(),
                     id: annotation.id,
                     title: annotation.title,
@@ -346,7 +351,7 @@ mod tests {
                 resource_reference: Default::default(),
                 tag_ids: Default::default(),
                 is_trashed: false,
-                has_saved_associations: false,
+                has_annotations: None,
                 tags: crate::domain::TagValues::Unknown,
                 id: id.to_string(),
                 url: format!("https://index.example/{id}"),

@@ -414,6 +414,7 @@ export function useEntityListData({
       if (latest.version > stateVersion && latest.entry?.id === article.id) {
         article.isUnread = latest.entry.isUnread;
         article.color = latest.entry.color;
+        article.isSaved = latest.entry.isSaved;
       }
       setScopedArticle(article);
       setEntities(next);
@@ -555,14 +556,7 @@ export function useEntityListData({
               true
             );
             commit(
-              entities.filter((entity) =>
-                filter === "unread"
-                  ? isEntry(entity) && !!entity.isUnread
-                  : filter === "saved"
-                    ? isPartialAnnotation(entity) ||
-                      (isEntry(entity) && matchesFilter(entity, filter))
-                    : true
-              ),
+              entities.filter((entity) => matchesFilter(entity, filter)),
               { kind: "smartFolder", id: smartFolderId }
             );
           } catch (error) {

@@ -219,6 +219,7 @@ it("preserves article pins across pin commands, discovery and side-effect-free s
     description: null,
     url: "https://example.org",
     is_unread: true,
+    is_saved: false,
     is_pinned: true,
   };
   const platform = new TauriPlatform();
@@ -257,6 +258,7 @@ it("carries bookmark colors through commands, list payloads, and events", async 
     description: null,
     url: "https://example.org",
     is_unread: false,
+    is_saved: true,
     color: "violet",
   };
   const platform = new TauriPlatform();
@@ -277,7 +279,11 @@ it("carries bookmark colors through commands, list payloads, and events", async 
     new AbortController().signal,
     "saved"
   );
-  expect(entities[0]).toMatchObject({ id: "marked", color: "violet" });
+  expect(entities[0]).toMatchObject({
+    id: "marked",
+    color: "violet",
+    isSaved: true,
+  });
   const listener = vi.fn();
   await platform.onBookmarkChanged(listener);
   const { listen } = await import("@tauri-apps/api/event");
@@ -288,10 +294,14 @@ it("carries bookmark colors through commands, list payloads, and events", async 
     handler({
       event: "bookmark:changed",
       id: 0,
-      payload: { ...payload, color },
+      payload: { ...payload, color, is_saved: color !== null },
     });
     expect(listener).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: "marked", color: color ?? undefined })
+      expect.objectContaining({
+        id: "marked",
+        color: color ?? undefined,
+        isSaved: color !== null,
+      })
     );
   }
 });
@@ -661,6 +671,7 @@ it("maps tag browsing annotation results to their parent reference", async () =>
       created_at: "today",
       url: "https://example.org/a",
       is_unread: false,
+      is_saved: true,
       color: "blue",
     },
   ]);
@@ -669,6 +680,7 @@ it("maps tag browsing annotation results to their parent reference", async () =>
   ).toEqual([
     {
       __kind: "annotation",
+      isSaved: true,
       id: "annotation",
       title: "Passage",
       reference: "parent",
@@ -727,6 +739,7 @@ const nativeEntry = {
   published_at: null,
   description: null,
   is_unread: true,
+  is_saved: false,
 };
 
 it.each([
@@ -889,6 +902,7 @@ it("preserves a whole-article comment from native article data", async () => {
     published_at: null,
     description: null,
     is_unread: false,
+    is_saved: false,
     is_pinned: false,
     color: null,
     content: "Article body",
@@ -912,9 +926,11 @@ it("preserves a whole-article comment from native article data", async () => {
   });
   invokeMock.mockResolvedValueOnce({
     ...data,
+    is_saved: true,
     annotations: [
       {
         id: "passage",
+        is_saved: true,
         reference: data.id,
         title: "Article body",
         text: ["Article body"],
@@ -931,6 +947,8 @@ it("preserves a whole-article comment from native article data", async () => {
     "Passage comment"
   );
   expect(saved.annotations[0].content).toBe("Passage comment");
+  expect(saved.isSaved).toBe(true);
+  expect(saved.annotations[0].isSaved).toBe(true);
   expect(saved.note).toBe(data.note);
   expect(invokeMock).toHaveBeenLastCalledWith("set_article_note", {
     id: data.id,

@@ -84,6 +84,26 @@ pub struct ListEntity {
     pub updated_at: Option<String>,
 }
 
+impl ListEntity {
+    /// Project an annotation into a list or annotation change event.
+    pub fn from_annotation(annotation: &Annotation, url: &str) -> Self {
+        Self {
+            is_saved: crate::saved::ANNOTATION_IS_SAVED,
+            tag_ids: annotation.tag_ids.clone(),
+            id: annotation.id.clone(),
+            title: annotation.title.clone(),
+            created_at: annotation.created_at.clone(),
+            url: url.to_owned(),
+            is_unread: false,
+            is_pinned: false,
+            reference: Some(annotation.reference.clone()),
+            color: Some(annotation.color.clone()),
+            published_at: None,
+            updated_at: None,
+        }
+    }
+}
+
 impl From<Entry> for ListEntity {
     fn from(entry: Entry) -> Self {
         Self {
@@ -164,6 +184,7 @@ impl ManagedEntity for ListEntity {
 /// no `text[]`, `occurrence[]`, or `note` (those live in the article's `.md`).
 #[derive(Debug, Serialize)]
 pub struct PartialAnnotation {
+    pub is_saved: bool,
     pub id: String,
     /// The ID of the article this annotation belongs to.
     pub reference: String,
@@ -204,7 +225,11 @@ impl Serialize for EmbeddedEntry {
         impl Serialize for Snapshot<'_> {
             fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 let parent = (!self.0.reference.is_empty()).then_some(self.0.reference.as_str());
-                self.0.entry.serialize_with_reference(serializer, parent)
+                let saved =
+                    crate::saved::embedded_is_saved(self.0.kind, &self.0.entry, &self.0.reference);
+                self.0
+                    .entry
+                    .serialize_with_reference(serializer, parent, saved)
             }
         }
 

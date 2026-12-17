@@ -104,6 +104,11 @@ pub async fn list_topic_entities_with_writer(
                 && seen.insert(entity.entry.id.clone())
         })
         .map(|entity| crate::types::ListEntity {
+            is_saved: crate::saved::embedded_is_saved(
+                entity.kind,
+                &entity.entry,
+                &entity.reference,
+            ),
             reference: (!entity.reference.is_empty()).then_some(entity.reference),
             ..entity.entry.into()
         })

@@ -180,7 +180,8 @@ impl From<&Reference> for Kind {
 pub struct Entry {
     pub is_trashed: bool,
     pub resource_reference: ResourceReference,
-    pub(crate) has_saved_associations: bool,
+    /// None when the source cannot report whether the article has annotations.
+    pub(crate) has_annotations: Option<bool>,
     /// Readable file labels; an empty list explicitly carries no assignments.
     pub tags: TagValues,
     pub tag_ids: TagValues,
@@ -239,15 +240,13 @@ impl ResourceReference {
 
 impl Entry {
     pub(crate) fn is_saved(&self) -> bool {
-        self.color.is_some()
-            || self.has_saved_associations
-            || self.tags.as_deref().is_some_and(|tags| !tags.is_empty())
+        crate::saved::entry_is_saved(self)
     }
 }
 
 impl Serialize for Entry {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.serialize_with_reference(serializer, None)
+        self.serialize_with_reference(serializer, None, self.is_saved())
     }
 }
 
@@ -256,6 +255,7 @@ impl Entry {
         &self,
         serializer: S,
         annotation_parent: Option<&str>,
+        is_saved: bool,
     ) -> Result<S::Ok, S::Error> {
         let has_reference =
             annotation_parent.is_some() || self.resource_reference != ResourceReference::Unknown;
@@ -265,7 +265,7 @@ impl Entry {
                 + usize::from(!self.tag_ids.is_unknown())
                 + usize::from(has_reference),
         )?;
-        entry.serialize_field("is_saved", &self.is_saved())?;
+        entry.serialize_field("is_saved", &is_saved)?;
         if let TagValues::Known(tags) = &self.tags {
             entry.serialize_field("tags", tags)?;
         }
@@ -452,8 +452,32 @@ pub struct Article {
     #[serde(flatten)]
     pub meta: Entry,
     pub content: String,
+    #[serde(serialize_with = "serialize_article_annotations")]
     pub annotations: Vec<Annotation>,
     pub favicon: Option<String>,
+}
+
+fn serialize_article_annotations<S: Serializer>(
+    annotations: &[Annotation],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeSeq;
+
+    #[derive(Serialize)]
+    struct AnnotationPayload<'a> {
+        #[serde(flatten)]
+        annotation: &'a Annotation,
+        is_saved: bool,
+    }
+
+    let mut seq = serializer.serialize_seq(Some(annotations.len()))?;
+    for annotation in annotations {
+        seq.serialize_element(&AnnotationPayload {
+            annotation,
+            is_saved: crate::saved::ANNOTATION_IS_SAVED,
+        })?;
+    }
+    seq.end()
 }
 
 impl Entity for Article {

@@ -121,7 +121,7 @@ pub(crate) fn annotation_embedding_entry(
 /// The live-update payload the UI consumes to add/refresh a saved annotation.
 fn annotation_list_entity(entry: &Entry, annotation: &Annotation) -> ListEntity {
     ListEntity {
-        is_saved: true,
+        is_saved: crate::saved::ANNOTATION_IS_SAVED,
         tag_ids: annotation.tag_ids.clone(),
         id: annotation.id.clone(),
         title: annotation.text.join(" "),
@@ -769,7 +769,7 @@ fn entry_from_row(row: &EmbeddingEntry) -> Entry {
         resource_reference: Default::default(),
         tag_ids: crate::domain::TagValues::Known(row.tags.clone()),
         is_trashed: row.is_trashed,
-        has_saved_associations: false,
+        has_annotations: Some(!row.entities.is_empty()),
         tags: crate::domain::TagValues::Unknown,
         id: row.id.clone(),
         url: row.source.clone(),
@@ -1053,7 +1053,7 @@ mod tests {
                 resource_reference: Default::default(),
                 tag_ids: Default::default(),
                 is_trashed: false,
-                has_saved_associations: false,
+                has_annotations: None,
                 tags: crate::domain::TagValues::Unknown,
                 id: "article-1".to_string(),
                 url: "https://example.com/a".to_string(),

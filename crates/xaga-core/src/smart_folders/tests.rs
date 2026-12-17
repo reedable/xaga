@@ -289,7 +289,7 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
         resource_reference: Default::default(),
         tag_ids: Default::default(),
         is_trashed: false,
-        has_saved_associations: false,
+        has_annotations: None,
         id: "entry".into(),
         url: "https://example.org".into(),
         title: "Title".into(),

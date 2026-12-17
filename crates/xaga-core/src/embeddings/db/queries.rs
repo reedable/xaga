@@ -250,8 +250,6 @@ impl EmbeddingsDb {
         Ok(entries_from_batches(&batches))
     }
 
-    const SAVED_ENTRY: &str = "color != '' OR array_length(tags) > 0 OR array_length(items) > 0";
-
     /// Mixed list membership is evaluated by indexed kind/color predicates in LanceDB.
     pub(crate) async fn filter_entities(
         &self,
@@ -301,15 +299,12 @@ impl EmbeddingsDb {
             crate::types::EntityFilter::Unread => {
                 predicate.push_str(" AND kind = 'entry' AND is_unread = true")
             }
-            crate::types::EntityFilter::Saved if kind.is_none() => predicate.push_str(&format!(
-                " AND (kind = 'annotation' OR ({}))",
-                Self::SAVED_ENTRY
-            )),
             crate::types::EntityFilter::Bookmarked => {
                 predicate.push_str(" AND kind = 'entry' AND color != ''")
             }
             crate::types::EntityFilter::Saved => {
-                predicate.push_str(&format!(" AND ({})", Self::SAVED_ENTRY))
+                predicate.push_str(" AND ");
+                predicate.push_str(&crate::saved::index_predicate(kind));
             }
             crate::types::EntityFilter::All => {}
         }
@@ -892,6 +887,7 @@ impl EmbeddingsDb {
 
             for i in 0..batch.num_rows() {
                 results.push(PartialAnnotation {
+                    is_saved: crate::saved::ANNOTATION_IS_SAVED,
                     id: cols.ids.value(i).to_string(),
                     reference: cols.reference_at(i),
                     title: cols.titles.value(i).to_string(),

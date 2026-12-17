@@ -511,7 +511,7 @@ pub async fn evaluate(
                         && resolver.matches_all(&annotation.tags, &criteria.tag_ids)
                     {
                         result.entities.push(ListEntity {
-                            is_saved: true,
+                            is_saved: crate::saved::ANNOTATION_IS_SAVED,
                             tag_ids: annotation.tag_ids.clone(),
                             id: annotation.id,
                             title: annotation.title,
