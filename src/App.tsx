@@ -1,7 +1,7 @@
 import { Button, Dialog } from "@mui/material";
 import ErrorConsole from "./components/ErrorConsole";
 import LibraryUpgradeControl from "./components/sidebar/LibraryUpgradeControl";
-import { SidebarSortProvider } from "./providers/SidebarSortProvider";
+import { CollectionFilterProvider } from "./providers/CollectionFilterProvider";
 import { useEffect, useState } from "react";
 import { NavigationProvider } from "./providers/NavigationProvider";
 import { HistoryNavigationProvider } from "./providers/HistoryNavigationProvider";
@@ -28,7 +28,8 @@ import PinsProvider from "./providers/PinsProvider";
 import FeedsProvider from "./providers/FeedsProvider";
 import { TopicsProvider } from "./providers/TopicsProvider";
 import { TagsProvider } from "./providers/TagsProvider";
-import { PinnedTagCountsProvider } from "./providers/PinnedTagCountsProvider";
+import { HistoryCountsProvider } from "./providers/HistoryCountsProvider";
+import { TagCountsProvider } from "./providers/TagCountsProvider";
 import { SitesProvider } from "./providers/SitesProvider";
 
 export default function App({ entryPoint }: { entryPoint: string }) {
@@ -109,51 +110,57 @@ export default function App({ entryPoint }: { entryPoint: string }) {
           {startupReady && (
             <NavigationProvider>
               <HistoryNavigationProvider>
-                <SidebarSortProvider>
+                <CollectionFilterProvider>
                   <ExpandedListProvider>
                     <PinsProvider>
-                      <SmartFoldersProvider>
-                        <TopicsProvider>
-                          <FeedsProvider>
-                            <SitesProvider
-                              enabled={embeddingStartupState === "available"}
-                            >
-                              <TagsProvider
+                      <HistoryCountsProvider
+                        enabled={embeddingStartupState === "available"}
+                      >
+                        <SmartFoldersProvider>
+                          <TopicsProvider>
+                            <FeedsProvider>
+                              <SitesProvider
                                 enabled={embeddingStartupState === "available"}
                               >
-                                <PinnedTagCountsProvider
+                                <TagsProvider
                                   enabled={
                                     embeddingStartupState === "available"
                                   }
                                 >
-                                  <Routes>
-                                    <Route
-                                      path="/"
-                                      element={
-                                        <AllEntitiesCountsProvider>
-                                          <AppLayout
-                                            libraryBadgeRef={
-                                              setLibraryBadgeContainer
-                                            }
-                                          />
-                                          {isCaptureMode && <CaptureReady />}
-                                        </AllEntitiesCountsProvider>
-                                      }
-                                    />
-                                    <Route
-                                      path="*"
-                                      element={<Navigate to="/" replace />}
-                                    />
-                                  </Routes>
-                                </PinnedTagCountsProvider>
-                              </TagsProvider>
-                            </SitesProvider>
-                          </FeedsProvider>
-                        </TopicsProvider>
-                      </SmartFoldersProvider>
+                                  <TagCountsProvider
+                                    enabled={
+                                      embeddingStartupState === "available"
+                                    }
+                                  >
+                                    <Routes>
+                                      <Route
+                                        path="/"
+                                        element={
+                                          <AllEntitiesCountsProvider>
+                                            <AppLayout
+                                              libraryBadgeRef={
+                                                setLibraryBadgeContainer
+                                              }
+                                            />
+                                            {isCaptureMode && <CaptureReady />}
+                                          </AllEntitiesCountsProvider>
+                                        }
+                                      />
+                                      <Route
+                                        path="*"
+                                        element={<Navigate to="/" replace />}
+                                      />
+                                    </Routes>
+                                  </TagCountsProvider>
+                                </TagsProvider>
+                              </SitesProvider>
+                            </FeedsProvider>
+                          </TopicsProvider>
+                        </SmartFoldersProvider>
+                      </HistoryCountsProvider>
                     </PinsProvider>
                   </ExpandedListProvider>
-                </SidebarSortProvider>
+                </CollectionFilterProvider>
               </HistoryNavigationProvider>
             </NavigationProvider>
           )}

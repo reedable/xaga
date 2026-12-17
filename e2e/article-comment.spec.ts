@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  selectFilterFromMenu,
   control,
   expect,
   openArticle,
@@ -121,7 +122,7 @@ test("read-only libraries show saved comments and colors in both pop-ups", async
   ).click();
   await waitForCaptureReady(page);
   await setSidebarVisible(page, false);
-  await control(page, "button", "filter-all").click();
+  await selectFilterFromMenu(page, "all");
   await openArticle(page, "Making room for a workshop");
   const { opener, dialog, field } = bookmarkEditor(page);
   await opener.click();

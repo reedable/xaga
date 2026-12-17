@@ -1,3 +1,7 @@
+import {
+  isCollectionFilter,
+  type CollectionFilter,
+} from "../../collectionFilter";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import useRouter from "../../hooks/useRouter";
@@ -49,7 +53,7 @@ function scopeKey(state: NavigationState) {
 }
 
 export function useRestoreStartupView(
-  setFilter: (filter: NonNullable<StartupView["filter"]>) => void
+  setFilter: (filter: CollectionFilter) => void
 ) {
   const startup = useEmbeddingStartupState();
   const platform = usePlatform();
@@ -87,7 +91,7 @@ export function useRestoreStartupView(
           return;
         const collection = collectionState(snapshot.collection);
         current.current.selectCollectionState(collection);
-        if (snapshot.filter) setFilter(snapshot.filter);
+        if (isCollectionFilter(snapshot.filter)) setFilter(snapshot.filter);
         setRestored({ snapshot, scope: scopeKey(collection) });
       } catch {
         // This session can browse when the live list becomes available.

@@ -63,10 +63,8 @@ export function useStartupViewSnapshot(
       const { collection, historyAfter } = snapshotResult;
       void saveStartupView(path, {
         collection,
-        filter:
-          collection.kind === "trash" || collection.kind === "article"
-            ? undefined
-            : (filter ?? "unread"),
+        // The filter also applies to the Sidebar, so save it for every list.
+        filter,
         text: filterText,
         filterTagIds:
           collection.kind === "trash" || collection.kind === "article"

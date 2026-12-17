@@ -1,4 +1,6 @@
 import {
+  selectFilter,
+  expectFilter,
   test,
   expect,
   startCapture,
@@ -195,6 +197,7 @@ test("live column dragging changes Search presentation without losing results or
 }) => {
   await page.setViewportSize({ width: 1550, height: 900 });
   await startCapture(page);
+  await selectFilter(page, "unread");
   await openArticle(page, garden);
   await control(page, "button", "search").click();
   await query(page).fill("garden");
@@ -217,10 +220,7 @@ test("live column dragging changes Search presentation without losing results or
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     garden
   );
-  await expect(control(page, "button", "filter-unread")).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+  await expectFilter(page, "unread");
   expect(await width(page, "sidebar-column")).toBe(22.5);
   expect(await width(page, "entity-list-column")).toBe(30);
 });
@@ -230,6 +230,7 @@ test("selecting a drawer result and dismissing Search preserves the selected art
 }) => {
   await page.setViewportSize({ width: 900, height: 800 });
   await startCapture(page);
+  await selectFilter(page, "unread");
   await openArticle(page, garden);
   await control(page, "button", "search").click();
   await query(page).fill("workshop");
@@ -244,10 +245,7 @@ test("selecting a drawer result and dismissing Search preserves the selected art
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     title
   );
-  await expect(control(page, "button", "filter-unread")).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+  await expectFilter(page, "unread");
 });
 
 test("a pointer burst applies its last width once per frame and cancellation retains it", async ({

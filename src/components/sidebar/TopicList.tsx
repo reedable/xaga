@@ -3,14 +3,14 @@ import { IconButton, Tooltip } from "@mui/material";
 import { useCallback, useMemo } from "react";
 import useAbortController from "../../hooks/useAbortController";
 import { useFeeds } from "../../hooks/useFeeds";
-import { useSidebarSort } from "../../hooks/useSidebarSort";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
 import { type Topic } from "../../types";
-import sortSidebarCollections from "../../utils/sortSidebarCollections";
+import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
 import css from "./TopicList.module.css";
-import UnreadCount from "./UnreadCount";
+import CollectionCount from "./CollectionCount";
 
 type TopicListProps = {
   isExpanded?: boolean;
@@ -32,10 +32,10 @@ export default function TopicList({
   const { topicId } = state;
   const [, abortControllerRef] = useAbortController();
   const { loadingFeedIds } = useFeeds(abortControllerRef);
-  const [sortMode] = useSidebarSort();
+  const { countKind } = useCollectionFilter();
   const sortedTopics = useMemo(
-    () => sortSidebarCollections(topics, sortMode),
-    [sortMode, topics]
+    () => sortCollections(topics, countKind),
+    [countKind, topics]
   );
 
   const handleSelectTopic = useCallback(
@@ -77,9 +77,7 @@ export default function TopicList({
           loading={loadingFeedIds.size > 0}
           selected={topicId === topic.id}
           onSelectCollection={handleSelectTopic}
-          renderSecondaryAction={() => (
-            <UnreadCount count={topic.unreadCount} />
-          )}
+          renderSecondaryAction={() => <CollectionCount collection={topic} />}
         />
       ))}
     </ExpandableList>

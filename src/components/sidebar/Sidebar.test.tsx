@@ -1,10 +1,17 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { CollectionFilter } from "../../collectionFilter";
+import type { CollectionFilterContextValue } from "../../providers/CollectionFilterContext";
 import { Sidebar } from "./Sidebar";
 
 const mocks = vi.hoisted(() => ({
   readOnly: false,
+  collectionFilter: {
+    filter: "all",
+    countKind: null,
+    setFilter: vi.fn(),
+  } as CollectionFilterContextValue,
   selectShortcutTarget: vi.fn(),
   state: {} as { shortcutId?: string; articleScopeId?: string },
   loadingFeedIds: new Set<string>(),
@@ -25,8 +32,8 @@ const mocks = vi.hoisted(() => ({
   ],
 }));
 
-vi.mock("../../hooks/useSidebarSort", () => ({
-  useSidebarSort: () => ["unread", vi.fn()],
+vi.mock("../../hooks/useCollectionFilter", () => ({
+  useCollectionFilter: () => mocks.collectionFilter,
 }));
 vi.mock("../../providers/TagsContext", () => ({
   useTags: () => ({ tags: [], hasLoaded: true, unreadCount: 0 }),
@@ -76,7 +83,11 @@ vi.mock("../../hooks/useRouter", () => ({
   }),
 }));
 vi.mock("../../hooks/useAllEntitiesCounts", () => ({
-  useAllEntitiesCounts: () => ({ entryCount: 5, unreadCount: 2 }),
+  useAllEntitiesCounts: () => ({
+    entryCount: 5,
+    unreadCount: 2,
+    savedCount: 4,
+  }),
 }));
 
 function listMock(section: string) {
@@ -127,7 +138,16 @@ vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
+function selectFilter(filter: CollectionFilter) {
+  mocks.collectionFilter = {
+    filter,
+    countKind: filter === "all" ? null : filter,
+    setFilter: vi.fn(),
+  };
+}
+
 beforeEach(() => {
+  selectFilter("all");
   mocks.state = {};
   mocks.loadingFeedIds = new Set();
   vi.clearAllMocks();
@@ -143,14 +163,10 @@ it("applies one trimmed, case-insensitive filter to every collection section", a
   await act(async () => {
     root.render(
       <Sidebar
-        unreadOnly={false}
-        onUnreadOnlyChange={vi.fn()}
-        savedOnly={false}
-        onSavedOnlyChange={vi.fn()}
-        filter="  ALPHA  "
+        nameFilter="  ALPHA  "
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
-        onFilterChange={vi.fn()}
+        onNameFilterChange={vi.fn()}
       />
     );
   });
@@ -178,17 +194,14 @@ it("applies one trimmed, case-insensitive filter to every collection section", a
 });
 
 it("keeps All items and every section available with zero matches", async () => {
+  selectFilter("unread");
   await act(async () => {
     root.render(
       <Sidebar
-        unreadOnly={false}
-        onUnreadOnlyChange={vi.fn()}
-        savedOnly={false}
-        onSavedOnlyChange={vi.fn()}
-        filter="missing"
+        nameFilter="missing"
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
-        onFilterChange={vi.fn()}
+        onNameFilterChange={vi.fn()}
       />
     );
   });
@@ -209,8 +222,8 @@ it("keeps All items and every section available with zero matches", async () => 
   expect(allItems).toHaveLength(1);
   expect(
     allItems[0]
-      .parentElement!.querySelector("[data-unread-count]")
-      ?.getAttribute("data-unread-count")
+      .parentElement!.querySelector("[data-collection-count]")
+      ?.getAttribute("data-collection-count")
   ).toBe("2");
   await act(async () => allItems[0].click());
   expect(mocks.selectShortcutTarget).toHaveBeenCalledWith(
@@ -233,14 +246,10 @@ it("preserves All items selection and feed-loading feedback", async () => {
   const render = () =>
     root.render(
       <Sidebar
-        unreadOnly={false}
-        onUnreadOnlyChange={vi.fn()}
-        savedOnly={false}
-        onSavedOnlyChange={vi.fn()}
-        filter=""
+        nameFilter=""
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
-        onFilterChange={vi.fn()}
+        onNameFilterChange={vi.fn()}
       />
     );
   await act(async () => render());
@@ -258,17 +267,13 @@ it("preserves All items selection and feed-loading feedback", async () => {
   expect(item.querySelector('[role="progressbar"]')).toBeNull();
 });
 
-it("keeps the shared sort control available in a read-only library", async () => {
+it("keeps the filter control available in a read-only library", async () => {
   mocks.readOnly = true;
   await act(async () =>
     root.render(
       <Sidebar
-        unreadOnly={false}
-        onUnreadOnlyChange={vi.fn()}
-        savedOnly={false}
-        onSavedOnlyChange={vi.fn()}
-        filter=""
-        onFilterChange={vi.fn()}
+        nameFilter=""
+        onNameFilterChange={vi.fn()}
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
       />
@@ -276,7 +281,7 @@ it("keeps the shared sort control available in a read-only library", async () =>
   );
   expect(
     container.querySelector<HTMLButtonElement>(
-      '[data-testid="sidebar-sort-trigger"]'
+      '[data-testid="sidebar-filter-trigger"]'
     )?.disabled
   ).toBe(false);
   expect(
@@ -287,21 +292,19 @@ it("keeps the shared sort control available in a read-only library", async () =>
 });
 
 it.each([
-  { filter: "", unreadOnly: false, expected: ["Beta", "Gamma"] },
-  { filter: "", unreadOnly: true, expected: ["Beta"] },
-  { filter: "alpha", unreadOnly: false, expected: [] },
-])(
-  "shows only collections with saved items that also pass filter=$filter unreadOnly=$unreadOnly",
-  async ({ filter, unreadOnly, expected }) => {
+  { filter: "all", nameFilter: "", expected: ["Alpha", "Beta", "Gamma"] },
+  { filter: "unread", nameFilter: "", expected: ["Alpha", "Beta"] },
+  { filter: "saved", nameFilter: "", expected: ["Beta", "Gamma"] },
+  { filter: "saved", nameFilter: "alpha", expected: [] },
+] as const)(
+  "shows collections that pass filter=$filter nameFilter=$nameFilter",
+  async ({ filter, nameFilter, expected }) => {
+    selectFilter(filter);
     await act(async () =>
       root.render(
         <Sidebar
-          unreadOnly={unreadOnly}
-          onUnreadOnlyChange={vi.fn()}
-          savedOnly
-          onSavedOnlyChange={vi.fn()}
-          filter={filter}
-          onFilterChange={vi.fn()}
+          nameFilter={nameFilter}
+          onNameFilterChange={vi.fn()}
           onAddFeed={vi.fn()}
           onAddTopic={vi.fn()}
         />
@@ -319,8 +322,14 @@ it.each([
       ).toBe(expected.map((name) => `${name} ${kind}`).join(","));
     expect(
       container
-        .querySelector('[data-testid="sidebar-sort-trigger"]')
-        ?.getAttribute("aria-label")
-    ).toBe("Sort and filter collections (filter active)");
+        .querySelector('[data-testid="all-items"]')!
+        .parentElement!.querySelector("[data-collection-count]")
+        ?.getAttribute("data-collection-count")
+    ).toBe({ all: undefined, unread: "2", saved: "4" }[filter]);
+    expect(
+      container
+        .querySelector('[data-testid="sidebar-filter-trigger"] .MuiBadge-badge')
+        ?.classList.contains("MuiBadge-invisible")
+    ).toBe(filter === "all" && !nameFilter);
   }
 );

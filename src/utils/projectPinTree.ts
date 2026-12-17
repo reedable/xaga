@@ -1,32 +1,37 @@
 import { pinKey, type PinNode, type PinNodeRef, type PinTarget } from "../pins";
 import { historyPeriodId, type HistoryCollection } from "../readingHistory";
 import type { Collection, Countable, Entry } from "../types";
-import type { SidebarSortMode } from "../hooks/useSidebarSort";
-import sortSidebarCollections from "./sortSidebarCollections";
+import type { CountKind } from "../collectionFilter";
+import {
+  matchesCount,
+  sortCollections,
+  type Counted,
+} from "./collectionCounts";
 
-export type SmartFolderShortcut = Countable & {
-  __kind: "smart-folder";
-  id: string;
-  title: string;
-  /** A saved Topic or Tag no longer resolves. */
-  unavailable: boolean;
-};
-/** A pinned Tag; it shows no unread count and contributes zero to totals. */
-export type TagShortcut = Countable & {
-  __kind: "tag";
-  id: string;
-  title: string;
-};
+export type SmartFolderShortcut = Countable &
+  Counted & {
+    __kind: "smart-folder";
+    id: string;
+    title: string;
+    /** A saved Topic or Tag no longer resolves. */
+    unavailable: boolean;
+  };
+export type TagShortcut = Countable &
+  Counted & {
+    __kind: "tag";
+    id: string;
+    title: string;
+  };
 export type ShortcutTarget =
   | Collection
   | (Entry & Countable)
   | SmartFolderShortcut
   | TagShortcut
   | HistoryCollection;
-export type ShortcutNode = {
+/** A group's counts are the sums of its children's. Articles contribute zero. */
+export type ShortcutNode = Counted & {
   reference: PinNodeRef;
   title: string;
-  unreadCount: number;
   target?: ShortcutTarget;
   children?: ShortcutNode[];
   pending?: boolean;
@@ -39,11 +44,15 @@ export function shortcutReference(target: ShortcutTarget): PinTarget {
     : { type: target.__kind, id: target.id };
 }
 
+function sum(nodes: ShortcutNode[], count: "unreadCount" | "savedCount") {
+  return nodes.reduce((total, node) => total + node[count], 0);
+}
+
 /** One projection supplies hierarchy, recursive counts and sorting to all views. */
 export function projectPinTree(
   nodes: PinNode[],
   targets: ShortcutTarget[],
-  mode: SidebarSortMode,
+  countKind: CountKind | null,
   pending: (target: PinTarget) => boolean,
   visible: (target: PinTarget) => boolean = () => true
 ): ShortcutNode[] {
@@ -51,7 +60,7 @@ export function projectPinTree(
     targets.map((target) => [pinKey(shortcutReference(target)), target])
   );
   function visit(nodes: PinNode[]): ShortcutNode[] {
-    return sortSidebarCollections(
+    return sortCollections(
       nodes
         .filter((node) => node.type === "group" || visible(node))
         .map((node): ShortcutNode => {
@@ -60,28 +69,29 @@ export function projectPinTree(
             return {
               reference: { type: "group", id: node.id },
               title: node.title,
-              unreadCount: children.reduce(
-                (sum, child) => sum + child.unreadCount,
-                0
-              ),
+              unreadCount: sum(children, "unreadCount"),
+              savedCount: sum(children, "savedCount"),
               children,
             };
           }
           const target = resolved.get(pinKey(node));
+          const counted = node.type === "entry" ? undefined : target;
           return {
             reference: node,
             target,
             title:
               target?.title ??
               (pending(node) ? "Loading shortcut…" : "Shortcut unavailable"),
-            unreadCount:
-              target && !("__kind" in target && target.__kind === "entry")
-                ? target.unreadCount
-                : 0,
+            unreadCount: counted?.unreadCount ?? 0,
+            savedCount: counted?.savedCount ?? 0,
+            countPending:
+              counted && "countPending" in counted
+                ? counted.countPending
+                : undefined,
             pending: !target && pending(node),
           };
         }),
-      mode
+      countKind
     );
   }
   return visit(nodes);
@@ -105,45 +115,31 @@ function filterPinTreeByName(
   });
 }
 
-/** Keeps the shortcuts that pass `keep`, and the groups that still have one. */
-function filterShortcuts(
+/** Keeps the shortcuts that match the count, and the groups that still have one. */
+function filterPinTreeByCount(
   nodes: ShortcutNode[],
-  keep: (node: ShortcutNode) => boolean
+  countKind: CountKind
 ): ShortcutNode[] {
   return nodes.flatMap((node) => {
     if (node.children) {
-      const children = filterShortcuts(node.children, keep);
+      const children = filterPinTreeByCount(node.children, countKind);
       return children.length ? [{ ...node, children }] : [];
     }
-    return node.reference.type === "entry" || keep(node) ? [node] : [];
+    return node.reference.type === "entry" || matchesCount(node, countKind)
+      ? [node]
+      : [];
   });
 }
 
-/**
- * Passing `unread` or `saved` turns that filter on. Each set holds the `pinKey`
- * values of the shortcuts without a count for it whose list has rows under it:
- * Tags and History periods for Unread, and History periods for Saved.
- */
+/** Applies the name filter, and the Unread or Saved filter that `countKind` names. */
 export function filterPinTree(
   nodes: ShortcutNode[],
   filter: string,
-  {
-    unread,
-    saved,
-  }: { unread?: ReadonlySet<string>; saved?: ReadonlySet<string> } = {}
+  countKind: CountKind | null = null
 ): ShortcutNode[] {
-  let matching = filterPinTreeByName(nodes, filter.trim().toLocaleLowerCase());
-  if (unread)
-    matching = filterShortcuts(matching, ({ reference, unreadCount }) =>
-      reference.type === "tag" || reference.type === "history"
-        ? unread.has(pinKey(reference))
-        : unreadCount > 0
-    );
-  if (saved)
-    matching = filterShortcuts(matching, ({ reference, target }) =>
-      reference.type === "history"
-        ? saved.has(pinKey(reference))
-        : !!target && target.savedCount > 0
-    );
-  return matching;
+  const matching = filterPinTreeByName(
+    nodes,
+    filter.trim().toLocaleLowerCase()
+  );
+  return countKind ? filterPinTreeByCount(matching, countKind) : matching;
 }

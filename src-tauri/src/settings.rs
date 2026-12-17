@@ -54,7 +54,6 @@ pub(crate) struct UserSettings {
     #[serde(alias = "reader_line_height")]
     pub(crate) html_reader_line_height: Option<f64>,
     pub(crate) show_sidebar: Option<bool>,
-    pub(crate) sidebar_sort: Option<sidebar_sort::SidebarSort>,
     pub(crate) allowed_domains: Option<Vec<String>>,
     pub(crate) inline_pdf_reader: Option<bool>,
     pub(crate) load_remote_image: Option<bool>,
@@ -423,7 +422,6 @@ pub(crate) fn refresh_state_from_settings(state: &AppState, s: &UserSettings) {
     *state.html_reader_font_size.write().unwrap() = s.html_reader_font_size.unwrap_or(16.0);
     *state.html_reader_line_height.write().unwrap() = s.html_reader_line_height.unwrap_or(1.75);
     *state.show_sidebar.write().unwrap() = s.show_sidebar.unwrap_or(true);
-    *state.sidebar_sort.write().unwrap() = s.sidebar_sort.unwrap_or_default();
     *state.allowed_domains.write().unwrap() = s.allowed_domains.unwrap_or_default();
     *state.inline_pdf_reader.write().unwrap() = s.inline_pdf_reader.unwrap_or(false);
     *state.html_reader_view.write().unwrap() = s
@@ -528,28 +526,23 @@ mod settings_funnel_tests {
     }
 
     #[test]
-    fn sidebar_sort_is_one_persisted_preference_with_unread_default() {
-        use sidebar_sort::SidebarSort;
+    fn settings_saved_with_the_retired_sidebar_sort_still_load_and_save() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        let registry = Mutex::new(AccountLock::default());
-        let (_, baseline) =
-            update_settings_file(&registry, &path, None, |s| s.theme = Some("dark".into()))
-                .unwrap();
-        assert_eq!(
-            load_settings(&path).sidebar_sort.unwrap_or_default(),
-            SidebarSort::Unread
-        );
-        update_settings_file(&registry, &path, baseline, |s| {
-            s.sidebar_sort = Some(SidebarSort::Alphabetical)
-        })
+        std::fs::write(
+            &path,
+            r#"{"theme":"dark","sidebar_sort":"alphabetical","show_sidebar":false}"#,
+        )
         .unwrap();
+        let loaded = load_settings(&path);
+        assert_eq!(loaded.theme.as_deref(), Some("dark"));
+        assert_eq!(loaded.show_sidebar, Some(false));
+        let registry = Mutex::new(AccountLock::default());
+        let baseline = std::fs::metadata(&path).unwrap().modified().ok();
+        update_settings_file(&registry, &path, baseline, |s| s.show_sidebar = Some(true)).unwrap();
         let reopened = load_settings(&path);
-        assert_eq!(reopened.sidebar_sort, Some(SidebarSort::Alphabetical));
         assert_eq!(reopened.theme.as_deref(), Some("dark"));
-        assert!(!commands::is_write_refused("set_sidebar_sort", true));
-        assert!(commands::is_invoke_allowed("main", "set_sidebar_sort"));
-        assert!(!commands::is_invoke_allowed("loader-1", "set_sidebar_sort"));
+        assert_eq!(reopened.show_sidebar, Some(true));
     }
 
     #[test]

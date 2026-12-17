@@ -124,12 +124,12 @@ Deleting or merging a Tag also rewrites the definitions that reference it, in th
 same writer lane and before the Tag is retired. See
 [Smart Folder criteria](organization_model.md#smart-folder-criteria).
 
-Shortcuts show the derived unread count. The same evaluation derives a Saved
-count, which the shortcut carries but does not show. The frontend counts one folder at a time
+The same evaluation derives an unread count and a Saved count. The shortcut shows
+the one that the [collection filter](#collection-filter) names. The frontend counts one folder at a time
 and recounts, after a 400 ms debounce, on reading-state, bookmark, annotation,
 tag, Trash, and index notifications. A folder whose saved Topic
-or Tag no longer resolves shows an Error state with an unavailable count and
-contributes zero to unread sorting and folder totals.
+or Tag no longer resolves shows an Error state with an unavailable count under All.
+It is hidden under Unread and Saved, and contributes zero to folder totals.
 
 Each count reads the saved files, once per folder and per recount, whatever the
 folder's criteria. The
@@ -159,9 +159,9 @@ removes the pin. In a read-only library the menu item is disabled, and a pinned
 tag can still be opened. The tag actions menu is one component, so the sidebar
 and the selectable header offer the same choice.
 
-Opening the shortcut selects only that tag. A Tag shortcut has no unread count,
-contributes zero to folder totals, and sorts, filters, and appears in the native
-menu as other shortcuts do. Initial loading shows the skeleton row until tag
+Opening the shortcut selects only that tag. A Tag shortcut carries the Tag's unread
+and Saved counts, adds them to folder totals, and sorts, filters, and appears in the
+native menu as other shortcuts do. Initial loading shows the skeleton row until tag
 definitions load. While a merge is active, a pin on either merged tag resolves
 to the surviving tag's name.
 
@@ -190,68 +190,63 @@ The Tag target extends the library format to **0.25**, implemented by
 changes no saved pin. Older applications cannot edit 0.25 libraries; their
 version mismatch selects read-only mode.
 
-## Sidebar sorting
+## Collection filter
 
-The sidebar toolbar has one **Sort and filter collections** button immediately
-left of Refresh. It opens a popup beside the sidebar containing a **Sort collections**
-dropdown with **Sort by unread** and **Sort by name**, a **Filter collections**
-text input, and, when indexing is enabled, **Show only collections with unread items**
-and **Show only collections with saved items**. The filters apply immediately, a
-collection must pass every active one, and closing the popup retains them until the
-library changes. A dot on the
-toolbar button and its accessible name indicate when any filter is active.
-**Clear collection filter** clears the text input. The popup supports keyboard
-dismissal and returns focus to the trigger when closed.
+One choice of **Unread**, **Saved**, or **All** decides which collections the
+sidebar shows, the count beside each, their order, and which items the ListView
+lists. The choices are mutually exclusive. The sidebar toolbar's **Filter
+collections and items** button, immediately left of Refresh, opens a popup beside
+the sidebar with the three choices as a radio group and the **Filter collections**
+text input. The choice and the text apply immediately. A dot on the button and its
+accessible name indicate a choice other than All or a non-empty text. The popup
+supports keyboard dismissal and returns focus to the button.
 
-The unread option keeps Feeds, Topics, Sites, and their shortcuts visible when
-their current unread count is positive. A matching shortcut group name admits
-its subtree to the name filter, then the unread filter removes collection
-shortcuts without a positive count, including unavailable collections. Article
-shortcuts admitted by name remain visible, and groups without visible children
-are hidden. A pinned Tag stays visible when it has unread articles, and a
-pinned History period when its list shows any article; History treats Unread as
-All. The sidebar decides this only while the option is on, counting each pinned
-Tag with `countTagUnread` and reading one History page per period. It recounts,
-after a 400 ms debounce, on unread, index, and History-cleared notifications.
-These counts are not displayed and add nothing to totals or sorting. A newly
-recorded visit is seen at the next such notification. Their cost at the
-[design scale](../runtime/design_scale.md) has not been measured.
+| Choice | Count shown                          | Collections shown            | Order                          |
+| ------ | ------------------------------------ | ---------------------------- | ------------------------------ |
+| Unread | Unread                               | With a positive unread count | Unread count, descending; name |
+| Saved  | [Saved](organization_model.md#saved) | With a positive Saved count  | Saved count, descending; name  |
+| All    | None                                 | All                          | Name                           |
 
-The saved option keeps Feeds, Topics, Sites, and their shortcuts visible when
-their [Saved count](organization_model.md) is positive. Smart Folder and Tag
-shortcuts use the Saved count they carry. A pinned History period carries none, so
-it stays visible when its list shows an article under Saved. The sidebar decides
-this only while the option is on, reading one History page per period, and reads
-again, after a 400 ms debounce, on Saved-state, index, and History-cleared
-notifications. A period with no Saved article reads the metadata of every article
-visited in it; that cost is
-[unmeasured](../runtime/design_scale.md#reading-history-queries). Unavailable
-collections, article shortcuts, and groups follow the unread option's rules. Tag
-rows in the Tags section are unaffected by either option.
+Name order ignores case and orders numbers naturally (Tag 2 before Tag 10). It
+applies within each shortcut group and in the native-menu and responsive
+projections. `pins.yaml` order is unchanged. History periods keep their
+chronological order in the History section.
 
-Filtering preserves the existing order and unread totals. Count
-updates can hide an open collection in the sidebar while its list and reading
-pane stay open. All items stays available above the lists.
+The filter covers Feeds, Topics, Sites, Tags, History periods, Smart Folders, and
+their shortcuts. A count equals the number of items that opening the collection
+under that filter lists. A collection whose count has not been read yet stays
+visible without a count. All items, Trash, and article shortcuts always stay
+visible. Article shortcuts show no count and contribute zero to totals. A group
+shows the sum of its children and is hidden when no child remains. A group name
+that matches the text admits its subtree, and the filter then removes shortcuts
+without matches. Count updates can hide an open collection in the sidebar while its
+list and reading pane stay open.
 
-Matching checked sort commands in the macOS View menu are grouped with
-**Show Sidebar**. The dropdown and native menu save through the same account-settings
-command; only a successful write updates the choice and menu checkmarks. Failures
-use the shared error presentation.
+`CollectionFilterProvider` owns the choice for the session and starts at All.
+[Restoring a startup view](../interface/list_view.md#restoring-a-view-at-startup)
+sets the saved choice. Nothing else changes it: selecting a collection, creating a
+Topic, and Back and Forward keep it. It is not an account preference, and the
+retired `sidebar_sort` preference is ignored when settings load.
 
-The optional `sidebar_sort` account preference stores `unread` or `alphabetical`.
-Absence defaults to unread, without an eager write. Old IndexedDB
-`sidebar.sort.<section>` preferences are ignored. One `SidebarSortProvider`
-subscribes to the typed `settings:sidebar-sort` event before reading the initial
-value, so a late startup read cannot overwrite a newer change.
+**View menu.** Unread, Saved, and All check items sit beside **Show Sidebar** in the
+macOS View menu. Selecting one emits `menu:collection-filter`, and the provider
+applies it. After every change the provider sends the choice to
+`set_collection_filter_menu`, which sets the checkmarks. The items work while the
+sidebar is hidden, where the popup button is unavailable.
 
-The choice applies to Shortcuts, Topics, Feeds, and Sites, including each nested
-shortcut container and its native-menu and responsive projections. Unread sorting
-uses descending unread counts with title comparison for ties; name sorting uses
-title comparison. Groups retain recursive count semantics, and article shortcuts
-contribute zero. Sorting changes presentation only, preserving `pins.yaml` order.
-Tags stay sorted by name, and All items is unaffected by collection filtering.
-Sorting remains available in read-only libraries because it changes an account
-preference rather than library data.
+**Count sources.** Feeds, Topics, and Sites carry both counts in their list
+payloads. `count_tags` counts every Tag in one scan of the tagged rows, and
+`count_history_entries` counts every listed or pinned History period in one walk of
+the visit files. The sidebar requests the Tag and History counts only while Unread
+or Saved is chosen. It requests them again, debounced, after changes to reading
+state, bookmarks, annotations, tags, Trash, and the index, and History counts also
+after a visit or Clear History. See the [design-scale
+measurements](../runtime/design_scale.md#sidebar-filter-counts).
+
+**Indexing off.** There are no counts. Collections are listed by name, none is
+hidden by the filter, and the choice still filters the ListView. The same applies to
+the sidebar while the index is initializing. The filter is available in read-only
+libraries because it changes no library data.
 
 ## Sidebar height
 
@@ -266,7 +261,7 @@ The selector offers Shortcuts, Topics, Feeds, Sites, and Tags. Its selected list
 fills the remaining space and scrolls independently. Compact mode omits section
 counts. The selected section's creation action remains beside the selector;
 read-only libraries disable creation while retaining browsing. The toolbar
-sorting/filtering popup and All items remain available. Nonselected content and measurement headers are inert
+filter popup and All items remain available. Nonselected content and measurement headers are inert
 and excluded from accessibility navigation.
 
 The selector uses the shared expanded-list view state. When all sections are

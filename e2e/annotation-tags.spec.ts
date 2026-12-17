@@ -1,4 +1,6 @@
 import {
+  selectFilterFromMenu,
+  selectFilter,
   waitForCaptureReady,
   control,
   setSidebarVisible,
@@ -44,7 +46,7 @@ test("assigns Annotation tags, browses the passage, and retains tags through rec
     { name: "Passages", exact: true }
   );
   await tagRow.click();
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   const passage = page.getByRole("button", { name: /^Small changes/ });
   await expect(passage).toBeVisible();
   await passage.click();
@@ -67,7 +69,7 @@ test("shows annotation assignments read-only in the narrow drawer", async ({
   ).click();
   await waitForCaptureReady(page);
   await setSidebarVisible(page, false);
-  await control(page, "button", "filter-all").click();
+  await selectFilterFromMenu(page, "all");
   await openArticle(page, "Making room for a workshop");
   await reader(page).locator("mark").first().click();
   const opener = control(page, "button", "annotation-details");

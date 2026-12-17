@@ -11,7 +11,7 @@ import { usePlatform } from "../platform/Platform";
 import { emptySite } from "../sites";
 import type { Site } from "../types";
 import { debounced } from "../utils/Decorator";
-import sortByUnreadCount from "../utils/sortByUnreadCount";
+import sortByTitle from "../utils/sortByTitle";
 import { usePins } from "./PinsContext";
 import SitesContext from "./SitesContext";
 
@@ -32,7 +32,7 @@ export function SitesProvider({
     if (!enabled) return;
     try {
       const result = await platform.listSites(new AbortController().signal);
-      setSites([...result].sort(sortByUnreadCount));
+      setSites([...result].sort(sortByTitle));
     } catch {
       setSites([]);
     }
@@ -41,7 +41,7 @@ export function SitesProvider({
   useEffect(() => {
     if (!enabled) return;
     void platform.listSites(new AbortController().signal).then(
-      (result) => setSites([...result].sort(sortByUnreadCount)),
+      (result) => setSites([...result].sort(sortByTitle)),
       () => setSites([])
     );
     const refresh = debounced(refreshSites, { wait: 400 });

@@ -4,6 +4,18 @@ use super::*;
 const TAG_A: &str = "46fa4a27-1ddf-448a-a5e6-95691a29c602";
 const TAG_B: &str = "46fa4a27-1ddf-448a-a5e6-95691a29c603";
 
+async fn tag_counts(
+    db: &EmbeddingsDb,
+    merged: &HashMap<String, String>,
+) -> HashMap<String, (usize, usize)> {
+    db.count_tags(merged)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|count| (count.id, (count.unread_count, count.saved_count)))
+        .collect()
+}
+
 #[tokio::test]
 async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once() {
     use crate::types::EntityFilter;
@@ -62,19 +74,24 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
     assert_eq!(saved.len(), 3);
     assert!(saved.iter().any(|entity| entity.id == "read"));
     assert!(saved.iter().any(|entity| entity.id == "annotation"));
-    let groups: Vec<Vec<String>> = ids.iter().map(|id| vec![id.clone()]).collect();
-    assert_eq!(
-        db.count_tag_group_saved(&groups).await.unwrap(),
-        saved.len()
-    );
-    let first = db
-        .list_tag_entities(&ids[..1], EntityFilter::Saved)
-        .await
-        .unwrap();
-    assert_eq!(
-        db.count_tag_group_saved(&groups[..1]).await.unwrap(),
-        first.len()
-    );
+    let counts = tag_counts(&db, &HashMap::new()).await;
+    for id in &ids {
+        let tag = std::slice::from_ref(id);
+        let unread = db
+            .list_tag_entities(tag, EntityFilter::Unread)
+            .await
+            .unwrap();
+        let saved = db
+            .list_tag_entities(tag, EntityFilter::Saved)
+            .await
+            .unwrap();
+        assert_eq!(counts[id], (unread.len(), saved.len()));
+    }
+    // While B merges into A, a row that carries both counts once.
+    let merged = HashMap::from([(TAG_B.to_owned(), TAG_A.to_owned())]);
+    let merging = tag_counts(&db, &merged).await;
+    assert_eq!(merging.len(), 1);
+    assert_eq!(merging[TAG_A], (2, 4));
     assert_eq!(
         db.list_tag_entities(&[], EntityFilter::All)
             .await
@@ -84,6 +101,8 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
     );
     assert_eq!(db.count_tag_unread(&[]).await.unwrap(), 2);
     let all_saved = db.filter_entities(EntityFilter::Saved).await.unwrap();
+    let all_counts = db.all_entities_counts().await.unwrap();
+    assert_eq!(all_counts.saved_count, all_saved.len());
     assert!(all_saved.iter().any(|entity| entity.id == "annotated"));
     assert!(all_saved.iter().any(|entity| entity.id == "annotation"));
     assert!(!all_saved.iter().any(|entity| entity.id == "empty"));
@@ -301,6 +320,16 @@ async fn annotation_tag_scaling() {
         vec!["shared-parent"]
     );
     let candidates_ms = start.elapsed().as_millis();
+    let start = Instant::now();
+    let counts = tag_counts(&db, &HashMap::new()).await;
+    let all_tags_ms = start.elapsed().as_millis();
+    assert_eq!(counts.len(), 2);
+    assert_eq!(counts[&research.id], (10_000, 21_024));
+    let start = Instant::now();
+    let all = db.all_entities_counts().await.unwrap();
+    let all_items_ms = start.elapsed().as_millis();
+    assert_eq!((all.unread_count, all.saved_count), (10_000, 220_000));
+    println!("sidebar_counts all_tags_ms={all_tags_ms} all_items_ms={all_items_ms}");
     let path = crate::library::entry_path(dir.path(), "shared-parent");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let annotations = (0..1024).map(|i| format!("- id: ann-{:07}\n  text: [passage]\n  occurrence: [0]\n  color: blue\n  created_at: today\n  tags: [Research, Work]\n", i*10)).collect::<String>();
@@ -539,6 +568,7 @@ async fn all_entities_counts_entries_annotations_and_unread_entries() {
         AllEntitiesCounts {
             entry_count: 3,
             unread_count: 1,
+            saved_count: 1,
         }
     );
 }

@@ -25,7 +25,7 @@
         min-width: 0;
 
         > svg,
-        .NodeUnreadCount {
+        .NodeCount {
           flex-shrink: 0;
         }
       }
@@ -71,7 +71,7 @@
         }
 
         /* Retain the count's layout space and screen-reader text while actions show. */
-        .NodeUnreadCount {
+        .NodeCount {
           opacity: 0;
         }
       }

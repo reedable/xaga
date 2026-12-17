@@ -48,23 +48,17 @@ pub async fn filter_entities<T: Filterable>(
     mut entities: Vec<T>,
     entity_filter: &EntityFilter,
 ) -> std::io::Result<Vec<T>> {
-    match entity_filter {
-        EntityFilter::All => {}
-
-        EntityFilter::Unread => {
-            entities.retain(|i| i.url().is_some() && i.is_unread());
-        }
-
-        EntityFilter::Bookmarked => {
-            entities.retain(|i| i.color().is_some());
-        }
-
-        EntityFilter::Saved => {
-            entities.retain(Filterable::is_saved);
-        }
-    }
-
+    entities.retain(|entity| matches_filter(entity, entity_filter));
     Ok(entities)
+}
+
+pub(crate) fn matches_filter(entity: &impl Filterable, filter: &EntityFilter) -> bool {
+    match filter {
+        EntityFilter::All => true,
+        EntityFilter::Unread => entity.url().is_some() && entity.is_unread(),
+        EntityFilter::Bookmarked => entity.color().is_some(),
+        EntityFilter::Saved => entity.is_saved(),
+    }
 }
 
 /// Sorts `entities` newest first by [`effective_at`]. Undated entities go last,

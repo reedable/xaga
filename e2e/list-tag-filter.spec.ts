@@ -1,4 +1,7 @@
 import {
+  selectFilterFromMenu,
+  expectFilter,
+  selectFilter,
   waitForCaptureReady,
   test,
   expect,
@@ -16,10 +19,10 @@ test("combines text and tag pills with keyboard removal and direct annotation as
   page,
 }) => {
   await startCapture(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   const input = page.getByTestId("filter-items").getByRole("combobox");
   await input.fill("garden");
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await expect(input).toHaveValue("garden");
   await expect(articleButton(page, garden)).toBeVisible();
   await expect(articleButton(page, water)).toHaveCount(0);
@@ -63,6 +66,7 @@ test("retains Feed, Topic and Site scope and their active reading filter", async
 }) => {
   await startCapture(page);
   await setSidebarVisible(page, false);
+  await selectFilterFromMenu(page, "unread");
   const input = page.getByTestId("filter-items").getByRole("combobox");
   for (const collection of [
     "Field notes",
@@ -80,17 +84,14 @@ test("retains Feed, Topic and Site scope and their active reading filter", async
     await expect(
       control(page, "combobox", "collection-selector")
     ).toContainText(collection);
-    await expect(control(page, "button", "filter-unread")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expectFilter(page, "unread");
     await expect(articleButton(page, garden)).toBeVisible();
     await expect(articleButton(page, water)).toHaveCount(0);
-    await control(page, "button", "filter-saved").click();
+    await selectFilterFromMenu(page, "saved");
     await expect(articleButton(page, garden)).toBeVisible();
     await expect(articleButton(page, water)).toHaveCount(0);
     await input.press("Backspace");
-    await control(page, "button", "filter-unread").click();
+    await selectFilterFromMenu(page, "unread");
   }
 });
 
@@ -104,7 +105,7 @@ test("allows collection tag filtering in a read-only library", async ({
     "continue-read-only"
   ).click();
   await waitForCaptureReady(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   const input = page.getByTestId("filter-items").getByRole("combobox");
   await input.fill("Out");
   await page.getByRole("option", { name: "Outdoors", exact: true }).click();

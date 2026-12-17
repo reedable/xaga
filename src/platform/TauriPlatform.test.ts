@@ -59,10 +59,15 @@ it("reads the embedding startup state from the native boundary", async () => {
 });
 
 it("maps All Entities counts from the native boundary", async () => {
-  invokeMock.mockResolvedValueOnce({ entry_count: 12, unread_count: 4 });
+  invokeMock.mockResolvedValueOnce({
+    entry_count: 12,
+    unread_count: 4,
+    saved_count: 7,
+  });
   await expect(new TauriPlatform().getAllEntitiesCounts()).resolves.toEqual({
     entryCount: 12,
     unreadCount: 4,
+    savedCount: 7,
   });
   expect(invokeMock).toHaveBeenLastCalledWith("get_all_entities_counts");
 });
@@ -483,13 +488,12 @@ it("queries tag intersections and counts over the native read boundary", async (
   expect(invokeMock).toHaveBeenLastCalledWith("count_tag_unread", {
     tagIds: ids,
   });
-  invokeMock.mockResolvedValueOnce(5);
-  expect(await platform.countTagSaved(new AbortController().signal, ids)).toBe(
-    5
+  const counts = [{ id: ids[0], unreadCount: 2, savedCount: 5 }];
+  invokeMock.mockResolvedValueOnce(counts);
+  expect(await platform.countTags(new AbortController().signal)).toEqual(
+    counts
   );
-  expect(invokeMock).toHaveBeenLastCalledWith("count_tag_saved", {
-    tagIds: ids,
-  });
+  expect(invokeMock).toHaveBeenLastCalledWith("count_tags");
   const controller = new AbortController();
   controller.abort();
   invokeMock.mockResolvedValueOnce([]);
@@ -602,26 +606,65 @@ it("parses hierarchical membership and forwards typed organization through the n
   stop();
 });
 
-it("validates the shared sidebar sort and delivers committed native changes", async () => {
+it("sends the filter to the View menu and delivers the item chosen there", async () => {
   const platform = new TauriPlatform();
-  invokeMock.mockResolvedValueOnce("alphabetical");
-  await expect(platform.getSidebarSort()).resolves.toBe("alphabetical");
-  invokeMock.mockResolvedValueOnce("invalid");
-  await expect(platform.getSidebarSort()).rejects.toThrow();
-  await platform.setSidebarSort("unread");
-  expect(invokeMock).toHaveBeenLastCalledWith("set_sidebar_sort", {
-    value: "unread",
+  await platform.setCollectionFilterMenu("saved");
+  expect(invokeMock).toHaveBeenLastCalledWith("set_collection_filter_menu", {
+    value: "saved",
   });
   const listener = vi.fn();
-  await platform.onSidebarSortChanged(listener);
+  await platform.onCollectionFilterSelected(listener);
   const { listen } = await import("@tauri-apps/api/event");
   const handler = vi
     .mocked(listen)
-    .mock.calls.findLast(([name]) => name === "settings:sidebar-sort")![1];
-  handler({ event: "settings:sidebar-sort", id: 0, payload: "alphabetical" });
-  expect(listener).toHaveBeenCalledExactlyOnceWith("alphabetical");
-  handler({ event: "settings:sidebar-sort", id: 0, payload: "invalid" });
+    .mock.calls.findLast(([name]) => name === "menu:collection-filter")![1];
+  handler({ event: "menu:collection-filter", id: 0, payload: "unread" });
+  expect(listener).toHaveBeenCalledExactlyOnceWith("unread");
+  handler({ event: "menu:collection-filter", id: 0, payload: "invalid" });
   expect(listener).toHaveBeenCalledTimes(1);
+});
+
+it("reads one count per History period and lists a period under the filter", async () => {
+  const platform = new TauriPlatform();
+  const signal = new AbortController().signal;
+  const asOf = "2026-12-17T12:00:00Z";
+  const periods = [
+    { type: "today" as const },
+    { type: "year" as const, year: 2025 },
+  ];
+  const counts = [
+    { unreadCount: 1, savedCount: 2 },
+    { unreadCount: 3, savedCount: 4 },
+  ];
+  invokeMock.mockResolvedValueOnce(counts);
+  expect(await platform.countHistoryEntries(signal, periods, asOf)).toEqual(
+    counts
+  );
+  expect(invokeMock).toHaveBeenLastCalledWith("count_history_entries", {
+    periods,
+    asOf,
+  });
+  invokeMock.mockResolvedValueOnce(counts.slice(1));
+  await expect(
+    platform.countHistoryEntries(signal, periods, asOf)
+  ).rejects.toThrow();
+
+  invokeMock.mockResolvedValueOnce({ entries: [], next: null });
+  await platform.listHistoryEntries(
+    signal,
+    periods[0],
+    asOf,
+    null,
+    "unread",
+    ""
+  );
+  expect(invokeMock).toHaveBeenLastCalledWith("list_history_entries", {
+    period: periods[0],
+    asOf,
+    after: null,
+    entityFilter: "unread",
+    text: "",
+  });
 });
 
 it("decodes typed per-feed refresh failures and successful empty passes", async () => {

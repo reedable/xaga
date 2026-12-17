@@ -1,5 +1,12 @@
 import type { Page } from "@playwright/test";
-import { control, expect, openArticle, reader, test } from "./fixtures";
+import {
+  selectFilter,
+  control,
+  expect,
+  openArticle,
+  reader,
+  test,
+} from "./fixtures";
 
 const garden = "A garden for every season";
 
@@ -19,7 +26,7 @@ test("Feed defaults follow the opening context and temporary choices stay in the
     "data-capture-ready",
     "true"
   );
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await control(page, "button", "sidebar-feeds-toggle").click();
   const feeds = control(page, "list", "sidebar-feeds-list");
   const fieldNotes = feeds.getByRole("button", {

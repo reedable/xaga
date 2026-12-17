@@ -33,7 +33,6 @@ export const APP_EVENT = [
   "error-console:changed",
   "app:error", // payload: AppError (optional diagnosticId)
   "settings:theme", // payload: string
-  "settings:sidebar-sort", // payload: SidebarSortMode
   "history:enabled", // payload: boolean
   "history:cleared", // payload: none
   "settings:refresh-on-startup", // payload: boolean
@@ -46,6 +45,7 @@ export const APP_EVENT = [
   "menu:open-library", // payload: none
   "menu:set-theme", // payload: string
   "menu:show-sidebar", // payload: boolean
+  "menu:collection-filter", // payload: CollectionFilter
   "menu:html-reader-view", // payload: string
   "menu:clear-history", // payload: none
   "menu:find", // payload: none

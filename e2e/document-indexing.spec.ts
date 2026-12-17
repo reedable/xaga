@@ -1,4 +1,6 @@
 import {
+  expectFilter,
+  selectFilter,
   control,
   expect,
   openArticle,
@@ -19,13 +21,7 @@ test("turning off indexing while browsing a Topic returns to All items", async (
   const allItems = page.getByTestId("all-items").first();
   await expect(allItems).not.toHaveAttribute("aria-current", "true");
 
-  const sortAndFilter = control(page, "button", "sidebar-sort-trigger");
-  const unread = control(page, "checkbox", "filter-collections-unread");
-  const saved = control(page, "checkbox", "filter-collections-saved");
-  await sortAndFilter.click();
-  await unread.check();
-  await saved.check();
-  await page.keyboard.press("Escape");
+  await selectFilter(page, "saved");
 
   const title = "A garden for every season";
   await openArticle(page, title);
@@ -40,12 +36,10 @@ test("turning off indexing while browsing a Topic returns to All items", async (
 
   await expect(page.getByTestId("sidebar-topics-toggle")).toHaveCount(0);
   await expect(page.getByTestId("search")).toHaveCount(0);
-  await expect(page.locator("[data-unread-count]")).toHaveCount(0);
+  await expect(page.locator("[data-collection-count]")).toHaveCount(0);
   await expect(allItems).toHaveAttribute("aria-current", "true");
-  await sortAndFilter.click();
-  await expect(unread).toHaveCount(0);
-  await expect(saved).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  // The options still filter the list, but no collection is hidden without counts.
+  await expectFilter(page, "saved");
   await expect(
     control(page, "list", "sidebar-feeds-list").getByRole("button", {
       name: "Field notes",
@@ -53,7 +47,7 @@ test("turning off indexing while browsing a Topic returns to All items", async (
     })
   ).toBeVisible();
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   const textFilter = control(page, "textbox", "filter-items");
   await textFilter.fill("garden");
   await expect(

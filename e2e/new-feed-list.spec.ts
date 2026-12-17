@@ -1,4 +1,5 @@
 import {
+  selectFilter,
   test,
   expect,
   control,
@@ -29,7 +30,7 @@ test("a new feed shows the articles Add Feed returned before the index has them"
   await expect(articleButton(page, workshop)).toBeVisible();
   // Changing the filter reads the index, which has no articles yet, so the saved
   // articles keep filling in for it.
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await expect(articleButton(page, workshop)).toBeVisible();
 });
 
@@ -41,7 +42,7 @@ test("a new feed lists the same articles as the index when it already has them",
 
   await addFeed(page);
 
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await expect(articleButton(page, workshop)).toBeVisible();
 });
 
@@ -71,6 +72,7 @@ test("a new feed reads the index once it has every returned article", async ({
 }) => {
   await page.goto("/");
   await waitForCaptureReady(page);
+  await selectFilter(page, "unread");
   await addFeed(page);
   await expect(articleButton(page, workshop)).toBeVisible();
 
@@ -78,6 +80,6 @@ test("a new feed reads the index once it has every returned article", async ({
 
   // The index has the article, and it is read there, so the Unread list omits it.
   await expect(articleButton(page, workshop)).toHaveCount(0);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await expect(articleButton(page, workshop)).toBeVisible();
 });

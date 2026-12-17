@@ -59,7 +59,6 @@ pub(crate) struct LoaderClosed {
 pub(crate) enum AppEvent {
     Error(crate::error::SerializedError),
     SettingsTheme(String),
-    SettingsSidebarSort(crate::sidebar_sort::SidebarSort),
     SettingsRefreshOnStartup(bool),
     SettingsHtmlReaderFontFamily(String),
     SettingsHtmlReaderFontSize(f64),
@@ -72,6 +71,7 @@ pub(crate) enum AppEvent {
     MenuOpenLibrary,
     MenuSetTheme(String),
     MenuShowSidebar(bool),
+    MenuCollectionFilter(crate::collection_filter::CollectionFilter),
     MenuHtmlReaderView(String),
     MenuClearHistory,
     MenuFind,
@@ -95,7 +95,6 @@ impl AppEvent {
             AppEvent::ReadingHistoryEnabled(_) => "history:enabled",
             AppEvent::ReadingHistoryCleared => "history:cleared",
             AppEvent::SettingsTheme(_) => "settings:theme",
-            AppEvent::SettingsSidebarSort(_) => "settings:sidebar-sort",
             AppEvent::SettingsRefreshOnStartup(_) => "settings:refresh-on-startup",
             AppEvent::SettingsHtmlReaderFontFamily(_) => "settings:html-reader-font-family",
             AppEvent::SettingsHtmlReaderFontSize(_) => "settings:html-reader-font-size",
@@ -106,6 +105,7 @@ impl AppEvent {
             AppEvent::MenuOpenLibrary => "menu:open-library",
             AppEvent::MenuSetTheme(_) => "menu:set-theme",
             AppEvent::MenuShowSidebar(_) => "menu:show-sidebar",
+            AppEvent::MenuCollectionFilter(_) => "menu:collection-filter",
             AppEvent::MenuHtmlReaderView(_) => "menu:html-reader-view",
             AppEvent::MenuClearHistory => "menu:clear-history",
             AppEvent::MenuFind => "menu:find",
@@ -164,7 +164,7 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
     let name = event.name();
     let result = match &event {
         AppEvent::Error(v) => target.emit(name, v),
-        AppEvent::SettingsSidebarSort(v) => target.emit(name, v),
+        AppEvent::MenuCollectionFilter(v) => target.emit(name, v),
         AppEvent::ReadingHistoryEnabled(v) => target.emit(name, v),
         AppEvent::ReadingHistoryCleared => target.emit(name, ()),
         AppEvent::SettingsTheme(v)
@@ -213,7 +213,6 @@ mod tests {
         vec![
             AppEvent::Error(crate::error::AppError::Message("test".into()).serialized()),
             AppEvent::SettingsTheme(String::new()),
-            AppEvent::SettingsSidebarSort(crate::sidebar_sort::SidebarSort::default()),
             AppEvent::ReadingHistoryEnabled(true),
             AppEvent::ReadingHistoryCleared,
             AppEvent::SettingsRefreshOnStartup(false),
@@ -226,6 +225,7 @@ mod tests {
             AppEvent::MenuOpenLibrary,
             AppEvent::MenuSetTheme(String::new()),
             AppEvent::MenuShowSidebar(false),
+            AppEvent::MenuCollectionFilter(Default::default()),
             AppEvent::MenuHtmlReaderView(String::new()),
             AppEvent::MenuClearHistory,
             AppEvent::MenuFind,
@@ -282,7 +282,6 @@ mod tests {
             [
                 "app:error",
                 "settings:theme",
-                "settings:sidebar-sort",
                 "history:enabled",
                 "history:cleared",
                 "settings:refresh-on-startup",
@@ -295,6 +294,7 @@ mod tests {
                 "menu:open-library",
                 "menu:set-theme",
                 "menu:show-sidebar",
+                "menu:collection-filter",
                 "menu:html-reader-view",
                 "menu:clear-history",
                 "menu:find",

@@ -1,4 +1,4 @@
-import { control, expect, test } from "./fixtures";
+import { control, expect, selectFilter, test } from "./fixtures";
 
 async function finishStartup(page: import("@playwright/test").Page) {
   await page.evaluate(() =>
@@ -138,7 +138,7 @@ for (const change of ["collection", "filter"] as const) {
     );
     if (change === "collection")
       await page.getByText("All items", { exact: true }).first().click();
-    else await page.getByTestId("filter-unread").click();
+    else await selectFilter(page, "unread");
     await page.evaluate(() =>
       window.dispatchEvent(new Event("capture:release-startup-query"))
     );

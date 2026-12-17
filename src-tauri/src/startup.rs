@@ -223,7 +223,6 @@ pub(super) fn prepare() -> Startup {
     let html_reader_font_size: Arc<RwLock<f64>> = Arc::new(RwLock::new(16.0));
     let html_reader_line_height: Arc<RwLock<f64>> = Arc::new(RwLock::new(1.75));
     let show_sidebar: Arc<RwLock<bool>> = Arc::new(RwLock::new(true));
-    let sidebar_sort = Arc::new(RwLock::new(sidebar_sort::SidebarSort::default()));
     let embedding_service: Arc<Mutex<Option<EmbeddingService>>> = Arc::new(Mutex::new(None));
     let embedding_query_model: Arc<Mutex<Option<Arc<Embedder>>>> = Arc::new(Mutex::new(None));
     let embedding_startup_state = Arc::new(RwLock::new(EmbeddingStartupStatus::default()));
@@ -262,7 +261,6 @@ pub(super) fn prepare() -> Startup {
         html_reader_font_size,
         html_reader_line_height,
         show_sidebar,
-        sidebar_sort,
         embedding_service: embedding_service.clone(),
         embedding_query_model,
         model_download_requested: Default::default(),
@@ -326,7 +324,6 @@ pub(super) fn initialize(
     let setup_inline_pdf_reader = Arc::clone(&state.inline_pdf_reader);
     let setup_html_reader_view = Arc::clone(&state.html_reader_view);
     let setup_show_sidebar = Arc::clone(&state.show_sidebar);
-    let setup_sidebar_sort = Arc::clone(&state.sidebar_sort);
     let setup_library = Arc::clone(&state.library);
     let setup_theme = Arc::clone(&state.theme);
     let setup_refresh_on_startup = Arc::clone(&state.refresh_on_startup);
@@ -472,7 +469,6 @@ pub(super) fn initialize(
     let font_size = settings.html_reader_font_size.unwrap_or(16.0);
     let line_height = settings.html_reader_line_height.unwrap_or(1.75);
     let show_sidebar = settings.show_sidebar.unwrap_or(true);
-    let sidebar_sort = settings.sidebar_sort.unwrap_or_default();
     library_menu::update_imports(app.handle(), service_lock.is_some())?;
     if status.open_blocked {
         library_menu::disable_when_library_cannot_open(app.handle())?;
@@ -503,7 +499,6 @@ pub(super) fn initialize(
     *setup_reader_font_size.write().unwrap() = font_size;
     *setup_reader_line_height.write().unwrap() = line_height;
     *setup_show_sidebar.write().unwrap() = show_sidebar;
-    *setup_sidebar_sort.write().unwrap() = sidebar_sort;
     *setup_allowed_domains.write().unwrap() = settings.allowed_domains.unwrap_or_default();
     *setup_inline_pdf_reader.write().unwrap() = settings.inline_pdf_reader.unwrap_or(false);
 
@@ -525,7 +520,6 @@ pub(super) fn initialize(
     // Correct the menu checkmarks now that we know the persisted values.
     update_theme_checkmarks(app.handle(), &theme);
     update_show_sidebar_checkmark(app.handle(), show_sidebar);
-    sidebar_sort::update(app.handle(), sidebar_sort);
     update_view_checkmarks(app.handle(), html_reader_view_str);
 
     // The main window is created hidden ("visible": false in

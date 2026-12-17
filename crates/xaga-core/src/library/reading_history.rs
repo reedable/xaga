@@ -16,7 +16,10 @@ use super::{
     LibraryManifest, METADATA_SUBDIR,
     trash::{check_parents, ensure_parents},
 };
-use crate::{library_writer::WriteToken, persistence::entries::is_safe_id};
+use crate::{
+    embeddings::EmbeddingsDb, library_writer::WriteToken, persistence::entries::is_safe_id,
+    query::filter::matches_filter, types::EntityFilter,
+};
 
 pub mod navigation;
 pub(super) use navigation::finish_pending as finish_navigation;
@@ -346,7 +349,7 @@ fn latest_visit(
 }
 
 struct VisitFilter {
-    saved_only: bool,
+    filter: EntityFilter,
     text: String,
 }
 
@@ -358,7 +361,7 @@ impl VisitFilter {
             Err(EntryError::NotFound) => return Ok(false),
             Err(_) => return Err(io::Error::from(ErrorKind::InvalidData)),
         };
-        Ok((!self.saved_only || entry.is_saved())
+        Ok(matches_filter(&entry, &self.filter)
             && (self.text.is_empty()
                 || entry.title.to_lowercase().contains(&self.text)
                 || entry.url.to_lowercase().contains(&self.text)
@@ -381,7 +384,7 @@ pub async fn list_entries(
     period: HistoryPeriod,
     as_of: &str,
     after: Option<HistoryPosition>,
-    saved_only: bool,
+    filter: EntityFilter,
     text: String,
 ) -> Result<HistoryPage, crate::persistence::entries::EntryError> {
     use crate::persistence::entries::{EntryError, read_entry_metadata};
@@ -391,8 +394,8 @@ pub async fn list_entries(
     let bounds = period
         .local_bounds(as_of)
         .ok_or_else(|| io::Error::from(ErrorKind::InvalidInput))?;
-    let filter = (saved_only || !text.is_empty()).then(|| VisitFilter {
-        saved_only,
+    let filter = (filter != EntityFilter::All || !text.is_empty()).then(|| VisitFilter {
+        filter,
         text: text.to_lowercase(),
     });
     let (positions, has_more) =
@@ -413,6 +416,85 @@ pub async fn list_entries(
     Ok(HistoryPage { entries, next })
 }
 
+/// The unread and the Saved articles a period lists under those filters.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryCounts {
+    pub unread_count: usize,
+    pub saved_count: usize,
+}
+
+/// Counts each period's articles in one walk of the visit files. Unread and Saved
+/// state come from the index. An article counts once in each period that contains
+/// one of its visits, and not at all while it is missing or in Trash. A period
+/// without bounds at `as_of` counts zero.
+pub async fn count_entries(
+    library: &Path,
+    db: &EmbeddingsDb,
+    periods: Vec<HistoryPeriod>,
+    as_of: &str,
+) -> Result<Vec<HistoryCounts>, crate::embeddings::EmbeddingsError> {
+    let as_of = as_of
+        .parse()
+        .map_err(|_| io::Error::from(ErrorKind::InvalidInput))?;
+    let bounds: Vec<_> = periods
+        .into_iter()
+        .map(|period| period.local_bounds(as_of))
+        .collect();
+    let mut counts = vec![HistoryCounts::default(); bounds.len()];
+    let library = library.to_owned();
+    let visited = tokio::task::spawn_blocking(move || list_visited(&library, &bounds))
+        .await
+        .map_err(io::Error::other)??;
+    let ids: Vec<String> = visited.iter().map(|(id, _)| id.clone()).collect();
+    let (unread, saved) = tokio::try_join!(
+        db.filter_entry_ids(&ids, EntityFilter::Unread),
+        db.filter_entry_ids(&ids, EntityFilter::Saved),
+    )?;
+    for (id, periods) in visited {
+        for period in periods {
+            counts[period].unread_count += usize::from(unread.contains(&id));
+            counts[period].saved_count += usize::from(saved.contains(&id));
+        }
+    }
+    Ok(counts)
+}
+
+/// Each available article with the indexes of the periods that contain a visit to it.
+fn list_visited(
+    library: &Path,
+    periods: &[Option<Range<DateTime<Utc>>>],
+) -> io::Result<Vec<(String, Vec<usize>)>> {
+    let mut visited = Vec::new();
+    let Some(entries) = read_dir(library, &visits_dir(library))? else {
+        return Ok(visited);
+    };
+    for entry in entries {
+        let entry = entry?;
+        let Some(entry_id) = available_entry(library, &entry)? else {
+            continue;
+        };
+        let Some(visits) = read_dir(library, &entry.path())? else {
+            continue;
+        };
+        let mut matching = BTreeSet::new();
+        for visit in visits {
+            if let Some(timestamp) = timestamp_from_visit(&visit?)? {
+                matching.extend(periods.iter().enumerate().filter_map(|(index, period)| {
+                    period
+                        .as_ref()
+                        .is_some_and(|period| period.contains(&timestamp))
+                        .then_some(index)
+                }));
+            }
+        }
+        if !matching.is_empty() {
+            visited.push((entry_id, matching.into_iter().collect()));
+        }
+    }
+    Ok(visited)
+}
+
 fn parse_timestamp(name: &str) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp_micros(name.strip_suffix(".visit")?.parse().ok()?)
 }
@@ -420,7 +502,7 @@ fn parse_timestamp(name: &str) -> Option<DateTime<Utc>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{library, library_writer::LibraryWriter};
+    use crate::{embeddings::EmbeddingEntry, library, library_writer::LibraryWriter, types::Kind};
     use chrono::TimeZone;
 
     #[test]
@@ -558,5 +640,152 @@ mod tests {
         fs::remove_file(library::entry_path(library, "entry1")).unwrap();
         let (remaining, _) = list_visits(library, period, None, None).await.unwrap();
         assert!(remaining.iter().all(|visit| visit.entry_id != "entry1"));
+    }
+
+    fn index_row(id: &str, is_unread: bool, color: &str) -> EmbeddingEntry {
+        EmbeddingEntry {
+            id: id.into(),
+            kind: Kind::Entry,
+            source: format!("https://example.org/{id}"),
+            title: id.into(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            published_at: "2026-01-01T00:00:00Z".into(),
+            updated_at: "2026-01-01T00:00:00Z".into(),
+            checksum: "checksum".into(),
+            reference: String::new(),
+            color: color.into(),
+            summary: String::new(),
+            tags: Vec::new(),
+            topics: Vec::new(),
+            entities: Vec::new(),
+            is_unread,
+            is_pinned: false,
+            is_trashed: false,
+            vector: None,
+        }
+    }
+
+    fn write_article(library: &Path, id: &str, is_unread: bool, color: &str) {
+        let path = library::entry_path(library, id);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            path,
+            format!(
+                "---\nsource: https://example.org/{id}\ntitle: {id}\nis_unread: {is_unread}\ncolor: {color}\n---\n\nBody\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn counts_equal_the_articles_each_filter_lists() {
+        let temp = tempfile::tempdir().unwrap();
+        let library = temp.path();
+        let now = Utc::now();
+        let last_year = HistoryPeriod::Year {
+            year: now.with_timezone(&Local).year() - 1,
+        };
+        let earlier = last_year.local_bounds(now).unwrap().start + Duration::days(40);
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        let articles = [
+            ("unread", true, ""),
+            ("saved", false, "blue"),
+            ("both", true, "red"),
+            ("neither", false, ""),
+            ("missing", true, "blue"),
+        ];
+        db.add_batch(
+            articles
+                .iter()
+                .map(|(id, is_unread, color)| index_row(id, *is_unread, color))
+                .collect(),
+        )
+        .await
+        .unwrap();
+        for (id, is_unread, color) in articles {
+            if id != "missing" {
+                write_article(library, id, is_unread, color);
+            }
+            write_visit_marker(library, id, now).unwrap();
+            write_visit_marker(library, id, now - Duration::seconds(1)).unwrap();
+        }
+        write_visit_marker(library, "both", earlier).unwrap();
+
+        let periods = [
+            HistoryPeriod::LastThirtyDays,
+            last_year,
+            // A year that has not ended has no bounds.
+            HistoryPeriod::Year { year: 9999 },
+        ];
+        let as_of = now.to_rfc3339();
+        let counts = count_entries(library, &db, periods.to_vec(), &as_of)
+            .await
+            .unwrap();
+        let expected = [(2, 2), (1, 1), (0, 0)];
+        for ((period, count), expected) in periods.into_iter().zip(&counts).zip(expected) {
+            assert_eq!((count.unread_count, count.saved_count), expected);
+            for (filter, count) in [
+                (EntityFilter::Unread, count.unread_count),
+                (EntityFilter::Saved, count.saved_count),
+            ] {
+                let listed = list_entries(library, period, &as_of, None, filter, String::new())
+                    .await
+                    .map_or(0, |page| page.entries.len());
+                assert_eq!(listed, count, "{period:?} {filter:?}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "explicit two-million-row History count measurement"]
+    async fn history_counts_at_design_scale() {
+        use std::time::Instant;
+        const ROWS: usize = 2_000_000;
+        let visited: usize =
+            std::env::var("XAGA_HISTORY_ARTICLES").map_or(100_000, |value| value.parse().unwrap());
+        let temp = tempfile::tempdir().unwrap();
+        let library = temp.path();
+        let now = Utc::now();
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        let id = |index: usize| crate::util::url_hash12(&format!("https://example.org/{index}"));
+        for base in (0..ROWS).step_by(25_000) {
+            db.add_batch(
+                (base..base + 25_000)
+                    .map(|i| index_row(&id(i), i % 2 == 0, if i % 4 == 0 { "blue" } else { "" }))
+                    .collect(),
+            )
+            .await
+            .unwrap();
+        }
+        db.ensure_indexes().await.unwrap();
+        for index in 0..visited {
+            let id = id(index * (ROWS / visited));
+            write_article(library, &id, true, "");
+            let visits = visits_dir(library).join(&id);
+            fs::create_dir_all(&visits).unwrap();
+            for visit in 0..3 {
+                // `write_visit_marker` syncs each file, which would dominate the setup.
+                let visited_at = (now - Duration::days(visit * 10)).timestamp_micros();
+                fs::write(visits.join(format!("{visited_at}.visit")), "").unwrap();
+            }
+        }
+        println!("history_counts fixture ready");
+        let periods = vec![
+            HistoryPeriod::Today,
+            HistoryPeriod::LastSevenDays,
+            HistoryPeriod::LastThirtyDays,
+            HistoryPeriod::YearToDate,
+        ];
+        for run in ["first", "second"] {
+            let start = Instant::now();
+            let counts = count_entries(library, &db, periods.clone(), &now.to_rfc3339())
+                .await
+                .unwrap();
+            println!(
+                "history_counts run={run} rows={ROWS} visited={visited} ms={} {:?}",
+                start.elapsed().as_millis(),
+                counts[2]
+            );
+        }
     }
 }

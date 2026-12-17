@@ -7,14 +7,13 @@ export const ALL_ENTITIES: Shortcut = {
   entryCount: 0,
   unreadCount: 0,
   savedCount: 0,
-  filter: "unread",
+  filter: "all",
 };
 
 export const TRASH: Shortcut = {
   ...ALL_ENTITIES,
   id: "__TRASH__",
   title: "Trash",
-  filter: "all",
 };
 
 export const SHORTCUTS: Shortcut[] = [ALL_ENTITIES, TRASH];

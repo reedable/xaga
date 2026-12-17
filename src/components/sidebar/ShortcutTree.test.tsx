@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   getViewState: vi.fn(),
   setViewState: vi.fn(),
 }));
+vi.mock("../../hooks/useCollectionFilter", () => ({
+  useCollectionFilter: () => ({ countKind: null }),
+}));
 vi.mock("../../providers/PinsContext", () => ({ usePins: () => mocks }));
 vi.mock("../../platform/Platform", () => ({ usePlatform: () => mocks }));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
@@ -27,17 +30,20 @@ const leaf: ShortcutNode = {
   reference: { type: "entry", id: "article" },
   title: "Article",
   unreadCount: 0,
+  savedCount: 0,
 };
 const nodes: ShortcutNode[] = [
   {
     reference: { type: "group", id: "outer" },
     title: "Research",
     unreadCount: 3,
+    savedCount: 0,
     children: [
       {
         reference: { type: "group", id: "inner" },
         title: "Background",
         unreadCount: 3,
+        savedCount: 0,
         children: [leaf],
       },
     ],
@@ -260,7 +266,9 @@ it.each<PinTarget>([
   "offers labeled actions and unpins the typed $type target",
   async (reference) => {
     mocks.setPin.mockResolvedValue(undefined);
-    await render([{ reference, title: "Pinned target", unreadCount: 3 }]);
+    await render([
+      { reference, title: "Pinned target", unreadCount: 3, savedCount: 0 },
+    ]);
     const trigger = button("Pinned target");
     trigger.focus();
     await click(trigger);

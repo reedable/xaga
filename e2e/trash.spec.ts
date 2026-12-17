@@ -1,4 +1,5 @@
 import {
+  selectFilter,
   articleButton,
   control,
   expect,
@@ -14,7 +15,7 @@ test("Trash preserves the current article while moving and restoring it", async 
   page,
 }) => {
   await startCapture(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, garden);
   const articleRow = articleButton(page, garden);
   const move = async () => {
@@ -87,7 +88,7 @@ test("Inline Inspector shows Related and read-only tag assignments in Trash", as
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await startCapture(page, "light", "reader-overflow");
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, garden);
   const details = control(page, "button", "article-details");
   const narrowViewport = { width: 560, height: 900 };

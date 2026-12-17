@@ -1,4 +1,5 @@
 import {
+  selectFilter,
   control,
   expect,
   openArticle,
@@ -38,7 +39,7 @@ test("opens a similar Topic from an Annotation drawer and restores focus", async
   page,
 }) => {
   await startCapture(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, "Making room for a workshop");
   await reader(page).locator("mark").first().click();
   const opener = control(page, "button", "annotation-details");
@@ -58,7 +59,7 @@ test("keeps the Topics tab selected and updates its state with each article", as
   page,
 }) => {
   await startCapture(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, "A garden for every season");
   const inspector = page.getByRole("complementary", {
     name: "Article details",

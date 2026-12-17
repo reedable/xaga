@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  selectFilter,
   test,
   expect,
   startCapture,
@@ -21,7 +22,7 @@ async function collection(page: Page) {
   await control(page, "list", "sidebar-feeds-list")
     .getByRole("button", { name: "Field notes", exact: true })
     .click();
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
 }
 
 async function history(page: Page) {
@@ -233,7 +234,7 @@ test("backdrop dismissal and virtualized focus return retain the reader", async 
   page,
 }) => {
   await startCapture(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, garden);
   await page.addStyleTag({
     content: '[data-testid="entity-list-scroller"] { max-height: 4rem; }',
@@ -265,7 +266,7 @@ test("annotation and article-shortcut activation reopen content in the current p
   await startCapture(page);
   await openArticle(page, garden);
   await addArticleShortcut(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   const annotation = page.getByRole("button", {
     name: /^Begin with one question/,
   });
@@ -284,7 +285,7 @@ test("URL actions display their destination inside the article drawer", async ({
   page,
 }) => {
   await startCapture(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, water);
   const destination = await pane(page).locator("input").first().inputValue();
   await openArticle(page, garden);

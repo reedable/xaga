@@ -13,6 +13,10 @@ import FeedsContext from "../../providers/FeedsContext";
 import TopicsContext from "../../providers/TopicsContext";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { errorCode } from "../../platform/errors";
+import type { CollectionFilter } from "../../collectionFilter";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useTagCounts } from "../../providers/TagCountsContext";
+import { findCounts } from "../../utils/collectionCounts";
 import { useShortcutTargets } from "../../hooks/useShortcutTargets";
 import {
   useCallback,
@@ -64,13 +68,14 @@ import {
 } from "./newFeedList";
 import type { StartupView } from "./useRestoreStartupView";
 import type { StartupCollection } from "./startupViewSnapshot";
+import { sortCollections } from "../../utils/collectionCounts";
 import sortByTitle from "../../utils/sortByTitle";
 
 type DataOptions = {
   startupView?: StartupView;
   newFeed?: NewFeedList;
   state: ReturnType<typeof useRouter>["state"];
-  listFilter: Filter;
+  filter: CollectionFilter;
   readOnly: boolean;
   replaceAnnotationSelection: ReturnType<
     typeof useRouter
@@ -81,7 +86,7 @@ export function useEntityListData({
   startupView,
   newFeed,
   state,
-  listFilter,
+  filter,
   readOnly,
   replaceAnnotationSelection,
 }: DataOptions) {
@@ -104,7 +109,7 @@ export function useEntityListData({
               type: "year",
               year,
             })),
-          ].map(historyCollection)
+          ].map((period) => historyCollection(period))
         : [],
     [savedHistory?.enabled, savedHistory?.years]
   );
@@ -124,10 +129,6 @@ export function useEntityListData({
       tagSelectionKey === undefined ? undefined : JSON.parse(tagSelectionKey),
     [tagSelectionKey]
   );
-  const filter =
-    historyPeriod && (!listFilter || listFilter === "unread")
-      ? "all"
-      : listFilter;
   const {
     tags,
     hasLoaded,
@@ -136,14 +137,27 @@ export function useEntityListData({
     merging = [],
   } = useTags();
   const tagOptions = useMemo(
-    () =>
-      [
-        ...tags,
-        ...(tagIds ?? [])
-          .filter((id) => !tags.some((tag) => tag.id === id))
-          .map((id) => ({ id, name: "Unavailable tag" })),
-      ].sort((a, b) => a.name.localeCompare(b.name)),
+    () => [
+      ...tags,
+      ...(tagIds ?? [])
+        .filter((id) => !tags.some((tag) => tag.id === id))
+        .map((id) => ({ id, name: "Unavailable tag" })),
+    ],
     [tags, tagIds]
+  );
+  const { countKind } = useCollectionFilter();
+  const tagCounts = useTagCounts();
+  const sortedTagOptions = useMemo(
+    () =>
+      sortCollections(
+        tagOptions.map((tag) => ({
+          ...tag,
+          ...findCounts(tagCounts, tag.id),
+          title: tag.name,
+        })),
+        countKind
+      ),
+    [tagOptions, tagCounts, countKind]
   );
   const platform = usePlatform();
   const { pushError } = useErrorSink();
@@ -188,6 +202,14 @@ export function useEntityListData({
     refreshAllFeeds,
   } = useFeeds(abortControllerRef);
 
+  const sortedTopics = useMemo(
+    () => sortCollections(topics, countKind),
+    [topics, countKind]
+  );
+  const sortedFeeds = useMemo(
+    () => sortCollections(feeds, countKind),
+    [feeds, countKind]
+  );
   const missingPins = useMissingPins(pinnedEntries, feeds, topics);
   const [loading, setLoading] = useState(false);
   const [refreshSpin, setRefreshSpin] = useState(false);
@@ -249,8 +271,8 @@ export function useEntityListData({
       [...sites, ...pinnedSites].map((site) => [site.id, site])
     );
     if (isSite(selectedScope)) options.set(selectedScope.id, selectedScope);
-    return [...options.values()];
-  }, [sites, pinnedSites, selectedScope]);
+    return sortCollections([...options.values()], countKind);
+  }, [sites, pinnedSites, selectedScope, countKind]);
 
   const articleOptions = useMemo(
     () =>
@@ -524,7 +546,7 @@ export function useEntityListData({
             historyPeriod,
             historyQueryAt.current,
             after,
-            filter === "saved",
+            filter,
             historyText
           );
           if (!signal.aborted && request === listRequestRef.current) {
@@ -572,7 +594,7 @@ export function useEntityListData({
           const entries = await platform.listTagEntities(
             signal,
             tagIds,
-            filter ?? "unread"
+            filter
           );
           commit(entries, { kind: "tags", ids: tagIds });
         } else if (isFeed(selectedList)) {
@@ -620,14 +642,10 @@ export function useEntityListData({
             ? await platform.listTopicEntities(
                 signal,
                 selectedList.id,
-                filter ?? "unread",
+                filter,
                 topicSort
               )
-            : await listTopicEntities(
-                selectedList.id,
-                filter ?? "unread",
-                topicSort
-              );
+            : await listTopicEntities(selectedList.id, filter, topicSort);
           if (entities)
             commit(entities, { kind: "topic", id: selectedList.id });
         } else if (indexing && isSite(selectedList)) {
@@ -968,7 +986,7 @@ export function useEntityListData({
     renaming,
     deleting,
     merging,
-    tagOptions,
+    tagOptions: sortedTagOptions,
     pinnedEntries,
     shortcutHierarchy,
     shortcutTargets,
@@ -976,8 +994,8 @@ export function useEntityListData({
     feedId,
     topicId,
     siteHostname,
-    topics,
-    feeds,
+    topics: sortedTopics,
+    feeds: sortedFeeds,
     loadingFeeds,
     missingPins,
     loading,

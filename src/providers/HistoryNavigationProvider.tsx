@@ -66,6 +66,7 @@ export function HistoryNavigationProvider({
   const navigate = useNavigate();
   const [position, setPosition] = useState(empty);
   const [exhausted, setExhausted] = useState<boolean>();
+  const [visitRevision, setVisitRevision] = useState(0);
   const recorded = useRef<
     { opening: number; route: HistoryDestination } | undefined
   >(undefined);
@@ -93,6 +94,7 @@ export function HistoryNavigationProvider({
       invalidate();
       recorded.current = undefined;
       publish(empty);
+      setVisitRevision((value) => value + 1);
     });
     void subscribed
       .then(async () => {
@@ -115,7 +117,10 @@ export function HistoryNavigationProvider({
         .then(async () => {
           if (revision !== generation.current) return;
           const result = await platform.editHistoryNavigation(edit);
-          if (result && revision === generation.current) publish(result);
+          if (!result) return;
+          if (edit.action === "save" && edit.recordVisit)
+            setVisitRevision((value) => value + 1);
+          if (revision === generation.current) publish(result);
         })
         .catch(pushError);
     },
@@ -228,12 +233,13 @@ export function HistoryNavigationProvider({
     () => ({
       enabled,
       years,
+      visitRevision,
       canGoBack: position.current > 1 && exhausted !== false,
       canGoForward: position.current < position.last && exhausted !== true,
       go,
       opened,
     }),
-    [enabled, years, position, exhausted, go, opened]
+    [enabled, years, visitRevision, position, exhausted, go, opened]
   );
   return (
     <HistoryNavigationContext.Provider value={value}>

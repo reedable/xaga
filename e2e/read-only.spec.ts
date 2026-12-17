@@ -1,7 +1,7 @@
 import {
   waitForCaptureReady,
-  expectSidebarSort,
-  selectSidebarSort,
+  expectFilter,
+  selectFilter,
   control,
   test,
   expect,
@@ -43,15 +43,13 @@ for (const scenario of ["read-only", "read-only-delayed"]) {
     await expect(control(page, "menuitem", "toggle-read")).toBeDisabled();
     await expect(control(page, "menuitem", "open-browser")).toBeEnabled();
     await page.keyboard.press("Escape");
-    await control(page, "button", "sidebar-sort-trigger").click();
-    await expect(
-      control(page, "combobox", "sidebar-sort-select")
-    ).toBeEnabled();
-    await selectSidebarSort(page, "alphabetical");
-    await expectSidebarSort(page, "alphabetical");
+    await selectFilter(page, "saved");
+    await expectFilter(page, "saved");
+    await selectFilter(page, "all");
+    await control(page, "button", "sidebar-filter-trigger").click();
     await control(page, "textbox", "filter-collections").fill("Everyday");
     await page.keyboard.press("Escape");
-    await control(page, "button", "sidebar-sort-trigger").click();
+    await control(page, "button", "sidebar-filter-trigger").click();
     await expect(control(page, "textbox", "filter-collections")).toHaveValue(
       "Everyday"
     );

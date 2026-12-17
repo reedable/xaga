@@ -75,7 +75,7 @@ it("sorts each container by recursive counts, counting collections separately an
   expect(pins[0].type === "group" && pins[0].children[0].type).toBe("entry");
 });
 it("retains ancestor paths, reveals matching group subtrees, and leaves the full projection unchanged", () => {
-  const tree = projectPinTree(pins, targets, "alphabetical", () => false);
+  const tree = projectPinTree(pins, targets, null, () => false);
   const filtered = filterPinTree(tree, "  feed ");
   expect(filtered.map((node) => node.title)).toEqual(["Research"]);
   expect(filtered[0].children?.map((node) => node.title)).toEqual([
@@ -118,11 +118,11 @@ it("keeps article shortcuts and existing group counts when filtering collections
     targets.map((target) =>
       target.__kind === "topic" ? { ...target, unreadCount: 0 } : target
     ),
-    "alphabetical",
+    null,
     () => false
   );
 
-  const [research] = filterPinTree(tree, "research", { unread: new Set() });
+  const [research] = filterPinTree(tree, "research", "unread");
   expect(research.children?.map((node) => node.title)).toEqual([
     "Article",
     "Background",
@@ -130,50 +130,21 @@ it("keeps article shortcuts and existing group counts when filtering collections
   expect(research.children?.[1].children?.map((node) => node.title)).toEqual([
     "Feed",
   ]);
-  expect(filterPinTree(tree, "topic", { unread: new Set() })).toEqual([]);
-  expect(
-    filterPinTree(tree, "", { unread: new Set() }).map((node) => node.title)
-  ).toEqual(["Research"]);
-  expect(
-    filterPinTree(tree, "article", { unread: new Set() })[0].unreadCount
-  ).toBe(research.unreadCount);
-});
-
-it("keeps pinned Tags and History periods only when their list has articles", () => {
-  const tag = (id: string) =>
-    ({
-      reference: { type: "tag", id },
-      title: id,
-      unreadCount: 0,
-      target: { __kind: "tag", id, title: id, entryCount: 0, unreadCount: 0 },
-    }) as ShortcutNode;
-  const history = {
-    reference: { type: "history", id: "today" },
-    title: "Today",
-    unreadCount: 0,
-  } as ShortcutNode;
-  const group = {
-    reference: { type: "group", id: "g" },
-    title: "Group",
-    unreadCount: 0,
-    children: [tag("unread"), tag("read")],
-  } as ShortcutNode;
-  const tree = [group, history];
-
-  expect(filterPinTree(tree, "", { unread: new Set() })).toEqual([]);
-  expect(
-    filterPinTree(tree, "", {
-      unread: new Set(["tag:unread", "history:today"]),
-    })
-  ).toEqual([{ ...group, children: [tree[0].children![0]] }, history]);
-  expect(filterPinTree(tree, "").map((node) => node.title)).toEqual([
-    "Group",
-    "Today",
+  expect(filterPinTree(tree, "topic", "unread")).toEqual([]);
+  expect(filterPinTree(tree, "", "unread").map((node) => node.title)).toEqual([
+    "Research",
   ]);
+  expect(filterPinTree(tree, "article", "unread")[0].unreadCount).toBe(
+    research.unreadCount
+  );
 });
 
 it("keeps shortcuts with Saved items, the groups that hold them, and article shortcuts", () => {
   const counts = { entryCount: 0, unreadCount: 0 };
+  const historyCounts = new Map([
+    ["today", { unreadCount: 2, savedCount: 0 }],
+    ["yearToDate", { unreadCount: 2, savedCount: 1 }],
+  ]);
   const tree = projectPinTree(
     [
       {
@@ -196,6 +167,7 @@ it("keeps shortcuts with Saved items, the groups that hold them, and article sho
       { type: "smart-folder", id: "folder" },
       { type: "history", id: "today" },
       { type: "history", id: "yearToDate" },
+      { type: "history", id: "lastSevenDays" },
       { type: "topic", id: "missing" },
     ],
     [
@@ -218,31 +190,31 @@ it("keeps shortcuts with Saved items, the groups that hold them, and article sho
         ...counts,
         savedCount: 2,
       },
-      historyCollection({ type: "today" }),
-      historyCollection({ type: "yearToDate" }),
+      historyCollection({ type: "today" }, historyCounts),
+      historyCollection({ type: "yearToDate" }, historyCounts),
+      // A period that has not been counted yet stays visible.
+      historyCollection({ type: "lastSevenDays" }, historyCounts),
     ] as ShortcutTarget[],
-    "alphabetical",
+    null,
     () => false
   );
-  const saved = new Set(["history:yearToDate"]);
   const keys = (nodes: ShortcutNode[]): string[] =>
     nodes.flatMap((node) =>
       node.children ? keys(node.children) : [pinKey(node.reference)]
     );
 
-  const filtered = filterPinTree(tree, "", { saved });
+  const filtered = filterPinTree(tree, "", "saved");
   expect(keys(filtered).sort()).toEqual([
     "entry:a",
+    "history:lastSevenDays",
     "history:yearToDate",
     "smart-folder:folder",
     "tag:used",
     "topic:t",
   ]);
   expect(filtered.map((node) => node.title)).not.toContain("None saved");
-  // A shortcut must pass both filters: the Topic is Saved but has nothing unread.
-  expect(
-    keys(
-      filterPinTree(tree, "", { unread: new Set(["tag:used"]), saved })
-    ).sort()
-  ).toEqual(["entry:a", "tag:used"]);
+  expect(tree.find((node) => node.title === "Mixed")).toMatchObject({
+    unreadCount: 4,
+    savedCount: 1,
+  });
 });

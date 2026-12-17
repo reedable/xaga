@@ -89,9 +89,10 @@ Atom file stores no Saved state. The Feed count therefore joins the Atom entries
 with the Saved Entry IDs that LanceDB returns for the Saved filter, as unread
 counts join the unread IDs. A Topic counts the Saved items among the entities
 its ListView lists, and a Site counts the Saved Entries in the same index read
-as its other counts. A pinned Smart folder carries a Saved count from its
-evaluation, and a pinned Tag carries one from `count_tag_saved`. A pinned History
-period carries none.
+as its other counts. A pinned Smart Folder carries both counts from its
+evaluation. `count_tags` returns both counts for every Tag, and
+`count_history_entries` for each History period. The [collection
+filter](pins.md#collection-filter) decides which count the sidebar shows.
 Collection counts add no stored data and do not change the storage model. They
 update through the events that refresh unread counts, and also after any change
 to a bookmark, annotation, tag assignment or tag definition, or to Trash.
@@ -102,8 +103,8 @@ Pinning makes an article, collection or Tag available through Shortcuts. Library
 stores typed references centrally, rather than writing pin state into the target’s files. References contain an entity type and stable ID; Site references store
 the normalized hostname, mapped to UI Site identity. Tag references store the
 stable tag ID. Titles and counts are resolved rather than copied into storage.
-Tag is not a `Collection`, so a Tag shortcut opens Tags browsing for that tag
-and shows no unread count. See [Tag shortcuts](pins.md#tag-shortcuts-025).
+Tag is not a `Collection`, so a Tag shortcut opens Tags browsing for that tag.
+See [Tag shortcuts](pins.md#tag-shortcuts-025).
 
 The root `pins` sequence contains target nodes. Group nodes extend the tree with
 `type: group`, a stable `id`, `title`, and `children`. Groups organize navigation;
@@ -291,8 +292,8 @@ browsing, which the selectable header also offers with several tags, lists
 articles and annotations directly carrying every selected tag. No selection behaves as All items under the existing
 text and Unread/Saved/All filters. Saved includes annotations and color-marked
 articles. Selecting an annotation opens its parent at the passage.
-With tags selected, the Unread button is hidden and a retained/default Unread
-filter is treated as All; Saved and All remain available. Presentation and sorting
+With tags selected, Unread lists only the unread articles that carry the selected
+tags. Saved and All list the same items, because every tagged item is Saved. Presentation and sorting
 are specified in [ListView behavior](../interface/list_view.md#tag-browsing).
 Responsive access extends the existing selectable ListView header. The combined
 unread count counts unread Entries in the intersection once, not the sum of tag

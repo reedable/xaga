@@ -1,4 +1,5 @@
 import {
+  selectFilter,
   articleButton,
   control,
   expect,
@@ -53,7 +54,7 @@ test("a rejected Topic edit reloads the title and members in the open collection
   await topics
     .getByRole("button", { name: "Everyday discoveries", exact: true })
     .click();
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await expect(articleButton(page, garden)).toBeVisible();
   await control(page, "button", "edit-collection").click();
   const dialog = page.getByRole("dialog");

@@ -134,16 +134,35 @@ pub(crate) async fn list_history_entries(
     period: xaga_core::library::reading_history::HistoryPeriod,
     as_of: String,
     after: Option<xaga_core::library::reading_history::HistoryPosition>,
-    saved_only: bool,
+    entity_filter: Option<String>,
     text: String,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::library::reading_history::HistoryPage, AppError> {
+    let filter = super::parse_entity_filter(entity_filter)?;
     let library = state.library_path();
-    xaga_core::library::reading_history::list_entries(
-        &library, period, &as_of, after, saved_only, text,
-    )
-    .await
-    .map_err(|_| AppError::Message("Cannot read this History Collection.".into()))
+    xaga_core::library::reading_history::list_entries(&library, period, &as_of, after, filter, text)
+        .await
+        .map_err(|_| AppError::Message("Cannot read this History Collection.".into()))
+}
+
+/// The unread and Saved counts of each requested period, in the order requested.
+#[tauri::command]
+pub(crate) async fn count_history_entries(
+    periods: Vec<xaga_core::library::reading_history::HistoryPeriod>,
+    as_of: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<xaga_core::library::reading_history::HistoryCounts>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
+    let db = state
+        .embeddings_read
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+    db.reload().await?;
+    xaga_core::library::reading_history::count_entries(&state.library_path(), &db, periods, &as_of)
+        .await
+        .map_err(|_| AppError::Message("Cannot count History articles.".into()))
 }
 
 #[tauri::command]
