@@ -144,6 +144,11 @@ Either participant ID satisfies a pill during an active merge. An unavailable
 or deleting selection matches no rows. Parent article and Annotation assignments
 are independent, and Topic similarity ordering survives the intersection.
 
+Tag suggestions are listed in the order of `sortTagsByName`, the sort that orders
+the Inspector's tag chips ([Tags](../library/tags.md)). Sorting changes only the
+displayed order, not the registry's saved order, the matching of suggestions, or
+the order of selected pills.
+
 Pills and text are ListView component state and remain active across collection
 navigation, like the existing text filter. Choosing a suggestion clears the
 input text so additional text or tags can be entered. Up/Down and Enter select
