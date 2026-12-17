@@ -116,7 +116,7 @@ text, within your current Feed, Topic, Site, or All items list and its active
 All/Saved/Unread filter. Tags belong directly to each article or annotation;
 an article’s tags do not include its annotations, or vice versa.
 
-Use Up/Down and Enter to choose a suggestion. Remove a pill with its remove
+Suggestions are listed alphabetically. Use Up/Down and Enter to choose a suggestion. Remove a pill with its remove
 control, or press Backspace in the empty input to remove the last pill. Clearing
 the filter restores the current collection’s results. Tag filtering requires
 indexing; text filtering remains available when indexing is unavailable.
@@ -259,8 +259,9 @@ Tags give articles, stored PDFs, and annotations labels you choose:
 1. Open an article or stored PDF and select **Tags** in **Article details**. To tag an
    annotation, click its highlighted passage, choose **Show annotation details**,
    and select **Tags** in **Annotation details**.
-2. Tags are grouped by the first character of their names, with a line between
-   groups. Click a tag to assign it; click it again to remove that assignment. For a new
+2. Tags are grouped with a line between groups: tags that start with the same
+   symbol, tags that start with a digit, and all other tags. Assigned tags are
+   filled with a heavier border. Click a tag to assign it; click it again to remove that assignment. For a new
    tag, type its name in **Find or create a tag**, then click **Create “name”**.
 3. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
    annotations. The sidebar selects one tag at a time, like Feeds and Topics. To
