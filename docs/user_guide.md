@@ -327,12 +327,19 @@ Type in **Filter collections** to narrow the sidebar lists by name. With
 document indexing enabled, select **Show only collections with unread items**
 to show only Feeds, Topics, and Sites with unread items, including their
 shortcuts. A pinned Tag stays when it has unread articles, and a pinned History
-period stays when it lists any articles. When you use both filters, collections must pass both. Article
+period stays when it lists any articles.
+
+Select **Show only collections with saved items** to show only Feeds, Topics, and
+Sites with saved items, including their shortcuts. A pinned Tag or Smart Folder
+stays when it has saved items, and a pinned History period stays when it lists a
+saved article.
+
+When you use more than one filter, collections must pass all of them. Article
 shortcuts still follow the name filter. If a collection stops matching while
 you have it open, its article list and reading pane stay open.
 
 Closing the popup keeps your filters active. A dot on the toolbar button
-indicates filtering. Open the popup again to change either filter.
+indicates filtering. Open the popup again to change your filters.
 **Clear collection filter** clears the name filter. **All items** stays available
 above the sidebar lists.
 

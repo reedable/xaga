@@ -33,6 +33,7 @@ import { useTags } from "../../providers/TagsContext";
 import SiteList from "./SiteList";
 import HistoryList from "./HistoryList";
 import { SidebarListLayoutContext } from "./SidebarListLayoutContext";
+import type { Countable } from "../../types";
 import type { ListType } from "../../providers/ExpandedListContext";
 
 type SidebarProps = {
@@ -42,6 +43,8 @@ type SidebarProps = {
   onFilterChange: (filter: string) => void;
   unreadOnly: boolean;
   onUnreadOnlyChange: (value: boolean) => void;
+  savedOnly: boolean;
+  onSavedOnlyChange: (value: boolean) => void;
   onAddFeed: () => void;
   onAddTopic: () => void;
   startupListStatus?: StartupListStatus;
@@ -55,6 +58,8 @@ export function Sidebar({
   onFilterChange,
   unreadOnly,
   onUnreadOnlyChange,
+  savedOnly,
+  onSavedOnlyChange,
   onAddFeed,
   onAddTopic,
   libraryBadgeRef,
@@ -93,12 +98,14 @@ export function Sidebar({
   const { expandedList, setExpandedList } = useSidebar(abortControllerRef);
   const { sites } = useSites(abortControllerRef);
   const filterUnread = indexing && unreadOnly;
+  const filterSaved = indexing && savedOnly;
   const normalizedFilter = filter.trim().toLocaleLowerCase();
   const matchesFilter = useCallback(
-    ({ title, unreadCount }: { title: string; unreadCount: number }) =>
+    ({ title, unreadCount, savedCount }: Countable & { title: string }) =>
       title.toLocaleLowerCase().includes(normalizedFilter) &&
-      (!filterUnread || unreadCount > 0),
-    [filterUnread, normalizedFilter]
+      (!filterUnread || unreadCount > 0) &&
+      (!filterSaved || savedCount > 0),
+    [filterSaved, filterUnread, normalizedFilter]
   );
   const filteredTopics = useMemo(
     () => topics.filter(matchesFilter),
@@ -251,6 +258,8 @@ export function Sidebar({
           onFilterChange={onFilterChange}
           unreadOnly={filterUnread}
           onUnreadOnlyChange={indexing ? onUnreadOnlyChange : undefined}
+          savedOnly={filterSaved}
+          onSavedOnlyChange={indexing ? onSavedOnlyChange : undefined}
         />
         <Tooltip
           title={
@@ -318,6 +327,7 @@ export function Sidebar({
                 hierarchy={hierarchy}
                 filter={filter}
                 unreadOnly={filterUnread}
+                savedOnly={filterSaved}
                 missing={missingPins}
                 onClickHeader={() => handleExpandedList("SHORTCUTS")}
                 isExpanded={selectedList === "SHORTCUTS"}

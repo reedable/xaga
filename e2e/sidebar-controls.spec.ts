@@ -195,3 +195,71 @@ test("unread collection filtering follows live counts and preserves the open Top
   ).toBeVisible();
   await expect(trigger).toHaveAttribute("aria-label", unfilteredName!);
 });
+
+test("saved collection filtering hides collections without saved items and combines with unread", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/?fixture=shortcut-groups");
+  await waitForCaptureReady(page);
+
+  const trigger = control(page, "button", "sidebar-sort-trigger");
+  const unread = control(page, "checkbox", "filter-collections-unread");
+  const saved = control(page, "checkbox", "filter-collections-saved");
+  const unfilteredName = await trigger.getAttribute("aria-label");
+  await trigger.click();
+  await expect(saved).not.toBeChecked();
+  await expect(saved).toHaveAccessibleName(/\S/);
+  await saved.focus();
+  await page.keyboard.press("Space");
+  await expect(saved).toBeChecked();
+  await expect(unread).not.toBeChecked();
+  await testInfo.attach("sidebar-filter-saved", {
+    body: await page.getByRole("dialog").screenshot(),
+    contentType: "image/png",
+  });
+  await page.keyboard.press("Escape");
+  await expect(trigger).not.toHaveAttribute("aria-label", unfilteredName!);
+
+  const shortcuts = control(page, "list", "sidebar-shortcuts-list");
+  await expect(
+    shortcuts.getByRole("button", { name: "Everyday discoveries", exact: true })
+  ).toBeVisible();
+  await expect(
+    shortcuts.getByRole("button", { name: "Collection 00", exact: true })
+  ).toHaveCount(0);
+  await expect(
+    shortcuts.locator('[data-shortcut-group="methods"]')
+  ).toHaveCount(0);
+
+  await control(page, "button", "sidebar-topics-toggle").click();
+  const topics = control(page, "list", "sidebar-topics-list");
+  await expect(
+    topics.getByRole("button", { name: "Everyday discoveries", exact: true })
+  ).toBeVisible();
+  await expect(
+    topics.getByRole("button", { name: "Collection 00", exact: true })
+  ).toHaveCount(0);
+
+  // Both Sites have saved articles, but only one has an unread article.
+  await control(page, "button", "sidebar-sites-toggle").click();
+  const sites = control(page, "list", "sidebar-sites-list");
+  const workshop = sites.getByRole("button", {
+    name: "workshop.example",
+    exact: true,
+  });
+  await expect(workshop).toBeVisible();
+  await trigger.click();
+  await unread.check();
+  await page.keyboard.press("Escape");
+  await expect(workshop).toHaveCount(0);
+  await expect(
+    sites.getByRole("button", { name: "fieldnotes.example", exact: true })
+  ).toBeVisible();
+
+  await trigger.click();
+  await unread.uncheck();
+  await saved.uncheck();
+  await page.keyboard.press("Escape");
+  await expect(workshop).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-label", unfilteredName!);
+});

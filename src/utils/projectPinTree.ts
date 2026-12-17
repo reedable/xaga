@@ -105,32 +105,45 @@ function filterPinTreeByName(
   });
 }
 
-function filterUnreadShortcuts(
+/** Keeps the shortcuts that pass `keep`, and the groups that still have one. */
+function filterShortcuts(
   nodes: ShortcutNode[],
-  listed: ReadonlySet<string>
+  keep: (node: ShortcutNode) => boolean
 ): ShortcutNode[] {
   return nodes.flatMap((node) => {
     if (node.children) {
-      const children = filterUnreadShortcuts(node.children, listed);
+      const children = filterShortcuts(node.children, keep);
       return children.length ? [{ ...node, children }] : [];
     }
-    const { type } = node.reference;
-    // These shortcuts carry no count; `listed` says whether their list has rows.
-    if (type === "tag" || type === "history")
-      return listed.has(pinKey(node.reference)) ? [node] : [];
-    return type === "entry" || node.unreadCount > 0 ? [node] : [];
+    return node.reference.type === "entry" || keep(node) ? [node] : [];
   });
 }
 
+/**
+ * Passing `unread` or `saved` turns that filter on. Each set holds the `pinKey`
+ * values of the shortcuts without a count for it whose list has rows under it:
+ * Tags and History periods for Unread, and History periods for Saved.
+ */
 export function filterPinTree(
   nodes: ShortcutNode[],
   filter: string,
-  unreadOnly = false,
-  listed: ReadonlySet<string> = new Set()
+  {
+    unread,
+    saved,
+  }: { unread?: ReadonlySet<string>; saved?: ReadonlySet<string> } = {}
 ): ShortcutNode[] {
-  const matching = filterPinTreeByName(
-    nodes,
-    filter.trim().toLocaleLowerCase()
-  );
-  return unreadOnly ? filterUnreadShortcuts(matching, listed) : matching;
+  let matching = filterPinTreeByName(nodes, filter.trim().toLocaleLowerCase());
+  if (unread)
+    matching = filterShortcuts(matching, ({ reference, unreadCount }) =>
+      reference.type === "tag" || reference.type === "history"
+        ? unread.has(pinKey(reference))
+        : unreadCount > 0
+    );
+  if (saved)
+    matching = filterShortcuts(matching, ({ reference, target }) =>
+      reference.type === "history"
+        ? saved.has(pinKey(reference))
+        : !!target && target.savedCount > 0
+    );
+  return matching;
 }

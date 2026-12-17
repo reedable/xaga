@@ -21,8 +21,10 @@ test("turning off indexing while browsing a Topic returns to All items", async (
 
   const sortAndFilter = control(page, "button", "sidebar-sort-trigger");
   const unread = control(page, "checkbox", "filter-collections-unread");
+  const saved = control(page, "checkbox", "filter-collections-saved");
   await sortAndFilter.click();
   await unread.check();
+  await saved.check();
   await page.keyboard.press("Escape");
 
   const title = "A garden for every season";
@@ -42,6 +44,7 @@ test("turning off indexing while browsing a Topic returns to All items", async (
   await expect(allItems).toHaveAttribute("aria-current", "true");
   await sortAndFilter.click();
   await expect(unread).toHaveCount(0);
+  await expect(saved).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(
     control(page, "list", "sidebar-feeds-list").getByRole("button", {

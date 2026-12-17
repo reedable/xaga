@@ -22,6 +22,8 @@ export default function SidebarSortControl({
   onFilterChange,
   unreadOnly,
   onUnreadOnlyChange,
+  savedOnly,
+  onSavedOnlyChange,
 }: {
   className?: string;
   menuAnchor: () => HTMLElement | null;
@@ -29,13 +31,15 @@ export default function SidebarSortControl({
   onFilterChange: (filter: string) => void;
   unreadOnly: boolean;
   onUnreadOnlyChange?: (value: boolean) => void;
+  savedOnly: boolean;
+  onSavedOnlyChange?: (value: boolean) => void;
 }) {
   const [sortMode, setSortMode] = useSidebarSort();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   const popupId = useId();
   const titleId = useId();
-  const active = !!filter.trim() || unreadOnly;
+  const active = !!filter.trim() || unreadOnly || savedOnly;
 
   const label = active
     ? "Sort and filter collections (filter active)"
@@ -148,6 +152,20 @@ export default function SidebarSortControl({
               />
             }
             label="Show only collections with unread items"
+          />
+        )}
+        {onSavedOnlyChange && (
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={savedOnly}
+                onChange={(event) => onSavedOnlyChange(event.target.checked)}
+                slotProps={{
+                  input: { name: "filter-collections-saved" },
+                }}
+              />
+            }
+            label="Show only collections with saved items"
           />
         )}
       </Popover>

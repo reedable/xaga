@@ -45,6 +45,7 @@ type ShortcutListProps = {
   hierarchy?: ShortcutNode[];
   filter?: string;
   unreadOnly?: boolean;
+  savedOnly?: boolean;
   isExpanded?: boolean;
   shortcuts: ShortcutTarget[];
   onClickHeader: () => void;
@@ -55,6 +56,7 @@ export default function ShortcutList({
   hierarchy,
   filter = "",
   unreadOnly = false,
+  savedOnly = false,
   isExpanded = false,
   shortcuts,
   onClickHeader,
@@ -150,6 +152,7 @@ export default function ShortcutList({
         }
         filter={filter}
         unreadOnly={unreadOnly}
+        savedOnly={savedOnly}
         createRequest={createRequest}
         renderTarget={(node, unreadCount) => {
           const shortcut = node.target;

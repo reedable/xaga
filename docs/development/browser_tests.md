@@ -166,8 +166,9 @@ themes, focus entry and return, Tab navigation, retained filtering after Escape
 and backdrop dismissal, clearing, active-filter accessible feedback, and short
 windows with root text scaling. The suite also checks that the unread option combines with the name filter,
 prunes nested shortcuts, responds to read-status changes, and retains the open
-Topic and reader. The document indexing workflow verifies that disabling
-indexing hides the option and restores Feed visibility. Read-only workflows
+Topic and reader. It checks that the saved option filters Topics and nested
+shortcuts and combines with the unread option. The document indexing workflow verifies that disabling
+indexing hides both options and restores Feed visibility. Read-only workflows
 verify that sorting and filtering remain usable without library write access.
 
 `e2e/sidebar-virtualization.spec.ts` checks that long flat collection lists mount

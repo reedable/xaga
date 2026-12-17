@@ -127,8 +127,9 @@ or Tag no longer resolves shows an Error state with an unavailable count and
 contributes zero to unread sorting and folder totals.
 
 Each count reads the saved files, once per folder and per recount, whatever the
-folder's criteria. The cost at
-the [design scale](../runtime/design_scale.md) has not been measured.
+folder's criteria. The
+[design-scale measurement](../runtime/design_scale.md#smart-folder-shortcut-counts)
+records the cost.
 
 ## Tag shortcuts (0.25)
 
@@ -189,9 +190,11 @@ version mismatch selects read-only mode.
 The sidebar toolbar has one **Sort and filter collections** button immediately
 left of Refresh. It opens a popup beside the sidebar containing a **Sort collections**
 dropdown with **Sort by unread** and **Sort by name**, a **Filter collections**
-text input, and, when indexing is enabled, **Show only collections with unread items**.
-Both filters apply immediately and closing the popup retains them. A dot on the
-toolbar button and its accessible name indicate when either filter is active.
+text input, and, when indexing is enabled, **Show only collections with unread items**
+and **Show only collections with saved items**. The filters apply immediately, a
+collection must pass every active one, and closing the popup retains them until the
+library changes. A dot on the
+toolbar button and its accessible name indicate when any filter is active.
 **Clear collection filter** clears the text input. The popup supports keyboard
 dismissal and returns focus to the trigger when closed.
 
@@ -208,6 +211,19 @@ after a 400 ms debounce, on unread, index, and History-cleared notifications.
 These counts are not displayed and add nothing to totals or sorting. A newly
 recorded visit is seen at the next such notification. Their cost at the
 [design scale](../runtime/design_scale.md) has not been measured.
+
+The saved option keeps Feeds, Topics, Sites, and their shortcuts visible when
+their [Saved count](organization_model.md) is positive. Smart Folder and Tag
+shortcuts use the Saved count they carry. A pinned History period carries none, so
+it stays visible when its list shows an article under Saved. The sidebar decides
+this only while the option is on, reading one History page per period, and reads
+again, after a 400 ms debounce, on Saved-state, index, and History-cleared
+notifications. A period with no Saved article reads the metadata of every article
+visited in it; that cost is
+[unmeasured](../runtime/design_scale.md#reading-history-queries). Unavailable
+collections, article shortcuts, and groups follow the unread option's rules. Tag
+rows in the Tags section are unaffected by either option.
+
 Filtering preserves the existing order and unread totals. Count
 updates can hide an open collection in the sidebar while its list and reading
 pane stay open. All items stays available above the lists.

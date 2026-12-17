@@ -9,16 +9,19 @@ const mocks = vi.hoisted(() => ({
   state: {} as { shortcutId?: string; articleScopeId?: string },
   loadingFeedIds: new Set<string>(),
   feeds: [
-    { id: "feed-alpha", title: "Alpha Feed" },
-    { id: "feed-beta", title: "Beta Feed" },
+    { id: "feed-alpha", title: "Alpha Feed", unreadCount: 1, savedCount: 0 },
+    { id: "feed-beta", title: "Beta Feed", unreadCount: 1, savedCount: 2 },
+    { id: "feed-gamma", title: "Gamma Feed", unreadCount: 0, savedCount: 1 },
   ],
   sites: [
-    { id: "site-alpha", title: "Alpha Site" },
-    { id: "site-beta", title: "Beta Site" },
+    { id: "site-alpha", title: "Alpha Site", unreadCount: 1, savedCount: 0 },
+    { id: "site-beta", title: "Beta Site", unreadCount: 1, savedCount: 2 },
+    { id: "site-gamma", title: "Gamma Site", unreadCount: 0, savedCount: 1 },
   ],
   topics: [
-    { id: "topic-alpha", title: "Alpha Topic" },
-    { id: "topic-beta", title: "Beta Topic" },
+    { id: "topic-alpha", title: "Alpha Topic", unreadCount: 1, savedCount: 0 },
+    { id: "topic-beta", title: "Beta Topic", unreadCount: 1, savedCount: 2 },
+    { id: "topic-gamma", title: "Gamma Topic", unreadCount: 0, savedCount: 1 },
   ],
 }));
 
@@ -142,6 +145,8 @@ it("applies one trimmed, case-insensitive filter to every collection section", a
       <Sidebar
         unreadOnly={false}
         onUnreadOnlyChange={vi.fn()}
+        savedOnly={false}
+        onSavedOnlyChange={vi.fn()}
         filter="  ALPHA  "
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
@@ -178,6 +183,8 @@ it("keeps All items and every section available with zero matches", async () => 
       <Sidebar
         unreadOnly={false}
         onUnreadOnlyChange={vi.fn()}
+        savedOnly={false}
+        onSavedOnlyChange={vi.fn()}
         filter="missing"
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
@@ -228,6 +235,8 @@ it("preserves All items selection and feed-loading feedback", async () => {
       <Sidebar
         unreadOnly={false}
         onUnreadOnlyChange={vi.fn()}
+        savedOnly={false}
+        onSavedOnlyChange={vi.fn()}
         filter=""
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
@@ -256,6 +265,8 @@ it("keeps the shared sort control available in a read-only library", async () =>
       <Sidebar
         unreadOnly={false}
         onUnreadOnlyChange={vi.fn()}
+        savedOnly={false}
+        onSavedOnlyChange={vi.fn()}
         filter=""
         onFilterChange={vi.fn()}
         onAddFeed={vi.fn()}
@@ -274,3 +285,42 @@ it("keeps the shared sort control available in a read-only library", async () =>
   ).toBe(true);
   mocks.readOnly = false;
 });
+
+it.each([
+  { filter: "", unreadOnly: false, expected: ["Beta", "Gamma"] },
+  { filter: "", unreadOnly: true, expected: ["Beta"] },
+  { filter: "alpha", unreadOnly: false, expected: [] },
+])(
+  "shows only collections with saved items that also pass filter=$filter unreadOnly=$unreadOnly",
+  async ({ filter, unreadOnly, expected }) => {
+    await act(async () =>
+      root.render(
+        <Sidebar
+          unreadOnly={unreadOnly}
+          onUnreadOnlyChange={vi.fn()}
+          savedOnly
+          onSavedOnlyChange={vi.fn()}
+          filter={filter}
+          onFilterChange={vi.fn()}
+          onAddFeed={vi.fn()}
+          onAddTopic={vi.fn()}
+        />
+      )
+    );
+    for (const [section, kind] of [
+      ["topics", "Topic"],
+      ["feeds", "Feed"],
+      ["sites", "Site"],
+    ])
+      expect(
+        container
+          .querySelector(`[data-section="${section}"]`)
+          ?.getAttribute("data-titles")
+      ).toBe(expected.map((name) => `${name} ${kind}`).join(","));
+    expect(
+      container
+        .querySelector('[data-testid="sidebar-sort-trigger"]')
+        ?.getAttribute("aria-label")
+    ).toBe("Sort and filter collections (filter active)");
+  }
+);

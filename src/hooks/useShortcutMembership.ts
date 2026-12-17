@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { onSavedStateChanged } from "../events/savedChanges";
 import { pinKey } from "../pins";
 import { usePlatform } from "../platform/Platform";
 import { debounced } from "../utils/Decorator";
@@ -11,14 +12,17 @@ type Member =
   | { key: string; type: "tag"; id: string }
   | { key: string; type: "history"; period: HistoryPeriod };
 
-function members(nodes: ShortcutNode[]): Member[] {
+function members(nodes: ShortcutNode[], filter: "unread" | "saved"): Member[] {
   return nodes.flatMap((node): Member[] => {
-    if (node.children) return members(node.children);
+    if (node.children) return members(node.children, filter);
     const { reference, target } = node;
     if (!target) return [];
     const key = pinKey(reference);
     if (reference.type === "tag")
-      return [{ key, type: "tag", id: reference.id }];
+      // A Tag shortcut already carries its Saved count.
+      return filter === "unread"
+        ? [{ key, type: "tag", id: reference.id }]
+        : [];
     const period =
       reference.type === "history"
         ? historyPeriodFromId(reference.id)
@@ -28,20 +32,23 @@ function members(nodes: ShortcutNode[]): Member[] {
 }
 
 /**
- * Decides which pinned Tags and History periods the Unread filter keeps: those
- * whose list would show an article under it. A Tag counts its unread articles.
- * The History list treats Unread as All, so a period is kept when it lists any
- * article. The returned keys are `pinKey` values; the counts are not displayed.
+ * Decides which shortcuts without a count the Unread or Saved filter keeps: those
+ * whose list would show an article under it. For Unread, a Tag counts its unread
+ * articles, and a History period is kept when it lists any article, because the
+ * History list treats Unread as All. For Saved, a History period is kept when it
+ * lists a Saved article. The returned keys are `pinKey` values; the counts are not
+ * displayed.
  */
-export function useUnreadShortcutMembership(
+export function useShortcutMembership(
   nodes: ShortcutNode[],
+  filter: "unread" | "saved",
   enabled: boolean
 ): ReadonlySet<string> {
   const platform = usePlatform();
   const { pushError } = useErrorSink();
   const serialized = useMemo(
-    () => JSON.stringify(enabled ? members(nodes) : []),
-    [nodes, enabled]
+    () => JSON.stringify(enabled ? members(nodes, filter) : []),
+    [nodes, filter, enabled]
   );
   const [listed, setListed] = useState<{
     serialized: string;
@@ -69,7 +76,7 @@ export function useUnreadShortcutMembership(
                     member.period,
                     asOf,
                     null,
-                    false,
+                    filter === "saved",
                     ""
                   )
                 ).entries.length > 0
@@ -90,7 +97,9 @@ export function useUnreadShortcutMembership(
     void refresh();
     const refreshLater = debounced(refresh, { wait: 400 });
     const stops = [
-      subscribe(() => platform.onUnreadChanged(refreshLater)),
+      filter === "saved"
+        ? onSavedStateChanged(platform, refreshLater)
+        : subscribe(() => platform.onUnreadChanged(refreshLater)),
       subscribe(() => platform.onEmbeddingsChanged(refreshLater)),
       subscribe(() => platform.onReadingHistoryCleared(refreshLater)),
     ];
@@ -98,7 +107,7 @@ export function useUnreadShortcutMembership(
       controller.abort();
       stops.forEach((stop) => stop());
     };
-  }, [platform, pushError, serialized]);
+  }, [filter, platform, pushError, serialized]);
 
   return listed.serialized === serialized ? listed.keys : EMPTY;
 }
