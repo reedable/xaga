@@ -313,12 +313,14 @@ it("maps each collection row's own tag IDs", async () => {
     url: "https://example.org",
     created_at: "2026-10-31",
     is_unread: false,
+    is_saved: false,
     tag_ids: ["46fa4a27-1ddf-448a-a5e6-95691a29c602"],
   };
   const annotation = {
     ...entry,
     id: "annotation",
     reference: entry.id,
+    is_saved: true,
     tag_ids: ["46fa4a27-1ddf-448a-a5e6-95691a29c603"],
   };
   invokeMock.mockResolvedValueOnce([entry, annotation]);
