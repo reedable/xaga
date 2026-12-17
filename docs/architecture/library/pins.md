@@ -119,13 +119,15 @@ in the order of `sortTagsByName`, the sort that orders the Inspector's tag chips
 saved order or the folder's criteria. Options for saved tags that are unavailable
 keep their position after the available tags and their labels.
 
-Shortcuts show the derived unread count. The frontend counts one folder at a time
+Shortcuts show the derived unread count. The same evaluation derives a Saved
+count, which the shortcut carries but does not show. The frontend counts one folder at a time
 and recounts, after a 400 ms debounce, on reading-state, bookmark, annotation,
 tag, Trash, and index notifications. A folder whose saved Topic
 or Tag no longer resolves shows an Error state with an unavailable count and
 contributes zero to unread sorting and folder totals.
 
-Each count reads the saved files, once per folder and per recount. The cost at
+Each count reads the saved files, once per folder and per recount, whatever the
+folder's criteria. The cost at
 the [design scale](../runtime/design_scale.md) has not been measured.
 
 ## Tag shortcuts (0.25)

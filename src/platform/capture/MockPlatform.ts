@@ -297,6 +297,17 @@ export class MockPlatform implements Platform {
       ).length,
     };
   }
+  /** A collection's counts, which include how many of its members are Saved. */
+  private collectionCounts(ids: string[]) {
+    const annotationIds = new Set(this.annotations().map(({ id }) => id));
+    return {
+      ...this.counts(ids),
+      savedCount: ids.filter((id) => {
+        const article = this.data.articles.find((a) => a.id === id);
+        return article ? this.isSaved(article) : annotationIds.has(id);
+      }).length,
+    };
+  }
   private changed() {
     this.emit("onEmbeddingsChanged", undefined);
   }
@@ -869,7 +880,10 @@ export class MockPlatform implements Platform {
   setShortcutsMenu: Platform["setShortcutsMenu"] = async () => {};
   listFeeds: Platform["listFeeds"] = async () =>
     this.data.feeds.map((f) =>
-      this.project({ ...f, ...this.counts(f.members.map((m) => m.id)) })
+      this.project({
+        ...f,
+        ...this.collectionCounts(f.members.map((m) => m.id)),
+      })
     );
   addFeed: Platform["addFeed"] = async (signal, url, savedId) => {
     signal.throwIfAborted();
@@ -891,7 +905,7 @@ export class MockPlatform implements Platform {
         createdAt: captureDate,
         isPinned: false,
         members: [{ __kind: "entry", id: "wood" }],
-        ...this.counts(["wood"]),
+        ...this.collectionCounts(["wood"]),
       };
       this.data.feeds.push(feed);
     }
@@ -1192,7 +1206,10 @@ export class MockPlatform implements Platform {
     structuredClone(this.annotations());
   listTopics: Platform["listTopics"] = async () =>
     this.data.topics.map((t) =>
-      this.project({ ...t, ...this.counts(t.members.map((m) => m.id)) })
+      this.project({
+        ...t,
+        ...this.collectionCounts(t.members.map((m) => m.id)),
+      })
     );
   readTopic: Platform["readTopic"] = async (signal, id) =>
     (await this.listTopics(signal)).find((t) => t.id === id) ??
@@ -1216,6 +1233,7 @@ export class MockPlatform implements Platform {
       isPinned: false,
       entryCount: 0,
       unreadCount: 0,
+      savedCount: 0,
     };
     this.data.topics.push(topic);
     this.changed();
@@ -1300,7 +1318,7 @@ export class MockPlatform implements Platform {
         __kind: "site",
         id: hostname,
         title: hostname,
-        ...this.counts(
+        ...this.collectionCounts(
           this.data.articles
             .filter((a) => new URL(a.url).hostname === hostname)
             .map((a) => a.id)
@@ -1434,6 +1452,7 @@ export class MockPlatform implements Platform {
       unreadCount: entities.filter(
         (entity) => "isUnread" in entity && entity.isUnread
       ).length,
+      savedCount: entities.filter((entity) => entity.isSaved).length,
       entities: includeEntities ? entities : [],
     });
   };
@@ -1574,6 +1593,12 @@ export class MockPlatform implements Platform {
   };
   countTagUnread: Platform["countTagUnread"] = async (signal, ids) => {
     const entities = await this.listAllEntities(signal, "unread");
+    return entities.filter((entity) =>
+      ids.every((id) => this.data.assignments[entity.id]?.includes(id))
+    ).length;
+  };
+  countTagSaved: Platform["countTagSaved"] = async (signal, ids) => {
+    const entities = await this.listAllEntities(signal, "saved");
     return entities.filter((entity) =>
       ids.every((id) => this.data.assignments[entity.id]?.includes(id))
     ).length;

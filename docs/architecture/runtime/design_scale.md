@@ -372,12 +372,61 @@ Broad selections retain the existing cost of returning complete summary arrays.
 
 ## Smart Folder shortcut counts
 
-Unverified: each unread count evaluates its folder by reading the saved files
+Unverified: each count evaluates its folder by reading the saved files
 (`crates/xaga-core/src/smart_folders.rs`, `evaluate`), and
 `src/providers/SmartFoldersProvider.tsx` repeats that for every folder after the
-notifications it observes. Latency and I/O at the design target have not been
-measured. The [file-backed browsing measurements](#file-backed-browsing-with-indexing-off)
-give the cost of one comparable scan.
+notifications it observes. The same walk now yields the unread count and the Saved
+count, and a count request walks the saved files whatever the folder's criteria. A
+folder whose criteria set Read status used to return before the walk, so the walk
+is new cost for it.
+
+The `saved_count_at_design_scale` test measures a count request on two million
+saved article files, with no index and no embedding model. Even indexes are unread,
+multiples of four are colored, and indexes ending in 1 carry one annotation. The
+fixture holds 700,000 Saved articles and 200,000 annotations. It was created in
+264.9 seconds, outside the intervals below. A folder with no criteria counted
+1,000,000 unread and 900,000 Saved in 496.0 seconds. A folder whose criteria set
+Read status counted 0 unread and 400,000 Saved in 866.2 seconds. Before the Saved
+count, that second request did no walk.
+
+```sh
+cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored --nocapture
+```
+
+Each figure is one debug-build run on an Apple M1 Max with macOS 27.2.1. The
+Read-status request ran first, directly after fixture creation, and the
+unrestricted request ran second, so the difference between them mixes cold and warm
+file reads with the cost of the criteria. Small editing and formatting commands ran
+on the host during the first request. The result does not establish a release-build
+time, the time of a folder with Topic or Tag criteria, or the cost of the repeat
+counts the shortcuts request after notifications. At this scale each count takes
+minutes. A pinned folder is counted one at a time, and each notification schedules
+another count of every folder.
+[File-backed browsing measurements](#file-backed-browsing-with-indexing-off) give
+the cost of a comparable scan.
+
+## Saved counts for Feeds, Topics, Sites and Tags
+
+Unverified at the design target:
+
+- A Feed list, a Feed refresh and a Feed settings update read the Saved Entry IDs
+  from LanceDB into a set beside the unread IDs (`EmbeddingsDb::saved_ids`,
+  `src-tauri/src/lib.rs`, `get_feed_state_ids`). The Saved set is larger than the
+  unread set when many Entries are tagged, colored or annotated. The
+  [article color measurement](#article-color-query-measurement) shows 457,143 Saved
+  items in two million rows, but it materialized summaries, not IDs.
+- The Feed list now reloads after any bookmark, annotation, tag, Trash or index
+  drain notification, with a one-second debounce
+  (`src/providers/FeedsProvider.tsx`). Each reload parses every Feed's Atom file.
+  Topics and Sites reload on the same Saved notifications.
+- A pinned Tag requests its count once per Tag after the same notifications
+  (`count_tag_saved`, `src/providers/PinnedTagCountsProvider.tsx`). Its query is one
+  `count_rows` over the tag and Saved predicates, which the
+  [Tag query measurements](#tag-query-scaling) resemble. This count has not been
+  measured.
+
+A Topic's count reuses the entity list that its entry count already builds, and a
+Site's count adds a check to the Entry rows it already reads.
 
 ## Reading History queries
 

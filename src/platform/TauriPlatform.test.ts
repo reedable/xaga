@@ -69,7 +69,12 @@ it("maps All Entities counts from the native boundary", async () => {
 
 it("maps Site summaries and sends Site filters through the native boundary", async () => {
   invokeMock.mockResolvedValueOnce([
-    { hostname: "example.com", entry_count: 2, unread_count: 1 },
+    {
+      hostname: "example.com",
+      entry_count: 2,
+      unread_count: 1,
+      saved_count: 1,
+    },
   ]);
   const platform = new TauriPlatform();
   await expect(
@@ -81,6 +86,7 @@ it("maps Site summaries and sends Site filters through the native boundary", asy
       __kind: "site",
       entryCount: 2,
       unreadCount: 1,
+      savedCount: 1,
     },
   ]);
 
@@ -94,6 +100,39 @@ it("maps Site summaries and sends Site filters through the native boundary", asy
     hostname: "example.com",
     entityFilter: "saved",
   });
+});
+
+it("maps the Saved count of Feeds, Topics and Smart Folder evaluations", async () => {
+  const platform = new TauriPlatform();
+  const signal = new AbortController().signal;
+  const managed = {
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: null,
+    entry_count: 5,
+    unread_count: 3,
+    saved_count: 2,
+    is_pinned: false,
+  };
+  invokeMock.mockResolvedValueOnce([
+    { ...managed, id: "feed", title: "Feed", url: "https://example.com/feed" },
+  ]);
+  await expect(platform.listFeeds(signal)).resolves.toMatchObject([
+    { __kind: "feed", entryCount: 5, unreadCount: 3, savedCount: 2 },
+  ]);
+  invokeMock.mockResolvedValueOnce([
+    { ...managed, id: "topic", title: "Topic" },
+  ]);
+  await expect(platform.listTopics(signal)).resolves.toMatchObject([
+    { __kind: "topic", entryCount: 5, unreadCount: 3, savedCount: 2 },
+  ]);
+  invokeMock.mockResolvedValueOnce({
+    unreadCount: 1,
+    savedCount: 4,
+    entities: [],
+  });
+  await expect(
+    platform.evaluateSmartFolder(signal, "folder", false)
+  ).resolves.toMatchObject({ unreadCount: 1, savedCount: 4 });
 });
 
 it("keeps All Entities counts unavailable when the cache is unavailable", async () => {
@@ -442,6 +481,13 @@ it("queries tag intersections and counts over the native read boundary", async (
     3
   );
   expect(invokeMock).toHaveBeenLastCalledWith("count_tag_unread", {
+    tagIds: ids,
+  });
+  invokeMock.mockResolvedValueOnce(5);
+  expect(await platform.countTagSaved(new AbortController().signal, ids)).toBe(
+    5
+  );
+  expect(invokeMock).toHaveBeenLastCalledWith("count_tag_saved", {
     tagIds: ids,
   });
   const controller = new AbortController();

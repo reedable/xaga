@@ -60,6 +60,7 @@ const mocks = vi.hoisted(() => {
       merging: [] as TagMerge[],
       hasLoaded: true,
       unreadCount: 1,
+      savedCount: 0,
     },
     read: vi.fn(),
     sink: { pushError: vi.fn() },
@@ -428,6 +429,7 @@ it("preserves a Site's open Saved list when article color is removed", async () 
       title: "example.org",
       entryCount: 1,
       unreadCount: 0,
+      savedCount: 0,
     },
   ] as never;
   const marked = { ...article, color: "blue" };
@@ -482,6 +484,7 @@ it("keeps an empty Site selected when unpinned and opens its Settings", async ()
     title: "empty.example",
     entryCount: 0,
     unreadCount: 0,
+    savedCount: 0,
   };
   mocks.sites.pinnedSites = [site];
   mocks.sites.listSiteEntries.mockResolvedValue([]);
@@ -519,6 +522,7 @@ it.each(["feed", "topic", "site"] as const)(
       isPinned: false,
       entryCount: 1,
       unreadCount: 0,
+      savedCount: 0,
     };
     const topic: Topic = {
       ...feed,
@@ -861,7 +865,12 @@ it("shows nested shortcut headings in the hidden-sidebar header and opens descen
               reference: { type: "entry", id: article.id },
               title: article.title,
               unreadCount: 0,
-              target: { ...article, entryCount: 0, unreadCount: 0 },
+              target: {
+                ...article,
+                entryCount: 0,
+                unreadCount: 0,
+                savedCount: 0,
+              },
             },
           ],
         },
@@ -914,6 +923,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         members: [],
         entryCount: 2,
         unreadCount: 1,
+        savedCount: 0,
       },
     ] as Feed[];
     mocks.topics.topics = [
@@ -926,6 +936,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         members: [],
         entryCount: 2,
         unreadCount: 1,
+        savedCount: 0,
       },
     ] as Topic[];
     const context =
@@ -1007,6 +1018,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         members: [],
         entryCount: 2,
         unreadCount: 1,
+        savedCount: 0,
       },
     ] as Feed[];
     mocks.topics.topics = [
@@ -1019,6 +1031,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         members: [],
         entryCount: 2,
         unreadCount: 1,
+        savedCount: 0,
       },
     ] as Topic[];
     const context =
@@ -1079,6 +1092,7 @@ it("retains the current filter through Topic/article Back and Forward without ad
       members: [],
       entryCount: 2,
       unreadCount: 1,
+      savedCount: 0,
     },
   ] as Topic[];
   mocks.topics.listTopicEntities.mockResolvedValue([article, second]);
@@ -1229,6 +1243,7 @@ it("discards a filtered collection result after navigating to another collection
       createdAt: "2026-01-01",
       entryCount: 1,
       unreadCount: 1,
+      savedCount: 0,
       isPinned: false,
     },
   ];
@@ -1379,6 +1394,7 @@ it("keeps a live Topic list and its sort when similarity ranking becomes availab
     isPinned: false,
     entryCount: 1,
     unreadCount: 0,
+    savedCount: 0,
   };
   mocks.topics.topics = [topic];
   mocks.topics.listTopicEntities.mockResolvedValue([article]);

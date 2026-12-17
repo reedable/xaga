@@ -15,7 +15,7 @@ use xaga_core::persistence::feeds;
 use xaga_core::types::Feed;
 
 use crate::error::AppError;
-use crate::{AppState, get_unread_ids};
+use crate::{AppState, get_feed_state_ids};
 
 #[derive(Serialize, Clone)]
 pub(crate) struct ImportResult {
@@ -101,11 +101,11 @@ pub(crate) async fn import_feeds(
 pub(crate) async fn export_feeds(state: &AppState, file_path: &Path) -> Result<(), AppError> {
     let library = state.library_path();
 
-    let unread = {
+    let ids = {
         let _indexing = state.indexing_reads.read().await;
-        get_unread_ids(state).await?
+        get_feed_state_ids(state).await?
     };
-    let feed_list = feeds::list_feeds_with_writer(&library, &unread, state.writer().as_ref())
+    let feed_list = feeds::list_feeds_with_writer(&library, &ids, state.writer().as_ref())
         .await
         .map_err(AppError::from)?;
 

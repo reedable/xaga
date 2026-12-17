@@ -1,0 +1,60 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { TopicsProvider } from "./TopicsProvider";
+
+const platform = vi.hoisted(() => ({
+  listTopics: vi.fn(),
+  onUnreadChanged: vi.fn().mockResolvedValue(() => {}),
+  onEmbeddingsChanged: vi.fn().mockResolvedValue(() => {}),
+  onBookmarkChanged: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationChanged: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationReplaced: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationRemoved: vi.fn().mockResolvedValue(() => {}),
+  onEntryTagsChanged: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationTagsChanged: vi.fn().mockResolvedValue(() => {}),
+  onTagsChanged: vi.fn().mockResolvedValue(() => {}),
+}));
+vi.mock("../platform/Platform", () => ({ usePlatform: () => platform }));
+vi.mock("../hooks/useEmbeddingStartupState", () => ({
+  useEmbeddingStartupState: () => "ready",
+}));
+vi.mock("../hooks/useErrorSink", () => ({
+  useErrorSink: () => ({ pushError: vi.fn() }),
+}));
+vi.mock("./PinsContext", () => ({
+  usePins: () => ({ pins: [], setPin: vi.fn() }),
+}));
+vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
+let root: ReturnType<typeof createRoot>;
+beforeEach(async () => {
+  vi.useFakeTimers();
+  platform.listTopics.mockResolvedValue([]);
+  root = createRoot(document.createElement("div"));
+  await act(async () => root.render(<TopicsProvider>{null}</TopicsProvider>));
+  platform.listTopics.mockClear();
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+});
+
+it.each([
+  "onUnreadChanged",
+  "onBookmarkChanged",
+  "onAnnotationChanged",
+  "onAnnotationReplaced",
+  "onAnnotationRemoved",
+  "onEntryTagsChanged",
+  "onAnnotationTagsChanged",
+  "onTagsChanged",
+] as const)("lists the Topics again after %s", async (event) => {
+  await act(async () => {
+    platform[event].mock.calls[0][0]({});
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+
+  expect(platform.listTopics).toHaveBeenCalledTimes(1);
+});

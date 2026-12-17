@@ -263,7 +263,7 @@ async fn atom_writes_repair_missing_local_identity_and_reject_stale_conflicting_
     let path = library::feed_path(dir.path(), "local");
     put(&path, &feed(""));
     let writer = writer(dir.path());
-    let empty = HashSet::new();
+    let empty = super::feeds::FeedStateIds::default();
     let feeds = super::feeds::list_feeds(dir.path(), &empty).await.unwrap();
     assert_eq!(feeds[0].id, "local");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), feed(""));
@@ -307,7 +307,7 @@ async fn atom_discovery_repairs_only_when_given_a_writer() {
     let dir = tempfile::tempdir().unwrap();
     let path = library::feed_path(dir.path(), "local");
     put(&path, &feed(""));
-    let empty = HashSet::new();
+    let empty = super::feeds::FeedStateIds::default();
     super::feeds::list_feeds(dir.path(), &empty).await.unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), feed(""));
     let writer = writer(dir.path());
@@ -466,7 +466,7 @@ async fn refresh_repairs_missing_local_id_preserving_owned_fields_and_publisher_
         &reqwest::Client::new(),
         dir.path(),
         &writer,
-        &HashSet::new(),
+        &super::feeds::FeedStateIds::default(),
         &HashSet::new(),
         2,
         65536,

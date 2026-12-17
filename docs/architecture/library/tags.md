@@ -147,8 +147,11 @@ contracts. Read-only inspection shows assignments and disables writes and creati
 
 ## Tag query API
 
-`listTagEntities(signal, tagIds, filter)` and `countTagUnread(signal, tagIds)`
-call native `list_tag_entities` and `count_tag_unread`. Both are read operations.
+`listTagEntities(signal, tagIds, filter)`, `countTagUnread(signal, tagIds)` and
+`countTagSaved(signal, tagIds)` call native `list_tag_entities`, `count_tag_unread`
+and `count_tag_saved`. All are read operations. `countTagSaved` counts the articles
+and annotations that carry every selected tag, which are all Saved, once each. A
+pinned Tag shortcut carries it.
 ListView pills intersect tag IDs in the [current collection's rows](../interface/list_view.md#filtering-within-a-collection).
 Selection resolves through the library's current definitions and aliases before
 querying indexed UUIDs. A missing/deleting selected definition produces an empty

@@ -114,7 +114,7 @@ through these storage contracts:
   state. Entry files own readable assignments; indexed tag IDs derive from both.
   See [Tag storage](tags.md).
 - **`smart-folders.json`** owns Smart Folder identities, user names, and criteria.
-  Members and unread counts are derived from the current library.
+  Members, unread counts and Saved counts are derived from the current library.
   `smart-folder-journal.json` holds an unfinished creation or removal; see
   [Smart Folder shortcuts](pins.md#smart-folder-shortcuts-024).
 - **`metadata/reading-history/`** owns recorded visits and saved Back/Forward

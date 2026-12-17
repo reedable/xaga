@@ -28,6 +28,7 @@ import PinsProvider from "./providers/PinsProvider";
 import FeedsProvider from "./providers/FeedsProvider";
 import { TopicsProvider } from "./providers/TopicsProvider";
 import { TagsProvider } from "./providers/TagsProvider";
+import { PinnedTagCountsProvider } from "./providers/PinnedTagCountsProvider";
 import { SitesProvider } from "./providers/SitesProvider";
 
 export default function App({ entryPoint }: { entryPoint: string }) {
@@ -120,25 +121,31 @@ export default function App({ entryPoint }: { entryPoint: string }) {
                               <TagsProvider
                                 enabled={embeddingStartupState === "available"}
                               >
-                                <Routes>
-                                  <Route
-                                    path="/"
-                                    element={
-                                      <AllEntitiesCountsProvider>
-                                        <AppLayout
-                                          libraryBadgeRef={
-                                            setLibraryBadgeContainer
-                                          }
-                                        />
-                                        {isCaptureMode && <CaptureReady />}
-                                      </AllEntitiesCountsProvider>
-                                    }
-                                  />
-                                  <Route
-                                    path="*"
-                                    element={<Navigate to="/" replace />}
-                                  />
-                                </Routes>
+                                <PinnedTagCountsProvider
+                                  enabled={
+                                    embeddingStartupState === "available"
+                                  }
+                                >
+                                  <Routes>
+                                    <Route
+                                      path="/"
+                                      element={
+                                        <AllEntitiesCountsProvider>
+                                          <AppLayout
+                                            libraryBadgeRef={
+                                              setLibraryBadgeContainer
+                                            }
+                                          />
+                                          {isCaptureMode && <CaptureReady />}
+                                        </AllEntitiesCountsProvider>
+                                      }
+                                    />
+                                    <Route
+                                      path="*"
+                                      element={<Navigate to="/" replace />}
+                                    />
+                                  </Routes>
+                                </PinnedTagCountsProvider>
                               </TagsProvider>
                             </SitesProvider>
                           </FeedsProvider>

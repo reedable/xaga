@@ -310,6 +310,25 @@ pub async fn count_tag_unread(
     Ok(db.count_tag_group_unread(&ids).await?)
 }
 
+#[tauri::command]
+pub async fn count_tag_saved(
+    tag_ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<usize, AppError> {
+    let _indexing = state.require_document_indexing().await?;
+    let Some(ids) = selected_groups(&Tags::read(&state.library_path()).await?, &tag_ids)? else {
+        return Ok(0);
+    };
+    let db = state
+        .embeddings_read
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+    db.reload().await?;
+    Ok(db.count_tag_group_saved(&ids).await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -401,6 +420,7 @@ mod tests {
         assert_eq!(selected_ids(&store, &[]).unwrap(), Some(vec![]));
         assert!(!super::super::is_write_refused("list_tag_entities", true));
         assert!(!super::super::is_write_refused("count_tag_unread", true));
+        assert!(!super::super::is_write_refused("count_tag_saved", true));
     }
 
     #[tokio::test]

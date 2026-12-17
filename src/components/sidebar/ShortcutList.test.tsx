@@ -82,6 +82,7 @@ const shortcuts: Topic[] = [
     createdAt: "2026-01-01T00:00:00Z",
     entryCount: 1,
     unreadCount: 2,
+    savedCount: 0,
   },
   {
     __kind: "topic",
@@ -92,6 +93,7 @@ const shortcuts: Topic[] = [
     createdAt: "2026-01-01T00:00:00Z",
     entryCount: 1,
     unreadCount: 1,
+    savedCount: 0,
   },
 ];
 
@@ -148,6 +150,7 @@ it("sorts article shortcuts at zero, displays no count, and selects their articl
     isPinned: true,
     entryCount: 0,
     unreadCount: 0,
+    savedCount: 0,
   };
   await act(async () =>
     root.render(
@@ -179,6 +182,7 @@ it("sorts pinned Sites with other shortcuts and selects Site scope", async () =>
     title: "example.com",
     entryCount: 8,
     unreadCount: 5,
+    savedCount: 0,
   };
   mocks.sortMode = "unread";
   mocks.state = { siteHostname: site.id };

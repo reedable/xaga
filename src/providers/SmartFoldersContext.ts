@@ -2,7 +2,11 @@ import { createContext, useContext } from "react";
 import type { SmartFolder, SmartFolderEdit } from "../smartFolders";
 
 /** `unavailable` means a saved Topic or Tag no longer resolves. */
-export type SmartFolderStatus = { unreadCount: number; unavailable: boolean };
+export type SmartFolderStatus = {
+  unreadCount: number;
+  savedCount: number;
+  unavailable: boolean;
+};
 
 export type SmartFoldersContextValue = {
   folders: SmartFolder[];

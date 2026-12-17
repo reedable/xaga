@@ -298,6 +298,23 @@ pub(crate) async fn get_unread_ids(
     db.unread_ids().await.map_err(error::AppError::from)
 }
 
+/// The unread and Saved article IDs a Feed's counts join with its Atom entries.
+pub(crate) async fn get_feed_state_ids(
+    state: &AppState,
+) -> Result<xaga_core::persistence::feeds::FeedStateIds, error::AppError> {
+    ensure_library_reads_available(state)?;
+    if !state.document_indexing() {
+        return Ok(Default::default());
+    }
+    let db = state.embeddings_read.lock().unwrap().clone();
+    let Some(db) = db else {
+        return Ok(Default::default());
+    };
+    let (unread, saved) =
+        tokio::try_join!(db.unread_ids(), db.saved_ids()).map_err(error::AppError::from)?;
+    Ok(xaga_core::persistence::feeds::FeedStateIds { unread, saved })
+}
+
 pub(crate) async fn get_bookmarked_ids(
     state: &AppState,
 ) -> Result<std::collections::HashSet<String>, error::AppError> {

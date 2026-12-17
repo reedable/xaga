@@ -58,6 +58,9 @@ vi.mock("./providers/TopicsProvider", () => ({
 vi.mock("./providers/TagsProvider", () => ({
   TagsProvider: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock("./providers/PinnedTagCountsProvider", () => ({
+  PinnedTagCountsProvider: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock("./providers/SitesProvider", () => ({
   SitesProvider: ({
     children,

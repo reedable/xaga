@@ -30,7 +30,7 @@ and Site queries group those rows at read time. Feed URLs and Feed membership ne
 participate. Therefore the same Site can contain Entries from unrelated Feeds, and
 a one-Entry Site is still represented.
 
-Site membership is not persisted separately. Total and unread counts are computed
+Site membership is not persisted separately. Total, unread and Saved counts are computed
 from the same Entry-row read as membership, so the summary and filtered Site list
 remain rebuildable from Entry files through normal recovery. Live Entry upserts,
 state changes, and removals refresh the frontend through the existing embedding and
@@ -44,7 +44,7 @@ Code: `crates/xaga-core/src/site.rs`, `crates/xaga-core/src/query/sites.rs`,
 A Site can be pinned through the selected Site’s Settings dialog. Only its
 normalized hostname is stored in the shared [`pins.yaml` store](pins.md); Site
 membership remains derived. A pinned Site with no currently derived Entries
-remains navigable with zero total and unread counts. Pin changes never create a
+remains navigable with zero total, unread and Saved counts. Pin changes never create a
 Site file or an entity cache row, and unpinning does not change Entry data or
 the current reading scope. Site pin writes use the shared writer and read-only checks.
 

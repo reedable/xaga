@@ -151,6 +151,7 @@
     "commands::tags::set_annotation_tag",
     "commands::tags::set_entry_tag",
     "commands::tags::list_tag_entities",
-    "commands::tags::count_tag_unread"
+    "commands::tags::count_tag_unread",
+    "commands::tags::count_tag_saved"
   ]
 }

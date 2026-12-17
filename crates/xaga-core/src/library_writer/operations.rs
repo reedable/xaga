@@ -247,7 +247,7 @@ pub(super) enum Op {
         id: String,
         title: String,
         article_view: Option<crate::types::ArticleView>,
-        unread: HashSet<String>,
+        ids: crate::persistence::feeds::FeedStateIds,
         resp: oneshot::Sender<Result<Feed, WriterError>>,
     },
     RemoveFeed {
@@ -1021,7 +1021,7 @@ impl Op {
                 id,
                 title,
                 article_view,
-                unread,
+                ids,
                 resp,
             } => {
                 let r = feeds::update_feed_settings(
@@ -1029,7 +1029,7 @@ impl Op {
                     &id,
                     &title,
                     article_view,
-                    &unread,
+                    &ids,
                     token,
                 )
                 .await

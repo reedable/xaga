@@ -804,9 +804,10 @@ pub(crate) fn unread_entries(feed: &Atom) -> Vec<Entry> {
         .collect()
 }
 
-pub(crate) fn count_unread_feed_entries(feed: &Atom, unread_ids: &HashSet<String>) -> usize {
+/// How many of the feed's active entries are articles in `ids`.
+pub(crate) fn count_feed_entries_in(feed: &Atom, ids: &HashSet<String>) -> usize {
     active_entries(feed)
-        .filter(|entry| unread_ids.contains(&entry_article_id(entry_url(entry))))
+        .filter(|entry| ids.contains(&entry_article_id(entry_url(entry))))
         .count()
 }
 
@@ -827,7 +828,13 @@ fn entry_article_id(url: &str) -> String {
     }
 }
 
-pub(crate) fn atom_to_feed(id: &str, feed: &Atom, unread_count: usize, created_at: String) -> Feed {
+pub(crate) fn atom_to_feed(
+    id: &str,
+    feed: &Atom,
+    unread_count: usize,
+    saved_count: usize,
+    created_at: String,
+) -> Feed {
     Feed {
         id: get_local_id(feed)
             .expect("validated local Feed identity")
@@ -839,6 +846,7 @@ pub(crate) fn atom_to_feed(id: &str, feed: &Atom, unread_count: usize, created_a
         description: feed.subtitle().map(|s| s.value.clone()),
         entry_count: active_entries(feed).count(),
         unread_count,
+        saved_count,
         created_at,
         updated_at: local_fields(feed, "publisher_updated")
             .any(|field| field.value.as_deref() == Some("true"))
@@ -1062,11 +1070,11 @@ mod tests {
         assert_eq!(reopened.entries()[0].id(), "old-id");
         assert!(entry_ids(&reopened).is_empty());
         assert_eq!(
-            atom_to_feed("feed", &reopened, 0, String::new()).entry_count,
+            atom_to_feed("feed", &reopened, 0, 0, String::new()).entry_count,
             0
         );
         let unread = HashSet::from([entry_article_id("https://example.org/article")]);
-        assert_eq!(count_unread_feed_entries(&reopened, &unread), 0);
+        assert_eq!(count_feed_entries_in(&reopened, &unread), 0);
 
         let mut other_feed = Atom::default();
         let added = apply_incoming_xml(&mut other_feed, incoming, "other").unwrap();

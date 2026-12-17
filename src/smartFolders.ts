@@ -25,6 +25,7 @@ export type SmartFolderEdit =
 
 export type SmartFolderEvaluation = {
   unreadCount: number;
+  savedCount: number;
   entities: ListEntity[];
 };
 

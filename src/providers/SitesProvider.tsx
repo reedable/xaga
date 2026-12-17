@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { onSavedStateChanged } from "../events/savedChanges";
 import { subscribe } from "../hooks/useEvents";
 import { usePlatform } from "../platform/Platform";
 import { emptySite } from "../sites";
@@ -48,9 +49,11 @@ export function SitesProvider({
       platform.onEmbeddingsChanged(refresh)
     );
     const stopUnread = subscribe(() => platform.onUnreadChanged(refresh));
+    const stopSaved = onSavedStateChanged(platform, refresh);
     return () => {
       stopEmbeddings();
       stopUnread();
+      stopSaved();
     };
   }, [enabled, platform, refreshSites]);
 

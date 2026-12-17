@@ -1,9 +1,8 @@
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 use xaga_core::embeddings::EmbeddingsDb;
-use xaga_core::persistence::feeds;
+use xaga_core::persistence::feeds::{self, FeedStateIds};
 
 use crate::die;
 
@@ -23,8 +22,8 @@ pub enum FeedsCommand {
 pub async fn handle(cmd: FeedsCommand, data_dir: &PathBuf) {
     match cmd {
         FeedsCommand::List => {
-            let unread = read_unread_ids(data_dir).await;
-            match feeds::list_feeds(data_dir, &unread).await {
+            let ids = read_feed_state_ids(data_dir).await;
+            match feeds::list_feeds(data_dir, &ids).await {
                 Ok(feeds) if feeds.is_empty() => {
                     println!("No feeds saved.");
                 }
@@ -45,11 +44,13 @@ pub async fn handle(cmd: FeedsCommand, data_dir: &PathBuf) {
     }
 }
 
-/// Reads unread entry IDs from LanceDB. Dies on database open or read error.
-async fn read_unread_ids(data_dir: &Path) -> HashSet<String> {
+/// Reads unread and Saved entry IDs from LanceDB. Dies on database open or read error.
+async fn read_feed_state_ids(data_dir: &Path) -> FeedStateIds {
     let db = match EmbeddingsDb::open_readonly(data_dir).await {
         Ok(db) => db,
         Err(e) => die(e),
     };
-    db.unread_ids().await.unwrap_or_else(|e| die(e))
+    let unread = db.unread_ids().await.unwrap_or_else(|e| die(e));
+    let saved = db.saved_ids().await.unwrap_or_else(|e| die(e));
+    FeedStateIds { unread, saved }
 }

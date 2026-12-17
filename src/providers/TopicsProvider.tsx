@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { onSavedStateChanged } from "../events/savedChanges";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
 import { usePlatform } from "../platform/Platform";
@@ -57,7 +58,11 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!indexing) return;
     const refresh = debounced(refreshTopics, { wait: 1000 });
-    return subscribe(() => platform.onUnreadChanged(refresh));
+    const stops = [
+      subscribe(() => platform.onUnreadChanged(refresh)),
+      onSavedStateChanged(platform, refresh),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, [indexing, platform, refreshTopics]);
 
   useEffect(() => {

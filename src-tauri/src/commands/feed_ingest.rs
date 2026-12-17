@@ -10,21 +10,21 @@ use std::path::PathBuf;
 
 use xaga_core::embeddings::{Message, Payload, Tier};
 use xaga_core::library_writer::LibraryWriter;
-use xaga_core::persistence::feeds::{self, FeedError};
+use xaga_core::persistence::feeds::{self, FeedError, FeedStateIds};
 use xaga_core::types::{Entry, Feed};
 
 use crate::error::AppError;
-use crate::{AppState, get_bookmarked_ids, get_unread_ids};
+use crate::{AppState, get_bookmarked_ids, get_feed_state_ids};
 
 /// What fetching a feed needs, read once so that a caller adding several feeds
-/// does not read the unread and bookmarked sets for each of them.
+/// does not read the unread, Saved and bookmarked sets for each of them.
 pub(crate) struct FeedFetch {
     library: PathBuf,
     writer: LibraryWriter,
     client: reqwest::Client,
     timeout_secs: u64,
     max_body_bytes: u64,
-    unread: HashSet<String>,
+    ids: FeedStateIds,
     bookmarked: HashSet<String>,
 }
 
@@ -40,10 +40,10 @@ impl FeedFetch {
             *state.referer_allowed.read().unwrap(),
             *state.gzip_allowed.read().unwrap(),
         );
-        let (unread, bookmarked) = {
+        let (ids, bookmarked) = {
             let _indexing = state.indexing_reads.read().await;
             (
-                get_unread_ids(state).await?,
+                get_feed_state_ids(state).await?,
                 get_bookmarked_ids(state).await?,
             )
         };
@@ -53,7 +53,7 @@ impl FeedFetch {
             client,
             timeout_secs,
             max_body_bytes,
-            unread,
+            ids,
             bookmarked,
         })
     }
@@ -72,7 +72,7 @@ impl FeedFetch {
                     &self.library,
                     &self.writer,
                     id,
-                    &self.unread,
+                    &self.ids,
                     self.timeout_secs,
                     self.max_body_bytes,
                 )
@@ -84,7 +84,7 @@ impl FeedFetch {
                     &self.library,
                     &self.writer,
                     url,
-                    &self.unread,
+                    &self.ids,
                     &self.bookmarked,
                     self.timeout_secs,
                     self.max_body_bytes,
@@ -216,6 +216,7 @@ mod tests {
             is_pinned: false,
             entry_count: 0,
             unread_count: 0,
+            saved_count: 0,
             members: Vec::new(),
         };
         let saved = vec![
