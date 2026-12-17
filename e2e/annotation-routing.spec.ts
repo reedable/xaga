@@ -26,6 +26,10 @@ for (const scope of ["article", "all", "topic", "feed"] as const) {
     if (scope === "article") {
       await addArticleShortcut(page);
       await page.getByRole("button", { name: garden, exact: true }).click();
+      // All items also lists the annotation; wait for the article and its annotation.
+      await expect(
+        page.getByTestId("entity-list-scroller").getByRole("button")
+      ).toHaveCount(2);
     } else if (scope === "topic") {
       await control(page, "button", "sidebar-topics-toggle").click();
       await control(page, "list", "sidebar-topics-list")

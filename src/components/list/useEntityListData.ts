@@ -1,5 +1,6 @@
 import {
   historyCollection,
+  historyPeriodFromId,
   historyPeriodId,
   standardHistoryPeriods,
   type HistoryPeriod,
@@ -98,7 +99,15 @@ export function useEntityListData({
   const deferStartupList =
     initializingAtMount && !liveRequestSettled && initializing;
   const semanticReady = startup === "available";
-  const historyPeriod = state.historyPeriod;
+  // Back, Forward and opening an article restore the route as a new object; keep
+  // the period while its ID is unchanged so the open list is not read again.
+  const historyPeriodKey =
+    state.historyPeriod && historyPeriodId(state.historyPeriod);
+  const historyPeriod = useMemo(
+    () =>
+      historyPeriodKey ? historyPeriodFromId(historyPeriodKey) : undefined,
+    [historyPeriodKey]
+  );
   const savedHistory = useHistoryNavigation();
   const historyOptions = useMemo(
     () =>

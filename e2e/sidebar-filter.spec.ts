@@ -25,7 +25,7 @@ const listRows = (page: Page) =>
 
 /** The row that holds a collection's button, count and actions. */
 const rowOf = (collection: Locator) =>
-  collection.page().getByRole("listitem").filter({ has: collection });
+  collection.locator('xpath=ancestor::*[@role="listitem" or self::li][1]');
 
 /** A collection's count equals the number of items that opening it lists. */
 async function expectCountToMatchList(page: Page, collection: Locator) {

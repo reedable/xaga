@@ -52,6 +52,8 @@ for (const [kind, rowOf] of [
   }) => {
     await start(page);
     const row = rowOf(page);
+    // Measure where the row stays: hovering scrolls an off-screen row into view.
+    await row.scrollIntoViewIfNeeded();
     await expect(row).toBeVisible();
     const { actions, shown, count, primary } = parts(row);
     await expect(count).toBeVisible();

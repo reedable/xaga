@@ -72,13 +72,13 @@ test("a new feed reads the index once it has every returned article", async ({
 }) => {
   await page.goto("/");
   await waitForCaptureReady(page);
-  await selectFilter(page, "unread");
   await addFeed(page);
   await expect(articleButton(page, workshop)).toBeVisible();
 
   await leaveAndReturn(page);
 
   // The index has the article, and it is read there, so the Unread list omits it.
+  await selectFilter(page, "unread");
   await expect(articleButton(page, workshop)).toHaveCount(0);
   await selectFilter(page, "all");
   await expect(articleButton(page, workshop)).toBeVisible();
