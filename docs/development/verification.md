@@ -53,8 +53,11 @@ cargo test --release -p xaga-core --lib --locked mark_all_read_at_design_scale -
 # Add Feed (needs an installed embedding model)
 cargo test --release -p xaga-core --lib --locked add_feed_at_design_scale -- --ignored --nocapture
 
-# Annotation tag scaling
-cargo test -p xaga-core annotation_tag_scaling -- --ignored --nocapture
+# Annotation tag scaling, with the sidebar Tag and All items counts
+cargo test --release --locked -p xaga-core --lib annotation_tag_scaling -- --ignored --nocapture
+
+# History counts (XAGA_HISTORY_ARTICLES sets the number of visited articles)
+cargo test --release --locked -p xaga-core --lib history_counts_at_design_scale -- --ignored --nocapture
 
 # Smart Folder counts (two million files; XAGA_SMART_FOLDER_ENTRIES sets a smaller multiple of 20)
 cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored --nocapture
