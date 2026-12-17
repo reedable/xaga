@@ -354,6 +354,10 @@ export interface Platform {
   ): Promise<void>;
   listTopics(signal: AbortSignal): Promise<Topic[]>;
   readTopic(signal: AbortSignal, id: string): Promise<Topic>;
+  listSimilarTopics(
+    signal: AbortSignal,
+    id: string
+  ): Promise<Pick<Topic, "id" | "title">[] | null>;
   listTopicEntities(
     signal: AbortSignal,
     id: string,

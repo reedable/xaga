@@ -1,6 +1,6 @@
 # Inspector
 
-One shared Inspector provides Related and Tags views for Articles, stored PDFs
+One shared Inspector provides Related, Topics, and Tags views for Articles, stored PDFs
 with a resolved Entry, and Annotations. A PDF uses its Entry as the Inspector
 target in both inline and external presentation. The Tags view uses searchable
 selectable chips for [direct assignments](../library/tags.md#entry-assignment-api).
@@ -42,6 +42,18 @@ different Article or Annotation resets the drawer target to that navigation cont
 `articleScopeId` does not independently determine the target. Related uses the
 inspected entity's ID and retains its ranking and entity-selection navigation.
 
+Topics searches stored Topic embeddings using the inspected entity's vector.
+It lists each Topic at or above `inspector_topic_similarity_threshold` in
+descending similarity order, showing only its title. This read-only
+`settings.json` option defaults to 0.8. Topic membership uses the individual
+Topic's saved threshold. The query distinguishes an unavailable vector from
+an empty match list. The panel displays loading, unavailable, and empty
+states and sends query failures to the app-wide error sink. Like Related,
+Topics subscribes to embedding changes when inspecting a trashed article inline.
+Selecting a Topic changes the browsing collection and closes a drawer if used.
+The search counts and ranks vector-bearing Topic rows only. End-to-end latency
+at the design scale has yet to be measured.
+
 `EntityView` owns Article and Annotation view selections and drawer visibility
 independently of reading pane reload revisions. Each view selection lasts for the
 app session across navigation, drawer reopening, and resizing. Changing the
@@ -55,6 +67,8 @@ target lookup. The lookup depends on the inspected entity’s ID. Changing that 
 child state so data from one Article or Annotation is not shown for another.
 
 ## Responsive presentation and keyboard access
+
+The Inspector is hidden when document indexing is off.
 
 For Article inspection, a 280-pixel panel sits beside the reading pane at
 reading-pane container widths of at least 700 CSS pixels. Below that boundary, an

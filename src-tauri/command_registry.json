@@ -124,6 +124,7 @@
     "commands::topics::read_topic",
     "commands::topics::delete_topic",
     "commands::topics::list_topic_entities",
+    "commands::topics::list_similar_topics",
     "commands::embeddings::search_by_entity",
     "commands::embeddings::search_by_text",
     "commands::embeddings::search_similar_topics",

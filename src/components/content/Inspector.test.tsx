@@ -27,6 +27,7 @@ vi.mock("./RelatedEntityList", () => ({
     <div>Related to {entityId}</div>
   ),
 }));
+vi.mock("./SimilarTopics", () => ({ SimilarTopics: () => null }));
 vi.mock("./EntityTags", () => ({
   EntityTags: ({
     entryId,
@@ -51,6 +52,7 @@ function Host({ articleId }: { articleId: string }) {
       target={{ entryId: articleId }}
       view={view}
       onViewChange={setView}
+      onSelectTopic={() => {}}
     />
   );
 }
@@ -76,6 +78,12 @@ it("switches views by keyboard and retains the selection across article navigati
   await act(async () => {
     tab("inspector-related").focus();
     tab("inspector-related").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
+    );
+  });
+  expect(tab("inspector-topics").getAttribute("aria-selected")).toBe("true");
+  await act(async () => {
+    tab("inspector-topics").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
     );
   });
@@ -105,6 +113,7 @@ it("discards a late article lookup after navigation", async () => {
         target={{ entryId: "old" }}
         view="tags"
         onViewChange={() => {}}
+        onSelectTopic={() => {}}
       />
     )
   );
@@ -114,6 +123,7 @@ it("discards a late article lookup after navigation", async () => {
         target={{ entryId: "current" }}
         view="tags"
         onViewChange={() => {}}
+        onSelectTopic={() => {}}
       />
     )
   );
@@ -133,6 +143,7 @@ it("reports a failed article lookup without leaving a loading status indefinitel
         target={{ entryId: "article" }}
         view="tags"
         onViewChange={() => {}}
+        onSelectTopic={() => {}}
       />
     )
   );

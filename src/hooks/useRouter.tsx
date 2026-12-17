@@ -119,8 +119,20 @@ export default function useRouter() {
   );
 
   const selectCollection = useCallback(
-    (collection: Collection) => {
+    (collection: Pick<Collection, "__kind" | "id">, keepReader = false) => {
       const next: NavigationState = {
+        ...(keepReader && {
+          entryId: state.entryId,
+          entryResourceReference: state.entryResourceReference,
+          annotationId: state.annotationId,
+          url: state.url,
+          mimeType: state.mimeType,
+          openingFeedId: state.openingFeedId,
+          openingOrigin: state.openingOrigin,
+          openingRevision: state.openingRevision,
+          localHistoryReplay: state.localHistoryReplay,
+          savedArticleOnly: state.savedArticleOnly,
+        }),
         ...(collection.__kind === "feed"
           ? { feedId: collection.id }
           : collection.__kind === "topic"
@@ -142,7 +154,8 @@ export default function useRouter() {
   );
 
   const selectTopic = useCallback(
-    (topic: Topic) => selectCollection(topic),
+    (topic: Pick<Topic, "__kind" | "id">, keepReader = false) =>
+      selectCollection(topic, keepReader),
     [selectCollection]
   );
 

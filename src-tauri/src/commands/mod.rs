@@ -96,6 +96,7 @@ pub(crate) fn requires_document_indexing(command: &str) -> bool {
             | "read_topic"
             | "delete_topic"
             | "list_topic_entities"
+            | "list_similar_topics"
             | "search_by_entity"
             | "search_by_text"
             | "search_similar_topics"

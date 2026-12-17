@@ -24,6 +24,11 @@ browsing view in `NavigationProvider` component state. It neither pushes nor
 replaces a history entry. The existing article history, including any Forward
 destinations, remains untouched while browsing collections.
 
+Selecting a Topic in the Inspector uses the same selection path as a Topics
+sidebar row. It works when the row is filtered out or its section is collapsed.
+The reading pane keeps its item and opening context. The sidebar keeps its
+current sections, scroll position, and filter.
+
 Opening an article pushes its selection together with the collection selected
 at that moment. That collection is a snapshot belonging to the article history
 entry; later collection browsing does not alter it. Back/Forward restores those

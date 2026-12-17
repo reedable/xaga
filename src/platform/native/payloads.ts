@@ -161,6 +161,10 @@ export const TopicSchema = ManagedEntitySchema.extend({
   members: z.array(ReferenceSchema).optional(),
 });
 
+export const SimilarTopicsSchema = z
+  .array(TopicSchema.pick({ id: true, title: true }))
+  .nullable();
+
 export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
   ...toManagedEntity(data),
   __kind: "topic",

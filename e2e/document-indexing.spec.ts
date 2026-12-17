@@ -1,4 +1,10 @@
-import { control, expect, test, waitForCaptureReady } from "./fixtures";
+import {
+  control,
+  expect,
+  openArticle,
+  test,
+  waitForCaptureReady,
+} from "./fixtures";
 
 test("turning off indexing while browsing a Topic returns to All items", async ({
   page,
@@ -18,6 +24,10 @@ test("turning off indexing while browsing a Topic returns to All items", async (
   await sortAndFilter.click();
   await unread.check();
   await page.keyboard.press("Escape");
+
+  const title = "A garden for every season";
+  await openArticle(page, title);
+  await expect(control(page, "tab", "inspector-topics")).toBeVisible();
 
   const settings = await context.newPage();
   await settings.goto("/?window=settings");
@@ -40,6 +50,7 @@ test("turning off indexing while browsing a Topic returns to All items", async (
     })
   ).toBeVisible();
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
+  await control(page, "button", "filter-all").click();
   const textFilter = control(page, "textbox", "filter-items");
   await textFilter.fill("garden");
   await expect(
@@ -48,6 +59,12 @@ test("turning off indexing while browsing a Topic returns to All items", async (
   await expect(
     page.getByRole("button", { name: /Following the water/ })
   ).toHaveCount(0);
+
+  await openArticle(page, title);
+  await expect(
+    page.getByRole("tablist", { name: "Article details views" })
+  ).toHaveCount(0);
+  await expect(page.getByTestId("inspector-topics")).toHaveCount(0);
 
   await indexing.check();
   await expect(page.getByTestId("sidebar-topics-toggle")).toBeVisible();

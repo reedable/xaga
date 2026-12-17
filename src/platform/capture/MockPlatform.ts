@@ -1225,6 +1225,14 @@ export class MockPlatform implements Platform {
     this.data.topics = this.data.topics.filter((t) => t.id !== id);
     this.changed();
   };
+  listSimilarTopics: Platform["listSimilarTopics"] = async (signal, id) => {
+    signal.throwIfAborted();
+    if (id === "water") return [];
+    if (id === "wood") return null;
+    const topic = this.data.topics.find(({ id }) => id === "observations");
+    return topic ? [{ id: topic.id, title: topic.title }] : [];
+  };
+
   private startupTopicRequests = 0;
   listTopicEntities: Platform["listTopicEntities"] = async (
     signal,
