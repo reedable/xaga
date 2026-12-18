@@ -27,6 +27,7 @@ import {
   missingCriteria,
   type SmartFolder,
   type SmartFolderCriteria,
+  type SmartFolderMatch,
 } from "../../smartFolders";
 import { sortTagsByName, tagNameComparison } from "../../utils/tags";
 
@@ -51,7 +52,10 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   const topics = topicsContext?.topics ?? [];
   const tags = tagsContext?.tags ?? [];
   const [name, setName] = useState(folder?.name ?? "");
-  const [criteria, setCriteria] = useState(folder?.criteria ?? EMPTY_CRITERIA);
+  const [criteria, setCriteria] = useState<SmartFolderCriteria>({
+    ...EMPTY_CRITERIA,
+    ...folder?.criteria,
+  });
   const [busy, setBusy] = useState(false);
 
   const topicIds = new Set(topics.map((topic) => topic.id));
@@ -159,6 +163,37 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
     );
   };
 
+  // Whether a result must match every selected Topic or Tag, or at least one.
+  const match = (field: "topicMatch" | "tagMatch", label: string) => {
+    const labelId = `smart-folder-${field}-label`;
+    return (
+      <FormControl
+        fullWidth
+        margin="dense"
+        disabled={busy || readOnly}
+        data-testid={`smart-folder-${field}`}
+      >
+        <FormLabel id={labelId}>{label}</FormLabel>
+        <RadioGroup
+          row
+          name={field}
+          aria-labelledby={labelId}
+          value={criteria[field]}
+          onChange={(event) =>
+            change({ [field]: event.target.value as SmartFolderMatch })
+          }
+        >
+          <FormControlLabel value="all" control={<Radio />} label="Match all" />
+          <FormControlLabel
+            value="any"
+            control={<Radio />}
+            label="Match at least one"
+          />
+        </RadioGroup>
+      </FormControl>
+    );
+  };
+
   return (
     <Dialog
       open
@@ -177,7 +212,8 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
           <DialogContentText id="smart-folder-help" sx={{ mb: 1 }}>
             Name is required. Every criterion is optional, and a criterion left
             on Any does not restrict the results. A result must match every
-            criterion you set.
+            criterion you set. For Topics and Tags, choose whether it must match
+            all of the ones you select or at least one.
           </DialogContentText>
           {unavailable && (
             <Alert severity="info" data-testid="smart-folder-unavailable">
@@ -198,7 +234,9 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
           />
           {multiple(
             "topicIds",
-            "In all of these Topics",
+            criteria.topicMatch === "any"
+              ? "In at least one of these Topics"
+              : "In all of these Topics",
             "Any Topic",
             topics.map((topic) => ({ id: topic.id, title: topic.title })),
             (id) =>
@@ -206,9 +244,12 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
                 ? `Topic (${id})`
                 : `Unavailable Topic (${id})`
           )}
+          {match("topicMatch", "Topics")}
           {multiple(
             "tagIds",
-            "Has all of these Tags",
+            criteria.tagMatch === "any"
+              ? "Has at least one of these Tags"
+              : "Has all of these Tags",
             "Any Tag",
             sortTagsByName(tags).map((tag) => ({
               id: tag.id,
@@ -217,6 +258,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
             (id) =>
               tagsContext?.hasLoaded ? `Unavailable Tag (${id})` : `Tag (${id})`
           )}
+          {match("tagMatch", "Tags")}
           <FormControl
             fullWidth
             margin="dense"

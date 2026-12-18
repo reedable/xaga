@@ -9,6 +9,7 @@ use std::{
     path::Path,
 };
 
+use crate::embeddings::db::{filter, rows};
 use crate::{embeddings::EmbeddingsDb, fs::FileLock, library};
 use futures::StreamExt;
 use noyalib::{ParserConfig, Value, policy::DenyAnchors};
@@ -810,24 +811,29 @@ pub async fn upgrade_library(
     };
     // Clear the disposable legacy projection before deriving the new membership.
     // No UI pin discovery reads this cache; retries always reconcile from pins.yaml.
-    if let Err(error) = table
-        .update()
-        .only_if(if legacy_pins {
-            "is_pinned = true OR array_contains(tags, 'pinned')"
-        } else {
-            "is_pinned = true"
-        })
-        .column("is_pinned", "false")
-        .column(
-            "tags",
-            if legacy_pins {
-                "array_remove(tags, 'pinned')"
-            } else {
-                "tags"
-            },
-        )
-        .execute()
-        .await
+    let remove_pinned = |tags: &[String]| -> Vec<String> {
+        tags.iter()
+            .filter(|tag| *tag != "pinned")
+            .cloned()
+            .collect()
+    };
+    let pinned = if legacy_pins {
+        filter::is_pinned(true).or(filter::has_legacy_tag("pinned"))
+    } else {
+        filter::is_pinned(true)
+    };
+    if let Err(error) = rows::update(
+        &table,
+        pinned,
+        &rows::RowUpdate {
+            is_pinned: Some(false),
+            tags: legacy_pins.then_some(&remove_pinned as _),
+            ..Default::default()
+        },
+        rows::BULK_UPDATE_BATCH_ROWS,
+        &|| Ok(()),
+    )
+    .await
     {
         report.errors.push(format!("pin cache cleanup: {error}"));
     }
@@ -836,30 +842,33 @@ pub async fn upgrade_library(
             .iter()
             .filter_map(|target| {
                 use crate::pins::PinTarget;
+                use crate::types::Kind;
                 let (kind, id) = match target {
-                    PinTarget::Entry { id } => ("entry", id),
-                    PinTarget::Feed { id } => ("feed", id),
-                    PinTarget::Topic { id } => ("topic", id),
+                    PinTarget::Entry { id } => (Kind::Entry, id),
+                    PinTarget::Feed { id } => (Kind::Feed, id),
+                    PinTarget::Topic { id } => (Kind::Topic, id),
                     PinTarget::Site { .. }
                     | PinTarget::SmartFolder { .. }
                     | PinTarget::Tag { .. }
                     | PinTarget::History { .. } => return None,
                 };
-                Some(format!(
-                    "(kind = '{kind}' AND id = '{}')",
-                    id.replace('\'', "''")
-                ))
+                Some(filter::kind(kind).and(filter::id(id)))
             })
             .collect();
         if targets.is_empty() {
             continue;
         }
-        if let Err(error) = table
-            .update()
-            .only_if(targets.join(" OR "))
-            .column("is_pinned", "true")
-            .execute()
-            .await
+        if let Err(error) = rows::update(
+            &table,
+            filter::any(targets),
+            &rows::RowUpdate {
+                is_pinned: Some(true),
+                ..Default::default()
+            },
+            rows::BULK_UPDATE_BATCH_ROWS,
+            &|| Ok(()),
+        )
+        .await
         {
             report
                 .errors
@@ -959,19 +968,23 @@ pub async fn upgrade_library(
     // Remove reserved markers even from stale rows awaiting ordinary recovery.
     // This does not infer or change their boolean reading state.
     if legacy {
-        if let Err(error) = table
-            .update()
-            .only_if("array_contains(tags, 'unread') OR array_contains(tags, 'bookmark')")
-            .column(
-                "tags",
-                if legacy_reading {
-                    "array_remove(array_remove(tags, 'unread'), 'bookmark')"
-                } else {
-                    "array_remove(tags, 'bookmark')"
-                },
-            )
-            .execute()
-            .await
+        let remove_markers = |tags: &[String]| -> Vec<String> {
+            tags.iter()
+                .filter(|tag| *tag != "bookmark" && !(legacy_reading && *tag == "unread"))
+                .cloned()
+                .collect()
+        };
+        if let Err(error) = rows::update(
+            &table,
+            filter::has_legacy_tag("unread").or(filter::has_legacy_tag("bookmark")),
+            &rows::RowUpdate {
+                tags: Some(&remove_markers),
+                ..Default::default()
+            },
+            rows::BULK_UPDATE_BATCH_ROWS,
+            &|| Ok(()),
+        )
+        .await
         {
             report.errors.push(format!(
                 "cache legacy-marker cleanup: {error}; rerun library upgrade"
@@ -980,11 +993,17 @@ pub async fn upgrade_library(
     }
     // Reconciliation and marker cleanup change color and tags without deriving
     // is_saved, so derive it once for every row.
-    if let Err(error) = table
-        .update()
-        .column("is_saved", crate::saved::index_expression("color", "tags"))
-        .execute()
-        .await
+    if let Err(error) = rows::update(
+        &table,
+        filter::all_rows(),
+        &rows::RowUpdate {
+            derive_saved: true,
+            ..Default::default()
+        },
+        rows::BULK_UPDATE_BATCH_ROWS,
+        &|| Ok(()),
+    )
+    .await
     {
         report
             .errors
@@ -1751,14 +1770,12 @@ custom:
                 .is_err()
         );
         // Conversion changes color and tags in place; is_saved follows them.
-        let derived = crate::saved::index_predicate(None);
-        let count = |predicate: String| table.count_rows(Some(predicate));
+        let derived = filter::saved_derived(None);
+        let count = |matching: filter::Filter| rows::count(&table, Some(matching));
         let saved = count(derived.clone()).await.unwrap();
-        assert_eq!(count("is_saved = true".into()).await.unwrap(), saved);
+        assert_eq!(count(filter::is_saved_column()).await.unwrap(), saved);
         assert_eq!(
-            count(format!("is_saved = true AND {derived}"))
-                .await
-                .unwrap(),
+            count(filter::is_saved_column().and(derived)).await.unwrap(),
             saved
         );
         assert!(

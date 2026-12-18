@@ -1,5 +1,13 @@
 use super::*;
 
+/// Whether every row of `table` has a derived `is_saved`.
+async fn is_saved_complete(table: &lancedb::Table) -> Result<bool, EmbeddingsError> {
+    if table.schema().await?.field_with_name("is_saved").is_err() {
+        return Ok(false);
+    }
+    Ok(rows::count(table, Some(filter::is_saved_missing())).await? == 0)
+}
+
 impl EmbeddingsDb {
     /// Refuses every later mutation through this handle and its clones once write
     /// ownership is lost. A mutation already submitted may finish.
@@ -52,12 +60,14 @@ impl EmbeddingsDb {
         .await?;
         let table = connection.open_table("documents").execute().await?;
         let schema = table.schema().await?;
+        let is_saved_complete = is_saved_complete(&table).await?;
 
         Ok(Self {
             tag_resolver: crate::tags::CachedResolver::new(library_dir),
             _connection: connection,
             table,
             schema,
+            is_saved_complete,
             ownership: None,
         })
     }
@@ -130,25 +140,40 @@ impl EmbeddingsDb {
                         )
                         .await?;
                 }
-                // Unlike the columns above, `is_saved` is derived from each row in the
-                // same commit, so no row is ever without it. This rewrites every fragment once.
+                // `is_saved` is added empty, then derived for each row in bounded
+                // batches. Until no row lacks it, readers filter Saved by the values it
+                // derives from, and the next writable open resumes the derivation.
                 if table.schema().await?.field_with_name("is_saved").is_err() {
                     log::info!("EmbeddingsDb: adding 'is_saved' column to existing table");
+                    let saved_schema = Arc::new(Schema::new(vec![Field::new(
+                        "is_saved",
+                        DataType::Boolean,
+                        true,
+                    )]));
                     table
                         .add_columns(
-                            lancedb::table::NewColumnTransform::SqlExpressions(vec![(
-                                "is_saved".into(),
-                                crate::saved::index_expression("color", "tags"),
-                            )]),
+                            lancedb::table::NewColumnTransform::AllNulls(saved_schema),
                             None,
                         )
                         .await?;
                 }
+                rows::update(
+                    &table,
+                    filter::is_saved_missing(),
+                    &rows::RowUpdate {
+                        derive_saved: true,
+                        ..Default::default()
+                    },
+                    rows::BULK_UPDATE_BATCH_ROWS,
+                    &|| Ok(()),
+                )
+                .await?;
                 Ok(EmbeddingsDb {
                     tag_resolver: crate::tags::CachedResolver::new(library_dir),
                     _connection: connection,
                     table,
                     schema,
+                    is_saved_complete: true,
                     ownership: None,
                 })
             }
@@ -161,6 +186,7 @@ impl EmbeddingsDb {
                     _connection: connection,
                     table,
                     schema,
+                    is_saved_complete: true,
                     ownership: None,
                 })
             }

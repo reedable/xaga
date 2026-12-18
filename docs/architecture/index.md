@@ -39,5 +39,6 @@
 - [Handling persisted content: reading storage back as untrusted input](security/handling_persisted_content.md)
 - [Handling untrusted remote content: parsing, processing, ingest persistence](security/handling_remote_content.md)
 - [Handling user-supplied content: OPML and bookmarks.html import](security/handling_user_supplied_content.md)
+- [LanceDB filters: no query text from values](security/index_filters.md)
 - [Network resource lifetime and privacy](security/performance_tradeoff.md)
 - [Wry download response routing](security/wry_pdf_routing.md)

@@ -82,7 +82,8 @@ reading the `tags` or `items` lists. Each write that changes a row's color or ta
 derives `is_saved` in the same update. A database test checks the Rust rule and
 `is_saved` against the same fixtures. A table created before 0.29 is opened only
 read-only until the upgrade, and there the Saved LanceDB predicate is the
-expression that `is_saved` derives. List payloads carry
+expression that `is_saved` derives. The same expression applies while writable
+startup is still deriving `is_saved` for rows that do not have it yet. List payloads carry
 `is_saved` for each article and annotation, which the ListView uses when it
 filters results locally.
 
@@ -134,13 +135,19 @@ and says that a result must match every criterion set. Topics, Tags, and colors
 use the ListView filter's interaction: an autocomplete input shows each selection
 as a removable chip, typing narrows the suggestions, and chips already selected
 are not suggested. Enter chooses a highlighted suggestion and does not save the
-folder. Read status is a radio group of Any, Unread, and Read. A saved Topic or Tag that no longer exists is a chip
+folder. Read status is a radio group of Any, Unread, and Read. Below Topics and below Tags,
+a radio group labeled with the field offers "Match all" and "Match at least one",
+and the field's label follows the choice, such as "In at least one of these
+Topics". A saved Topic or Tag that no longer exists is a chip
 labeled "Unavailable Topic (id)" or "Unavailable Tag (id)", the dialog keeps its
 alert, and removing the chip removes the ID from the criteria without offering it
 as a suggestion.
 
-Each supplied criterion must match. An entity must be in every selected Topic
-and have every selected Tag directly assigned. Topic selection uses the
+Each supplied criterion must match. The stored `topicMatch` and `tagMatch` are
+`"all"` or `"any"`, and a folder saved without one reads as `"all"`. Any other
+value makes the store invalid. With `"all"`, an entity must be in every selected
+Topic or have every selected Tag directly assigned; with `"any"`, in at least one
+selected Topic or have at least one selected Tag directly assigned. Topic selection uses the
 same membership query as Topic browsing. Evaluation requires document indexing.
 Topic and Tag criteria use stable
 IDs and resolve their current names on evaluation. If a Topic becomes
@@ -159,9 +166,13 @@ the same way on the next save.
 Evaluation queries LanceDB and does not read the saved Entry files. Tags, read
 status, colors, kind, Trash and Saved are LanceDB predicates. A Tag criterion matches the
 Tag IDs in each row, and during a committed merge the survivor also matches both
-merging IDs, as in Tag browsing. Each selected Topic runs its membership query with
-the other criteria as the query's predicate, and the folder takes the rows that
-every Topic returns. Annotations have their own color and tags and are always
+merging IDs, as in Tag browsing. With Match all, each selected Tag is an
+`array_has_any` of its merge participants and the Tags are ANDed; with Match at
+least one, a single `array_has_any` takes every selected Tag and its
+participants. Each selected Topic runs its membership query with the other
+criteria as the query's predicate. With Match all, the folder takes the rows that
+every Topic returns; with Match at least one, the rows that any Topic returns,
+each row once. Annotations have their own color and tags and are always
 Read. Unread counts include each matching unread Entry once, independently of
 temporary ListView filters. The Saved count is the number of matching Saved
 Entries plus matching annotations, each counted once. Without Topic criteria, both
