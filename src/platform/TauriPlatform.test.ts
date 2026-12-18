@@ -59,17 +59,27 @@ it("reads the embedding startup state from the native boundary", async () => {
 });
 
 it("maps All Entities counts from the native boundary", async () => {
-  invokeMock.mockResolvedValueOnce({ entry_count: 12, unread_count: 4 });
+  invokeMock.mockResolvedValueOnce({
+    entry_count: 12,
+    unread_count: 4,
+    saved_count: 7,
+  });
   await expect(new TauriPlatform().getAllEntitiesCounts()).resolves.toEqual({
     entryCount: 12,
     unreadCount: 4,
+    savedCount: 7,
   });
   expect(invokeMock).toHaveBeenLastCalledWith("get_all_entities_counts");
 });
 
 it("maps Site summaries and sends Site filters through the native boundary", async () => {
   invokeMock.mockResolvedValueOnce([
-    { hostname: "example.com", entry_count: 2, unread_count: 1 },
+    {
+      hostname: "example.com",
+      entry_count: 2,
+      unread_count: 1,
+      saved_count: 1,
+    },
   ]);
   const platform = new TauriPlatform();
   await expect(
@@ -81,6 +91,7 @@ it("maps Site summaries and sends Site filters through the native boundary", asy
       __kind: "site",
       entryCount: 2,
       unreadCount: 1,
+      savedCount: 1,
     },
   ]);
 
@@ -94,6 +105,39 @@ it("maps Site summaries and sends Site filters through the native boundary", asy
     hostname: "example.com",
     entityFilter: "saved",
   });
+});
+
+it("maps the Saved count of Feeds, Topics and Smart Folder evaluations", async () => {
+  const platform = new TauriPlatform();
+  const signal = new AbortController().signal;
+  const managed = {
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: null,
+    entry_count: 5,
+    unread_count: 3,
+    saved_count: 2,
+    is_pinned: false,
+  };
+  invokeMock.mockResolvedValueOnce([
+    { ...managed, id: "feed", title: "Feed", url: "https://example.com/feed" },
+  ]);
+  await expect(platform.listFeeds(signal)).resolves.toMatchObject([
+    { __kind: "feed", entryCount: 5, unreadCount: 3, savedCount: 2 },
+  ]);
+  invokeMock.mockResolvedValueOnce([
+    { ...managed, id: "topic", title: "Topic" },
+  ]);
+  await expect(platform.listTopics(signal)).resolves.toMatchObject([
+    { __kind: "topic", entryCount: 5, unreadCount: 3, savedCount: 2 },
+  ]);
+  invokeMock.mockResolvedValueOnce({
+    unreadCount: 1,
+    savedCount: 4,
+    entities: [],
+  });
+  await expect(
+    platform.evaluateSmartFolder(signal, "folder", false)
+  ).resolves.toMatchObject({ unreadCount: 1, savedCount: 4 });
 });
 
 it("keeps All Entities counts unavailable when the cache is unavailable", async () => {
@@ -219,6 +263,7 @@ it("preserves article pins across pin commands, discovery and side-effect-free s
     description: null,
     url: "https://example.org",
     is_unread: true,
+    is_saved: false,
     is_pinned: true,
   };
   const platform = new TauriPlatform();
@@ -257,6 +302,7 @@ it("carries bookmark colors through commands, list payloads, and events", async 
     description: null,
     url: "https://example.org",
     is_unread: false,
+    is_saved: true,
     color: "violet",
   };
   const platform = new TauriPlatform();
@@ -277,7 +323,11 @@ it("carries bookmark colors through commands, list payloads, and events", async 
     new AbortController().signal,
     "saved"
   );
-  expect(entities[0]).toMatchObject({ id: "marked", color: "violet" });
+  expect(entities[0]).toMatchObject({
+    id: "marked",
+    color: "violet",
+    isSaved: true,
+  });
   const listener = vi.fn();
   await platform.onBookmarkChanged(listener);
   const { listen } = await import("@tauri-apps/api/event");
@@ -288,12 +338,45 @@ it("carries bookmark colors through commands, list payloads, and events", async 
     handler({
       event: "bookmark:changed",
       id: 0,
-      payload: { ...payload, color },
+      payload: { ...payload, color, is_saved: color !== null },
     });
     expect(listener).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: "marked", color: color ?? undefined })
+      expect.objectContaining({
+        id: "marked",
+        color: color ?? undefined,
+        isSaved: color !== null,
+      })
     );
   }
+});
+
+it("maps each collection row's own tag IDs", async () => {
+  const entry = {
+    id: "article",
+    title: "Article",
+    url: "https://example.org",
+    created_at: "2026-10-31",
+    is_unread: false,
+    is_saved: false,
+    tag_ids: ["46fa4a27-1ddf-448a-a5e6-95691a29c602"],
+  };
+  const annotation = {
+    ...entry,
+    id: "annotation",
+    reference: entry.id,
+    is_saved: true,
+    tag_ids: ["46fa4a27-1ddf-448a-a5e6-95691a29c603"],
+  };
+  invokeMock.mockResolvedValueOnce([entry, annotation]);
+  const platform = new TauriPlatform();
+  const entities = await platform.listAllEntities(
+    new AbortController().signal,
+    "all"
+  );
+  expect(entities.map(({ tagIds }) => tagIds)).toEqual([
+    entry.tag_ids,
+    annotation.tag_ids,
+  ]);
 });
 
 it("carries Site pin hostnames through discovery and generic mutation commands", async () => {
@@ -398,16 +481,6 @@ it("queries tag intersections and counts over the native read boundary", async (
     tagIds: ids,
     entityFilter: "saved",
   });
-  invokeMock.mockResolvedValueOnce([]);
-  await platform.listTagEntities(new AbortController().signal, ids, "all", [
-    "entry-1",
-    "annotation-1",
-  ]);
-  expect(invokeMock).toHaveBeenLastCalledWith("list_tag_entities", {
-    tagIds: ids,
-    entityFilter: "all",
-    entityIds: ["entry-1", "annotation-1"],
-  });
   invokeMock.mockResolvedValueOnce(3);
   expect(await platform.countTagUnread(new AbortController().signal, ids)).toBe(
     3
@@ -415,6 +488,12 @@ it("queries tag intersections and counts over the native read boundary", async (
   expect(invokeMock).toHaveBeenLastCalledWith("count_tag_unread", {
     tagIds: ids,
   });
+  const counts = [{ id: ids[0], unreadCount: 2, savedCount: 5 }];
+  invokeMock.mockResolvedValueOnce(counts);
+  expect(await platform.countTags(new AbortController().signal)).toEqual(
+    counts
+  );
+  expect(invokeMock).toHaveBeenLastCalledWith("count_tags");
   const controller = new AbortController();
   controller.abort();
   invokeMock.mockResolvedValueOnce([]);
@@ -527,26 +606,65 @@ it("parses hierarchical membership and forwards typed organization through the n
   stop();
 });
 
-it("validates the shared sidebar sort and delivers committed native changes", async () => {
+it("sends the filter to the View menu and delivers the item chosen there", async () => {
   const platform = new TauriPlatform();
-  invokeMock.mockResolvedValueOnce("alphabetical");
-  await expect(platform.getSidebarSort()).resolves.toBe("alphabetical");
-  invokeMock.mockResolvedValueOnce("invalid");
-  await expect(platform.getSidebarSort()).rejects.toThrow();
-  await platform.setSidebarSort("unread");
-  expect(invokeMock).toHaveBeenLastCalledWith("set_sidebar_sort", {
-    value: "unread",
+  await platform.setCollectionFilterMenu("saved");
+  expect(invokeMock).toHaveBeenLastCalledWith("set_collection_filter_menu", {
+    value: "saved",
   });
   const listener = vi.fn();
-  await platform.onSidebarSortChanged(listener);
+  await platform.onCollectionFilterSelected(listener);
   const { listen } = await import("@tauri-apps/api/event");
   const handler = vi
     .mocked(listen)
-    .mock.calls.findLast(([name]) => name === "settings:sidebar-sort")![1];
-  handler({ event: "settings:sidebar-sort", id: 0, payload: "alphabetical" });
-  expect(listener).toHaveBeenCalledExactlyOnceWith("alphabetical");
-  handler({ event: "settings:sidebar-sort", id: 0, payload: "invalid" });
+    .mock.calls.findLast(([name]) => name === "menu:collection-filter")![1];
+  handler({ event: "menu:collection-filter", id: 0, payload: "unread" });
+  expect(listener).toHaveBeenCalledExactlyOnceWith("unread");
+  handler({ event: "menu:collection-filter", id: 0, payload: "invalid" });
   expect(listener).toHaveBeenCalledTimes(1);
+});
+
+it("reads one count per History period and lists a period under the filter", async () => {
+  const platform = new TauriPlatform();
+  const signal = new AbortController().signal;
+  const asOf = "2026-12-17T12:00:00Z";
+  const periods = [
+    { type: "today" as const },
+    { type: "year" as const, year: 2025 },
+  ];
+  const counts = [
+    { unreadCount: 1, savedCount: 2 },
+    { unreadCount: 3, savedCount: 4 },
+  ];
+  invokeMock.mockResolvedValueOnce(counts);
+  expect(await platform.countHistoryEntries(signal, periods, asOf)).toEqual(
+    counts
+  );
+  expect(invokeMock).toHaveBeenLastCalledWith("count_history_entries", {
+    periods,
+    asOf,
+  });
+  invokeMock.mockResolvedValueOnce(counts.slice(1));
+  await expect(
+    platform.countHistoryEntries(signal, periods, asOf)
+  ).rejects.toThrow();
+
+  invokeMock.mockResolvedValueOnce({ entries: [], next: null });
+  await platform.listHistoryEntries(
+    signal,
+    periods[0],
+    asOf,
+    null,
+    "unread",
+    ""
+  );
+  expect(invokeMock).toHaveBeenLastCalledWith("list_history_entries", {
+    period: periods[0],
+    asOf,
+    after: null,
+    entityFilter: "unread",
+    text: "",
+  });
 });
 
 it("decodes typed per-feed refresh failures and successful empty passes", async () => {
@@ -644,6 +762,7 @@ it("maps tag browsing annotation results to their parent reference", async () =>
       created_at: "today",
       url: "https://example.org/a",
       is_unread: false,
+      is_saved: true,
       color: "blue",
     },
   ]);
@@ -652,6 +771,7 @@ it("maps tag browsing annotation results to their parent reference", async () =>
   ).toEqual([
     {
       __kind: "annotation",
+      isSaved: true,
       id: "annotation",
       title: "Passage",
       reference: "parent",
@@ -676,8 +796,9 @@ it("passes typed library status, selected upgrade path and restart through nativ
   expect(await platform.getLibraryStatus()).toEqual(status);
   expect(invokeMock).toHaveBeenLastCalledWith("get_library_status");
   invokeMock.mockResolvedValueOnce({ state: "running", progress: null });
-  await platform.startLibraryUpgrade(status.path);
+  await platform.startLibraryUpgrade(status.path, true);
   expect(invokeMock).toHaveBeenLastCalledWith("start_library_upgrade", {
+    backup: true,
     path: status.path,
   });
   invokeMock.mockResolvedValueOnce({
@@ -709,6 +830,7 @@ const nativeEntry = {
   published_at: null,
   description: null,
   is_unread: true,
+  is_saved: false,
 };
 
 it.each([
@@ -871,6 +993,7 @@ it("preserves a whole-article comment from native article data", async () => {
     published_at: null,
     description: null,
     is_unread: false,
+    is_saved: false,
     is_pinned: false,
     color: null,
     content: "Article body",
@@ -894,9 +1017,11 @@ it("preserves a whole-article comment from native article data", async () => {
   });
   invokeMock.mockResolvedValueOnce({
     ...data,
+    is_saved: true,
     annotations: [
       {
         id: "passage",
+        is_saved: true,
         reference: data.id,
         title: "Article body",
         text: ["Article body"],
@@ -913,6 +1038,8 @@ it("preserves a whole-article comment from native article data", async () => {
     "Passage comment"
   );
   expect(saved.annotations[0].content).toBe("Passage comment");
+  expect(saved.isSaved).toBe(true);
+  expect(saved.annotations[0].isSaved).toBe(true);
   expect(saved.note).toBe(data.note);
   expect(invokeMock).toHaveBeenLastCalledWith("set_article_note", {
     id: data.id,

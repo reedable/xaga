@@ -1,4 +1,5 @@
 import type { Entry, NavigationState, Shortcut } from "./types";
+import { findCounts, type Counts } from "./utils/collectionCounts";
 
 export type HistoryPeriod =
   | { type: "today" | "lastSevenDays" | "lastThirtyDays" | "yearToDate" }
@@ -18,6 +19,7 @@ export const standardHistoryPeriods: HistoryPeriod[] = [
 export type HistoryCollection = Shortcut & {
   __kind: "history";
   historyPeriod: HistoryPeriod;
+  countPending?: boolean;
 };
 
 export function historyPeriodId(period: HistoryPeriod): string {
@@ -37,7 +39,11 @@ export function historyPeriodFromId(id: string): HistoryPeriod | undefined {
     return { type: "year", year };
 }
 
-export function historyCollection(period: HistoryPeriod): HistoryCollection {
+export function historyCollection(
+  period: HistoryPeriod,
+  counts?: ReadonlyMap<string, Counts>
+): HistoryCollection {
+  const id = historyPeriodId(period);
   const titles = {
     today: "Today",
     lastSevenDays: "Last 7 days",
@@ -46,12 +52,13 @@ export function historyCollection(period: HistoryPeriod): HistoryCollection {
   };
   return {
     __kind: "history",
-    id: `history:${historyPeriodId(period)}`,
+    id: `history:${id}`,
     historyPeriod: period,
     title: period.type === "year" ? String(period.year) : titles[period.type],
     createdAt: new Date(0).toISOString(),
     entryCount: 0,
-    unreadCount: 0,
+    // A period that first appears after the last read has no counts yet.
+    ...findCounts(counts?.has(id) ? counts : undefined, id),
     filter: "all",
   };
 }

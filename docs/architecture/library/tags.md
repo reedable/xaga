@@ -49,23 +49,30 @@ a tag to an Entry. These APIs use the existing 0.14 storage format.
 ## Entry assignment API
 
 The Article Inspector's Tags view provides searchable toggle chips and creation
-with immediate assignment. Assigned chips are filled, carry a check mark, and
+with immediate assignment. Assigned chips are filled and
 expose `aria-pressed`; unassigned chips are outlined. Chip buttons support keyboard
 activation. There is no Save action. Read-only inspection shows assignments while
 disabling assignment and creation. A stored PDF uses the same picker and assignment
 API with its resolved Entry. Annotation inspection shares this picker through its own assignment API.
 
-Chips are grouped by the first character of the tag name, shown after the search
-text filters the tags. A character is a Unicode code point, and grouping lowercases
-it as tag identity does (`tagNameComparison`). Names are not normalized. Tags whose
-first character is neither a letter nor a Unicode decimal digit form one group
-per symbol, and these groups come first. Group keys and the tags within each
-group sort with `localeCompare`, the same comparator as before grouping.
+Chips are grouped after the search text filters the tags. A character is a
+Unicode code point, and symbol grouping lowercases it as tag identity does
+(`tagNameComparison`). Names are not normalized. Tags whose first character is
+neither a letter nor a Unicode decimal digit form one group per symbol. All tags
+whose first character is a decimal digit form one group, and all other tags form
+one group. Groups appear in that order: symbols, digits, everything else.
+`sortTagsByName` sorts the tags by name with `localeCompare` before grouping, and
+symbol groups sort by their symbol with the same comparator. The ListView
+filter's suggestions use `sortTagsByName` too.
+
 A plain line separates adjacent groups, and each group starts on its own row.
-The lines carry no role or label, and the group's character is not shown.
-Every chip reserves the space of the check mark, hidden while the tag is
-unassigned, so selecting a tag does not move other chips. Article and Annotation
-tags are grouped alike.
+The lines carry no role or label, and the group's character is not shown. The
+space around a line is larger than the gap between chips and between rows inside
+a group, and a group has no box, border, or background. Chips have no check mark.
+An assigned chip is filled and an unassigned chip is outlined. The assigned chip
+also has a heavier border, which is the cue when forced colors replace the fill.
+Each chip's border plus label padding totals the same in both states, so selecting
+a tag does not move other chips. Article and Annotation tags are grouped alike.
 
 `readEntryTags(signal, id)` reads assignments from the Entry file and resolves
 them to registry IDs, independently of index readiness. `setEntryTag(id, tagId,
@@ -140,13 +147,14 @@ contracts. Read-only inspection shows assignments and disables writes and creati
 
 ## Tag query API
 
-`listTagEntities(signal, tagIds, filter)` and `countTagUnread(signal, tagIds)`
-call native `list_tag_entities` and `count_tag_unread`. Both are read operations.
-`listTagEntities` also accepts optional `entityIds` to intersect direct tag
-assignments with an existing ListView scope. An omitted candidate set preserves
-library-wide tag browsing; an empty set matches nothing. Candidate predicates
-are batched in groups of at most 1,024 IDs. The caller retains collection ordering
-and its reading-state filter, using All for the tag intersection itself.
+`listTagEntities(signal, tagIds, filter)`, `countTagUnread(signal, tagIds)` and
+`countTags(signal)` call native `list_tag_entities`, `count_tag_unread` and
+`count_tags`. All are read operations. `countTags` returns the unread and Saved
+counts of every Tag for the [collection filter](pins.md#collection-filter). It
+makes one scan of the tagged rows, so its cost does not grow with the number of
+Tags. An item that carries both participants of an active merge counts once for the
+surviving Tag.
+ListView pills intersect tag IDs in the [current collection's rows](../interface/list_view.md#filtering-within-a-collection).
 Selection resolves through the library's current definitions and aliases before
 querying indexed UUIDs. A missing/deleting selected definition produces an empty
 result and zero count, preserving the caller's selected set. Query construction
@@ -157,7 +165,7 @@ individual row. Tags split between a parent and annotation never satisfy one res
 active merge, either participant in the cache satisfies the surviving selection;
 each selected group ORs its participant IDs, and groups are ANDed. Ordinary
 single-ID selections use `array_has_all(tags, [id])`.
-With a nonempty selection, retained Unread is treated as All. Saved includes
+Unread restricts a nonempty selection to unread Entries. Saved includes
 annotations and color-marked articles. Empty selection omits the tags predicate
 and applies the same All/Saved/Unread membership as All items. Unread counts
 always restrict to unread Entries and never count annotations. Summary reads return mixed `ListEntity` records, omit vectors and article
@@ -328,7 +336,9 @@ work, surface through the existing error sink, and prevent recovery from proceed
 past unfinished cleanup.
 
 Deletion finishes when indexed candidates and pending work are exhausted and both
-checkpoints are complete. It retires the definition and name reservation immediately;
+checkpoints are complete. Before retirement it removes the Tag ID from the
+criteria of every Smart Folder, and an interrupted deletion repeats that step. It
+retires the definition and name reservation immediately;
 there is no full-source scan, verification pass, or retained tombstone. A file
 missed by the index may keep its label. After retirement, recovery or ordinary
 discovery can create a new identity from that label, as with missed rename labels.
@@ -377,8 +387,10 @@ tombstone. Recovery remembers active participants before resuming conversion and
 then discovers source labels under the resulting registry.
 
 Before retirement, the same conversion step replaces pins on either tag with one
-pin on the survivor, in the [pin store](pins.md#tag-shortcuts-025). A resumed
-merge repeats this step safely. Retirement then removes the losing definition.
+pin on the survivor, in the [pin store](pins.md#tag-shortcuts-025). It then
+replaces the losing ID with the survivor in the criteria of every Smart Folder,
+once per folder. A resumed merge repeats both steps safely. Retirement then
+removes the losing definition.
 
 Sidebar/header status shows Merging… on the surviving tag. Selection IDs follow
 committed merges, deduplicate, and retain the reading pane and current article list.

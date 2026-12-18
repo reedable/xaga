@@ -4,7 +4,7 @@ import {
 } from "../../components/list/startupViewSnapshot";
 import { emitDocumentConflict } from "../../events/documentConflict";
 import type { FetchSettings } from "../fetchSettings";
-import type { SidebarSortMode } from "../../sidebarSort";
+import type { CollectionFilter } from "../../collectionFilter";
 import type { Platform } from "../Platform";
 import type { Entry, Filter, ListEntity, Topic, Annotation } from "../../types";
 import { pinKey, pinTargets, type PinNode, type PinNodeRef } from "../../pins";
@@ -111,7 +111,6 @@ export class MockPlatform implements Platform {
   private refreshOnStartup = false;
   private settingsAttempts = 0;
   private theme = "light";
-  private sidebarSort: SidebarSortMode = "unread";
 
   constructor(theme: "light" | "dark" = "light") {
     this.theme = theme;
@@ -196,11 +195,6 @@ export class MockPlatform implements Platform {
           members: [],
         });
     }
-    if (
-      globalThis.localStorage?.getItem("xaga-capture-sidebar-sort") ===
-      "alphabetical"
-    )
-      this.sidebarSort = "alphabetical";
   }
   private sidebar = true;
   private view = "reader";
@@ -250,12 +244,16 @@ export class MockPlatform implements Platform {
   ): T {
     return structuredClone({
       ...value,
-      ...(value.__kind === "entry" && { isSaved: this.isSaved(value) }),
+      ...(value.__kind === "entry" && {
+        isSaved: this.isSaved(value),
+        tagIds: this.data.assignments[value.id] ?? [],
+      }),
       isPinned: pinTargets(this.pins).some(
         (pin) => pin.type === value.__kind && "id" in pin && pin.id === value.id
       ),
     });
   }
+  // The capture platform supplies the same payload fields as the native backend.
   private isSaved(entry: Entry) {
     return (
       !!entry.color ||
@@ -268,6 +266,7 @@ export class MockPlatform implements Platform {
     return this.data.articles.flatMap((article) =>
       article.annotations.map((annotation) => ({
         ...annotation,
+        tagIds: this.data.assignments[annotation.id] ?? [],
         url: article.url,
       }))
     );
@@ -278,7 +277,7 @@ export class MockPlatform implements Platform {
         const entry = "isPinned" in value;
         if (filter === "unread") return entry && value.isUnread;
         if (filter === "bookmarked") return entry && !!value.color;
-        if (filter === "saved") return !entry || this.isSaved(value);
+        if (filter === "saved") return value.isSaved === true;
         if (filter === "archived") return entry && !value.isUnread;
         return true;
       })
@@ -290,6 +289,17 @@ export class MockPlatform implements Platform {
       unreadCount: ids.filter((id) =>
         this.data.articles.some((a) => a.id === id && a.isUnread)
       ).length,
+    };
+  }
+  /** A collection's counts, which include how many of its members are Saved. */
+  private collectionCounts(ids: string[]) {
+    const annotationIds = new Set(this.annotations().map(({ id }) => id));
+    return {
+      ...this.counts(ids),
+      savedCount: ids.filter((id) => {
+        const article = this.data.articles.find((a) => a.id === id);
+        return article ? this.isSaved(article) : annotationIds.has(id);
+      }).length,
     };
   }
   private changed() {
@@ -318,7 +328,9 @@ export class MockPlatform implements Platform {
         ? "newer"
         : kind === "pending-other"
           ? "pending_other_version"
-          : kind === "resume" || kind === "resume-earlier"
+          : kind === "resume" ||
+              kind === "resume-earlier" ||
+              kind === "unversioned-pending"
             ? "pending_upgrade"
             : kind === "invalid"
               ? "invalid_metadata"
@@ -331,35 +343,45 @@ export class MockPlatform implements Platform {
                     : null;
     return {
       path: await this.getLibrary(),
-      appVersion: "0.16",
+      appVersion: "0.20",
       storedVersion:
-        kind === "unversioned" || kind === "invalid"
+        kind === "unversioned" ||
+        kind === "unversioned-pending" ||
+        kind === "invalid"
           ? null
           : kind === "resume-earlier"
-            ? "0.9"
-            : kind === "newer"
+            ? "0.18"
+            : kind?.startsWith("layout")
               ? "0.17"
-              : cause === "older" || cause?.startsWith("pending")
-                ? "0.15"
-                : "0.16",
+              : kind === "newer"
+                ? "0.21"
+                : cause === "older" || cause?.startsWith("pending")
+                  ? "0.19"
+                  : "0.20",
       pendingTarget:
         kind === "pending-other"
-          ? "0.17"
+          ? "0.21"
           : kind === "resume-earlier"
-            ? "0.12"
-            : kind === "resume"
-              ? "0.16"
+            ? "0.19"
+            : kind === "resume" || kind === "unversioned-pending"
+              ? "0.20"
               : null,
       readOnlyCause: cause,
-      layoutUpgradeRequired:
-        this.scenario?.startsWith("upgrade-layout") ?? false,
+      openBlocked:
+        kind === "unversioned" ||
+        kind === "unversioned-pending" ||
+        kind === "invalid" ||
+        (kind?.startsWith("layout") ?? false),
       metadataError:
         kind === "invalid"
           ? "The library version metadata is malformed."
           : null,
     };
   };
-  startLibraryUpgrade: Platform["startLibraryUpgrade"] = async (path) => {
+  startLibraryUpgrade: Platform["startLibraryUpgrade"] = async (
+    path,
+    backup
+  ) => {
     if (this.upgrade.state === "running" || this.upgrade.state === "succeeded")
       return structuredClone(this.upgrade);
     if (path !== (await this.getLibrary()))
@@ -369,8 +391,8 @@ export class MockPlatform implements Platform {
     this.upgrade = {
       state: "running",
       progress: {
-        phase: "converting",
-        converted: 2,
+        phase: backup ? "backing_up" : "converting",
+        converted: backup ? 0 : 2,
         unchanged: 1,
         reconciled: 3,
       },
@@ -389,7 +411,7 @@ export class MockPlatform implements Platform {
         [
           "upgrade-failure",
           "upgrade-read-failure",
-          "upgrade-layout-failure",
+          "upgrade-backup-failure",
         ].includes(this.scenario ?? "") && this.upgradeAttempts === 1
           ? {
               state: "failed",
@@ -398,7 +420,9 @@ export class MockPlatform implements Platform {
                   ? "Fixture read handle unavailable"
                   : null,
               message:
-                "Library upgrade incomplete. Resolve the reported problems and retry with this Xaga version.",
+                this.scenario === "upgrade-backup-failure"
+                  ? "Could not back up the library."
+                  : "Library upgrade incomplete. Resolve the reported problems and retry with this Xaga version.",
               errors: [
                 "A library file could not be converted. Check its permissions and retry.",
               ],
@@ -642,15 +666,11 @@ export class MockPlatform implements Platform {
       .filter((year) => year < current)
       .sort((a, b) => b - a);
   };
-  listHistoryEntries: Platform["listHistoryEntries"] = async (
-    signal,
-    period,
-    asOf,
-    after,
-    savedOnly,
-    text
-  ) => {
-    signal.throwIfAborted();
+  /** The available articles visited in a period, latest visit first. */
+  private historyRows(
+    period: import("../../readingHistory").HistoryPeriod,
+    asOf: string
+  ) {
     const now = new Date(asOf);
     const year = now.getFullYear();
     const dayMs = 24 * 60 * 60 * 1000;
@@ -682,24 +702,47 @@ export class MockPlatform implements Platform {
       if (!previous || compare(visit, previous) < 0)
         latest.set(visit.entryId, visit);
     }
-    const lower = text.toLowerCase();
     const rows = [...latest.values()].sort(compare).flatMap((visit) => {
-      if (after && compare(visit, after) <= 0) return [];
       const article = this.data.articles.find(({ id }) => id === visit.entryId);
-      if (
-        !article ||
-        article.isTrashed ||
-        (savedOnly && !this.isSaved(article))
-      )
-        return [];
-      if (
-        ![article.title, article.url, article.description].some((value) =>
+      return article && !article.isTrashed ? [{ visit, article }] : [];
+    });
+    return { rows, compare };
+  }
+  countHistoryEntries: Platform["countHistoryEntries"] = async (
+    signal,
+    periods,
+    asOf
+  ) => {
+    signal.throwIfAborted();
+    return periods.map((period) => {
+      const articles = this.historyRows(period, asOf).rows.map(({ article }) =>
+        this.project(article)
+      );
+      return {
+        unreadCount: this.filter(articles, "unread").length,
+        savedCount: this.filter(articles, "saved").length,
+      };
+    });
+  };
+  listHistoryEntries: Platform["listHistoryEntries"] = async (
+    signal,
+    period,
+    asOf,
+    after,
+    filter,
+    text
+  ) => {
+    signal.throwIfAborted();
+    const lower = text.toLowerCase();
+    const { rows: visited, compare } = this.historyRows(period, asOf);
+    const rows = visited.filter(
+      ({ visit, article }) =>
+        (!after || compare(visit, after) > 0) &&
+        this.filter([this.project(article)], filter).length > 0 &&
+        [article.title, article.url, article.description].some((value) =>
           value?.toLowerCase().includes(lower)
         )
-      )
-        return [];
-      return [{ visit, article }];
-    });
+    );
     const page = rows.slice(0, 128);
     return {
       entries: page.map(({ article }) => this.project(article)),
@@ -796,7 +839,7 @@ export class MockPlatform implements Platform {
     }
     await saveStartupView(await this.getLibrary(), {
       collection: { kind: "topic", id: "observations" },
-      filter: "all",
+      filter: this.scenario === "startup-view-unread" ? "unread" : "all",
       text: "",
       filterTagIds: [],
       topicSort: "similarity",
@@ -850,7 +893,10 @@ export class MockPlatform implements Platform {
   setShortcutsMenu: Platform["setShortcutsMenu"] = async () => {};
   listFeeds: Platform["listFeeds"] = async () =>
     this.data.feeds.map((f) =>
-      this.project({ ...f, ...this.counts(f.members.map((m) => m.id)) })
+      this.project({
+        ...f,
+        ...this.collectionCounts(f.members.map((m) => m.id)),
+      })
     );
   addFeed: Platform["addFeed"] = async (signal, url, savedId) => {
     signal.throwIfAborted();
@@ -872,7 +918,7 @@ export class MockPlatform implements Platform {
         createdAt: captureDate,
         isPinned: false,
         members: [{ __kind: "entry", id: "wood" }],
-        ...this.counts(["wood"]),
+        ...this.collectionCounts(["wood"]),
       };
       this.data.feeds.push(feed);
     }
@@ -891,6 +937,7 @@ export class MockPlatform implements Platform {
       .map((article) => ({
         ...this.project(article),
         isUnread: true,
+        isSaved: false,
         isPinned: false,
         color: undefined,
       })) as Entry[];
@@ -939,7 +986,12 @@ export class MockPlatform implements Platform {
   getAllEntitiesCounts: Platform["getAllEntitiesCounts"] = async () =>
     this.scenario === "upgrade-read-failure" && this.upgrade.state === "failed"
       ? null
-      : this.counts(this.data.articles.map((a) => a.id));
+      : {
+          ...this.counts(this.data.articles.map((a) => a.id)),
+          savedCount: (
+            await this.listAllEntities(new AbortController().signal, "saved")
+          ).length,
+        };
   readEntry: Platform["readEntry"] = async (_signal, id) =>
     this.project(this.article(id));
   listTrashedEntries: Platform["listTrashedEntries"] = async () =>
@@ -1097,6 +1149,7 @@ export class MockPlatform implements Platform {
     const annotation: Annotation = {
       ...structuredClone(input),
       __kind: "annotation",
+      isSaved: true,
       createdAt: existing?.createdAt ?? captureDate,
       updatedAt: captureDate,
     };
@@ -1150,6 +1203,7 @@ export class MockPlatform implements Platform {
       ...structuredClone(input),
       content: preserveNote && old ? old.content : input.content,
       __kind: "annotation",
+      isSaved: true,
       createdAt: captureDate,
       updatedAt: captureDate,
     };
@@ -1170,7 +1224,10 @@ export class MockPlatform implements Platform {
     structuredClone(this.annotations());
   listTopics: Platform["listTopics"] = async () =>
     this.data.topics.map((t) =>
-      this.project({ ...t, ...this.counts(t.members.map((m) => m.id)) })
+      this.project({
+        ...t,
+        ...this.collectionCounts(t.members.map((m) => m.id)),
+      })
     );
   readTopic: Platform["readTopic"] = async (signal, id) =>
     (await this.listTopics(signal)).find((t) => t.id === id) ??
@@ -1194,6 +1251,7 @@ export class MockPlatform implements Platform {
       isPinned: false,
       entryCount: 0,
       unreadCount: 0,
+      savedCount: 0,
     };
     this.data.topics.push(topic);
     this.changed();
@@ -1225,6 +1283,14 @@ export class MockPlatform implements Platform {
     this.data.topics = this.data.topics.filter((t) => t.id !== id);
     this.changed();
   };
+  listSimilarTopics: Platform["listSimilarTopics"] = async (signal, id) => {
+    signal.throwIfAborted();
+    if (id === "water") return [];
+    if (id === "wood") return null;
+    const topic = this.data.topics.find(({ id }) => id === "observations");
+    return topic ? [{ id: topic.id, title: topic.title }] : [];
+  };
+
   private startupTopicRequests = 0;
   listTopicEntities: Platform["listTopicEntities"] = async (
     signal,
@@ -1270,7 +1336,7 @@ export class MockPlatform implements Platform {
         __kind: "site",
         id: hostname,
         title: hostname,
-        ...this.counts(
+        ...this.collectionCounts(
           this.data.articles
             .filter((a) => new URL(a.url).hostname === hostname)
             .map((a) => a.id)
@@ -1305,6 +1371,18 @@ export class MockPlatform implements Platform {
         code: "smart-folder:impact-changed",
         message: "The affected Smart Folders changed. Review them again.",
       };
+  }
+  /** Mirrors the native step before retirement: remove the Tag, or replace it once. */
+  private retireTagInSmartFolders(losing: string, survivor?: string) {
+    for (const folder of this.smartFolders) {
+      const ids = folder.criteria.tagIds;
+      const position = ids.indexOf(losing);
+      if (position < 0) continue;
+      ids.splice(position, 1);
+      if (survivor && !ids.includes(survivor))
+        ids.splice(position, 0, survivor);
+    }
+    this.emit("onSmartFoldersChanged", undefined);
   }
   // The capture merge always keeps the destination identity.
   previewTagMerge: Platform["previewTagMerge"] = async (sourceId) => sourceId;
@@ -1404,6 +1482,7 @@ export class MockPlatform implements Platform {
       unreadCount: entities.filter(
         (entity) => "isUnread" in entity && entity.isUnread
       ).length,
+      savedCount: entities.filter((entity) => entity.isSaved).length,
       entities: includeEntities ? entities : [],
     });
   };
@@ -1535,15 +1614,11 @@ export class MockPlatform implements Platform {
   listTagEntities: Platform["listTagEntities"] = async (
     signal,
     ids,
-    filter,
-    entityIds
+    filter
   ) => {
     const entities = await this.listAllEntities(signal, filter ?? "unread");
-    const scope = entityIds && new Set(entityIds);
-    return entities.filter(
-      (entity) =>
-        (!scope || scope.has(entity.id)) &&
-        ids.every((id) => this.data.assignments[entity.id]?.includes(id))
+    return entities.filter((entity) =>
+      ids.every((id) => entity.tagIds?.includes(id))
     );
   };
   countTagUnread: Platform["countTagUnread"] = async (signal, ids) => {
@@ -1551,6 +1626,19 @@ export class MockPlatform implements Platform {
     return entities.filter((entity) =>
       ids.every((id) => this.data.assignments[entity.id]?.includes(id))
     ).length;
+  };
+  countTags: Platform["countTags"] = async (signal) => {
+    const unread = await this.listAllEntities(signal, "unread");
+    const saved = await this.listAllEntities(signal, "saved");
+    const count = (entities: ListEntity[], id: string) =>
+      entities.filter((entity) =>
+        this.data.assignments[entity.id]?.includes(id)
+      ).length;
+    return this.data.tags.map(({ id }) => ({
+      id,
+      unreadCount: count(unread, id),
+      savedCount: count(saved, id),
+    }));
   };
   renameTag: Platform["renameTag"] = async (id, name) => {
     const tag = this.data.tags.find((t) => t.id === id);
@@ -1562,6 +1650,7 @@ export class MockPlatform implements Platform {
   };
   deleteTag: Platform["deleteTag"] = async (id, smartFolderIds) => {
     this.requireImpact({ tagId: id }, smartFolderIds);
+    this.retireTagInSmartFolders(id);
     this.data.tags = this.data.tags.filter((t) => t.id !== id);
     Object.keys(this.data.assignments).forEach((key) => {
       this.data.assignments[key] = this.data.assignments[key].filter(
@@ -1600,21 +1689,22 @@ export class MockPlatform implements Platform {
           members: [],
         });
     }
-    if (
-      globalThis.localStorage?.getItem("xaga-capture-sidebar-sort") ===
-      "alphabetical"
-    )
-      this.sidebarSort = "alphabetical";
     this.emit("onThemeChangedFromSettings", theme);
   };
-  getSidebarSort: Platform["getSidebarSort"] = async () => this.sidebarSort;
-  setSidebarSort: Platform["setSidebarSort"] = async (value) => {
-    globalThis.localStorage?.setItem("xaga-capture-sidebar-sort", value);
-    this.sidebarSort = value;
-    this.emit("onSidebarSortChanged", value);
+  setCollectionFilterMenu: Platform["setCollectionFilterMenu"] = async (
+    value
+  ) => {
+    this.collectionFilterMenu = value;
   };
-  onSidebarSortChanged: Platform["onSidebarSortChanged"] = (callback) =>
-    this.subscribe("onSidebarSortChanged", callback);
+  onCollectionFilterSelected: Platform["onCollectionFilterSelected"] = (
+    callback
+  ) => this.subscribe("onCollectionFilterSelected", callback);
+  /** The View menu item that the native menu would show checked. */
+  collectionFilterMenu: CollectionFilter = "all";
+  /** Chooses a View menu item, as the native menu does. */
+  selectCollectionFilterMenu(value: CollectionFilter) {
+    this.emit("onCollectionFilterSelected", value);
+  }
   getShowSidebar: Platform["getShowSidebar"] = async () => this.sidebar;
   setShowSidebar: Platform["setShowSidebar"] = async (show) => {
     if (this.sidebar === show) return;
@@ -1978,6 +2068,7 @@ export class MockPlatform implements Platform {
       !this.data.tags.some((tag) => tag.id === sourceId)
     )
       return this.unsupported("Unknown tag merge");
+    this.retireTagInSmartFolders(sourceId, destinationId);
     Object.keys(this.data.assignments).forEach((id) => {
       this.data.assignments[id] = [
         ...new Set(

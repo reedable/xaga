@@ -275,7 +275,10 @@ export function TagActions({ tag }: { tag: Tag }) {
               “Shortcut unavailable” until you remove it.
             </DialogContentText>
           )}
-          <SmartFolderImpact folders={impact?.folders ?? []} />
+          <SmartFolderImpact
+            folders={impact?.folders ?? []}
+            retirement={{ kind: "delete", tagId: tag.id, tagName: tag.name }}
+          />
         </DialogContent>
         <DialogActions>
           <Button
@@ -345,7 +348,16 @@ export function TagActions({ tag }: { tag: Tag }) {
                   {destinationBusy && " Waiting for tag changes to finish."}
                   {error && <span role="alert"> {error}</span>}
                 </DialogContentText>
-                <SmartFolderImpact folders={impact?.folders ?? []} />
+                <SmartFolderImpact
+                  folders={impact?.folders ?? []}
+                  retirement={
+                    impact && {
+                      kind: "merge",
+                      tagId: impact.losingId,
+                      survivorName: destination.name,
+                    }
+                  }
+                />
               </>
             ) : (
               <TextField

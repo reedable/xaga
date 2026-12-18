@@ -1,5 +1,5 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
-import { tagNameComparison } from "../../utils/tags";
+import { sortTagsByName, tagNameComparison } from "../../utils/tags";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
 import { Clear, Refresh, Settings } from "@mui/icons-material";
@@ -13,13 +13,10 @@ import {
   MenuItem,
   Select,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   Tooltip,
   Typography,
   type SelectChangeEvent,
 } from "@mui/material";
-import { type MouseEvent } from "react";
 import { SHORTCUTS } from "../../Shortcuts";
 import { isEntry, isTopic, type TopicSort } from "../../types";
 import cx from "../../utils/cx";
@@ -39,7 +36,6 @@ type HeaderProps = {
   setHeaderOpen: (open: boolean) => void;
   headerValues: string[];
   handleCollectionChange: (event: SelectChangeEvent<string[]>) => void;
-  handleFilter: (event: MouseEvent<HTMLElement>, value: string) => void;
 };
 
 export function EntityListHeader({
@@ -52,7 +48,6 @@ export function EntityListHeader({
   setHeaderOpen,
   headerValues,
   handleCollectionChange,
-  handleFilter,
 }: HeaderProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
   const {
@@ -75,7 +70,6 @@ export function EntityListHeader({
     tags,
     siteOptions,
     missingPins,
-    filter,
     historyPeriod,
     historyOptions,
     topicSort,
@@ -354,44 +348,6 @@ export function EntityListHeader({
         )}
       </div>
 
-      {!articleScopeId && (
-        <ToggleButtonGroup
-          data-testid="filter"
-          aria-label="Filter"
-          className={css.FilterButtonGroup}
-          exclusive
-          value={filter}
-          onChange={handleFilter}
-        >
-          {!historyPeriod && (
-            <ToggleButton
-              data-testid="filter-unread"
-              size="small"
-              value="unread"
-              aria-label="Unread"
-            >
-              Unread
-            </ToggleButton>
-          )}
-          <ToggleButton
-            data-testid="filter-saved"
-            size="small"
-            value="saved"
-            aria-label="Saved"
-          >
-            Saved
-          </ToggleButton>
-          <ToggleButton
-            data-testid="filter-all"
-            size="small"
-            value="all"
-            aria-label="All"
-          >
-            All
-          </ToggleButton>
-        </ToggleButtonGroup>
-      )}
-
       {(isTopic(selectedScope) || data.topicId) && (
         <div className={css.SortSelect}>
           <Select
@@ -426,7 +382,9 @@ export function EntityListHeader({
           multiple
           fullWidth
           className={css.FilterInput}
-          options={tags.filter((tag) => !deleting.includes(tag.id))}
+          options={sortTagsByName(
+            tags.filter((tag) => !deleting.includes(tag.id))
+          )}
           value={filterTagIds.map(
             (id) =>
               tags.find((tag) => tag.id === id) ?? {

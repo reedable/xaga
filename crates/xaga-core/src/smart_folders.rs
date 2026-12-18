@@ -190,6 +190,21 @@ impl SmartFolder {
     }
 }
 
+impl SmartFolder {
+    /// Drop Tag IDs that the registry does not offer, so that a save cannot
+    /// restore an identity retired after its dialog opened.
+    async fn keep_existing_tags(&mut self, library_dir: &Path) -> Result<(), SmartFolderError> {
+        if self.criteria.tag_ids.is_empty() {
+            return Ok(());
+        }
+        let visible = Tags::read(library_dir).await?.snapshot();
+        self.criteria.tag_ids.retain(|id| {
+            visible.tags.iter().any(|tag| &tag.id == id) && !visible.deleting.contains(id)
+        });
+        Ok(())
+    }
+}
+
 pub async fn list(library_dir: &Path) -> Result<Vec<SmartFolder>, SmartFolderError> {
     let path = library::smart_folders_path(library_dir);
     match tokio::fs::symlink_metadata(&path).await {
@@ -225,8 +240,9 @@ pub(crate) async fn edit(
 ) -> Result<(), SmartFolderError> {
     resume(library_dir, token).await?;
     let pending = match edit {
-        SmartFolderEdit::Create { folder } => {
+        SmartFolderEdit::Create { mut folder } => {
             folder.validate()?;
+            folder.keep_existing_tags(library_dir).await?;
             if list(library_dir)
                 .await?
                 .iter()
@@ -242,8 +258,9 @@ pub(crate) async fn edit(
             }
             Pending::Delete { id }
         }
-        SmartFolderEdit::Save { folder } => {
+        SmartFolderEdit::Save { mut folder } => {
             folder.validate()?;
+            folder.keep_existing_tags(library_dir).await?;
             let mut folders = list(library_dir).await?;
             let saved = folders
                 .iter_mut()
@@ -299,6 +316,37 @@ pub(crate) async fn resume(library_dir: &Path, token: WriteToken) -> Result<(), 
     }
     token.ensure_owned()?;
     tokio::fs::remove_file(journal).await?;
+    Ok(())
+}
+
+/// The last step of deleting or merging a Tag, run before its definition is retired.
+/// Deleting removes `losing` from each folder's Tag criteria. Merging replaces it
+/// with `survivor`, once, in the position the losing Tag held. The transition
+/// record survives until its retirement, so an interrupted run repeats this step.
+pub(crate) async fn retire_tag(
+    library_dir: &Path,
+    losing: &str,
+    survivor: Option<&str>,
+    token: WriteToken,
+) -> Result<(), SmartFolderError> {
+    // A recorded creation can still add a folder that references the Tag.
+    resume(library_dir, token).await?;
+    let mut folders = list(library_dir).await?;
+    let mut changed = false;
+    for folder in &mut folders {
+        let ids = &mut folder.criteria.tag_ids;
+        let Some(position) = ids.iter().position(|id| id == losing) else {
+            continue;
+        };
+        changed = true;
+        ids.remove(position);
+        if let Some(survivor) = survivor.filter(|survivor| !ids.iter().any(|id| id == survivor)) {
+            ids.insert(position, survivor.to_owned());
+        }
+    }
+    if changed {
+        write(library_dir, &folders, token).await?;
+    }
     Ok(())
 }
 
@@ -362,6 +410,7 @@ pub async fn list_referencing(
 #[serde(rename_all = "camelCase")]
 pub struct Evaluation {
     unread_count: usize,
+    saved_count: usize,
     entities: Vec<ListEntity>,
     topic_names: HashMap<String, String>,
     tag_names: HashMap<String, String>,
@@ -399,6 +448,7 @@ pub async fn evaluate(
     let mut missing_tags = Vec::new();
     let mut result = Evaluation {
         unread_count: 0,
+        saved_count: 0,
         entities: Vec::new(),
         topic_names: HashMap::new(),
         tag_names: HashMap::new(),
@@ -435,10 +485,6 @@ pub async fn evaluate(
             topic_ids: missing_topics,
             tag_ids: missing_tags,
         });
-    }
-
-    if !include_entities && matches!(criteria.read_status, Some(ReadStatus::Read)) {
-        return Ok(result);
     }
 
     let mut members: Option<HashSet<(Option<String>, String)>> = None;
@@ -493,6 +539,7 @@ pub async fn evaluate(
                     .matches_all(entry.tags.as_deref().unwrap_or_default(), &criteria.tag_ids);
             if accepted {
                 result.unread_count += usize::from(entry.is_unread);
+                result.saved_count += usize::from(entry.is_saved());
                 if include_entities {
                     result.entities.push(ListEntity::from(Entry {
                         id: entry.id.clone(),
@@ -501,7 +548,7 @@ pub async fn evaluate(
                     }));
                 }
             }
-            if include_entities && criteria.document_type != Some(DocumentType::Pdf) {
+            if criteria.document_type != Some(DocumentType::Pdf) {
                 for annotation in annotations {
                     let effective_at = domain::effective_at(&annotation);
                     if criteria.matches(false, Some(&annotation.color), effective_at, bounds)
@@ -510,19 +557,23 @@ pub async fn evaluate(
                         })
                         && resolver.matches_all(&annotation.tags, &criteria.tag_ids)
                     {
-                        result.entities.push(ListEntity {
-                            is_saved: true,
-                            id: annotation.id,
-                            title: annotation.title,
-                            created_at: annotation.created_at,
-                            url: entry.url.clone(),
-                            is_unread: false,
-                            is_pinned: false,
-                            reference: Some(entry.id.clone()),
-                            color: Some(annotation.color),
-                            published_at: None,
-                            updated_at: None,
-                        });
+                        result.saved_count += usize::from(crate::saved::ANNOTATION_IS_SAVED);
+                        if include_entities {
+                            result.entities.push(ListEntity {
+                                is_saved: crate::saved::ANNOTATION_IS_SAVED,
+                                tag_ids: annotation.tag_ids.clone(),
+                                id: annotation.id,
+                                title: annotation.title,
+                                created_at: annotation.created_at,
+                                url: entry.url.clone(),
+                                is_unread: false,
+                                is_pinned: false,
+                                reference: Some(entry.id.clone()),
+                                color: Some(annotation.color),
+                                published_at: None,
+                                updated_at: None,
+                            });
+                        }
                     }
                 }
             }

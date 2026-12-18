@@ -1,4 +1,6 @@
 import {
+  expectFilter,
+  selectFilter,
   control,
   expect,
   startCapture,
@@ -27,9 +29,18 @@ async function openCreation(page: Page) {
   return dialog;
 }
 
-async function choose(page: Page, field: string, value: string) {
-  await page.getByTestId(`smart-folder-${field}`).getByRole("combobox").click();
-  await page.locator(`[role="option"][data-value="${value}"]`).click();
+/** Choose a suggestion, by its fixture name, in a chip control. */
+async function choose(page: Page, field: string, title: string) {
+  const control = page.getByTestId(`smart-folder-${field}`);
+  await control.getByRole("combobox").click();
+  await page.getByRole("option", { name: title, exact: true }).click();
+  await expect(
+    control.locator("[data-item-index]").filter({ hasText: title })
+  ).toBeVisible();
+}
+
+async function chooseReadStatus(page: Page, value: string) {
+  await page.locator(`input[name="read-status"][value="${value}"]`).check();
 }
 
 async function folderAction(page: Page, action: string) {
@@ -46,24 +57,22 @@ test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
   await control(dialog, "button", "save").click();
   await expect(dialog).toBeHidden();
 
-  const savedFilter = control(page, "button", "filter-unread");
-  await expect(savedFilter).toHaveAttribute("aria-pressed", "true");
+  await selectFilter(page, "unread");
   await folderShortcut(page).click();
-  await expect(control(page, "button", "filter-all")).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+  // Opening a collection never changes the filter.
+  await expectFilter(page, "unread");
+  await selectFilter(page, "all");
   const rows = page.getByTestId("entity-list-scroller").getByRole("button");
   await expect(rows.first()).toBeVisible();
   const all = await rows.count();
 
   await folderAction(page, "edit-smart-folder");
-  await choose(page, "read-status", "read");
+  await chooseReadStatus(page, "read");
   await control(page.getByRole("dialog"), "button", "save").click();
   await expect.poll(() => rows.count()).toBeLessThan(all);
 
   await control(page, "button", "all-items").click();
-  await expect(savedFilter).toHaveAttribute("aria-pressed", "true");
+  await expectFilter(page, "all");
 
   await folderShortcut(page).click();
   await folderAction(page, "remove-node");
@@ -74,12 +83,34 @@ test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
   );
 });
 
-test("deleting a referenced Tag names the folder and leaves it in Error", async ({
+test("Saved keeps uncolored tagged articles and annotations in a Smart Folder", async ({
+  page,
+}) => {
+  await control(await openCreation(page), "button", "save").click();
+  await folderShortcut(page).click();
+  const list = page.getByTestId("entity-list-scroller");
+  const tagged = list.getByRole("button", {
+    name: /^A garden for every season/,
+  });
+  const plain = list.getByRole("button", {
+    name: /^Following the water/,
+  });
+  const annotation = list.getByRole("button", {
+    name: /^Begin with one question/,
+  });
+  await expect(plain).toBeVisible();
+
+  await selectFilter(page, "saved");
+  await expect(plain).toHaveCount(0);
+  await expect(tagged).toBeVisible();
+  await expect(annotation).toBeVisible();
+});
+
+test("deleting a referenced Tag removes it from the folder's criteria", async ({
   page,
 }) => {
   const dialog = await openCreation(page);
-  await choose(page, "tagIds", "outdoors");
-  await page.keyboard.press("Escape");
+  await choose(page, "tagIds", "Outdoors");
   await control(dialog, "button", "save").click();
   await folderShortcut(page).click();
 
@@ -90,23 +121,21 @@ test("deleting a referenced Tag names the folder and leaves it in Error", async 
   const confirmation = page.getByRole("dialog");
   const impact = confirmation.getByTestId("smart-folder-impact");
   await expect(impact).toContainText(name);
+  // The folder's only criterion is the Tag, so the folder will list everything.
+  await expect(impact.getByTestId("smart-folder-emptied")).toContainText(name);
   await control(confirmation, "button", "delete").click();
 
-  await expect(page.getByTestId("smart-folder-error")).toBeVisible();
-  await control(page, "button", "sidebar-shortcuts-toggle").click();
-  await expect(
-    page.getByTestId("smart-folder-count-unavailable")
-  ).toBeVisible();
-  await expect(page.getByTestId("missing-tag")).toContainText("outdoors");
-
-  await folderAction(page, "edit-smart-folder");
-  await choose(page, "tagIds", "outdoors");
-  await page.keyboard.press("Escape");
-  await control(page.getByRole("dialog"), "button", "save").click();
   await expect(page.getByTestId("smart-folder-error")).toHaveCount(0);
+  await control(page, "button", "sidebar-shortcuts-toggle").click();
   await expect(page.getByTestId("smart-folder-count-unavailable")).toHaveCount(
     0
   );
+  await expect(page.getByTestId("missing-tag")).toHaveCount(0);
+
+  await folderAction(page, "edit-smart-folder");
+  await expect(
+    page.getByTestId("smart-folder-tagIds").locator("[data-item-index]")
+  ).toHaveCount(0);
 });
 
 test("Back skips a history entry for a removed Smart Folder", async ({
@@ -117,7 +146,7 @@ test("Back skips a history entry for a removed Smart Folder", async ({
   const rows = page.getByTestId("entity-list-scroller").getByRole("button");
   await rows.first().click();
   await control(page, "button", "all-items").click();
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await rows.nth(1).click();
   await folderAction(page, "remove-node");
 
@@ -131,8 +160,7 @@ test("deleting a referenced Topic warns before removing it", async ({
   page,
 }) => {
   const dialog = await openCreation(page);
-  await choose(page, "topicIds", "observations");
-  await page.keyboard.press("Escape");
+  await choose(page, "topicIds", "Everyday discoveries");
   await control(dialog, "button", "save").click();
 
   await control(page, "button", "sidebar-topics-toggle").click();
@@ -177,10 +205,11 @@ test("the Shortcuts header also creates a Folder", async ({ page }) => {
 
 test("the unread count follows reading status", async ({ page }) => {
   await control(await openCreation(page), "button", "save").click();
+  await selectFilter(page, "unread");
   const row = folderShortcut(page).locator(
-    "xpath=ancestor::*[.//*[@data-unread-count]][1]"
+    "xpath=ancestor::*[.//*[@data-collection-count]][1]"
   );
-  const count = row.locator("[data-unread-count]").first();
+  const count = row.locator("[data-collection-count]").first();
   await expect(count).toBeVisible();
   const before = await count.textContent();
 

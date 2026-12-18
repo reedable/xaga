@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  selectFilterFromMenu,
   control,
   expect,
   openArticle,
@@ -93,9 +94,9 @@ test("keeps article and passage comments separate and preserves comments through
   await passage.fill("Passage comment");
   await control(page, "button", "annotation-details").click();
   const drawer = page.getByRole("dialog");
-  for (const id of ["related", "tags"])
+  for (const id of ["related", "topics", "tags"])
     await expect(control(drawer, "tab", `inspector-${id}`)).toBeVisible();
-  await expect(drawer.getByRole("tab")).toHaveCount(2);
+  await expect(drawer.getByRole("tab")).toHaveCount(3);
   await control(drawer, "button", "close-details").click();
   await expect(passage).toHaveValue("Passage comment");
 
@@ -106,7 +107,7 @@ test("keeps article and passage comments separate and preserves comments through
   const inlineTabs = page.getByRole("tablist").filter({
     has: control(page, "tab", "inspector-related"),
   });
-  await expect(inlineTabs.getByRole("tab")).toHaveCount(2);
+  await expect(inlineTabs.getByRole("tab")).toHaveCount(3);
 });
 
 test("read-only libraries show saved comments and colors in both pop-ups", async ({
@@ -121,7 +122,7 @@ test("read-only libraries show saved comments and colors in both pop-ups", async
   ).click();
   await waitForCaptureReady(page);
   await setSidebarVisible(page, false);
-  await control(page, "button", "filter-all").click();
+  await selectFilterFromMenu(page, "all");
   await openArticle(page, "Making room for a workshop");
   const { opener, dialog, field } = bookmarkEditor(page);
   await opener.click();

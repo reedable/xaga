@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PinsContext } from "../providers/PinsContext";
 import type { PinNode, PinTarget } from "../pins";
+import { EMPTY_CRITERIA } from "../smartFolders";
 import { TagActions } from "./TagActions";
 
 const mocks = vi.hoisted(() => ({
@@ -177,6 +178,39 @@ it("confirms deletion once, preserves the tag on cancellation, and restores focu
   expect(mocks.deleteTag).toHaveBeenCalledExactlyOnceWith(tag.id, []);
 });
 
+it("says what deleting the tag does to each affected folder's criteria", async () => {
+  const folder = (id: string, name: string, criteria = {}) => ({
+    id,
+    name,
+    criteria: { ...EMPTY_CRITERIA, tagIds: [tag.id], ...criteria },
+  });
+  mocks.listSmartFoldersReferencing.mockResolvedValue([
+    folder("only", "fixture-only"),
+    folder("more", "fixture-more", { colors: ["red"] }),
+    folder("two", "fixture-two", { tagIds: [tag.id, "tag-b"] }),
+  ]);
+  await menu();
+  await act(async () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((item) => item.getAttribute("data-testid") === "delete-tag")!
+      .click()
+  );
+  const impact = document.querySelector('[data-testid="smart-folder-impact"]')!;
+  expect(impact.textContent).toContain("will no longer use “Research”");
+  for (const name of ["fixture-only", "fixture-more", "fixture-two"])
+    expect(impact.textContent).toContain(name);
+  const emptied = impact.querySelector('[data-testid="smart-folder-emptied"]')!;
+  expect(emptied.textContent).toContain("fixture-only");
+  expect(emptied.textContent).not.toContain("fixture-more");
+  expect(emptied.textContent).not.toContain("fixture-two");
+  await act(async () => button("delete").click());
+  expect(mocks.deleteTag).toHaveBeenCalledExactlyOnceWith(tag.id, [
+    "only",
+    "more",
+    "two",
+  ]);
+});
+
 it("disables conflicting actions while deleting and refuses read-only deletion", async () => {
   mocks.deleting = [tag.id];
   await menu();
@@ -254,12 +288,17 @@ it("waits for a destination transition and keeps a racing busy response inline",
 });
 
 it("names affected folders and confirms again when the impact changes", async () => {
-  const folder = (id: string, name: string) => ({ id, name });
+  const folder = (id: string, name: string) => ({
+    id,
+    name,
+    criteria: { ...EMPTY_CRITERIA, tagIds: ["tag-b"] },
+  });
   mocks.listSmartFoldersReferencing.mockResolvedValue([
     folder("first", "fixture-first"),
   ]);
   await collision();
   expect(document.body.textContent).toContain("fixture-first");
+  expect(document.body.textContent).toContain("will use the merged tag “Work”");
   mocks.mergeTags.mockRejectedValueOnce({
     code: "tags:impact-changed",
     message: "fixture-changed",

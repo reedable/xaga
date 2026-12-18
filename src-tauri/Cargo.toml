@@ -103,7 +103,7 @@ name = "shortcuts_menu"
 harness = false
 
 [[test]]
-name = "sidebar_sort_menu"
+name = "collection_filter_menu"
 harness = false
 
 [[test]]

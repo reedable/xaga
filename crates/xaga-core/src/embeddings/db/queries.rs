@@ -98,6 +98,13 @@ impl EmbeddingsDb {
         self.state_ids("is_unread = true").await
     }
 
+    /// The set of entry ids that are Saved, read with the LanceDB filter for Saved
+    /// ([`crate::saved::index_predicate`]) and selecting only `id`. Used for Feed Saved counts.
+    pub async fn saved_ids(&self) -> Result<HashSet<String>, EmbeddingsError> {
+        self.state_ids(&crate::saved::index_predicate(Some(Kind::Entry)))
+            .await
+    }
+
     /// Entry pin identities, also used to detect pin-only drift during recovery.
     pub(crate) async fn pinned_ids(&self, kind: Kind) -> Result<HashSet<String>, EmbeddingsError> {
         self.ids_matching(&format!("kind = '{}' AND is_pinned = true", kind.as_str()))
@@ -250,8 +257,6 @@ impl EmbeddingsDb {
         Ok(entries_from_batches(&batches))
     }
 
-    const SAVED_ENTRY: &str = "color != '' OR array_length(tags) > 0 OR array_length(items) > 0";
-
     /// Mixed list membership is evaluated by indexed kind/color predicates in LanceDB.
     pub(crate) async fn filter_entities(
         &self,
@@ -301,15 +306,12 @@ impl EmbeddingsDb {
             crate::types::EntityFilter::Unread => {
                 predicate.push_str(" AND kind = 'entry' AND is_unread = true")
             }
-            crate::types::EntityFilter::Saved if kind.is_none() => predicate.push_str(&format!(
-                " AND (kind = 'annotation' OR ({}))",
-                Self::SAVED_ENTRY
-            )),
             crate::types::EntityFilter::Bookmarked => {
                 predicate.push_str(" AND kind = 'entry' AND color != ''")
             }
             crate::types::EntityFilter::Saved => {
-                predicate.push_str(&format!(" AND ({})", Self::SAVED_ENTRY))
+                predicate.push_str(" AND ");
+                predicate.push_str(&crate::saved::index_predicate(kind));
             }
             crate::types::EntityFilter::All => {}
         }
@@ -335,45 +337,17 @@ impl EmbeddingsDb {
         groups: &[Vec<String>],
         filter: crate::types::EntityFilter,
     ) -> Result<Vec<crate::types::ListEntity>, EmbeddingsError> {
-        self.list_tag_entity_groups_in_scope(groups, filter, None)
-            .await
-    }
-
-    /// Restrict tag matches to an existing collection, querying at most 1,024 IDs per batch.
-    pub async fn list_tag_entity_groups_in_scope(
-        &self,
-        groups: &[Vec<String>],
-        filter: crate::types::EntityFilter,
-        entity_ids: Option<&[String]>,
-    ) -> Result<Vec<crate::types::ListEntity>, EmbeddingsError> {
         let predicate = Self::tag_group_predicate_for(groups, filter, None)?;
-        let scopes: Vec<Option<&[String]>> = match entity_ids {
-            Some(ids) => ids.chunks(1_024).map(Some).collect(),
-            None => vec![None],
-        };
-        let mut entries = Vec::new();
-        for scope in scopes {
-            let scoped_predicate = match scope {
-                Some(ids) => format!(
-                    "({predicate}) AND id IN ({})",
-                    ids.iter()
-                        .map(|id| format!("'{}'", id.replace('\'', "''")))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                None => predicate.clone(),
-            };
-            let batches: Vec<RecordBatch> = self
-                .table
-                .query()
-                .select(Select::columns(&Self::SUMMARY_COLUMNS))
-                .only_if(self.visible_rows(&scoped_predicate, None))
-                .execute()
-                .await?
-                .try_collect()
-                .await?;
-            entries.extend(list_entities_from_batches(&batches));
-        }
+        let batches: Vec<RecordBatch> = self
+            .table
+            .query()
+            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .only_if(self.visible_rows(&predicate, None))
+            .execute()
+            .await?
+            .try_collect()
+            .await?;
+        let mut entries = list_entities_from_batches(&batches);
         crate::query::filter::sort_entities(&mut entries);
         Ok(entries)
     }
@@ -503,6 +477,91 @@ impl EmbeddingsDb {
             .await?)
     }
 
+    /// Counts every Tag in one scan of the tagged rows, so the cost does not grow with
+    /// the number of Tags. `merged` maps each ID of a Tag being merged to the surviving
+    /// ID; a row that carries both counts once. Tags without a row are absent.
+    pub async fn count_tags(
+        &self,
+        merged: &HashMap<String, String>,
+    ) -> Result<Vec<TagCounts>, EmbeddingsError> {
+        // A tagged row is Saved, so the Saved filter keeps all of them.
+        let predicate = format!(
+            "{} AND array_length(tags) > 0",
+            Self::tag_predicate_for(&[], crate::types::EntityFilter::Saved, None)?
+        );
+        let mut batches = self
+            .table
+            .query()
+            .select(Select::columns(&["kind", "is_unread", "tags"]))
+            .only_if(self.visible_rows(&predicate, None))
+            .execute()
+            .await?;
+        let mut counts: HashMap<String, TagCounts> = HashMap::new();
+        while let Some(batch) = batches.try_next().await? {
+            let kinds = batch
+                .column_by_name("kind")
+                .and_then(|column| column.as_any().downcast_ref::<StringArray>());
+            let unread = batch
+                .column_by_name("is_unread")
+                .and_then(|column| column.as_any().downcast_ref::<BooleanArray>());
+            let tags = batch
+                .column_by_name("tags")
+                .and_then(|column| column.as_any().downcast_ref::<ListArray>());
+            let (Some(kinds), Some(unread), Some(tags)) = (kinds, unread, tags) else {
+                return Err(EmbeddingsError::Parse("unexpected tag columns".into()));
+            };
+            for row in 0..batch.num_rows() {
+                let values = tags.value(row);
+                let Some(values) = values.as_any().downcast_ref::<StringArray>() else {
+                    return Err(EmbeddingsError::Parse("unexpected tag values".into()));
+                };
+                let ids: HashSet<&str> = values
+                    .iter()
+                    .flatten()
+                    .map(|id| merged.get(id).map_or(id, String::as_str))
+                    .collect();
+                let is_unread = unread.value(row) && kinds.value(row) == Kind::Entry.as_str();
+                for id in ids {
+                    if !counts.contains_key(id) {
+                        counts.insert(
+                            id.to_owned(),
+                            TagCounts {
+                                id: id.to_owned(),
+                                unread_count: 0,
+                                saved_count: 0,
+                            },
+                        );
+                    }
+                    let count = counts.get_mut(id).expect("inserted above");
+                    count.unread_count += usize::from(is_unread);
+                    count.saved_count += 1;
+                }
+            }
+        }
+        Ok(counts.into_values().collect())
+    }
+
+    /// The Entry IDs among `ids` that pass `filter`.
+    pub(crate) async fn filter_entry_ids(
+        &self,
+        ids: &[String],
+        filter: crate::types::EntityFilter,
+    ) -> Result<HashSet<String>, EmbeddingsError> {
+        let filter = Self::tag_predicate(&[], filter)?;
+        let mut matching = HashSet::new();
+        for ids in ids.chunks(1024) {
+            let in_list: Vec<String> = ids
+                .iter()
+                .map(|id| format!("'{}'", id.replace('\'', "''")))
+                .collect();
+            matching.extend(
+                self.ids_matching(&format!("{filter} AND id IN ({})", in_list.join(", ")))
+                    .await?,
+            );
+        }
+        Ok(matching)
+    }
+
     /// Count the intersection once, independently of list/text filters.
     pub async fn count_tag_unread(&self, ids: &[String]) -> Result<usize, EmbeddingsError> {
         let predicate = Self::tag_predicate(ids, crate::types::EntityFilter::Unread)?;
@@ -591,21 +650,24 @@ impl EmbeddingsDb {
         Ok(n)
     }
 
-    /// Counts the rows shown by All Entities and the unread entry subset without
+    /// Counts the rows shown by All Entities and its unread and Saved subsets without
     /// materializing rows or vectors.
     pub async fn all_entities_counts(&self) -> Result<AllEntitiesCounts, EmbeddingsError> {
-        let (entry_count, unread_count) = tokio::try_join!(
+        let saved = Self::tag_predicate_for(&[], crate::types::EntityFilter::Saved, None)?;
+        let (entry_count, unread_count, saved_count) = tokio::try_join!(
             self.table.count_rows(Some(
                 self.visible_rows("kind = 'entry' OR kind = 'annotation'", None)
             )),
             self.table
                 .count_rows(Some(self.visible_rows("is_unread = true", None))),
+            self.table.count_rows(Some(self.visible_rows(&saved, None))),
         )
         .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
 
         Ok(AllEntitiesCounts {
             entry_count,
             unread_count,
+            saved_count,
         })
     }
 
@@ -920,6 +982,7 @@ impl EmbeddingsDb {
 
             for i in 0..batch.num_rows() {
                 results.push(PartialAnnotation {
+                    is_saved: crate::saved::ANNOTATION_IS_SAVED,
                     id: cols.ids.value(i).to_string(),
                     reference: cols.reference_at(i),
                     title: cols.titles.value(i).to_string(),

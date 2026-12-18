@@ -2,10 +2,10 @@ import {
   articleButton,
   control,
   expect,
-  expectSidebarSort,
+  expectFilter,
   openArticle,
   reader,
-  selectSidebarSort,
+  selectFilter,
   shareAction,
   startCapture,
   test,
@@ -17,7 +17,7 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }, testInfo) => {
     await startCapture(page, theme);
-    const trigger = control(page, "button", "sidebar-sort-trigger");
+    const trigger = control(page, "button", "sidebar-filter-trigger");
     const filter = control(page, "textbox", "filter-collections");
     const shortcuts = control(page, "list", "sidebar-shortcuts-list");
     const topic = shortcuts.getByRole("button", {
@@ -31,8 +31,12 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Enter");
     const popup = page.getByRole("dialog");
     await expect(popup).toHaveAccessibleName(/\S/);
-    const sort = control(popup, "combobox", "sidebar-sort-select");
-    await expect(sort).toBeFocused();
+    const options = popup.getByRole("radio");
+    await expect(options).toHaveCount(3);
+    for (const option of await options.all())
+      await expect(option).toHaveAccessibleName(/\S/);
+    await expect(control(popup, "radio", "filter-all")).toBeChecked();
+    await expect(control(popup, "radio", "filter-all")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(filter).toBeFocused();
     await filter.fill("no matching collection");
@@ -69,13 +73,12 @@ test("collection popup remains usable in a short window and scales with root tex
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 360 });
   await startCapture(page);
-  const trigger = control(page, "button", "sidebar-sort-trigger");
+  const trigger = control(page, "button", "sidebar-filter-trigger");
   await trigger.click();
   const popup = page.getByRole("dialog");
   const initial = (await popup.boundingBox())!;
-  await expect(
-    control(popup, "combobox", "sidebar-sort-select")
-  ).toBeInViewport();
+  for (const option of await popup.getByRole("radio").all())
+    await expect(option).toBeInViewport();
   await expect(
     control(popup, "textbox", "filter-collections")
   ).toBeInViewport();
@@ -92,8 +95,8 @@ test("collection popup remains usable in a short window and scales with root tex
   await expect(control(popup, "textbox", "filter-collections")).toHaveValue(
     "discoveries"
   );
-  await selectSidebarSort(page, "alphabetical");
-  await expectSidebarSort(page, "alphabetical");
+  await control(popup, "radio", "filter-saved").check();
+  await expectFilter(page, "saved");
   await testInfo.attach("short-window-collection-popup", {
     body: await page.screenshot(),
     contentType: "image/png",
@@ -106,9 +109,9 @@ test("unread collection filtering follows live counts and preserves the open Top
   await page.goto("/?fixture=shortcut-groups");
   await waitForCaptureReady(page);
 
-  const trigger = control(page, "button", "sidebar-sort-trigger");
+  const trigger = control(page, "button", "sidebar-filter-trigger");
   const filter = control(page, "textbox", "filter-collections");
-  const unread = control(page, "checkbox", "filter-collections-unread");
+  const unread = control(page, "radio", "filter-unread");
   const shortcuts = control(page, "list", "sidebar-shortcuts-list");
   const topicTitle = "Everyday discoveries";
   const topicShortcut = shortcuts.getByRole("button", {
@@ -187,11 +190,68 @@ test("unread collection filtering follows live counts and preserves the open Top
   await expect(
     sites.getByRole("button", { name: "workshop.example", exact: true })
   ).toHaveCount(0);
-  await trigger.click();
-  await unread.uncheck();
-  await page.keyboard.press("Escape");
+  await selectFilter(page, "all");
   await expect(
     sites.getByRole("button", { name: "workshop.example", exact: true })
   ).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-label", unfilteredName!);
+});
+
+test("Saved and Unread replace each other and each hide collections without matches", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/?fixture=shortcut-groups");
+  await waitForCaptureReady(page);
+
+  const trigger = control(page, "button", "sidebar-filter-trigger");
+  const unfilteredName = await trigger.getAttribute("aria-label");
+  await trigger.click();
+  const saved = control(page, "radio", "filter-saved");
+  await saved.check();
+  await expect(control(page, "radio", "filter-unread")).not.toBeChecked();
+  await expect(control(page, "radio", "filter-all")).not.toBeChecked();
+  await testInfo.attach("sidebar-filter-saved", {
+    body: await page.getByRole("dialog").screenshot(),
+    contentType: "image/png",
+  });
+  await page.keyboard.press("Escape");
+  await expect(trigger).not.toHaveAttribute("aria-label", unfilteredName!);
+
+  const shortcuts = control(page, "list", "sidebar-shortcuts-list");
+  await expect(
+    shortcuts.getByRole("button", { name: "Everyday discoveries", exact: true })
+  ).toBeVisible();
+  await expect(
+    shortcuts.getByRole("button", { name: "Collection 00", exact: true })
+  ).toHaveCount(0);
+  await expect(
+    shortcuts.locator('[data-shortcut-group="methods"]')
+  ).toHaveCount(0);
+
+  await control(page, "button", "sidebar-topics-toggle").click();
+  const topics = control(page, "list", "sidebar-topics-list");
+  await expect(
+    topics.getByRole("button", { name: "Everyday discoveries", exact: true })
+  ).toBeVisible();
+  await expect(
+    topics.getByRole("button", { name: "Collection 00", exact: true })
+  ).toHaveCount(0);
+
+  // Both Sites have saved articles, but only one has an unread article.
+  await control(page, "button", "sidebar-sites-toggle").click();
+  const sites = control(page, "list", "sidebar-sites-list");
+  const workshop = sites.getByRole("button", {
+    name: "workshop.example",
+    exact: true,
+  });
+  await expect(workshop).toBeVisible();
+  await selectFilter(page, "unread");
+  await expect(workshop).toHaveCount(0);
+  await expect(
+    sites.getByRole("button", { name: "fieldnotes.example", exact: true })
+  ).toBeVisible();
+
+  await selectFilter(page, "all");
+  await expect(workshop).toBeVisible();
   await expect(trigger).toHaveAttribute("aria-label", unfilteredName!);
 });

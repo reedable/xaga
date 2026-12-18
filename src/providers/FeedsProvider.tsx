@@ -4,23 +4,26 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
   type SetStateAction,
 } from "react";
 import { useBookmarkImportEvents } from "../hooks/useBookmarkImportEvents";
 import { importFailure } from "../utils/importFailure";
+import { onSavedStateChanged } from "../events/savedChanges";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
 import { usePlatform } from "../platform/Platform";
 import type { ExportOutcome, Feed, ImportOutcome } from "../types";
 import { debounced } from "../utils/Decorator";
-import sortByUnreadCount from "../utils/sortByUnreadCount";
+import sortByTitle from "../utils/sortByTitle";
 import FeedsContext, { type FeedsContextType } from "./FeedsContext";
 
 export default function FeedsProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
-  const indexing = useEmbeddingStartupState() !== "disabled";
+  const startup = useEmbeddingStartupState();
+  const indexing = startup !== "disabled";
   useBookmarkImportEvents();
   const { pushError } = useErrorSink();
   const [error, setError] = useState<unknown>(null);
@@ -57,7 +60,7 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
 
   const refreshFeeds = useCallback(async () => {
     const results = await platform.listFeeds(new AbortController().signal);
-    if (results) setFeeds([...results].sort(sortByUnreadCount));
+    if (results) setFeeds([...results].sort(sortByTitle));
   }, [platform, setFeeds]);
 
   useEffect(
@@ -67,7 +70,7 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
           setFeeds((prev) =>
             prev
               .map((f) => (f.id === updatedFeed.id ? updatedFeed : f))
-              .sort(sortByUnreadCount)
+              .sort(sortByTitle)
           );
         })
       ),
@@ -77,8 +80,25 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!indexing) return;
     const refresh = debounced(refreshFeeds, { wait: 1000 });
-    return subscribe(() => platform.onUnreadChanged(refresh));
+    // Saved IDs come from the index, so a change of Saved state also waits for the
+    // index to apply it.
+    const stops = [
+      subscribe(() => platform.onUnreadChanged(refresh)),
+      subscribe(() => platform.onEmbeddingsChanged(refresh)),
+      onSavedStateChanged(platform, refresh),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, [indexing, platform, refreshFeeds]);
+
+  // Counts read while the index was initializing are zero.
+  const wasInitializing = useRef(false);
+  useEffect(() => {
+    if (wasInitializing.current && startup === "available")
+      void platform.listFeeds(new AbortController().signal).then((results) => {
+        if (results) setFeeds([...results].sort(sortByTitle));
+      }, pushError);
+    wasInitializing.current = startup === "initializing";
+  }, [startup, platform, setFeeds, pushError]);
 
   // Import/export are orchestrated natively (no webview command — see
   // docs/architecture/security/command_surface.md); the outcome arrives by event. On
@@ -100,7 +120,7 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
       const signal = new AbortController().signal;
       try {
         const results = await platform.listFeeds(signal);
-        if (results) setFeeds([...results].sort(sortByUnreadCount));
+        if (results) setFeeds([...results].sort(sortByTitle));
       } catch (e) {
         setError(e);
         pushError(e);

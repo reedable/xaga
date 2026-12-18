@@ -4,6 +4,8 @@ import type { NavigationState } from "../types";
 export type HistoryNavigation = {
   enabled: boolean;
   years: number[];
+  /** Changes after a recorded visit and when History is cleared. */
+  visitRevision: number;
   canGoBack: boolean;
   canGoForward: boolean;
   go: (forward: boolean) => Promise<void>;

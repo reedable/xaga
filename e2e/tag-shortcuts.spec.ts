@@ -1,4 +1,12 @@
-import { waitForCaptureReady, control, expect, test } from "./fixtures";
+import {
+  selectFilter,
+  waitForCaptureReady,
+  control,
+  expect,
+  openArticle,
+  shareAction,
+  test,
+} from "./fixtures";
 import type { Page } from "@playwright/test";
 
 const tagRow = (page: Page, name: string) =>
@@ -160,4 +168,25 @@ test("a read-only library does not offer tag shortcut changes", async ({
     "aria-disabled",
     "true"
   );
+});
+
+test("the unread collection filter keeps a pinned tag while its list has unread articles", async ({
+  page,
+}) => {
+  await start(page);
+  await pinTag(page, "Outdoors");
+  await control(page, "button", "sidebar-shortcuts-toggle").click();
+  const shortcut = shortcuts(page).getByRole("button", {
+    name: "Outdoors",
+    exact: true,
+  });
+  await selectFilter(page, "unread");
+  await expect(shortcut).toBeVisible();
+
+  // Opening the only tagged article reads it, so the tag has nothing unread.
+  await shortcut.click();
+  await openArticle(page, "A garden for every season");
+  await expect(shortcut).toHaveCount(0);
+  await shareAction(page, "toggle-read");
+  await expect(shortcut).toBeVisible();
 });

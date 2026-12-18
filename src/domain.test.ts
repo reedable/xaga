@@ -20,6 +20,7 @@ const feed: Feed = {
   members: [],
   entryCount: 2,
   unreadCount: 1,
+  savedCount: 0,
   isPinned: false,
 };
 const topic: Topic = { ...feed, __kind: "topic", id: "topic" };

@@ -172,11 +172,14 @@ mod lifecycle {
     async fn assert_cleanup(app: &tauri::AppHandle, load: &Load) {
         until("proxy owner released", || load.proxy.upgrade().is_none()).await;
         assert!(app.get_webview_window(&load.label).is_none());
-        assert!(
+        // The window's Destroyed handler releases the proxy before it removes
+        // the session, so the session can outlive the proxy owner briefly.
+        until("loader session removed", || {
             app.state::<loader_identity::LoaderSessions>()
                 .source_url(&load.label)
                 .is_none()
-        );
+        })
+        .await;
         // ScopedProxy drops by aborting its accept task. Its last Arc can
         // disappear before Tokio has polled that task's cancellation.
         tokio::time::timeout(Duration::from_secs(3), async {

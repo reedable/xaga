@@ -27,6 +27,7 @@ const article = (id: string, extra: Partial<Entry> = {}): Entry => ({
   url: `https://example.com/${id}`,
   createdAt: "2026-01-01T00:00:00Z",
   isUnread: true,
+  isSaved: false,
   isPinned: false,
   ...extra,
 });
@@ -90,7 +91,23 @@ describe("new feed list cache", () => {
       false
     );
     expect(matchesFilter(article("a"), "saved")).toBe(false);
-    expect(matchesFilter(article("a", { color: "red" }), "saved")).toBe(true);
+    expect(matchesFilter(article("a", { color: "red" }), "saved")).toBe(false);
+    expect(matchesFilter(article("a", { isSaved: true }), "saved")).toBe(true);
+    expect(
+      matchesFilter(
+        {
+          __kind: "annotation",
+          id: "note",
+          title: "Note",
+          reference: "a",
+          createdAt: "",
+          url: "",
+          color: "",
+          isSaved: true,
+        },
+        "saved"
+      )
+    ).toBe(true);
     expect(matchesFilter(article("a", { isUnread: false }), "all")).toBe(true);
   });
 });

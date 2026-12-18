@@ -7,7 +7,7 @@ import {
   ListItemText,
   type ListItemProps,
 } from "@mui/material";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { forwardRef, type ElementType, type ReactNode } from "react";
 import cx from "../../utils/cx";
 import css from "./SidebarEntity.module.css";
@@ -53,9 +53,11 @@ export default function SidebarEntity<T extends SidebarSummary>({
 }: SidebarEntityProps<T>) {
   // Virtuoso owns virtual row geometry; layout transforms would compete with it.
   const Row = component === "li" ? MotionListItem : DivListItem;
+  // Rows move to their new place at once when the user prefers reduced motion.
+  const reducedMotion = useReducedMotion();
   return (
     <Row
-      {...(component === "li"
+      {...(component === "li" && !reducedMotion
         ? {
             layout: true,
             transition: { duration: 0.3, ease: "easeOut" as const },

@@ -4,6 +4,18 @@ use super::*;
 const TAG_A: &str = "46fa4a27-1ddf-448a-a5e6-95691a29c602";
 const TAG_B: &str = "46fa4a27-1ddf-448a-a5e6-95691a29c603";
 
+async fn tag_counts(
+    db: &EmbeddingsDb,
+    merged: &HashMap<String, String>,
+) -> HashMap<String, (usize, usize)> {
+    db.count_tags(merged)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|count| (count.id, (count.unread_count, count.saved_count)))
+        .collect()
+}
+
 #[tokio::test]
 async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once() {
     use crate::types::EntityFilter;
@@ -62,6 +74,24 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
     assert_eq!(saved.len(), 3);
     assert!(saved.iter().any(|entity| entity.id == "read"));
     assert!(saved.iter().any(|entity| entity.id == "annotation"));
+    let counts = tag_counts(&db, &HashMap::new()).await;
+    for id in &ids {
+        let tag = std::slice::from_ref(id);
+        let unread = db
+            .list_tag_entities(tag, EntityFilter::Unread)
+            .await
+            .unwrap();
+        let saved = db
+            .list_tag_entities(tag, EntityFilter::Saved)
+            .await
+            .unwrap();
+        assert_eq!(counts[id], (unread.len(), saved.len()));
+    }
+    // While B merges into A, a row that carries both counts once.
+    let merged = HashMap::from([(TAG_B.to_owned(), TAG_A.to_owned())]);
+    let merging = tag_counts(&db, &merged).await;
+    assert_eq!(merging.len(), 1);
+    assert_eq!(merging[TAG_A], (2, 4));
     assert_eq!(
         db.list_tag_entities(&[], EntityFilter::All)
             .await
@@ -71,6 +101,8 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
     );
     assert_eq!(db.count_tag_unread(&[]).await.unwrap(), 2);
     let all_saved = db.filter_entities(EntityFilter::Saved).await.unwrap();
+    let all_counts = db.all_entities_counts().await.unwrap();
+    assert_eq!(all_counts.saved_count, all_saved.len());
     assert!(all_saved.iter().any(|entity| entity.id == "annotated"));
     assert!(all_saved.iter().any(|entity| entity.id == "annotation"));
     assert!(!all_saved.iter().any(|entity| entity.id == "empty"));
@@ -288,6 +320,16 @@ async fn annotation_tag_scaling() {
         vec!["shared-parent"]
     );
     let candidates_ms = start.elapsed().as_millis();
+    let start = Instant::now();
+    let counts = tag_counts(&db, &HashMap::new()).await;
+    let all_tags_ms = start.elapsed().as_millis();
+    assert_eq!(counts.len(), 2);
+    assert_eq!(counts[&research.id], (10_000, 21_024));
+    let start = Instant::now();
+    let all = db.all_entities_counts().await.unwrap();
+    let all_items_ms = start.elapsed().as_millis();
+    assert_eq!((all.unread_count, all.saved_count), (10_000, 220_000));
+    println!("sidebar_counts all_tags_ms={all_tags_ms} all_items_ms={all_items_ms}");
     let path = crate::library::entry_path(dir.path(), "shared-parent");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let annotations = (0..1024).map(|i| format!("- id: ann-{:07}\n  text: [passage]\n  occurrence: [0]\n  color: blue\n  created_at: today\n  tags: [Research, Work]\n", i*10)).collect::<String>();
@@ -379,6 +421,50 @@ fn sample(id: &str, kind: &str, vector: Option<Vec<f32>>) -> EmbeddingEntry {
         is_trashed: false,
         vector,
     }
+}
+
+#[tokio::test]
+async fn saved_rust_and_index_predicates_select_the_same_entities() {
+    use crate::types::EntityFilter;
+    use std::collections::BTreeSet;
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let mut bookmarked = sample("bookmarked", "entry", None);
+    bookmarked.color = "blue".into();
+    let mut tagged = sample("tagged", "entry", None);
+    tagged.tags = vec![TAG_A.into()];
+    let mut annotated = sample("annotated", "entry", None);
+    annotated.entities = vec!["annotation".into()];
+    let mut annotation = sample("annotation", "annotation", None);
+    annotation.reference = "annotated".into();
+    let plain = sample("plain", "entry", None);
+    db.add_batch(vec![bookmarked, tagged, annotated, annotation, plain])
+        .await
+        .unwrap();
+
+    let rust: BTreeSet<_> = db
+        .filter_entities(EntityFilter::All)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|entity| entity.is_saved)
+        .map(|entity| entity.id)
+        .collect();
+    let index: BTreeSet<_> = db
+        .filter_entities(EntityFilter::Saved)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|entity| entity.id)
+        .collect();
+    assert_eq!(
+        rust,
+        ["annotated", "annotation", "bookmarked", "tagged"]
+            .map(String::from)
+            .into()
+    );
+    assert_eq!(index, rust);
 }
 
 /// The schema round-trips a row both with a vector and with a null vector,
@@ -482,6 +568,7 @@ async fn all_entities_counts_entries_annotations_and_unread_entries() {
         AllEntitiesCounts {
             entry_count: 3,
             unread_count: 1,
+            saved_count: 1,
         }
     );
 }
@@ -680,6 +767,48 @@ async fn color_events_include_recolor_and_removal_and_preserve_cached_data() {
 }
 
 #[tokio::test]
+async fn saved_ids_are_the_entries_with_a_color_a_tag_or_an_annotation() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let row = |id: &str, kind: Kind| EmbeddingEntry {
+        id: id.to_string(),
+        kind,
+        source: format!("https://example.org/{id}"),
+        title: id.to_string(),
+        created_at: id.to_string(),
+        published_at: String::new(),
+        updated_at: String::new(),
+        reference: String::new(),
+        color: String::new(),
+        summary: String::new(),
+        tags: vec![],
+        is_unread: false,
+        is_pinned: false,
+        is_trashed: false,
+        topics: vec![],
+        entities: vec![],
+        checksum: String::new(),
+        vector: None,
+    };
+    let mut colored = row("colored", Kind::Entry);
+    colored.color = "red".into();
+    let mut tagged = row("tagged", Kind::Entry);
+    tagged.tags = vec!["tag".into()];
+    let mut annotated = row("annotated", Kind::Entry);
+    annotated.entities = vec!["note".into()];
+    let mut note = row("note", Kind::Annotation);
+    note.reference = "annotated".into();
+    for entry in [row("plain", Kind::Entry), colored, tagged, annotated, note] {
+        db.upsert(entry).await.unwrap();
+    }
+
+    assert_eq!(
+        db.saved_ids().await.unwrap(),
+        HashSet::from(["colored".into(), "tagged".into(), "annotated".into()])
+    );
+}
+
+#[tokio::test]
 async fn color_queries_survive_cache_rebuild_and_index_creation() {
     let dir = tempfile::tempdir().unwrap();
     let writer = crate::library_writer::LibraryWriter::start(
@@ -753,6 +882,8 @@ async fn color_queries_survive_cache_rebuild_and_index_creation() {
                 .all(|entity| entity.color.is_some() && entity.reference.is_none())
         );
         assert_eq!(db.get_bookmarked_ids().await.unwrap().len(), 6);
+        // All seven Entries carry tags, so all are Saved, including the one with an annotation.
+        assert_eq!(db.saved_ids().await.unwrap().len(), 7);
         let saved = db
             .filter_entities(crate::types::EntityFilter::Saved)
             .await
@@ -1157,7 +1288,7 @@ async fn read_handle_visibility_across_connections() {
 }
 
 #[tokio::test]
-async fn scoped_tag_queries_intersect_direct_assignments_and_escape_ids_across_batches() {
+async fn collection_rows_serialize_their_own_tag_ids() {
     use crate::types::EntityFilter;
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
@@ -1166,49 +1297,24 @@ async fn scoped_tag_queries_intersect_direct_assignments_and_escape_ids_across_b
     let mut annotation = sample("annotation", "annotation", None);
     annotation.reference = "parent".into();
     annotation.tags = vec![TAG_B.into()];
-    let mut both = sample("quoted'id", "entry", None);
-    both.tags = vec![TAG_A.into(), TAG_B.into()];
-    let mut outside = sample("outside", "entry", None);
-    outside.tags = vec![TAG_A.into(), TAG_B.into()];
-    db.add_batch(vec![parent, annotation, both, outside])
+    let mut untagged = sample("untagged", "entry", None);
+    untagged.tags.clear();
+    db.add_batch(vec![parent, annotation, untagged])
         .await
         .unwrap();
-    let mut scope: Vec<String> = (0..1_024).map(|i| format!("missing-{i}")).collect();
-    scope.extend(["parent".into(), "annotation".into(), "quoted'id".into()]);
-    let groups = vec![vec![TAG_A.into()], vec![TAG_B.into()]];
-    let matches = db
-        .list_tag_entity_groups_in_scope(&groups, EntityFilter::All, Some(&scope))
-        .await
-        .unwrap();
-    assert_eq!(
-        matches
-            .iter()
-            .map(|entity| entity.id.as_str())
-            .collect::<Vec<_>>(),
-        vec!["quoted'id"]
-    );
-    assert!(
-        db.list_tag_entity_groups_in_scope(&groups, EntityFilter::All, Some(&[]))
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    let matches = db
-        .list_tag_entity_groups_in_scope(&[vec![TAG_B.into()]], EntityFilter::All, Some(&scope))
-        .await
-        .unwrap();
-    assert_eq!(matches.len(), 2);
-    assert!(matches.iter().any(|entity| entity.id == "annotation"));
-    assert!(!matches.iter().any(|entity| entity.id == "parent"));
-    let matches = db
-        .list_tag_entity_groups_in_scope(
-            &[vec![TAG_A.into(), TAG_B.into()]],
-            EntityFilter::All,
-            Some(&scope),
-        )
-        .await
-        .unwrap();
-    assert_eq!(matches.len(), 3);
+
+    let rows = db.filter_entities(EntityFilter::All).await.unwrap();
+    for (id, expected) in [
+        ("parent", vec![TAG_A]),
+        ("annotation", vec![TAG_B]),
+        ("untagged", vec![]),
+    ] {
+        let row = rows.iter().find(|row| row.id == id).unwrap();
+        assert_eq!(
+            serde_json::to_value(row).unwrap()["tag_ids"],
+            serde_json::json!(expected)
+        );
+    }
 }
 
 #[tokio::test]

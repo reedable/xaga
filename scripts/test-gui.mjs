@@ -27,7 +27,7 @@ for (const name of [
   "app_menus_theme",
   "error_console_window",
   "shortcuts_menu",
-  "sidebar_sort_menu",
+  "collection_filter_menu",
   "webview_policy",
   "ui_network_webview",
   "loader_loopback_webview",

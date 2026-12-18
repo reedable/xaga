@@ -1,16 +1,16 @@
-//! Native sort menu construction, checkmarks, and Cocoa action dispatch.
-#[path = "../src/sidebar_sort.rs"]
+//! Native filter menu construction, checkmarks, and Cocoa action dispatch.
+#[path = "../src/collection_filter.rs"]
 #[allow(dead_code, unused_imports)]
-mod sidebar_sort;
+mod collection_filter;
 
 #[cfg(not(target_os = "macos"))]
 fn main() {}
 
 #[cfg(target_os = "macos")]
 fn main() {
+    use collection_filter::CollectionFilter;
     use objc2::{MainThreadMarker, msg_send, runtime::AnyObject};
     use objc2_app_kit::NSApplication;
-    use sidebar_sort::SidebarSort;
     use std::sync::{Arc, Mutex};
     use tauri::{
         RunEvent,
@@ -22,35 +22,38 @@ fn main() {
     context.config_mut().app.windows.clear();
     let app = tauri::Builder::default()
         .on_menu_event(move |app, event| {
-            if let Some(value) = sidebar_sort::selection(event.id().as_ref()) {
-                sidebar_sort::update(app, value);
+            if let Some(value) = collection_filter::selection(event.id().as_ref()) {
+                collection_filter::update(app, value);
                 let MenuItemKind::Submenu(view) = app.menu().unwrap().get("view_menu").unwrap()
                 else {
                     panic!("View menu missing");
                 };
-                for id in ["sidebar_sort_unread", "sidebar_sort_name"] {
+                for id in [
+                    "collection_filter_unread",
+                    "collection_filter_saved",
+                    "collection_filter_all",
+                ] {
                     let MenuItemKind::Check(item) = view.get(id).unwrap() else {
                         panic!("check item missing");
                     };
                     assert_eq!(
                         item.is_checked().unwrap(),
-                        sidebar_sort::selection(id) == Some(value)
+                        collection_filter::selection(id) == Some(value)
                     );
                     assert!(item.is_enabled().unwrap());
                 }
                 let mut values = captured.lock().unwrap();
                 values.push(value);
-                if values.len() == 2 {
+                if values.len() == 3 {
                     app.exit(0);
                 }
             }
         })
         .setup(|app| {
-            let sort = sidebar_sort::build(app.handle())?;
-            assert!(sort[0].is_checked()?);
-            assert!(!sort[1].is_checked()?);
-            assert_eq!(sort[0].id().as_ref(), "sidebar_sort_unread");
-            assert_eq!(sort[1].id().as_ref(), "sidebar_sort_name");
+            let [unread, saved, all] = collection_filter::build(app.handle())?;
+            assert!(!unread.is_checked()?);
+            assert!(!saved.is_checked()?);
+            assert!(all.is_checked()?);
             let show = CheckMenuItem::with_id(
                 app,
                 "show_sidebar",
@@ -64,13 +67,14 @@ fn main() {
                 "view_menu",
                 "View",
                 true,
-                &[&show, &sort[0], &sort[1]],
+                &[&show, &unread, &saved, &all],
             )?;
             app.set_menu(Menu::with_items(app, &[&view])?)?;
-            // Same update operation used by successful UI preference writes and startup restore.
-            sidebar_sort::update(app.handle(), SidebarSort::Alphabetical);
-            assert!(!sort[0].is_checked()?);
-            assert!(sort[1].is_checked()?);
+            // The operation behind the command the UI calls when its filter changes.
+            collection_filter::update(app.handle(), CollectionFilter::Saved);
+            assert!(!unread.is_checked()?);
+            assert!(saved.is_checked()?);
+            assert!(!all.is_checked()?);
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_secs(15)).await;
@@ -91,14 +95,19 @@ fn main() {
                 let view: *mut AnyObject = msg_send![item, submenu];
                 let _: () = msg_send![view, performActionForItemAtIndex: 1isize];
                 let _: () = msg_send![view, performActionForItemAtIndex: 2isize];
+                let _: () = msg_send![view, performActionForItemAtIndex: 3isize];
             }
         }
         if matches!(event, RunEvent::Exit) {
             assert_eq!(
                 *received.lock().unwrap(),
-                [SidebarSort::Unread, SidebarSort::Alphabetical]
+                [
+                    CollectionFilter::Unread,
+                    CollectionFilter::Saved,
+                    CollectionFilter::All
+                ]
             );
-            println!("PASS: native sidebar sort menu synchronization and dispatch");
+            println!("PASS: native collection filter menu synchronization and dispatch");
         }
     });
 }

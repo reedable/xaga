@@ -1,4 +1,4 @@
-import { control } from "./fixtures";
+import { expectFilter, selectFilter, control } from "./fixtures";
 import {
   test,
   expect,
@@ -15,54 +15,52 @@ test("Back and Forward restore Topic articles without restoring list filters", a
   page,
 }) => {
   await startCapture(page, "light", "topic-matches");
+  await selectFilter(page, "unread");
   await openArticle(page, water);
   await control(page, "button", "sidebar-topics-toggle").click();
   await control(page, "list", "sidebar-topics-list")
     .getByRole("button", { name: "Everyday discoveries", exact: true })
     .click();
-  const unread = control(page, "button", "filter-unread");
-  const all = control(page, "button", "filter-all");
-  const saved = control(page, "button", "filter-saved");
-  await expect(unread).toHaveAttribute("aria-pressed", "true");
+  await expectFilter(page, "unread");
   await openArticle(page, garden);
   // Reading marks the article read but keeps the open list stable.
   await expect(articleButton(page, garden)).toBeVisible();
   const historyIndex = await page.evaluate(() => history.state.idx);
-  await all.click();
+  await selectFilter(page, "all");
   await expect(articleButton(page, water)).toBeVisible();
   expect(await page.evaluate(() => history.state.idx)).toBe(historyIndex);
   await openArticle(page, water);
-  await saved.click();
-  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await selectFilter(page, "saved");
+  await expectFilter(page, "saved");
   await expect(articleButton(page, water)).toHaveCount(0);
   await expect(articleButton(page, garden)).toBeVisible();
   await control(page, "button", "back").click();
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     garden
   );
-  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await expectFilter(page, "saved");
   await control(page, "button", "back").click();
   // Collection browsing did not add a step: this restores the earlier article in All items.
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     water
   );
-  await unread.click();
-  await expect(unread).toHaveAttribute("aria-pressed", "true");
+  await selectFilter(page, "unread");
+  await expectFilter(page, "unread");
   await control(page, "button", "forward").click();
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     garden
   );
-  await expect(unread).toHaveAttribute("aria-pressed", "true");
+  await expectFilter(page, "unread");
   await expect(articleButton(page, garden)).toHaveCount(0);
   await control(page, "button", "forward").click();
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     water
   );
-  await expect(unread).toHaveAttribute("aria-pressed", "true");
+  await expectFilter(page, "unread");
   // The active filter also survives an ordinary collection change.
-  await all.click();
+  await selectFilter(page, "all");
   await control(page, "button", "all-items").click();
-  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expectFilter(page, "all");
 });
 
 test("only history restoration scrolls the selected entity into view", async ({
@@ -70,7 +68,7 @@ test("only history restoration scrolls the selected entity into view", async ({
 }) => {
   await page.setViewportSize({ width: 1440, height: 420 });
   await startCapture(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, garden);
   const wood = "Making room for a workshop";
   // Constrain the list so the small shared fixture requires scrolling.
@@ -126,7 +124,7 @@ test("collection browsing leaves article history and saved collection snapshots 
   page,
 }) => {
   await startCapture(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, garden);
   const gardenHistory = await page.evaluate(() =>
     structuredClone(history.state)
@@ -168,8 +166,5 @@ test("collection browsing leaves article history and saved collection snapshots 
   await expect(
     page.getByText("Field notes", { exact: true }).filter({ visible: true })
   ).toBeVisible();
-  await expect(control(page, "button", "filter-all")).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+  await expectFilter(page, "all");
 });

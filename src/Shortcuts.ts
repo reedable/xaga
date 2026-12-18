@@ -6,14 +6,14 @@ export const ALL_ENTITIES: Shortcut = {
   createdAt: new Date(0).toISOString(),
   entryCount: 0,
   unreadCount: 0,
-  filter: "unread",
+  savedCount: 0,
+  filter: "all",
 };
 
 export const TRASH: Shortcut = {
   ...ALL_ENTITIES,
   id: "__TRASH__",
   title: "Trash",
-  filter: "all",
 };
 
 export const SHORTCUTS: Shortcut[] = [ALL_ENTITIES, TRASH];

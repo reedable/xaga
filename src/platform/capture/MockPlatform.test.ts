@@ -17,6 +17,7 @@ describe("capture platform", () => {
     expect(await platform.getAllEntitiesCounts()).toEqual({
       entryCount: 3,
       unreadCount: 1,
+      savedCount: (await platform.listAllEntities(signal(), "saved")).length,
     });
     expect((await platform.listFeeds(signal()))[0].unreadCount).toBe(1);
     expect(
@@ -160,6 +161,7 @@ describe("capture platform", () => {
     expect(await platform.getAllEntitiesCounts()).toEqual({
       entryCount: 3,
       unreadCount: 2,
+      savedCount: (await platform.listAllEntities(signal(), "saved")).length,
     });
     expect(
       (await platform.readArticleScope(signal(), "garden")).createdAt

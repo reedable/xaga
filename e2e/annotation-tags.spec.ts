@@ -1,4 +1,6 @@
 import {
+  selectFilterFromMenu,
+  selectFilter,
   waitForCaptureReady,
   control,
   setSidebarVisible,
@@ -44,7 +46,7 @@ test("assigns Annotation tags, browses the passage, and retains tags through rec
     { name: "Passages", exact: true }
   );
   await tagRow.click();
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   const passage = page.getByRole("button", { name: /^Small changes/ });
   await expect(passage).toBeVisible();
   await passage.click();
@@ -67,7 +69,7 @@ test("shows annotation assignments read-only in the narrow drawer", async ({
   ).click();
   await waitForCaptureReady(page);
   await setSidebarVisible(page, false);
-  await control(page, "button", "filter-all").click();
+  await selectFilterFromMenu(page, "all");
   await openArticle(page, "Making room for a workshop");
   await reader(page).locator("mark").first().click();
   const opener = control(page, "button", "annotation-details");
@@ -119,31 +121,61 @@ test("groups Article tags and keeps chips from shifting when selected", async ({
       };
     })
   );
-  expect(lines).toHaveLength(4);
+  expect(lines).toHaveLength(2);
   for (const line of lines) {
     expect(line.style).toBe("solid");
     expect(line.width).toBeGreaterThan(0);
     expect(line.color).not.toBe("rgba(0, 0, 0, 0)");
   }
+  const spacing = await tags.evaluate((group) => {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const rowGap = parseFloat(getComputedStyle(group).rowGap) / rem;
+    const items = [...group.children];
+    const gaps = items.flatMap((item, index) => {
+      const before = items[index - 1];
+      const after = items[index + 1];
+      if (item.tagName !== "DIV" || !before || !after) return [];
+      return [
+        (item.getBoundingClientRect().top -
+          before.getBoundingClientRect().bottom) /
+          rem,
+        (after.getBoundingClientRect().top -
+          item.getBoundingClientRect().bottom) /
+          rem,
+      ];
+    });
+    return { rowGap, gaps };
+  });
+  expect(spacing.gaps).toHaveLength(4);
+  for (const gap of spacing.gaps) expect(gap).toBeGreaterThan(spacing.rowGap);
+  await expect(tags.locator("svg")).toHaveCount(0);
+  const borderWidth = () =>
+    tags
+      .getByRole("button", { name: "Apple", exact: true })
+      .evaluate((item) => parseFloat(getComputedStyle(item).borderTopWidth));
+  const assignedBorder = await borderWidth();
   const apple = tags.getByRole("button", { name: "Apple", exact: true });
   const apricot = tags.getByRole("button", { name: "Apricot", exact: true });
   const geometry = async () =>
     tags.getByRole("button").evaluateAll((items) =>
       items.map((item) => {
         const box = item.getBoundingClientRect();
-        const label = item.querySelector("span")!.getBoundingClientRect();
+        const span = item.querySelector("span")!;
+        const label = span.getBoundingClientRect();
+        const padding = parseFloat(getComputedStyle(span).paddingLeft);
         return {
           name: item.textContent,
           left: box.left,
           top: box.top,
           width: box.width,
-          label: label.left - box.left,
+          text: label.left + padding - box.left,
         };
       })
     );
   const before = await geometry();
   await apple.click();
   await expect(apple).toHaveAttribute("aria-pressed", "false");
+  expect(await borderWidth()).toBeLessThan(assignedBorder);
   expect(await geometry()).toEqual(before);
   await apple.click();
   await expect(apple).toHaveAttribute("aria-pressed", "true");

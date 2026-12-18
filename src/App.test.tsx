@@ -39,8 +39,8 @@ vi.mock("./components/sidebar/LibraryUpgradeControl", () => ({
 vi.mock("./AppLayout", () => ({
   AppLayout: () => <div data-testid="app-layout" />,
 }));
-vi.mock("./providers/SidebarSortProvider", () => ({
-  SidebarSortProvider: ({ children }: { children: ReactNode }) => children,
+vi.mock("./providers/CollectionFilterProvider", () => ({
+  CollectionFilterProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("./providers/ExpandedListProvider", () => ({
   ExpandedListProvider: ({ children }: { children: ReactNode }) => children,
@@ -57,6 +57,12 @@ vi.mock("./providers/TopicsProvider", () => ({
 }));
 vi.mock("./providers/TagsProvider", () => ({
   TagsProvider: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("./providers/TagCountsProvider", () => ({
+  TagCountsProvider: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("./providers/HistoryCountsProvider", () => ({
+  HistoryCountsProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("./providers/SitesProvider", () => ({
   SitesProvider: ({

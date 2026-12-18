@@ -54,28 +54,40 @@ export type TagGroup = { key: string; tags: Tag[] };
 
 const compareNames = (a: string, b: string) => a.localeCompare(b);
 
-// Groups tags by their first Unicode code point, lowercased as tag identity is.
-// Names are not normalized. Groups for symbols (neither a letter nor a decimal
-// digit) come first; all groups and their tags use the Inspector's comparator.
+// Returns a new list of the tags sorted by name with `localeCompare`. The input
+// order, which is the registry's saved order, is unchanged.
+export function sortTagsByName(tags: Tag[]): Tag[] {
+  return [...tags].sort((a, b) => compareNames(a.name, b.name));
+}
+
+// Groups tags for the Inspector in this order: one group per first character
+// that is a symbol (neither a letter nor a Unicode decimal digit), then one
+// group of tags starting with a decimal digit, then one group of all other tags.
+// A character is a Unicode code point, lowercased as tag identity is. Names are
+// not normalized. Symbol groups follow the order of `sortTagsByName` on their
+// keys, and the tags within every group keep the order of `sortTagsByName`.
 export function groupTagsByFirstCharacter(tags: Tag[]): TagGroup[] {
-  const groups = new Map<string, Tag[]>();
-  for (const tag of tags) {
+  const symbols = new Map<string, Tag[]>();
+  const digits: Tag[] = [];
+  const others: Tag[] = [];
+  for (const tag of sortTagsByName(tags)) {
     const codePoint = tag.name.codePointAt(0);
-    const key =
-      codePoint === undefined
-        ? ""
-        : String.fromCodePoint(codePoint).toLowerCase();
-    const group = groups.get(key);
-    if (group) group.push(tag);
-    else groups.set(key, [tag]);
+    const first =
+      codePoint === undefined ? "" : String.fromCodePoint(codePoint);
+    if (/^\p{Nd}/u.test(first)) digits.push(tag);
+    else if (/^\p{L}/u.test(first)) others.push(tag);
+    else {
+      const key = first.toLowerCase();
+      const group = symbols.get(key);
+      if (group) group.push(tag);
+      else symbols.set(key, [tag]);
+    }
   }
-  const isSymbol = (key: string) => !/^[\p{L}\p{Nd}]/u.test(key);
-  const keys = [...groups.keys()].sort(compareNames);
   return [
-    ...keys.filter(isSymbol),
-    ...keys.filter((key) => !isSymbol(key)),
-  ].map((key) => ({
-    key,
-    tags: groups.get(key)!.sort((a, b) => compareNames(a.name, b.name)),
-  }));
+    ...[...symbols.keys()]
+      .sort(compareNames)
+      .map((key) => ({ key, tags: symbols.get(key)! })),
+    ...(digits.length ? [{ key: "digits", tags: digits }] : []),
+    ...(others.length ? [{ key: "others", tags: others }] : []),
+  ];
 }

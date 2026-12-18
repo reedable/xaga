@@ -19,7 +19,11 @@ export type ManagedEntity = Entity & {
 // ── Capabilities ─────────────────────────────────────────────────────────────────
 export type WebResource = ManagedEntity & { url: string }; // has a URL
 export type Document = ManagedEntity & { content: string }; // has body content
-export type Countable = { entryCount: number; unreadCount: number }; // authoritative summary stats
+export type Countable = {
+  entryCount: number;
+  unreadCount: number;
+  savedCount: number;
+}; // authoritative summary stats
 export type Pinnable = ManagedEntity & { isPinned: boolean };
 export type Colorable = ManagedEntity & { color?: string }; // Annotation (highlight), bookmarked Entry, Note
 
@@ -127,6 +131,7 @@ export type Note = Document &
 export type Annotation = Document &
   Colorable & {
     readonly __kind: "annotation";
+    isSaved?: boolean;
     tagIds?: string[];
     reference: ManagedEntity["id"]; // parent article id
     text: string[]; // highlighted span(s); the title derives from these

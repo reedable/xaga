@@ -7,7 +7,8 @@ import type {
   SavedHistoryDestination,
 } from "../readingHistory";
 import type { FetchSettings, FetchSettingChange } from "./fetchSettings";
-import type { SidebarSortMode } from "../sidebarSort";
+import type { CollectionFilter } from "../collectionFilter";
+import type { Counts } from "../utils/collectionCounts";
 import type { ImageRecovery } from "../text/imageReferences";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { createContext, useContext } from "react";
@@ -82,6 +83,7 @@ export type CreateTopicInput = Omit<
   | "id"
   | "createdAt"
   | "unreadCount"
+  | "savedCount"
   | "entryCount"
   | "isPinned"
   | "__kind"
@@ -103,14 +105,14 @@ export type LibraryStatus = {
   pendingTarget: string | null;
   readOnlyCause: LibraryReadOnlyCause | null;
   metadataError: string | null;
-  layoutUpgradeRequired: boolean;
+  openBlocked: boolean;
 };
 export type LibraryUpgrade =
   | { state: "idle" }
   | {
       state: "running";
       progress: {
-        phase: "preparing" | "converting" | "finishing";
+        phase: "backing_up" | "preparing" | "converting" | "finishing";
         converted: number;
         unchanged: number;
         reconciled: number;
@@ -161,7 +163,7 @@ export interface Platform {
   getLibraryStatus(): Promise<LibraryStatus>;
   continueLibraryReadOnly(): Promise<void>;
   getLibraryUpgrade(): Promise<LibraryUpgrade>;
-  startLibraryUpgrade(path: string): Promise<LibraryUpgrade>;
+  startLibraryUpgrade(path: string, backup: boolean): Promise<LibraryUpgrade>;
   restartAfterLibraryUpgrade(): Promise<string | null>;
   setLibrary(path: string): Promise<string>;
   /** Whether this instance is read-only for the open library (another xaga
@@ -220,9 +222,15 @@ export interface Platform {
     period: HistoryPeriod,
     asOf: string,
     after: HistoryPosition | null,
-    savedOnly: boolean,
+    filter: CollectionFilter,
     text: string
   ): Promise<HistoryPage>;
+  /** The counts of each period, in the order requested. */
+  countHistoryEntries(
+    signal: AbortSignal,
+    periods: HistoryPeriod[],
+    asOf: string
+  ): Promise<Counts[]>;
   onEmbeddingStartupChanged(
     callback: (status: EmbeddingStartupStatus) => void
   ): Promise<UnlistenFn>;
@@ -354,6 +362,10 @@ export interface Platform {
   ): Promise<void>;
   listTopics(signal: AbortSignal): Promise<Topic[]>;
   readTopic(signal: AbortSignal, id: string): Promise<Topic>;
+  listSimilarTopics(
+    signal: AbortSignal,
+    id: string
+  ): Promise<Pick<Topic, "id" | "title">[] | null>;
   listTopicEntities(
     signal: AbortSignal,
     id: string,
@@ -415,10 +427,10 @@ export interface Platform {
   setHtmlReaderFontFamily(value: string): Promise<void>;
   setHtmlReaderFontSize(value: number): Promise<void>;
   setHtmlReaderLineHeight(value: number): Promise<void>;
-  getSidebarSort(): Promise<SidebarSortMode>;
-  setSidebarSort(value: SidebarSortMode): Promise<void>;
-  onSidebarSortChanged(
-    callback: (value: SidebarSortMode) => void
+  /** Checks the native View menu's item for the current filter. */
+  setCollectionFilterMenu(value: CollectionFilter): Promise<void>;
+  onCollectionFilterSelected(
+    callback: (value: CollectionFilter) => void
   ): Promise<UnlistenFn>;
   getShowSidebar(): Promise<boolean>;
   setShowSidebar(value: boolean): Promise<void>;
@@ -512,10 +524,11 @@ export interface Platform {
   listTagEntities(
     signal: AbortSignal,
     tagIds: string[],
-    filter?: Filter,
-    entityIds?: string[]
+    filter?: Filter
   ): Promise<ListEntity[]>;
   countTagUnread(signal: AbortSignal, tagIds: string[]): Promise<number>;
+  /** The counts of every Tag that has an unread or Saved item. */
+  countTags(signal: AbortSignal): Promise<({ id: string } & Counts)[]>;
   readTagStatus(signal: AbortSignal): Promise<TagSnapshot>;
   renameTag(id: string, name: string): Promise<TagSnapshot>;
   deleteTag(id: string, smartFolderIds: string[]): Promise<TagSnapshot>;

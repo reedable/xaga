@@ -491,7 +491,40 @@ mod tests {
         // try_acquire must succeed on the *new* inode despite the old lock
         // still being held — they are different inodes.
         let lock = FileLock::try_acquire(path.clone()).expect("acquire new inode");
-        assert!(is_path_inode(&lock._file, &path));
+        assert!(is_path_inode(&lock.file, &path));
+    }
+
+    /// A child process holds copies of open handles until it executes its program, so a
+    /// lock released only by closing its handle stays held for that moment.
+    #[cfg(unix)]
+    #[test]
+    fn dropping_a_lock_releases_it_while_child_processes_start() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let done = AtomicBool::new(false);
+        let refused = std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    while !done.load(Ordering::Relaxed) {
+                        std::process::Command::new("/usr/bin/true")
+                            .status()
+                            .unwrap();
+                    }
+                });
+            }
+            let start = std::time::Instant::now();
+            let mut refused = 0;
+            while start.elapsed() < std::time::Duration::from_secs(1) {
+                match FileLock::try_acquire(path.clone()) {
+                    Some(lock) => drop(lock),
+                    None => refused += 1,
+                }
+            }
+            done.store(true, Ordering::Relaxed);
+            refused
+        });
+        assert_eq!(refused, 0);
     }
 
     #[cfg(unix)]
@@ -508,7 +541,7 @@ mod tests {
             .unwrap();
 
         // Continuity: the returned lock's inode is the path's inode.
-        assert!(is_path_inode(&new_lock._file, &path));
+        assert!(is_path_inode(&new_lock.file, &path));
         assert_eq!(fs::read(&path).unwrap(), b"new");
         // The tmp is gone (renamed into place).
         assert!(!path.with_file_name("settings.json.tmp").exists());
@@ -520,7 +553,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             contender.metadata().unwrap().ino(),
-            new_lock._file.metadata().unwrap().ino()
+            new_lock.file.metadata().unwrap().ino()
         );
         assert!(contender.try_lock_exclusive().is_err());
     }
@@ -591,12 +624,14 @@ mod tests {
 /// Windows, via the `fs2` crate. Only one process can hold it at a time.
 ///
 /// The lock is tied to the open file handle, not the file contents, so the OS
-/// releases it automatically when the handle is dropped — including on crashes,
-/// hard kills, or any other abnormal exit. There are no stale lock files to clean
-/// up manually.
+/// releases it when the process ends — including on crashes, hard kills, or any
+/// other abnormal exit. There are no stale lock files to clean up manually.
+/// Dropping the value unlocks explicitly: a child process being started holds
+/// copies of open handles, and closing ours alone would leave the lock held until
+/// the child runs its program.
 pub struct FileLock {
     // The lock is held for as long as this handle is alive.
-    _file: File,
+    file: File,
     // Retain the legacy library lock throughout a directory-layout transition.
     retained_lock: Option<Box<FileLock>>,
 }
@@ -604,7 +639,7 @@ pub struct FileLock {
 impl FileLock {
     /// Whether `path` still names the file this lock is held on.
     pub(crate) fn is_current(&self, path: &Path) -> bool {
-        is_path_inode(&self._file, path)
+        is_path_inode(&self.file, path)
     }
 
     pub(crate) fn retain(&mut self, previous: Option<FileLock>) {
@@ -635,13 +670,20 @@ impl FileLock {
 
             if is_path_inode(&file, &path) {
                 return Some(Self {
-                    _file: file,
+                    file,
                     retained_lock: None,
                 });
             }
             // Stale: the path was renamed-over while we acquired. Drop (which
             // releases the lock) and retry on the new inode.
         }
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        // Closing the handle still releases the lock if this fails.
+        let _ = FileExt::unlock(&self.file);
     }
 }
 
@@ -726,7 +768,7 @@ pub fn write_locked(
     let retained_lock = held.retained_lock.take();
     drop(held);
     Ok(FileLock {
-        _file: tmp,
+        file: tmp,
         retained_lock,
     })
 }

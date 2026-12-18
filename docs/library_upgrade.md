@@ -18,18 +18,15 @@ change that only adds optional data and rewrites no existing file.
 
 The app compares the stored version with its own:
 
-| Library state                                       | What the app offers                       |
-| --------------------------------------------------- | ----------------------------------------- |
-| Same version                                        | Normal use, if it can take the write lock |
-| Older version, or no version recorded               | **Upgrade**                               |
-| Unfinished upgrade to this version or older         | **Upgrade**                               |
-| Newer version, or unfinished upgrade to a newer one | **Upgrade Xaga**                          |
-| Unreadable or malformed version metadata            | An explanation of the error               |
+| Library state                                          | What the app offers                       |
+| ------------------------------------------------------ | ----------------------------------------- |
+| Same version                                           | Normal use, if it can take the write lock |
+| Supported older version or resumable upgrade           | **Backup and Upgrade** or **Upgrade**     |
+| Newer version or upgrade target                        | **Upgrade Xaga**                          |
+| Version 0.17 or earlier, unknown version or old layout | **Quit**                                  |
 
-In every state other than normal use, Xaga makes no ordinary writes to the
-library. You can usually browse it read-only. An upgrade that moves files must
-finish before you can browse; the move to the `metadata/` and `.xaga/`
-[directory layout](architecture/library/library_layout.md) is one.
+Supported libraries can usually be browsed read-only during a version mismatch
+or when another process holds the write lock.
 
 ## What an upgrade does
 
@@ -68,20 +65,30 @@ restore the complete backup you made before upgrading.
 
 ## Upgrade in Xaga
 
-1. Back up the entire library folder and close other Xaga windows.
-2. Open the library. A read-only explanation appears before model initialization
-   or download. For an old directory layout, choose **Upgrade**, **Choose another Library**,
-   or **Quit**. Conversion must finish before browsing; **Continue read-only**
-   remains available for compatible new-layout libraries when applicable. The sidebar's **Read-only** button reopens this
-   dialog.
-3. Read the target version and backup instructions before choosing **Upgrade**.
-4. Keep Xaga open while it reports conversion and cache reconciliation progress.
-   Closing Xaga cannot roll back committed changes.
-5. After success, Xaga restarts and reopens the same library. Startup checks its
-   version and write lock again; another writer can keep it read-only.
+1. Close other Xaga windows using the library.
+2. Open the library and read the target version. The dialog appears before model
+   initialization or download. **Continue read-only** lets you browse supported
+   libraries. The sidebar’s **Read-only** button reopens the dialog.
+3. Choose **Backup and Upgrade** to create a backup before conversion, or choose
+   **Upgrade** if you have already made a backup.
+4. Keep Xaga open while it reports progress. After success, Xaga restarts and
+   checks the same library’s version and write lock again.
+
+**Backup and Upgrade** saves a compressed archive beside the library folder.
+For example, `MyLibrary-0.123-20261217_090000.tgz` uses the library’s version from
+before the upgrade and the local date and time. It extracts to one folder named
+`MyLibrary-0.123-20261217_090000`. The backup excludes `.xaga`, which contains
+the index files. Those files can be rebuilt. The archive skips symbolic links,
+special files, and unreadable files.
+
+A backup error leaves conversion untouched. Resolve the problem and choose
+**Backup and Upgrade** again. An existing archive with the same name is
+preserved. A file ending in `.tgz.wip` has not been published and is left in place
+after a failure or interruption. An archive made on retry may contain changes
+from the earlier attempt and restores the same pending upgrade state.
 
 If conversion fails, inspect **Upgrade problems**, resolve the reported problems,
-and choose **Retry Library Upgrade**.
+and choose **Retry Library Upgrade** or **Backup and Upgrade**.
 
 **Upgrade Xaga** opens the
 [Xaga Releases page](https://github.com/reedable/xaga/releases) in your default
@@ -95,7 +102,7 @@ unavailable features and hides unknown counts.
 
 ## Upgrade from the CLI
 
-Close other library users, back up the complete library, and run the CLI matching
+Close other library users, back up the library, and run the CLI matching
 your destination app version:
 
 ```sh

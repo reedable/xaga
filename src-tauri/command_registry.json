@@ -72,6 +72,7 @@
     "commands::library::clear_reading_history",
     "commands::library::list_history_years",
     "commands::library::list_history_entries",
+    "commands::library::count_history_entries",
     "commands::library::record_history_visit",
     "commands::library::get_history_navigation",
     "commands::library::find_history_destination",
@@ -97,8 +98,7 @@
     "commands::settings::set_html_reader_font_size",
     "commands::settings::set_html_reader_line_height",
     "commands::settings::get_show_sidebar",
-    "commands::settings::get_sidebar_sort",
-    "commands::settings::set_sidebar_sort",
+    "commands::settings::set_collection_filter_menu",
     "commands::settings::set_show_sidebar",
     "commands::settings::get_allowed_domains",
     "commands::settings::set_allowed_domains",
@@ -124,6 +124,7 @@
     "commands::topics::read_topic",
     "commands::topics::delete_topic",
     "commands::topics::list_topic_entities",
+    "commands::topics::list_similar_topics",
     "commands::embeddings::search_by_entity",
     "commands::embeddings::search_by_text",
     "commands::embeddings::search_similar_topics",
@@ -150,6 +151,7 @@
     "commands::tags::set_annotation_tag",
     "commands::tags::set_entry_tag",
     "commands::tags::list_tag_entities",
-    "commands::tags::count_tag_unread"
+    "commands::tags::count_tag_unread",
+    "commands::tags::count_tags"
   ]
 }

@@ -89,6 +89,7 @@ pub async fn list_topics(state: State<'_, AppState>) -> Result<Vec<Topic>, AppEr
             .iter()
             .filter(|entity| unread.contains(&entity.id))
             .count();
+        topic.saved_count = entities.iter().filter(|entity| entity.is_saved).count();
     }
 
     Ok(topics)
@@ -149,4 +150,20 @@ pub async fn list_topic_entities(
     )
     .await
     .map_err(AppError::from)
+}
+
+#[tauri::command]
+pub async fn list_similar_topics(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<Option<Vec<xaga_core::query::topics::SimilarTopic>>, AppError> {
+    let _indexing = state.require_document_indexing().await?;
+    let path = crate::settings_path()?;
+    let threshold = crate::load_settings(&path)
+        .inspector_topic_similarity_threshold
+        .unwrap_or(0.8);
+    Ok(
+        xaga_core::query::topics::list_similar_topics(&state.library_path(), &id, threshold)
+            .await?,
+    )
 }

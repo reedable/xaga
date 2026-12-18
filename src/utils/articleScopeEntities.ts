@@ -75,6 +75,8 @@ export async function articleScopeEntities(
     ...annotations.map(({ annotation }) => ({
       __kind: "annotation" as const,
       id: annotation.id,
+      ...(annotation.tagIds !== undefined && { tagIds: annotation.tagIds }),
+      isSaved: annotation.isSaved,
       reference: article.id,
       title: annotation.title,
       color: annotation.color,

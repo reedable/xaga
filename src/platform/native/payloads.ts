@@ -1,6 +1,6 @@
 import { ERROR_CODE, isAppError, type AppError } from "../errors";
 import { z } from "zod";
-import { SIDEBAR_SORT_MODES } from "../../sidebarSort";
+import { COLLECTION_FILTERS } from "../../collectionFilter";
 import type { PinNode } from "../../pins";
 import type {
   ArticleDiagnostic,
@@ -77,6 +77,7 @@ export const FeedSchema = ManagedEntitySchema.extend({
   url: z.string(),
   entry_count: z.number(),
   unread_count: z.number(),
+  saved_count: z.number(),
   is_pinned: z.boolean(),
 });
 
@@ -94,6 +95,7 @@ export const toFeed = (data: z.infer<typeof FeedSchema>): Feed => {
     url: data.url,
     entryCount: data.entry_count,
     unreadCount: data.unread_count,
+    savedCount: data.saved_count,
     isPinned: data.is_pinned,
     members: [],
   };
@@ -102,7 +104,7 @@ export const toFeed = (data: z.infer<typeof FeedSchema>): Feed => {
 export const EntrySchema = ManagedEntitySchema.extend({
   reference: z.string().nullable().optional(),
   tag_ids: z.array(z.string()).optional(),
-  is_saved: z.boolean().optional(),
+  is_saved: z.boolean(),
   url: z.string(),
   published_at: z.string().nullable(),
   description: z.string().nullable(),
@@ -119,12 +121,14 @@ export const ReadEntryImagesSchema = z.array(z.string().nullable());
 export const AllEntitiesCountsSchema = z.object({
   entry_count: z.number(),
   unread_count: z.number(),
+  saved_count: z.number(),
 });
 
 const SiteSchema = z.object({
   hostname: z.string(),
   entry_count: z.number(),
   unread_count: z.number(),
+  saved_count: z.number(),
 });
 
 const toSite = (data: z.infer<typeof SiteSchema>): Site => ({
@@ -133,6 +137,7 @@ const toSite = (data: z.infer<typeof SiteSchema>): Site => ({
   title: data.hostname,
   entryCount: data.entry_count,
   unreadCount: data.unread_count,
+  savedCount: data.saved_count,
 });
 
 export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
@@ -141,7 +146,7 @@ export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
     __kind: "entry",
     reference: data.reference,
     ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
-    ...(data.is_saved !== undefined && { isSaved: data.is_saved }),
+    isSaved: data.is_saved,
     url: data.url,
     publishedAt: data.published_at ?? undefined,
     description: data.description ?? undefined,
@@ -157,9 +162,14 @@ export const TopicSchema = ManagedEntitySchema.extend({
   threshold: z.number().nullable().optional(),
   entry_count: z.number(),
   unread_count: z.number(),
+  saved_count: z.number(),
   is_pinned: z.boolean(),
   members: z.array(ReferenceSchema).optional(),
 });
+
+export const SimilarTopicsSchema = z
+  .array(TopicSchema.pick({ id: true, title: true }))
+  .nullable();
 
 export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
   ...toManagedEntity(data),
@@ -168,11 +178,13 @@ export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
   threshold: data.threshold ?? undefined,
   entryCount: data.entry_count,
   unreadCount: data.unread_count,
+  savedCount: data.saved_count,
   isPinned: data.is_pinned,
   members: data.members ?? [],
 });
 
 const AnnotationSchema = z.object({
+  is_saved: z.boolean(),
   tag_ids: z.array(z.string()).optional(),
   id: z.string(),
   title: z.string(),
@@ -186,6 +198,7 @@ const AnnotationSchema = z.object({
 
 const toAnnotation = (data: z.infer<typeof AnnotationSchema>): Annotation => ({
   __kind: "annotation",
+  isSaved: data.is_saved,
   ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
   id: data.id,
   title: data.title,
@@ -198,7 +211,8 @@ const toAnnotation = (data: z.infer<typeof AnnotationSchema>): Annotation => ({
 });
 
 export const ListEntitySchema = z.object({
-  is_saved: z.boolean().optional(),
+  tag_ids: z.array(z.string()).optional(),
+  is_saved: z.boolean(),
   effective_at: z.string().nullable().optional(),
   id: z.string(),
   title: z.string(),
@@ -217,7 +231,9 @@ export const toListEntity = (
     ? // annotation row -> PartialAnnotation
       {
         __kind: "annotation",
+        isSaved: data.is_saved,
         id: data.id,
+        ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
         reference: data.reference,
         title: data.title,
         color: data.color ?? "",
@@ -231,8 +247,9 @@ export const toListEntity = (
       {
         __kind: "entry",
         reference: undefined,
-        ...(data.is_saved !== undefined && { isSaved: data.is_saved }),
+        isSaved: data.is_saved,
         id: data.id,
+        ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
         title: data.title,
         createdAt: data.created_at,
         ...(data.effective_at === undefined
@@ -245,6 +262,7 @@ export const toListEntity = (
       };
 
 export const PartialAnnotationSchema = z.object({
+  is_saved: z.boolean(),
   id: z.string(),
   reference: z.string(),
   title: z.string(),
@@ -257,6 +275,7 @@ export const toPartialAnnotation = (
   data: z.infer<typeof PartialAnnotationSchema>
 ): PartialAnnotation => ({
   __kind: "annotation",
+  isSaved: data.is_saved,
   id: data.id,
   reference: data.reference,
   title: data.title,
@@ -270,6 +289,7 @@ export const toPartialAnnotation = (
 // `url` is the row's `source` column (the parent article url), flattened from the
 // EmbeddedEntry `entry.url` by the Rust query path.
 const EmbeddedAnnotationResultSchema = z.object({
+  is_saved: z.boolean(),
   id: z.string(),
   title: z.string(),
   created_at: z.string(),
@@ -285,6 +305,7 @@ const toEmbeddedAnnotationResult = (
   data: z.infer<typeof EmbeddedAnnotationResultSchema>
 ) => ({
   __kind: "annotation" as const,
+  isSaved: data.is_saved,
   id: data.id,
   title: data.title,
   createdAt: data.created_at,
@@ -441,9 +462,15 @@ export const AnnotationReplacementSchema = z.object({
   entity: ListEntitySchema.transform(toListEntity),
 });
 
-export const SidebarSortSchema = z.enum(SIDEBAR_SORT_MODES);
+export const CollectionFilterSchema = z.enum(COLLECTION_FILTERS);
 export const TagIdsSchema = z.array(z.uuid({ version: "v4" }));
 export const CountSchema = z.number().int().nonnegative();
+const CountsSchema = z.object({
+  unreadCount: CountSchema,
+  savedCount: CountSchema,
+});
+export const HistoryCountsSchema = z.array(CountsSchema);
+export const TagCountsSchema = z.array(CountsSchema.extend({ id: z.string() }));
 
 export const AddedFeedSchema = z.object({
   feed: FeedSchema.transform(toFeed),
@@ -583,5 +610,6 @@ export const SmartFolderSchema = z.object({
 export const SmartFoldersSchema = z.array(SmartFolderSchema);
 export const SmartFolderEvaluationSchema = z.object({
   unreadCount: CountSchema,
+  savedCount: CountSchema,
   entities: ListEntitiesSchema,
 });

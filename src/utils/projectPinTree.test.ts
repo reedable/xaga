@@ -2,9 +2,11 @@ import { expect, it } from "vitest";
 import {
   filterPinTree,
   projectPinTree,
+  type ShortcutNode,
   type ShortcutTarget,
 } from "./projectPinTree";
-import type { PinNode } from "../pins";
+import { pinKey, type PinNode } from "../pins";
+import { historyCollection } from "../readingHistory";
 
 const targets = [
   {
@@ -73,7 +75,7 @@ it("sorts each container by recursive counts, counting collections separately an
   expect(pins[0].type === "group" && pins[0].children[0].type).toBe("entry");
 });
 it("retains ancestor paths, reveals matching group subtrees, and leaves the full projection unchanged", () => {
-  const tree = projectPinTree(pins, targets, "alphabetical", () => false);
+  const tree = projectPinTree(pins, targets, null, () => false);
   const filtered = filterPinTree(tree, "  feed ");
   expect(filtered.map((node) => node.title)).toEqual(["Research"]);
   expect(filtered[0].children?.map((node) => node.title)).toEqual([
@@ -116,11 +118,11 @@ it("keeps article shortcuts and existing group counts when filtering collections
     targets.map((target) =>
       target.__kind === "topic" ? { ...target, unreadCount: 0 } : target
     ),
-    "alphabetical",
+    null,
     () => false
   );
 
-  const [research] = filterPinTree(tree, "research", true);
+  const [research] = filterPinTree(tree, "research", "unread");
   expect(research.children?.map((node) => node.title)).toEqual([
     "Article",
     "Background",
@@ -128,11 +130,91 @@ it("keeps article shortcuts and existing group counts when filtering collections
   expect(research.children?.[1].children?.map((node) => node.title)).toEqual([
     "Feed",
   ]);
-  expect(filterPinTree(tree, "topic", true)).toEqual([]);
-  expect(filterPinTree(tree, "", true).map((node) => node.title)).toEqual([
+  expect(filterPinTree(tree, "topic", "unread")).toEqual([]);
+  expect(filterPinTree(tree, "", "unread").map((node) => node.title)).toEqual([
     "Research",
   ]);
-  expect(filterPinTree(tree, "article", true)[0].unreadCount).toBe(
+  expect(filterPinTree(tree, "article", "unread")[0].unreadCount).toBe(
     research.unreadCount
   );
+});
+
+it("keeps shortcuts with Saved items, the groups that hold them, and article shortcuts", () => {
+  const counts = { entryCount: 0, unreadCount: 0 };
+  const historyCounts = new Map([
+    ["today", { unreadCount: 2, savedCount: 0 }],
+    ["yearToDate", { unreadCount: 2, savedCount: 1 }],
+  ]);
+  const tree = projectPinTree(
+    [
+      {
+        type: "group",
+        id: "g",
+        title: "Mixed",
+        children: [
+          { type: "feed", id: "f" },
+          { type: "topic", id: "t" },
+          { type: "entry", id: "a" },
+        ],
+      },
+      {
+        type: "group",
+        id: "none",
+        title: "None saved",
+        children: [{ type: "tag", id: "unused" }],
+      },
+      { type: "tag", id: "used" },
+      { type: "smart-folder", id: "folder" },
+      { type: "history", id: "today" },
+      { type: "history", id: "yearToDate" },
+      { type: "history", id: "lastSevenDays" },
+      { type: "topic", id: "missing" },
+    ],
+    [
+      { ...targets[0], savedCount: 0 },
+      { ...targets[1], unreadCount: 0, savedCount: 1 },
+      { ...targets[2], savedCount: 0 },
+      {
+        __kind: "tag",
+        id: "unused",
+        title: "Unused",
+        ...counts,
+        savedCount: 0,
+      },
+      { __kind: "tag", id: "used", title: "Used", ...counts, savedCount: 3 },
+      {
+        __kind: "smart-folder",
+        id: "folder",
+        title: "Folder",
+        unavailable: false,
+        ...counts,
+        savedCount: 2,
+      },
+      historyCollection({ type: "today" }, historyCounts),
+      historyCollection({ type: "yearToDate" }, historyCounts),
+      // A period that has not been counted yet stays visible.
+      historyCollection({ type: "lastSevenDays" }, historyCounts),
+    ] as ShortcutTarget[],
+    null,
+    () => false
+  );
+  const keys = (nodes: ShortcutNode[]): string[] =>
+    nodes.flatMap((node) =>
+      node.children ? keys(node.children) : [pinKey(node.reference)]
+    );
+
+  const filtered = filterPinTree(tree, "", "saved");
+  expect(keys(filtered).sort()).toEqual([
+    "entry:a",
+    "history:lastSevenDays",
+    "history:yearToDate",
+    "smart-folder:folder",
+    "tag:used",
+    "topic:t",
+  ]);
+  expect(filtered.map((node) => node.title)).not.toContain("None saved");
+  expect(tree.find((node) => node.title === "Mixed")).toMatchObject({
+    unreadCount: 4,
+    savedCount: 1,
+  });
 });

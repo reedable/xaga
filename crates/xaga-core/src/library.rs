@@ -10,11 +10,13 @@ use std::path::{Path, PathBuf};
 
 use crate::fs::FileLock;
 
+mod backup;
 mod layout;
 mod manifest;
 pub mod reading_history;
 mod status;
 pub(crate) mod trash;
+pub use backup::backup_library;
 pub use status::{LibraryReadOnlyCause, LibraryStatus};
 mod upgrade;
 pub use manifest::{LibraryFormatError, LibraryManifest, LibraryUpgrade, LibraryVersion};

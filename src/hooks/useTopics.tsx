@@ -3,7 +3,7 @@ import { usePlatform } from "../platform/Platform";
 import type { CreateTopicInput } from "../platform/Platform";
 import TopicsContext from "../providers/TopicsContext";
 import type { Filter, Topic, TopicSort } from "../types";
-import sortByUnreadCount from "../utils/sortByUnreadCount";
+import sortByTitle from "../utils/sortByTitle";
 import { useSidebar } from "./useSidebar";
 
 export function useTopics(abortControllerRef: RefObject<AbortController>) {
@@ -25,7 +25,7 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
     async (topic: CreateTopicInput) => {
       const signal = abortControllerRef.current.signal;
       const created = await platform.createTopic(signal, topic);
-      setTopics((prev) => [...prev, created].sort(sortByUnreadCount));
+      setTopics((prev) => [...prev, created].sort(sortByTitle));
       return created;
     },
     [abortControllerRef, platform, setTopics]
@@ -51,6 +51,7 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
                 ...topic,
                 entryCount: value.entryCount,
                 unreadCount: value.unreadCount,
+                savedCount: value.savedCount,
               }
             : value
         )
@@ -80,7 +81,7 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
   );
 
   const requestTopics = useCallback(async () => {
-    const results = await listTopics(sortByUnreadCount);
+    const results = await listTopics(sortByTitle);
     if (results) setTopics(results);
   }, [listTopics, setTopics]);
 

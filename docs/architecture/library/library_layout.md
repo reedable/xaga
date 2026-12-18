@@ -114,7 +114,7 @@ through these storage contracts:
   state. Entry files own readable assignments; indexed tag IDs derive from both.
   See [Tag storage](tags.md).
 - **`smart-folders.json`** owns Smart Folder identities, user names, and criteria.
-  Members and unread counts are derived from the current library.
+  Members, unread counts and Saved counts are derived from the current library.
   `smart-folder-journal.json` holds an unfinished creation or removal; see
   [Smart Folder shortcuts](pins.md#smart-folder-shortcuts-024).
 - **`metadata/reading-history/`** owns recorded visits and saved Back/Forward
@@ -135,30 +135,34 @@ See [LanceDB write paths](../runtime/single_writer_library_lock.md#lancedb-write
 permitted producers and [Crash Consistency](../runtime/crash_consistency.md) for write
 ordering and recovery.
 
-## Conversion from the root layout
+## Backup and upgrade
 
-The explicit app/CLI converter records the pending target before relocating any
-store or database. Each move refuses an existing destination and syncs both
-parent directories; retries accept a completed move when its old path is absent.
-Conflicting manifests are reported rather than choosing a version. The manifest
-moves after the other stores. Favicon frontmatter references change from
-`../favicons/<hash>` to `../metadata/favicons/<hash>` before completion; body image
-references remain `../images/<id>/<hash>`.
+The app creates the compressed archive beside the library under the exclusive
+library lock before conversion. It preserves the directory structure under one
+root named for the library, its recorded version, and the local timestamp.
+It excludes `.xaga/`, symbolic links, special files, and unreadable files.
+A temporary file buffers one source file at a time so a read failure can be
+skipped before its tar entry is written.
 
-Conversion retains both the legacy root lock and the internal lock. A live old
-writer prevents conversion. After successful conversion the obsolete root lock
-path is removed; the internal lock remains held through the operation. Older
-executables are unsupported after conversion: old CLI commands that ignore
-format compatibility cannot be prevented from creating a new root lock. Close
-all library users before upgrading and use the matching app and CLI afterward.
+The writer creates a new `.tgz.wip` file, syncs the completed contents, renames
+it without replacing an existing `.tgz`, and syncs the parent directory.
+On failure or interruption, any remaining work file stays in place. Backup
+failure prevents conversion from starting.
 
-App startup requires this conversion before browsing, offers upgrading, selecting
-another library, or quitting, and keeps the gate closed after failure or
-interruption. Completion restarts the app before normal operations. The gate is
-specific to an unfinished layout conversion; future version differences in a
-completed new-layout library retain existing read-only behavior.
+## Historical root layout
 
-The current CLI also refuses ordinary library commands until the layout is
-converted. `library info`, `library upgrade`, and account configuration remain
-available. This gate does not add a blanket version-compatibility restriction to
-CLI operations on completed new-layout libraries.
+Version 0.17 introduced `metadata/` and `.xaga/`. Current Xaga requires both
+the new layout and a recorded version above 0.17. An old layout or unknown
+version blocks opening and upgrade. The CLI still offers `library info` for
+inspection of the manifest.
+
+The historical converter recorded the pending target before relocating stores
+and the database. Each move refused an existing destination and synced both
+parent directories. Retries accepted a completed move when its old path was
+absent. The manifest moved after the other stores. Favicon frontmatter references
+changed from `../favicons/<hash>` to `../metadata/favicons/<hash>`, while body
+image references kept `../images/<id>/<hash>`.
+
+That conversion held both the legacy root lock and `.xaga/xaga.lock` so a live
+old-layout writer blocked conversion. After success the root lock path was
+removed while the internal lock was still held.

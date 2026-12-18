@@ -4,21 +4,24 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
   type SetStateAction,
 } from "react";
+import { onSavedStateChanged } from "../events/savedChanges";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
 import { usePlatform } from "../platform/Platform";
 import type { Topic } from "../types";
 import { debounced } from "../utils/Decorator";
-import sortByUnreadCount from "../utils/sortByUnreadCount";
+import sortByTitle from "../utils/sortByTitle";
 import TopicsContext, { type TopicsContextType } from "./TopicsContext";
 
 export function TopicsProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
-  const indexing = useEmbeddingStartupState() !== "disabled";
+  const startup = useEmbeddingStartupState();
+  const indexing = startup !== "disabled";
   const { pushError } = useErrorSink();
   const [rawTopics, setRawTopics] = useState<Topic[] | undefined>();
   const setTopics = useCallback((update: SetStateAction<Topic[]>) => {
@@ -51,13 +54,17 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
 
   const refreshTopics = useCallback(async () => {
     const results = await platform.listTopics(new AbortController().signal);
-    if (results) setTopics([...results].sort(sortByUnreadCount));
+    if (results) setTopics([...results].sort(sortByTitle));
   }, [platform, setTopics]);
 
   useEffect(() => {
     if (!indexing) return;
     const refresh = debounced(refreshTopics, { wait: 1000 });
-    return subscribe(() => platform.onUnreadChanged(refresh));
+    const stops = [
+      subscribe(() => platform.onUnreadChanged(refresh)),
+      onSavedStateChanged(platform, refresh),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, [indexing, platform, refreshTopics]);
 
   useEffect(() => {
@@ -65,6 +72,16 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
     const refresh = debounced(refreshTopics, { wait: 1000 });
     return subscribe(() => platform.onEmbeddingsChanged(refresh));
   }, [indexing, platform, refreshTopics]);
+
+  // Counts read while the index was initializing are zero.
+  const wasInitializing = useRef(false);
+  useEffect(() => {
+    if (wasInitializing.current && startup === "available")
+      void platform.listTopics(new AbortController().signal).then((results) => {
+        if (results) setTopics([...results].sort(sortByTitle));
+      }, pushError);
+    wasInitializing.current = startup === "initializing";
+  }, [startup, platform, setTopics, pushError]);
 
   const value = useMemo<TopicsContextType>(
     () => ({

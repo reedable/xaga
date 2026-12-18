@@ -222,8 +222,9 @@ require write ownership.
 ### Explicit shared library converter
 
 The shared converter, called by the app and `xaga-cli library upgrade`, is an explicit exception to the runtime writer lane
-requirement. It holds the exclusive library lock for the entire conversion and
-cache reconciliation, runs file conversions sequentially, and commits each file
+requirement. The caller holds the exclusive library lock through the optional app
+backup, conversion, and cache reconciliation. The converter runs file conversions
+sequentially and commits each file
 with fsync and atomic replacement. All migration-specific rules and direct cache
 updates live in core’s library converter. App submission reserves the operation
 before spawning; concurrent submissions and library switching are refused while
@@ -247,18 +248,9 @@ its migration-specific file writes belong to the shared core converter.
 Core owns `library.yaml` and its atomic read/write API. The app compares this
 library's stored major/minor with the running app's major/minor before constructing
 the main webview or starting the writer/service. Empty directories are initialized
-at the app version under the library lock; existing unversioned content is left
-read-only. The existing read-only command check and controls apply
+at the app version under the library lock. Existing unversioned content and
+libraries at version 0.17 or earlier are blocked from opening. The existing read-only command check and controls apply
 regardless of whether the cause is a version state or lock contention. An absent
 cache is not created by read-only opening. Explicit app and CLI migrations hold
 the library lock and call the core manifest API before conversion and after
 successful reconciliation. See [library version](../library/library_version.md).
-
-### Directory layout conversion (0.17)
-
-The layout converter holds both the root legacy lock and `.xaga/xaga.lock` while
-moving stores and the database. A live old-layout writer blocks conversion.
-Ordinary app and current-CLI library reads are also gated until this conversion
-finishes; the app restarts before opening the new layout. Completed new-layout
-libraries retain normal read-only operation when their write lock is unavailable.
-See [Library directory layout](../library/library_layout.md) for retry and compatibility limits.

@@ -163,8 +163,30 @@ fn main() {
                 .build()?;
         }
         let handle=app.handle().clone();
+        let reports=reports.clone();
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(8)).await;
+            // Observe for at least eight seconds. A busy machine can need longer to
+            // load both pages, so wait for their reports up to the deadline.
+            let start = std::time::Instant::now();
+            while start.elapsed() < Duration::from_secs(8)
+                || (reports.lock().unwrap().len() < 2
+                    && start.elapsed() < Duration::from_secs(60))
+            {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            if reports.lock().unwrap().len() < 2 {
+                // A page that has stopped running never answers. One that
+                // answers shows whether its timer ran and set the title.
+                use tauri::Manager;
+                for (label, window) in handle.webview_windows() {
+                    eprintln!("ASKING {label}");
+                    let _ = window.eval_with_callback(
+                        "JSON.stringify({elapsed:performance.now(),ready:document.readyState,title:document.title,results:window.probeResults})",
+                        move |state| eprintln!("STATE {label} {state}"),
+                    );
+                }
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
             let destination = hits.lock().unwrap();
             let routed = routes.lock().unwrap();
             let complete = reports.lock().unwrap().len() == 2;

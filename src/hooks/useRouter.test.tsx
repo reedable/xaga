@@ -117,6 +117,7 @@ const feed: Feed = {
   isPinned: false,
   entryCount: 2,
   unreadCount: 1,
+  savedCount: 0,
 };
 const topic: Topic = { ...feed, __kind: "topic", id: "topic" };
 

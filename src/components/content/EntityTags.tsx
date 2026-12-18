@@ -1,5 +1,4 @@
 import { Box, Button, Chip, TextField, Typography } from "@mui/material";
-import { Check } from "@mui/icons-material";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { EntryTagChange, Tag, TagMerge } from "../../domain";
 import { usePlatform } from "../../platform/Platform";
@@ -11,6 +10,7 @@ import {
   resolveMergedTagIds,
   retainTagMerges,
 } from "../../utils/tags";
+import cx from "../../utils/cx";
 import css from "./EntityTags.module.css";
 
 function applyChange(ids: Set<string>, change: EntryTagChange) {
@@ -283,19 +283,13 @@ export function EntityTags({
                 type="button"
                 clickable
                 size="small"
-                className={
-                  assigned.has(tag.id) ? undefined : css.TagChipOutlined
-                }
+                className={cx(
+                  css.TagChip,
+                  assigned.has(tag.id) && css.TagChipAssigned
+                )}
                 aria-pressed={assigned.has(tag.id)}
                 color={assigned.has(tag.id) ? "primary" : "default"}
                 variant={assigned.has(tag.id) ? "filled" : "outlined"}
-                icon={
-                  <Check
-                    className={
-                      assigned.has(tag.id) ? undefined : css.UnselectedCheck
-                    }
-                  />
-                }
                 disabled={readOnly || busy || deleting.includes(tag.id)}
                 onClick={() => void mutate(tag)}
               />

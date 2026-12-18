@@ -48,7 +48,7 @@ const logger = Logger.getLogger("EntityView");
 
 export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
-  const { state } = useRouter();
+  const { state, selectTopic } = useRouter();
   const platform = usePlatform();
   const { pushError } = useErrorSink();
   const savedHistory = useHistoryNavigation();
@@ -473,6 +473,9 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
                   target={{ entryId }}
                   view={inspectorView}
                   onViewChange={setInspectorView}
+                  onSelectTopic={(id) =>
+                    selectTopic({ __kind: "topic", id }, true)
+                  }
                 />
               </div>
             </aside>
@@ -514,6 +517,10 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               <Inspector
                 target={drawerTarget}
                 showHeading={false}
+                onSelectTopic={(id) => {
+                  selectTopic({ __kind: "topic", id }, true);
+                  closeInspector();
+                }}
                 view={
                   drawerTarget.annotationId
                     ? annotationInspectorView

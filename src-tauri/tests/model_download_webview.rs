@@ -126,6 +126,29 @@ async fn verify_native_proxy_routing(app: &tauri::AppHandle) {
     );
 }
 
+/// The limit for loads that are expected to finish. A busy machine can take several
+/// seconds to create the loader window, so the checks do not depend on a short one.
+#[cfg(target_os = "macos")]
+const LOAD_SECONDS: u64 = 60;
+
+/// Waits until WebKit has requested `response` and its first body byte is written.
+#[cfg(target_os = "macos")]
+async fn wait_for_first_byte(response: &resource_server::Response, path: &str) {
+    use std::{sync::atomic::Ordering, time::Duration};
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while response.body_bytes_written.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "{path}: no body byte written; requests={}",
+            response.requests.load(Ordering::SeqCst)
+        )
+    });
+}
+
 #[cfg(target_os = "macos")]
 async fn model_checks(app: tauri::AppHandle) {
     use resource_server::{Gate, Server, list_staging_directories};
@@ -215,9 +238,9 @@ async fn model_checks(app: tauri::AppHandle) {
         })
     };
     let initial_refusal = format!("http://localhost:{}/blocked", forbidden.address.port());
-    assert!(load(&initial_refusal, 10).await.unwrap().is_err());
+    assert!(load(&initial_refusal, LOAD_SECONDS).await.unwrap().is_err());
     assert_eq!(target.requests.load(Ordering::SeqCst), 0);
-    let capture = load("/redirect", 10).await.unwrap().unwrap();
+    let capture = load("/redirect", LOAD_SECONDS).await.unwrap().unwrap();
     assert!(capture.html.is_empty());
     assert!(
         capture.download_error.is_none(),
@@ -241,7 +264,7 @@ async fn model_checks(app: tauri::AppHandle) {
         assert!(!ua.contains("Xaga"), "{ua}");
     }
     for path in ["/bad", "/error", "/refused"] {
-        let capture = load(path, 10).await.unwrap().unwrap();
+        let capture = load(path, LOAD_SECONDS).await.unwrap().unwrap();
         assert!(capture.model_file.is_none());
         assert!(capture.download_error.is_some(), "{path}");
         assert!(capture.html.is_empty());
@@ -264,14 +287,8 @@ async fn model_checks(app: tauri::AppHandle) {
             None,
             Some(gate.clone()),
         );
-        let pending = load(path, 10);
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while response.body_bytes_written.load(Ordering::SeqCst) == 0 {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .unwrap();
+        let pending = load(path, LOAD_SECONDS);
+        wait_for_first_byte(&response, path).await;
         tokio::time::sleep(Duration::from_millis(350)).await;
         assert!(
             statuses
@@ -329,14 +346,8 @@ async fn model_checks(app: tauri::AppHandle) {
         None,
         Some(cancel_gate.clone()),
     );
-    let cancelled = load("/cancel", 20);
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while held.body_bytes_written.load(Ordering::SeqCst) == 0 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .unwrap();
+    let cancelled = load("/cancel", LOAD_SECONDS);
+    wait_for_first_byte(&held, "/cancel").await;
     cancelled.abort();
     let _ = cancelled.await;
     cancel_gate.release();

@@ -1,6 +1,8 @@
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => false,
 }));
+import type { CollectionFilter } from "../../collectionFilter";
+import type { TagMerge } from "../../domain";
 import type { ShortcutNode } from "../../utils/projectPinTree";
 import {
   act,
@@ -19,7 +21,6 @@ import type {
   Topic,
   ListEntity,
   NavigationState,
-  Filter,
   Site,
 } from "../../types";
 import { ALL_ENTITIES } from "../../Shortcuts";
@@ -56,8 +57,10 @@ const mocks = vi.hoisted(() => {
         { id: "tag-a", name: "Research" },
         { id: "tag-b", name: "Work" },
       ],
+      merging: [] as TagMerge[],
       hasLoaded: true,
       unreadCount: 1,
+      savedCount: 0,
     },
     read: vi.fn(),
     sink: { pushError: vi.fn() },
@@ -82,6 +85,9 @@ const mocks = vi.hoisted(() => {
 });
 vi.mock("../../hooks/useEmbeddingStartupState", () => ({
   useEmbeddingStartupState: () => mocks.embeddingState,
+}));
+vi.mock("../../hooks/useCollectionFilter", () => ({
+  useCollectionFilter: () => ({ countKind: null }),
 }));
 vi.mock("../../platform/Platform", () => ({ usePlatform: () => platform }));
 const platform = {
@@ -157,6 +163,7 @@ function Observe() {
   }, [current]);
   return null;
 }
+let chooseFilter: (filter: CollectionFilter) => void;
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let article: Article;
@@ -167,14 +174,16 @@ function ListHost({
   initialFilter,
   selectable,
 }: {
-  initialFilter: Filter;
+  initialFilter: CollectionFilter;
   selectable: boolean;
 }) {
-  const [filter, onFilterChange] = useState<Filter>(initialFilter);
+  const [filter, setFilter] = useState<CollectionFilter>(initialFilter);
+  useEffect(() => {
+    chooseFilter = setFilter;
+  }, []);
   return (
     <EntityList
       filter={filter}
-      onFilterChange={onFilterChange}
       isSelectableHeader={selectable}
       onEditFeed={mocks.editFeed}
       onEditTopic={mocks.editTopic}
@@ -184,7 +193,7 @@ function ListHost({
 }
 
 async function render(
-  state: NavigationState & { filter?: Filter } = {
+  state: NavigationState & { filter?: CollectionFilter } = {
     articleScopeId: "article",
     entryId: "article",
   },
@@ -202,12 +211,8 @@ async function render(
     );
   });
 }
-async function selectFilter(filter: string) {
-  await act(async () =>
-    container
-      .querySelector<HTMLElement>(`[data-testid="filter-${filter}"]`)!
-      .click()
-  );
+async function selectFilter(filter: CollectionFilter) {
+  await act(async () => chooseFilter(filter));
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -251,6 +256,7 @@ beforeEach(() => {
     { id: "tag-a", name: "Research" },
     { id: "tag-b", name: "Work" },
   ];
+  mocks.tagContext.merging = [];
   mocks.tagEntries.mockResolvedValue([article]);
   mocks.pins = [article];
   mocks.shortcutHierarchy = [];
@@ -276,7 +282,6 @@ it("keeps the article scope while selecting annotations and moving with the keyb
     "First",
     "Last",
   ]);
-  expect(container.querySelector('[data-testid="filter"]')).toBeNull();
   expect(container.querySelector('[data-testid="mark-all-read"]')).toBeNull();
   await act(async () => rows()[1].click());
   expect(route.state).toMatchObject({
@@ -425,6 +430,7 @@ it("preserves a Site's open Saved list when article color is removed", async () 
       title: "example.org",
       entryCount: 1,
       unreadCount: 0,
+      savedCount: 0,
     },
   ] as never;
   const marked = { ...article, color: "blue" };
@@ -479,6 +485,7 @@ it("keeps an empty Site selected when unpinned and opens its Settings", async ()
     title: "empty.example",
     entryCount: 0,
     unreadCount: 0,
+    savedCount: 0,
   };
   mocks.sites.pinnedSites = [site];
   mocks.sites.listSiteEntries.mockResolvedValue([]);
@@ -516,6 +523,7 @@ it.each(["feed", "topic", "site"] as const)(
       isPinned: false,
       entryCount: 1,
       unreadCount: 0,
+      savedCount: 0,
     };
     const topic: Topic = {
       ...feed,
@@ -604,11 +612,6 @@ it("keeps Unread when entering a tag collection", async () => {
     ["tag-a"],
     "unread"
   );
-  expect(
-    container
-      .querySelector('[data-testid="filter-unread"]')
-      ?.getAttribute("aria-pressed")
-  ).toBe("true");
   expect(rows()).toHaveLength(0);
 });
 
@@ -622,14 +625,6 @@ it("browses mixed tag intersections and retains membership through state and ass
     "all"
   );
   expect(container.textContent).toContain("Research + Work");
-  expect(
-    container.querySelector('[data-testid="filter-unread"]')
-  ).not.toBeNull();
-  expect(
-    container
-      .querySelector('[data-testid="filter-all"]')
-      ?.getAttribute("aria-pressed")
-  ).toBe("true");
   await act(async () => rows()[0].click());
   expect(route.state.tagIds).toEqual(["tag-a", "tag-b"]);
   await act(async () => {
@@ -666,9 +661,6 @@ it("shares the tag set with the hidden-sidebar header and immediately intersects
     [],
     "all"
   );
-  expect(
-    container.querySelector('[data-testid="filter-unread"]')
-  ).not.toBeNull();
   const combo = container.querySelector<HTMLElement>('[role="combobox"]')!;
   expect(combo.getAttribute("aria-label")).toMatch(/\S/);
   await act(async () =>
@@ -848,17 +840,25 @@ it("shows nested shortcut headings in the hidden-sidebar header and opens descen
       reference: { type: "group", id: "g" },
       title: "Research",
       unreadCount: 0,
+      savedCount: 0,
       children: [
         {
           reference: { type: "group", id: "nested" },
           title: "Background",
           unreadCount: 0,
+          savedCount: 0,
           children: [
             {
               reference: { type: "entry", id: article.id },
               title: article.title,
               unreadCount: 0,
-              target: { ...article, entryCount: 0, unreadCount: 0 },
+              savedCount: 0,
+              target: {
+                ...article,
+                entryCount: 0,
+                unreadCount: 0,
+                savedCount: 0,
+              },
             },
           ],
         },
@@ -911,6 +911,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         members: [],
         entryCount: 2,
         unreadCount: 1,
+        savedCount: 0,
       },
     ] as Feed[];
     mocks.topics.topics = [
@@ -923,6 +924,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         members: [],
         entryCount: 2,
         unreadCount: 1,
+        savedCount: 0,
       },
     ] as Topic[];
     const context =
@@ -1004,6 +1006,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         members: [],
         entryCount: 2,
         unreadCount: 1,
+        savedCount: 0,
       },
     ] as Feed[];
     mocks.topics.topics = [
@@ -1016,6 +1019,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         members: [],
         entryCount: 2,
         unreadCount: 1,
+        savedCount: 0,
       },
     ] as Topic[];
     const context =
@@ -1076,6 +1080,7 @@ it("retains the current filter through Topic/article Back and Forward without ad
       members: [],
       entryCount: 2,
       unreadCount: 1,
+      savedCount: 0,
     },
   ] as Topic[];
   mocks.topics.listTopicEntities.mockResolvedValue([article, second]);
@@ -1102,21 +1107,21 @@ it("retains the current filter through Topic/article Back and Forward without ad
   await selectFilter("saved");
   await act(async () => route.goBack());
   expect(route.state).toEqual(firstSelection);
-  expect(
-    container
-      .querySelector('[data-testid="filter-saved"]')
-      ?.getAttribute("aria-pressed")
-  ).toBe("true");
+  expect(mocks.topics.listTopicEntities).toHaveBeenLastCalledWith(
+    "topic",
+    "saved",
+    expect.anything()
+  );
   await act(async () => route.goBack());
   expect(route.state).toEqual({ topicId: "topic" });
   await selectFilter("unread");
   await act(async () => route.goForward());
   expect(route.state).toEqual(firstSelection);
-  expect(
-    container
-      .querySelector('[data-testid="filter-unread"]')
-      ?.getAttribute("aria-pressed")
-  ).toBe("true");
+  expect(mocks.topics.listTopicEntities).toHaveBeenLastCalledWith(
+    "topic",
+    "unread",
+    expect.anything()
+  );
   await act(async () => route.goForward());
   expect(route.state.entryId).toBe(second.id);
   expect(route.state).not.toHaveProperty("filter");
@@ -1212,10 +1217,10 @@ it("keeps text filtering available without indexing and makes no tag query", asy
   expect(mocks.tagEntries).not.toHaveBeenCalled();
 });
 
-it("discards a scoped tag result after navigating to another collection", async () => {
+it("discards a filtered collection result after navigating to another collection", async () => {
   mocks.embeddingState = "available";
-  const other = { ...article, id: "other", title: "Other" };
-  mocks.entries.listAllEntities.mockResolvedValue([article]);
+  const other = { ...article, id: "other", title: "Other", tagIds: ["tag-a"] };
+  mocks.entries.listAllEntities.mockResolvedValueOnce([article]);
   mocks.feeds.feeds = [
     {
       __kind: "feed",
@@ -1226,19 +1231,18 @@ it("discards a scoped tag result after navigating to another collection", async 
       createdAt: "2026-01-01",
       entryCount: 1,
       unreadCount: 1,
+      savedCount: 0,
       isPinned: false,
     },
   ];
   mocks.entries.listEntries.mockResolvedValue([other]);
   let resolveOld!: (value: ListEntity[]) => void;
-  mocks.tagEntries
-    .mockImplementationOnce(
-      () =>
-        new Promise<ListEntity[]>((resolve) => {
-          resolveOld = resolve;
-        })
-    )
-    .mockResolvedValue([other]);
+  mocks.entries.listAllEntities.mockImplementationOnce(
+    () =>
+      new Promise<ListEntity[]>((resolve) => {
+        resolveOld = resolve;
+      })
+  );
   await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
   await typeListFilter("Res");
   await act(async () => {
@@ -1246,16 +1250,12 @@ it("discards a scoped tag result after navigating to another collection", async 
     option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     option.click();
   });
-  expect(mocks.tagEntries).toHaveBeenCalledWith(
-    expect.any(AbortSignal),
-    ["tag-a"],
-    "all",
-    [article.id]
-  );
+  expect(resolveOld).toBeTypeOf("function");
   await act(async () => route.selectCollection(mocks.feeds.feeds[0]));
   expect(rows().map((row) => row.textContent)).toEqual(["Other"]);
-  await act(async () => resolveOld([article]));
+  await act(async () => resolveOld([{ ...article, tagIds: ["tag-a"] }]));
   expect(rows().map((row) => row.textContent)).toEqual(["Other"]);
+  expect(mocks.tagEntries).not.toHaveBeenCalled();
   expect(route.state.feedId).toBe("feed");
   await vi.waitFor(() =>
     expect(mocks.saveViewState.mock.lastCall?.[1]).toMatchObject({
@@ -1264,6 +1264,62 @@ it("discards a scoped tag result after navigating to another collection", async 
     })
   );
 });
+
+it.each(["Research", "Source"])(
+  "matches direct assignments with the %s pill during a merge",
+  async (firstPill) => {
+    mocks.embeddingState = "available";
+    mocks.tagContext.tags.push({ id: "tag-source", name: "Source" });
+    mocks.entries.listAllEntities.mockResolvedValue([
+      { ...article, title: "Parent", tagIds: ["tag-a"] },
+      {
+        ...article.annotations[0],
+        title: "Passage",
+        url: article.url,
+        tagIds: ["tag-b"],
+      },
+      {
+        ...article,
+        id: "source",
+        title: "Source article",
+        tagIds: ["tag-source", "tag-b"],
+      },
+      {
+        ...article,
+        id: "destination",
+        title: "Destination article",
+        tagIds: ["tag-a", "tag-b"],
+      },
+    ]);
+    await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
+    for (const name of [firstPill, "Work"]) {
+      if (name === "Work") {
+        mocks.tagContext.tags = mocks.tagContext.tags.filter(
+          ({ id }) => id !== "tag-source"
+        );
+        mocks.tagContext.merging = [
+          {
+            sourceId: "tag-source",
+            destinationId: "tag-a",
+            survivorId: "tag-a",
+            destinationName: "Research",
+          },
+        ];
+      }
+      await typeListFilter(name);
+      await act(async () => {
+        const option = document.querySelector<HTMLElement>('[role="option"]')!;
+        option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        option.click();
+      });
+    }
+    expect(rows().map((row) => row.textContent)).toEqual([
+      "Source article",
+      "Destination article",
+    ]);
+    expect(mocks.tagEntries).not.toHaveBeenCalled();
+  }
+);
 
 it("uses existing tag-name character handling for suggestions", async () => {
   mocks.embeddingState = "available";
@@ -1326,6 +1382,7 @@ it("keeps a live Topic list and its sort when similarity ranking becomes availab
     isPinned: false,
     entryCount: 1,
     unreadCount: 0,
+    savedCount: 0,
   };
   mocks.topics.topics = [topic];
   mocks.topics.listTopicEntities.mockResolvedValue([article]);

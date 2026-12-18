@@ -148,6 +148,7 @@ async fn save_topic_from_snapshot(
         is_pinned,
         entry_count: 0,
         unread_count: 0,
+        saved_count: 0,
         members: Vec::new(),
     };
     let mut updates = vec![

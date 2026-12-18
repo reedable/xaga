@@ -79,6 +79,11 @@ pub(super) enum Op {
         survivor: String,
         resp: oneshot::Sender<Result<crate::pins::Pins, WriterError>>,
     },
+    RetireSmartFolderTag {
+        losing: String,
+        survivor: Option<String>,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
     RemoveDeletedPins {
         ids: Arc<HashSet<String>>,
         resp: oneshot::Sender<Result<(), WriterError>>,
@@ -247,7 +252,7 @@ pub(super) enum Op {
         id: String,
         title: String,
         article_view: Option<crate::types::ArticleView>,
-        unread: HashSet<String>,
+        ids: crate::persistence::feeds::FeedStateIds,
         resp: oneshot::Sender<Result<Feed, WriterError>>,
     },
     RemoveFeed {
@@ -310,6 +315,7 @@ impl Op {
             // Smart Folder creation and removal write both stores.
             Op::EditSmartFolder { .. }
             | Op::ResumeSmartFolders { .. }
+            | Op::RetireSmartFolderTag { .. }
             | Op::RemoveDeletedPins { .. }
             | Op::MergeTagPins { .. }
             | Op::SetPin { .. }
@@ -370,6 +376,7 @@ impl Op {
             Op::EditSmartFolder { .. } => "edit_smart_folder",
             Op::ResumeSmartFolders { .. } => "resume_smart_folders",
             Op::OrganizePins { .. } => "organize_pins",
+            Op::RetireSmartFolderTag { .. } => "retire_smart_folder_tag",
             Op::RemoveDeletedPins { .. } => "remove_deleted_pins",
             Op::MergeTagPins { .. } => "merge_tag_pins",
             Op::SetPin { .. } => "set_pin",
@@ -406,6 +413,7 @@ impl Op {
     /// Refuse without executing, answering the caller with `error`.
     pub(super) fn refuse(self, error: fn() -> WriterError) {
         match self {
+            Op::RetireSmartFolderTag { resp, .. } => drop(resp.send(Err(error()))),
             Op::RemoveDeletedPins { resp, .. } => drop(resp.send(Err(error()))),
             Op::RemoveUnreferencedFavicons { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetDocumentIndexing { resp, .. } | Op::SetReadingHistory { resp, .. } => {
@@ -688,6 +696,21 @@ impl Op {
                     &source,
                     &destination,
                     &survivor,
+                    token,
+                )
+                .await
+                .map_err(WriterError::from);
+                let _ = resp.send(result);
+            }
+            Op::RetireSmartFolderTag {
+                losing,
+                survivor,
+                resp,
+            } => {
+                let result = crate::smart_folders::retire_tag(
+                    library_dir,
+                    &losing,
+                    survivor.as_deref(),
                     token,
                 )
                 .await
@@ -1021,7 +1044,7 @@ impl Op {
                 id,
                 title,
                 article_view,
-                unread,
+                ids,
                 resp,
             } => {
                 let r = feeds::update_feed_settings(
@@ -1029,7 +1052,7 @@ impl Op {
                     &id,
                     &title,
                     article_view,
-                    &unread,
+                    &ids,
                     token,
                 )
                 .await

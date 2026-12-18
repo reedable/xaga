@@ -1,4 +1,10 @@
-import { waitForCaptureReady, control, expect, test } from "./fixtures";
+import {
+  selectFilter,
+  waitForCaptureReady,
+  control,
+  expect,
+  test,
+} from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 
 const away = (page: Page) => page.mouse.move(1000, 400);
@@ -16,6 +22,8 @@ async function start(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?scenario=sidebar-sticky");
   await waitForCaptureReady(page);
+  // Collections show a count only under Unread or Saved.
+  await selectFilter(page, "unread");
   await expect(folderRow(page)).toBeVisible();
 }
 
@@ -26,7 +34,7 @@ function parts(row: Locator) {
     actions,
     // The row's CSS fades this wrapper, not the button itself.
     shown: actions.locator("xpath=../.."),
-    count: row.locator("[data-unread-count]").locator(".."),
+    count: row.locator("[data-collection-count]").locator(".."),
     primary: row
       .locator(
         'a, [role="button"], button:not([data-testid="shortcut-actions"])'
@@ -44,6 +52,8 @@ for (const [kind, rowOf] of [
   }) => {
     await start(page);
     const row = rowOf(page);
+    // Measure where the row stays: hovering scrolls an off-screen row into view.
+    await row.scrollIntoViewIfNeeded();
     await expect(row).toBeVisible();
     const { actions, shown, count, primary } = parts(row);
     await expect(count).toBeVisible();

@@ -53,11 +53,11 @@ import useRouter from "./hooks/useRouter";
 import { useTopics } from "./hooks/useTopics";
 import { usePlatform } from "./platform/Platform";
 import { useSettings } from "./hooks/useSettings";
-import { useSidebarFilter } from "./hooks/useSidebarFilter";
+import { useCollectionFilter } from "./hooks/useCollectionFilter";
+import { useNameFilter } from "./hooks/useNameFilter";
 import {
   type Entry,
   type Feed,
-  type Filter,
   type NewFeedList,
   type Site,
   type Topic,
@@ -91,9 +91,9 @@ export function AppLayout({
     )
       selectShortcut(ALL_ENTITIES);
   }, [clearSearch, indexing, search, selectShortcut, state]);
-  const [listFilter, setListFilter] = useState<Filter>("unread");
+  const { filter, setFilter } = useCollectionFilter();
   const [newFeed, setNewFeed] = useState<NewFeedList>();
-  const startupView = useRestoreStartupView(setListFilter);
+  const startupView = useRestoreStartupView(setFilter);
   const [startupListStatus, setStartupListStatus] =
     useState<StartupListStatus>();
   const appRef = useRef<HTMLDivElement>(null);
@@ -135,7 +135,7 @@ export function AppLayout({
   const [autoHideSidebar] = useState(false);
   const { showSidebar } = useAppearance();
   const { library } = useSettings();
-  const sidebarFilter = useSidebarFilter(library);
+  const { nameFilter, setNameFilter } = useNameFilter(library);
 
   const platform = usePlatform();
   const readingHistory = useHistoryNavigation();
@@ -197,7 +197,6 @@ export function AppLayout({
   const handleTopicSaved = useCallback(
     async (topic: Topic) => {
       await requestTopics().catch(pushError);
-      setListFilter("unread");
       selectTopic(topic);
     },
     [requestTopics, selectTopic, pushError]
@@ -303,10 +302,8 @@ export function AppLayout({
                 historyYears={
                   readingHistory?.enabled ? readingHistory.years : undefined
                 }
-                filter={sidebarFilter.filter}
-                onFilterChange={sidebarFilter.setFilter}
-                unreadOnly={sidebarFilter.unreadOnly}
-                onUnreadOnlyChange={sidebarFilter.setUnreadOnly}
+                nameFilter={nameFilter}
+                onNameFilterChange={setNameFilter}
                 onAddFeed={() => setIsAddingFeed(true)}
                 onAddTopic={() => setIsAddingTopic(true)}
               />
@@ -332,8 +329,7 @@ export function AppLayout({
               startupView={startupView}
               newFeed={newFeed}
               onStartupStatusChange={setStartupListStatus}
-              filter={listFilter}
-              onFilterChange={setListFilter}
+              filter={filter}
               className={css.EntityList}
               isSelectableHeader={autoHideSidebar || !showSidebar}
               onEditFeed={setEditingFeed}

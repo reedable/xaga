@@ -7,11 +7,12 @@ Assigning, recoloring, or removing an article bookmark likewise updates the
 displayed article without changing which articles are in the list, including a Site’s Saved list.
 Explicit navigation or changing the filter establishes a new list.
 
-All/Saved/Unread is UI component state owned by `AppLayout`, with Unread as the
-initial value. It carries across collection changes and is not stored in route
-state or persisted as a preference. Changing it updates list membership without
-adding a navigation-history entry. Saving a Topic retains the existing reset to
-Unread.
+The ListView follows the [collection
+filter](../library/pins.md#collection-filter), the one Unread, Saved, or All choice
+that also filters the sidebar. It has no filter control of its own. The choice
+starts at All, carries across collection changes, and is not stored in route state or
+persisted as a preference. Changing it updates list membership without adding a
+navigation-history entry.
 
 Back/Forward restores collection and article selection using the current filter;
 it neither restores an earlier filter nor resets it to All. An article restored
@@ -23,6 +24,11 @@ Selecting a Feed, Topic, Site, or the All items shortcut changes the current
 browsing view in `NavigationProvider` component state. It neither pushes nor
 replaces a history entry. The existing article history, including any Forward
 destinations, remains untouched while browsing collections.
+
+Selecting a Topic in the Inspector uses the same selection path as a Topics
+sidebar row. It works when the row is filtered out or its section is collapsed.
+The reading pane keeps its item and opening context. The sidebar keeps its
+current sections, scroll position, and filter.
 
 Opening an article pushes its selection together with the collection selected
 at that moment. That collection is a snapshot belonging to the article history
@@ -127,8 +133,8 @@ See [Tag query API](../library/tags.md#tag-query-api) and
 
 Opening a tag shortcut, from the sidebar, the selectable header, or the native
 menu, opens Tags browsing with only that tag selected, as choosing its sidebar
-row does. It uses the typed target identity and existing navigation behavior, and
-a shortcut shows no unread count. A shortcut whose tag is retired stays as a
+row does. It uses the typed target identity and existing navigation behavior. A
+shortcut whose tag is retired stays as a
 "Shortcut unavailable" row until the user removes it. See
 [Tag shortcuts](../library/pins.md#tag-shortcuts-025).
 
@@ -138,24 +144,28 @@ The ListView filter combines free text and removable tag pills without changing
 the selected collection or navigation history. Text retains its existing match
 rules. All selected tag identities intersect with the current All items, Feed,
 Topic, Site, or Tags browsing results and their effective reading-state filter.
-The collection query establishes membership and ordering first; the scoped tag
-query then retains only entities with every selected identity assigned directly
-to that indexed row. Parent article and Annotation assignments are independent.
-Topic similarity ordering survives this intersection.
+The collection query establishes membership and ordering and returns each row's
+direct tag IDs. The UI retains a row when its IDs match every selected pill.
+Either participant ID satisfies a pill during an active merge. An unavailable
+or deleting selection matches no rows. Parent article and Annotation assignments
+are independent, and Topic similarity ordering survives the intersection.
+
+Tag suggestions are listed in the order of `sortTagsByName`, the sort that orders
+the Inspector's tag chips ([Tags](../library/tags.md)). Sorting changes only the
+displayed order, not the registry's saved order, the matching of suggestions, or
+the order of selected pills.
 
 Pills and text are ListView component state and remain active across collection
 navigation, like the existing text filter. Choosing a suggestion clears the
 input text so additional text or tags can be entered. Up/Down and Enter select
 suggestions; pill controls and Backspace support keyboard removal. Tag filtering
-is available read-only. When indexing is unavailable, the existing text field
-remains usable and no scoped tag query runs. Article shortcuts retain their
-source-file list and text-only filter.
+is available read-only. Without indexing, the text field remains usable.
+Article shortcuts retain their source-file list and text-only filter.
 
 Changing pills or text while pills are active establishes fresh membership from
 the current collection. Reading/color events continue to update retained results.
-Annotation edits cannot append an unrelated annotation to a tag-filtered list;
-Aborted or superseded
-queries cannot replace a newer collection or filter result.
+Annotation edits cannot append an unrelated annotation to a tag-filtered list.
+Aborted or superseded queries cannot replace a newer collection or filter result.
 
 The optional `entityIds` argument to `listTagEntities` restricts matches to the
 already selected collection. Core queries at most 1,024 candidate IDs per
@@ -165,7 +175,7 @@ This bounds individual LanceDB filters, not whole-list memory: existing
 collection APIs materialize their results, and filtering additionally carries
 their IDs through IPC and retains a matching-ID set. End-to-end latency and
 memory for dense multi-million-entity lists with pills have not been measured.
-See [Design scale](../runtime/design_scale.md).
+See [Design scale](../runtime/design_scale.md#tag-query-scaling).
 
 ## Article shortcuts
 
@@ -186,9 +196,8 @@ from the article file. Text filtering remains available; reading-state filters a
 Mark all read are omitted in this scope. Selection and keyboard movement use the Annotation ID when an Annotation is selected.
 
 Pinned articles appear alongside pinned Feeds and Topics, including in the
-selectable header when the sidebar is hidden. Article shortcuts display no count
-and contribute zero to unread-count sorting regardless of their reading state;
-alphabetical sorting uses their titles.
+selectable header when the sidebar is hidden. Article shortcuts display no count,
+contribute zero to sorting by count, and sort by title.
 
 ## Nested Shortcuts navigation
 
@@ -201,17 +210,19 @@ references retain the existing Retry/Remove shortcut access. See
 
 ## Smart Folders
 
-Opening a Smart Folder shortcut lists its evaluated members with the
-All/Saved/Unread filter at All. A filter chosen there applies only to that visit
-and leaves the other collections' filter unchanged. The text filter and tag pills
+Opening a Smart Folder shortcut lists its evaluated members under the current
+collection filter, which opening it does not change. The text filter and tag pills
 keep their usual behavior across navigation.
 
 Membership is fixed until the user changes a filter, refreshes, saves the
 folder's criteria, or a Feed refresh reloads the list. Reading and color changes
 update the displayed rows.
 
-A folder with an unavailable Topic or Tag stays selected and shows an Error state
-in place of rows. The reading pane keeps its item. Removing the open folder lists
+Deleting or merging a Tag updates the folders that reference it, and the list of
+folders refreshes when the Tag changes. A folder left with no criteria lists every
+article and annotation. A folder with an unavailable Topic stays selected and shows
+an Error state in place of rows. A Tag becomes unavailable to a folder only through
+an edit of `smart-folders.json`. The reading pane keeps its item. Removing the open folder lists
 All items and keeps the reading pane's item. Back and Forward skip history entries
 saved with a removed folder.
 
@@ -220,8 +231,8 @@ saved with a removed folder.
 History is opt-in for each library. Today, YTD, and prior-year Collections use
 local calendar boundaries. Last 7 days and Last 30 days use elapsed time.
 Each result is ordered by the article’s latest qualifying visit. History
-Collections use All and Saved and preserve the stored reading-state filter for
-other Collections. Local text filtering applies before the History page limit.
+Collections follow the collection filter, so Unread lists visited articles that were
+marked unread again. Local text filtering applies before the History page limit.
 
 Opening a History Collection or shortcut changes the browsing view. Opening an
 article from it preserves that origin on the route, including during saved
@@ -251,14 +262,15 @@ index read, with the current filter; Saved matches none of them. Selecting anoth
 collection, changing the filter, or refreshing ends this display and reads the
 list from the index, with the saved articles below filling in for any it lacks.
 Opening one of these articles works before it is indexed because it opens by its
-saved Entry ID.
+saved Entry ID. When tag pills are active, the feed list reads the index for
+article tag IDs.
 
 `AppLayout` also saves the returned articles in the IndexedDB view-state store,
 separately for each library and feed and apart from the startup snapshot. When the
 list is read from the index for that feed, each saved article the index has uses
 the index's information, and each it lacks stays as saved, placed by its saved
-neighbors. The filter applies to both, and Saved matches only articles with a
-bookmark color. Once the index has every saved article, the saved copy is removed
+neighbors. The filter uses the Saved state supplied by Rust for both sets of
+articles. Once the index has every saved article, the saved copy is removed
 and the list is the ordinary index read. A missing or unreadable copy is a cache
 miss, and the list is read as usual.
 
@@ -290,7 +302,8 @@ leave ordinary browsing available.
 
 After the library startup gate permits browsing, the main shell opens while
 an enabled index is initializing. The main WebView reads the open library's
-snapshot once. It presents a matching snapshot as **Saved view** and defers
+snapshot once and applies its filter to the sidebar and the ListView. It presents a
+matching snapshot as **Saved view** and defers
 the live list query until initialization settles. Without a snapshot the
 list shows **Initializing list…**. **Read-only** takes precedence over
 **Updating…** in the sidebar.

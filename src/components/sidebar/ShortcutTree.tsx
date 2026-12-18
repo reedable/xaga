@@ -40,7 +40,8 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { getViewState, setViewState } from "../../storage/viewState";
 import { filterPinTree, type ShortcutNode } from "../../utils/projectPinTree";
-import UnreadCount from "./UnreadCount";
+import CollectionCount from "./CollectionCount";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import cx from "../../utils/cx";
 import css from "./ShortcutTree.module.css";
 
@@ -49,21 +50,20 @@ const DRAG_TYPE = "application/x-xaga-pin";
 type Props = {
   nodes: ShortcutNode[];
   filter: string;
-  unreadOnly?: boolean;
   createRequest: number;
-  renderTarget: (node: ShortcutNode, unreadCount: ReactNode) => ReactNode;
+  renderTarget: (node: ShortcutNode, count: ReactNode) => ReactNode;
 };
 
 export default function ShortcutTree({
   nodes,
   filter,
-  unreadOnly = false,
   createRequest,
   renderTarget,
 }: Props) {
+  const { countKind } = useCollectionFilter();
   const visibleNodes = useMemo(
-    () => filterPinTree(nodes, filter, unreadOnly),
-    [nodes, filter, unreadOnly]
+    () => filterPinTree(nodes, filter, countKind),
+    [nodes, filter, countKind]
   );
   const rootRef = useRef<HTMLDivElement>(null);
   const { organizePins, setPin, tree } = usePins();
@@ -354,16 +354,16 @@ export default function ShortcutTree({
                 <span className={css.GroupTitle} title={node.title}>
                   {node.title}
                 </span>
-                <span className={css.NodeUnreadCount}>
-                  <UnreadCount count={node.unreadCount} />
+                <span className={css.NodeCount}>
+                  <CollectionCount collection={node} />
                 </span>
               </ListItemButton>
             ) : (
               <div className={css.TargetRow}>
                 {renderTarget(
                   node,
-                  <span className={css.NodeUnreadCount}>
-                    <UnreadCount count={node.unreadCount} />
+                  <span className={css.NodeCount}>
+                    <CollectionCount collection={node} />
                   </span>
                 )}
               </div>

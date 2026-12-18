@@ -62,6 +62,14 @@ the next run.
 - **Smart Folder definition and shortcut:** a journal precedes the two writes, so
   an interrupted creation or removal is finished on the next writable startup or
   Smart Folder change. See [Smart Folder shortcuts](../library/pins.md#smart-folder-shortcuts-024).
+- **Tag retirement and Smart Folders:** deleting or merging a Tag removes or
+  replaces its ID in every Smart Folder's criteria before the transition record
+  is finished. The step is the last one before retirement and is safe to repeat:
+  a crash before it leaves the record, so recovery runs it again, and a crash
+  after it leaves folders that no longer reference the Tag. Folder edits and this
+  step share the pin writer lane. Saving a folder drops Tag IDs the registry does
+  not offer, so a late save cannot restore a retired ID. See
+  [Smart Folder criteria](../library/organization_model.md#smart-folder-criteria).
 - **External changes:** startup recovery reconciles external edits and migrations
   from files. They are not synchronized live.
 
@@ -191,16 +199,17 @@ from legacy markers. Conversion and cache errors make the CLI exit nonzero.
 
 ### Library version transitions
 
-The core manifest API atomically records the pending target before the shared converter opens
-or changes a cache or converts source files. The last completed version is
-retained while conversion is in progress; an initially unversioned library records
-null as that source version. Only successful conversion and cache reconciliation
+When the user chooses **Backup and Upgrade**, the app publishes the archive
+under the library lock before calling the converter. Failed backup leaves the
+manifest untouched. The core manifest API atomically records the pending target
+before the shared converter changes a cache or converts source files.
+The last completed version is retained while conversion is in progress. Only successful conversion and cache reconciliation
 allows core to atomically replace the manifest with the completed target version.
 A crash or reported failure leaves the pending marker. The same or a newer app
 can retry, reapplying migrations from the original completed version. A newer
 retry atomically advances the pending target before mutation; older apps cannot
-lower it. Normal app startup opens mismatched, absent, incomplete or unreadable
-metadata read-only and never alters it. The app keeps ordinary writes disabled
+lower it. Normal app startup opens supported version mismatches and incomplete upgrades
+read-only. An unsupported or unknown version blocks opening. The app keeps ordinary writes disabled
 through conversion and restart. Restart failure does not undo the completed
 manifest, and reopening always rechecks compatibility and lock ownership. See [library version](../library/library_version.md).
 

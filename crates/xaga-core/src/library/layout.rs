@@ -3,6 +3,7 @@ use std::{fs, path::Path};
 
 use crate::fs::FileLock;
 
+#[cfg(test)]
 pub(super) fn upgrade_required(dir: &Path) -> bool {
     match super::LibraryManifest::read(dir) {
         Ok(Some(manifest)) => {
@@ -358,11 +359,11 @@ mod database_tests {
         fs::create_dir_all(manifest.parent().unwrap()).unwrap();
         fs::write(
             &manifest,
-            "format_version: '0.17'\nmigration: {target_version: '0.18'}\n",
+            "format_version: '0.18'\nmigration: {target_version: '0.19'}\n",
         )
         .unwrap();
-        let status = library::LibraryStatus::read(dir.path(), LibraryVersion::new(0, 18), false);
-        assert!(!status.layout_upgrade_required);
+        let status = library::LibraryStatus::read(dir.path(), LibraryVersion::new(0, 19), false);
+        assert!(!status.open_blocked);
         assert!(status.can_upgrade());
     }
 }

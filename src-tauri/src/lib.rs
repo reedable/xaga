@@ -25,6 +25,7 @@ mod article_loader;
 #[cfg(target_os = "macos")]
 mod article_loader_bridge;
 mod article_processor;
+mod collection_filter;
 mod command_policy;
 mod commands;
 mod error;
@@ -44,7 +45,6 @@ mod model_download_native;
 mod native;
 mod resource_download;
 mod shortcuts_menu;
-mod sidebar_sort;
 mod ui_network;
 #[cfg(target_os = "macos")]
 mod webview_policy;
@@ -109,7 +109,6 @@ pub(crate) struct AppState {
     pub(crate) html_reader_font_size: Arc<RwLock<f64>>,
     pub(crate) html_reader_line_height: Arc<RwLock<f64>>,
     pub(crate) show_sidebar: Arc<RwLock<bool>>,
-    pub(crate) sidebar_sort: Arc<RwLock<sidebar_sort::SidebarSort>>,
     pub(crate) embedding_service: Arc<Mutex<Option<EmbeddingService>>>,
     /// Model used by interactive text queries. Kept separately from the
     /// writer service so read-only instances can still search.
@@ -298,6 +297,23 @@ pub(crate) async fn get_unread_ids(
     db.unread_ids().await.map_err(error::AppError::from)
 }
 
+/// The unread and Saved article IDs a Feed's counts join with its Atom entries.
+pub(crate) async fn get_feed_state_ids(
+    state: &AppState,
+) -> Result<xaga_core::persistence::feeds::FeedStateIds, error::AppError> {
+    ensure_library_reads_available(state)?;
+    if !state.document_indexing() {
+        return Ok(Default::default());
+    }
+    let db = state.embeddings_read.lock().unwrap().clone();
+    let Some(db) = db else {
+        return Ok(Default::default());
+    };
+    let (unread, saved) =
+        tokio::try_join!(db.unread_ids(), db.saved_ids()).map_err(error::AppError::from)?;
+    Ok(xaga_core::persistence::feeds::FeedStateIds { unread, saved })
+}
+
 pub(crate) async fn get_bookmarked_ids(
     state: &AppState,
 ) -> Result<std::collections::HashSet<String>, error::AppError> {
@@ -320,8 +336,8 @@ pub(crate) async fn get_bookmarked_ids(
 pub fn run() {
     let startup = startup::prepare();
     let gate_library = Arc::clone(&startup.state.library);
-    let gate_layout = Arc::clone(&startup.layout_gate);
-    let setup_gate_layout = Arc::clone(&startup.layout_gate);
+    let gate_library_open = Arc::clone(&startup.library_open_gate);
+    let setup_gate_library_open = Arc::clone(&startup.library_open_gate);
     let app = tauri::Builder::default()
         .manage(startup.state)
         .manage(article_loader::PendingRequests::default())
@@ -352,7 +368,7 @@ pub fn run() {
         .on_menu_event(menus::on_event)
         .setup(move |app| {
             let state = app.state::<AppState>();
-            startup::initialize(app, &state, setup_gate_layout)
+            startup::initialize(app, &state, setup_gate_library_open)
         })
         .invoke_handler({
             // Apply the native command policy before dispatching any invoke.
@@ -376,8 +392,8 @@ pub fn run() {
                     (
                         commands::is_invoke_allowed(label, command),
                         commands::is_write_refused(command, is_library_read_only)
-                            || (gate_layout.load(std::sync::atomic::Ordering::SeqCst)
-                                && !commands::is_layout_gate_allowed(command)),
+                            || (gate_library_open.load(std::sync::atomic::Ordering::SeqCst)
+                                && !commands::is_library_open_gate_allowed(command)),
                         !library.document_indexing && commands::requires_document_indexing(command),
                     )
                 };

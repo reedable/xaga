@@ -49,6 +49,16 @@ pub struct KindStatus {
 pub struct AllEntitiesCounts {
     pub entry_count: usize,
     pub unread_count: usize,
+    pub saved_count: usize,
+}
+
+/// The unread articles and the Saved articles and annotations that carry a Tag.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagCounts {
+    pub id: String,
+    pub unread_count: usize,
+    pub saved_count: usize,
 }
 
 pub struct EmbeddingEntry {

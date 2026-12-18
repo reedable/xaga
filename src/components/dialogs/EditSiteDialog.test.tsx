@@ -28,6 +28,7 @@ const site = {
   title: "example.com",
   entryCount: 0,
   unreadCount: 0,
+  savedCount: 0,
 };
 it("restores persisted membership on reopen, saves the typed Site reference, and leaves identity read-only", async () => {
   root = createRoot(document.createElement("div"));

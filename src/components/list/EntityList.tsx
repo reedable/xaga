@@ -1,3 +1,4 @@
+import type { CollectionFilter } from "../../collectionFilter";
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { SavedStartupList } from "./SavedStartupList";
 import { matchesStartupViewport } from "./startupViewSnapshot";
@@ -27,7 +28,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent,
 } from "react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
@@ -35,14 +35,12 @@ import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
 import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import {
-  isFilter,
   isFeed,
   isManagedCollection,
   isPartialAnnotation,
   isSite,
   isTopic,
   type Feed,
-  type Filter,
   type NewFeedList,
   type Site,
   type Topic,
@@ -60,7 +58,7 @@ function registerReturnFocus(
   };
 }
 
-function getEmptyMessage(filter: Filter, filterText: string): string {
+function getEmptyMessage(filter: CollectionFilter, filterText: string): string {
   const label = filter === "all" ? "items" : `${filter} items`;
   return filterText ? `No ${label} match "${filterText}"` : `No ${label}`;
 }
@@ -75,8 +73,7 @@ type EntityListProps = {
   startupView?: StartupView;
   newFeed?: NewFeedList;
   onStartupStatusChange?: (status?: StartupListStatus) => void;
-  filter: Filter;
-  onFilterChange: (filter: Filter) => void;
+  filter: CollectionFilter;
   className?: string;
   isSelectableHeader: boolean;
   onEditFeed: (feed: Feed) => void;
@@ -88,8 +85,7 @@ export function EntityList({
   startupView,
   newFeed,
   onStartupStatusChange,
-  filter: collectionFilter,
-  onFilterChange,
+  filter,
   className,
   isSelectableHeader,
   onEditFeed,
@@ -121,16 +117,6 @@ export function EntityList({
   const navigate = useNavigate();
   const smartFolders = useSmartFolders();
   const { smartFolderId } = state;
-  // A Smart Folder opens at All and leaves the other collections' filter alone.
-  const [smartFilter, setSmartFilter] = useState<{
-    id?: string;
-    filter: Filter;
-  }>({ id: smartFolderId, filter: "all" });
-  const [appliedStartupFilter, setAppliedStartupFilter] =
-    useState<StartupView>();
-  if (smartFilter.id !== smartFolderId)
-    setSmartFilter({ id: smartFolderId, filter: "all" });
-  const listFilter = smartFolderId ? smartFilter.filter : collectionFilter;
   const removedFolder = (id: string | undefined) =>
     !!id &&
     smartFolders.hasLoaded &&
@@ -140,17 +126,6 @@ export function EntityList({
     if (openFolderRemoved) leaveSmartFolder();
   }, [openFolderRemoved, leaveSmartFolder]);
   const [headerOpen, setHeaderOpen] = useState(false);
-  const [historyFilter, setHistoryFilter] = useState<Filter>();
-  if (startupView && startupView !== appliedStartupFilter) {
-    setAppliedStartupFilter(startupView);
-    if (startupView.collection.kind === "smartFolder")
-      setSmartFilter({
-        id: smartFolderId,
-        filter: startupView.filter ?? "all",
-      });
-    if (startupView.collection.kind === "history")
-      setHistoryFilter(startupView.filter);
-  }
   const [trashState, setTrashState] = useState<Record<string, boolean>>({});
   useEffect(() => {
     const stopMoved = onArticleMoved((article) =>
@@ -180,9 +155,7 @@ export function EntityList({
     startupView,
     newFeed,
     state,
-    listFilter: state.historyPeriod
-      ? (historyFilter ?? listFilter)
-      : listFilter,
+    filter,
     readOnly,
     replaceAnnotationSelection,
   });
@@ -194,12 +167,10 @@ export function EntityList({
   const [liveAnchor, setLiveAnchor] = useState<string>();
   const savedAnchor = useRef<string | undefined>(undefined);
   const startupContextApplied =
-    startupView &&
-    startupView === appliedStartupFilter &&
-    startupView === data.appliedStartupView;
+    startupView && startupView === data.appliedStartupView;
   const startupFiltersMatch =
     startupView &&
-    (!startupView.filter || data.filter === startupView.filter) &&
+    (!startupView.filter || filter === startupView.filter) &&
     data.filterText === startupView.text &&
     JSON.stringify(data.filterTagIds) ===
       JSON.stringify(startupView.filterTagIds) &&
@@ -282,7 +253,6 @@ export function EntityList({
   );
   const {
     tagIds,
-    filter,
     pinnedEntries,
     shortcutTargets,
     articleScopeId,
@@ -474,16 +444,6 @@ export function EntityList({
     [displayEntities, selectEntity, state.feedId, historyPeriod]
   );
 
-  const handleFilter = useCallback(
-    (_event: MouseEvent<HTMLElement>, value: string) => {
-      if (!isFilter(value)) return;
-      if (smartFolderId) setSmartFilter({ id: smartFolderId, filter: value });
-      else if (state.historyPeriod) setHistoryFilter(value);
-      else onFilterChange(value);
-    },
-    [onFilterChange, smartFolderId, state.historyPeriod]
-  );
-
   const historyIndex = useRef(0);
   const skippedKey = useRef("");
   const savedFolderRemoved = removedFolder(
@@ -548,7 +508,6 @@ export function EntityList({
         setHeaderOpen={setHeaderOpen}
         headerValues={headerValues}
         handleCollectionChange={handleCollectionChange}
-        handleFilter={handleFilter}
       />
 
       {showingStartupView &&
@@ -629,10 +588,7 @@ export function EntityList({
             <Typography component="div" variant="body2" color="text.disabled">
               {selectedScope.id === TRASH.id
                 ? "Trash is empty"
-                : getEmptyMessage(
-                    articleScopeId ? "all" : (filter ?? "unread"),
-                    ""
-                  )}
+                : getEmptyMessage(articleScopeId ? "all" : filter, "")}
             </Typography>
           </div>
         )}
@@ -643,10 +599,7 @@ export function EntityList({
         displayEntities.length === 0 && (
           <div className={cx(css.List, css.Placeholder)}>
             <Typography component="div" variant="body2" color="text.disabled">
-              {getEmptyMessage(
-                articleScopeId ? "all" : (filter ?? "unread"),
-                filterText
-              )}
+              {getEmptyMessage(articleScopeId ? "all" : filter, filterText)}
             </Typography>
           </div>
         )}

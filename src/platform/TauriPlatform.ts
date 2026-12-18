@@ -27,6 +27,7 @@ import {
   SitesSchema,
   toEntry,
   TopicSchema,
+  SimilarTopicsSchema,
   toTopic,
   ListEntitySchema,
   toListEntity,
@@ -42,14 +43,16 @@ import {
   tagSnapshotSchema,
   PinsSchema,
   AnnotationReplacementSchema,
-  SidebarSortSchema,
+  CollectionFilterSchema,
+  HistoryCountsSchema,
+  TagCountsSchema,
   TagIdsSchema,
   CountSchema,
   HistoryNavigationPositionSchema,
   SavedHistoryDestinationSchema,
 } from "./native/payloads";
 import type { FetchSettings, FetchSettingChange } from "./fetchSettings";
-import { type SidebarSortMode } from "../sidebarSort";
+import type { CollectionFilter } from "../collectionFilter";
 import type {
   AnnotationTagChange,
   EntryTagChange,
@@ -388,17 +391,29 @@ export class TauriPlatform implements Platform {
       .parse(await nativeInvoke("list_history_years"));
   }
 
+  async countHistoryEntries(
+    signal: AbortSignal,
+    periods: HistoryPeriod[],
+    asOf: string
+  ) {
+    const result = await decorate(nativeInvoke).with(abortable, { signal })(
+      "count_history_entries",
+      { periods, asOf }
+    );
+    return HistoryCountsSchema.length(periods.length).parse(result);
+  }
+
   async listHistoryEntries(
     signal: AbortSignal,
     period: HistoryPeriod,
     asOf: string,
     after: HistoryPosition | null,
-    savedOnly: boolean,
+    filter: CollectionFilter,
     text: string
   ): Promise<HistoryPage> {
     const result = await decorate(nativeInvoke).with(abortable, { signal })(
       "list_history_entries",
-      { period, asOf, after, savedOnly, text }
+      { period, asOf, after, entityFilter: filter, text }
     );
     return z
       .object({
@@ -436,9 +451,10 @@ export class TauriPlatform implements Platform {
     return invoke("get_library_upgrade");
   }
   async startLibraryUpgrade(
-    path: string
+    path: string,
+    backup: boolean
   ): Promise<import("./Platform").LibraryUpgrade> {
-    return invoke("start_library_upgrade", { path });
+    return invoke("start_library_upgrade", { path, backup });
   }
   async restartAfterLibraryUpgrade(): Promise<string | null> {
     return invoke("restart_after_library_upgrade");
@@ -594,6 +610,7 @@ export class TauriPlatform implements Platform {
     return {
       entryCount: counts.entry_count,
       unreadCount: counts.unread_count,
+      savedCount: counts.saved_count,
     };
   }
 
@@ -1050,6 +1067,15 @@ export class TauriPlatform implements Platform {
     return TopicSchema.transform(toTopic).parse(result);
   }
 
+  async listSimilarTopics(signal: AbortSignal, id: string) {
+    const name = "list_similar_topics";
+    const invoker = decorate(invoke)
+      .with(abortable, { signal })
+      .with(logged, { logger, name });
+    const result = await invoker<unknown>(name, { id });
+    return SimilarTopicsSchema.parse(result);
+  }
+
   async listTopicEntities(
     signal: AbortSignal,
     id: string,
@@ -1418,18 +1444,19 @@ export class TauriPlatform implements Platform {
     return invoker<void>(name, { value });
   }
 
-  async getSidebarSort(): Promise<SidebarSortMode> {
-    return SidebarSortSchema.parse(await invoke("get_sidebar_sort"));
+  async setCollectionFilterMenu(value: CollectionFilter): Promise<void> {
+    return invoke("set_collection_filter_menu", { value });
   }
-  async setSidebarSort(value: SidebarSortMode): Promise<void> {
-    return invoke("set_sidebar_sort", { value });
-  }
-  onSidebarSortChanged(
-    callback: (value: SidebarSortMode) => void
+  onCollectionFilterSelected(
+    callback: (value: CollectionFilter) => void
   ): Promise<UnlistenFn> {
-    const name: AppEvent = "settings:sidebar-sort";
+    const name: AppEvent = "menu:collection-filter";
     return listen<unknown>(name, (event) => {
-      const result = parseNativePayload(name, SidebarSortSchema, event.payload);
+      const result = parseNativePayload(
+        name,
+        CollectionFilterSchema,
+        event.payload
+      );
       if (result.success) callback(result.data);
     });
   }
@@ -1603,13 +1630,11 @@ export class TauriPlatform implements Platform {
   async listTagEntities(
     signal: AbortSignal,
     tagIds: string[],
-    filter: Filter = "unread",
-    entityIds?: string[]
+    filter: Filter = "unread"
   ): Promise<ListEntity[]> {
     const result = await invoke("list_tag_entities", {
       tagIds,
       entityFilter: filter,
-      entityIds,
     });
     signal.throwIfAborted();
     return ListEntitiesSchema.parse(result);
@@ -1619,6 +1644,12 @@ export class TauriPlatform implements Platform {
     const result = await invoke("count_tag_unread", { tagIds });
     signal.throwIfAborted();
     return CountSchema.parse(result);
+  }
+
+  async countTags(signal: AbortSignal) {
+    const result = await invoke("count_tags");
+    signal.throwIfAborted();
+    return TagCountsSchema.parse(result);
   }
 
   async readTagStatus(signal: AbortSignal): Promise<TagSnapshot> {

@@ -36,7 +36,7 @@ export function mergeAllEntitiesAnnotationChange(
 
   if (
     !isAllEntitiesActive ||
-    (filter !== "all" && filter !== "saved") ||
+    (filter !== "all" && (filter !== "saved" || !changed.isSaved)) ||
     !entityMatchesTextFilter(changed, filterText)
   ) {
     return current;

@@ -79,6 +79,7 @@ export function createFixtures() {
   articles[2].note = "Notes from the workshop visit.";
   articles[2].annotations.push({
     __kind: "annotation",
+    isSaved: true,
     id: "observation",
     reference: "wood",
     title: "Begin with one question",
@@ -98,6 +99,7 @@ export function createFixtures() {
       isPinned: false,
       entryCount: 2,
       unreadCount: 2,
+      savedCount: 1,
       members: articles.slice(0, 2).map(({ id }) => ({ __kind: "entry", id })),
     },
   ];
@@ -112,6 +114,7 @@ export function createFixtures() {
       members: [{ __kind: "entry", id: "garden" }],
       entryCount: 1,
       unreadCount: 1,
+      savedCount: 1,
     },
   ];
   const tags: Tag[] = [
@@ -174,6 +177,7 @@ export function createSidebarHeightFixtures() {
     members: [],
     entryCount: 0,
     unreadCount: 0,
+    savedCount: 0,
   }));
   const targets = topics.map((topic) => ({
     type: "topic" as const,

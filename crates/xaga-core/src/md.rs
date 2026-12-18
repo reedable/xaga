@@ -164,17 +164,17 @@ pub(crate) fn md_to_topic(md: Markdown) -> Topic {
         is_pinned,
         entry_count: 0,
         unread_count: 0,
+        saved_count: 0,
         members: md.fm.entities,
     }
 }
 
 /// Converts .md storage format to Article domain object
 pub(crate) fn md_to_article(mut md: Markdown) -> Article {
-    let mut annotations = std::mem::take(&mut md.fm.annotations);
     let content = std::mem::take(&mut md.body);
     let favicon = md.fm.favicon.take();
     let note = md.fm.note.take();
-    let meta = md_to_entry(md);
+    let (meta, mut annotations) = md_to_entry_with_annotations(md);
 
     for annotation in &mut annotations {
         annotation.reference.clone_from(&meta.id);
@@ -208,7 +208,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
         resource_reference,
         tag_ids: Default::default(),
         is_trashed: false,
-        has_saved_associations: !md.fm.annotations.is_empty(),
+        has_annotations: Some(!md.fm.annotations.is_empty()),
         id,
         url: md.fm.source,
         title: md.fm.title,
@@ -226,7 +226,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
 pub(crate) fn md_to_entry_with_annotations(mut md: Markdown) -> (Entry, Vec<Annotation>) {
     let annotations = std::mem::take(&mut md.fm.annotations);
     let mut entry = md_to_entry(md);
-    entry.has_saved_associations = !annotations.is_empty();
+    entry.has_annotations = Some(!annotations.is_empty());
     (entry, annotations)
 }
 
@@ -749,6 +749,14 @@ mod tests {
         assert_eq!(fm.title, "T");
         assert_eq!(fm.annotations.len(), 1);
         assert_eq!(body, "body");
+        let article = md_to_article(Markdown {
+            id: "entry".into(),
+            fm,
+            body,
+        });
+        let payload = serde_json::to_value(article).unwrap();
+        assert_eq!(payload["is_saved"], true);
+        assert_eq!(payload["annotations"][0]["is_saved"], true);
     }
 
     #[test]

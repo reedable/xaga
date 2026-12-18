@@ -233,6 +233,14 @@ at the design target therefore retain that list architecture's output-volume
 cost. The LabelList index avoids scanning all tag lists for selective queries;
 it does not remove the cost of returning millions of matching summaries.
 
+Collection list queries carry direct tag IDs with article and annotation summaries.
+ListView pills match those summaries in the UI in collection order, without a
+second membership query or an IPC payload of candidate IDs. Summary payload size grows
+with the number of assignments on the returned rows. Client filtering checks
+each row against the selected groups and their alternatives. The measurements
+above cover core tag browsing only. End-to-end latency and memory for dense
+multi-million-row collections with pills remain unmeasured.
+
 ## Tag rename scaling
 
 Rename queries indexed tag UUID assignments and fetches only candidate Entry IDs,
@@ -364,19 +372,99 @@ Broad selections retain the existing cost of returning complete summary arrays.
 
 ## Smart Folder shortcut counts
 
-Unverified: each unread count evaluates its folder by reading the saved files
+Unverified: each count evaluates its folder by reading the saved files
 (`crates/xaga-core/src/smart_folders.rs`, `evaluate`), and
 `src/providers/SmartFoldersProvider.tsx` repeats that for every folder after the
-notifications it observes. Latency and I/O at the design target have not been
-measured. The [file-backed browsing measurements](#file-backed-browsing-with-indexing-off)
-give the cost of one comparable scan.
+notifications it observes. The same walk now yields the unread count and the Saved
+count, and a count request walks the saved files whatever the folder's criteria. A
+folder whose criteria set Read status used to return before the walk, so the walk
+is new cost for it.
+
+The `saved_count_at_design_scale` test measures a count request on two million
+saved article files, with no index and no embedding model. Even indexes are unread,
+multiples of four are colored, and indexes ending in 1 carry one annotation. The
+fixture holds 700,000 Saved articles and 200,000 annotations. It was created in
+264.9 seconds, outside the intervals below. A folder with no criteria counted
+1,000,000 unread and 900,000 Saved in 496.0 seconds. A folder whose criteria set
+Read status counted 0 unread and 400,000 Saved in 866.2 seconds. Before the Saved
+count, that second request did no walk.
+
+```sh
+cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored --nocapture
+```
+
+Each figure is one debug-build run on an Apple M1 Max with macOS 27.2.1. The
+Read-status request ran first, directly after fixture creation, and the
+unrestricted request ran second, so the difference between them mixes cold and warm
+file reads with the cost of the criteria. Small editing and formatting commands ran
+on the host during the first request. The result does not establish a release-build
+time, the time of a folder with Topic or Tag criteria, or the cost of the repeat
+counts the shortcuts request after notifications. At this scale each count takes
+minutes. A pinned folder is counted one at a time, and each notification schedules
+another count of every folder.
+[File-backed browsing measurements](#file-backed-browsing-with-indexing-off) give
+the cost of a comparable scan.
+
+## Sidebar filter counts
+
+The [collection filter](../library/pins.md#collection-filter) shows unread or Saved
+counts for every collection while Unread or Saved is chosen. Under All it requests
+none.
+
+Feeds read the Saved Entry IDs from LanceDB into a set beside the unread IDs
+(`EmbeddingsDb::saved_ids`, `get_feed_state_ids`). The Feed list reloads after any
+bookmark, annotation, tag, Trash or index drain notification, with a one-second
+debounce (`src/providers/FeedsProvider.tsx`), and each reload parses every Feed's
+Atom file. Topics and Sites reload on the same notifications. These Feed, Topic and
+Site paths have not been measured at the design target.
+
+`count_tags` counts every Tag in one scan of the tagged rows, and
+`all_entities_counts` gives the All items counts. The `annotation_tag_scaling`
+fixture has two million rows: 1.8 million Entries, of which 18,000 carry two Tags,
+and 200,000 annotations, of which 10,240 carry them. All 220,000 Tagged or
+annotation rows are Saved, and 10,000 Entries are unread.
+
+`count_entries` in `crates/xaga-core/src/library/reading_history.rs` counts every
+listed or pinned History period in one walk of the visit files, then reads the
+unread and Saved state of the visited articles from the index, 1,024 IDs per query.
+The `history_counts_at_design_scale` fixture has two million index rows and
+100,000 visited articles with three visits each, 300,000 visit files in all. Every
+visited article is unread and Saved, so neither filter shortens the work. The
+fixture writes the visit files directly, without the per-file sync of
+`write_visit_marker`.
+
+```sh
+cargo test --release --locked -p xaga-core --lib annotation_tag_scaling -- --ignored --nocapture
+cargo test --release --locked -p xaga-core --lib history_counts_at_design_scale -- --ignored --nocapture
+```
+
+One release-build run of each on an Apple M1 Max with macOS 27.2.1 on 2026-12-17
+measured:
+
+| Request                              |   Time |
+| ------------------------------------ | -----: |
+| All Tags, unread and Saved           | 365 ms |
+| All items, unread and Saved          | 259 ms |
+| Four History periods, first request  | 13.0 s |
+| Four History periods, second request | 12.4 s |
+
+A second History run with temporary timers split each request into about 5 seconds
+for the walk and about 7.5 seconds for the index reads. The load average was between
+7 and 17 and falling during these runs, after heavy unrelated load on the host
+earlier in the day. Earlier debug-build History runs overlapped that load and are not
+recorded.
+
+The History count runs again, debounced, after every visit, change of reading or
+Saved state, and index change while Unread or Saved is chosen. At this scale each
+such count takes about 13 seconds. The figures do not cover other hardware, a cold
+file cache, or more visits per article.
 
 ## Reading History queries
 
 Reading History retains completed visits on disk. The History query walks
 Entry visit directories in batches of 128, keeps one candidate per Entry in
 that batch, and retains at most one result page plus a lookahead across batches.
-Saved and text filters can read one capped Entry document at a time before
+Unread, Saved and text filters can read one capped Entry document at a time before
 retaining a candidate. The bounded working set does not grow with the number of
 recorded visits. See `crates/xaga-core/src/library/reading_history.rs`.
 

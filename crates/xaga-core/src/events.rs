@@ -105,7 +105,7 @@ mod tests {
             resource_reference: Default::default(),
             tag_ids: Default::default(),
             is_trashed: false,
-            has_saved_associations: false,
+            has_annotations: None,
             tags: crate::domain::TagValues::Unknown,
             id: String::new(),
             url: String::new(),
@@ -148,7 +148,8 @@ mod tests {
                 pinned: true,
             },
             DomainEvent::AnnotationChanged(ListEntity {
-                is_saved: true,
+                is_saved: crate::saved::ANNOTATION_IS_SAVED,
+                tag_ids: Default::default(),
                 id: String::new(),
                 title: String::new(),
                 created_at: String::new(),
@@ -163,7 +164,8 @@ mod tests {
             DomainEvent::AnnotationReplaced(AnnotationReplacement {
                 old_id: String::new(),
                 entity: ListEntity {
-                    is_saved: true,
+                    is_saved: crate::saved::ANNOTATION_IS_SAVED,
+                    tag_ids: Default::default(),
                     id: String::new(),
                     title: String::new(),
                     created_at: String::new(),
@@ -200,6 +202,7 @@ mod tests {
                 is_pinned: false,
                 entry_count: 0,
                 unread_count: 0,
+                saved_count: 0,
                 members: Vec::new(),
             }),
             DomainEvent::FeedsRefreshed,

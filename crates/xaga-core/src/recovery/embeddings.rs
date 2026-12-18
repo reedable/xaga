@@ -600,10 +600,13 @@ mod tests {
             .unwrap();
         assert_eq!(topics.len(), 1);
         assert_eq!(topics[0].id, "valid");
-        let feeds =
-            crate::persistence::feeds::list_feeds_with_writer(library, &HashSet::new(), None)
-                .await
-                .unwrap();
+        let feeds = crate::persistence::feeds::list_feeds_with_writer(
+            library,
+            &crate::persistence::feeds::FeedStateIds::default(),
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(feeds.len(), 1);
         assert_eq!(feeds[0].id, "valid");
 
@@ -685,7 +688,7 @@ mod tests {
                         resource_reference: Default::default(),
                         tag_ids: Default::default(),
                         is_trashed: false,
-                        has_saved_associations: false,
+                        has_annotations: None,
                         id: "absent".into(),
                         url: "https://example.org/a".into(),
                         title: "Cached".into(),

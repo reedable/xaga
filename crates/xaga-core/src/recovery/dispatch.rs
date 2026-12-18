@@ -298,6 +298,7 @@ mod tests {
                 is_pinned: false,
                 entry_count: 0,
                 unread_count: 0,
+                saved_count: 0,
                 members: vec![],
             })
             .collect();
@@ -344,7 +345,7 @@ mod tests {
                 resource_reference: Default::default(),
                 tag_ids: Default::default(),
                 is_trashed: false,
-                has_saved_associations: false,
+                has_annotations: None,
                 id: id.into(),
                 tags: crate::domain::TagValues::Unknown,
                 url: "https://example.test/article".into(),

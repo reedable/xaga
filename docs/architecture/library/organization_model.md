@@ -71,14 +71,40 @@ a tag, a bookmark, or at least one annotation. An annotation qualifies as an
 independent result in any list that already includes it. Article and annotation
 tag assignments remain independent.
 
+The authoritative predicates live in `crates/xaga-core/src/saved.rs`.
+Markdown supplies readable tag labels and annotation presence. LanceDB supplies
+tag IDs and indexed annotation IDs. An Atom-only preview has no local Saved
+metadata. Missing association data is represented as unknown.
+
+The LanceDB predicate mirrors the Rust rule for filtering in the index. A
+database test checks both forms against the same fixtures. List payloads carry
+`is_saved` for each article and annotation, which the ListView uses when it
+filters results locally.
+
+Feeds, Topics and Sites carry a Saved count beside their entry count and unread
+count. It is the number of articles and annotations in the collection that the
+Saved rule accepts, each counted once, and equals the number the ListView shows
+for that collection under the Saved filter. A Feed lists only articles, and its
+Atom file stores no Saved state. The Feed count therefore joins the Atom entries
+with the Saved Entry IDs that LanceDB returns for the Saved filter, as unread
+counts join the unread IDs. A Topic counts the Saved items among the entities
+its ListView lists, and a Site counts the Saved Entries in the same index read
+as its other counts. A pinned Smart Folder carries both counts from its
+evaluation. `count_tags` returns both counts for every Tag, and
+`count_history_entries` for each History period. The [collection
+filter](pins.md#collection-filter) decides which count the sidebar shows.
+Collection counts add no stored data and do not change the storage model. They
+update through the events that refresh unread counts, and also after any change
+to a bookmark, annotation, tag assignment or tag definition, or to Trash.
+
 ## Pins and Shortcuts
 
 Pinning makes an article, collection or Tag available through Shortcuts. Library-scoped YAML
 stores typed references centrally, rather than writing pin state into the target’s files. References contain an entity type and stable ID; Site references store
 the normalized hostname, mapped to UI Site identity. Tag references store the
 stable tag ID. Titles and counts are resolved rather than copied into storage.
-Tag is not a `Collection`, so a Tag shortcut opens Tags browsing for that tag
-and shows no unread count. See [Tag shortcuts](pins.md#tag-shortcuts-025).
+Tag is not a `Collection`, so a Tag shortcut opens Tags browsing for that tag.
+See [Tag shortcuts](pins.md#tag-shortcuts-025).
 
 The root `pins` sequence contains target nodes. Group nodes extend the tree with
 `type: group`, a stable `id`, `title`, and `children`. Groups organize navigation;
@@ -95,24 +121,46 @@ Unpinning preserves the open list and reading pane context.
 Each library stores named Smart Folders under `metadata/smart-folders.json`.
 The library writer serializes edits and replaces the store atomically. Reads
 are available without a writer. The store saves IDs, names, and criteria.
-Evaluation returns members and unread counts without writing or caching them.
+Evaluation returns members, unread counts and Saved counts without writing or caching them.
+
+The Smart Folder dialog marks Name as required and says that every criterion is
+optional. Choosing Between two dates also requires both of its dates. It labels each unset criterion Any, such as "Any Topic",
+and says that a result must match every criterion set. Topics, Tags, and colors
+use the ListView filter's interaction: an autocomplete input shows each selection
+as a removable chip, typing narrows the suggestions, and chips already selected
+are not suggested. Enter chooses a highlighted suggestion and does not save the
+folder. Read status is a radio group of Any, Unread, and Read. Document type and
+Date remain dropdowns. A saved Topic or Tag that no longer exists is a chip
+labeled "Unavailable Topic (id)" or "Unavailable Tag (id)", the dialog keeps its
+alert, and removing the chip removes the ID from the criteria without offering it
+as a suggestion.
 
 Each supplied criterion must match. An entity must be in every selected Topic
 and have every selected Tag directly assigned. Topic selection uses the
 same membership query as Topic browsing and requires document indexing.
 Topic and Tag criteria use stable
-IDs and resolve their current names on evaluation. If a definition becomes
+IDs and resolve their current names on evaluation. If a Topic becomes
 unavailable, evaluation reports the affected criteria and preserves the saved
-IDs. During a committed Tag merge, both old labels resolve to the survivor
-while only the survivor remains available as a criterion. The reverse lookup
-finds folders with a saved reference even after the definition disappears.
+IDs. Retiring a Tag updates the folders instead, as described below. During a
+committed Tag merge, both old labels resolve to the survivor while only the
+survivor remains available as a criterion. The reverse lookup finds folders with
+a saved reference even after a definition disappears.
+
+Saving a folder keeps only the Tag IDs that the registry offers when the writer
+processes the save and drops the others. A dialog opened before a Tag was deleted
+or merged therefore cannot restore the retired ID. A Tag ID that has never been
+in the registry, for example from an edit of `smart-folders.json`, is dropped
+the same way on the next save.
 
 An Entry's read status and color come from its saved record. Its document
 type is PDF when the Entry has a resource reference and the referenced file
 contains a recognized PDF.
 Annotations have their own color and tags and are always Read and Text.
 Unread counts include each matching unread Entry once, independently of
-temporary ListView filters.
+temporary ListView filters. The Saved count is the number of matching Saved
+Entries plus matching annotations, each counted once, and is computed in the same
+walk as the unread count. A count request walks the saved files for every folder,
+whatever its criteria.
 
 Rust uses the same effective timestamp for evaluation and date display.
 Entries use the first valid, non-epoch timestamp in updated, published,
@@ -128,12 +176,25 @@ reference a Topic or Tag, and evaluate a folder with or without its member list.
 and removal.
 
 Deleting a Topic or Tag, or merging Tags, names the Smart Folders that reference
-the identity to be retired. `delete_topic`, `delete_tag`, and `merge_tags` take
+the identity to be retired. Deleting or merging a Tag also updates those folders.
+The confirmation says whether the Tag will be removed from their criteria or
+replaced by the survivor, and names the folders left with no criteria, which then
+list every article and annotation. Deleting a Topic does not update folders: they
+keep the saved Topic ID and show it as unavailable. `delete_topic`, `delete_tag`, and `merge_tags` take
 the folder IDs the user was shown, and `merge_tags` also takes the losing Tag ID
 reported by `preview_tag_merge`. A change in either refuses the operation, and
 the interface refreshes the warning for another confirmation. The merge check
 runs on the indexing service immediately before it persists the survivor. A
-folder edit that lands between a check and its write is not detected.
+folder edit that lands between a check and its write is not detected, but the
+update below still covers it.
+
+The update is the last step before the Tag's definition is retired, after the
+pin update of a merge. It runs in the pin writer lane, where folder edits
+also run. Deleting removes the Tag ID from each folder's `tagIds`. Merging
+replaces the losing ID with the survivor in the losing ID's position and keeps
+the survivor once when a folder referenced both. The transition record survives
+until retirement, so a retry after an interruption repeats the step and finds
+nothing left to change. See [Tag storage](tags.md#runtime-deletion).
 Count requests skip list construction. Evaluation reads persisted Entries
 and annotations through the bounded Entry discovery path. It still scans the
 corpus for broad criteria. The
@@ -146,7 +207,8 @@ scale has yet to be measured.
 Unread is Entry reading state, separate from organizational Tags. Its lifecycle
 and storage are described in [Article reading state](../runtime/crash_consistency.md#article-reading-state-and-explicit-library-upgrades).
 Feed, Topic, and Site unread counts summarize member Entries rather than express
-reading state on those collections.
+reading state on those collections. Their [Saved counts](#saved) summarize Saved
+members in the same way.
 
 Bookmarking an article or a stored PDF assigns a color from the annotation swatch palette.
 Color is optional; removal of the color removes the bookmark. There is no separate
@@ -230,8 +292,8 @@ browsing, which the selectable header also offers with several tags, lists
 articles and annotations directly carrying every selected tag. No selection behaves as All items under the existing
 text and Unread/Saved/All filters. Saved includes annotations and color-marked
 articles. Selecting an annotation opens its parent at the passage.
-With tags selected, the Unread button is hidden and a retained/default Unread
-filter is treated as All; Saved and All remain available. Presentation and sorting
+With tags selected, Unread lists only the unread articles that carry the selected
+tags. Saved and All list the same items, because every tagged item is Saved. Presentation and sorting
 are specified in [ListView behavior](../interface/list_view.md#tag-browsing).
 Responsive access extends the existing selectable ListView header. The combined
 unread count counts unread Entries in the intersection once, not the sum of tag

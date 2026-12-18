@@ -13,8 +13,11 @@ vi.mock("react-virtuoso", () => import("../../test/mockVirtuoso"));
 vi.mock("../../hooks/useFeeds", () => ({
   useFeeds: () => ({ loadingFeedIds: new Set<string>() }),
 }));
-vi.mock("../../hooks/useSidebarSort", () => ({
-  useSidebarSort: () => ["alphabetical", vi.fn()],
+const mocks = vi.hoisted(() => ({
+  countKind: "unread" as "unread" | "saved" | null,
+}));
+vi.mock("../../hooks/useCollectionFilter", () => ({
+  useCollectionFilter: () => ({ countKind: mocks.countKind }),
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -28,9 +31,15 @@ const feed: Feed = {
   isPinned: false,
   entryCount: 5,
   unreadCount: 3,
+  savedCount: 2,
 };
 const topic: Topic = { ...feed, __kind: "topic", id: "topic", title: "Topic" };
-const site = { ...emptySite("example.org"), entryCount: 5, unreadCount: 3 };
+const site = {
+  ...emptySite("example.org"),
+  entryCount: 5,
+  unreadCount: 3,
+  savedCount: 2,
+};
 let root: ReturnType<typeof createRoot>;
 let container: HTMLDivElement;
 let router: ReturnType<typeof useRouter>;
@@ -46,9 +55,15 @@ afterEach(async () => {
   container.remove();
 });
 
-it.each(["feed", "topic", "site"] as const)(
-  "selects a %s from the sidebar with its counts",
-  async (kind) => {
+it.each([
+  ["feed", "unread", "3"],
+  ["topic", "saved", "2"],
+  ["site", "unread", "3"],
+  ["feed", null, undefined],
+] as const)(
+  "selects a %s from the sidebar with its %s count",
+  async (kind, countKind, count) => {
+    mocks.countKind = countKind;
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -83,7 +98,12 @@ it.each(["feed", "topic", "site"] as const)(
       ...container.querySelectorAll<HTMLElement>(".MuiListItemButton-root"),
     ].find((item) => item.textContent?.includes(collection.title))!;
     expect(row).toBeDefined();
-    expect(row.closest('[role="listitem"]')?.textContent).toContain("3");
+    expect(
+      row
+        .closest('[role="listitem"]')
+        ?.querySelector<HTMLElement>("[data-collection-count]")?.dataset
+        .collectionCount
+    ).toBe(count);
     await act(async () => row.click());
     expect(router.state).toEqual({
       ...{

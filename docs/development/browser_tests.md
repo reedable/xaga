@@ -161,14 +161,15 @@ five- and 24-level group fixtures. Screenshots cover both themes. The opt-in
 `sidebar-height` capture scenario owns the extra fixture data; it does not alter
 the default dataset. Sticky group geometry and organization are covered separately below.
 
-`e2e/sidebar-controls.spec.ts` covers the combined sorting/filtering popup in both
+`e2e/sidebar-controls.spec.ts` covers the filter popup in both
 themes, focus entry and return, Tab navigation, retained filtering after Escape
 and backdrop dismissal, clearing, active-filter accessible feedback, and short
-windows with root text scaling. The suite also checks that the unread option combines with the name filter,
-prunes nested shortcuts, responds to read-status changes, and retains the open
-Topic and reader. The document indexing workflow verifies that disabling
-indexing hides the option and restores Feed visibility. Read-only workflows
-verify that sorting and filtering remain usable without library write access.
+windows with root text scaling. The suite also checks that Unread combines with the
+name filter, prunes nested shortcuts, responds to read-status changes, and retains the
+open Topic and reader, and that Saved and Unread replace each other. The document
+indexing workflow verifies that disabling indexing keeps the choice, removes counts,
+and hides no Feed. Read-only workflows verify that filtering remains usable without
+library write access.
 
 `e2e/sidebar-virtualization.spec.ts` checks that long flat collection lists mount
 only a subset of rows, reach the last row by scrolling, retain selection, and
@@ -180,12 +181,17 @@ a layout-free Virtuoso mock for row interactions; browser tests exercise the rea
 virtualizer. Shortcuts remains a nonvirtual nested tree, covered by the sticky
 group and height suites.
 
-`e2e/sidebar-sort.spec.ts` checks the shared sort control's placement and alignment,
-popup placement beside the sidebar without covering its collections, keyboard
-operation, dropdown selection, ordering across sections, and saved preference after
-reload. Provider tests cover native-event synchronization, startup races, and
-failed saves. Projection tests cover nested groups, count updates, and unchanged
-stored order. The native `sidebar_sort_menu` test verifies macOS menu construction,
+`e2e/sidebar-filter.spec.ts` checks the filter button's placement and alignment, popup
+placement beside the sidebar without covering its collections, and arrow-key
+selection. It checks that each choice filters, counts, and orders collections and
+items together, and that a count equals the number of rows that opening the collection
+lists, for All items, Feeds, Tags, and History. It also covers a restored filter,
+reading from an Unread History list, and synchronization with the View menu, with the
+sidebar shown and hidden. The capture platform stands in for the menu through
+`xagaCapture.selectCollectionFilterMenu` and `getCollectionFilterMenu`; the shared
+`selectFilterFromMenu` and `expectFilter` helpers use them. Provider tests cover
+menu events and failed menu updates. Projection tests cover nested groups and count
+updates. The native `collection_filter_menu` test verifies macOS menu construction,
 checkmark updates, enabled commands, and Cocoa action dispatch.
 
 Assertions use visible controls and results through roles and stable control
@@ -206,8 +212,8 @@ reserved space; actual native window-button geometry requires a separate macOS
 check.
 
 `e2e/smart-folders.spec.ts` covers Smart Folder creation, opening at All,
-criteria edits, removal, the Tag deletion warning and Error state, and Back past
-a removed folder. The capture platform does not evaluate date ranges or PDFs and
+criteria edits, removal, the Tag deletion warning and the folder's updated
+criteria, and Back past a removed folder. The capture platform does not evaluate date ranges or PDFs and
 does not verify native persistence or the creation journal.
 
 ## Sticky group headings
@@ -299,8 +305,8 @@ registry transitions, or upgrades; Rust and platform tests cover those boundarie
 `e2e/library-upgrade.spec.ts` covers read-only badge layout in both themes,
 automatic startup explanation and reopening, model-independent upgrade,
 read-only continuation, progress polling recovery, failure/retry, restart failure,
-unknown counts and memberships, unversioned/interrupted targets, metadata errors
-and lock-only status.
+unknown counts and memberships, backup failure and retry, unsupported or unknown
+versions, interrupted upgrades, and lock-only status.
 Screenshots attached to confirmation tests support visual review. The capture
 platform owns these scenarios; no personal library is converted. Native browser
 opening, process spawning and disk locks require platform and Rust checks.
@@ -326,9 +332,9 @@ read-only access.
 intersection, no matches, keyboard selection/removal, and collection-preserving
 Feed, Topic, and Site filtering with the existing reading-state controls. It uses
 the shared capture fixtures and direct article/annotation assignments. Component
-checks cover unavailable indexing and superseded scoped queries; Rust checks
-cover direct assignment intersection, active-merge groups, empty scopes, escaped
-IDs, and candidate batching. Browser tests do not establish native IPC or LanceDB
+checks cover unavailable indexing, superseded collection queries, and direct
+assignment intersection during active merges. Rust checks cover tag IDs in
+serialized collection rows and active-merge groups in Tags browsing. Browser tests do not establish native IPC or LanceDB
 query correctness.
 
 `e2e/trash.spec.ts` checks that the inline Inspector shows Related and read-only

@@ -3,7 +3,7 @@ import type { ListEntity } from "../types";
 import { mergeAllEntitiesAnnotationChange } from "./mergeAllEntitiesAnnotationChange";
 
 const entity = (id: string, createdAt: string, title = id) =>
-  ({ id, createdAt, title }) as ListEntity;
+  ({ id, createdAt, title, isSaved: true }) as ListEntity;
 
 it("inserts a matching new annotation in descending creation order", () => {
   const newest = entity("newest", "2026-03-03T00:00:00Z");

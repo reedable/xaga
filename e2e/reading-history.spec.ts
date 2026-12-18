@@ -1,4 +1,5 @@
 import {
+  selectFilter,
   articleButton,
   control,
   expect,
@@ -41,7 +42,7 @@ test("records successful opens after opt-in and leaves visit order unchanged whe
   await expect(control(page, "button", "sidebar-history-toggle")).toHaveCount(
     0
   );
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, workshop);
   const settings = await openSettings(page);
   const enabled = control(settings, "switch", "reading-history");
@@ -50,7 +51,7 @@ test("records successful opens after opt-in and leaves visit order unchanged whe
   await expect(clear).toBeDisabled();
   await enabled.check();
   await expect(clear).toBeEnabled();
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, garden);
   await openArticle(page, water);
   await chooseToday(page);
@@ -86,7 +87,7 @@ test("resumes from the saved Back and Forward position in a fresh window", async
   const settings = await openSettings(page);
   await control(settings, "switch", "reading-history").check();
   await startCapture(page);
-  await control(page, "button", "filter-all").click();
+  await selectFilter(page, "all");
   await openArticle(page, garden);
   await openArticle(page, water);
   await openArticle(page, workshop);

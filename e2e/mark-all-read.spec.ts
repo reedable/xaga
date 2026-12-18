@@ -1,4 +1,5 @@
 import {
+  selectFilter,
   test,
   expect,
   control,
@@ -18,11 +19,12 @@ for (const [scenario, remaining] of [
   }) => {
     await page.goto(`/?scenario=${scenario}`);
     await waitForCaptureReady(page);
+    await selectFilter(page, "unread");
     const unread = page
       .getByRole("listitem")
       .filter({ has: control(page, "button", "all-items") })
-      .locator("[data-unread-count]");
-    await expect(unread).toHaveAttribute("data-unread-count", "2");
+      .locator("[data-collection-count]");
+    await expect(unread).toHaveAttribute("data-collection-count", "2");
     const alerts = page.getByRole("alert");
     await expect(alerts).toHaveCount(0);
 
@@ -30,15 +32,15 @@ for (const [scenario, remaining] of [
 
     await expect(alerts).toHaveCount(remaining);
     if (remaining) {
-      await expect(unread).toHaveAttribute("data-unread-count", "1");
+      await expect(unread).toHaveAttribute("data-collection-count", "1");
     } else {
       await expect(unread).toHaveCount(0);
     }
     // Membership is retained until the list is established again.
     await expect(articleButton(page, garden)).toBeVisible();
     await expect(articleButton(page, water)).toBeVisible();
-    await control(page, "button", "filter-all").click();
-    await control(page, "button", "filter-unread").click();
+    await selectFilter(page, "all");
+    await selectFilter(page, "unread");
     await expect(
       articleButton(page, garden).or(articleButton(page, water))
     ).toHaveCount(remaining);

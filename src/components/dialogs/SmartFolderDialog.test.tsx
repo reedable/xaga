@@ -1,17 +1,29 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { SmartFoldersContext } from "../../providers/SmartFoldersContext";
-import { EMPTY_CRITERIA } from "../../smartFolders";
+import { TagsContext } from "../../providers/TagsContext";
+import TopicsContext from "../../providers/TopicsContext";
+import {
+  EMPTY_CRITERIA,
+  type SmartFolder,
+  type SmartFolderCriteria,
+} from "../../smartFolders";
 import SmartFolderDialog from "./SmartFolderDialog";
 
+const state = vi.hoisted(() => ({ readOnly: true }));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
-  useLibraryReadOnly: () => true,
+  useLibraryReadOnly: () => state.readOnly,
 }));
 vi.mock("../../hooks/useErrorSink", () => ({
   useErrorSink: () => ({ pushError: vi.fn() }),
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
+afterEach(() => {
+  state.readOnly = true;
+  document.body.replaceChildren();
+});
 
 it("shows saved criteria without allowing changes in a read-only library", async () => {
   const editSmartFolder = vi.fn();
@@ -53,5 +65,210 @@ it("shows saved criteria without allowing changes in a read-only library", async
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
   );
   expect(editSmartFolder).not.toHaveBeenCalled();
+  await act(async () => root.unmount());
+});
+
+const topics = [
+  { id: "topic-a", title: "fixture-alpha" },
+  { id: "topic-b", title: "fixture-beta" },
+] as never[];
+const tags = [
+  { id: "tag-a", name: "fixture-red-tag" },
+  { id: "tag-b", name: "fixture-blue-tag" },
+];
+
+async function open(criteria: Partial<SmartFolderCriteria> = {}) {
+  state.readOnly = false;
+  const editSmartFolder = vi.fn().mockResolvedValue(undefined);
+  const folder: SmartFolder = {
+    id: "folder",
+    name: "fixture-name",
+    criteria: { ...EMPTY_CRITERIA, ...criteria },
+  };
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div"))
+  );
+  await act(async () =>
+    root.render(
+      <TopicsContext
+        value={{
+          topics,
+          hasLoaded: true,
+          pinnedTopicIds: [],
+          setTopics: vi.fn(),
+          setTopicPinned: vi.fn(),
+        }}
+      >
+        <TagsContext value={{ tags, hasLoaded: true, unreadCount: null }}>
+          <SmartFoldersContext
+            value={{
+              folders: [folder],
+              hasLoaded: true,
+              status: new Map(),
+              editing: folder,
+              setEditing: vi.fn(),
+              editSmartFolder,
+            }}
+          >
+            <SmartFolderDialog />
+          </SmartFoldersContext>
+        </TagsContext>
+      </TopicsContext>
+    )
+  );
+  return { editSmartFolder, root };
+}
+
+const field = (name: string) =>
+  document.querySelector<HTMLElement>(`[data-testid="smart-folder-${name}"]`)!;
+const input = (name: string) =>
+  field(name).querySelector<HTMLInputElement>('input[role="combobox"]')!;
+const chips = (name: string) =>
+  [...field(name).querySelectorAll("[data-item-index]")].map(
+    (chip) => chip.textContent
+  );
+const suggestions = () =>
+  [...document.querySelectorAll('[role="option"]')].map(
+    (option) => option.textContent
+  );
+async function type(name: string, text: string) {
+  await act(async () => {
+    input(name).focus();
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )!.set!.call(input(name), text);
+    input(name).dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+async function press(name: string, key: string) {
+  await act(async () => {
+    input(name).dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+    );
+  });
+}
+async function save(editSmartFolder: ReturnType<typeof vi.fn>) {
+  await act(async () =>
+    document
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+  );
+  return editSmartFolder.mock.calls.at(-1)?.[0].folder.criteria;
+}
+
+it("marks Name required, every criterion optional, and says what an unset one does", async () => {
+  const { root } = await open();
+  expect(
+    document.querySelector<HTMLInputElement>('input[name="smart-folder-name"]')!
+      .required
+  ).toBe(true);
+  const help = document.getElementById("smart-folder-help")!.textContent!;
+  expect(help).toContain("Name is required");
+  expect(help).toContain("optional");
+  expect(help).toContain("must match every criterion you set");
+  for (const name of ["topicIds", "tagIds", "colors"])
+    expect(field(name).textContent).toContain("Any");
+  expect(
+    document.querySelector<HTMLInputElement>(
+      'input[name="read-status"][value=""]'
+    )!.checked
+  ).toBe(true);
+  await act(async () => root.unmount());
+});
+
+it("shows each selection as a chip and removes it with the keyboard", async () => {
+  const { editSmartFolder, root } = await open({
+    topicIds: ["topic-a"],
+    tagIds: ["tag-a", "tag-b"],
+    colors: ["red"],
+  });
+  expect(chips("topicIds")).toEqual(["fixture-alpha"]);
+  expect(chips("tagIds")).toEqual(["fixture-red-tag", "fixture-blue-tag"]);
+  expect(chips("colors")).toEqual(["Red"]);
+  // A criterion with selections no longer shows its unset wording.
+  expect(field("topicIds").textContent).not.toContain("Any Topic");
+  await press("tagIds", "Backspace");
+  expect(chips("tagIds")).toEqual(["fixture-red-tag"]);
+  expect((await save(editSmartFolder)).tagIds).toEqual(["tag-a"]);
+  await act(async () => root.unmount());
+});
+
+it("narrows suggestions as you type, excludes chips, and clears the text on choosing", async () => {
+  const { editSmartFolder, root } = await open({ topicIds: ["topic-a"] });
+  await type("topicIds", "FIXTURE");
+  // The chosen Topic is not offered again.
+  expect(suggestions()).toEqual(["fixture-beta"]);
+  await type("topicIds", "zzz");
+  expect(suggestions()).toEqual([]);
+  await type("topicIds", "bet");
+  expect(suggestions()).toEqual(["fixture-beta"]);
+  await press("topicIds", "ArrowDown");
+  await press("topicIds", "Enter");
+  expect(chips("topicIds")).toEqual(["fixture-alpha", "fixture-beta"]);
+  expect(input("topicIds").value).toBe("");
+  // Choosing a suggestion does not save the folder.
+  expect(editSmartFolder).not.toHaveBeenCalled();
+  expect((await save(editSmartFolder)).topicIds).toEqual([
+    "topic-a",
+    "topic-b",
+  ]);
+  await act(async () => root.unmount());
+});
+
+it("keeps unavailable saved identities as removable chips that are not suggested", async () => {
+  const { editSmartFolder, root } = await open({
+    topicIds: ["topic-gone"],
+    tagIds: ["tag-gone", "tag-a"],
+  });
+  expect(chips("topicIds")).toEqual(["Unavailable Topic (topic-gone)"]);
+  expect(chips("tagIds")).toEqual([
+    "Unavailable Tag (tag-gone)",
+    "fixture-red-tag",
+  ]);
+  expect(
+    document.querySelector('[data-testid="smart-folder-unavailable"]')
+  ).not.toBeNull();
+  await type("tagIds", "gone");
+  expect(suggestions()).toEqual([]);
+  // Remove the unavailable Topic chip with its Delete key.
+  await act(async () =>
+    field("topicIds")
+      .querySelector("[data-item-index]")!
+      .dispatchEvent(
+        new KeyboardEvent("keyup", {
+          key: "Delete",
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+  );
+  expect(chips("topicIds")).toEqual([]);
+  expect(field("topicIds").textContent).toContain("Any Topic");
+  const criteria = await save(editSmartFolder);
+  expect(criteria.topicIds).toEqual([]);
+  expect(criteria.tagIds).toEqual(["tag-gone", "tag-a"]);
+  await act(async () => root.unmount());
+});
+
+it("chooses read status with a radio group that starts on Any", async () => {
+  const { editSmartFolder, root } = await open({ readStatus: "read" });
+  const radio = (value: string) =>
+    document.querySelector<HTMLInputElement>(
+      `input[name="read-status"][value="${value}"]`
+    )!;
+  expect(radio("read").checked).toBe(true);
+  await act(async () => radio("unread").click());
+  expect((await save(editSmartFolder)).readStatus).toBe("unread");
+  await act(async () => radio("").click());
+  expect((await save(editSmartFolder)).readStatus).toBeNull();
+  await act(async () => root.unmount());
+});
+
+it("suggests tags sorted by name without reordering the registry", async () => {
+  const { root } = await open();
+  await type("tagIds", "fixture");
+  expect(suggestions()).toEqual(["fixture-blue-tag", "fixture-red-tag"]);
+  expect(tags.map(({ id }) => id)).toEqual(["tag-a", "tag-b"]);
   await act(async () => root.unmount());
 });

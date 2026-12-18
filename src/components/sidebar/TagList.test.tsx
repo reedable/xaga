@@ -4,9 +4,16 @@ import { MemoryRouter } from "../../test/NavigationRouter";
 import { afterEach, expect, it, vi } from "vitest";
 import useRouter from "../../hooks/useRouter";
 import { TagsContext } from "../../providers/TagsContext";
+import { TagCountsContext } from "../../providers/TagCountsContext";
 import TagList from "./TagList";
 vi.mock("react-virtuoso", () => import("../../test/mockVirtuoso"));
 
+const mocks = vi.hoisted(() => ({
+  countKind: null as "unread" | "saved" | null,
+}));
+vi.mock("../../hooks/useCollectionFilter", () => ({
+  useCollectionFilter: () => ({ countKind: mocks.countKind }),
+}));
 vi.mock("../TagActions", () => ({ TagActions: () => null }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let root: ReturnType<typeof createRoot>;
@@ -23,11 +30,21 @@ function Host() {
   ];
   return (
     <TagsContext.Provider value={{ tags, hasLoaded: true, unreadCount: 3 }}>
-      <TagList tags={tags} isExpanded onClickHeader={() => {}} />
+      <TagCountsContext.Provider
+        value={
+          new Map([
+            ["a", { unreadCount: 1, savedCount: 5 }],
+            ["b", { unreadCount: 2, savedCount: 4 }],
+          ])
+        }
+      >
+        <TagList tags={tags} isExpanded onClickHeader={() => {}} />
+      </TagCountsContext.Provider>
     </TagsContext.Provider>
   );
 }
 afterEach(async () => {
+  mocks.countKind = null;
   await act(async () => root.unmount());
   container.remove();
 });
@@ -79,4 +96,15 @@ it("selects a tag from the keyboard", async () => {
     );
   });
   expect(router.state.tagIds).toEqual(["b"]);
+});
+it.each([
+  [null, ["Research", "Work"]],
+  ["unread", ["Work2", "Research1"]],
+  ["saved", ["Research5", "Work4"]],
+] as const)("shows and sorts by the %s count", async (countKind, expected) => {
+  mocks.countKind = countKind;
+  await mount([]);
+  expect(
+    rows().map((row) => row.closest('[role="listitem"]')?.textContent)
+  ).toEqual(expected);
 });
