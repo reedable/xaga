@@ -76,8 +76,12 @@ for (const height of [900, 480]) {
     await control(page, "button", "clear-collection-filter").click();
     await page.keyboard.press("Escape");
     await expect(first).toBeVisible();
-    await scrollSidebarList(page, "topics", "bottom");
-    await expect(last).toBeInViewport();
+    // Clearing an empty filter mounts the virtual list again, and it can still
+    // be measuring rows. Scroll again if a measurement moved the bottom edge.
+    await expect(async () => {
+      await scrollSidebarList(page, "topics", "bottom");
+      await expect(last).toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 5_000 });
     await expect(last).toHaveClass(/Mui-selected/);
   });
 }
