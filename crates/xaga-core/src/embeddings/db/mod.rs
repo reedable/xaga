@@ -108,8 +108,8 @@ pub struct EmbeddingsDb {
     _connection: lancedb::Connection,
     table: lancedb::Table,
     schema: Arc<Schema>,
-    /// Whether every row has a derived `is_saved`; see [`EmbeddingsDb::saved`].
-    is_saved_complete: bool,
+    /// Whether the table has `is_saved`; see [`EmbeddingsDb::saved`].
+    has_saved_column: bool,
     /// Set on a writer handle owned by a running library writer; see
     /// [`EmbeddingsDb::guard_mutations`].
     ownership: Option<crate::library_writer::Ownership>,

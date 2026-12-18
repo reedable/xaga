@@ -61,8 +61,8 @@ pub(crate) async fn delete(table: &lancedb::Table, filter: Filter) -> Result<(),
 pub(crate) type TagChange<'a> = &'a (dyn Fn(&[String]) -> Vec<String> + Sync);
 
 /// New values for the columns an update changes. Every other column keeps its
-/// value. Whenever `color` or `tags` changes, or `derive_saved` is set, the row's
-/// `is_saved` is derived again, in the same commit.
+/// value. Whenever `color` or `tags` changes, the row's `is_saved` is derived again,
+/// in the same commit.
 #[derive(Default)]
 pub(crate) struct RowUpdate<'a> {
     pub(crate) is_unread: Option<bool>,
@@ -70,7 +70,6 @@ pub(crate) struct RowUpdate<'a> {
     pub(crate) is_trashed: Option<bool>,
     pub(crate) color: Option<&'a str>,
     pub(crate) tags: Option<TagChange<'a>>,
-    pub(crate) derive_saved: bool,
 }
 
 struct Current {
@@ -115,8 +114,7 @@ pub(crate) async fn update(
     let schema = table.schema().await?;
     let has_items = schema.field_with_name("items").is_ok();
     let has_saved = schema.field_with_name("is_saved").is_ok();
-    let derive_saved =
-        has_saved && (update.derive_saved || update.color.is_some() || update.tags.is_some());
+    let derive_saved = has_saved && (update.color.is_some() || update.tags.is_some());
     let mut columns = vec!["id", "kind", "color", "tags"];
     if has_items {
         columns.push("items");

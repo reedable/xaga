@@ -152,10 +152,13 @@ pub(crate) fn is_saved_column() -> Filter {
     Filter(col("is_saved").eq(lit(true)))
 }
 
-/// Rows whose `is_saved` has not been derived yet.
-pub(crate) fn is_saved_missing() -> Filter {
-    Filter(col("is_saved").is_null())
-}
+/// The value of `is_saved` for every row, as LanceDB SQL. It is fixed text that
+/// names only columns and constants, never a value, so no stored or caller value can
+/// enter it. It derives a whole column in one commit when a table gains `is_saved`
+/// or an upgrade rewrites color and tags in place; a `merge_insert` of every row
+/// took minutes at design scale.
+pub(crate) const IS_SAVED_SQL: &str = "coalesce(kind = 'annotation' OR color != '' \
+     OR array_length(tags) > 0 OR array_length(items) > 0, false)";
 
 /// Saved rows of `kind`, or of every kind, derived from `color`, `tags` and
 /// `items`, for a table without a derived `is_saved`.
@@ -310,7 +313,6 @@ pub(crate) mod tests {
             (is_live(), "is_trashed"),
             (trash_differs(true), "is_trashed"),
             (is_saved_column(), "is_saved"),
-            (is_saved_missing(), "is_saved"),
             (has_color(), "color"),
             (has_tags(), "tags"),
             (has_vector(), "vector"),

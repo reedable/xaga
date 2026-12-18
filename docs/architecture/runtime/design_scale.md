@@ -406,6 +406,46 @@ time or the time of a folder with Topic criteria, which runs a vector query for
 each Topic. A pinned folder is counted one at a time, and each notification
 schedules another count of every folder.
 
+In 0.29 the counts use expression filters through the Lance scanner, and the test
+adds a folder that matches at least one of two Tags, with a second Tag on another
+one in a hundred articles. The figures above predate both changes. The test was
+then run at 10,000 to 160,000 rows, not at two million:
+
+| Rows    | None  | Read status Read | Color red | One Tag | Any of two Tags |
+| ------- | ----- | ---------------- | --------- | ------- | --------------- |
+| 10,000  | 15 ms | 10 ms            | 13 ms     | 12 ms   | 11 ms           |
+| 20,000  | 24 ms | 18 ms            | 28 ms     | 24 ms   | 23 ms           |
+| 40,000  | 19 ms | 14 ms            | 22 ms     | 17 ms   | 16 ms           |
+| 80,000  | 9 ms  | 5 ms             | 6 ms      | 6 ms    | 5 ms            |
+| 160,000 | 23 ms | 16 ms            | 21 ms     | 18 ms   | 17 ms           |
+
+```sh
+XAGA_SMART_FOLDER_ENTRIES=160000 cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored --nocapture
+```
+
+No count grew with the number of rows, so counts at two million are expected to
+stay within the tens of milliseconds measured before; this is an extrapolation,
+not a measurement. Any of two Tags took the same time as one Tag. Any Topics, like
+the other Topic criteria, was not measured.
+
+Writable startup derives `is_saved` for a table created before it. The
+`is_saved_fill_methods` test in commit `b0bc8db2` compared three ways on the same
+tables, whose rows carry vectors:
+
+| Rows             | Add the column from an expression | `merge_insert` in 8,192-row batches | Delete and insert in 8,192-row batches |
+| ---------------- | --------------------------------: | ----------------------------------: | -------------------------------------: |
+| 10,000           |                            0.03 s |                              0.26 s |                                 0.38 s |
+| 40,000           |                            0.12 s |                              0.79 s |                                 1.67 s |
+| 160,000          |                            0.48 s |                              9.35 s |                                 8.91 s |
+| 2 million (est.) |                               6 s |                            2–14 min |                                2–3 min |
+
+Adding the column grew in step with the rows, and its estimate matches the 6.4
+seconds measured at two million above. Both batched ways grew faster than the
+rows; the estimates span a linear extrapolation and one following the growth from
+40,000 to 160,000 rows. Xaga adds the column from the fixed expression
+`filter::IS_SAVED_SQL`; see
+[LanceDB filters](../security/index_filters.md).
+
 ## Sidebar filter counts
 
 The [collection filter](../library/pins.md#collection-filter) shows unread or Saved

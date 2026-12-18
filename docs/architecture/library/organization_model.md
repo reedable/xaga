@@ -82,8 +82,7 @@ reading the `tags` or `items` lists. Each write that changes a row's color or ta
 derives `is_saved` in the same update. A database test checks the Rust rule and
 `is_saved` against the same fixtures. A table created before 0.29 is opened only
 read-only until the upgrade, and there the Saved LanceDB predicate is the
-expression that `is_saved` derives. The same expression applies while writable
-startup is still deriving `is_saved` for rows that do not have it yet. List payloads carry
+expression that `is_saved` derives. List payloads carry
 `is_saved` for each article and annotation, which the ListView uses when it
 filters results locally.
 

@@ -26,7 +26,13 @@ Code: `crates/xaga-core/src/embeddings/db/filter.rs`,
   It reads the matching rows with an expression filter, computes the new values
   in Rust and writes only the changed columns. LanceDB's and Lance's update
   builders accept only filter text. Runtime updates write up to 1,024 rows per
-  commit and startup or upgrade updates up to 8,192.
+  commit and upgrade updates up to 8,192.
+- One fixed text is allowed: `filter::IS_SAVED_SQL`, the expression that derives
+  `is_saved` for every row in one commit, when startup adds the column to an older
+  table and when an upgrade rewrites color and tags in place. It names only
+  columns and constants. Deriving the column with `merge_insert` is estimated to
+  take minutes at design scale; see
+  [Smart Folder shortcut counts](../runtime/design_scale.md#smart-folder-shortcut-counts).
 - Code review checks that no filter text is written outside the module. Tests may
   write fixed filter text to set up a fixture or to measure LanceDB's own update
   API.

@@ -993,17 +993,11 @@ pub async fn upgrade_library(
     }
     // Reconciliation and marker cleanup change color and tags without deriving
     // is_saved, so derive it once for every row.
-    if let Err(error) = rows::update(
-        &table,
-        filter::all_rows(),
-        &rows::RowUpdate {
-            derive_saved: true,
-            ..Default::default()
-        },
-        rows::BULK_UPDATE_BATCH_ROWS,
-        &|| Ok(()),
-    )
-    .await
+    if let Err(error) = table
+        .update()
+        .column("is_saved", filter::IS_SAVED_SQL)
+        .execute()
+        .await
     {
         report
             .errors

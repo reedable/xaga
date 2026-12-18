@@ -119,11 +119,10 @@ impl EmbeddingsDb {
         self.state_ids(self.saved(Some(Kind::Entry))).await
     }
 
-    /// Saved rows of `kind`, or of every kind. A table without a complete `is_saved`
-    /// column, because it predates the column or its derivation was interrupted, is
-    /// filtered by the values `is_saved` derives from.
+    /// Saved rows of `kind`, or of every kind. A table opened read-only before it
+    /// gained `is_saved` is filtered by the values `is_saved` derives from.
     pub(super) fn saved(&self, kind: Option<Kind>) -> Filter {
-        if self.is_saved_complete {
+        if self.has_saved_column {
             filter::is_saved_column()
         } else {
             filter::saved_derived(kind)
