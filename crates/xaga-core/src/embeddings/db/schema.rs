@@ -43,6 +43,9 @@ pub(super) fn make_schema() -> Arc<Schema> {
             true,
         ),
         Field::new("is_trashed", DataType::Boolean, true),
+        // Derived from kind, color, tags and items (`crate::saved::index_expression`) so
+        // Saved is a bitmap-indexed predicate that reads no list column.
+        Field::new("is_saved", DataType::Boolean, true),
     ]))
 }
 
@@ -77,6 +80,7 @@ pub(super) fn entries_to_batch(
     let mut unread = Vec::with_capacity(n);
     let mut pinned = Vec::with_capacity(n);
     let mut trashed = Vec::with_capacity(n);
+    let mut saved = Vec::with_capacity(n);
 
     let mut tags_builder = ListBuilder::new(StringBuilder::new());
     let mut topics_builder = ListBuilder::new(StringBuilder::new());
@@ -86,6 +90,12 @@ pub(super) fn entries_to_batch(
     let mut vec_validity: Vec<bool> = Vec::with_capacity(n);
 
     for entry in entries {
+        saved.push(crate::saved::row_is_saved(
+            entry.kind,
+            &entry.color,
+            &entry.tags,
+            &entry.entities,
+        ));
         ids.push(entry.id);
         kinds.push(entry.kind.as_str().to_string());
         sources.push(entry.source);
@@ -157,6 +167,7 @@ pub(super) fn entries_to_batch(
             Arc::new(BooleanArray::from(pinned)),
             Arc::new(vector_array),
             Arc::new(BooleanArray::from(trashed)),
+            Arc::new(BooleanArray::from(saved)),
         ],
     )?)
 }

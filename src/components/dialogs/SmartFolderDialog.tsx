@@ -11,7 +11,6 @@ import {
   FormControl,
   FormControlLabel,
   FormLabel,
-  MenuItem,
   Radio,
   RadioGroup,
   TextField,
@@ -66,10 +65,6 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   const unavailable =
     (topicsContext?.hasLoaded !== false && missing.topicIds.length > 0) ||
     (!!tagsContext?.hasLoaded && missing.tagIds.length > 0);
-  const range = criteria.dateRange;
-  const incompleteRange =
-    range?.type === "absolute" &&
-    (!range.first || !range.last || range.first > range.last);
   const change = (patch: Partial<SmartFolderCriteria>) =>
     setCriteria((current) => ({ ...current, ...patch }));
   const close = () => {
@@ -78,7 +73,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
 
   const submit = async (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || readOnly || !name.trim() || incompleteRange) return;
+    if (busy || readOnly || !name.trim()) return;
     setBusy(true);
     try {
       await editSmartFolder({
@@ -163,36 +158,6 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
       />
     );
   };
-
-  const single = (
-    id: string,
-    label: string,
-    value: string,
-    options: [string, string][],
-    onChange: (value: string) => void
-  ) => (
-    <TextField
-      select
-      fullWidth
-      margin="dense"
-      name={id}
-      data-testid={`smart-folder-${id}`}
-      label={label}
-      value={value}
-      disabled={busy || readOnly}
-      slotProps={{
-        select: { displayEmpty: true },
-        inputLabel: { shrink: true },
-      }}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      {options.map(([option, title]) => (
-        <MenuItem key={option} value={option}>
-          {title}
-        </MenuItem>
-      ))}
-    </TextField>
-  );
 
   return (
     <Dialog
@@ -292,60 +257,6 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
             })),
             (id) => id
           )}
-          {single(
-            "document-type",
-            "Document type",
-            criteria.documentType ?? "",
-            [
-              ["", "Any"],
-              ["text", "Text"],
-              ["pdf", "PDF"],
-            ],
-            (value) =>
-              change({
-                documentType: (value ||
-                  null) as SmartFolderCriteria["documentType"],
-              })
-          )}
-          {single(
-            "date-range",
-            "Date",
-            range?.type ?? "",
-            [
-              ["", "Any time"],
-              ["lastSevenDays", "Last 7 days"],
-              ["lastThirtyDays", "Last 30 days"],
-              ["absolute", "Between two dates"],
-            ],
-            (value) =>
-              change({
-                dateRange: !value
-                  ? null
-                  : value === "absolute"
-                    ? { type: value, first: "", last: "" }
-                    : { type: value as "lastSevenDays" | "lastThirtyDays" },
-              })
-          )}
-          {range?.type === "absolute" &&
-            (["first", "last"] as const).map((bound) => (
-              <TextField
-                key={bound}
-                type="date"
-                required
-                fullWidth
-                margin="dense"
-                name={`date-${bound}`}
-                label={bound === "first" ? "First day" : "Last day"}
-                value={range[bound]}
-                disabled={busy || readOnly}
-                slotProps={{ inputLabel: { shrink: true } }}
-                onChange={(event) =>
-                  change({
-                    dateRange: { ...range, [bound]: event.target.value },
-                  })
-                }
-              />
-            ))}
         </DialogContent>
         <DialogActions>
           <Button data-testid="cancel" onClick={close} disabled={busy}>
@@ -354,7 +265,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
           <Button
             data-testid="save"
             type="submit"
-            disabled={busy || readOnly || !name.trim() || incompleteRange}
+            disabled={busy || readOnly || !name.trim()}
           >
             {folder ? "Save" : "Create Smart Folder"}
           </Button>

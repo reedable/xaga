@@ -1453,7 +1453,6 @@ export class MockPlatform implements Platform {
         code: "smart-folder:missing-criteria",
         message: "Some saved Topics or Tags are unavailable.",
       };
-    // Capture dates are fixed, so date ranges are left to the native tests.
     const matches = (
       memberId: string,
       unread: boolean,
@@ -1461,7 +1460,6 @@ export class MockPlatform implements Platform {
     ) =>
       (!criteria.readStatus || unread === (criteria.readStatus === "unread")) &&
       (!criteria.colors.length || criteria.colors.includes(color ?? "")) &&
-      criteria.documentType !== "pdf" &&
       topics.every((topic) =>
         topic!.members.some((member) => member.id === memberId)
       ) &&

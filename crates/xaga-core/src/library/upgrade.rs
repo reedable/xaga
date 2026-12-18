@@ -601,6 +601,40 @@ async fn migrate_resource_references(
     }
 }
 
+/// Date range and Document type left Smart Folder criteria in 0.29.
+async fn retire_smart_folder_criteria(
+    dir: &Path,
+    lock: &FileLock,
+    source: Option<library::LibraryVersion>,
+    target: library::LibraryVersion,
+    report: &mut UpgradeReport,
+) {
+    let version = library::LibraryVersion::new(0, 29);
+    if !report.errors.is_empty()
+        || target < version
+        || source.is_some_and(|source| source >= version)
+    {
+        return;
+    }
+    let path = library::smart_folders_path(dir);
+    let result = async {
+        let Some(bytes) = crate::smart_folders::without_retired_criteria(dir).await? else {
+            return Ok(false);
+        };
+        checkpoint(&path, "smart_folder_criteria")?;
+        write_atomic(&path, std::str::from_utf8(&bytes)?, lock)?;
+        Ok::<_, Error>(true)
+    }
+    .await;
+    match result {
+        Ok(true) => report.converted += 1,
+        Ok(false) => {}
+        Err(error) => report.errors.push(format!(
+            "Smart Folder criteria: {error}; rerun library upgrade"
+        )),
+    }
+}
+
 fn migrate_resource_reference(root: &Path, id: &str, lock: &FileLock) -> Result<bool, Error> {
     let Some(path) = library::resolve_entry_path_sync(root, id)? else {
         return Ok(false);
@@ -699,6 +733,7 @@ pub async fn upgrade_library(
             migrate_topic_tags(dir, lock, &mut report).await;
         }
         migrate_resource_references(dir, lock, source_version, target, &mut report).await;
+        retire_smart_folder_criteria(dir, lock, source_version, target, &mut report).await;
         if report.errors.is_empty() {
             if let Err(error) = complete_upgrade(dir, target, upgrade) {
                 report
@@ -943,6 +978,18 @@ pub async fn upgrade_library(
             ));
         }
     }
+    // Reconciliation and marker cleanup change color and tags without deriving
+    // is_saved, so derive it once for every row.
+    if let Err(error) = table
+        .update()
+        .column("is_saved", crate::saved::index_expression("color", "tags"))
+        .execute()
+        .await
+    {
+        report
+            .errors
+            .push(format!("cache Saved state: {error}; rerun library upgrade"));
+    }
     if report.errors.is_empty() {
         if let Err(error) = registry.write_upgrade(dir, lock).await {
             report.errors.push(format!("tag definitions: {error}"));
@@ -975,6 +1022,7 @@ pub async fn upgrade_library(
         migrate_topic_tags(dir, lock, &mut report).await;
     }
     migrate_resource_references(dir, lock, source_version, target, &mut report).await;
+    retire_smart_folder_criteria(dir, lock, source_version, target, &mut report).await;
     progress(UpgradeProgress::from_report(
         UpgradePhase::Finishing,
         &report,
@@ -1675,6 +1723,13 @@ custom:
             .execute()
             .await
             .unwrap();
+        // These direct writes bypass derivation; make every row's is_saved stale.
+        table
+            .update()
+            .column("is_saved", "NOT coalesce(is_saved, false)")
+            .execute()
+            .await
+            .unwrap();
         let report = run_upgrade(dir.path(), &lock).await;
         assert!(report.errors.is_empty(), "{report:?}");
         assert_eq!(report.converted, 0);
@@ -1694,6 +1749,17 @@ custom:
                 .unwrap()
                 .field_with_name("is_bookmarked")
                 .is_err()
+        );
+        // Conversion changes color and tags in place; is_saved follows them.
+        let derived = crate::saved::index_predicate(None);
+        let count = |predicate: String| table.count_rows(Some(predicate));
+        let saved = count(derived.clone()).await.unwrap();
+        assert_eq!(count("is_saved = true".into()).await.unwrap(), saved);
+        assert_eq!(
+            count(format!("is_saved = true AND {derived}"))
+                .await
+                .unwrap(),
+            saved
         );
         assert!(
             table
@@ -2496,5 +2562,55 @@ Exact body
             b"%PDF-orphan"
         );
         assert!(!library::pdf_entry_path(root, &orphan).exists());
+    }
+}
+
+#[cfg(test)]
+mod smart_folder_criteria_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn upgrade_to_0_29_removes_retired_smart_folder_criteria() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let old = library::LibraryVersion::new(0, 28);
+        let target = library::LibraryVersion::new(0, 29);
+        let lock = library::open(root, old).unwrap().unwrap();
+        let path = library::smart_folders_path(root);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            r#"[{"id":"dated","name":"Dated","criteria":{"readStatus":"unread","colors":["red"],"documentType":"pdf","dateRange":{"type":"lastSevenDays"}}},{"id":"typed","name":"Typed","criteria":{"documentType":null}},{"id":"plain","name":"Plain","criteria":{"tagIds":["tag"]}}]"#,
+        )
+        .unwrap();
+
+        faults()
+            .lock()
+            .unwrap()
+            .insert((path.clone(), "smart_folder_criteria".into()));
+        let failed = upgrade_library(root, &lock, target, |_| {}).await;
+        assert_eq!(failed.errors.len(), 1, "{failed:?}");
+        let upgraded = upgrade_library(root, &lock, target, |_| {}).await;
+        assert!(upgraded.errors.is_empty(), "{upgraded:?}");
+        assert_eq!(upgraded.converted, 1);
+
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let folders = saved.as_array().unwrap();
+        assert_eq!(folders.len(), 3);
+        for folder in folders {
+            let criteria = folder["criteria"].as_object().unwrap();
+            assert!(!criteria.contains_key("documentType"), "{folder}");
+            assert!(!criteria.contains_key("dateRange"), "{folder}");
+        }
+        assert_eq!(folders[0]["criteria"]["readStatus"], "unread");
+        assert_eq!(folders[0]["criteria"]["colors"][0], "red");
+        assert_eq!(folders[2]["criteria"]["tagIds"][0], "tag");
+        assert_eq!(
+            library::LibraryManifest::read(root)
+                .unwrap()
+                .unwrap()
+                .format_version(),
+            Some(target)
+        );
     }
 }
