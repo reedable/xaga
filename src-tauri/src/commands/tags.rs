@@ -256,18 +256,8 @@ fn selected_groups(
     registry: &Tags,
     ids: &[String],
 ) -> Result<Option<Vec<Vec<String>>>, xaga_core::tags::TagsError> {
-    let merges = registry.snapshot().merging;
-    Ok(selected_ids(registry, ids)?.map(|ids| {
-        ids.into_iter()
-            .map(|id| {
-                merges
-                    .iter()
-                    .find(|merge| merge.survivor_id == id)
-                    .map(|merge| vec![merge.source_id.clone(), merge.destination_id.clone()])
-                    .unwrap_or_else(|| vec![id])
-            })
-            .collect()
-    }))
+    let snapshot = registry.snapshot();
+    Ok(selected_ids(registry, ids)?.map(|ids| snapshot.identity_groups(ids)))
 }
 
 #[tauri::command]

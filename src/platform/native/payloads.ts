@@ -587,14 +587,6 @@ export const SavedHistoryDestinationSchema = z.object({
     openedFromHistory: z.boolean(),
   }),
 });
-const dateRange = z.union([
-  z.object({ type: z.enum(["lastSevenDays", "lastThirtyDays"]) }),
-  z.object({
-    type: z.literal("absolute"),
-    first: z.string(),
-    last: z.string(),
-  }),
-]);
 export const SmartFolderSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -603,8 +595,6 @@ export const SmartFolderSchema = z.object({
     tagIds: z.array(z.string()),
     readStatus: z.enum(["read", "unread"]).nullable(),
     colors: z.array(z.string()),
-    documentType: z.enum(["text", "pdf"]).nullable(),
-    dateRange: dateRange.nullable(),
   }),
 });
 export const SmartFoldersSchema = z.array(SmartFolderSchema);

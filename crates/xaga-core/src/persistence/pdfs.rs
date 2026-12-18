@@ -86,35 +86,6 @@ pub(crate) async fn list_stored_stems(
     Ok(stems)
 }
 
-/// Inventory recognized resources for the Smart Folder's document-type filter.
-pub(crate) async fn list_pdf_stems(
-    library: &Path,
-) -> std::io::Result<std::collections::HashSet<String>> {
-    let mut pdfs = std::collections::HashSet::new();
-    for id in list_stored_stems(library).await? {
-        use tokio::io::AsyncReadExt;
-        let path = crate::library::pdf_path(library, &id);
-        let mut file = match tokio::fs::File::open(path).await {
-            Ok(file) => file,
-            Err(error) if error.kind() == ErrorKind::NotFound => continue,
-            Err(error) => return Err(error),
-        };
-        if file.metadata().await?.len() > MAX_PDF_BYTES {
-            continue;
-        }
-        let mut header = [0; 5];
-        match file.read_exact(&mut header).await {
-            Ok(_) if validate(&header).is_ok() => {
-                pdfs.insert(id);
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == ErrorKind::UnexpectedEof => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(pdfs)
-}
-
 fn read_capped_regular_file(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>, EntryError> {
     let metadata = match std::fs::symlink_metadata(path) {
         Ok(metadata) => metadata,

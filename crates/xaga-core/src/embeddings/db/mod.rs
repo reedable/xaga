@@ -52,6 +52,15 @@ pub struct AllEntitiesCounts {
     pub saved_count: usize,
 }
 
+/// Selects Entry and annotation rows. A row matches every Tag group by carrying any
+/// ID of the group, and matches each other criterion that is set.
+#[derive(Debug, Default)]
+pub(crate) struct EntityCriteria {
+    pub(crate) tag_groups: Vec<Vec<String>>,
+    pub(crate) is_unread: Option<bool>,
+    pub(crate) colors: Vec<String>,
+}
+
 /// The unread articles and the Saved articles and annotations that carry a Tag.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

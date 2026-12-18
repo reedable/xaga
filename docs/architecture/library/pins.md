@@ -131,8 +131,7 @@ tag, Trash, and index notifications. A folder whose saved Topic
 or Tag no longer resolves shows an Error state with an unavailable count under All.
 It is hidden under Unread and Saved, and contributes zero to folder totals.
 
-Each count reads the saved files, once per folder and per recount, whatever the
-folder's criteria. The
+Each count is a LanceDB query, once per folder and per recount. The
 [design-scale measurement](../runtime/design_scale.md#smart-folder-shortcut-counts)
 records the cost.
 

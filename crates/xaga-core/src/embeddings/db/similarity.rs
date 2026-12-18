@@ -40,18 +40,15 @@ impl EmbeddingsDb {
         min_similarity: f32,
         max_similarity: f32,
         limit: Option<usize>,
-        row_kind: Option<&Kind>,
+        predicate: &str,
         trash_parent: Option<&str>,
     ) -> Result<Vec<(f32, Entry, Kind, String, String)>, EmbeddingsError> {
         use arrow_array::Array;
 
-        let predicate = row_kind
-            .map(Kind::predicate)
-            .unwrap_or_else(|| "true".into());
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .only_if(self.visible_rows(&predicate, trash_parent))
+            .only_if(self.visible_rows(predicate, trash_parent))
             .execute()
             .await?
             .try_collect()
@@ -142,7 +139,7 @@ impl EmbeddingsDb {
         min_similarity: f32,
         max_similarity: f32,
         limit: Option<usize>,
-        row_kind: Option<&Kind>,
+        predicate: &str,
         trash_parent: Option<&str>,
     ) -> Result<Vec<EmbeddedEntry>, EmbeddingsError> {
         Ok(self
@@ -152,7 +149,7 @@ impl EmbeddingsDb {
                 min_similarity,
                 max_similarity,
                 limit,
-                row_kind,
+                predicate,
                 trash_parent,
             )
             .await?
@@ -306,7 +303,30 @@ impl EmbeddingsDb {
         max_similarity: Option<f32>,
         row_kind: Option<Kind>,
     ) -> Result<Option<Vec<EmbeddedEntry>>, EmbeddingsError> {
+        self.search_related_matching(id, limit, min_similarity, max_similarity, row_kind, None)
+            .await
+    }
+
+    /// Like `search_related_if_available`, searching only the rows that also match
+    /// `criteria`.
+    pub(crate) async fn search_related_matching(
+        &self,
+        id: &str,
+        limit: Option<usize>,
+        min_similarity: Option<f32>,
+        max_similarity: Option<f32>,
+        row_kind: Option<Kind>,
+        criteria: Option<&EntityCriteria>,
+    ) -> Result<Option<Vec<EmbeddedEntry>>, EmbeddingsError> {
         use arrow_array::Array as _;
+
+        let mut predicate = row_kind
+            .as_ref()
+            .map(Kind::predicate)
+            .unwrap_or_else(|| "true".into());
+        if let Some(criteria) = criteria {
+            predicate = format!("{predicate} AND ({})", self.criteria_predicate(criteria)?);
+        }
 
         // 1. Fetch the query vector for this id.
         let escaped = id.replace('\'', "''");
@@ -364,7 +384,7 @@ impl EmbeddingsDb {
                     min_similarity.unwrap_or(f32::NEG_INFINITY),
                     max_similarity.unwrap(),
                     limit,
-                    row_kind.as_ref(),
+                    &predicate,
                     trash_parent,
                 )
                 .await
@@ -372,23 +392,17 @@ impl EmbeddingsDb {
         }
 
         let candidates = self.visible_rows(
-            &match &row_kind {
-                Some(k) => format!(
-                    "id != '{escaped}' AND {} AND vector IS NOT NULL",
-                    k.predicate()
-                ),
-                None => format!("id != '{escaped}' AND vector IS NOT NULL"),
-            },
+            &format!("id != '{escaped}' AND {predicate} AND vector IS NOT NULL"),
             trash_parent,
         );
-        let effective_limit = match (limit, row_kind) {
+        let effective_limit = match (limit, row_kind.is_some() || criteria.is_some()) {
             (Some(n), _) => n,
-            (None, Some(_)) => self
+            (None, true) => self
                 .table
                 .count_rows(Some(candidates.clone()))
                 .await
                 .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?,
-            (None, None) => self.count().await?.saturating_sub(1),
+            (None, false) => self.count().await?.saturating_sub(1),
         };
         if limit.is_none() && effective_limit == 0 {
             return Ok(Some(Vec::new()));
@@ -465,7 +479,10 @@ impl EmbeddingsDb {
                     min_similarity.unwrap_or(f32::NEG_INFINITY),
                     max_similarity.unwrap(),
                     limit,
-                    row_kind.as_ref(),
+                    &row_kind
+                        .as_ref()
+                        .map(Kind::predicate)
+                        .unwrap_or_else(|| "true".into()),
                     None,
                 )
                 .await;

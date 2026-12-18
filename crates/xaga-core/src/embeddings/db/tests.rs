@@ -142,7 +142,7 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
             .await
             .is_err()
     );
-    let predicate = EmbeddingsDb::tag_predicate(&ids, EntityFilter::Unread).unwrap();
+    let predicate = db.tag_predicate(&ids, EntityFilter::Unread).unwrap();
     let plan = db
         .table
         .query()
@@ -217,7 +217,7 @@ async fn tag_browsing_scaling_curve() {
         let plan = db
             .table
             .query()
-            .only_if(EmbeddingsDb::tag_predicate(&ids, EntityFilter::Unread).unwrap())
+            .only_if(db.tag_predicate(&ids, EntityFilter::Unread).unwrap())
             .explain_plan(false)
             .await
             .unwrap();
@@ -290,9 +290,9 @@ async fn annotation_tag_scaling() {
         .unwrap();
     let build_ms = started.elapsed().as_millis();
     let groups = vec![vec![research.id.clone()], vec![work.id.clone()]];
-    let predicate =
-        EmbeddingsDb::tag_group_predicate_for(&groups, crate::types::EntityFilter::All, None)
-            .unwrap();
+    let predicate = db
+        .tag_group_predicate_for(&groups, crate::types::EntityFilter::All, None)
+        .unwrap();
     let plan = db
         .table
         .query()
@@ -1585,4 +1585,73 @@ async fn readonly_queries_accept_a_table_without_the_trash_column() {
     );
     let upgraded = EmbeddingsDb::open(dir.path()).await.unwrap();
     assert_eq!(upgraded.all_entities_counts().await.unwrap().entry_count, 1);
+}
+
+/// Asserts that `is_saved` selects exactly the rows the expression it derives from selects.
+async fn assert_saved_state_is_derived(db: &EmbeddingsDb) -> usize {
+    let derived = crate::saved::index_predicate(None);
+    let count = |predicate: String| db.table.count_rows(Some(predicate));
+    let saved = count("is_saved = true".into()).await.unwrap();
+    assert_eq!(count(derived.clone()).await.unwrap(), saved);
+    assert_eq!(
+        count(format!("is_saved = true AND {derived}"))
+            .await
+            .unwrap(),
+        saved
+    );
+    saved
+}
+
+#[tokio::test]
+async fn saved_state_is_derived_at_startup_and_by_color_and_tag_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let mut colored = sample("colored", "entry", None);
+    colored.color = "red".into();
+    let mut tagged = sample("tagged", "entry", None);
+    tagged.tags = vec![TAG_A.into()];
+    let mut annotated = sample("annotated", "entry", None);
+    annotated.entities = vec!["note".into()];
+    let mut note = sample("note", "annotation", None);
+    note.reference = "annotated".into();
+    let rows = vec![
+        sample("plain", "entry", None),
+        colored,
+        tagged,
+        annotated,
+        note,
+    ];
+    db.add_batch(rows).await.unwrap();
+    db.table.drop_columns(&["is_saved"]).await.unwrap();
+    let saved = HashSet::from(["colored".into(), "tagged".into(), "annotated".into()]);
+
+    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    assert_eq!(old.saved_ids().await.unwrap(), saved);
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    db.ensure_indexes().await.unwrap();
+    assert_eq!(db.saved_ids().await.unwrap(), saved);
+    assert_eq!(assert_saved_state_is_derived(&db).await, 4);
+
+    db.set_color_batch(&["plain".into()], "blue").await.unwrap();
+    db.set_color_batch(&["colored".into()], "").await.unwrap();
+    assert_eq!(assert_saved_state_is_derived(&db).await, 4);
+    db.set_entry_tag_ids("colored", &[TAG_B.into()])
+        .await
+        .unwrap();
+    db.set_entry_tag_ids("tagged", &[]).await.unwrap();
+    assert_eq!(assert_saved_state_is_derived(&db).await, 4);
+    db.set_entry_tag_ids("tagged", &[TAG_A.into()])
+        .await
+        .unwrap();
+    db.patch_tag_batch(TAG_A, Some(TAG_B), &["tagged".into()])
+        .await
+        .unwrap();
+    db.patch_tag_batch(TAG_B, None, &["colored".into()])
+        .await
+        .unwrap();
+    assert_eq!(assert_saved_state_is_derived(&db).await, 4);
+    assert_eq!(
+        db.saved_ids().await.unwrap(),
+        HashSet::from(["plain".into(), "tagged".into(), "annotated".into()])
+    );
 }

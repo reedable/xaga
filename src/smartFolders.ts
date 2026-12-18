@@ -1,16 +1,10 @@
 import type { ListEntity } from "./types";
 
-export type SmartFolderDateRange =
-  | { type: "lastSevenDays" | "lastThirtyDays" }
-  | { type: "absolute"; first: string; last: string };
-
 export type SmartFolderCriteria = {
   topicIds: string[];
   tagIds: string[];
   readStatus: "read" | "unread" | null;
   colors: string[];
-  documentType: "text" | "pdf" | null;
-  dateRange: SmartFolderDateRange | null;
 };
 
 export type SmartFolder = {
@@ -34,8 +28,6 @@ export const EMPTY_CRITERIA: SmartFolderCriteria = {
   tagIds: [],
   readStatus: null,
   colors: [],
-  documentType: null,
-  dateRange: null,
 };
 
 /** Saved identities that no longer resolve to a Topic or Tag. */

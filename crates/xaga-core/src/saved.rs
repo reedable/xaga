@@ -23,6 +23,23 @@ pub(crate) fn embedded_is_saved(kind: Kind, entry: &Entry, reference: &str) -> b
 
 // Missing color is represented by the empty string in LanceDB. The items
 // column holds an article's indexed annotation IDs.
+
+/// The LanceDB expression that derives a row's `is_saved` from its `color` and
+/// `tags` values, given as expressions. A write that changes either derives
+/// `is_saved` in the same update.
+pub(crate) fn index_expression(color: &str, tags: &str) -> String {
+    format!(
+        "coalesce(kind = 'annotation' OR {color} != '' OR array_length({tags}) > 0 \
+         OR array_length(items) > 0, false)"
+    )
+}
+
+/// The `is_saved` value [`index_expression`] derives, for a row built in Rust.
+pub(crate) fn row_is_saved(kind: Kind, color: &str, tags: &[String], items: &[String]) -> bool {
+    kind == Kind::Annotation || !color.is_empty() || !tags.is_empty() || !items.is_empty()
+}
+
+/// Saved rows in a LanceDB table created before `is_saved`.
 pub(crate) fn index_predicate(kind: Option<Kind>) -> String {
     const ENTRY: &str = "(color != '' OR array_length(tags) > 0 OR array_length(items) > 0)";
     match kind {
