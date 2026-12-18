@@ -1794,3 +1794,186 @@ async fn an_interrupted_saved_state_derivation_is_finished_and_not_read_meanwhil
     assert!(reader.is_saved_complete);
     assert_eq!(reader.saved_ids().await.unwrap(), saved);
 }
+
+/// Compares ways to fill `is_saved` in a table created before it, at the sizes in
+/// `XAGA_SAVED_FILL_ROWS` (comma-separated). Rows carry vectors, as indexed rows do.
+#[tokio::test]
+#[ignore = "measurement"]
+async fn is_saved_fill_methods() {
+    use arrow_array::{BooleanArray, RecordBatch, RecordBatchIterator, StringArray};
+    use futures::TryStreamExt;
+    use lancedb::query::{ExecutableQuery, QueryBase};
+    use std::time::Instant;
+
+    let sizes: Vec<usize> = std::env::var("XAGA_SAVED_FILL_ROWS")
+        .unwrap_or_else(|_| "10000".into())
+        .split(',')
+        .map(|size| size.trim().parse().unwrap())
+        .collect();
+    let saved_field = || {
+        Arc::new(arrow_schema::Schema::new(vec![arrow_schema::Field::new(
+            "is_saved",
+            arrow_schema::DataType::Boolean,
+            true,
+        )]))
+    };
+    for rows in sizes {
+        let mut expected = 0;
+        for method in ["add column", "merge_insert", "delete and insert"] {
+            let dir = tempfile::tempdir().unwrap();
+            let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+            expected = 0;
+            for start in (0..rows).step_by(32_768) {
+                let batch = (start..(start + 32_768).min(rows))
+                    .map(|i| {
+                        let kind = if i % 10 == 9 { "annotation" } else { "entry" };
+                        let mut row = sample(
+                            &format!("row-{i}"),
+                            kind,
+                            Some(vec![0.125; EMBEDDING_DIM as usize]),
+                        );
+                        if i % 4 == 0 {
+                            row.color = "red".into();
+                        }
+                        if i % 50 == 1 {
+                            row.tags.push(TAG_A.into());
+                        }
+                        expected += usize::from(kind == "annotation" || i % 4 == 0 || i % 50 == 1);
+                        row
+                    })
+                    .collect();
+                db.add_batch(batch).await.unwrap();
+            }
+            db.ensure_indexes().await.unwrap();
+            let table = &db.table;
+            for index in table.list_indices().await.unwrap() {
+                if index.columns.iter().any(|column| column == "is_saved") {
+                    table.drop_index(&index.name).await.unwrap();
+                }
+            }
+            table.drop_columns(&["is_saved"]).await.unwrap();
+
+            let started = Instant::now();
+            match method {
+                // What main does: compute the column as it is added.
+                "add column" => {
+                    table
+                        .add_columns(
+                            lancedb::table::NewColumnTransform::SqlExpressions(vec![(
+                                "is_saved".into(),
+                                "coalesce(kind = 'annotation' OR color != '' OR array_length(tags) > 0 \
+                                 OR array_length(items) > 0, false)"
+                                    .into(),
+                            )]),
+                            None,
+                        )
+                        .await
+                        .unwrap();
+                }
+                "merge_insert" => {
+                    table
+                        .add_columns(
+                            lancedb::table::NewColumnTransform::AllNulls(saved_field()),
+                            None,
+                        )
+                        .await
+                        .unwrap();
+                    rows::update(
+                        table,
+                        filter::is_saved_missing(),
+                        &rows::RowUpdate {
+                            derive_saved: true,
+                            ..Default::default()
+                        },
+                        rows::BULK_UPDATE_BATCH_ROWS,
+                        &|| Ok(()),
+                    )
+                    .await
+                    .unwrap();
+                }
+                _ => {
+                    table
+                        .add_columns(
+                            lancedb::table::NewColumnTransform::AllNulls(saved_field()),
+                            None,
+                        )
+                        .await
+                        .unwrap();
+                    loop {
+                        let batches: Vec<RecordBatch> = table
+                            .query()
+                            .only_if_expr(filter::is_saved_missing().into_expr())
+                            .limit(rows::BULK_UPDATE_BATCH_ROWS)
+                            .execute()
+                            .await
+                            .unwrap()
+                            .try_collect()
+                            .await
+                            .unwrap();
+                        let batches: Vec<RecordBatch> = batches
+                            .into_iter()
+                            .filter(|batch| batch.num_rows() > 0)
+                            .collect();
+                        if batches.is_empty() {
+                            break;
+                        }
+                        let mut ids = Vec::new();
+                        let mut filled = Vec::new();
+                        for batch in batches {
+                            let column = |name: &str| batch.column_by_name(name).unwrap().clone();
+                            let id = column("id");
+                            let id = id.as_any().downcast_ref::<StringArray>().unwrap();
+                            let kind = column("kind");
+                            let kind = kind.as_any().downcast_ref::<StringArray>().unwrap();
+                            let color = column("color");
+                            let color = color.as_any().downcast_ref::<StringArray>().unwrap();
+                            let tags = column("tags");
+                            let tags = tags
+                                .as_any()
+                                .downcast_ref::<arrow_array::ListArray>()
+                                .unwrap();
+                            let items = column("items");
+                            let items = items
+                                .as_any()
+                                .downcast_ref::<arrow_array::ListArray>()
+                                .unwrap();
+                            let saved: BooleanArray = (0..batch.num_rows())
+                                .map(|row| {
+                                    Some(
+                                        kind.value(row) == "annotation"
+                                            || !color.value(row).is_empty()
+                                            || tags.value(row).len() > 0
+                                            || items.value(row).len() > 0,
+                                    )
+                                })
+                                .collect();
+                            ids.extend((0..batch.num_rows()).map(|row| id.value(row).to_owned()));
+                            let index = batch.schema().index_of("is_saved").unwrap();
+                            let mut columns = batch.columns().to_vec();
+                            columns[index] = Arc::new(saved);
+                            filled.push(RecordBatch::try_new(batch.schema(), columns).unwrap());
+                        }
+                        rows::delete(table, filter::id_in(&ids)).await.unwrap();
+                        let schema = filled[0].schema();
+                        let reader: Box<dyn arrow_array::RecordBatchReader + Send> =
+                            Box::new(RecordBatchIterator::new(
+                                filled.into_iter().map(Ok).collect::<Vec<_>>(),
+                                schema,
+                            ));
+                        table.add(reader).execute().await.unwrap();
+                    }
+                }
+            }
+            let elapsed = started.elapsed();
+            assert_eq!(table.count_rows(None).await.unwrap(), rows, "{method}");
+            assert_eq!(
+                rows::count(table, Some(filter::is_saved_column()))
+                    .await
+                    .unwrap(),
+                expected,
+                "{method}"
+            );
+            println!("{rows} rows, {method}: {elapsed:?}");
+        }
+    }
+}
