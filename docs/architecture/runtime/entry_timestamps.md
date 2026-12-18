@@ -1,7 +1,7 @@
 # Entry timestamps
 
 Xaga dates each feed Entry from what the publisher stated about that Entry. The
-date appears in lists, orders them, and decides Smart Folder date criteria.
+date appears in lists and orders them.
 [Feed timestamps](feed_refresh.md#feed-timestamps) covers the Feed's own dates.
 
 ## Rule
@@ -21,8 +21,8 @@ Use the third value only when the publisher stated neither of the first two.
 - The time Xaga first saw an Entry is stored separately from the publisher's
   times. Later refreshes do not change it, and Xaga never saves it as a time the
   publisher stated.
-- One implementation of this rule serves every list, ordering, and Smart Folder
-  date criterion, so they cannot disagree. It is `effective_at` in
+- One implementation of this rule serves every list and ordering, so they cannot
+  disagree. It is `effective_at` in
   [`domain.rs`](../../../crates/xaga-core/src/domain.rs), and list payloads carry
   its result. The WebView repeats the precedence for entities that arrive without
   that result, in `getEntityDate` in
@@ -70,7 +70,5 @@ the publisher stated it.
 ## Related documentation
 
 - [Feed timestamps](feed_refresh.md#feed-timestamps) defines the Feed's dates.
-- [Smart Folder criteria](../library/organization_model.md#smart-folder-criteria)
-  uses the same date for evaluation and display.
 - [Handling untrusted remote content](../security/handling_remote_content.md)
   covers parsing feed XML.

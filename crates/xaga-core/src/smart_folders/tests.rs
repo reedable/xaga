@@ -1,5 +1,7 @@
 use super::*;
+use crate::embeddings::db::EmbeddingEntry;
 use crate::tags::{Progress, Tag, Transition};
+use std::collections::BTreeSet;
 
 fn write(path: &Path, contents: impl AsRef<[u8]>) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -29,95 +31,268 @@ async fn evaluate_saved(
     dir: &Path,
     id: &str,
     include_entities: bool,
-    writer: Option<&LibraryWriter>,
+    db: &EmbeddingsDb,
 ) -> Result<Evaluation, SmartFolderError> {
-    evaluate(dir, read(dir, id).await?, include_entities, writer).await
+    evaluate(dir, read(dir, id).await?, include_entities, None, db).await
+}
+
+fn vector(x: f32, y: f32) -> Vec<f32> {
+    let mut vector = vec![0.0; 384];
+    vector[0] = x;
+    vector[1] = y;
+    vector
+}
+
+/// Writes the saved Entry's rows as indexing does, with `vector` on each of them.
+async fn index_entry(dir: &Path, db: &EmbeddingsDb, id: &str, vector: Vec<f32>) {
+    let mut article = crate::persistence::articles::read_article(dir, id)
+        .await
+        .unwrap();
+    crate::tags::CachedResolver::new(dir)
+        .project_entity_tags(&mut article.meta, &mut article.annotations)
+        .await;
+    crate::embeddings::sync_entry_row(
+        &article,
+        db,
+        &flume::unbounded().0,
+        &flume::unbounded().0,
+        &flume::unbounded().0,
+    )
+    .await
+    .unwrap();
+    let rows = std::iter::once(id.to_owned())
+        .chain(article.annotations.iter().map(|note| note.id.clone()));
+    for row_id in rows {
+        let mut row = db.get_entry(&row_id).await.unwrap().unwrap();
+        row.vector = Some(vector.clone());
+        db.upsert(row).await.unwrap();
+    }
+}
+
+async fn index_topic(dir: &Path, db: &EmbeddingsDb, id: &str, vector: Vec<f32>) {
+    let topic = crate::persistence::topics::read_topic(dir, id)
+        .await
+        .unwrap();
+    db.upsert(EmbeddingEntry::from_topic(&topic, Some(vector)))
+        .await
+        .unwrap();
+}
+
+type Members = BTreeSet<(Option<String>, String)>;
+
+/// The criteria applied in Rust to every saved Entry file, with Topic membership
+/// from the Topic query. LanceDB evaluation must select the same items.
+async fn evaluate_files(
+    dir: &Path,
+    db: &EmbeddingsDb,
+    criteria: &Criteria,
+) -> (Members, usize, usize) {
+    let mut topic_members: Option<HashSet<(String, String)>> = None;
+    for id in &criteria.topic_ids {
+        let threshold = topic_threshold(dir, id, None).await.unwrap();
+        let rows: HashSet<_> = topic_matches(db, id, threshold, None)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.reference, row.entry.id))
+            .collect();
+        topic_members = Some(match topic_members {
+            None => rows,
+            Some(members) => members.intersection(&rows).cloned().collect(),
+        });
+    }
+    let in_topics = |reference: &str, id: &str| {
+        topic_members
+            .as_ref()
+            .is_none_or(|members| members.contains(&(reference.to_owned(), id.to_owned())))
+    };
+    let resolver = Tags::read(dir).await.unwrap().resolver();
+    let status = criteria.read_status;
+    let reads = |unread: bool| status.is_none_or(|s| unread == matches!(s, ReadStatus::Unread));
+    let colored = |color: Option<&str>| {
+        criteria.colors.is_empty()
+            || color.is_some_and(|color| criteria.colors.iter().any(|c| c == color))
+    };
+    let (mut members, mut unread, mut saved) = (Members::new(), 0, 0);
+    crate::persistence::walk::for_each_entry(
+        dir,
+        |(entry, annotations)| {
+            if reads(entry.is_unread)
+                && colored(entry.color.as_deref())
+                && in_topics("", &entry.id)
+                && resolver
+                    .matches_all(entry.tags.as_deref().unwrap_or_default(), &criteria.tag_ids)
+            {
+                unread += usize::from(entry.is_unread);
+                saved += usize::from(crate::saved::entry_is_saved(&entry));
+                members.insert((None, entry.id.clone()));
+            }
+            for note in annotations {
+                if reads(false)
+                    && colored(Some(&note.color))
+                    && in_topics(&entry.id, &note.id)
+                    && resolver.matches_all(&note.tags, &criteria.tag_ids)
+                {
+                    saved += 1;
+                    members.insert((Some(entry.id.clone()), note.id));
+                }
+            }
+        },
+        None,
+    )
+    .await;
+    (members, unread, saved)
+}
+
+fn members(found: &Evaluation) -> Members {
+    found
+        .entities
+        .iter()
+        .map(|row| (row.reference.clone(), row.id.clone()))
+        .collect()
 }
 
 #[tokio::test]
-async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
+async fn evaluation_in_lancedb_selects_the_items_the_saved_files_match() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
-    let url = "https://example.org/document";
-    let id = crate::util::url_hash12(url);
-    let entry = id.as_str();
-    let resource = library::resource_reference(entry);
-    write(
-        &library::entry_path(dir, entry),
-        format!(
-            "---\nid: \"{entry}\"\nsource: {url}\nreference: {resource}\ntitle: Paper\ncreated: 2026-01-01\npublished: 2026-02-01\nupdated: 2026-03-01\nis_unread: true\ncolor: red\ntags: [Research]\nannotations:\n  - id: note\n    text: [Passage]\n    occurrence: [0]\n    color: red\n    created_at: '2026-03-01'\n    tags: [Research]\n---\nBody\n"
+    let research = writer.create_tag("Research".into()).await.unwrap().tag;
+    let work = writer.create_tag("Work".into()).await.unwrap().tag;
+    for id in ["across", "down"] {
+        write(
+            &library::topic_path(dir, id),
+            format!("---\nid: {id}\ntitle: Topic {id}\nthreshold: 0.6\n---\n"),
+        );
+    }
+    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+        .await
+        .unwrap();
+    index_topic(dir, &db, "across", vector(1.0, 0.0)).await;
+    index_topic(dir, &db, "down", vector(0.0, 1.0)).await;
+    // (id, frontmatter, vector): "across" matches x, "down" matches y, and both match
+    // the diagonal.
+    let articles = [
+        ("plain", "is_unread: true\n", vector(1.0, 0.0)),
+        ("red", "color: red\n", vector(0.0, 1.0)),
+        (
+            "tagged",
+            "is_unread: true\ncolor: blue\ntags: [Research, Work]\n",
+            vector(1.0, 1.0),
         ),
-    );
-    write(
-        &library::pdf_path(dir, &crate::util::url_hash12(url)),
-        b"%PDF-1.7\n",
-    );
+        (
+            "noted",
+            "is_unread: true\ntags: [Work]\nannotations:\n  - id: note\n    text: [Passage]\n    occurrence: [0]\n    color: red\n    created_at: '2026-01-02'\n    tags: [Research]\n  - id: other\n    text: [Other]\n    occurrence: [0]\n    color: yellow\n    created_at: '2026-01-03'\n",
+            vector(1.0, 1.0),
+        ),
+    ];
+    for (id, extra, vector) in articles {
+        write(
+            &library::entry_path(dir, id),
+            format!(
+                "---\nid: {id}\nsource: https://example.org/{id}\ntitle: Article {id}\ncreated: 2026-01-01\n{extra}---\nBody\n"
+            ),
+        );
+        index_entry(dir, &db, id, vector).await;
+    }
+
+    let topics: [&[&str]; 4] = [&[], &["across"], &["down"], &["across", "down"]];
+    let tags = [
+        vec![],
+        vec![research.id.clone()],
+        vec![research.id.clone(), work.id.clone()],
+    ];
+    let statuses = [None, Some(ReadStatus::Read), Some(ReadStatus::Unread)];
+    let colors: [&[&str]; 3] = [&[], &["red"], &["red", "yellow"]];
+    let mut nonempty = 0;
+    for topic_ids in topics {
+        for tag_ids in &tags {
+            for read_status in statuses {
+                for colors in colors {
+                    let criteria = Criteria {
+                        topic_ids: topic_ids.iter().map(|id| (*id).into()).collect(),
+                        tag_ids: tag_ids.clone(),
+                        read_status,
+                        colors: colors.iter().map(|color| (*color).into()).collect(),
+                        ..Criteria::default()
+                    };
+                    let expected = evaluate_files(dir, &db, &criteria).await;
+                    let folder = SmartFolder {
+                        id: "folder".into(),
+                        name: "Folder".into(),
+                        criteria: criteria.clone(),
+                    };
+                    let found = evaluate(dir, folder.clone(), true, None, &db)
+                        .await
+                        .unwrap();
+                    let counted = evaluate(dir, folder, false, None, &db).await.unwrap();
+                    assert_eq!(
+                        (members(&found), found.unread_count, found.saved_count),
+                        expected,
+                        "{criteria:?}"
+                    );
+                    assert_eq!(
+                        (counted.unread_count, counted.saved_count),
+                        (expected.1, expected.2),
+                        "{criteria:?}"
+                    );
+                    assert!(counted.entities.is_empty());
+                    nonempty += usize::from(!expected.0.is_empty());
+                }
+            }
+        }
+    }
+    // The fixture exercises matches as well as empty results.
+    assert!(nonempty > 20, "{nonempty}");
+    writer.shutdown().await;
+}
+
+#[tokio::test]
+async fn evaluation_resolves_names_and_reports_unavailable_criteria() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let tag = writer.create_tag("Research".into()).await.unwrap().tag;
     for id in ["first", "second"] {
         write(
             &library::topic_path(dir, id),
             format!("---\nid: {id}\ntitle: Original Topic\n---\n"),
         );
     }
-    let tag = writer.create_tag("Research".into()).await.unwrap().tag;
-    let db = crate::embeddings::EmbeddingsDb::open_writer(dir, &writer.lock())
-        .await
-        .unwrap();
-    let article = crate::persistence::articles::read_article(dir, entry)
-        .await
-        .unwrap();
-    let mut vector = vec![0.0; 384];
-    vector[0] = 1.0;
-    use crate::embeddings::db::EmbeddingEntry;
-    for id in ["first", "second"] {
-        let topic = crate::persistence::topics::read_topic(dir, id)
-            .await
-            .unwrap();
-        db.upsert(EmbeddingEntry::from_topic(&topic, Some(vector.clone())))
-            .await
-            .unwrap();
-    }
-    db.upsert(EmbeddingEntry::from_article(
-        &article,
-        Some(vector.clone()),
-        vec![tag.id.clone()],
-    ))
-    .await
-    .unwrap();
-    let mut annotation = crate::embeddings::pipeline::annotation_embedding_entry(
-        &article.meta,
-        &article.annotations[0],
-        Vec::new(),
-        Some(vector),
+    write(
+        &library::entry_path(dir, "article"),
+        "---\nid: article\nsource: https://example.org/article\ntitle: Paper\ncreated: 2026-01-01\nis_unread: true\ncolor: red\ntags: [Research]\nannotations:\n  - id: note\n    text: [Passage]\n    occurrence: [0]\n    color: red\n    created_at: '2026-03-01'\n    tags: [Research]\n---\nBody\n",
     );
-    annotation.tags.push(tag.id.clone());
-    db.upsert(annotation).await.unwrap();
-    let mut criteria = Criteria {
-        topic_ids: vec!["first".into(), "second".into()],
-        tag_ids: vec![tag.id.clone()],
-        colors: vec!["red".into(), "violet".into()],
-        date_range: Some(DateRange::Absolute {
-            first: NaiveDate::from_ymd_opt(2026, 2, 28).unwrap(),
-            last: NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
-        }),
-        ..Criteria::default()
-    };
-    save(&writer, "folder", criteria.clone()).await;
-    let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
-    assert_eq!(found.unread_count, 1);
-    assert_eq!(found.saved_count, 2);
+    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+        .await
+        .unwrap();
+    for id in ["first", "second"] {
+        index_topic(dir, &db, id, vector(1.0, 0.0)).await;
+    }
+    index_entry(dir, &db, "article", vector(1.0, 0.0)).await;
+    save(
+        &writer,
+        "folder",
+        Criteria {
+            topic_ids: vec!["first".into(), "second".into()],
+            tag_ids: vec![tag.id.clone()],
+            colors: vec!["red".into(), "violet".into()],
+            ..Criteria::default()
+        },
+    )
+    .await;
+    let found = evaluate_saved(dir, "folder", true, &db).await.unwrap();
+    assert_eq!((found.unread_count, found.saved_count), (1, 2));
     assert_eq!(
         found
             .entities
             .iter()
             .map(|row| row.id.as_str())
             .collect::<Vec<_>>(),
-        [entry, "note"]
+        ["note", "article"]
     );
     assert_eq!(found.topic_names["second"], "Original Topic");
     assert_eq!(found.tag_names[&tag.id], "Research");
-    let effective = crate::domain::effective_at(&found.entities[0]).unwrap();
-    assert_eq!(effective.to_rfc3339(), "2026-03-01T00:00:00+00:00");
 
     writer
         .edit_topic_meta(
@@ -129,17 +304,11 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
         )
         .await
         .unwrap();
-    let (events, _) = flume::unbounded();
-    let (annotations, _) = flume::unbounded();
-    crate::embeddings::sync_entry_row(&article, &db, &events, &flume::unbounded().0, &annotations)
-        .await
-        .unwrap();
     let updates = writer.subscribe_to_tag_updates();
     writer
         .rename_tag(tag.id.clone(), "Renamed Tag".into())
         .await
         .unwrap();
-
     tokio::time::timeout(std::time::Duration::from_secs(20), async {
         loop {
             let update = updates.recv_async().await.unwrap().unwrap();
@@ -157,40 +326,17 @@ async fn evaluates_topic_tag_color_state_and_dates_against_saved_entities() {
     })
     .await
     .unwrap();
-
-    let count = evaluate_saved(dir, "folder", false, None).await.unwrap();
-    assert_eq!(count.unread_count, 1);
-    assert_eq!(count.saved_count, 2);
+    let count = evaluate_saved(dir, "folder", false, &db).await.unwrap();
+    assert_eq!((count.unread_count, count.saved_count), (1, 2));
     assert!(count.entities.is_empty());
     assert_eq!(count.topic_names["second"], "Renamed Topic");
     assert_eq!(count.tag_names[&tag.id], "Renamed Tag");
-
-    criteria.read_status = Some(ReadStatus::Read);
-    criteria.document_type = Some(DocumentType::Text);
-    save(&writer, "folder", criteria.clone()).await;
-    let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
-    assert_eq!(found.unread_count, 0);
-    assert_eq!(found.saved_count, 1);
-    assert_eq!(found.entities[0].id, "note");
-    assert_eq!(found.entities.len(), 1);
-    // A count request for a read-status folder walks the saved files as well.
-    let count = evaluate_saved(dir, "folder", false, None).await.unwrap();
-    assert_eq!((count.unread_count, count.saved_count), (0, 1));
-
-    criteria.read_status = Some(ReadStatus::Unread);
-    criteria.document_type = Some(DocumentType::Pdf);
-    save(&writer, "folder", criteria).await;
-    let found = evaluate_saved(dir, "folder", true, None).await.unwrap();
-    assert_eq!(found.entities.len(), 1);
-    assert_eq!(found.entities[0].id, entry);
-    assert_eq!(found.unread_count, 1);
-    assert_eq!(found.saved_count, 1);
 
     let path = library::smart_folders_path(dir);
     let before = std::fs::read(&path).unwrap();
     std::fs::remove_file(library::topic_path(dir, "second")).unwrap();
     assert!(matches!(
-        evaluate_saved(dir, "folder", true, None).await,
+        evaluate_saved(dir, "folder", true, &db).await,
         Err(SmartFolderError::MissingCriteria { topic_ids, tag_ids })
             if topic_ids == ["second"] && tag_ids.is_empty()
     ));
@@ -207,30 +353,37 @@ async fn saved_count_matches_the_saved_articles_and_annotations_the_list_shows()
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
-    let article = |url: &str, extra: &str| {
-        let id = crate::util::url_hash12(url);
+    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+        .await
+        .unwrap();
+    for (id, extra) in [
+        ("plain", ""),
+        ("colored", "color: red\n"),
+        (
+            "annotated",
+            "annotations:\n  - id: note\n    text: [Passage]\n    occurrence: [0]\n    color: blue\n    created_at: '2026-01-02'\n",
+        ),
+    ] {
         write(
-            &library::entry_path(dir, &id),
+            &library::entry_path(dir, id),
             format!(
-                "---\nid: \"{id}\"\nsource: {url}\ntitle: Article\ncreated: 2026-01-01\n{extra}---\nBody\n"
+                "---\nid: {id}\nsource: https://example.org/{id}\ntitle: Article\ncreated: 2026-01-01\n{extra}---\nBody\n"
             ),
         );
-    };
-    article("https://example.org/plain", "");
-    article("https://example.org/colored", "color: red\n");
-    article(
-        "https://example.org/annotated",
-        "annotations:\n  - id: note\n    text: [Passage]\n    occurrence: [0]\n    color: blue\n    created_at: '2026-01-02'\n",
-    );
-    let reading = |read_status| Criteria {
-        read_status,
-        ..Criteria::default()
-    };
-
+        index_entry(dir, &db, id, vector(1.0, 0.0)).await;
+    }
     for status in [None, Some(ReadStatus::Read)] {
-        save(&writer, "folder", reading(status)).await;
-        let count = evaluate_saved(dir, "folder", false, None).await.unwrap();
-        let listed = evaluate_saved(dir, "folder", true, None).await.unwrap();
+        save(
+            &writer,
+            "folder",
+            Criteria {
+                read_status: status,
+                ..Criteria::default()
+            },
+        )
+        .await;
+        let count = evaluate_saved(dir, "folder", false, &db).await.unwrap();
+        let listed = evaluate_saved(dir, "folder", true, &db).await.unwrap();
         // The colored and the annotated article, plus the annotation.
         assert_eq!(count.saved_count, 3, "{status:?}");
         assert_eq!(
@@ -267,6 +420,11 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
         &library::entry_path(dir, "article"),
         "---\nid: article\nsource: https://example.org/\ntitle: Article\nis_unread: true\ntags: [Old name]\n---\n",
     );
+    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+        .await
+        .unwrap();
+    // The row still carries the losing ID while the merge is committed.
+    index_entry(dir, &db, "article", vector(1.0, 0.0)).await;
     // Both folders were saved before the merge began.
     for id in [winner, loser] {
         save(
@@ -289,11 +447,11 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
         revision: 1,
     }];
     write(&library::tags_path(dir), tags.serialize().unwrap());
-    let resolved = evaluate_saved(dir, winner, false, None).await.unwrap();
+    let resolved = evaluate_saved(dir, winner, false, &db).await.unwrap();
     assert_eq!(resolved.tag_names[winner], "Current name");
     assert_eq!(resolved.unread_count, 1);
     assert!(matches!(
-        evaluate_saved(dir, loser, false, None).await,
+        evaluate_saved(dir, loser, false, &db).await,
         Err(SmartFolderError::MissingCriteria { topic_ids, tag_ids })
             if tag_ids == [loser] && topic_ids.is_empty()
     ));
@@ -307,30 +465,38 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
     writer.shutdown().await;
 }
 
-#[test]
-fn local_days_use_midnight_boundaries_across_dst_and_rolling_days_use_elapsed_time() {
-    let zone = chrono_tz::America::New_York;
-    let day = NaiveDate::from_ymd_opt(2026, 3, 8).unwrap();
-    let now = Utc.with_ymd_and_hms(2026, 3, 9, 9, 0, 0).unwrap();
-    let (start, end) = DateRange::Absolute {
-        first: day,
-        last: day,
-    }
-    .bounds(now, &zone)
-    .unwrap();
-    assert_eq!(end - start, Duration::hours(23));
-    let criteria = Criteria::default();
-    assert!(criteria.matches(
-        false,
-        None,
-        Some(end - Duration::milliseconds(1)),
-        Some((start, end))
-    ));
-    assert!(!criteria.matches(false, None, Some(end), Some((start, end))));
-    assert_eq!(
-        DateRange::LastSevenDays.bounds(now, &zone).unwrap(),
-        (now - Duration::hours(168), now)
+#[tokio::test]
+async fn retired_criteria_are_read_ignored_and_left_out_of_the_next_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    write(
+        &library::entry_path(dir, "article"),
+        "---\nid: article\nsource: https://example.org/\ntitle: Article\ncreated: 2026-01-01\nis_unread: true\n---\n",
     );
+    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+        .await
+        .unwrap();
+    index_entry(dir, &db, "article", vector(1.0, 0.0)).await;
+    let path = library::smart_folders_path(dir);
+    write(
+        &path,
+        r#"[{"id":"dated","name":"Dated","criteria":{"readStatus":"unread","documentType":"pdf","dateRange":{"type":"absolute","first":"2020-01-01","last":"2020-01-02"}}},{"id":"recent","name":"Recent","criteria":{"documentType":null,"dateRange":{"type":"lastSevenDays"}}}]"#,
+    );
+    let found = evaluate_saved(dir, "dated", true, &db).await.unwrap();
+    assert_eq!(found.unread_count, 1);
+    assert_eq!(found.entities[0].id, "article");
+    assert_eq!(list(dir).await.unwrap().len(), 2);
+
+    save(&writer, "recent", Criteria::default()).await;
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    for folder in saved.as_array().unwrap() {
+        let criteria = folder["criteria"].as_object().unwrap();
+        assert!(!criteria.contains_key("documentType"), "{folder}");
+        assert!(!criteria.contains_key("dateRange"), "{folder}");
+    }
+    assert_eq!(saved[0]["criteria"]["readStatus"], "unread");
+    writer.shutdown().await;
 }
 
 #[test]
@@ -364,7 +530,7 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
         entry.updated_at = update.map(str::to_owned);
         entry.published_at = published.map(str::to_owned);
         assert_eq!(
-            domain::effective_at(&entry),
+            crate::domain::effective_at(&entry),
             Some(expected.parse().unwrap())
         );
         assert_eq!(
@@ -458,94 +624,157 @@ async fn saving_cannot_recreate_a_removed_folder_and_impact_must_match() {
         .unwrap();
 }
 
-/// Explicit scale verification of Smart Folder counts: two million saved articles, half
-/// of them unread, a quarter colored and a tenth with one annotation. No index or model.
+/// Explicit scale verification of Smart Folder counts in LanceDB: two million rows,
+/// 1.8 million articles and 200,000 annotations. Half of the articles are unread, a
+/// quarter are red, every hundredth carries a Tag and every ninth has one annotation.
+/// Vectors are null, so Topic criteria are not measured.
 #[tokio::test]
-#[ignore = "creates two million saved articles"]
+#[ignore = "creates two million LanceDB rows"]
 async fn saved_count_at_design_scale() {
-    // The design target; a smaller multiple of 20 checks the fixture quickly.
-    let entry_count: usize = std::env::var("XAGA_SMART_FOLDER_ENTRIES")
+    use std::time::Instant;
+    let rows: usize = std::env::var("XAGA_SMART_FOLDER_ENTRIES")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(2_000_000);
-    assert_eq!(entry_count % 20, 0);
-    // Unread: even indexes. Colored: multiples of four (all unread). Annotated: indexes
-    // ending in 1 (all read).
-    let annotations = entry_count / 10;
-    let saved_articles = entry_count / 4 + annotations;
-
-    let existing = std::env::var_os("XAGA_SMART_FOLDER_FIXTURE").map(std::path::PathBuf::from);
-    let scratch = existing.is_none().then(|| tempfile::tempdir().unwrap());
-    let dir = existing
-        .as_deref()
-        .unwrap_or_else(|| scratch.as_ref().unwrap().path());
-    if scratch.is_some() {
-        std::fs::create_dir_all(library::entry_path(dir, "fixture").parent().unwrap()).unwrap();
-        let start = std::time::Instant::now();
-        for index in 0..entry_count {
-            let url = format!("https://example.com/{index}");
-            let id = crate::util::url_hash12(&url);
-            let unread = if index % 2 == 0 {
-                "is_unread: true\n"
-            } else {
-                ""
-            };
-            let color = if index % 4 == 0 { "color: red\n" } else { "" };
-            let annotation = if index % 10 == 1 {
-                format!(
-                    "annotations:\n  - id: note-{index}\n    text: [Passage]\n    occurrence: [0]\n    color: yellow\n    created_at: '2026-01-02'\n"
-                )
-            } else {
-                String::new()
-            };
-            std::fs::write(
-                library::entry_path(dir, &id),
-                format!(
-                    "---\nid: \"{id}\"\nsource: {url}\ntitle: Article {index}\ncreated: 2026-01-01\n{unread}{color}{annotation}---\nBody\n"
-                ),
-            )
-            .unwrap();
-        }
-        eprintln!(
-            "Created {entry_count} article files in {:?}",
-            start.elapsed()
-        );
-    }
-
-    let folder = |read_status| SmartFolder {
-        id: "benchmark".into(),
-        name: "Benchmark".into(),
-        criteria: Criteria {
-            read_status,
-            ..Criteria::default()
-        },
-    };
-
-    // Read status Read: before Saved counts, a count request returned before the walk.
-    let start = std::time::Instant::now();
-    let read = evaluate(dir, folder(Some(ReadStatus::Read)), false, None)
+    assert_eq!(rows % 20, 0);
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let tag = writer.create_tag("Research".into()).await.unwrap().tag;
+    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
         .await
         .unwrap();
+    let row = |id: String, kind: Kind| EmbeddingEntry {
+        id,
+        kind,
+        source: "https://example.com/".into(),
+        title: "Title".into(),
+        created_at: "2026-01-01T00:00:00Z".into(),
+        published_at: String::new(),
+        updated_at: String::new(),
+        checksum: String::new(),
+        reference: String::new(),
+        color: String::new(),
+        summary: String::new(),
+        tags: vec![],
+        topics: vec![],
+        entities: vec![],
+        is_unread: false,
+        is_pinned: false,
+        is_trashed: false,
+        vector: None,
+    };
+    let articles = rows / 10 * 9;
+    let (mut unread, mut red, mut tagged, mut saved, mut read_saved) = (0, 0, 0, 0, 0);
+    let started = Instant::now();
+    let mut batch = Vec::new();
+    for index in 0..articles {
+        let mut article = row(format!("entry-{index:07}"), Kind::Entry);
+        article.is_unread = index % 2 == 0;
+        if index % 4 == 0 {
+            article.color = "red".into();
+        }
+        if index % 100 == 1 {
+            article.tags = vec![tag.id.clone()];
+        }
+        if index % 9 == 0 {
+            let mut note = row(format!("note-{index:07}"), Kind::Annotation);
+            note.reference = article.id.clone();
+            note.color = "yellow".into();
+            article.entities = vec![note.id.clone()];
+            batch.push(note);
+            // An annotation is read and Saved.
+            saved += 1;
+            read_saved += 1;
+        }
+        unread += usize::from(article.is_unread);
+        red += usize::from(index % 4 == 0);
+        tagged += usize::from(index % 100 == 1);
+        let article_saved =
+            !article.color.is_empty() || !article.tags.is_empty() || !article.entities.is_empty();
+        saved += usize::from(article_saved);
+        read_saved += usize::from(article_saved && !article.is_unread);
+        batch.push(article);
+        if batch.len() >= 25_000 {
+            db.add_batch(std::mem::take(&mut batch)).await.unwrap();
+        }
+    }
+    db.add_batch(batch).await.unwrap();
+    db.ensure_indexes().await.unwrap();
     eprintln!(
-        "Counted a Read-status folder in {:?}: unread {}, Saved {}",
-        start.elapsed(),
-        read.unread_count,
-        read.saved_count
+        "Loaded {} rows and indexes in {:?}",
+        db.count().await.unwrap(),
+        started.elapsed()
     );
-    assert_eq!(read.unread_count, 0);
-    assert_eq!(read.saved_count, 2 * annotations);
+    // Writable startup derives is_saved once for a table created before it.
+    let connection = lancedb::connect(library::index_path(dir).to_str().unwrap())
+        .execute()
+        .await
+        .unwrap();
+    let table = connection.open_table("documents").execute().await.unwrap();
+    for index in table.list_indices().await.unwrap() {
+        if index.columns.iter().any(|column| column == "is_saved") {
+            table.drop_index(&index.name).await.unwrap();
+        }
+    }
+    table.drop_columns(&["is_saved"]).await.unwrap();
+    drop(db);
+    let started = Instant::now();
+    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+        .await
+        .unwrap();
+    let derived = started.elapsed();
+    db.ensure_indexes().await.unwrap();
+    eprintln!(
+        "Derived is_saved in {derived:?}, indexed after {:?}",
+        started.elapsed()
+    );
 
-    // No criteria: the walk every other folder already pays for its unread count.
-    let start = std::time::Instant::now();
-    let all = evaluate(dir, folder(None), false, None).await.unwrap();
-    eprintln!(
-        "Counted an unrestricted folder in {:?}: unread {}, Saved {}",
-        start.elapsed(),
-        all.unread_count,
-        all.saved_count
-    );
-    assert_eq!(all.unread_count, entry_count / 2);
-    assert_eq!(all.saved_count, saved_articles + annotations);
+    let folder = |criteria: Criteria| SmartFolder {
+        id: "benchmark".into(),
+        name: "Benchmark".into(),
+        criteria,
+    };
+    for (name, criteria, expected) in [
+        ("no criteria", Criteria::default(), (unread, saved)),
+        (
+            "Read status Read",
+            Criteria {
+                read_status: Some(ReadStatus::Read),
+                ..Criteria::default()
+            },
+            (0, read_saved),
+        ),
+        (
+            "Color red",
+            Criteria {
+                colors: vec!["red".into()],
+                ..Criteria::default()
+            },
+            (red, red),
+        ),
+        (
+            "Tag",
+            Criteria {
+                tag_ids: vec![tag.id.clone()],
+                ..Criteria::default()
+            },
+            (0, tagged),
+        ),
+    ] {
+        let start = Instant::now();
+        let found = evaluate(dir, folder(criteria), false, None, &db)
+            .await
+            .unwrap();
+        eprintln!(
+            "Counted {name} in {:?}: unread {}, Saved {}",
+            start.elapsed(),
+            found.unread_count,
+            found.saved_count
+        );
+        assert_eq!((found.unread_count, found.saved_count), expected, "{name}");
+    }
+    writer.shutdown().await;
 }
 
 fn tag_criteria(ids: &[&str]) -> Criteria {

@@ -8,15 +8,12 @@ export type TagRetirement =
 
 /** True when removing the Tag leaves the folder with no criterion of any kind. */
 function leavesNoCriteria(folder: SmartFolder, tagId: string) {
-  const { topicIds, tagIds, readStatus, colors, documentType, dateRange } =
-    folder.criteria;
+  const { topicIds, tagIds, readStatus, colors } = folder.criteria;
   return (
     !topicIds.length &&
     tagIds.every((id) => id === tagId) &&
     !readStatus &&
-    !colors.length &&
-    !documentType &&
-    !dateRange
+    !colors.length
   );
 }
 

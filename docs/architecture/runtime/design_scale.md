@@ -372,38 +372,39 @@ Broad selections retain the existing cost of returning complete summary arrays.
 
 ## Smart Folder shortcut counts
 
-Unverified: each count evaluates its folder by reading the saved files
+Each count evaluates its folder in LanceDB
 (`crates/xaga-core/src/smart_folders.rs`, `evaluate`), and
 `src/providers/SmartFoldersProvider.tsx` repeats that for every folder after the
-notifications it observes. The same walk now yields the unread count and the Saved
-count, and a count request walks the saved files whatever the folder's criteria. A
-folder whose criteria set Read status used to return before the walk, so the walk
-is new cost for it.
+notifications it observes. Without Topic criteria, a count request is two LanceDB
+row counts, one for unread and one for Saved, and reads no rows.
 
-The `saved_count_at_design_scale` test measures a count request on two million
-saved article files, with no index and no embedding model. Even indexes are unread,
-multiples of four are colored, and indexes ending in 1 carry one annotation. The
-fixture holds 700,000 Saved articles and 200,000 annotations. It was created in
-264.9 seconds, outside the intervals below. A folder with no criteria counted
-1,000,000 unread and 900,000 Saved in 496.0 seconds. A folder whose criteria set
-Read status counted 0 unread and 400,000 Saved in 866.2 seconds. Before the Saved
-count, that second request did no walk.
+The `saved_count_at_design_scale` test measures count requests on two million
+LanceDB rows, with no saved files and no embedding model: 1.8 million articles, of
+which half are unread, a quarter are red and 18,000 carry one Tag, and 200,000
+annotations. Loading the rows and building their indexes took 41.9 seconds, outside
+the intervals below. Deriving `is_saved` for those rows, as writable startup does
+for a table created before it, took 6.4 seconds, and 9.0 seconds with its bitmap
+index.
+
+| Criteria         | Unread  | Saved   | Time  |
+| ---------------- | ------- | ------- | ----- |
+| None             | 900,000 | 816,000 | 61 ms |
+| Read status Read | 0       | 316,000 | 61 ms |
+| Color red        | 450,000 | 450,000 | 44 ms |
+| One Tag          | 0       | 18,000  | 24 ms |
 
 ```sh
 cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored --nocapture
 ```
 
-Each figure is one debug-build run on an Apple M1 Max with macOS 27.2.1. The
-Read-status request ran first, directly after fixture creation, and the
-unrestricted request ran second, so the difference between them mixes cold and warm
-file reads with the cost of the criteria. Small editing and formatting commands ran
-on the host during the first request. The result does not establish a release-build
-time, the time of a folder with Topic or Tag criteria, or the cost of the repeat
-counts the shortcuts request after notifications. At this scale each count takes
-minutes. A pinned folder is counted one at a time, and each notification schedules
-another count of every folder.
-[File-backed browsing measurements](#file-backed-browsing-with-indexing-off) give
-the cost of a comparable scan.
+Each figure is one debug-build run on an Apple M1 Max with macOS 27.2.1. Before
+`is_saved`, the Saved LanceDB predicate read the `tags` and `items` lists, and
+LanceDB read them row by row for the rows a bitmap index selected: the Read status
+and Color requests took 189.3 and 88.3 seconds. Evaluating the saved files instead
+took 496.0 seconds without criteria. The result does not establish a release-build
+time or the time of a folder with Topic criteria, which runs a vector query for
+each Topic. A pinned folder is counted one at a time, and each notification
+schedules another count of every folder.
 
 ## Sidebar filter counts
 

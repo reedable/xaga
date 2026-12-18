@@ -213,8 +213,8 @@ check.
 
 `e2e/smart-folders.spec.ts` covers Smart Folder creation, opening at All,
 criteria edits, removal, the Tag deletion warning and the folder's updated
-criteria, and Back past a removed folder. The capture platform does not evaluate date ranges or PDFs and
-does not verify native persistence or the creation journal.
+criteria, and Back past a removed folder. The capture platform does not verify
+native persistence or the creation journal.
 
 ## Sticky group headings
 

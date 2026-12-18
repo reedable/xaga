@@ -76,8 +76,13 @@ Markdown supplies readable tag labels and annotation presence. LanceDB supplies
 tag IDs and indexed annotation IDs. An Atom-only preview has no local Saved
 metadata. Missing association data is represented as unknown.
 
-The LanceDB predicate mirrors the Rust rule for filtering in the index. A
-database test checks both forms against the same fixtures. List payloads carry
+LanceDB derives an `is_saved` column from the same rule, and every Saved
+LanceDB predicate is `is_saved = true`, which its bitmap index answers without
+reading the `tags` or `items` lists. Each write that changes a row's color or tags
+derives `is_saved` in the same update. A database test checks the Rust rule and
+`is_saved` against the same fixtures. A table created before 0.29 is opened only
+read-only until the upgrade, and there the Saved LanceDB predicate is the
+expression that `is_saved` derives. List payloads carry
 `is_saved` for each article and annotation, which the ListView uses when it
 filters results locally.
 
@@ -124,20 +129,19 @@ are available without a writer. The store saves IDs, names, and criteria.
 Evaluation returns members, unread counts and Saved counts without writing or caching them.
 
 The Smart Folder dialog marks Name as required and says that every criterion is
-optional. Choosing Between two dates also requires both of its dates. It labels each unset criterion Any, such as "Any Topic",
+optional. It labels each unset criterion Any, such as "Any Topic",
 and says that a result must match every criterion set. Topics, Tags, and colors
 use the ListView filter's interaction: an autocomplete input shows each selection
 as a removable chip, typing narrows the suggestions, and chips already selected
 are not suggested. Enter chooses a highlighted suggestion and does not save the
-folder. Read status is a radio group of Any, Unread, and Read. Document type and
-Date remain dropdowns. A saved Topic or Tag that no longer exists is a chip
+folder. Read status is a radio group of Any, Unread, and Read. A saved Topic or Tag that no longer exists is a chip
 labeled "Unavailable Topic (id)" or "Unavailable Tag (id)", the dialog keeps its
 alert, and removing the chip removes the ID from the criteria without offering it
 as a suggestion.
 
 Each supplied criterion must match. An entity must be in every selected Topic
 and have every selected Tag directly assigned. Topic selection uses the
-same membership query as Topic browsing and requires document indexing.
+same membership query as Topic browsing. Evaluation requires document indexing.
 Topic and Tag criteria use stable
 IDs and resolve their current names on evaluation. If a Topic becomes
 unavailable, evaluation reports the affected criteria and preserves the saved
@@ -152,23 +156,20 @@ or merged therefore cannot restore the retired ID. A Tag ID that has never been
 in the registry, for example from an edit of `smart-folders.json`, is dropped
 the same way on the next save.
 
-An Entry's read status and color come from its saved record. Its document
-type is PDF when the Entry has a resource reference and the referenced file
-contains a recognized PDF.
-Annotations have their own color and tags and are always Read and Text.
-Unread counts include each matching unread Entry once, independently of
+Evaluation queries LanceDB and does not read the saved Entry files. Tags, read
+status, colors, kind, Trash and Saved are LanceDB predicates. A Tag criterion matches the
+Tag IDs in each row, and during a committed merge the survivor also matches both
+merging IDs, as in Tag browsing. Each selected Topic runs its membership query with
+the other criteria as the query's predicate, and the folder takes the rows that
+every Topic returns. Annotations have their own color and tags and are always
+Read. Unread counts include each matching unread Entry once, independently of
 temporary ListView filters. The Saved count is the number of matching Saved
-Entries plus matching annotations, each counted once, and is computed in the same
-walk as the unread count. A count request walks the saved files for every folder,
-whatever its criteria.
+Entries plus matching annotations, each counted once. Without Topic criteria, both
+counts are LanceDB row counts and a count request returns no rows.
 
-Rust uses the same effective timestamp for evaluation and date display.
-Entries use the first valid, non-epoch timestamp in updated, published,
-created order. [Entry timestamps](../runtime/entry_timestamps.md) defines which
-publisher times those saved values carry. Annotations use their saved creation
-date. Absolute ranges span local midnight on the first day up to midnight after
-the last day. Rolling ranges measure the previous 7 or 30 elapsed days when the
-folder is evaluated.
+Library version 0.29 retired the Document type and Date criteria. The upgrade to
+0.29 removes them from `smart-folders.json`. Before the upgrade, a folder that has
+them still reads, evaluation ignores them, and a write leaves them out.
 
 The trusted desktop commands list and edit folders, find folders that
 reference a Topic or Tag, and evaluate a folder with or without its member list.
@@ -195,12 +196,9 @@ replaces the losing ID with the survivor in the losing ID's position and keeps
 the survivor once when a folder referenced both. The transition record survives
 until retirement, so a retry after an interruption repeats the step and finds
 nothing left to change. See [Tag storage](tags.md#runtime-deletion).
-Count requests skip list construction. Evaluation reads persisted Entries
-and annotations through the bounded Entry discovery path. It still scans the
-corpus for broad criteria. The
-[file-backed browsing measurements](../runtime/design_scale.md#file-backed-browsing-with-indexing-off)
-measure the baseline scan at two million Entries. Smart Folder latency at that
-scale has yet to be measured.
+Count requests skip list construction. The
+[design-scale measurement](../runtime/design_scale.md#smart-folder-shortcut-counts)
+records the cost at two million rows.
 
 ## Reading state, bookmarks, and color
 

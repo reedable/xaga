@@ -130,6 +130,20 @@ impl EmbeddingsDb {
                         )
                         .await?;
                 }
+                // Unlike the columns above, `is_saved` is derived from each row in the
+                // same commit, so no row is ever without it. This rewrites every fragment once.
+                if table.schema().await?.field_with_name("is_saved").is_err() {
+                    log::info!("EmbeddingsDb: adding 'is_saved' column to existing table");
+                    table
+                        .add_columns(
+                            lancedb::table::NewColumnTransform::SqlExpressions(vec![(
+                                "is_saved".into(),
+                                crate::saved::index_expression("color", "tags"),
+                            )]),
+                            None,
+                        )
+                        .await?;
+                }
                 Ok(EmbeddingsDb {
                     tag_resolver: crate::tags::CachedResolver::new(library_dir),
                     _connection: connection,
@@ -180,7 +194,7 @@ impl EmbeddingsDb {
 
     /// Creates scalar indexes when absent, idempotently: BTree on `id` (id-set retrieval) and
     /// `published_at` (ordered reads); Bitmap on low-cardinality state and kind columns
-    /// `is_unread`/`color`/`kind`/`is_pinned`/`is_trashed` so state filters and counts are index-driven rather
+    /// `is_unread`/`color`/`kind`/`is_pinned`/`is_trashed`/`is_saved` so state filters and counts are index-driven rather
     /// than full scans. Intended to run after recovery has populated the rows, so indexes train
     /// over real data.
     pub(crate) async fn ensure_indexes(&self) -> Result<(), EmbeddingsError> {
@@ -207,7 +221,14 @@ impl EmbeddingsDb {
         }
 
         // Bitmap indexes serve the state id-sets, sidebar counts, and Saved membership.
-        for col in ["is_unread", "is_pinned", "is_trashed", "color", "kind"] {
+        for col in [
+            "is_unread",
+            "is_pinned",
+            "is_trashed",
+            "is_saved",
+            "color",
+            "kind",
+        ] {
             if indexed.contains(col) {
                 continue;
             }

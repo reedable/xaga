@@ -1,7 +1,6 @@
-//! Library-local saved criteria and evaluation over saved Entries and annotations.
+//! Library-local saved criteria and their evaluation in LanceDB.
 
-use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::IgnoredAny};
 use std::{
     collections::{HashMap, HashSet},
     io::{self, ErrorKind},
@@ -10,16 +9,14 @@ use std::{
 use tokio::io::AsyncReadExt;
 
 use crate::{
-    domain,
-    fs::WalkOutcome,
+    embeddings::{EmbeddingsDb, EmbeddingsError, EntityCriteria},
     library,
     library_writer::{LibraryWriter, WriteToken},
-    persistence::{entries::is_safe_id, topics::TopicsError, walk},
+    persistence::{entries::is_safe_id, topics::TopicsError},
     pins::{PinTarget, Pins, PinsError},
-    query::topics::list_topic_entities_with_writer,
+    query::topics::{topic_list_entity, topic_matches, topic_threshold},
     tags::{Tags, TagsError},
-    types::{EntityFilter, EntitySort, Entry, ListEntity},
-    util::local_day_start,
+    types::{EmbeddedEntry, Kind, ListEntity},
 };
 
 const MAX_STORE_BYTES: u64 = 1024 * 1024;
@@ -39,8 +36,28 @@ struct Criteria {
     tag_ids: Vec<String>,
     read_status: Option<ReadStatus>,
     colors: Vec<String>,
-    document_type: Option<DocumentType>,
-    date_range: Option<DateRange>,
+    // Retired in 0.29. A library upgrade removes them; until then a saved value
+    // still reads, is ignored, and is left out of the next write.
+    #[serde(
+        rename = "documentType",
+        deserialize_with = "retired",
+        skip_serializing
+    )]
+    document_type: bool,
+    #[serde(rename = "dateRange", deserialize_with = "retired", skip_serializing)]
+    date_range: bool,
+}
+
+/// Whether a retired criterion was saved, with any value including `null`.
+fn retired<'de, D: serde::Deserializer<'de>>(value: D) -> Result<bool, D::Error> {
+    IgnoredAny::deserialize(value)?;
+    Ok(true)
+}
+
+impl Criteria {
+    fn has_retired(&self) -> bool {
+        self.document_type || self.date_range
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -48,42 +65,6 @@ struct Criteria {
 enum ReadStatus {
     Read,
     Unread,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum DocumentType {
-    Text,
-    Pdf,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
-enum DateRange {
-    LastSevenDays,
-    LastThirtyDays,
-    Absolute { first: NaiveDate, last: NaiveDate },
-}
-
-type Bounds = (DateTime<Utc>, DateTime<Utc>);
-
-impl DateRange {
-    fn bounds(&self, now: DateTime<Utc>, zone: &impl TimeZone) -> Result<Bounds, SmartFolderError> {
-        match self {
-            Self::LastSevenDays => Ok((now - Duration::days(7), now)),
-            Self::LastThirtyDays => Ok((now - Duration::days(30), now)),
-            Self::Absolute { first, last } => {
-                let after_last = last.succ_opt().ok_or(SmartFolderError::Invalid)?;
-                if first > last {
-                    return Err(SmartFolderError::Invalid);
-                }
-                Ok((
-                    local_day_start(*first, zone).ok_or(SmartFolderError::Invalid)?,
-                    local_day_start(after_last, zone).ok_or(SmartFolderError::Invalid)?,
-                ))
-            }
-        }
-    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -129,8 +110,6 @@ pub enum SmartFolderError {
         topic_ids: Vec<String>,
         tag_ids: Vec<String>,
     },
-    #[error("could not enumerate all saved Entries")]
-    Incomplete,
     #[error(transparent)]
     Io(#[from] io::Error),
     #[error(transparent)]
@@ -139,6 +118,8 @@ pub enum SmartFolderError {
     Topic(#[from] TopicsError),
     #[error(transparent)]
     Tags(#[from] TagsError),
+    #[error(transparent)]
+    Embeddings(#[from] EmbeddingsError),
 }
 
 impl SmartFolderError {
@@ -180,11 +161,6 @@ impl SmartFolder {
                 .any(|color| !crate::domain::COLOR_NAMES.contains(&color.as_str()))
         {
             return Err(SmartFolderError::Invalid);
-        }
-        if let Some(DateRange::Absolute { first, last }) = &self.criteria.date_range {
-            if first > last || last.succ_opt().is_none() {
-                return Err(SmartFolderError::Invalid);
-            }
         }
         Ok(())
     }
@@ -355,12 +331,29 @@ async fn write(
     folders: &[SmartFolder],
     token: WriteToken,
 ) -> Result<(), SmartFolderError> {
+    let bytes = render(folders)?;
+    crate::fs::write_atomic_async(library::smart_folders_path(library_dir), bytes, token).await?;
+    Ok(())
+}
+
+fn render(folders: &[SmartFolder]) -> Result<Vec<u8>, SmartFolderError> {
     let bytes = serde_json::to_vec_pretty(folders)?;
     if bytes.len() as u64 > MAX_STORE_BYTES {
         return Err(SmartFolderError::Invalid);
     }
-    crate::fs::write_atomic_async(library::smart_folders_path(library_dir), bytes, token).await?;
-    Ok(())
+    Ok(bytes)
+}
+
+/// The store without retired criteria, for the 0.29 library upgrade to write, or `None`
+/// when no folder has one.
+pub(crate) async fn without_retired_criteria(
+    library_dir: &Path,
+) -> Result<Option<Vec<u8>>, SmartFolderError> {
+    let folders = list(library_dir).await?;
+    if !folders.iter().any(|folder| folder.criteria.has_retired()) {
+        return Ok(None);
+    }
+    render(&folders).map(Some)
 }
 
 /// Refuse a change whose affected folders differ from the ones the user was shown.
@@ -424,26 +417,14 @@ pub async fn read(library_dir: &Path, id: &str) -> Result<SmartFolder, SmartFold
         .ok_or(SmartFolderError::NotFound)
 }
 
-impl SmartFolder {
-    pub fn has_topic_criteria(&self) -> bool {
-        !self.criteria.topic_ids.is_empty()
-    }
-}
-
 pub async fn evaluate(
     library_dir: &Path,
     folder: SmartFolder,
     include_entities: bool,
     writer: Option<&LibraryWriter>,
+    db: &EmbeddingsDb,
 ) -> Result<Evaluation, SmartFolderError> {
     let criteria = folder.criteria;
-    let now = Utc::now();
-    let bounds = criteria
-        .date_range
-        .as_ref()
-        .map(|range| range.bounds(now, &Local))
-        .transpose()?;
-
     let mut missing_topics = Vec::new();
     let mut missing_tags = Vec::new();
     let mut result = Evaluation {
@@ -487,126 +468,55 @@ pub async fn evaluate(
         });
     }
 
-    let mut members: Option<HashSet<(Option<String>, String)>> = None;
-    for id in result.topic_names.keys() {
-        let rows = list_topic_entities_with_writer(
-            library_dir,
-            id,
-            EntityFilter::All,
-            EntitySort::Timestamp,
-            writer,
-        )
-        .await?;
-        let current: HashSet<_> = rows
-            .into_iter()
-            .map(|row| (row.reference, row.id))
-            .collect();
-        if let Some(members) = &mut members {
-            members.retain(|key| current.contains(key));
-        } else {
+    let matching = EntityCriteria {
+        tag_groups: visible.identity_groups(criteria.tag_ids.iter().cloned()),
+        is_unread: criteria
+            .read_status
+            .map(|status| matches!(status, ReadStatus::Unread)),
+        colors: criteria.colors,
+    };
+    if result.topic_names.is_empty() {
+        (result.unread_count, result.saved_count) = db.count_matching(&matching).await?;
+        if include_entities {
+            result.entities = db.list_matching(&matching).await?;
+        }
+    } else {
+        // Each Topic's query applies the other criteria; the folder takes the rows
+        // every Topic returns.
+        let topic_ids: Vec<String> = result.topic_names.keys().cloned().collect();
+        let mut members: Option<HashMap<(String, String), EmbeddedEntry>> = None;
+        for id in &topic_ids {
+            let threshold = topic_threshold(library_dir, id, writer).await?;
+            let rows = topic_matches(db, id, threshold, Some(&matching)).await?;
+            let rows = rows
+                .into_iter()
+                .map(|row| ((row.reference.clone(), row.entry.id.clone()), row));
+            let current = match members {
+                None => rows.collect(),
+                Some(mut members) => {
+                    let keys: HashSet<_> = rows.map(|(key, _)| key).collect();
+                    members.retain(|key, _| keys.contains(key));
+                    members
+                }
+            };
+            if current.is_empty() {
+                return Ok(result);
+            }
             members = Some(current);
         }
-        if members.as_ref().is_some_and(HashSet::is_empty) {
-            return Ok(result);
+        for row in members.into_iter().flat_map(HashMap::into_values) {
+            result.unread_count += usize::from(row.kind == Kind::Entry && row.entry.is_unread);
+            let entity = topic_list_entity(row);
+            result.saved_count += usize::from(entity.is_saved);
+            if include_entities {
+                result.entities.push(entity);
+            }
         }
     }
-
-    let pdfs = match criteria.document_type {
-        Some(_) => crate::persistence::pdfs::list_pdf_stems(library_dir).await?,
-        None => HashSet::new(),
-    };
-    let resolver = registry.resolver();
-    let outcome = walk::for_each_entry(
-        library_dir,
-        |(entry, annotations)| {
-            let effective_at = domain::effective_at(&entry);
-            let accepted = criteria.matches(
-                entry.is_unread,
-                entry.color.as_deref(),
-                effective_at,
-                bounds,
-            ) && members
-                .as_ref()
-                .is_none_or(|members| members.contains(&(None, entry.id.clone())))
-                && match criteria.document_type {
-                    None => true,
-                    Some(kind) => {
-                        (entry.resource_reference.as_deref().is_some() && pdfs.contains(&entry.id))
-                            == (kind == DocumentType::Pdf)
-                    }
-                }
-                && resolver
-                    .matches_all(entry.tags.as_deref().unwrap_or_default(), &criteria.tag_ids);
-            if accepted {
-                result.unread_count += usize::from(entry.is_unread);
-                result.saved_count += usize::from(entry.is_saved());
-                if include_entities {
-                    result.entities.push(ListEntity::from(Entry {
-                        id: entry.id.clone(),
-                        url: entry.url.clone(),
-                        ..entry
-                    }));
-                }
-            }
-            if criteria.document_type != Some(DocumentType::Pdf) {
-                for annotation in annotations {
-                    let effective_at = domain::effective_at(&annotation);
-                    if criteria.matches(false, Some(&annotation.color), effective_at, bounds)
-                        && members.as_ref().is_none_or(|members| {
-                            members.contains(&(Some(entry.id.clone()), annotation.id.clone()))
-                        })
-                        && resolver.matches_all(&annotation.tags, &criteria.tag_ids)
-                    {
-                        result.saved_count += usize::from(crate::saved::ANNOTATION_IS_SAVED);
-                        if include_entities {
-                            result.entities.push(ListEntity {
-                                is_saved: crate::saved::ANNOTATION_IS_SAVED,
-                                tag_ids: annotation.tag_ids.clone(),
-                                id: annotation.id,
-                                title: annotation.title,
-                                created_at: annotation.created_at,
-                                url: entry.url.clone(),
-                                is_unread: false,
-                                is_pinned: false,
-                                reference: Some(entry.id.clone()),
-                                color: Some(annotation.color),
-                                published_at: None,
-                                updated_at: None,
-                            });
-                        }
-                    }
-                }
-            }
-        },
-        None,
-    )
-    .await;
-
-    if matches!(outcome, WalkOutcome::Unreadable) {
-        return Err(SmartFolderError::Incomplete);
-    }
-    // The walk has no fixed order, so order equal dates by id first.
+    // Rows come in no fixed order, so order equal dates by id first.
     result.entities.sort_unstable_by(|a, b| a.id.cmp(&b.id));
     crate::query::filter::sort_entities(&mut result.entities);
     Ok(result)
-}
-
-impl Criteria {
-    fn matches(
-        &self,
-        unread: bool,
-        color: Option<&str>,
-        date: Option<DateTime<Utc>>,
-        bounds: Option<Bounds>,
-    ) -> bool {
-        self.read_status
-            .is_none_or(|status| unread == matches!(status, ReadStatus::Unread))
-            && (self.colors.is_empty()
-                || color
-                    .is_some_and(|color| self.colors.iter().any(|candidate| candidate == color)))
-            && bounds
-                .is_none_or(|(first, end)| date.is_some_and(|date| first <= date && date < end))
-    }
 }
 
 #[cfg(test)]

@@ -31,7 +31,7 @@ impl EmbeddingsDb {
             return Err(std::io::Error::other("tag batch exceeds 1024 Entries").into());
         }
         let predicate =
-            Self::tag_predicate_for(&[tag_id.into()], crate::types::EntityFilter::All, None)?;
+            self.tag_predicate_for(&[tag_id.into()], crate::types::EntityFilter::All, None)?;
         let ids = ids
             .iter()
             .map(|id| format!("'{}'", id.replace('\'', "''")))
@@ -40,22 +40,31 @@ impl EmbeddingsDb {
         let removed = format!("array_remove(tags, '{tag_id}')");
         let selected = format!("{predicate} AND (id IN ({ids}) OR reference IN ({ids}))");
         if let Some(replacement) = replacement {
-            Self::tag_predicate(&[replacement.into()], crate::types::EntityFilter::All)?;
+            self.tag_predicate(&[replacement.into()], crate::types::EntityFilter::All)?;
             // Two idempotent subsets avoid unsupported CASE expressions. A crash between
             // updates leaves the remaining losing IDs eligible for the persisted replay.
             let has_survivor = format!("array_has_all(tags, ['{replacement}'])");
+            let appended = format!("array_append({removed}, '{replacement}')");
             self.ensure_owned()?;
             self.table
                 .update()
                 .only_if(format!("{selected} AND {has_survivor}"))
                 .column("tags", removed.clone())
+                .column(
+                    "is_saved",
+                    crate::saved::index_expression("color", &removed),
+                )
                 .execute()
                 .await?;
             self.ensure_owned()?;
             self.table
                 .update()
                 .only_if(format!("{selected} AND NOT {has_survivor}"))
-                .column("tags", format!("array_append({removed}, '{replacement}')"))
+                .column("tags", appended.clone())
+                .column(
+                    "is_saved",
+                    crate::saved::index_expression("color", &appended),
+                )
                 .execute()
                 .await?;
         } else {
@@ -63,6 +72,10 @@ impl EmbeddingsDb {
             self.table
                 .update()
                 .only_if(selected)
+                .column(
+                    "is_saved",
+                    crate::saved::index_expression("color", &removed),
+                )
                 .column("tags", removed)
                 .execute()
                 .await?;
@@ -95,7 +108,7 @@ impl EmbeddingsDb {
         parent: Option<&str>,
         tags: &[String],
     ) -> Result<(), EmbeddingsError> {
-        Self::tag_predicate(tags, crate::types::EntityFilter::All)?;
+        self.tag_predicate(tags, crate::types::EntityFilter::All)?;
         let value = if tags.is_empty() {
             "arrow_cast([], 'List(Utf8)')".to_owned()
         } else {
@@ -120,6 +133,7 @@ impl EmbeddingsDb {
         self.table
             .update()
             .only_if(predicate)
+            .column("is_saved", crate::saved::index_expression("color", &value))
             .column("tags", value)
             .execute()
             .await?;
@@ -133,7 +147,7 @@ impl EmbeddingsDb {
         ids: &[String],
         is_unread: bool,
     ) -> Result<(), EmbeddingsError> {
-        self.set_entry_column(ids, "is_unread", is_unread.to_string())
+        self.set_entry_columns(ids, &[("is_unread", is_unread.to_string())])
             .await
     }
 
@@ -144,26 +158,30 @@ impl EmbeddingsDb {
         ids: &[String],
         color: &str,
     ) -> Result<(), EmbeddingsError> {
-        self.set_entry_column(ids, "color", format!("'{}'", color.replace('\'', "''")))
+        let color = format!("'{}'", color.replace('\'', "''"));
+        let is_saved = crate::saved::index_expression(&color, "tags");
+        self.set_entry_columns(ids, &[("color", color), ("is_saved", is_saved)])
             .await
     }
 
-    async fn set_entry_column(
+    /// Every expression reads the row as it was before this update.
+    async fn set_entry_columns(
         &self,
         ids: &[String],
-        column: &str,
-        value: String,
+        columns: &[(&str, String)],
     ) -> Result<(), EmbeddingsError> {
         if ids.is_empty() {
             return Ok(());
         }
-        self.ensure_owned()?;
-        self.table
+        let mut update = self
+            .table
             .update()
-            .only_if(format!("kind = 'entry' AND {}", Self::id_predicate(ids)))
-            .column(column, value)
-            .execute()
-            .await?;
+            .only_if(format!("kind = 'entry' AND {}", Self::id_predicate(ids)));
+        for (column, value) in columns {
+            update = update.column(*column, value.clone());
+        }
+        self.ensure_owned()?;
+        update.execute().await?;
         Ok(())
     }
 

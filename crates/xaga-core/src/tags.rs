@@ -109,6 +109,21 @@ pub struct TagSnapshot {
     #[serde(default)]
     pub merging: Vec<TagMerge>,
 }
+impl TagSnapshot {
+    /// The IDs an assignment can carry for each selected Tag. While a merge is
+    /// committed, its survivor also matches both merging IDs.
+    pub fn identity_groups(&self, ids: impl IntoIterator<Item = String>) -> Vec<Vec<String>> {
+        ids.into_iter()
+            .map(|id| {
+                self.merging
+                    .iter()
+                    .find(|merge| merge.survivor_id == id)
+                    .map(|merge| vec![merge.source_id.clone(), merge.destination_id.clone()])
+                    .unwrap_or_else(|| vec![id])
+            })
+            .collect()
+    }
+}
 impl Tags {
     pub fn snapshot(&self) -> TagSnapshot {
         let merging: Vec<_> = self

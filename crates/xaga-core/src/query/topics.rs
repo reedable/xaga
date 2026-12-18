@@ -59,6 +59,38 @@ pub async fn list_topic_entities_with_writer(
     sort: crate::types::EntitySort,
     writer: Option<&crate::library_writer::LibraryWriter>,
 ) -> Result<Vec<crate::types::ListEntity>, TopicsError> {
+    let threshold = topic_threshold(library_dir, id, writer).await?;
+    let matches = match crate::embeddings::EmbeddingsDb::open_readonly(library_dir).await {
+        Ok(db) => topic_matches(&db, id, threshold, None)
+            .await
+            .unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    let mut entities: Vec<_> = matches
+        .into_iter()
+        .filter(|entity| crate::query::filter::matches_filter(entity, &entity_filter))
+        .map(topic_list_entity)
+        .collect();
+    if sort == crate::types::EntitySort::Timestamp {
+        crate::query::filter::sort_entities(&mut entities);
+    }
+    Ok(entities)
+}
+
+pub(crate) fn topic_list_entity(entity: crate::types::EmbeddedEntry) -> crate::types::ListEntity {
+    crate::types::ListEntity {
+        is_saved: crate::saved::embedded_is_saved(entity.kind, &entity.entry, &entity.reference),
+        reference: (!entity.reference.is_empty()).then_some(entity.reference),
+        ..entity.entry.into()
+    }
+}
+
+/// The similarity threshold saved with the Topic.
+pub(crate) async fn topic_threshold(
+    library_dir: &Path,
+    id: &str,
+    writer: Option<&crate::library_writer::LibraryWriter>,
+) -> Result<f32, TopicsError> {
     if !crate::persistence::entries::is_safe_id(id) {
         return Err(crate::md::MdError::Frontmatter("invalid lookup identity".into()).into());
     }
@@ -74,27 +106,34 @@ pub async fn list_topic_entities_with_writer(
     .await
     .map_err(crate::persistence::topics::document_error)?;
     let (fm, _body) = crate::md::parse_indexed(&raw, &path)?;
-    let threshold = fm.threshold.unwrap_or(0.8);
+    Ok(fm.threshold.unwrap_or(0.8))
+}
 
-    let matches = crate::query::entities::list_embedded_entities(
-        library_dir,
-        crate::query::entities::EmbeddedEntitySource::RelatedTo {
-            id: id.to_string(),
-            limit: None,
-            // The vector query's distance ceiling is exclusive, so query just below
-            // the saved threshold and apply it exactly below; exact-threshold matches
-            // stay included. An unbounded query fetches every row once per Topic,
-            // which stalls Topic listing on a large library.
-            min_similarity: Some(threshold - THRESHOLD_QUERY_MARGIN),
-            max_similarity: None,
-        },
-        entity_filter,
-    )
-    .await
-    .unwrap_or_default();
-
+/// The Topic's matching Entries and annotations, restricted to rows that match
+/// `criteria` when given. Topic browsing and Smart Folders share this query.
+pub(crate) async fn topic_matches(
+    db: &crate::embeddings::EmbeddingsDb,
+    id: &str,
+    threshold: f32,
+    criteria: Option<&crate::embeddings::EntityCriteria>,
+) -> Result<Vec<crate::types::EmbeddedEntry>, crate::embeddings::EmbeddingsError> {
+    // The vector query's distance ceiling is exclusive, so query just below the saved
+    // threshold and apply it exactly below; exact-threshold matches stay included. An
+    // unbounded query fetches every row once per Topic, which stalls Topic listing on
+    // a large library.
+    let matches = db
+        .search_related_matching(
+            id,
+            None,
+            Some(threshold - THRESHOLD_QUERY_MARGIN),
+            None,
+            None,
+            criteria,
+        )
+        .await?
+        .unwrap_or_default();
     let mut seen = HashSet::new();
-    let mut entities: Vec<_> = matches
+    Ok(matches
         .into_iter()
         .filter(|entity| {
             matches!(
@@ -103,20 +142,7 @@ pub async fn list_topic_entities_with_writer(
             ) && entity.similarity >= threshold
                 && seen.insert(entity.entry.id.clone())
         })
-        .map(|entity| crate::types::ListEntity {
-            is_saved: crate::saved::embedded_is_saved(
-                entity.kind,
-                &entity.entry,
-                &entity.reference,
-            ),
-            reference: (!entity.reference.is_empty()).then_some(entity.reference),
-            ..entity.entry.into()
-        })
-        .collect();
-    if sort == crate::types::EntitySort::Timestamp {
-        crate::query::filter::sort_entities(&mut entities);
-    }
-    Ok(entities)
+        .collect())
 }
 
 #[cfg(test)]
