@@ -12,6 +12,7 @@ import { flushSync } from "react-dom";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import type { PinTarget } from "../../pins";
 import ShortcutForm from "../dialogs/ShortcutForm";
+import { useShortcutLabel } from "../dialogs/useShortcutLabel";
 
 /** The actions menu of a Topic, Feed, Site, or History row. */
 export default function CollectionActions({
@@ -30,6 +31,7 @@ export default function CollectionActions({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [shortcutDialog, setShortcutDialog] = useState(false);
   const titleId = useId();
+  const shortcutLabel = useShortcutLabel(name, target);
 
   return (
     <>
@@ -77,7 +79,7 @@ export default function CollectionActions({
             setShortcutDialog(true);
           }}
         >
-          {`Shortcut for “${name}”`}
+          {shortcutLabel}
         </MenuItem>
       </Menu>
       <Dialog
