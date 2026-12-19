@@ -148,3 +148,56 @@ test("tag actions replace the count as shortcut actions do", async ({
   await expect(count).toHaveCSS("opacity", "0");
   await expect(actions).toHaveCSS("opacity", "1");
 });
+
+for (const [section, name] of [
+  ["topics", "Everyday discoveries"],
+  ["feeds", "Field notes"],
+  ["sites", "fieldnotes.example"],
+] as const) {
+  test(`${section} rows offer Edit and Shortcut from a menu`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await waitForCaptureReady(page);
+    await control(page, "button", `sidebar-${section}-toggle`).click();
+    const list = control(page, "list", `sidebar-${section}-list`, true);
+    const actions = list
+      .getByTestId("collection-actions")
+      .and(page.getByLabel(`Actions for ${name}`, { exact: true }));
+    const row = list.getByRole("listitem").filter({ hasText: name });
+    await away(page);
+    await expect(actions).toHaveCSS("opacity", "0");
+    await row.hover();
+    await expect(actions).toHaveCSS("opacity", "1");
+
+    // Cancelling either dialog returns focus to the button.
+    for (const item of ["edit-row-collection", "collection-shortcut"]) {
+      await actions.click();
+      await expect(page.getByRole("menuitem")).toHaveCount(2);
+      await control(page, "menuitem", item).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await control(dialog, "button", "cancel").click();
+      await expect(dialog).toHaveCount(0);
+      await expect(actions).toBeFocused();
+    }
+
+    // A saved shortcut appears under Shortcuts.
+    await control(page, "button", "sidebar-shortcuts-toggle").click();
+    const shortcut = control(page, "list", "sidebar-shortcuts-list").getByRole(
+      "button",
+      { name, exact: true }
+    );
+    const pinned = await shortcut.count();
+    await control(page, "button", `sidebar-${section}-toggle`).click();
+    await row.hover();
+    await actions.click();
+    await control(page, "menuitem", "collection-shortcut").click();
+    await page
+      .getByTestId("shortcut-location")
+      .selectOption(pinned ? "none" : "root");
+    await control(page, "button", "save-shortcut").click();
+    await control(page, "button", "sidebar-shortcuts-toggle").click();
+    await expect(shortcut).toHaveCount(pinned ? 0 : 1);
+  });
+}

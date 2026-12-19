@@ -309,6 +309,9 @@ export function AppLayout({
                 onFilterPanelOpenChange={setFilterPanelOpen}
                 onAddFeed={() => setIsAddingFeed(true)}
                 onAddTopic={() => setIsAddingTopic(true)}
+                onEditFeed={setEditingFeed}
+                onEditTopic={setEditingTopic}
+                onEditSite={setEditingSite}
               />
               <ColumnResizeHandle
                 name="Sidebar width"

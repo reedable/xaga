@@ -47,6 +47,7 @@ import TopicList from "./TopicList";
 import TagList from "./TagList";
 import { useTags } from "../../providers/TagsContext";
 import SiteList from "./SiteList";
+import type { Feed, Site, Topic } from "../../types";
 import HistoryList from "./HistoryList";
 import { SidebarListLayoutContext } from "./SidebarListLayoutContext";
 import type { ListType } from "../../providers/ExpandedListContext";
@@ -60,6 +61,9 @@ type SidebarProps = {
   onFilterPanelOpenChange: (open: boolean) => void;
   onAddFeed: () => void;
   onAddTopic: () => void;
+  onEditFeed: (feed: Feed) => void;
+  onEditTopic: (topic: Topic) => void;
+  onEditSite: (site: Site) => void;
   startupListStatus?: StartupListStatus;
   libraryBadgeRef?: (element: HTMLSpanElement | null) => void;
 };
@@ -73,6 +77,9 @@ export function Sidebar({
   onFilterPanelOpenChange,
   onAddFeed,
   onAddTopic,
+  onEditFeed,
+  onEditTopic,
+  onEditSite,
   libraryBadgeRef,
   startupListStatus,
 }: SidebarProps) {
@@ -379,6 +386,7 @@ export function Sidebar({
                 <TopicList
                   topics={filteredTopics}
                   total={totalWhileFiltering(topics)}
+                  onEditTopic={onEditTopic}
                   addDisabled={isLibraryReadOnly}
                   onAddTopic={onAddTopic}
                   onClickHeader={() => handleExpandedList("TOPICS")}
@@ -389,6 +397,7 @@ export function Sidebar({
             <FeedList
               feeds={filteredFeeds}
               total={totalWhileFiltering(feeds)}
+              onEditFeed={onEditFeed}
               addDisabled={isLibraryReadOnly}
               onAddFeed={onAddFeed}
               onClickHeader={() => handleExpandedList("FEEDS")}
@@ -409,6 +418,7 @@ export function Sidebar({
                 <SiteList
                   sites={filteredSites}
                   total={totalWhileFiltering(sites)}
+                  onEditSite={onEditSite}
                   onClickHeader={() => handleExpandedList("SITES")}
                   isExpanded={selectedList === "SITES"}
                 />
