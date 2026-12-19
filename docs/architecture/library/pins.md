@@ -342,8 +342,10 @@ typed pin notifications. A failed projection refresh after commit is reported
 separately from a write failure.
 
 The destination dropdown reads the full shared pin tree, including collapsed
-and filtered-out groups. Its labels show path segments and disambiguate
-identical paths with stable group IDs.
+and filtered-out groups. It and the **Move to…** dialog list groups in name order
+within each parent, with subgroups under their parent, whatever the collection
+filter. Labels show path segments and disambiguate identical paths with stable
+group IDs.
 
 The pin writer checks path conflicts against the current tree before replacing
 the file. Creating, renaming, or moving a group requires a unique path for the

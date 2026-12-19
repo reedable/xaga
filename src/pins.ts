@@ -1,3 +1,5 @@
+import sortByTitle from "./utils/sortByTitle";
+
 export type PinTarget =
   | {
       type: "entry" | "feed" | "topic" | "smart-folder" | "history" | "tag";
@@ -36,6 +38,7 @@ export function pinKey(target: PinNodeRef): string {
   return `${target.type}:${target.type === "site" ? target.hostname : target.id}`;
 }
 
+/** Every group by its path, in name order within each parent. */
 export function listShortcutDestinations(
   nodes: PinNode[],
   excludedGroup?: string
@@ -44,21 +47,24 @@ export function listShortcutDestinations(
     children: PinNode[],
     path: string[]
   ): { id: string; title: string }[] =>
-    children.flatMap((node) => {
-      if (node.type !== "group" || node.id === excludedGroup) return [];
-      const segments = [...path, node.title];
-      return [
-        {
-          id: node.id,
-          title: segments
-            .map((segment) =>
-              /[/"\\]/.test(segment) ? JSON.stringify(segment) : segment
-            )
-            .join(" / "),
-        },
-        ...visit(node.children, segments),
-      ];
-    });
+    children
+      .filter((node) => node.type === "group")
+      .sort(sortByTitle)
+      .flatMap((node) => {
+        if (node.id === excludedGroup) return [];
+        const segments = [...path, node.title];
+        return [
+          {
+            id: node.id,
+            title: segments
+              .map((segment) =>
+                /[/"\\]/.test(segment) ? JSON.stringify(segment) : segment
+              )
+              .join(" / "),
+          },
+          ...visit(node.children, segments),
+        ];
+      });
   const groups = visit(nodes, []);
   const counts = new Map<string, number>();
   for (const { title } of groups)
