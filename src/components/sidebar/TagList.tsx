@@ -7,9 +7,11 @@ import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import { findCounts, sortCollections } from "../../utils/collectionCounts";
 import CollectionCount from "./CollectionCount";
+import cx from "../../utils/cx";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
 import { TagActions } from "../TagActions";
+import css from "./TagList.module.css";
 
 export default function TagList({
   tags,
@@ -61,7 +63,7 @@ export default function TagList({
       {!hasLoaded && <Typography role="status">Loading tags…</Typography>}
 
       {options.map(({ tag, ...counted }) => (
-        <div key={tag.id} className="TagActionRow">
+        <div key={tag.id} className={cx("TagActionRow", css.Row)}>
           <SidebarEntity
             component="div"
             testId="tag-row"
@@ -82,10 +84,12 @@ export default function TagList({
             renderSecondaryAction={
               definitions.some((item) => item.id === tag.id)
                 ? () => (
-                    <>
-                      <CollectionCount collection={counted} />
+                    <span className={css.Actions}>
+                      <span className={css.Count}>
+                        <CollectionCount collection={counted} />
+                      </span>
                       <TagActions tag={tag} />
-                    </>
+                    </span>
                   )
                 : undefined
             }
