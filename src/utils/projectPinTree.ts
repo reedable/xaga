@@ -131,6 +131,15 @@ function filterPinTreeByCount(
   });
 }
 
+/** The number of shortcuts at every depth. Folders are not counted. */
+export function countShortcuts(nodes: ShortcutNode[]): number {
+  return nodes.reduce(
+    (total, node) =>
+      total + (node.children ? countShortcuts(node.children) : 1),
+    0
+  );
+}
+
 /** Applies the name filter, and the Unread or Saved filter that `countKind` names. */
 export function filterPinTree(
   nodes: ShortcutNode[],

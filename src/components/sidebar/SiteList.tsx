@@ -12,12 +12,14 @@ import CollectionCount from "./CollectionCount";
 type SiteListProps = {
   isExpanded?: boolean;
   sites: Site[];
+  total?: number;
   onClickHeader: () => void;
 };
 
 export default function SiteList({
   isExpanded = false,
   sites,
+  total,
   onClickHeader,
 }: SiteListProps) {
   const { selectSite, state } = useRouter();
@@ -37,6 +39,7 @@ export default function SiteList({
       section="sites"
       className={css.SiteList}
       count={sites.length}
+      total={total}
       label="Sites"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}

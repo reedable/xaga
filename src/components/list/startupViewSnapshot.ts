@@ -46,6 +46,7 @@ const snapshot = z
       z.object({ kind: z.literal("tags"), ids: z.array(id) }),
     ]),
     filter: z.custom<Filter>(isFilter).optional(),
+    filterPanelOpen: z.boolean().optional(),
     text: z.string(),
     filterTagIds: z.array(id),
     topicSort: z.custom<TopicSort>(isTopicSort).optional(),

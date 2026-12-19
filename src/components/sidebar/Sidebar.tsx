@@ -1,6 +1,8 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
 import SidebarFilterControl from "./SidebarFilterControl";
+import SidebarFilterPanel from "./SidebarFilterPanel";
+import { NameHighlightContext } from "./NameHighlightContext";
 import { DeleteOutlined, Newspaper, Refresh } from "@mui/icons-material";
 import {
   ButtonBase,
@@ -10,7 +12,14 @@ import {
   TextField,
   Tooltip,
 } from "@mui/material";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ALL_ENTITIES, TRASH } from "../../Shortcuts";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
 import useRouter from "../../hooks/useRouter";
@@ -47,6 +56,8 @@ type SidebarProps = {
   historyYears?: number[];
   nameFilter: string;
   onNameFilterChange: (text: string) => void;
+  filterPanelOpen: boolean;
+  onFilterPanelOpenChange: (open: boolean) => void;
   onAddFeed: () => void;
   onAddTopic: () => void;
   startupListStatus?: StartupListStatus;
@@ -58,12 +69,18 @@ export function Sidebar({
   historyYears,
   nameFilter,
   onNameFilterChange,
+  filterPanelOpen,
+  onFilterPanelOpenChange,
   onAddFeed,
   onAddTopic,
   libraryBadgeRef,
   startupListStatus,
 }: SidebarProps) {
-  const toolbarRef = useRef<HTMLDivElement>(null);
+  const filterTriggerRef = useRef<HTMLButtonElement>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
+  // Only the button moves focus into the panel; a restored panel does not.
+  const focusFilterInput = useRef(false);
+  const filterPanelId = useId();
   const listsRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
   const [actions, setActions] = useState<HTMLSpanElement | null>(null);
@@ -104,6 +121,16 @@ export function Sidebar({
       matchesCount(collection, countKind),
     [countKind, normalizedFilter]
   );
+  const filtering = !!normalizedFilter || !!countKind;
+  const totalWhileFiltering = (all: unknown[]) =>
+    filtering ? all.length : undefined;
+
+  useLayoutEffect(() => {
+    if (!filterPanelOpen || !focusFilterInput.current) return;
+    focusFilterInput.current = false;
+    filterInputRef.current?.focus();
+  }, [filterPanelOpen]);
+
   const filteredTopics = useMemo(
     () => topics.filter(matchesFilter),
     [matchesFilter, topics]
@@ -231,7 +258,7 @@ export function Sidebar({
 
   return (
     <div className={cx(className, css.Sidebar)}>
-      <div ref={toolbarRef} className={css.Buttons} data-library-toolbar>
+      <div className={css.Buttons} data-library-toolbar>
         {isLibraryReadOnly ? (
           <span
             key="library-options"
@@ -257,10 +284,15 @@ export function Sidebar({
           </ButtonBase>
         ) : null}
         <SidebarFilterControl
+          ref={filterTriggerRef}
           className={css.ToolbarButton}
-          menuAnchor={() => toolbarRef.current}
           nameFilter={nameFilter}
-          onNameFilterChange={onNameFilterChange}
+          open={filterPanelOpen}
+          panelId={filterPanelId}
+          onToggle={() => {
+            focusFilterInput.current = !filterPanelOpen;
+            onFilterPanelOpenChange(!filterPanelOpen);
+          }}
         />
         <Tooltip
           title={
@@ -286,6 +318,19 @@ export function Sidebar({
           </span>
         </Tooltip>
       </div>
+
+      {filterPanelOpen && (
+        <SidebarFilterPanel
+          id={filterPanelId}
+          inputRef={filterInputRef}
+          nameFilter={nameFilter}
+          onNameFilterChange={onNameFilterChange}
+          onDismiss={() => {
+            onFilterPanelOpenChange(false);
+            filterTriggerRef.current?.focus();
+          }}
+        />
+      )}
 
       <List dense disablePadding className={css.AllItems}>
         <SidebarEntity
@@ -318,60 +363,66 @@ export function Sidebar({
           </div>
         )}
 
-        <SidebarListLayoutContext.Provider value={{ compact, actions }}>
-          {indexing && (
-            <>
-              <ShortcutList
-                shortcuts={pinnedTargets}
-                hierarchy={hierarchy}
-                filter={nameFilter}
-                missing={missingPins}
-                onClickHeader={() => handleExpandedList("SHORTCUTS")}
-                isExpanded={selectedList === "SHORTCUTS"}
-              />
+        <NameHighlightContext.Provider value={normalizedFilter}>
+          <SidebarListLayoutContext.Provider value={{ compact, actions }}>
+            {indexing && (
+              <>
+                <ShortcutList
+                  shortcuts={pinnedTargets}
+                  hierarchy={hierarchy}
+                  filter={nameFilter}
+                  missing={missingPins}
+                  onClickHeader={() => handleExpandedList("SHORTCUTS")}
+                  isExpanded={selectedList === "SHORTCUTS"}
+                />
 
-              <TopicList
-                topics={filteredTopics}
-                addDisabled={isLibraryReadOnly}
-                onAddTopic={onAddTopic}
-                onClickHeader={() => handleExpandedList("TOPICS")}
-                isExpanded={selectedList === "TOPICS"}
-              />
-            </>
-          )}
-          <FeedList
-            feeds={filteredFeeds}
-            addDisabled={isLibraryReadOnly}
-            onAddFeed={onAddFeed}
-            onClickHeader={() => handleExpandedList("FEEDS")}
-            isExpanded={selectedList === "FEEDS"}
-          />
-
-          {historyYears && (
-            <HistoryList
-              years={historyYears}
-              filter={normalizedFilter}
-              expanded={selectedList === "HISTORY"}
-              onToggle={() => handleExpandedList("HISTORY")}
+                <TopicList
+                  topics={filteredTopics}
+                  total={totalWhileFiltering(topics)}
+                  addDisabled={isLibraryReadOnly}
+                  onAddTopic={onAddTopic}
+                  onClickHeader={() => handleExpandedList("TOPICS")}
+                  isExpanded={selectedList === "TOPICS"}
+                />
+              </>
+            )}
+            <FeedList
+              feeds={filteredFeeds}
+              total={totalWhileFiltering(feeds)}
+              addDisabled={isLibraryReadOnly}
+              onAddFeed={onAddFeed}
+              onClickHeader={() => handleExpandedList("FEEDS")}
+              isExpanded={selectedList === "FEEDS"}
             />
-          )}
 
-          {indexing && (
-            <>
-              <SiteList
-                sites={filteredSites}
-                onClickHeader={() => handleExpandedList("SITES")}
-                isExpanded={selectedList === "SITES"}
+            {historyYears && (
+              <HistoryList
+                years={historyYears}
+                filter={normalizedFilter}
+                expanded={selectedList === "HISTORY"}
+                onToggle={() => handleExpandedList("HISTORY")}
               />
+            )}
 
-              <TagList
-                tags={filteredTags}
-                isExpanded={selectedList === "TAGS"}
-                onClickHeader={() => handleExpandedList("TAGS")}
-              />
-            </>
-          )}
-        </SidebarListLayoutContext.Provider>
+            {indexing && (
+              <>
+                <SiteList
+                  sites={filteredSites}
+                  total={totalWhileFiltering(sites)}
+                  onClickHeader={() => handleExpandedList("SITES")}
+                  isExpanded={selectedList === "SITES"}
+                />
+
+                <TagList
+                  tags={filteredTags}
+                  total={totalWhileFiltering(tags)}
+                  isExpanded={selectedList === "TAGS"}
+                  onClickHeader={() => handleExpandedList("TAGS")}
+                />
+              </>
+            )}
+          </SidebarListLayoutContext.Provider>
+        </NameHighlightContext.Provider>
       </div>
     </div>
   );

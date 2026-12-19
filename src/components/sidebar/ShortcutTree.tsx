@@ -44,6 +44,7 @@ import CollectionCount from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import cx from "../../utils/cx";
 import css from "./ShortcutTree.module.css";
+import HighlightedName from "./HighlightedName";
 
 const DRAG_TYPE = "application/x-xaga-pin";
 
@@ -352,7 +353,7 @@ export default function ShortcutTree({
                   }}
                 />
                 <span className={css.GroupTitle} title={node.title}>
-                  {node.title}
+                  <HighlightedName name={node.title} />
                 </span>
                 <span className={css.NodeCount}>
                   <CollectionCount collection={node} />

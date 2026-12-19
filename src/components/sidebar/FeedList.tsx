@@ -15,6 +15,7 @@ import CollectionCount from "./CollectionCount";
 type FeedListProps = {
   isExpanded?: boolean;
   feeds: Feed[];
+  total?: number;
   /** Disables the add affordance (read-only instance). */
   addDisabled?: boolean;
   onAddFeed: () => void;
@@ -24,6 +25,7 @@ type FeedListProps = {
 export default function FeedList({
   isExpanded = false,
   feeds,
+  total,
   addDisabled = false,
   onAddFeed,
   onClickHeader,
@@ -48,6 +50,7 @@ export default function FeedList({
       section="feeds"
       className={css.FeedList}
       count={feeds.length}
+      total={total}
       label="Feeds"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}

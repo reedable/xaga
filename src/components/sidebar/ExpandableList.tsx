@@ -51,6 +51,8 @@ export interface ExpandableListProps {
   children?: ReactNode;
   className?: string;
   count: number;
+  /** The unfiltered count, while a filter limits `count`. */
+  total?: number;
   label: string;
   section?: string;
   /** Nested trees manage their own rendering and can opt out. */
@@ -64,6 +66,7 @@ export default function ExpandableList({
   children,
   className,
   count,
+  total,
   label,
   section,
   virtualized = true,
@@ -146,7 +149,10 @@ export default function ExpandableList({
           <ChevronRight className={css.ChevronIcon} />
 
           <Typography className={css.Label} component="div" variant="overline">
-            {label} ({count})
+            {label}{" "}
+            <span className={css.Count}>
+              ({total === undefined ? count : `${count} of ${total}`})
+            </span>
           </Typography>
         </ToggleButton>
 
