@@ -60,7 +60,7 @@ export function projectPinTree(
     targets.map((target) => [pinKey(shortcutReference(target)), target])
   );
   function visit(nodes: PinNode[]): ShortcutNode[] {
-    return sortCollections(
+    const sorted = sortCollections(
       nodes
         .filter((node) => node.type === "group" || visible(node))
         .map((node): ShortcutNode => {
@@ -93,6 +93,11 @@ export function projectPinTree(
         }),
       countKind
     );
+    // Folders follow, so an expanded one cannot push its siblings out of view.
+    return [
+      ...sorted.filter((node) => !node.children),
+      ...sorted.filter((node) => node.children),
+    ];
   }
   return visit(nodes);
 }

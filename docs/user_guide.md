@@ -336,7 +336,9 @@ starts with your last choice when it restores your last view. On macOS, the
 change the filter while the sidebar is hidden.
 
 The choice covers Shortcuts, Topics, Feeds, Sites, Tags, and History. Collections
-with the same count are listed by name, and History keeps its order. A shortcut
+with the same count are listed by name, and History keeps its order. Under
+**Shortcuts** and inside each folder, shortcuts are listed before folders, so
+opening a folder does not push them out of view. A shortcut
 folder shows the total for the shortcuts inside it, and is hidden when none of them
 match. **All items**, **Trash**, and article shortcuts always stay available. If a
 collection stops matching while you have it open, its list and the reading pane stay
