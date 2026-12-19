@@ -153,7 +153,8 @@ In **Settings → General**, turn on **Record reading history** for the open
 library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
 **Last 30 days**, **YTD**, and prior years with visits. Opening an article from
 one of these Collections keeps its previous visit time. With document indexing
-on, use **Pin History collection** to keep a Collection in Shortcuts.
+on, open a Collection's three-dot menu and choose **Shortcut for** to keep it in
+Shortcuts, or choose **No shortcut** there to remove it.
 
 Back and Forward resume from your saved position after you reopen the library.
 Turn off **Record reading history** to pause recording and hide the History
