@@ -215,9 +215,12 @@ case-insensitive occurrence of the text, including group names.
 | Saved  | [Saved](organization_model.md#saved) | With a positive Saved count  | Saved count, descending; name  |
 | All    | None                                 | All                          | Name                           |
 
-Name order ignores case and orders numbers naturally (Tag 2 before Tag 10). It
-applies within each shortcut group and in the native-menu and responsive
-projections. `pins.yaml` order is unchanged. History periods keep their
+Name order ignores case and orders numbers naturally (Tag 2 before Tag 10).
+Within the top level of Shortcuts and within each shortcut group, shortcuts come
+first and groups follow, each in the order above, so an expanded group never
+pushes a sibling shortcut out of view. A group's total therefore does not place
+it above a shortcut. The native menu and responsive projections use the same
+order. `pins.yaml` order is unchanged. History periods keep their
 chronological order in the History section.
 
 The filter covers Feeds, Topics, Sites, Tags, History periods, Smart Folders, and
