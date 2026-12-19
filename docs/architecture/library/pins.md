@@ -113,7 +113,7 @@ startup retry that fails is logged, and the journal stays. Matching articles and
 annotations are never modified. Smart Folder shortcuts move between folders like
 other targets. Removing one removes the definition.
 
-The Smart Folder dialog's “Has all of these Tags” options list the available tags
+The Smart Folder dialog's Tags options list the available tags
 in the order of `sortTagsByName`, the sort that orders the Inspector's tag chips
 ([Tags](tags.md)). Sorting changes only the displayed order, not the registry's
 saved order or the folder's criteria. A saved tag that is unavailable is a

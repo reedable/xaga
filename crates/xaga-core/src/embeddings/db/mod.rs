@@ -1,6 +1,8 @@
+pub(crate) mod filter;
 mod lifecycle;
 mod mutations;
 mod queries;
+pub(crate) mod rows;
 mod schema;
 mod similarity;
 
@@ -28,14 +30,6 @@ use schema::{
     entry_to_batch, list_entities_from_batches, make_schema,
 };
 
-impl Kind {
-    /// SQL predicate selecting rows of this kind via the `kind` column. A DB-layer
-    /// concern, kept here rather than on the domain type in `types.rs`.
-    pub(crate) fn predicate(&self) -> String {
-        format!("kind = '{}'", self.as_str())
-    }
-}
-
 /// Per-kind row counts for `embeddings status`: how many rows of each kind exist
 /// and how many already have a computed vector. `total - embedded` is the count of
 /// rows inserted but still awaiting embedding (null vector).
@@ -52,11 +46,21 @@ pub struct AllEntitiesCounts {
     pub saved_count: usize,
 }
 
-/// Selects Entry and annotation rows. A row matches every Tag group by carrying any
-/// ID of the group, and matches each other criterion that is set.
+/// Whether a row must match every selected Tag or Topic, or at least one.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TagMatch {
+    #[default]
+    All,
+    Any,
+}
+
+/// Selects Entry and annotation rows. A row matches a Tag group by carrying any ID
+/// of the group, and must match every group or at least one by `tag_match`. It also
+/// matches each other criterion that is set.
 #[derive(Debug, Default)]
 pub(crate) struct EntityCriteria {
     pub(crate) tag_groups: Vec<Vec<String>>,
+    pub(crate) tag_match: TagMatch,
     pub(crate) is_unread: Option<bool>,
     pub(crate) colors: Vec<String>,
 }
@@ -104,6 +108,8 @@ pub struct EmbeddingsDb {
     _connection: lancedb::Connection,
     table: lancedb::Table,
     schema: Arc<Schema>,
+    /// Whether the table has `is_saved`; see [`EmbeddingsDb::saved`].
+    has_saved_column: bool,
     /// Set on a writer handle owned by a running library writer; see
     /// [`EmbeddingsDb::guard_mutations`].
     ownership: Option<crate::library_writer::Ownership>,

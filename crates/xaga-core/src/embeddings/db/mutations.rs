@@ -1,3 +1,5 @@
+use super::filter::{self, Filter};
+use super::rows;
 use super::*;
 
 impl EmbeddingsDb {
@@ -6,14 +8,31 @@ impl EmbeddingsDb {
         id: &str,
         trashed: bool,
     ) -> Result<(), EmbeddingsError> {
-        let id = id.replace('\'', "''");
+        let rows = filter::kind(Kind::Entry)
+            .and(filter::id(id))
+            .or(filter::kind(Kind::Annotation).and(filter::reference(id)))
+            .and(filter::trash_differs(trashed));
+        self.update_rows(
+            rows,
+            &rows::RowUpdate {
+                is_trashed: Some(trashed),
+                ..Default::default()
+            },
+        )
+        .await
+    }
+
+    /// Updates the rows that match `rows`, checking write ownership before each commit.
+    async fn update_rows(
+        &self,
+        rows: Filter,
+        update: &rows::RowUpdate<'_>,
+    ) -> Result<(), EmbeddingsError> {
         self.ensure_owned()?;
-        self.table.update()
-            .only_if(format!(
-                "((kind = 'entry' AND id = '{id}') OR (kind = 'annotation' AND reference = '{id}')) AND coalesce(is_trashed, false) != {trashed}"
-            ))
-            .column("is_trashed", trashed.to_string())
-            .execute().await?;
+        rows::update(&self.table, rows, update, rows::UPDATE_BATCH_ROWS, &|| {
+            self.ensure_owned()
+        })
+        .await?;
         Ok(())
     }
 
@@ -30,57 +49,38 @@ impl EmbeddingsDb {
         if ids.len() > 1024 {
             return Err(std::io::Error::other("tag batch exceeds 1024 Entries").into());
         }
-        let predicate =
-            self.tag_predicate_for(&[tag_id.into()], crate::types::EntityFilter::All, None)?;
-        let ids = ids
-            .iter()
-            .map(|id| format!("'{}'", id.replace('\'', "''")))
-            .collect::<Vec<_>>()
-            .join(",");
-        let removed = format!("array_remove(tags, '{tag_id}')");
-        let selected = format!("{predicate} AND (id IN ({ids}) OR reference IN ({ids}))");
-        if let Some(replacement) = replacement {
-            self.tag_predicate(&[replacement.into()], crate::types::EntityFilter::All)?;
-            // Two idempotent subsets avoid unsupported CASE expressions. A crash between
-            // updates leaves the remaining losing IDs eligible for the persisted replay.
-            let has_survivor = format!("array_has_all(tags, ['{replacement}'])");
-            let appended = format!("array_append({removed}, '{replacement}')");
-            self.ensure_owned()?;
-            self.table
-                .update()
-                .only_if(format!("{selected} AND {has_survivor}"))
-                .column("tags", removed.clone())
-                .column(
-                    "is_saved",
-                    crate::saved::index_expression("color", &removed),
-                )
-                .execute()
-                .await?;
-            self.ensure_owned()?;
-            self.table
-                .update()
-                .only_if(format!("{selected} AND NOT {has_survivor}"))
-                .column("tags", appended.clone())
-                .column(
-                    "is_saved",
-                    crate::saved::index_expression("color", &appended),
-                )
-                .execute()
-                .await?;
-        } else {
-            self.ensure_owned()?;
-            self.table
-                .update()
-                .only_if(selected)
-                .column(
-                    "is_saved",
-                    crate::saved::index_expression("color", &removed),
-                )
-                .column("tags", removed)
-                .execute()
-                .await?;
-        }
-        Ok(())
+        let selected = self
+            .tag_filter_for(&[tag_id.into()], crate::types::EntityFilter::All, None)?
+            .and(filter::id_in(ids).or(filter::reference_in(ids)));
+        let replacement = match replacement {
+            Some(replacement) => {
+                self.tag_filter(&[replacement.into()], crate::types::EntityFilter::All)?;
+                Some(replacement.to_owned())
+            }
+            None => None,
+        };
+        let tag_id = tag_id.to_owned();
+        // The losing ID is removed, and the survivor added once where it is absent,
+        // in one commit per batch. A crash before the commit leaves the losing IDs
+        // eligible for the persisted replay.
+        let change = move |tags: &[String]| -> Vec<String> {
+            let mut tags: Vec<String> =
+                tags.iter().filter(|tag| **tag != tag_id).cloned().collect();
+            if let Some(replacement) = &replacement
+                && !tags.contains(replacement)
+            {
+                tags.push(replacement.clone());
+            }
+            tags
+        };
+        self.update_rows(
+            selected,
+            &rows::RowUpdate {
+                tags: Some(&change),
+                ..Default::default()
+            },
+        )
+        .await
     }
 
     /// A merge can invalidate the identity carried by an older assignment delta.
@@ -108,36 +108,23 @@ impl EmbeddingsDb {
         parent: Option<&str>,
         tags: &[String],
     ) -> Result<(), EmbeddingsError> {
-        self.tag_predicate(tags, crate::types::EntityFilter::All)?;
-        let value = if tags.is_empty() {
-            "arrow_cast([], 'List(Utf8)')".to_owned()
-        } else {
-            format!(
-                "[{}]",
-                tags.iter()
-                    .map(|id| format!("'{id}'"))
-                    .collect::<Vec<_>>()
-                    .join(",")
-            )
+        self.tag_filter(tags, crate::types::EntityFilter::All)?;
+        let target = match parent {
+            Some(parent) => filter::kind(Kind::Annotation)
+                .and(filter::reference(parent))
+                .and(filter::id(id)),
+            None => filter::kind(Kind::Entry).and(filter::id(id)),
         };
-        let predicate = if let Some(parent) = parent {
-            format!(
-                "kind = 'annotation' AND reference = '{}' AND id = '{}'",
-                parent.replace('\'', "''"),
-                id.replace('\'', "''")
-            )
-        } else {
-            format!("kind = 'entry' AND id = '{}'", id.replace('\'', "''"))
-        };
-        self.ensure_owned()?;
-        self.table
-            .update()
-            .only_if(predicate)
-            .column("is_saved", crate::saved::index_expression("color", &value))
-            .column("tags", value)
-            .execute()
-            .await?;
-        Ok(())
+        let tags = tags.to_vec();
+        let change = move |_: &[String]| tags.clone();
+        self.update_rows(
+            target,
+            &rows::RowUpdate {
+                tags: Some(&change),
+                ..Default::default()
+            },
+        )
+        .await
     }
 
     /// Sets reading state on the existing Entry rows for `ids` in one commit,
@@ -147,8 +134,14 @@ impl EmbeddingsDb {
         ids: &[String],
         is_unread: bool,
     ) -> Result<(), EmbeddingsError> {
-        self.set_entry_columns(ids, &[("is_unread", is_unread.to_string())])
-            .await
+        self.set_entry_columns(
+            ids,
+            &rows::RowUpdate {
+                is_unread: Some(is_unread),
+                ..Default::default()
+            },
+        )
+        .await
     }
 
     /// Sets the color on the existing Entry rows for `ids` in one commit; an
@@ -158,31 +151,26 @@ impl EmbeddingsDb {
         ids: &[String],
         color: &str,
     ) -> Result<(), EmbeddingsError> {
-        let color = format!("'{}'", color.replace('\'', "''"));
-        let is_saved = crate::saved::index_expression(&color, "tags");
-        self.set_entry_columns(ids, &[("color", color), ("is_saved", is_saved)])
-            .await
+        self.set_entry_columns(
+            ids,
+            &rows::RowUpdate {
+                color: Some(color),
+                ..Default::default()
+            },
+        )
+        .await
     }
 
-    /// Every expression reads the row as it was before this update.
     async fn set_entry_columns(
         &self,
         ids: &[String],
-        columns: &[(&str, String)],
+        update: &rows::RowUpdate<'_>,
     ) -> Result<(), EmbeddingsError> {
         if ids.is_empty() {
             return Ok(());
         }
-        let mut update = self
-            .table
-            .update()
-            .only_if(format!("kind = 'entry' AND {}", Self::id_predicate(ids)));
-        for (column, value) in columns {
-            update = update.column(*column, value.clone());
-        }
-        self.ensure_owned()?;
-        update.execute().await?;
-        Ok(())
+        self.update_rows(filter::kind(Kind::Entry).and(filter::id_in(ids)), update)
+            .await
     }
 
     /// Inserts an embedding row, replacing any existing row with the same id.
@@ -199,11 +187,8 @@ impl EmbeddingsDb {
         // regardless of prior state.  The service processes one message at a time
         // on a single thread, so this two-step operation is effectively atomic from
         // the application's perspective.
-        let escaped = entry.id.replace('\'', "''");
-
         self.ensure_owned()?;
-        self.table
-            .delete(&format!("id = '{escaped}'"))
+        rows::delete(&self.table, filter::id(&entry.id))
             .await
             .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
 
@@ -252,9 +237,8 @@ impl EmbeddingsDb {
 
     /// Deletes the row whose `id` column matches exactly.
     pub(crate) async fn delete_by_id(&self, id: &str) -> Result<(), EmbeddingsError> {
-        let escaped = id.replace('\'', "''");
         self.ensure_owned()?;
-        self.table.delete(&format!("id = '{escaped}'")).await?;
+        rows::delete(&self.table, filter::id(id)).await?;
         Ok(())
     }
 
@@ -265,15 +249,8 @@ impl EmbeddingsDb {
             return Ok(());
         }
 
-        let in_list: Vec<String> = ids
-            .iter()
-            .map(|id| format!("'{}'", id.replace('\'', "''")))
-            .collect();
-
         self.ensure_owned()?;
-        self.table
-            .delete(&format!("id IN ({})", in_list.join(", ")))
-            .await?;
+        rows::delete(&self.table, filter::id_in(ids)).await?;
 
         Ok(())
     }
