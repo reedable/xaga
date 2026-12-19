@@ -6,12 +6,12 @@ import { useTags } from "../../providers/TagsContext";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import { findCounts, sortCollections } from "../../utils/collectionCounts";
-import CollectionCount from "./CollectionCount";
 import cx from "../../utils/cx";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
 import { TagActions } from "../TagActions";
-import css from "./TagList.module.css";
+import RowActions from "./RowActions";
+import css from "./RowActions.module.css";
 
 export default function TagList({
   tags,
@@ -84,12 +84,9 @@ export default function TagList({
             renderSecondaryAction={
               definitions.some((item) => item.id === tag.id)
                 ? () => (
-                    <span className={css.Actions}>
-                      <span className={css.Count}>
-                        <CollectionCount collection={counted} />
-                      </span>
+                    <RowActions collection={counted}>
                       <TagActions tag={tag} />
-                    </span>
+                    </RowActions>
                   )
                 : undefined
             }

@@ -166,6 +166,9 @@ it("applies one trimmed, case-insensitive filter to every collection section", a
         nameFilter="  ALPHA  "
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
+        onEditFeed={vi.fn()}
+        onEditTopic={vi.fn()}
+        onEditSite={vi.fn()}
         filterPanelOpen={false}
         onFilterPanelOpenChange={vi.fn()}
         onNameFilterChange={vi.fn()}
@@ -203,6 +206,9 @@ it("keeps All items and every section available with zero matches", async () => 
         nameFilter="missing"
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
+        onEditFeed={vi.fn()}
+        onEditTopic={vi.fn()}
+        onEditSite={vi.fn()}
         filterPanelOpen={false}
         onFilterPanelOpenChange={vi.fn()}
         onNameFilterChange={vi.fn()}
@@ -253,6 +259,9 @@ it("preserves All items selection and feed-loading feedback", async () => {
         nameFilter=""
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
+        onEditFeed={vi.fn()}
+        onEditTopic={vi.fn()}
+        onEditSite={vi.fn()}
         filterPanelOpen={false}
         onFilterPanelOpenChange={vi.fn()}
         onNameFilterChange={vi.fn()}
@@ -282,6 +291,9 @@ it("keeps the filter control available in a read-only library", async () => {
         onNameFilterChange={vi.fn()}
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
+        onEditFeed={vi.fn()}
+        onEditTopic={vi.fn()}
+        onEditSite={vi.fn()}
         filterPanelOpen={false}
         onFilterPanelOpenChange={vi.fn()}
       />
@@ -315,6 +327,9 @@ it.each([
           onNameFilterChange={vi.fn()}
           onAddFeed={vi.fn()}
           onAddTopic={vi.fn()}
+          onEditFeed={vi.fn()}
+          onEditTopic={vi.fn()}
+          onEditSite={vi.fn()}
           filterPanelOpen={false}
           onFilterPanelOpenChange={vi.fn()}
         />
@@ -353,6 +368,9 @@ it("moves focus into the panel from the button and back on Escape", async () => 
         onNameFilterChange={vi.fn()}
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
+        onEditFeed={vi.fn()}
+        onEditTopic={vi.fn()}
+        onEditSite={vi.fn()}
         filterPanelOpen={open}
         onFilterPanelOpenChange={setOpen}
       />
@@ -390,6 +408,9 @@ it("does not take focus when the panel starts open", async () => {
         onNameFilterChange={vi.fn()}
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
+        onEditFeed={vi.fn()}
+        onEditTopic={vi.fn()}
+        onEditSite={vi.fn()}
         filterPanelOpen
         onFilterPanelOpenChange={vi.fn()}
       />
