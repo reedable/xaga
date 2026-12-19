@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   await startCapture(page);
 });
 
-test("All items remains available while collection filtering is in the popup", async ({
+test("All items remains available while collection filtering is in the panel", async ({
   page,
 }) => {
   const allItems = control(page, "button", "all-items");

@@ -352,31 +352,31 @@ it("projects nested sorted submenus, empty groups, and current descendant naviga
   await render();
   await act(async () => chooseFilter("unread"));
   expect(items().map((item) => item.title)).toEqual([
+    "example.com",
     "Research",
     "Empty group",
-    "example.com",
   ]);
-  expect(items()[0].children?.map((item) => item.title)).toEqual([
+  expect(items()[1].children?.map((item) => item.title)).toEqual([
     "Zulu Feed",
     "Alpha Topic",
     "Articles",
   ]);
-  expect(items()[1].children).toEqual([]);
-  const articleKey = items()[0].children?.[2].children?.[0].key;
+  expect(items()[2].children).toEqual([]);
+  const articleKey = items()[1].children?.[2].children?.[0].key;
   await act(async () => selected(articleKey!));
   expect(router.state.articleScopeId).toBe("article");
   await act(async () => chooseFilter("all"));
   expect(items().map((item) => item.title)).toEqual([
-    "Empty group",
     "example.com",
+    "Empty group",
     "Research",
   ]);
   expect(items()[2].children?.map((item) => item.title)).toEqual([
     "Alpha Topic",
-    "Articles",
     "Zulu Feed",
+    "Articles",
   ]);
-  const staleKey = items()[2].children?.[1].children?.[0].key;
+  const staleKey = items()[2].children?.[2].children?.[0].key;
   tree = [
     { type: "group", id: "empty", title: "Renamed empty group", children: [] },
   ];

@@ -241,14 +241,18 @@ unchanged definition snapshots. `tags:collision`, `tags:invalid-name`, and
 internally; they cannot advance or retire newer progress.
 
 Sidebar tag rows and responsive header options share one actions menu and
-prefilled rename dialog. Actions appear on hover/focus and remain available on
-touch devices. Sidebar controls and the responsive menu provide Tab access to
-actions. Enter/form submission renames; Cancel/Escape dismiss without mutation.
-Dismissal restores focus to the invoking control. Read-only mode disables Rename;
-indexed file work shows Renaming…. An unfinished transition blocks another
-rename on that identity.
-Inspector chips remain assignment controls. Definition events refresh names in
-navigation and chips without changing selected IDs or the current list.
+prefilled rename dialog. In the Sidebar, the actions button takes the count's
+place on row hover, keyboard focus of the button, or an open menu, as on
+shortcut rows. Topic, Feed, and Site rows do the same with a menu of **Edit**
+and **Shortcut for**, and History rows with **Shortcut for**. In the responsive
+menu, actions appear on hover or focus. Both remain available on touch devices,
+where the button sits beside the count. Sidebar controls and the responsive menu
+provide Tab access to actions. Enter/form submission renames; Cancel/Escape
+dismiss without mutation. Dismissal restores focus to the invoking control.
+Read-only mode disables Rename; indexed file work shows Renaming…. An unfinished
+transition blocks another rename on that identity. Inspector chips remain
+assignment controls. Definition events refresh names in navigation and chips
+without changing selected IDs or the current list.
 
 Queued upserts carry the tag IDs on the Entry and its Annotations. Producers
 queue the saved snapshots directly. During recovery, discovery rereads saved

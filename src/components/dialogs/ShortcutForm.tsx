@@ -6,26 +6,27 @@ import {
   DialogTitle,
 } from "@mui/material";
 import { useState } from "react";
-import type { Tag } from "../../domain";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
+import type { PinTarget } from "../../pins";
 import ShortcutDestination, {
   useShortcutSelection,
 } from "./ShortcutDestination";
 
-/** Chooses where a Tag's shortcut appears; No shortcut removes it. */
-export default function TagShortcutForm({
-  tag,
+/** Chooses where a shortcut appears; No shortcut removes it. */
+export default function ShortcutForm({
+  name,
+  target,
   titleId,
   onClose,
 }: {
-  tag: Tag;
+  name: string;
+  target: PinTarget;
   titleId: string;
   onClose: () => void;
 }) {
   const { pushError } = useErrorSink();
   const readOnly = useLibraryReadOnly();
-  const target = { type: "tag", id: tag.id } as const;
   const shortcut = useShortcutSelection(target);
   const [saving, setSaving] = useState(false);
   const submit = async (event: React.SubmitEvent<HTMLFormElement>) => {
@@ -43,7 +44,7 @@ export default function TagShortcutForm({
   };
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <DialogTitle id={titleId}>Shortcut for “{tag.name}”</DialogTitle>
+      <DialogTitle id={titleId}>Shortcut for “{name}”</DialogTitle>
       <DialogContent>
         <Box sx={{ pt: 1 }}>
           <ShortcutDestination

@@ -1,0 +1,9 @@
+.Trigger {
+  border: 0.0625rem solid transparent;
+  border-radius: 0.25rem;
+
+  &.Open {
+    background-color: var(--lightest-gray);
+    border-color: var(--text-secondary);
+  }
+}

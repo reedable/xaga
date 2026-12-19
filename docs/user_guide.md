@@ -153,7 +153,8 @@ In **Settings → General**, turn on **Record reading history** for the open
 library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
 **Last 30 days**, **YTD**, and prior years with visits. Opening an article from
 one of these Collections keeps its previous visit time. With document indexing
-on, use **Pin History collection** to keep a Collection in Shortcuts.
+on, open a Collection's three-dot menu and choose **Shortcut for** to keep it in
+Shortcuts, or choose **No shortcut** there to remove it.
 
 Back and Forward resume from your saved position after you reopen the library.
 Turn off **Record reading history** to pause recording and hide the History
@@ -321,8 +322,8 @@ unless you choose another list.
 ## Filter collections and items
 
 Click **Filter collections and items**, immediately left of **Refresh** at the top
-of the sidebar, and choose what to show. Your choice applies to the sidebar and to
-the open list together:
+of the sidebar, to show the filter panel above **All items**, and choose what to
+show. Your choice applies to the sidebar and to the open list together:
 
 | Choice     | Sidebar collections                                              | Open list                                                                     |
 | ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -336,18 +337,31 @@ starts with your last choice when it restores your last view. On macOS, the
 change the filter while the sidebar is hidden.
 
 The choice covers Shortcuts, Topics, Feeds, Sites, Tags, and History. Collections
-with the same count are listed by name, and History keeps its order. A shortcut
+with the same count are listed by name, and History keeps its order. Under
+**Shortcuts** and inside each folder, shortcuts are listed before folders, so
+opening a folder does not push them out of view. A shortcut
 folder shows the total for the shortcuts inside it, and is hidden when none of them
 match. **All items**, **Trash**, and article shortcuts always stay available. If a
 collection stops matching while you have it open, its list and the reading pane stay
 open. Selecting another collection keeps your choice.
 
-Type in **Filter collections** to narrow the sidebar by name as well.
-**Clear collection filter** clears the name. A dot on the button shows that a
-choice other than **All**, or a name, is active. Closing the popup keeps both.
+Type in **Filter collections** to narrow the sidebar by name as well. The
+matching text is highlighted in the names. **Clear collection filter** clears the
+name.
+
+While a choice other than **All**, or a name, is active, each section header shows
+how many of its collections match, such as **Shortcuts (4 of 81)**. Shortcuts
+counts the shortcuts, including those in folders, and not the folders.
+
+The panel stays open while you browse. Click the button again, or press Escape in
+the panel, to hide it. Hiding it keeps your choice and the name, and a dot on the
+button shows that a filter is active. With **Keep main window state between
+launches** on, Xaga also remembers whether the panel was open when it restores
+your last view.
 
 With **Index documents** off, the sidebar shows no counts and lists every
-collection by name. Your choice still filters the open list.
+collection by name. Your choice still filters the open list, and only a name
+changes the section header counts.
 
 ## Keep a shortcut
 
@@ -355,7 +369,11 @@ For an open article, choose **Share → Add to Shortcuts**, select **Top level**
 or a folder in **Shortcut destination**, and click **Add**. The shortcut
 appears under **Shortcuts** in the sidebar.
 
-Use the same dropdown when adding or editing a feed or Topic, or opening **Site Settings**. For a tag, open its actions menu
+The three-dot menu of a feed, Topic, or site under **Shortcuts** can also edit
+it. Each row under **Topics**, **Feeds**, and **Sites** has a three-dot menu, shown
+when you point at the row or Tab to it, with **Edit** and **Shortcut for** the
+item. Use the same dropdown when adding or editing a feed or Topic, or opening
+**Site Settings**. For a tag, open its actions menu
 in **Tags** and choose **Shortcut for “name”**. Opening a tag shortcut selects only
 that tag. In a read-only library you can open a tag
 shortcut but not change it. The edit form shows the current

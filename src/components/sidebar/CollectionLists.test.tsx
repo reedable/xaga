@@ -8,6 +8,9 @@ import { emptySite } from "../../sites";
 import FeedList from "./FeedList";
 import SiteList from "./SiteList";
 import TopicList from "./TopicList";
+vi.mock("../../hooks/useLibraryReadOnly", () => ({
+  useLibraryReadOnly: () => false,
+}));
 vi.mock("react-virtuoso", () => import("../../test/mockVirtuoso"));
 
 vi.mock("../../hooks/useFeeds", () => ({
@@ -76,6 +79,7 @@ it.each([
               isExpanded
               feeds={[feed]}
               onAddFeed={vi.fn()}
+              onEditFeed={vi.fn()}
               onClickHeader={vi.fn()}
             />
           )}
@@ -84,11 +88,17 @@ it.each([
               isExpanded
               topics={[topic]}
               onAddTopic={vi.fn()}
+              onEditTopic={vi.fn()}
               onClickHeader={vi.fn()}
             />
           )}
           {kind === "site" && (
-            <SiteList isExpanded sites={[site]} onClickHeader={vi.fn()} />
+            <SiteList
+              isExpanded
+              sites={[site]}
+              onEditSite={vi.fn()}
+              onClickHeader={vi.fn()}
+            />
           )}
         </MemoryRouter>
       )

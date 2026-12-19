@@ -7,17 +7,23 @@ import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import css from "./SiteList.module.css";
 import SidebarEntity from "./SidebarEntity";
-import CollectionCount from "./CollectionCount";
+import CollectionActions from "./CollectionActions";
+import RowActions from "./RowActions";
+import rowCss from "./RowActions.module.css";
 
 type SiteListProps = {
   isExpanded?: boolean;
   sites: Site[];
+  total?: number;
+  onEditSite: (site: Site) => void;
   onClickHeader: () => void;
 };
 
 export default function SiteList({
   isExpanded = false,
   sites,
+  total,
+  onEditSite,
   onClickHeader,
 }: SiteListProps) {
   const { selectSite, state } = useRouter();
@@ -37,20 +43,30 @@ export default function SiteList({
       section="sites"
       className={css.SiteList}
       count={sites.length}
+      total={total}
       label="Sites"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
     >
       {sortedSites.map((site) => (
-        <SidebarEntity
-          component="div"
-          collection={site}
-          key={site.id}
-          icon={Language}
-          selected={siteHostname === site.id}
-          onSelectCollection={handleSelectSite}
-          renderSecondaryAction={() => <CollectionCount collection={site} />}
-        />
+        <div key={site.id} className={rowCss.Row}>
+          <SidebarEntity
+            component="div"
+            collection={site}
+            icon={Language}
+            selected={siteHostname === site.id}
+            onSelectCollection={handleSelectSite}
+            renderSecondaryAction={() => (
+              <RowActions collection={site}>
+                <CollectionActions
+                  name={site.title}
+                  target={{ type: "site", hostname: site.id }}
+                  onEdit={() => onEditSite(site)}
+                />
+              </RowActions>
+            )}
+          />
+        </div>
       ))}
     </ExpandableList>
   );

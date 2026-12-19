@@ -103,7 +103,7 @@ test("Site Settings shows the current location and moves a shortcut without navi
   await control(page, "button", "sidebar-sites-toggle").click();
   const host = "fieldnotes.example";
   await control(page, "list", "sidebar-sites-list")
-    .getByRole("button", { name: host, exact: false })
+    .getByRole("button", { name: host, exact: true })
     .click();
   const edit = control(page, "button", "edit-collection");
   await edit.click();

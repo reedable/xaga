@@ -58,17 +58,17 @@ const pins: PinNode[] = [
 it("sorts each container by recursive counts, counting collections separately and articles as zero", () => {
   const result = projectPinTree(pins, targets, "unread", () => false);
   expect(result.map((node) => [node.title, node.unreadCount])).toEqual([
+    ["Shortcut unavailable", 0],
     ["Research", 8],
     ["Empty", 0],
-    ["Shortcut unavailable", 0],
   ]);
   expect(
-    result[0].children?.map((node) => [node.title, node.unreadCount])
+    result[1].children?.map((node) => [node.title, node.unreadCount])
   ).toEqual([
-    ["Background", 8],
     ["Article", 0],
+    ["Background", 8],
   ]);
-  expect(result[0].children?.[0].children?.map((node) => node.title)).toEqual([
+  expect(result[1].children?.[1].children?.map((node) => node.title)).toEqual([
     "Feed",
     "Topic",
   ]);
@@ -217,4 +217,39 @@ it("keeps shortcuts with Saved items, the groups that hold them, and article sho
     unreadCount: 4,
     savedCount: 1,
   });
+});
+
+it("lists folders after shortcuts at every level, whatever their totals", () => {
+  const titles = (nodes: ShortcutNode[]): unknown[] =>
+    nodes.map((node) =>
+      node.children ? [node.title, titles(node.children)] : node.title
+    );
+  // The folder holds more unread items than the Topic beside it.
+  const tree: PinNode[] = [
+    {
+      type: "group",
+      id: "outer",
+      title: "Alpha",
+      children: [
+        {
+          type: "group",
+          id: "inner",
+          title: "Beta",
+          children: [
+            { type: "feed", id: "f" },
+            { type: "entry", id: "a" },
+          ],
+        },
+        { type: "topic", id: "t" },
+      ],
+    },
+    { type: "topic", id: "missing" },
+  ];
+  for (const countKind of ["unread", null] as const)
+    expect(
+      titles(projectPinTree(tree, targets, countKind, () => false))
+    ).toEqual([
+      "Shortcut unavailable",
+      ["Alpha", ["Topic", ["Beta", expect.any(Array)]]],
+    ]);
 });

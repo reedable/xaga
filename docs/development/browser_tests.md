@@ -96,7 +96,7 @@ frames within a wall-clock recording window.
 `e2e/workflows.spec.ts` exercises:
 
 - Keeping All items available across section changes and unmatched collection
-  filters entered through the toolbar popup, with keyboard navigation and
+  filters entered through the filter panel, with keyboard navigation and
   selected-state feedback.
 - Opening an article, changing read status, and checking Unread membership and
   aggregate/feed counts after the providers update.
@@ -161,10 +161,11 @@ five- and 24-level group fixtures. Screenshots cover both themes. The opt-in
 `sidebar-height` capture scenario owns the extra fixture data; it does not alter
 the default dataset. Sticky group geometry and organization are covered separately below.
 
-`e2e/sidebar-controls.spec.ts` covers the filter popup in both
-themes, focus entry and return, Tab navigation, retained filtering after Escape
-and backdrop dismissal, clearing, active-filter accessible feedback, and short
-windows with root text scaling. The suite also checks that Unread combines with the
+`e2e/sidebar-controls.spec.ts` covers the filter panel in both
+themes, focus entry and return, Tab navigation, retained filtering after closing,
+clearing, selecting a collection, hiding the sidebar, active-filter accessible
+feedback, header match counts, name highlighting, and short windows with root
+text scaling. The suite also checks that Unread combines with the
 name filter, prunes nested shortcuts, responds to read-status changes, and retains the
 open Topic and reader, and that Saved and Unread replace each other. The document
 indexing workflow verifies that disabling indexing keeps the choice, removes counts,
@@ -181,11 +182,11 @@ a layout-free Virtuoso mock for row interactions; browser tests exercise the rea
 virtualizer. Shortcuts remains a nonvirtual nested tree, covered by the sticky
 group and height suites.
 
-`e2e/sidebar-filter.spec.ts` checks the filter button's placement and alignment, popup
-placement beside the sidebar without covering its collections, and arrow-key
-selection. It checks that each choice filters, counts, and orders collections and
+`e2e/sidebar-filter.spec.ts` checks the filter button's placement and alignment,
+keyboard entry to the panel, and arrow-key selection. It checks that each choice filters, counts, and orders collections and
 items together, and that a count equals the number of rows that opening the collection
-lists, for All items, Feeds, Tags, and History. It also covers a restored filter,
+lists, for All items, Feeds, Tags, and History. It also covers a restored filter
+and open panel,
 reading from an Unread History list, and synchronization with the View menu, with the
 sidebar shown and hidden. The capture platform stands in for the menu through
 `xagaCapture.selectCollectionFilterMenu` and `getCollectionFilterMenu`; the shared

@@ -73,21 +73,12 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
   await expect(articleButton(page, garden)).toBeVisible();
   await expect(articleButton(page, workshop)).toBeVisible();
 
-  const sidebarBox = (await control(
-    page,
-    "button",
-    "all-items"
-  ).boundingBox())!;
   await trigger.focus();
   await page.keyboard.press("Enter");
-  const popup = page.getByRole("dialog");
-  await expect(control(popup, "radio", "filter-all")).toBeFocused();
-  const popupBox = (await popup.boundingBox())!;
-  expect(popupBox.x).toBeGreaterThanOrEqual(sidebarBox.x + sidebarBox.width);
-  expect(popupBox.x + popupBox.width).toBeLessThanOrEqual(
-    page.viewportSize()!.width
-  );
-  await testInfo.attach("sidebar-filter-popup", {
+  await expect(control(page, "textbox", "filter-collections")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(control(page, "radio", "filter-all")).toBeFocused();
+  await testInfo.attach("sidebar-filter-panel", {
     body: await page.screenshot(),
     contentType: "image/png",
   });
@@ -117,7 +108,7 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
   await expectFilter(page, "saved");
 });
 
-test("the View menu and the popup always show the same choice", async ({
+test("the View menu and the panel always show the same choice", async ({
   page,
 }) => {
   await startCapture(page);
@@ -230,6 +221,10 @@ test("a restored filter applies to the Sidebar and the list", async ({
 }) => {
   await page.goto("/?scenario=startup-view-unread");
   await expectFilter(page, "unread");
+  // The panel was saved open, and restoring it leaves focus alone.
+  const filter = control(page, "textbox", "filter-collections");
+  await expect(filter).toBeVisible();
+  await expect(filter).not.toBeFocused();
   await page.evaluate(() =>
     window.dispatchEvent(new Event("capture:finish-startup"))
   );

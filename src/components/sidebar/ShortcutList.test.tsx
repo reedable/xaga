@@ -44,7 +44,19 @@ vi.mock("../../hooks/useCollectionFilter", () => ({
   useCollectionFilter: () => ({ countKind: mocks.countKind }),
 }));
 vi.mock("./ExpandableList", () => ({
-  default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  default: ({
+    children,
+    count,
+    total,
+  }: {
+    children: ReactNode;
+    count: number;
+    total?: number;
+  }) => (
+    <div data-count={count} data-total={total}>
+      {children}
+    </div>
+  ),
 }));
 vi.mock("./SidebarEntity", () => ({
   default: ({
@@ -193,4 +205,50 @@ it("sorts pinned Sites with other shortcuts and selects Site scope", async () =>
   expect(button.dataset.count).toBe("true");
   await act(async () => button.click());
   expect(mocks.selectShortcutTarget).toHaveBeenCalledWith(site);
+});
+
+it("counts matching shortcuts at every depth, without folders", async () => {
+  const [zulu, alpha] = shortcuts;
+  const leaf = (target: Topic) => ({
+    reference: { type: "topic" as const, id: target.id },
+    title: target.title,
+    target,
+    unreadCount: target.unreadCount,
+    savedCount: target.savedCount,
+  });
+  const hierarchy = [
+    {
+      reference: { type: "group" as const, id: "folder" },
+      title: "Folder",
+      unreadCount: 3,
+      savedCount: 0,
+      children: [leaf(zulu), leaf(alpha)],
+    },
+  ];
+  const render = (filter: string) =>
+    act(async () =>
+      root.render(
+        <ShortcutList
+          shortcuts={shortcuts}
+          hierarchy={hierarchy}
+          filter={filter}
+          onClickHeader={vi.fn()}
+        />
+      )
+    );
+  const header = () => {
+    const { count, total } = (container.firstElementChild as HTMLElement)
+      .dataset;
+    return [count, total];
+  };
+  await render("");
+  expect(header()).toEqual(["2", undefined]);
+  await render("zu");
+  expect(header()).toEqual(["1", "2"]);
+  // A matching folder name admits everything inside it.
+  await render("folder");
+  expect(header()).toEqual(["2", "2"]);
+  mocks.countKind = "unread";
+  await render("nothing");
+  expect(header()).toEqual(["0", "2"]);
 });

@@ -10,11 +10,15 @@ import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import css from "./FeedList.module.css";
 import SidebarEntity from "./SidebarEntity";
-import CollectionCount from "./CollectionCount";
+import CollectionActions from "./CollectionActions";
+import RowActions from "./RowActions";
+import rowCss from "./RowActions.module.css";
 
 type FeedListProps = {
   isExpanded?: boolean;
   feeds: Feed[];
+  total?: number;
+  onEditFeed: (feed: Feed) => void;
   /** Disables the add affordance (read-only instance). */
   addDisabled?: boolean;
   onAddFeed: () => void;
@@ -24,6 +28,8 @@ type FeedListProps = {
 export default function FeedList({
   isExpanded = false,
   feeds,
+  total,
+  onEditFeed,
   addDisabled = false,
   onAddFeed,
   onClickHeader,
@@ -48,6 +54,7 @@ export default function FeedList({
       section="feeds"
       className={css.FeedList}
       count={feeds.length}
+      total={total}
       label="Feeds"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
@@ -69,16 +76,25 @@ export default function FeedList({
       )}
     >
       {sortedFeeds.map((feed) => (
-        <SidebarEntity
-          component="div"
-          collection={feed}
-          key={feed.id}
-          icon={RssFeed}
-          loading={loadingFeedIds.has(feed.id)}
-          selected={feedId === feed.id}
-          onSelectCollection={handleSelectFeed}
-          renderSecondaryAction={() => <CollectionCount collection={feed} />}
-        />
+        <div key={feed.id} className={rowCss.Row}>
+          <SidebarEntity
+            component="div"
+            collection={feed}
+            icon={RssFeed}
+            loading={loadingFeedIds.has(feed.id)}
+            selected={feedId === feed.id}
+            onSelectCollection={handleSelectFeed}
+            renderSecondaryAction={() => (
+              <RowActions collection={feed}>
+                <CollectionActions
+                  name={feed.title}
+                  target={{ type: "feed", id: feed.id }}
+                  onEdit={() => onEditFeed(feed)}
+                />
+              </RowActions>
+            )}
+          />
+        </div>
       ))}
     </ExpandableList>
   );

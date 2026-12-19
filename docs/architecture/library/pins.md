@@ -194,11 +194,20 @@ version mismatch selects read-only mode.
 One choice of **Unread**, **Saved**, or **All** decides which collections the
 sidebar shows, the count beside each, their order, and which items the ListView
 lists. The choices are mutually exclusive. The sidebar toolbar's **Filter
-collections and items** button, immediately left of Refresh, opens a popup beside
-the sidebar with the three choices as a radio group and the **Filter collections**
-text input. The choice and the text apply immediately. A dot on the button and its
-accessible name indicate a choice other than All or a non-empty text. The popup
-supports keyboard dismissal and returns focus to the button.
+collections and items** button, immediately left of Refresh, shows and hides a
+panel above All items with the three choices as a segmented radio group and the
+**Filter collections** text input. The choice and the text apply immediately. A dot
+on the button and its accessible name indicate a choice other than All or a
+non-empty text, and the button exposes whether the panel is open. Opening the panel
+with the button focuses the text input. Escape inside the panel closes it and
+returns focus to the button. `AppLayout` holds the open state, so hiding the
+Sidebar keeps it, and the [startup
+view](../interface/list_view.md#restoring-a-view-at-startup) restores it.
+
+While the choice filters Collections or the text is not empty, each section header
+reads `matched of total`. Shortcuts counts the leaves of the pin tree at every
+depth, not its groups. Names in the six sections highlight every
+case-insensitive occurrence of the text, including group names.
 
 | Choice | Count shown                          | Collections shown            | Order                          |
 | ------ | ------------------------------------ | ---------------------------- | ------------------------------ |
@@ -206,9 +215,12 @@ supports keyboard dismissal and returns focus to the button.
 | Saved  | [Saved](organization_model.md#saved) | With a positive Saved count  | Saved count, descending; name  |
 | All    | None                                 | All                          | Name                           |
 
-Name order ignores case and orders numbers naturally (Tag 2 before Tag 10). It
-applies within each shortcut group and in the native-menu and responsive
-projections. `pins.yaml` order is unchanged. History periods keep their
+Name order ignores case and orders numbers naturally (Tag 2 before Tag 10).
+Within the top level of Shortcuts and within each shortcut group, shortcuts come
+first and groups follow, each in the order above, so an expanded group never
+pushes a sibling shortcut out of view. A group's total therefore does not place
+it above a shortcut. The native menu and responsive projections use the same
+order. `pins.yaml` order is unchanged. History periods keep their
 chronological order in the History section.
 
 The filter covers Feeds, Topics, Sites, Tags, History periods, Smart Folders, and
@@ -231,7 +243,7 @@ retired `sidebar_sort` preference is ignored when settings load.
 macOS View menu. Selecting one emits `menu:collection-filter`, and the provider
 applies it. After every change the provider sends the choice to
 `set_collection_filter_menu`, which sets the checkmarks. The items work while the
-sidebar is hidden, where the popup button is unavailable.
+sidebar is hidden, where the filter button is unavailable.
 
 **Count sources.** Feeds, Topics, and Sites carry both counts in their list
 payloads. `count_tags` counts every Tag in one scan of the tagged rows, and
@@ -260,7 +272,7 @@ The selector offers Shortcuts, Topics, Feeds, Sites, and Tags. Its selected list
 fills the remaining space and scrolls independently. Compact mode omits section
 counts. The selected section's creation action remains beside the selector;
 read-only libraries disable creation while retaining browsing. The toolbar
-filter popup and All items remain available. Nonselected content and measurement headers are inert
+filter button, its panel, and All items remain available. Nonselected content and measurement headers are inert
 and excluded from accessibility navigation.
 
 The selector uses the shared expanded-list view state. When all sections are
@@ -330,8 +342,10 @@ typed pin notifications. A failed projection refresh after commit is reported
 separately from a write failure.
 
 The destination dropdown reads the full shared pin tree, including collapsed
-and filtered-out groups. Its labels show path segments and disambiguate
-identical paths with stable group IDs.
+and filtered-out groups. It and the **Move to…** dialog list groups in name order
+within each parent, with subgroups under their parent, whatever the collection
+filter. Labels show path segments and disambiguate identical paths with stable
+group IDs.
 
 The pin writer checks path conflicts against the current tree before replacing
 the file. Creating, renaming, or moving a group requires a unique path for the
@@ -345,18 +359,19 @@ Recovery, entity projections, and article resolution flatten target references
 from this same tree; groups have no entity or cache rows.
 
 The interface calls a group a folder. In Shortcuts, the header plus button
-offers **Folder**, which opens a title dialog at root, and **Smart Folder**. Each
-group has a three-dot actions menu with **Add folder**, **Rename folder**,
-**Move to…**, and **Remove folder**. The menu button appears when the cursor is over
-the row or the button has visible keyboard focus, and stays visible while its
-menu is open. Focus on another control in the row does not show it. During those
-states, the row’s unread count is visually hidden with its layout space and screen-reader text
-preserved. Move to… offers the root and eligible groups as a keyboard alternative
-to drag and drop. Moving by drop into a collapsed group expands it. Individual
-shortcuts use the same three-dot menu with **Move to…** and **Remove shortcut**,
-including the same count visibility and keyboard behavior. Removing a shortcut
-only unpins its target. Organization preserves
-the open list and reading pane; read-only libraries can navigate and expand but
+offers **Folder**, which opens a title dialog at root, and **Smart Folder**.
+Each group has a three-dot actions menu with **Add folder**, **Rename folder**,
+**Move to…**, and **Remove folder**. The menu button appears when the cursor is
+over the row or the button has visible keyboard focus, and stays visible while
+its menu is open. Focus on another control in the row does not show it. During
+those states, the row’s unread count is visually hidden with its layout space
+and screen-reader text preserved. Move to… offers the root and eligible groups
+as a keyboard alternative to drag and drop. Moving by drop into a collapsed
+group expands it. Individual shortcuts use the same three-dot menu with **Move
+to…** and **Remove shortcut**, including the same count visibility and keyboard
+behavior. Feed, Topic, and Site shortcuts add **Edit**, which opens that item's
+form. Removing a shortcut only unpins its target. Organization preserves the
+open list and reading pane; read-only libraries can navigate and expand but
 cannot change the tree.
 
 Groups expand independently, defaulting to expanded. Collapsed descendants stay

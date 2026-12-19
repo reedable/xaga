@@ -10,11 +10,15 @@ import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
 import css from "./TopicList.module.css";
-import CollectionCount from "./CollectionCount";
+import CollectionActions from "./CollectionActions";
+import RowActions from "./RowActions";
+import rowCss from "./RowActions.module.css";
 
 type TopicListProps = {
   isExpanded?: boolean;
   topics: Topic[];
+  total?: number;
+  onEditTopic: (topic: Topic) => void;
   /** Disables the add affordance (read-only instance). */
   addDisabled?: boolean;
   onAddTopic: () => void;
@@ -24,6 +28,8 @@ type TopicListProps = {
 export default function TopicList({
   isExpanded = false,
   topics,
+  total,
+  onEditTopic,
   addDisabled = false,
   onAddTopic,
   onClickHeader,
@@ -48,6 +54,7 @@ export default function TopicList({
       section="topics"
       className={css.TopicList}
       count={topics.length}
+      total={total}
       label="Topics"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
@@ -69,16 +76,25 @@ export default function TopicList({
       )}
     >
       {sortedTopics.map((topic) => (
-        <SidebarEntity
-          component="div"
-          collection={topic}
-          key={topic.id}
-          icon={FeedIcon}
-          loading={loadingFeedIds.size > 0}
-          selected={topicId === topic.id}
-          onSelectCollection={handleSelectTopic}
-          renderSecondaryAction={() => <CollectionCount collection={topic} />}
-        />
+        <div key={topic.id} className={rowCss.Row}>
+          <SidebarEntity
+            component="div"
+            collection={topic}
+            icon={FeedIcon}
+            loading={loadingFeedIds.size > 0}
+            selected={topicId === topic.id}
+            onSelectCollection={handleSelectTopic}
+            renderSecondaryAction={() => (
+              <RowActions collection={topic}>
+                <CollectionActions
+                  name={topic.title}
+                  target={{ type: "topic", id: topic.id }}
+                  onEdit={() => onEditTopic(topic)}
+                />
+              </RowActions>
+            )}
+          />
+        </div>
       ))}
     </ExpandableList>
   );
