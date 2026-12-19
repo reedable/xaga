@@ -1,3 +1,5 @@
+use super::filter::{self, Filter};
+use super::rows;
 use super::*;
 
 /// Cosine distance threshold used when the caller does not specify one.
@@ -40,7 +42,7 @@ impl EmbeddingsDb {
         min_similarity: f32,
         max_similarity: f32,
         limit: Option<usize>,
-        predicate: &str,
+        candidates: Filter,
         trash_parent: Option<&str>,
     ) -> Result<Vec<(f32, Entry, Kind, String, String)>, EmbeddingsError> {
         use arrow_array::Array;
@@ -48,7 +50,7 @@ impl EmbeddingsDb {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .only_if(self.visible_rows(predicate, trash_parent))
+            .only_if_expr(self.visible(candidates, trash_parent).into_expr())
             .execute()
             .await?
             .try_collect()
@@ -139,7 +141,7 @@ impl EmbeddingsDb {
         min_similarity: f32,
         max_similarity: f32,
         limit: Option<usize>,
-        predicate: &str,
+        candidates: Filter,
         trash_parent: Option<&str>,
     ) -> Result<Vec<EmbeddedEntry>, EmbeddingsError> {
         Ok(self
@@ -149,7 +151,7 @@ impl EmbeddingsDb {
                 min_similarity,
                 max_similarity,
                 limit,
-                predicate,
+                candidates,
                 trash_parent,
             )
             .await?
@@ -320,21 +322,16 @@ impl EmbeddingsDb {
     ) -> Result<Option<Vec<EmbeddedEntry>>, EmbeddingsError> {
         use arrow_array::Array as _;
 
-        let mut predicate = row_kind
-            .as_ref()
-            .map(Kind::predicate)
-            .unwrap_or_else(|| "true".into());
+        let mut matching = row_kind.map(filter::kind).unwrap_or_else(filter::all_rows);
         if let Some(criteria) = criteria {
-            predicate = format!("{predicate} AND ({})", self.criteria_predicate(criteria)?);
+            matching = matching.and(self.criteria_filter(criteria)?);
         }
 
         // 1. Fetch the query vector for this id.
-        let escaped = id.replace('\'', "''");
-
         let rows: Vec<RecordBatch> = self
             .table
             .query()
-            .only_if(format!("id = '{escaped}'"))
+            .only_if_expr(filter::id(id).into_expr())
             .limit(1)
             .execute()
             .await?
@@ -384,22 +381,20 @@ impl EmbeddingsDb {
                     min_similarity.unwrap_or(f32::NEG_INFINITY),
                     max_similarity.unwrap(),
                     limit,
-                    &predicate,
+                    matching,
                     trash_parent,
                 )
                 .await
                 .map(Some);
         }
 
-        let candidates = self.visible_rows(
-            &format!("id != '{escaped}' AND {predicate} AND vector IS NOT NULL"),
+        let candidates = self.visible(
+            filter::not_id(id).and(matching).and(filter::has_vector()),
             trash_parent,
         );
         let effective_limit = match (limit, row_kind.is_some() || criteria.is_some()) {
             (Some(n), _) => n,
-            (None, true) => self
-                .table
-                .count_rows(Some(candidates.clone()))
+            (None, true) => rows::count(&self.table, Some(candidates.clone()))
                 .await
                 .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?,
             (None, false) => self.count().await?.saturating_sub(1),
@@ -418,7 +413,7 @@ impl EmbeddingsDb {
             .bypass_vector_index()
             .distance_type(DistanceType::Cosine)
             .distance_range(None, upper_distance)
-            .only_if(candidates)
+            .only_if_expr(candidates.into_expr())
             .limit(effective_limit)
             .execute()
             .await?
@@ -479,10 +474,7 @@ impl EmbeddingsDb {
                     min_similarity.unwrap_or(f32::NEG_INFINITY),
                     max_similarity.unwrap(),
                     limit,
-                    &row_kind
-                        .as_ref()
-                        .map(Kind::predicate)
-                        .unwrap_or_else(|| "true".into()),
+                    row_kind.map(filter::kind).unwrap_or_else(filter::all_rows),
                     None,
                 )
                 .await;
@@ -503,13 +495,16 @@ impl EmbeddingsDb {
             .bypass_vector_index()
             .distance_type(DistanceType::Cosine)
             .distance_range(None, upper_distance)
-            .only_if(self.visible_rows(
-                &match row_kind {
-                    Some(kind) => format!("{} AND vector IS NOT NULL", kind.predicate()),
-                    None => "vector IS NOT NULL".into(),
-                },
-                None,
-            ))
+            .only_if_expr(
+                self.visible(
+                    row_kind
+                        .map(filter::kind)
+                        .unwrap_or_else(filter::all_rows)
+                        .and(filter::has_vector()),
+                    None,
+                )
+                .into_expr(),
+            )
             .limit(effective_limit)
             .execute()
             .await?

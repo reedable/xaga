@@ -20,7 +20,7 @@ import {
   additionalFeedUrl,
   captureImages,
 } from "./fixtures";
-import type { SmartFolder } from "../../smartFolders";
+import { EMPTY_CRITERIA, type SmartFolder } from "../../smartFolders";
 
 type EventName = {
   [K in keyof Platform]: K extends `on${string}` ? K : never;
@@ -1439,7 +1439,10 @@ export class MockPlatform implements Platform {
         code: "smart-folder:not-found",
         message: "This Smart Folder is unavailable.",
       };
-    const { criteria } = folder;
+    const criteria = { ...EMPTY_CRITERIA, ...folder.criteria };
+    const some = <T>(values: T[], test: (value: T) => boolean, match: string) =>
+      !values.length ||
+      (match === "any" ? values.some(test) : values.every(test));
     const topics = criteria.topicIds.map((topicId) =>
       this.data.topics.find((topic) => topic.id === topicId)
     );
@@ -1460,11 +1463,15 @@ export class MockPlatform implements Platform {
     ) =>
       (!criteria.readStatus || unread === (criteria.readStatus === "unread")) &&
       (!criteria.colors.length || criteria.colors.includes(color ?? "")) &&
-      topics.every((topic) =>
-        topic!.members.some((member) => member.id === memberId)
+      some(
+        topics,
+        (topic) => topic!.members.some((member) => member.id === memberId),
+        criteria.topicMatch
       ) &&
-      criteria.tagIds.every((tagId) =>
-        this.data.assignments[memberId]?.includes(tagId)
+      some(
+        criteria.tagIds,
+        (tagId) => !!this.data.assignments[memberId]?.includes(tagId),
+        criteria.tagMatch
       );
     const entities: ListEntity[] = [
       ...this.data.articles

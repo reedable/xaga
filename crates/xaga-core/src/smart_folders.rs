@@ -9,7 +9,7 @@ use std::{
 use tokio::io::AsyncReadExt;
 
 use crate::{
-    embeddings::{EmbeddingsDb, EmbeddingsError, EntityCriteria},
+    embeddings::{EmbeddingsDb, EmbeddingsError, EntityCriteria, TagMatch},
     library,
     library_writer::{LibraryWriter, WriteToken},
     persistence::{entries::is_safe_id, topics::TopicsError},
@@ -34,6 +34,11 @@ pub struct SmartFolder {
 struct Criteria {
     topic_ids: Vec<String>,
     tag_ids: Vec<String>,
+    /// Whether a member must be in every selected Topic or in at least one. Missing
+    /// in folders saved before 0.30, where it reads as every Topic.
+    topic_match: Match,
+    /// Whether a member must have every selected Tag or at least one.
+    tag_match: Match,
     read_status: Option<ReadStatus>,
     colors: Vec<String>,
     // Retired in 0.29. A library upgrade removes them; until then a saved value
@@ -58,6 +63,14 @@ impl Criteria {
     fn has_retired(&self) -> bool {
         self.document_type || self.date_range
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Match {
+    #[default]
+    All,
+    Any,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -470,6 +483,10 @@ pub async fn evaluate(
 
     let matching = EntityCriteria {
         tag_groups: visible.identity_groups(criteria.tag_ids.iter().cloned()),
+        tag_match: match criteria.tag_match {
+            Match::All => TagMatch::All,
+            Match::Any => TagMatch::Any,
+        },
         is_unread: criteria
             .read_status
             .map(|status| matches!(status, ReadStatus::Unread)),
@@ -482,7 +499,7 @@ pub async fn evaluate(
         }
     } else {
         // Each Topic's query applies the other criteria; the folder takes the rows
-        // every Topic returns.
+        // every Topic returns, or the rows any Topic returns, each once.
         let topic_ids: Vec<String> = result.topic_names.keys().cloned().collect();
         let mut members: Option<HashMap<(String, String), EmbeddedEntry>> = None;
         for id in &topic_ids {
@@ -491,15 +508,21 @@ pub async fn evaluate(
             let rows = rows
                 .into_iter()
                 .map(|row| ((row.reference.clone(), row.entry.id.clone()), row));
-            let current = match members {
-                None => rows.collect(),
-                Some(mut members) => {
+            let current = match (members, criteria.topic_match) {
+                (None, _) => rows.collect(),
+                (Some(mut members), Match::All) => {
                     let keys: HashSet<_> = rows.map(|(key, _)| key).collect();
                     members.retain(|key, _| keys.contains(key));
                     members
                 }
+                (Some(mut members), Match::Any) => {
+                    for (key, row) in rows {
+                        members.entry(key).or_insert(row);
+                    }
+                    members
+                }
             };
-            if current.is_empty() {
+            if current.is_empty() && criteria.topic_match == Match::All {
                 return Ok(result);
             }
             members = Some(current);

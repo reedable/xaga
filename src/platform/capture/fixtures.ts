@@ -116,6 +116,18 @@ export function createFixtures() {
       unreadCount: 1,
       savedCount: 1,
     },
+    {
+      __kind: "topic",
+      id: "making",
+      title: "Making things",
+      description: "Projects in progress",
+      createdAt: captureDate,
+      isPinned: false,
+      members: [{ __kind: "entry", id: "wood" }],
+      entryCount: 1,
+      unreadCount: 0,
+      savedCount: 1,
+    },
   ];
   const tags: Tag[] = [
     { id: "projects", name: "Projects" },
