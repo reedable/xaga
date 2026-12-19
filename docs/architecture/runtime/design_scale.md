@@ -406,7 +406,7 @@ time or the time of a folder with Topic criteria, which runs a vector query for
 each Topic. A pinned folder is counted one at a time, and each notification
 schedules another count of every folder.
 
-In 0.29 the counts use expression filters through the Lance scanner, and the test
+In 0.30 the counts use expression filters through the Lance scanner, and the test
 adds a folder that matches at least one of two Tags, with a second Tag on another
 one in a hundred articles. The figures above predate both changes. The test was
 then run at 10,000 to 160,000 rows, not at two million:

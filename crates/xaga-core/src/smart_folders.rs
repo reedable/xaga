@@ -35,7 +35,7 @@ struct Criteria {
     topic_ids: Vec<String>,
     tag_ids: Vec<String>,
     /// Whether a member must be in every selected Topic or in at least one. Missing
-    /// in folders saved before 0.29, where it reads as every Topic.
+    /// in folders saved before 0.30, where it reads as every Topic.
     topic_match: Match,
     /// Whether a member must have every selected Tag or at least one.
     tag_match: Match,

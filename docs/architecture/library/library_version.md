@@ -217,6 +217,14 @@ the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
 index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).
 
+## Smart Folder match choices in 0.30
+
+Each Smart Folder's criteria gain `topicMatch` and `tagMatch`, `"all"` or `"any"`. A
+folder without them reads as `"all"`, which is how earlier versions evaluate
+every folder, so the upgrade does not rewrite the store for them. Any other value
+makes the store invalid. See
+[Smart Folder criteria](organization_model.md#smart-folder-criteria).
+
 ## Smart Folder criteria and Saved index state in 0.29
 
 Smart Folders no longer have Document type or Date criteria. Explicit upgrade
@@ -225,12 +233,6 @@ removes `documentType` and `dateRange` from every folder in
 write leaves the manifest pending, and rerunning the upgrade finds nothing left
 to remove. Before the upgrade, a read-only library's store still reads, and
 evaluation ignores those criteria.
-
-Each folder's criteria gain `topicMatch` and `tagMatch`, `"all"` or `"any"`. A
-folder without them reads as `"all"`, which is how earlier versions evaluate
-every folder, so the upgrade does not rewrite the store for them. Any other value
-makes the store invalid. See
-[Smart Folder criteria](organization_model.md#smart-folder-criteria).
 
 The derived LanceDB index adds `is_saved`, derived from each row's kind, color,
 tags and annotation IDs, with a bitmap index. Writable index startup adds the
