@@ -33,7 +33,15 @@ import { useFeeds } from "../../hooks/useFeeds";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
-import { isEntry, isFeed, isTopic, isSite } from "../../types";
+import {
+  isEntry,
+  isFeed,
+  isTopic,
+  isSite,
+  type Feed,
+  type Site,
+  type Topic,
+} from "../../types";
 import ExpandableList from "./ExpandableList";
 import css from "./ShortcutList.module.css";
 import SidebarEntity from "./SidebarEntity";
@@ -48,6 +56,9 @@ type ShortcutListProps = {
   isExpanded?: boolean;
   shortcuts: ShortcutTarget[];
   onClickHeader: () => void;
+  onEditFeed?: (feed: Feed) => void;
+  onEditTopic?: (topic: Topic) => void;
+  onEditSite?: (site: Site) => void;
 };
 
 export default function ShortcutList({
@@ -57,6 +68,9 @@ export default function ShortcutList({
   isExpanded = false,
   shortcuts,
   onClickHeader,
+  onEditFeed,
+  onEditTopic,
+  onEditSite,
 }: ShortcutListProps) {
   const [createRequest, setCreateRequest] = useState(0);
   const [createMenu, setCreateMenu] = useState<HTMLElement | null>(null);
@@ -85,6 +99,23 @@ export default function ShortcutList({
       () => false
     );
   const filtering = !!filter.trim() || !!countKind;
+
+  function editAction({ target }: ShortcutNode) {
+    if (!target) return undefined;
+    if (isSite(target))
+      return (
+        onEditSite && { label: "Edit Site", run: () => onEditSite(target) }
+      );
+    if (isFeed(target))
+      return (
+        onEditFeed && { label: "Edit Feed", run: () => onEditFeed(target) }
+      );
+    if (isTopic(target))
+      return (
+        onEditTopic && { label: "Edit Topic", run: () => onEditTopic(target) }
+      );
+    return undefined;
+  }
 
   return (
     <ExpandableList
@@ -149,6 +180,7 @@ export default function ShortcutList({
         nodes={nodes}
         filter={filter}
         createRequest={createRequest}
+        editAction={editAction}
         renderTarget={(node, count) => {
           const shortcut = node.target;
           if (shortcut?.__kind === "smart-folder")

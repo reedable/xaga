@@ -201,3 +201,43 @@ for (const [section, name] of [
     await expect(shortcut).toHaveCount(pinned ? 0 : 1);
   });
 }
+
+for (const [section, name, label] of [
+  ["topics", "Everyday discoveries", "Edit Topic"],
+  ["feeds", "Field notes", "Edit Feed"],
+  ["sites", "fieldnotes.example", "Edit Site"],
+] as const) {
+  test(`a ${section} shortcut menu offers ${label}`, async ({ page }) => {
+    await page.goto("/");
+    await waitForCaptureReady(page);
+    const shortcuts = control(page, "list", "sidebar-shortcuts-list", true);
+    const shortcut = shortcuts.getByRole("button", { name, exact: true });
+    // Add the shortcut from the collection's own row when it is not there.
+    if (!(await shortcut.count())) {
+      await control(page, "button", `sidebar-${section}-toggle`).click();
+      const list = control(page, "list", `sidebar-${section}-list`);
+      await list.getByRole("button", { name, exact: true }).hover();
+      await list.getByLabel(`Actions for ${name}`, { exact: true }).click();
+      await control(page, "menuitem", "collection-shortcut").click();
+      await page.getByTestId("shortcut-location").selectOption("root");
+      await control(page, "button", "save-shortcut").click();
+      await control(page, "button", "sidebar-shortcuts-toggle").click();
+    }
+
+    await shortcut.hover();
+    const actions = shortcuts.locator(
+      `[data-testid="shortcut-actions"][data-target-title="${name}"]`
+    );
+    await actions.click();
+    const edit = control(page, "menuitem", "edit-shortcut-target");
+    await expect(edit).toHaveText(label);
+    await expect(control(page, "menuitem", "move-shortcut")).toBeVisible();
+    await expect(control(page, "menuitem", "remove-node")).toBeVisible();
+    await edit.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await control(dialog, "button", "cancel").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(actions).toBeFocused();
+  });
+}

@@ -369,7 +369,8 @@ For an open article, choose **Share → Add to Shortcuts**, select **Top level**
 or a folder in **Shortcut destination**, and click **Add**. The shortcut
 appears under **Shortcuts** in the sidebar.
 
-Each row under **Topics**, **Feeds**, and **Sites** has a three-dot menu, shown
+The three-dot menu of a feed, Topic, or site under **Shortcuts** can also edit
+it. Each row under **Topics**, **Feeds**, and **Sites** has a three-dot menu, shown
 when you point at the row or Tab to it, with **Edit** and **Shortcut for** the
 item. Use the same dropdown when adding or editing a feed or Topic, or opening
 **Site Settings**. For a tag, open its actions menu
