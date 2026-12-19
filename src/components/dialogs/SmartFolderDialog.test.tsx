@@ -157,6 +157,11 @@ async function save(editSmartFolder: ReturnType<typeof vi.fn>) {
   return editSmartFolder.mock.calls.at(-1)?.[0].folder.criteria;
 }
 
+const pressedColors = () =>
+  [...field("colors").querySelectorAll('[aria-pressed="true"]')].map((swatch) =>
+    swatch.getAttribute("aria-label")
+  );
+
 it("marks Name required, every criterion optional, and says what an unset one does", async () => {
   const { root } = await open();
   expect(
@@ -164,11 +169,11 @@ it("marks Name required, every criterion optional, and says what an unset one do
       .required
   ).toBe(true);
   const help = document.getElementById("smart-folder-help")!.textContent!;
-  expect(help).toContain("Name is required");
-  expect(help).toContain("optional");
-  expect(help).toContain("must match every criterion you set");
-  for (const name of ["topicIds", "tagIds", "colors"])
-    expect(field(name).textContent).toContain("Any");
+  expect(help).toContain("match every criterion you set");
+  expect(help).toContain("empty to skip it");
+  for (const name of ["topicIds", "tagIds"])
+    expect(input(name).placeholder).toContain("Any");
+  expect(pressedColors()).toEqual([]);
   expect(
     document.querySelector<HTMLInputElement>(
       'input[name="read-status"][value=""]'
@@ -185,9 +190,9 @@ it("shows each selection as a chip and removes it with the keyboard", async () =
   });
   expect(chips("topicIds")).toEqual(["fixture-alpha"]);
   expect(chips("tagIds")).toEqual(["fixture-red-tag", "fixture-blue-tag"]);
-  expect(chips("colors")).toEqual(["Red"]);
+  expect(pressedColors()).toEqual(["Red"]);
   // A criterion with selections no longer shows its unset wording.
-  expect(field("topicIds").textContent).not.toContain("Any Topic");
+  expect(input("topicIds").placeholder).toBe("");
   await press("tagIds", "Backspace");
   expect(chips("tagIds")).toEqual(["fixture-red-tag"]);
   expect((await save(editSmartFolder)).tagIds).toEqual(["tag-a"]);
@@ -244,7 +249,7 @@ it("keeps unavailable saved identities as removable chips that are not suggested
       )
   );
   expect(chips("topicIds")).toEqual([]);
-  expect(field("topicIds").textContent).toContain("Any Topic");
+  expect(input("topicIds").placeholder).toBe("Any Topic");
   const criteria = await save(editSmartFolder);
   expect(criteria.topicIds).toEqual([]);
   expect(criteria.tagIds).toEqual(["tag-gone", "tag-a"]);
@@ -270,5 +275,37 @@ it("suggests tags sorted by name without reordering the registry", async () => {
   await type("tagIds", "fixture");
   expect(suggestions()).toEqual(["fixture-blue-tag", "fixture-red-tag"]);
   expect(tags.map(({ id }) => id)).toEqual(["tag-a", "tag-b"]);
+  await act(async () => root.unmount());
+});
+
+it("chooses whether Topics and Tags match all or at least one, starting on all", async () => {
+  const { editSmartFolder, root } = await open({ tagMatch: "any" });
+  const radio = (name: string, value: string) =>
+    document.querySelector<HTMLInputElement>(
+      `input[name="${name}"][value="${value}"]`
+    )!;
+  expect(radio("topicMatch", "all").checked).toBe(true);
+  expect(radio("tagMatch", "any").checked).toBe(true);
+  // Each choice is a radio in a named group.
+  expect(field("topicMatch").getAttribute("role")).toBe("radiogroup");
+  expect(field("topicMatch").getAttribute("aria-label")).toBeTruthy();
+  await act(async () => radio("topicMatch", "any").click());
+  await act(async () => radio("tagMatch", "all").click());
+  const criteria = await save(editSmartFolder);
+  expect(criteria.topicMatch).toBe("any");
+  expect(criteria.tagMatch).toBe("all");
+  await act(async () => root.unmount());
+});
+
+it("toggles colors with pressed swatch buttons", async () => {
+  const { editSmartFolder, root } = await open({ colors: ["red"] });
+  const swatch = (color: string) =>
+    field("colors").querySelector<HTMLButtonElement>(
+      `[data-color="${color}"]`
+    )!;
+  await act(async () => swatch("blue").click());
+  await act(async () => swatch("red").click());
+  expect(pressedColors()).toEqual(["Blue"]);
+  expect((await save(editSmartFolder)).colors).toEqual(["blue"]);
   await act(async () => root.unmount());
 });
