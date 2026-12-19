@@ -13,7 +13,7 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import type { PinTarget } from "../../pins";
 import ShortcutForm from "../dialogs/ShortcutForm";
 
-/** The actions menu of a Topic, Feed, or Site row. */
+/** The actions menu of a Topic, Feed, Site, or History row. */
 export default function CollectionActions({
   name,
   target,
@@ -21,7 +21,8 @@ export default function CollectionActions({
 }: {
   name: string;
   target: PinTarget;
-  onEdit: () => void;
+  /** Absent for a row with nothing to edit. */
+  onEdit?: () => void;
 }) {
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const readOnly = useLibraryReadOnly();
@@ -55,17 +56,19 @@ export default function CollectionActions({
         open={!!anchor}
         onClose={() => setAnchor(null)}
       >
-        <MenuItem
-          data-testid="edit-row-collection"
-          onClick={() => {
-            // The dialog returns focus to whatever holds it as it opens.
-            flushSync(() => setAnchor(null));
-            trigger.current?.focus();
-            onEdit();
-          }}
-        >
-          {`Edit “${name}”`}
-        </MenuItem>
+        {onEdit && (
+          <MenuItem
+            data-testid="edit-row-collection"
+            onClick={() => {
+              // The dialog returns focus to whatever holds it as it opens.
+              flushSync(() => setAnchor(null));
+              trigger.current?.focus();
+              onEdit();
+            }}
+          >
+            {`Edit “${name}”`}
+          </MenuItem>
+        )}
         <MenuItem
           data-testid="collection-shortcut"
           disabled={readOnly}

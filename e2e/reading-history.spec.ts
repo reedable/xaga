@@ -61,7 +61,18 @@ test("records successful opens after opt-in and leaves visit order unchanged whe
   await expect(rows.getByRole("button").first()).toHaveAccessibleName(
     new RegExp(`^${water} `)
   );
-  await control(page, "button", "history-pin:today").click();
+  // The row's menu adds its shortcut, as other collection rows do.
+  const actions = control(page, "list", "sidebar-history-list").getByLabel(
+    "Actions for Today",
+    { exact: true }
+  );
+  await control(page, "button", "history:today").hover();
+  await actions.click();
+  await expect(page.getByRole("menuitem")).toHaveCount(1);
+  await control(page, "menuitem", "collection-shortcut").click();
+  await page.getByTestId("shortcut-location").selectOption("root");
+  await control(page, "button", "save-shortcut").click();
+  await expect(actions).toBeFocused();
   await control(page, "button", "sidebar-shortcuts-toggle").click();
   const shortcut = control(page, "button", "shortcut:history:today");
   await expect(shortcut).toBeVisible();
