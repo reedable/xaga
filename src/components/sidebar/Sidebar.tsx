@@ -379,6 +379,9 @@ export function Sidebar({
                   hierarchy={hierarchy}
                   filter={nameFilter}
                   missing={missingPins}
+                  onEditFeed={onEditFeed}
+                  onEditTopic={onEditTopic}
+                  onEditSite={onEditSite}
                   onClickHeader={() => handleExpandedList("SHORTCUTS")}
                   isExpanded={selectedList === "SHORTCUTS"}
                 />
