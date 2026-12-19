@@ -1,8 +1,13 @@
 import type { ListEntity } from "./types";
 
+/** Whether a result must match every selected Topic or Tag, or at least one. */
+export type SmartFolderMatch = "all" | "any";
+
 export type SmartFolderCriteria = {
   topicIds: string[];
   tagIds: string[];
+  topicMatch: SmartFolderMatch;
+  tagMatch: SmartFolderMatch;
   readStatus: "read" | "unread" | null;
   colors: string[];
 };
@@ -26,6 +31,8 @@ export type SmartFolderEvaluation = {
 export const EMPTY_CRITERIA: SmartFolderCriteria = {
   topicIds: [],
   tagIds: [],
+  topicMatch: "all",
+  tagMatch: "all",
   readStatus: null,
   colors: [],
 };

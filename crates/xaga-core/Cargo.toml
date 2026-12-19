@@ -1,6 +1,6 @@
 [package]
 name = "xaga-core"
-version = "0.29.1-dev"
+version = "0.30.0-dev"
 edition = "2024"
 
 [dependencies]
@@ -35,6 +35,13 @@ rustix            = { version = "1", features = ["fs"] }
 fastembed           = "=3.14.1"
 ort-sys             = { version = "=2.0.0-rc.4", default-features = false, features = ["download-binaries"] }
 lancedb             = "0.33"
+# LanceDB filters are built as DataFusion expressions; versions follow lancedb.
+datafusion-common          = { version = "54", default-features = false }
+datafusion-expr            = "54"
+datafusion-functions       = "54"
+datafusion-functions-nested = "54"
+# Row counts with an expression filter need the Lance scanner; version follows lancedb.
+lance                      = { version = "=9.0.0", default-features = false }
 arrow-array         = "58"
 arrow-buffer        = "58"
 arrow-schema        = "58"

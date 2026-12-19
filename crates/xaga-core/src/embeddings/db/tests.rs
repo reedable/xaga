@@ -1,3 +1,5 @@
+use super::filter::{self, Filter};
+use super::rows;
 use super::schema::EMBEDDING_DIM;
 use super::*;
 
@@ -142,11 +144,11 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
             .await
             .is_err()
     );
-    let predicate = db.tag_predicate(&ids, EntityFilter::Unread).unwrap();
+    let matching = db.tag_filter(&ids, EntityFilter::Unread).unwrap();
     let plan = db
         .table
         .query()
-        .only_if(predicate)
+        .only_if_expr(matching.into_expr())
         .explain_plan(false)
         .await
         .unwrap();
@@ -217,7 +219,11 @@ async fn tag_browsing_scaling_curve() {
         let plan = db
             .table
             .query()
-            .only_if(db.tag_predicate(&ids, EntityFilter::Unread).unwrap())
+            .only_if_expr(
+                db.tag_filter(&ids, EntityFilter::Unread)
+                    .unwrap()
+                    .into_expr(),
+            )
             .explain_plan(false)
             .await
             .unwrap();
@@ -290,14 +296,19 @@ async fn annotation_tag_scaling() {
         .unwrap();
     let build_ms = started.elapsed().as_millis();
     let groups = vec![vec![research.id.clone()], vec![work.id.clone()]];
-    let predicate = db
-        .tag_group_predicate_for(&groups, crate::types::EntityFilter::All, None)
+    let matching = db
+        .tag_group_filter_for(
+            &groups,
+            TagMatch::All,
+            crate::types::EntityFilter::All,
+            None,
+        )
         .unwrap();
     let plan = db
         .table
         .query()
         .select(Select::columns(&EmbeddingsDb::SUMMARY_COLUMNS))
-        .only_if(predicate)
+        .only_if_expr(matching.into_expr())
         .explain_plan(false)
         .await
         .unwrap();
@@ -972,20 +983,22 @@ async fn color_queries_at_design_scale() {
             .unwrap();
             println!("{stage} mutation_ms={}", started.elapsed().as_millis());
         }
-        for (name, predicate, expected) in [
+        for (name, matching, expected) in [
             (
                 "blue",
-                "kind = 'entry' AND color = 'blue'",
+                filter::kind(Kind::Entry).and(filter::color_in(&["blue".into()])),
                 blue + blue_delta,
             ),
             (
                 "marked",
-                "kind = 'entry' AND color != ''",
+                filter::kind(Kind::Entry).and(filter::has_color()),
                 blue + marked_delta,
             ),
             (
                 "saved",
-                "(kind = 'entry' AND color != '') OR kind = 'annotation'",
+                filter::kind(Kind::Entry)
+                    .and(filter::has_color())
+                    .or(filter::kind(Kind::Annotation)),
                 blue + marked_delta + annotations,
             ),
         ] {
@@ -993,7 +1006,7 @@ async fn color_queries_at_design_scale() {
                 .table
                 .query()
                 .select(Select::columns(&EmbeddingsDb::SUMMARY_COLUMNS))
-                .only_if(predicate);
+                .only_if_expr(matching.into_expr());
             let plan = query.explain_plan(false).await.unwrap();
             println!("{stage} {name} plan={plan}");
             assert!(plan.contains("ScalarIndex"), "missing scalar index: {plan}");
@@ -1589,14 +1602,12 @@ async fn readonly_queries_accept_a_table_without_the_trash_column() {
 
 /// Asserts that `is_saved` selects exactly the rows the expression it derives from selects.
 async fn assert_saved_state_is_derived(db: &EmbeddingsDb) -> usize {
-    let derived = crate::saved::index_predicate(None);
-    let count = |predicate: String| db.table.count_rows(Some(predicate));
-    let saved = count("is_saved = true".into()).await.unwrap();
+    let derived = filter::saved_derived(None);
+    let count = |matching: Filter| rows::count(&db.table, Some(matching));
+    let saved = count(filter::is_saved_column()).await.unwrap();
     assert_eq!(count(derived.clone()).await.unwrap(), saved);
     assert_eq!(
-        count(format!("is_saved = true AND {derived}"))
-            .await
-            .unwrap(),
+        count(filter::is_saved_column().and(derived)).await.unwrap(),
         saved
     );
     saved
@@ -1654,4 +1665,91 @@ async fn saved_state_is_derived_at_startup_and_by_color_and_tag_writes() {
         db.saved_ids().await.unwrap(),
         HashSet::from(["plain".into(), "tagged".into(), "annotated".into()])
     );
+}
+
+#[tokio::test]
+async fn hostile_values_match_only_themselves_in_queries_counts_updates_and_deletes() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let hostile = filter::tests::HOSTILE;
+    let ids: Vec<String> = hostile
+        .iter()
+        .map(|id| (*id).to_owned())
+        .chain(["plain".to_owned(), "x".to_owned(), "a".to_owned()])
+        .collect();
+    let mut rows = Vec::new();
+    for id in &ids {
+        let mut row = sample(id, "entry", None);
+        row.is_unread = true;
+        rows.push(row);
+        let mut note = sample(&format!("note-{id}"), "annotation", None);
+        note.reference = id.clone();
+        rows.push(note);
+    }
+    db.add_batch(rows).await.unwrap();
+    db.ensure_indexes().await.unwrap();
+    let total = ids.len() * 2;
+
+    for value in hostile {
+        let matching = filter::id(value);
+        assert_eq!(db.get_entry(value).await.unwrap().unwrap().id, value);
+        assert_eq!(
+            rows::count(&db.table, Some(matching)).await.unwrap(),
+            1,
+            "{value}"
+        );
+        assert_eq!(
+            db.get_annotation_meta_for_article(value)
+                .await
+                .unwrap()
+                .into_keys()
+                .collect::<Vec<_>>(),
+            [format!("note-{value}")]
+        );
+        let expected = HashSet::from([value.to_owned(), "plain".to_owned()]);
+        assert_eq!(
+            db.list_entries_by_ids(&[value.to_owned(), "plain".to_owned()])
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|entry| entry.id)
+                .collect::<HashSet<_>>(),
+            expected
+        );
+    }
+
+    // An update changes only the named row.
+    for value in hostile {
+        db.set_unread_batch(&[value.to_owned()], false)
+            .await
+            .unwrap();
+    }
+    let unread = db.unread_ids().await.unwrap();
+    assert_eq!(
+        unread,
+        HashSet::from(["plain".to_owned(), "x".to_owned(), "a".to_owned()])
+    );
+    db.set_article_trash(hostile[2], true).await.unwrap();
+    assert_eq!(
+        db.trashed_ids().await.unwrap(),
+        HashSet::from([hostile[2].to_owned(), format!("note-{}", hostile[2])])
+    );
+
+    // A delete removes only the named row.
+    for value in hostile {
+        db.delete_by_id(value).await.unwrap();
+    }
+    assert_eq!(db.count().await.unwrap(), total - hostile.len());
+    db.delete_by_ids(
+        &hostile
+            .iter()
+            .map(|id| format!("note-{id}"))
+            .collect::<Vec<_>>(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(db.count().await.unwrap(), total - 2 * hostile.len());
+    for id in ["plain", "x", "a"] {
+        assert!(db.get_entry(id).await.unwrap().is_some(), "{id}");
+    }
 }

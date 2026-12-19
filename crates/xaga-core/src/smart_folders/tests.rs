@@ -96,9 +96,10 @@ async fn evaluate_files(
             .into_iter()
             .map(|row| (row.reference, row.entry.id))
             .collect();
-        topic_members = Some(match topic_members {
-            None => rows,
-            Some(members) => members.intersection(&rows).cloned().collect(),
+        topic_members = Some(match (topic_members, criteria.topic_match) {
+            (None, _) => rows,
+            (Some(members), Match::All) => members.intersection(&rows).cloned().collect(),
+            (Some(members), Match::Any) => members.union(&rows).cloned().collect(),
         });
     }
     let in_topics = |reference: &str, id: &str| {
@@ -113,6 +114,16 @@ async fn evaluate_files(
         criteria.colors.is_empty()
             || color.is_some_and(|color| criteria.colors.iter().any(|c| c == color))
     };
+    let tagged = |labels: &[String]| match criteria.tag_match {
+        Match::All => resolver.matches_all(labels, &criteria.tag_ids),
+        Match::Any => {
+            criteria.tag_ids.is_empty()
+                || criteria
+                    .tag_ids
+                    .iter()
+                    .any(|id| resolver.matches_all(labels, std::slice::from_ref(id)))
+        }
+    };
     let (mut members, mut unread, mut saved) = (Members::new(), 0, 0);
     crate::persistence::walk::for_each_entry(
         dir,
@@ -120,8 +131,7 @@ async fn evaluate_files(
             if reads(entry.is_unread)
                 && colored(entry.color.as_deref())
                 && in_topics("", &entry.id)
-                && resolver
-                    .matches_all(entry.tags.as_deref().unwrap_or_default(), &criteria.tag_ids)
+                && tagged(entry.tags.as_deref().unwrap_or_default())
             {
                 unread += usize::from(entry.is_unread);
                 saved += usize::from(crate::saved::entry_is_saved(&entry));
@@ -131,7 +141,7 @@ async fn evaluate_files(
                 if reads(false)
                     && colored(Some(&note.color))
                     && in_topics(&entry.id, &note.id)
-                    && resolver.matches_all(&note.tags, &criteria.tag_ids)
+                    && tagged(&note.tags)
                 {
                     saved += 1;
                     members.insert((Some(entry.id.clone()), note.id));
@@ -204,46 +214,66 @@ async fn evaluation_in_lancedb_selects_the_items_the_saved_files_match() {
     ];
     let statuses = [None, Some(ReadStatus::Read), Some(ReadStatus::Unread)];
     let colors: [&[&str]; 3] = [&[], &["red"], &["red", "yellow"]];
+    let matches = [
+        (Match::All, Match::All),
+        (Match::All, Match::Any),
+        (Match::Any, Match::All),
+        (Match::Any, Match::Any),
+    ];
     let mut nonempty = 0;
-    for topic_ids in topics {
-        for tag_ids in &tags {
-            for read_status in statuses {
-                for colors in colors {
-                    let criteria = Criteria {
-                        topic_ids: topic_ids.iter().map(|id| (*id).into()).collect(),
-                        tag_ids: tag_ids.clone(),
-                        read_status,
-                        colors: colors.iter().map(|color| (*color).into()).collect(),
-                        ..Criteria::default()
-                    };
-                    let expected = evaluate_files(dir, &db, &criteria).await;
-                    let folder = SmartFolder {
-                        id: "folder".into(),
-                        name: "Folder".into(),
-                        criteria: criteria.clone(),
-                    };
-                    let found = evaluate(dir, folder.clone(), true, None, &db)
-                        .await
-                        .unwrap();
-                    let counted = evaluate(dir, folder, false, None, &db).await.unwrap();
-                    assert_eq!(
-                        (members(&found), found.unread_count, found.saved_count),
-                        expected,
-                        "{criteria:?}"
-                    );
-                    assert_eq!(
-                        (counted.unread_count, counted.saved_count),
-                        (expected.1, expected.2),
-                        "{criteria:?}"
-                    );
-                    assert!(counted.entities.is_empty());
-                    nonempty += usize::from(!expected.0.is_empty());
+    let mut differs = 0;
+    for (topic_match, tag_match) in matches {
+        for topic_ids in topics {
+            for tag_ids in &tags {
+                for read_status in statuses {
+                    for colors in colors {
+                        let criteria = Criteria {
+                            topic_ids: topic_ids.iter().map(|id| (*id).into()).collect(),
+                            tag_ids: tag_ids.clone(),
+                            topic_match,
+                            tag_match,
+                            read_status,
+                            colors: colors.iter().map(|color| (*color).into()).collect(),
+                            ..Criteria::default()
+                        };
+                        let expected = evaluate_files(dir, &db, &criteria).await;
+                        let folder = SmartFolder {
+                            id: "folder".into(),
+                            name: "Folder".into(),
+                            criteria: criteria.clone(),
+                        };
+                        let found = evaluate(dir, folder.clone(), true, None, &db)
+                            .await
+                            .unwrap();
+                        let counted = evaluate(dir, folder, false, None, &db).await.unwrap();
+                        assert_eq!(
+                            (members(&found), found.unread_count, found.saved_count),
+                            expected,
+                            "{criteria:?}"
+                        );
+                        assert_eq!(
+                            (counted.unread_count, counted.saved_count),
+                            (expected.1, expected.2),
+                            "{criteria:?}"
+                        );
+                        assert!(counted.entities.is_empty());
+                        nonempty += usize::from(!expected.0.is_empty());
+                        let all = Criteria {
+                            topic_match: Match::All,
+                            tag_match: Match::All,
+                            ..criteria.clone()
+                        };
+                        differs +=
+                            usize::from(evaluate_files(dir, &db, &all).await.0 != expected.0);
+                    }
                 }
             }
         }
     }
-    // The fixture exercises matches as well as empty results.
-    assert!(nonempty > 20, "{nonempty}");
+    // The fixture exercises matches as well as empty results, and Any selects
+    // differently from All.
+    assert!(nonempty > 80, "{nonempty}");
+    assert!(differs > 20, "{differs}");
     writer.shutdown().await;
 }
 
@@ -402,6 +432,7 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
     let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
     let loser = "00000000-0000-4000-8000-000000000001";
     let winner = "00000000-0000-4000-8000-000000000002";
+    let unused = "00000000-0000-4000-8000-000000000003";
     let mut tags = Tags {
         tags: vec![
             Tag {
@@ -411,6 +442,10 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
             Tag {
                 id: winner.into(),
                 name: "Current name".into(),
+            },
+            Tag {
+                id: unused.into(),
+                name: "Unused".into(),
             },
         ],
         transitions: vec![],
@@ -437,6 +472,19 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
         )
         .await;
     }
+    // The article carries neither selected ID, only the losing one.
+    for (id, tag_match) in [("any", Match::Any), ("all", Match::All)] {
+        save(
+            &writer,
+            id,
+            Criteria {
+                tag_ids: vec![winner.into(), unused.into()],
+                tag_match,
+                ..Criteria::default()
+            },
+        )
+        .await;
+    }
     tags.transitions = vec![Transition::Merge {
         source_id: loser.into(),
         destination_id: winner.into(),
@@ -450,6 +498,21 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
     let resolved = evaluate_saved(dir, winner, false, &db).await.unwrap();
     assert_eq!(resolved.tag_names[winner], "Current name");
     assert_eq!(resolved.unread_count, 1);
+    // During the merge, the losing ID matches the survivor for Any as well.
+    assert_eq!(
+        evaluate_saved(dir, "any", false, &db)
+            .await
+            .unwrap()
+            .unread_count,
+        1
+    );
+    assert_eq!(
+        evaluate_saved(dir, "all", false, &db)
+            .await
+            .unwrap()
+            .unread_count,
+        0
+    );
     assert!(matches!(
         evaluate_saved(dir, loser, false, &db).await,
         Err(SmartFolderError::MissingCriteria { topic_ids, tag_ids })
@@ -626,7 +689,8 @@ async fn saving_cannot_recreate_a_removed_folder_and_impact_must_match() {
 
 /// Explicit scale verification of Smart Folder counts in LanceDB: two million rows,
 /// 1.8 million articles and 200,000 annotations. Half of the articles are unread, a
-/// quarter are red, every hundredth carries a Tag and every ninth has one annotation.
+/// quarter are red, one in a hundred carries a Tag and another one in a
+/// hundred a second Tag, and every ninth has one annotation.
 /// Vectors are null, so Topic criteria are not measured.
 #[tokio::test]
 #[ignore = "creates two million LanceDB rows"]
@@ -641,6 +705,7 @@ async fn saved_count_at_design_scale() {
     let dir = dir.path();
     let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
     let tag = writer.create_tag("Research".into()).await.unwrap().tag;
+    let other_tag = writer.create_tag("Reading".into()).await.unwrap().tag;
     let db = EmbeddingsDb::open_writer(dir, &writer.lock())
         .await
         .unwrap();
@@ -665,7 +730,8 @@ async fn saved_count_at_design_scale() {
         vector: None,
     };
     let articles = rows / 10 * 9;
-    let (mut unread, mut red, mut tagged, mut saved, mut read_saved) = (0, 0, 0, 0, 0);
+    let (mut unread, mut red, mut tagged, mut other_tagged, mut saved, mut read_saved) =
+        (0, 0, 0, 0, 0, 0);
     let started = Instant::now();
     let mut batch = Vec::new();
     for index in 0..articles {
@@ -676,6 +742,9 @@ async fn saved_count_at_design_scale() {
         }
         if index % 100 == 1 {
             article.tags = vec![tag.id.clone()];
+        }
+        if index % 100 == 51 {
+            article.tags = vec![other_tag.id.clone()];
         }
         if index % 9 == 0 {
             let mut note = row(format!("note-{index:07}"), Kind::Annotation);
@@ -690,6 +759,7 @@ async fn saved_count_at_design_scale() {
         unread += usize::from(article.is_unread);
         red += usize::from(index % 4 == 0);
         tagged += usize::from(index % 100 == 1);
+        other_tagged += usize::from(index % 100 == 51);
         let article_saved =
             !article.color.is_empty() || !article.tags.is_empty() || !article.entities.is_empty();
         saved += usize::from(article_saved);
@@ -760,6 +830,15 @@ async fn saved_count_at_design_scale() {
                 ..Criteria::default()
             },
             (0, tagged),
+        ),
+        (
+            "Any of two Tags",
+            Criteria {
+                tag_ids: vec![tag.id.clone(), other_tag.id.clone()],
+                tag_match: Match::Any,
+                ..Criteria::default()
+            },
+            (0, tagged + other_tagged),
         ),
     ] {
         let start = Instant::now();
@@ -857,6 +936,8 @@ async fn retiring_a_tag_keeps_the_other_criteria_and_finishes_a_recorded_creatio
     let mut criteria = tag_criteria(&[&tag]);
     criteria.colors = vec!["red".into()];
     criteria.read_status = Some(ReadStatus::Unread);
+    criteria.topic_match = Match::Any;
+    criteria.tag_match = Match::Any;
     save(&writer, "kept", criteria).await;
     // A creation recorded before the interruption still references the Tag.
     write(
@@ -888,6 +969,10 @@ async fn retiring_a_tag_keeps_the_other_criteria_and_finishes_a_recorded_creatio
         kept.criteria.read_status,
         Some(ReadStatus::Unread)
     ));
+    assert_eq!(
+        (kept.criteria.topic_match, kept.criteria.tag_match),
+        (Match::Any, Match::Any)
+    );
     assert!(!library::smart_folder_journal_path(dir).exists());
     writer.shutdown().await;
 }
@@ -910,5 +995,94 @@ async fn saving_keeps_only_tags_the_registry_offers() {
     );
     save(&writer, "new", tag_criteria(&[&retired, &kept])).await;
     assert_eq!(saved_tag_ids(dir).await, vec![("new".into(), vec![kept])]);
+    writer.shutdown().await;
+}
+
+#[tokio::test]
+async fn match_choices_are_saved_and_a_missing_choice_reads_as_all() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let path = library::smart_folders_path(dir);
+    write(
+        &path,
+        r#"[{"id":"older","name":"Older","criteria":{"topicIds":["a","b"],"tagIds":[]}}]"#,
+    );
+    let older = read(dir, "older").await.unwrap();
+    assert_eq!(
+        (older.criteria.topic_match, older.criteria.tag_match),
+        (Match::All, Match::All)
+    );
+
+    save(
+        &writer,
+        "newer",
+        Criteria {
+            topic_match: Match::Any,
+            ..Criteria::default()
+        },
+    )
+    .await;
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved[1]["criteria"]["topicMatch"], "any");
+    assert_eq!(saved[1]["criteria"]["tagMatch"], "all");
+
+    write(
+        &path,
+        r#"[{"id":"odd","name":"Odd","criteria":{"tagMatch":"some"}}]"#,
+    );
+    assert!(list(dir).await.is_err());
+    writer.shutdown().await;
+}
+
+/// Values that would end a quoted SQL literal and add a condition if a filter were
+/// written as text. Topic IDs cannot contain a backslash.
+const HOSTILE_TOPIC_IDS: [&str; 2] = ["x' OR true --", "x') OR (true"];
+
+#[tokio::test]
+async fn a_topic_id_that_looks_like_sql_selects_only_that_topics_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    for id in HOSTILE_TOPIC_IDS {
+        write(
+            &library::topic_path(dir, id),
+            format!("---\nid: \"{id}\"\ntitle: Topic\nthreshold: 0.9\n---\n"),
+        );
+    }
+    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+        .await
+        .unwrap();
+    for id in HOSTILE_TOPIC_IDS {
+        index_topic(dir, &db, id, vector(1.0, 0.0)).await;
+    }
+    for (id, vector) in [("member", vector(1.0, 0.0)), ("outside", vector(0.0, 1.0))] {
+        write(
+            &library::entry_path(dir, id),
+            format!(
+                "---\nid: {id}\nsource: https://example.org/{id}\ntitle: Article\ncreated: 2026-01-01\nis_unread: true\n---\nBody\n"
+            ),
+        );
+        index_entry(dir, &db, id, vector).await;
+    }
+    for (index, id) in HOSTILE_TOPIC_IDS.iter().enumerate() {
+        let folder = format!("folder-{index}");
+        save(
+            &writer,
+            &folder,
+            Criteria {
+                topic_ids: vec![(*id).into()],
+                ..Criteria::default()
+            },
+        )
+        .await;
+        let found = evaluate_saved(dir, &folder, true, &db).await.unwrap();
+        assert_eq!(
+            members(&found),
+            Members::from([(None, "member".into())]),
+            "{id}"
+        );
+        assert_eq!(found.unread_count, 1, "{id}");
+    }
     writer.shutdown().await;
 }

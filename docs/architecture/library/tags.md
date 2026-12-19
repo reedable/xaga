@@ -164,7 +164,9 @@ Queries restrict `kind` to Entry and Annotation and intersect assignments on eac
 individual row. Tags split between a parent and annotation never satisfy one result. During an
 active merge, either participant in the cache satisfies the surviving selection;
 each selected group ORs its participant IDs, and groups are ANDed. Ordinary
-single-ID selections use `array_has_all(tags, [id])`.
+single-ID selections use `array_has_all(tags, [id])`. A Smart Folder that matches
+at least one Tag uses one `array_has_any` of every selected ID and its merge
+participants. The ID list is a literal list, which the LabelList index answers.
 Unread restricts a nonempty selection to unread Entries. Saved includes
 annotations and color-marked articles. Empty selection omits the tags predicate
 and applies the same All/Saved/Unread membership as All items. Unread counts

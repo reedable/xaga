@@ -83,6 +83,55 @@ test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
   );
 });
 
+async function chooseMatch(page: Page, field: string, value: string) {
+  await page.locator(`input[name="${field}"][value="${value}"]`).check();
+}
+
+test("Topics and Tags match all or at least one of the selected", async ({
+  page,
+}) => {
+  const list = page.getByTestId("entity-list-scroller");
+  const rows = list.getByRole("button");
+  // No fixture article is in both Topics or has both Tags.
+  const garden = list.getByRole("button", {
+    name: /^A garden for every season/,
+  });
+  const workshop = list.getByRole("button", {
+    name: /^Making room for a workshop/,
+  });
+  for (const [field, matchField, first, second] of [
+    ["topicIds", "topicMatch", "Everyday discoveries", "Making things"],
+    ["tagIds", "tagMatch", "Outdoors", "Projects"],
+  ]) {
+    const dialog = await openCreation(page);
+    await choose(page, field, first);
+    await choose(page, field, second);
+    await expect(
+      page.locator(`input[name="${matchField}"][value="all"]`)
+    ).toBeChecked();
+    await control(dialog, "button", "save").click();
+    await expect(dialog).toBeHidden();
+    await folderShortcut(page).click();
+    await selectFilter(page, "all");
+    await expect(rows).toHaveCount(0);
+
+    await folderAction(page, "edit-smart-folder");
+    await chooseMatch(page, matchField, "any");
+    await control(page.getByRole("dialog"), "button", "save").click();
+    await expect(garden).toBeVisible();
+    await expect(workshop).toBeVisible();
+
+    // Reopening shows the saved choice.
+    await folderAction(page, "edit-smart-folder");
+    await expect(
+      page.locator(`input[name="${matchField}"][value="any"]`)
+    ).toBeChecked();
+    await control(page.getByRole("dialog"), "button", "cancel").click();
+    await folderAction(page, "remove-node");
+    await expect(folderShortcut(page)).toHaveCount(0);
+  }
+});
+
 test("Saved keeps uncolored tagged articles and annotations in a Smart Folder", async ({
   page,
 }) => {

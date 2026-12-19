@@ -52,12 +52,14 @@ impl EmbeddingsDb {
         .await?;
         let table = connection.open_table("documents").execute().await?;
         let schema = table.schema().await?;
+        let has_saved_column = schema.field_with_name("is_saved").is_ok();
 
         Ok(Self {
             tag_resolver: crate::tags::CachedResolver::new(library_dir),
             _connection: connection,
             table,
             schema,
+            has_saved_column,
             ownership: None,
         })
     }
@@ -138,7 +140,7 @@ impl EmbeddingsDb {
                         .add_columns(
                             lancedb::table::NewColumnTransform::SqlExpressions(vec![(
                                 "is_saved".into(),
-                                crate::saved::index_expression("color", "tags"),
+                                filter::IS_SAVED_SQL.into(),
                             )]),
                             None,
                         )
@@ -149,6 +151,7 @@ impl EmbeddingsDb {
                     _connection: connection,
                     table,
                     schema,
+                    has_saved_column: true,
                     ownership: None,
                 })
             }
@@ -161,6 +164,7 @@ impl EmbeddingsDb {
                     _connection: connection,
                     table,
                     schema,
+                    has_saved_column: true,
                     ownership: None,
                 })
             }

@@ -400,6 +400,9 @@ A Smart Folder lists the articles and annotations that match criteria you choose
      suggestions, then choose one with the arrow keys and **Enter** or a click.
      Each choice appears as a chip. Remove a chip with its delete control or by
      pressing **Backspace** or **Delete**.
+   - When you choose more than one Topic or Tag, choose **Match all** to list
+     items in every chosen Topic or with every chosen Tag, or **Match at least
+     one** to list items in any of them.
    - A saved Topic or Tag that no longer exists appears as an unavailable chip.
      Remove the chip to use the folder.
    - Choose **Any**, **Unread**, or **Read** for read status.

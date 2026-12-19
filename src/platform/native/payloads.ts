@@ -593,6 +593,8 @@ export const SmartFolderSchema = z.object({
   criteria: z.object({
     topicIds: z.array(z.string()),
     tagIds: z.array(z.string()),
+    topicMatch: z.enum(["all", "any"]),
+    tagMatch: z.enum(["all", "any"]),
     readStatus: z.enum(["read", "unread"]).nullable(),
     colors: z.array(z.string()),
   }),

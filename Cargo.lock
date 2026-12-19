@@ -10459,7 +10459,7 @@ dependencies = [
 
 [[package]]
 name = "xaga"
-version = "0.29.1-dev"
+version = "0.30.0-dev"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -10496,7 +10496,7 @@ dependencies = [
 
 [[package]]
 name = "xaga-cli"
-version = "0.29.1-dev"
+version = "0.30.0-dev"
 dependencies = [
  "chrono",
  "clap",
@@ -10512,7 +10512,7 @@ dependencies = [
 
 [[package]]
 name = "xaga-core"
-version = "0.29.1-dev"
+version = "0.30.0-dev"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -10522,6 +10522,10 @@ dependencies = [
  "bytes",
  "chrono",
  "chrono-tz",
+ "datafusion-common",
+ "datafusion-expr",
+ "datafusion-functions",
+ "datafusion-functions-nested",
  "dirs 5.0.1",
  "fastembed",
  "feed-rs",
@@ -10530,6 +10534,7 @@ dependencies = [
  "fs2",
  "futures",
  "hex",
+ "lance",
  "lancedb",
  "log",
  "noyalib",
