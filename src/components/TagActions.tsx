@@ -21,6 +21,7 @@ import { useErrorSink } from "../hooks/useErrorSink";
 import { useTags } from "../providers/TagsContext";
 import { PinsContext } from "../providers/PinsContext";
 import ShortcutForm from "./dialogs/ShortcutForm";
+import { useShortcutLabel } from "./dialogs/useShortcutLabel";
 import { isAppError } from "../platform/errors";
 import { tagNameComparison } from "../utils/tags";
 import css from "./TagActions.module.css";
@@ -52,6 +53,10 @@ export function TagActions({ tag }: { tag: Tag }) {
     folders: SmartFolder[];
   }>();
   const pending = useRef(false);
+  const shortcutLabel = useShortcutLabel(tag.name, {
+    type: "tag",
+    id: tag.id,
+  });
   const isDeleting = deleting.includes(tag.id);
   const isMerging = merging.some((merge) =>
     [merge.sourceId, merge.destinationId].includes(tag.id)
@@ -216,7 +221,7 @@ export function TagActions({ tag }: { tag: Tag }) {
         onClick={(event) => event.stopPropagation()}
       >
         <MenuItem
-          data-testid="rename-tag"
+          data-testid="edit-tag"
           disabled={readOnly || busy}
           onClick={() => {
             setAnchor(null);
@@ -230,7 +235,9 @@ export function TagActions({ tag }: { tag: Tag }) {
             ? `Merging “${tag.name}”…`
             : renaming.includes(tag.id)
               ? `Renaming “${tag.name}”…`
-              : `Rename “${tag.name}”`}
+              : isDeleting
+                ? `Deleting “${tag.name}”…`
+                : `Edit “${tag.name}”`}
         </MenuItem>
         <MenuItem
           data-testid="tag-shortcut"
@@ -240,18 +247,7 @@ export function TagActions({ tag }: { tag: Tag }) {
             setShortcutDialog(true);
           }}
         >
-          {`Shortcut for “${tag.name}”`}
-        </MenuItem>
-        <MenuItem
-          data-testid="delete-tag"
-          disabled={readOnly || busy}
-          onClick={() => {
-            setAnchor(null);
-            setDeletingDialog(true);
-            void deleteImpact().catch(pushError);
-          }}
-        >
-          {isDeleting ? `Deleting “${tag.name}”…` : `Delete “${tag.name}”`}
+          {shortcutLabel}
         </MenuItem>
       </Menu>
       <Dialog
@@ -321,7 +317,14 @@ export function TagActions({ tag }: { tag: Tag }) {
         open={open}
         onClose={close}
         disableRestoreFocus
-        slotProps={{ transition: { onExited: () => trigger.current?.focus() } }}
+        slotProps={{
+          transition: {
+            // The delete confirmation returns focus itself.
+            onExited: () => {
+              if (!deletingDialog) trigger.current?.focus();
+            },
+          },
+        }}
         onClick={(event) => event.stopPropagation()}
         aria-labelledby={`rename-${tag.id}`}
       >
@@ -336,7 +339,7 @@ export function TagActions({ tag }: { tag: Tag }) {
           }
         >
           <DialogTitle id={`rename-${tag.id}`}>
-            {destination ? "Merge tags" : "Rename tag"}
+            {destination ? "Merge tags" : "Edit tag"}
           </DialogTitle>
           <DialogContent>
             {destination ? (
@@ -379,6 +382,21 @@ export function TagActions({ tag }: { tag: Tag }) {
             )}
           </DialogContent>
           <DialogActions>
+            {!destination && (
+              <Button
+                data-testid="delete-tag"
+                color="error"
+                disabled={saving || busy || readOnly}
+                sx={{ mr: "auto" }}
+                onClick={() => {
+                  setOpen(false);
+                  setDeletingDialog(true);
+                  void deleteImpact().catch(pushError);
+                }}
+              >
+                Delete
+              </Button>
+            )}
             <Button
               data-testid="cancel"
               autoFocus={!!destination}
@@ -397,7 +415,7 @@ export function TagActions({ tag }: { tag: Tag }) {
                 (destination ? destinationBusy || !impact : !name.trim())
               }
             >
-              {destination ? "Merge" : "Rename"}
+              {destination ? "Merge" : "Save"}
             </Button>
           </DialogActions>
         </form>

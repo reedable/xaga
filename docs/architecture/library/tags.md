@@ -241,15 +241,17 @@ unchanged definition snapshots. `tags:collision`, `tags:invalid-name`, and
 internally; they cannot advance or retire newer progress.
 
 Sidebar tag rows and responsive header options share one actions menu and
-prefilled rename dialog. In the Sidebar, the actions button takes the count's
+prefilled edit dialog. In the Sidebar, the actions button takes the count's
 place on row hover, keyboard focus of the button, or an open menu, as on
 shortcut rows. Topic, Feed, and Site rows do the same with a menu of **Edit**
-and **Shortcut for**, and History rows with **Shortcut for**. In the responsive
+and the shortcut action, and History rows with the shortcut action alone. The
+shortcut action reads **Add to Shortcuts** or **Move in Shortcuts** by whether the
+pin exists. In the responsive
 menu, actions appear on hover or focus. Both remain available on touch devices,
 where the button sits beside the count. Sidebar controls and the responsive menu
 provide Tab access to actions. Enter/form submission renames; Cancel/Escape
 dismiss without mutation. Dismissal restores focus to the invoking control.
-Read-only mode disables Rename; indexed file work shows Renaming…. An unfinished
+Read-only mode disables Edit; indexed file work shows Renaming…. An unfinished
 transition blocks another rename on that identity. Inspector chips remain
 assignment controls. Definition events refresh names in navigation and chips
 without changing selected IDs or the current list.
@@ -307,11 +309,11 @@ snapshots through the same notification path as rename. Checkpoints do not emit
 unchanged snapshots. Rename and deletion refuse participants in any unfinished
 transition. Unknown IDs are refused; read-only deletion uses `library:read-only`.
 
-Delete appears beside Rename in both tag actions menus. Both action labels include
-the current tag name, including while renaming or deleting. One confirmation names
+Delete is in the tag's edit dialog, reached from both tag actions menus. The menu
+label includes the current tag name, including while renaming or deleting. One confirmation names
 the tag and says its article and annotation assignments will be removed while articles and
-annotations remain intact. Cancel/Escape performs no mutation. Read-only mode disables Delete;
-Deleting… identifies unfinished work and both actions are disabled for that tag.
+annotations remain intact. Cancel/Escape performs no mutation. Read-only mode disables Edit, and with it
+Delete; Deleting… identifies unfinished work and Edit is disabled for that tag.
 Inspector chips disable assignments involving deleting tags; removing an ordinary
 chip assignment still retains its definition.
 
