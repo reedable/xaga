@@ -12,7 +12,8 @@ import {
 export function useStartupViewSnapshot(
   data: ReturnType<typeof useEntityListData>,
   { entryId, annotationId }: NavigationState,
-  enabled: boolean
+  enabled: boolean,
+  filterPanelOpen = false
 ) {
   const platform = usePlatform();
   const [library, setLibrary] = useState<{
@@ -65,6 +66,7 @@ export function useStartupViewSnapshot(
         collection,
         // The filter also applies to the Sidebar, so save it for every list.
         filter,
+        filterPanelOpen,
         text: filterText,
         filterTagIds:
           collection.kind === "trash" || collection.kind === "article"
@@ -91,6 +93,7 @@ export function useStartupViewSnapshot(
     loading,
     entryId,
     annotationId,
+    filterPanelOpen,
   ]);
 
   return setRange;

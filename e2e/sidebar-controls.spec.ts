@@ -3,6 +3,8 @@ import {
   control,
   expect,
   expectFilter,
+  openFilterPanel,
+  setSidebarVisible,
   openArticle,
   reader,
   selectFilter,
@@ -13,91 +15,134 @@ import {
 } from "./fixtures";
 
 for (const theme of ["light", "dark"] as const) {
-  test(`collection popup retains and clears filtering in ${theme} theme`, async ({
+  test(`filter panel retains and clears filtering in ${theme} theme`, async ({
     page,
   }, testInfo) => {
     await startCapture(page, theme);
     const trigger = control(page, "button", "sidebar-filter-trigger");
     const filter = control(page, "textbox", "filter-collections");
-    const shortcuts = control(page, "list", "sidebar-shortcuts-list");
-    const topic = shortcuts.getByRole("button", {
-      name: "Everyday discoveries",
-      exact: true,
-    });
+    const topic = control(page, "list", "sidebar-shortcuts-list").getByRole(
+      "button",
+      { name: "Everyday discoveries", exact: true }
+    );
     await expect(topic).toBeVisible();
-    await expect(filter).not.toBeVisible();
+    await expect(filter).toHaveCount(0);
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
     const unfilteredName = await trigger.getAttribute("aria-label");
     await trigger.focus();
     await page.keyboard.press("Enter");
-    const popup = page.getByRole("dialog");
-    await expect(popup).toHaveAccessibleName(/\S/);
-    const options = popup.getByRole("radio");
-    await expect(options).toHaveCount(3);
-    for (const option of await options.all())
-      await expect(option).toHaveAccessibleName(/\S/);
-    await expect(control(popup, "radio", "filter-all")).toBeChecked();
-    await expect(control(popup, "radio", "filter-all")).toBeFocused();
-    await page.keyboard.press("Tab");
     await expect(filter).toBeFocused();
+    await expect(filter).toHaveAccessibleName(/\S/);
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const group = page.getByRole("radiogroup");
+    await expect(group).toHaveAccessibleName(/\S/);
+    await expect(group.getByRole("radio")).toHaveCount(3);
+    for (const option of await group.getByRole("radio").all())
+      await expect(option).toHaveAccessibleName(/\S/);
+    await page.keyboard.press("Shift+Tab");
+    await expect(control(page, "radio", "filter-all")).toBeFocused();
+    await page.keyboard.press("Tab");
     await filter.fill("no matching collection");
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
-    await expect(topic).not.toBeVisible();
+    await expect(filter).toHaveCount(0);
+    await expect(topic).toHaveCount(0);
     await expect(control(page, "button", "all-items")).toBeVisible();
-    await expect(trigger).toHaveAccessibleName(/\S/);
     expect(await trigger.getAttribute("aria-label")).not.toBe(unfilteredName);
-    await testInfo.attach("active-collection-filter", {
-      body: await trigger.screenshot(),
-      contentType: "image/png",
-    });
     await trigger.click();
     await expect(filter).toHaveValue("no matching collection");
-    await control(popup, "button", "clear-collection-filter").click();
+    await control(page, "button", "clear-collection-filter").click();
     await expect(filter).toBeEmpty();
     await expect(filter).toBeFocused();
-    await page.keyboard.press("Escape");
     await expect(topic).toBeVisible();
     await expect(trigger).toHaveAttribute("aria-label", unfilteredName!);
-    await trigger.click();
+    // Choosing a collection leaves the panel open.
     await filter.fill("discoveries");
-    // Clicking the backdrop dismisses without changing the filter.
-    await page.mouse.click(1000, 700);
-    await expect(popup).not.toBeVisible();
-    await trigger.click();
+    await topic.click();
     await expect(filter).toHaveValue("discoveries");
+    await testInfo.attach("filter-panel", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+    // Hiding and showing the Sidebar keeps the panel.
+    await setSidebarVisible(page, false);
+    await expect(filter).toHaveCount(0);
+    await setSidebarVisible(page, true);
+    await expect(filter).toHaveValue("discoveries");
+    await expect(filter).not.toBeFocused();
+    await trigger.click();
+    await expect(filter).toHaveCount(0);
   });
 }
 
-test("collection popup remains usable in a short window and scales with root text size", async ({
+test("headers count matches and names highlight them", async ({
   page,
 }, testInfo) => {
-  await page.setViewportSize({ width: 1440, height: 360 });
-  await startCapture(page);
-  const trigger = control(page, "button", "sidebar-filter-trigger");
-  await trigger.click();
-  const popup = page.getByRole("dialog");
-  const initial = (await popup.boundingBox())!;
-  for (const option of await popup.getByRole("radio").all())
-    await expect(option).toBeInViewport();
+  await page.goto("/?fixture=shortcut-groups");
+  await waitForCaptureReady(page);
+  const header = (section: string) =>
+    control(page, "button", `sidebar-${section}-toggle`);
+  const sections = ["shortcuts", "topics", "feeds", "sites", "tags"];
+  const marks = page.getByTestId("sidebar-lists").locator("mark");
+  for (const section of sections)
+    await expect(header(section)).toHaveText(/\(\d+\)$/);
+  await openFilterPanel(page);
+  await control(page, "textbox", "filter-collections").fill("RESEARCH");
+  for (const section of sections)
+    await expect(header(section)).toHaveText(/\(\d+ of \d+\)$/);
+  await expect(marks.first()).toHaveText(/^research$/i);
+  // The folder name keeps its accessible name around the highlight.
   await expect(
-    control(popup, "textbox", "filter-collections")
-  ).toBeInViewport();
-  await page.keyboard.press("Escape");
+    control(page, "list", "sidebar-shortcuts-list").getByRole("button", {
+      name: /^Research/,
+    })
+  ).toBeVisible();
+  await control(page, "textbox", "filter-collections").fill("");
+  await expect(marks).toHaveCount(0);
+  await control(page, "radio", "filter-unread").check();
+  for (const section of sections)
+    await expect(header(section)).toHaveText(/\(\d+ of \d+\)$/);
+  await control(page, "textbox", "filter-collections").fill("e");
+  // Each header stays on one line with its counts.
+  for (const section of sections)
+    expect((await header(section).boundingBox())!.height).toBe(
+      (await header("tags").boundingBox())!.height
+    );
+  expect(
+    await header("shortcuts")
+      .locator(".MuiTypography-root")
+      .evaluate((node) => node.scrollWidth <= node.clientWidth)
+  ).toBe(true);
+  await testInfo.attach("header-counts", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+  await control(page, "textbox", "filter-collections").fill("");
+  await control(page, "radio", "filter-all").check();
+  for (const section of sections)
+    await expect(header(section)).toHaveText(/\(\d+\)$/);
+});
+
+test("filter panel fits a narrow Sidebar in a short window with large text", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 960, height: 360 });
+  await startCapture(page);
   await page.addStyleTag({ content: "html { font-size: 125%; }" });
-  await trigger.click();
-  const scaled = (await popup.boundingBox())!;
-  expect(scaled.width).toBeGreaterThan(initial.width);
-  expect(scaled.y).toBeGreaterThanOrEqual(0);
-  expect(scaled.y + scaled.height).toBeLessThanOrEqual(
-    page.viewportSize()!.height
-  );
-  await control(popup, "textbox", "filter-collections").fill("discoveries");
-  await expect(control(popup, "textbox", "filter-collections")).toHaveValue(
-    "discoveries"
-  );
-  await control(popup, "radio", "filter-saved").check();
+  await openFilterPanel(page);
+  const sidebar = (await page.locator("#sidebar-column").boundingBox())!;
+  for (const target of [
+    ...(await page.getByRole("radio").all()),
+    control(page, "textbox", "filter-collections"),
+  ]) {
+    await expect(target).toBeInViewport();
+    const box = (await target.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(sidebar.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(sidebar.x + sidebar.width);
+  }
+  await control(page, "radio", "filter-saved").check();
   await expectFilter(page, "saved");
-  await testInfo.attach("short-window-collection-popup", {
+  await testInfo.attach("narrow-filter-panel", {
     body: await page.screenshot(),
     contentType: "image/png",
   });
@@ -211,7 +256,7 @@ test("Saved and Unread replace each other and each hide collections without matc
   await expect(control(page, "radio", "filter-unread")).not.toBeChecked();
   await expect(control(page, "radio", "filter-all")).not.toBeChecked();
   await testInfo.attach("sidebar-filter-saved", {
-    body: await page.getByRole("dialog").screenshot(),
+    body: await page.screenshot(),
     contentType: "image/png",
   });
   await page.keyboard.press("Escape");

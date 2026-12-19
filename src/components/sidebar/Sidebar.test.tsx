@@ -1,4 +1,4 @@
-import { act, type ReactNode } from "react";
+import { act, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CollectionFilter } from "../../collectionFilter";
@@ -166,6 +166,8 @@ it("applies one trimmed, case-insensitive filter to every collection section", a
         nameFilter="  ALPHA  "
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
+        filterPanelOpen={false}
+        onFilterPanelOpenChange={vi.fn()}
         onNameFilterChange={vi.fn()}
       />
     );
@@ -201,6 +203,8 @@ it("keeps All items and every section available with zero matches", async () => 
         nameFilter="missing"
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
+        filterPanelOpen={false}
+        onFilterPanelOpenChange={vi.fn()}
         onNameFilterChange={vi.fn()}
       />
     );
@@ -249,6 +253,8 @@ it("preserves All items selection and feed-loading feedback", async () => {
         nameFilter=""
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
+        filterPanelOpen={false}
+        onFilterPanelOpenChange={vi.fn()}
         onNameFilterChange={vi.fn()}
       />
     );
@@ -276,6 +282,8 @@ it("keeps the filter control available in a read-only library", async () => {
         onNameFilterChange={vi.fn()}
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
+        filterPanelOpen={false}
+        onFilterPanelOpenChange={vi.fn()}
       />
     )
   );
@@ -307,6 +315,8 @@ it.each([
           onNameFilterChange={vi.fn()}
           onAddFeed={vi.fn()}
           onAddTopic={vi.fn()}
+          filterPanelOpen={false}
+          onFilterPanelOpenChange={vi.fn()}
         />
       )
     );
@@ -333,3 +343,61 @@ it.each([
     ).toBe(filter === "all" && !nameFilter);
   }
 );
+
+it("moves focus into the panel from the button and back on Escape", async () => {
+  function Host() {
+    const [open, setOpen] = useState(false);
+    return (
+      <Sidebar
+        nameFilter=""
+        onNameFilterChange={vi.fn()}
+        onAddFeed={vi.fn()}
+        onAddTopic={vi.fn()}
+        filterPanelOpen={open}
+        onFilterPanelOpenChange={setOpen}
+      />
+    );
+  }
+  document.body.append(container);
+  await act(async () => root.render(<Host />));
+  const trigger = container.querySelector<HTMLElement>(
+    '[data-testid="sidebar-filter-trigger"]'
+  )!;
+  const input = () =>
+    container.querySelector<HTMLInputElement>(
+      '[data-testid="filter-collections"]'
+    );
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => trigger.click());
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(input());
+  await act(async () => {
+    input()!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+    );
+  });
+  expect(input()).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  container.remove();
+});
+
+it("does not take focus when the panel starts open", async () => {
+  document.body.append(container);
+  await act(async () =>
+    root.render(
+      <Sidebar
+        nameFilter=""
+        onNameFilterChange={vi.fn()}
+        onAddFeed={vi.fn()}
+        onAddTopic={vi.fn()}
+        filterPanelOpen
+        onFilterPanelOpenChange={vi.fn()}
+      />
+    )
+  );
+  expect(
+    container.querySelector('[data-testid="filter-collections"]')
+  ).not.toBeNull();
+  expect(document.activeElement).toBe(document.body);
+  container.remove();
+});

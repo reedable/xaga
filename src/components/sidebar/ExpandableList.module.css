@@ -19,7 +19,8 @@
     height: 3rem;
     justify-content: flex-start;
     letter-spacing: 0.1em;
-    padding: 0.5rem 0.75rem;
+    min-width: 0;
+    padding: 0.5rem 0.25rem 0.5rem 0.75rem;
     text-align: left;
     width: 100%;
     z-index: 9;
@@ -27,6 +28,15 @@
     .Label {
       flex: 1;
       margin-left: 0.5rem;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .Count {
+      letter-spacing: normal;
+      text-transform: none;
     }
 
     .ChevronIcon {

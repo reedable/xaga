@@ -15,6 +15,7 @@ import CollectionCount from "./CollectionCount";
 type TopicListProps = {
   isExpanded?: boolean;
   topics: Topic[];
+  total?: number;
   /** Disables the add affordance (read-only instance). */
   addDisabled?: boolean;
   onAddTopic: () => void;
@@ -24,6 +25,7 @@ type TopicListProps = {
 export default function TopicList({
   isExpanded = false,
   topics,
+  total,
   addDisabled = false,
   onAddTopic,
   onClickHeader,
@@ -48,6 +50,7 @@ export default function TopicList({
       section="topics"
       className={css.TopicList}
       count={topics.length}
+      total={total}
       label="Topics"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}

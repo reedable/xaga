@@ -163,6 +163,14 @@ export async function selectFilter(page: Page, filter: CollectionFilter) {
   await expect(control(page, "radio", `filter-${filter}`)).toHaveCount(0);
 }
 
+/** Show the Sidebar's filter panel, if it is hidden. */
+export async function openFilterPanel(page: Page) {
+  const trigger = control(page, "button", "sidebar-filter-trigger");
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+  await expect(control(page, "textbox", "filter-collections")).toBeVisible();
+}
+
 /** Choose the filter from the native View menu, which also works without a Sidebar. */
 export async function selectFilterFromMenu(
   page: Page,

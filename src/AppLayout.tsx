@@ -93,7 +93,8 @@ export function AppLayout({
   }, [clearSearch, indexing, search, selectShortcut, state]);
   const { filter, setFilter } = useCollectionFilter();
   const [newFeed, setNewFeed] = useState<NewFeedList>();
-  const startupView = useRestoreStartupView(setFilter);
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
+  const startupView = useRestoreStartupView(setFilter, setFilterPanelOpen);
   const [startupListStatus, setStartupListStatus] =
     useState<StartupListStatus>();
   const appRef = useRef<HTMLDivElement>(null);
@@ -304,6 +305,8 @@ export function AppLayout({
                 }
                 nameFilter={nameFilter}
                 onNameFilterChange={setNameFilter}
+                filterPanelOpen={filterPanelOpen}
+                onFilterPanelOpenChange={setFilterPanelOpen}
                 onAddFeed={() => setIsAddingFeed(true)}
                 onAddTopic={() => setIsAddingTopic(true)}
               />
@@ -330,6 +333,7 @@ export function AppLayout({
               newFeed={newFeed}
               onStartupStatusChange={setStartupListStatus}
               filter={filter}
+              filterPanelOpen={filterPanelOpen}
               className={css.EntityList}
               isSelectableHeader={autoHideSidebar || !showSidebar}
               onEditFeed={setEditingFeed}

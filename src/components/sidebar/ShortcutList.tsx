@@ -21,6 +21,8 @@ import { useState } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import ShortcutTree from "./ShortcutTree";
 import {
+  countShortcuts,
+  filterPinTree,
   projectPinTree,
   shortcutReference,
   type ShortcutNode,
@@ -74,13 +76,25 @@ export default function ShortcutList({
   const [, abortControllerRef] = useAbortController();
   const { loadingFeedIds } = useFeeds(abortControllerRef);
   const { countKind } = useCollectionFilter();
+  const nodes =
+    hierarchy ??
+    projectPinTree(
+      [...shortcuts.map(shortcutReference), ...missing],
+      shortcuts,
+      countKind,
+      () => false
+    );
+  const filtering = !!filter.trim() || !!countKind;
 
   return (
     <ExpandableList
       virtualized={false}
       section="shortcuts"
       className={css.ShortcutList}
-      count={shortcuts.length + missing.length}
+      count={countShortcuts(
+        filtering ? filterPinTree(nodes, filter, countKind) : nodes
+      )}
+      total={filtering ? countShortcuts(nodes) : undefined}
       label="Shortcuts"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
@@ -132,15 +146,7 @@ export default function ShortcutList({
         </MenuItem>
       </Menu>
       <ShortcutTree
-        nodes={
-          hierarchy ??
-          projectPinTree(
-            [...shortcuts.map(shortcutReference), ...missing],
-            shortcuts,
-            countKind,
-            () => false
-          )
-        }
+        nodes={nodes}
         filter={filter}
         createRequest={createRequest}
         renderTarget={(node, count) => {

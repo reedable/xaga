@@ -321,8 +321,8 @@ unless you choose another list.
 ## Filter collections and items
 
 Click **Filter collections and items**, immediately left of **Refresh** at the top
-of the sidebar, and choose what to show. Your choice applies to the sidebar and to
-the open list together:
+of the sidebar, to show the filter panel above **All items**, and choose what to
+show. Your choice applies to the sidebar and to the open list together:
 
 | Choice     | Sidebar collections                                              | Open list                                                                     |
 | ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -342,12 +342,23 @@ match. **All items**, **Trash**, and article shortcuts always stay available. If
 collection stops matching while you have it open, its list and the reading pane stay
 open. Selecting another collection keeps your choice.
 
-Type in **Filter collections** to narrow the sidebar by name as well.
-**Clear collection filter** clears the name. A dot on the button shows that a
-choice other than **All**, or a name, is active. Closing the popup keeps both.
+Type in **Filter collections** to narrow the sidebar by name as well. The
+matching text is highlighted in the names. **Clear collection filter** clears the
+name.
+
+While a choice other than **All**, or a name, is active, each section header shows
+how many of its collections match, such as **Shortcuts (4 of 81)**. Shortcuts
+counts the shortcuts, including those in folders, and not the folders.
+
+The panel stays open while you browse. Click the button again, or press Escape in
+the panel, to hide it. Hiding it keeps your choice and the name, and a dot on the
+button shows that a filter is active. With **Keep main window state between
+launches** on, Xaga also remembers whether the panel was open when it restores
+your last view.
 
 With **Index documents** off, the sidebar shows no counts and lists every
-collection by name. Your choice still filters the open list.
+collection by name. Your choice still filters the open list, and only a name
+changes the section header counts.
 
 ## Keep a shortcut
 

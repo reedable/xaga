@@ -194,11 +194,20 @@ version mismatch selects read-only mode.
 One choice of **Unread**, **Saved**, or **All** decides which collections the
 sidebar shows, the count beside each, their order, and which items the ListView
 lists. The choices are mutually exclusive. The sidebar toolbar's **Filter
-collections and items** button, immediately left of Refresh, opens a popup beside
-the sidebar with the three choices as a radio group and the **Filter collections**
-text input. The choice and the text apply immediately. A dot on the button and its
-accessible name indicate a choice other than All or a non-empty text. The popup
-supports keyboard dismissal and returns focus to the button.
+collections and items** button, immediately left of Refresh, shows and hides a
+panel above All items with the three choices as a segmented radio group and the
+**Filter collections** text input. The choice and the text apply immediately. A dot
+on the button and its accessible name indicate a choice other than All or a
+non-empty text, and the button exposes whether the panel is open. Opening the panel
+with the button focuses the text input. Escape inside the panel closes it and
+returns focus to the button. `AppLayout` holds the open state, so hiding the
+Sidebar keeps it, and the [startup
+view](../interface/list_view.md#restoring-a-view-at-startup) restores it.
+
+While the choice filters Collections or the text is not empty, each section header
+reads `matched of total`. Shortcuts counts the leaves of the pin tree at every
+depth, not its groups. Names in the six sections highlight every
+case-insensitive occurrence of the text, including group names.
 
 | Choice | Count shown                          | Collections shown            | Order                          |
 | ------ | ------------------------------------ | ---------------------------- | ------------------------------ |
@@ -231,7 +240,7 @@ retired `sidebar_sort` preference is ignored when settings load.
 macOS View menu. Selecting one emits `menu:collection-filter`, and the provider
 applies it. After every change the provider sends the choice to
 `set_collection_filter_menu`, which sets the checkmarks. The items work while the
-sidebar is hidden, where the popup button is unavailable.
+sidebar is hidden, where the filter button is unavailable.
 
 **Count sources.** Feeds, Topics, and Sites carry both counts in their list
 payloads. `count_tags` counts every Tag in one scan of the tagged rows, and
@@ -260,7 +269,7 @@ The selector offers Shortcuts, Topics, Feeds, Sites, and Tags. Its selected list
 fills the remaining space and scrolls independently. Compact mode omits section
 counts. The selected section's creation action remains beside the selector;
 read-only libraries disable creation while retaining browsing. The toolbar
-filter popup and All items remain available. Nonselected content and measurement headers are inert
+filter button, its panel, and All items remain available. Nonselected content and measurement headers are inert
 and excluded from accessibility navigation.
 
 The selector uses the shared expanded-list view state. When all sections are
