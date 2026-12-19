@@ -53,7 +53,8 @@ function scopeKey(state: NavigationState) {
 }
 
 export function useRestoreStartupView(
-  setFilter: (filter: CollectionFilter) => void
+  setFilter: (filter: CollectionFilter) => void,
+  setFilterPanelOpen: (open: boolean) => void
 ) {
   const startup = useEmbeddingStartupState();
   const platform = usePlatform();
@@ -92,6 +93,7 @@ export function useRestoreStartupView(
         const collection = collectionState(snapshot.collection);
         current.current.selectCollectionState(collection);
         if (isCollectionFilter(snapshot.filter)) setFilter(snapshot.filter);
+        if (snapshot.filterPanelOpen) setFilterPanelOpen(true);
         setRestored({ snapshot, scope: scopeKey(collection) });
       } catch {
         // This session can browse when the live list becomes available.
@@ -100,7 +102,7 @@ export function useRestoreStartupView(
     return () => {
       cancelled = true;
     };
-  }, [platform, setFilter, startup]);
+  }, [platform, setFilter, setFilterPanelOpen, startup]);
 
   if (
     restored &&

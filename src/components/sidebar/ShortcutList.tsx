@@ -21,6 +21,8 @@ import { useState } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import ShortcutTree from "./ShortcutTree";
 import {
+  countShortcuts,
+  filterPinTree,
   projectPinTree,
   shortcutReference,
   type ShortcutNode,
@@ -31,7 +33,15 @@ import { useFeeds } from "../../hooks/useFeeds";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
-import { isEntry, isFeed, isTopic, isSite } from "../../types";
+import {
+  isEntry,
+  isFeed,
+  isTopic,
+  isSite,
+  type Feed,
+  type Site,
+  type Topic,
+} from "../../types";
 import ExpandableList from "./ExpandableList";
 import css from "./ShortcutList.module.css";
 import SidebarEntity from "./SidebarEntity";
@@ -46,6 +56,9 @@ type ShortcutListProps = {
   isExpanded?: boolean;
   shortcuts: ShortcutTarget[];
   onClickHeader: () => void;
+  onEditFeed?: (feed: Feed) => void;
+  onEditTopic?: (topic: Topic) => void;
+  onEditSite?: (site: Site) => void;
 };
 
 export default function ShortcutList({
@@ -55,6 +68,9 @@ export default function ShortcutList({
   isExpanded = false,
   shortcuts,
   onClickHeader,
+  onEditFeed,
+  onEditTopic,
+  onEditSite,
 }: ShortcutListProps) {
   const [createRequest, setCreateRequest] = useState(0);
   const [createMenu, setCreateMenu] = useState<HTMLElement | null>(null);
@@ -74,13 +90,42 @@ export default function ShortcutList({
   const [, abortControllerRef] = useAbortController();
   const { loadingFeedIds } = useFeeds(abortControllerRef);
   const { countKind } = useCollectionFilter();
+  const nodes =
+    hierarchy ??
+    projectPinTree(
+      [...shortcuts.map(shortcutReference), ...missing],
+      shortcuts,
+      countKind,
+      () => false
+    );
+  const filtering = !!filter.trim() || !!countKind;
+
+  function editAction({ target }: ShortcutNode) {
+    if (!target) return undefined;
+    if (isSite(target))
+      return (
+        onEditSite && { label: "Edit Site", run: () => onEditSite(target) }
+      );
+    if (isFeed(target))
+      return (
+        onEditFeed && { label: "Edit Feed", run: () => onEditFeed(target) }
+      );
+    if (isTopic(target))
+      return (
+        onEditTopic && { label: "Edit Topic", run: () => onEditTopic(target) }
+      );
+    return undefined;
+  }
 
   return (
     <ExpandableList
       virtualized={false}
       section="shortcuts"
       className={css.ShortcutList}
-      count={shortcuts.length + missing.length}
+      count={countShortcuts(
+        filtering ? filterPinTree(nodes, filter, countKind) : nodes
+      )}
+      total={filtering ? countShortcuts(nodes) : undefined}
       label="Shortcuts"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
@@ -132,17 +177,10 @@ export default function ShortcutList({
         </MenuItem>
       </Menu>
       <ShortcutTree
-        nodes={
-          hierarchy ??
-          projectPinTree(
-            [...shortcuts.map(shortcutReference), ...missing],
-            shortcuts,
-            countKind,
-            () => false
-          )
-        }
+        nodes={nodes}
         filter={filter}
         createRequest={createRequest}
+        editAction={editAction}
         renderTarget={(node, count) => {
           const shortcut = node.target;
           if (shortcut?.__kind === "smart-folder")

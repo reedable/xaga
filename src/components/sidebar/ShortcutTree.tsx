@@ -26,6 +26,7 @@ import {
   type DragEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   listShortcutDestinations,
   pinKey,
@@ -44,6 +45,7 @@ import CollectionCount from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import cx from "../../utils/cx";
 import css from "./ShortcutTree.module.css";
+import HighlightedName from "./HighlightedName";
 
 const DRAG_TYPE = "application/x-xaga-pin";
 
@@ -52,6 +54,10 @@ type Props = {
   filter: string;
   createRequest: number;
   renderTarget: (node: ShortcutNode, count: ReactNode) => ReactNode;
+  /** The menu's Edit item for a shortcut whose target has a form. */
+  editAction?: (
+    node: ShortcutNode
+  ) => { label: string; run: () => void } | undefined;
 };
 
 export default function ShortcutTree({
@@ -59,6 +65,7 @@ export default function ShortcutTree({
   filter,
   createRequest,
   renderTarget,
+  editAction,
 }: Props) {
   const { countKind } = useCollectionFilter();
   const visibleNodes = useMemo(
@@ -352,7 +359,7 @@ export default function ShortcutTree({
                   }}
                 />
                 <span className={css.GroupTitle} title={node.title}>
-                  {node.title}
+                  <HighlightedName name={node.title} />
                 </span>
                 <span className={css.NodeCount}>
                   <CollectionCount collection={node} />
@@ -392,6 +399,8 @@ export default function ShortcutTree({
       );
     });
   }
+
+  const targetEdit = actionMenu && editAction?.(actionMenu.node);
 
   return (
     <>
@@ -465,6 +474,21 @@ export default function ShortcutTree({
             }}
           >
             {readOnly ? "View criteria" : "Edit Smart Folder"}
+          </MenuItem>
+        )}
+        {targetEdit && (
+          <MenuItem
+            data-testid="edit-shortcut-target"
+            disabled={busy}
+            onClick={() => {
+              const anchor = actionMenu?.anchor;
+              // The dialog returns focus to whatever holds it as it opens.
+              flushSync(() => setActionMenu(undefined));
+              anchor?.focus();
+              targetEdit.run();
+            }}
+          >
+            {targetEdit.label}
           </MenuItem>
         )}
         <MenuItem

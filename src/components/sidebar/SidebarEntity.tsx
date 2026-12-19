@@ -11,6 +11,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { forwardRef, type ElementType, type ReactNode } from "react";
 import cx from "../../utils/cx";
 import css from "./SidebarEntity.module.css";
+import HighlightedName from "./HighlightedName";
 
 const MotionListItem = motion(ListItem);
 const DivListItem = forwardRef<HTMLDivElement, ListItemProps<"div">>(
@@ -82,7 +83,7 @@ export default function SidebarEntity<T extends SidebarSummary>({
         </ListItemIcon>
 
         <ListItemText
-          primary={collection.title}
+          primary={<HighlightedName name={collection.title} />}
           secondary={status}
           slotProps={{
             primary: {

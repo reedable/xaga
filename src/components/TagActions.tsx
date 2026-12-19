@@ -20,7 +20,7 @@ import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { useTags } from "../providers/TagsContext";
 import { PinsContext } from "../providers/PinsContext";
-import TagShortcutForm from "./dialogs/TagShortcutForm";
+import ShortcutForm from "./dialogs/ShortcutForm";
 import { isAppError } from "../platform/errors";
 import { tagNameComparison } from "../utils/tags";
 import css from "./TagActions.module.css";
@@ -194,6 +194,7 @@ export function TagActions({ tag }: { tag: Tag }) {
           size="small"
           className={css.Trigger}
           data-tag-action
+          data-row-action
           aria-label={`Actions for ${tag.name}`}
           aria-haspopup="menu"
           aria-expanded={!!anchor}
@@ -308,8 +309,9 @@ export function TagActions({ tag }: { tag: Tag }) {
         onClick={(event) => event.stopPropagation()}
         aria-labelledby={`shortcut-${tag.id}`}
       >
-        <TagShortcutForm
-          tag={tag}
+        <ShortcutForm
+          name={tag.name}
+          target={{ type: "tag", id: tag.id }}
           titleId={`shortcut-${tag.id}`}
           onClose={() => setShortcutDialog(false)}
         />

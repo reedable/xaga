@@ -6,17 +6,21 @@ import { useTags } from "../../providers/TagsContext";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import { findCounts, sortCollections } from "../../utils/collectionCounts";
-import CollectionCount from "./CollectionCount";
+import cx from "../../utils/cx";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
 import { TagActions } from "../TagActions";
+import RowActions from "./RowActions";
+import css from "./RowActions.module.css";
 
 export default function TagList({
   tags,
+  total,
   isExpanded,
   onClickHeader,
 }: {
   tags: Tag[];
+  total?: number;
   isExpanded: boolean;
   onClickHeader: () => void;
 }) {
@@ -52,13 +56,14 @@ export default function TagList({
       section="tags"
       label="Tags"
       count={tags.length}
+      total={total}
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
     >
       {!hasLoaded && <Typography role="status">Loading tags…</Typography>}
 
       {options.map(({ tag, ...counted }) => (
-        <div key={tag.id} className="TagActionRow">
+        <div key={tag.id} className={cx("TagActionRow", css.Row)}>
           <SidebarEntity
             component="div"
             testId="tag-row"
@@ -79,10 +84,9 @@ export default function TagList({
             renderSecondaryAction={
               definitions.some((item) => item.id === tag.id)
                 ? () => (
-                    <>
-                      <CollectionCount collection={counted} />
+                    <RowActions collection={counted}>
                       <TagActions tag={tag} />
-                    </>
+                    </RowActions>
                   )
                 : undefined
             }

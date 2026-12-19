@@ -1,0 +1,11 @@
+/* Opaque colors keep the same contrast on plain, hovered, and selected rows. */
+.Match {
+  background-color: #ffe27a;
+  border-radius: 0.125rem;
+  color: #1a1a1a;
+}
+
+:global(html[data-theme="dark"]) .Match {
+  background-color: #48591c;
+  color: #f4ffd0;
+}

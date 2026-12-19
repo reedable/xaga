@@ -60,7 +60,7 @@ export function projectPinTree(
     targets.map((target) => [pinKey(shortcutReference(target)), target])
   );
   function visit(nodes: PinNode[]): ShortcutNode[] {
-    return sortCollections(
+    const sorted = sortCollections(
       nodes
         .filter((node) => node.type === "group" || visible(node))
         .map((node): ShortcutNode => {
@@ -93,6 +93,11 @@ export function projectPinTree(
         }),
       countKind
     );
+    // Folders follow, so an expanded one cannot push its siblings out of view.
+    return [
+      ...sorted.filter((node) => !node.children),
+      ...sorted.filter((node) => node.children),
+    ];
   }
   return visit(nodes);
 }
@@ -129,6 +134,15 @@ function filterPinTreeByCount(
       ? [node]
       : [];
   });
+}
+
+/** The number of shortcuts at every depth. Folders are not counted. */
+export function countShortcuts(nodes: ShortcutNode[]): number {
+  return nodes.reduce(
+    (total, node) =>
+      total + (node.children ? countShortcuts(node.children) : 1),
+    0
+  );
 }
 
 /** Applies the name filter, and the Unread or Saved filter that `countKind` names. */
