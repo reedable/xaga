@@ -1,22 +1,26 @@
+import { Close } from "@mui/icons-material";
 import {
   Alert,
   Autocomplete,
+  Box,
   Button,
+  ButtonBase,
   Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
-  FormControl,
-  FormControlLabel,
-  FormLabel,
-  Radio,
-  RadioGroup,
+  Divider,
+  IconButton,
   TextField,
+  Tooltip,
+  Typography,
   useMediaQuery,
 } from "@mui/material";
 import { useContext, useState } from "react";
+import { COLOR_NAMES } from "../../colors";
+import colorCss from "../../colors.module.css";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
@@ -30,8 +34,7 @@ import {
   type SmartFolderMatch,
 } from "../../smartFolders";
 import { sortTagsByName, tagNameComparison } from "../../utils/tags";
-
-const COLORS = ["red", "orange", "yellow", "green", "blue", "violet"];
+import css from "./SmartFolderDialog.module.css";
 
 export default function SmartFolderDialog() {
   const { editing } = useSmartFolders();
@@ -41,6 +44,89 @@ export default function SmartFolderDialog() {
 }
 
 type Option = { id: string; title: string };
+
+const colorTitle = (color: string) => color[0].toUpperCase() + color.slice(1);
+
+/** One row of the form: a label beside its control. */
+function Row({
+  id,
+  label,
+  children,
+}: {
+  id: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={css.Row}>
+      <Typography id={id} component="span" className={css.Label}>
+        {label}
+      </Typography>
+      <div className={css.Control}>{children}</div>
+    </div>
+  );
+}
+
+/**
+ * A radio group drawn as joined buttons. The inputs are native radios, so the
+ * arrow keys move the choice and a screen reader announces the group and each
+ * choice.
+ */
+function Segmented<T extends string>({
+  name,
+  label,
+  labelledBy,
+  value,
+  choices,
+  disabled,
+  onChange,
+}: {
+  name: string;
+  label?: string;
+  labelledBy?: string;
+  value: T;
+  choices: { value: T; label: string }[];
+  disabled: boolean;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <Box
+      role="radiogroup"
+      aria-label={label}
+      aria-labelledby={labelledBy}
+      data-testid={`smart-folder-${name}`}
+      className={css.Segmented}
+      sx={{ borderColor: "divider" }}
+    >
+      {choices.map((choice) => (
+        <Box
+          component="label"
+          key={choice.value}
+          className={css.Segment}
+          sx={{
+            color: disabled ? "text.disabled" : "text.primary",
+            "&:has(input:checked)": {
+              bgcolor: disabled ? "action.disabledBackground" : "primary.main",
+              color: disabled ? "text.disabled" : "primary.contrastText",
+            },
+            "&:has(input:focus-visible)": { outlineColor: "primary.main" },
+          }}
+        >
+          <input
+            type="radio"
+            className={css.Input}
+            name={name}
+            value={choice.value}
+            checked={value === choice.value}
+            disabled={disabled}
+            onChange={() => onChange(choice.value)}
+          />
+          {choice.label}
+        </Box>
+      ))}
+    </Box>
+  );
+}
 
 function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   const { setEditing, editSmartFolder } = useSmartFolders();
@@ -57,6 +143,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
     ...folder?.criteria,
   });
   const [busy, setBusy] = useState(false);
+  const disabled = busy || readOnly;
 
   const topicIds = new Set(topics.map((topic) => topic.id));
   const tagIds = new Set(tags.map((tag) => tag.id));
@@ -77,7 +164,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
 
   const submit = async (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || readOnly || !name.trim()) return;
+    if (disabled || !name.trim()) return;
     setBusy(true);
     try {
       await editSmartFolder({
@@ -99,9 +186,9 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   // Each selection is a removable chip. A saved identity that no longer exists
   // stays a chip, so that it can be removed, but is not offered as a suggestion.
   const multiple = (
-    field: "topicIds" | "tagIds" | "colors",
-    label: string,
-    anyLabel: string,
+    field: "topicIds" | "tagIds",
+    labelId: string,
+    placeholder: string,
     options: Option[],
     unavailableTitle: (id: string) => string
   ) => {
@@ -116,7 +203,8 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
       <Autocomplete
         multiple
         fullWidth
-        disabled={busy || readOnly}
+        size="small"
+        disabled={disabled}
         data-testid={`smart-folder-${field}`}
         options={options}
         value={selected}
@@ -149,13 +237,14 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
         renderInput={(params) => (
           <TextField
             {...params}
-            margin="dense"
             name={field}
-            label={label}
-            helperText={selected.length ? undefined : anyLabel}
+            placeholder={selected.length ? undefined : placeholder}
             slotProps={{
               ...params.slotProps,
-              inputLabel: { ...params.slotProps.inputLabel, shrink: true },
+              htmlInput: {
+                ...params.slotProps.htmlInput,
+                "aria-labelledby": labelId,
+              },
             }}
           />
         )}
@@ -164,150 +253,202 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   };
 
   // Whether a result must match every selected Topic or Tag, or at least one.
-  const match = (field: "topicMatch" | "tagMatch", label: string) => {
-    const labelId = `smart-folder-${field}-label`;
-    return (
-      <FormControl
-        fullWidth
-        margin="dense"
-        disabled={busy || readOnly}
-        data-testid={`smart-folder-${field}`}
-      >
-        <FormLabel id={labelId}>{label}</FormLabel>
-        <RadioGroup
-          row
-          name={field}
-          aria-labelledby={labelId}
-          value={criteria[field]}
-          onChange={(event) =>
-            change({ [field]: event.target.value as SmartFolderMatch })
-          }
-        >
-          <FormControlLabel value="all" control={<Radio />} label="Match all" />
-          <FormControlLabel
-            value="any"
-            control={<Radio />}
-            label="Match at least one"
-          />
-        </RadioGroup>
-      </FormControl>
-    );
-  };
+  const match = (
+    field: "topicMatch" | "tagMatch",
+    lead: string,
+    rest: string,
+    groupLabel: string
+  ) => (
+    <Typography
+      component="div"
+      variant="body2"
+      color="text.secondary"
+      className={css.Match}
+    >
+      <span aria-hidden>{lead}</span>
+      <Segmented<SmartFolderMatch>
+        name={field}
+        label={groupLabel}
+        value={criteria[field]}
+        disabled={disabled}
+        onChange={(value) => change({ [field]: value })}
+        choices={[
+          { value: "all", label: "all" },
+          { value: "any", label: "at least one" },
+        ]}
+      />
+      <span aria-hidden>{rest}</span>
+    </Typography>
+  );
 
   return (
     <Dialog
       open
       fullWidth
-      maxWidth="xs"
+      maxWidth="sm"
       onClose={close}
       transitionDuration={animate ? undefined : 0}
       aria-labelledby="smart-folder-title"
       aria-describedby="smart-folder-help"
     >
       <form onSubmit={submit} data-testid="smart-folder-form">
-        <DialogTitle id="smart-folder-title">
+        <DialogTitle id="smart-folder-title" className={css.Title}>
           {folder ? "Smart Folder" : "Create Smart Folder"}
+          <Tooltip title="Close">
+            <span>
+              <IconButton
+                aria-label="Close"
+                data-testid="close"
+                onClick={close}
+                disabled={busy}
+                size="small"
+              >
+                <Close fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
         </DialogTitle>
         <DialogContent>
-          <DialogContentText id="smart-folder-help" sx={{ mb: 1 }}>
-            Name is required. Every criterion is optional, and a criterion left
-            on Any does not restrict the results. A result must match every
-            criterion you set. For Topics and Tags, choose whether it must match
-            all of the ones you select or at least one.
+          <DialogContentText id="smart-folder-help" variant="body2">
+            Lists the articles and annotations that match every criterion you
+            set. Leave a criterion empty to skip it.
           </DialogContentText>
           {unavailable && (
-            <Alert severity="info" data-testid="smart-folder-unavailable">
+            <Alert
+              severity="info"
+              data-testid="smart-folder-unavailable"
+              className={css.Alert}
+            >
               A saved Topic or Tag is unavailable. Remove it from the criteria
               to use this folder.
             </Alert>
           )}
-          <TextField
-            autoFocus
-            required
-            fullWidth
-            margin="dense"
-            name="smart-folder-name"
-            label="Name"
-            value={name}
-            disabled={busy || readOnly}
-            onChange={(event) => setName(event.target.value)}
-          />
-          {multiple(
-            "topicIds",
-            criteria.topicMatch === "any"
-              ? "In at least one of these Topics"
-              : "In all of these Topics",
-            "Any Topic",
-            topics.map((topic) => ({ id: topic.id, title: topic.title })),
-            (id) =>
-              topicsContext?.hasLoaded === false
-                ? `Topic (${id})`
-                : `Unavailable Topic (${id})`
-          )}
-          {match("topicMatch", "Topics")}
-          {multiple(
-            "tagIds",
-            criteria.tagMatch === "any"
-              ? "Has at least one of these Tags"
-              : "Has all of these Tags",
-            "Any Tag",
-            sortTagsByName(tags).map((tag) => ({
-              id: tag.id,
-              title: tag.name,
-            })),
-            (id) =>
-              tagsContext?.hasLoaded ? `Unavailable Tag (${id})` : `Tag (${id})`
-          )}
-          {match("tagMatch", "Tags")}
-          <FormControl
-            fullWidth
-            margin="dense"
-            disabled={busy || readOnly}
-            data-testid="smart-folder-read-status"
+          <Row id="smart-folder-name-label" label="Name">
+            <TextField
+              autoFocus
+              required
+              fullWidth
+              size="small"
+              name="smart-folder-name"
+              placeholder="e.g. Design reading"
+              value={name}
+              disabled={disabled}
+              onChange={(event) => setName(event.target.value)}
+              slotProps={{
+                htmlInput: { "aria-labelledby": "smart-folder-name-label" },
+              }}
+            />
+          </Row>
+          <Divider sx={{ mt: 2.5 }} />
+          <Typography
+            variant="overline"
+            component="h3"
+            color="text.secondary"
+            sx={{ display: "block", mt: 1.5, mb: -0.5 }}
           >
-            <FormLabel id="smart-folder-read-status-label">
-              Read status
-            </FormLabel>
-            <RadioGroup
-              row
+            Criteria
+          </Typography>
+          <Row id="smart-folder-topics-label" label="Topics">
+            {multiple(
+              "topicIds",
+              "smart-folder-topics-label",
+              "Any Topic",
+              topics.map((topic) => ({ id: topic.id, title: topic.title })),
+              (id) =>
+                topicsContext?.hasLoaded === false
+                  ? `Topic (${id})`
+                  : `Unavailable Topic (${id})`
+            )}
+            {match(
+              "topicMatch",
+              "Item must be in",
+              "of these Topics",
+              "Topics an item must be in"
+            )}
+          </Row>
+          <Row id="smart-folder-tags-label" label="Tags">
+            {multiple(
+              "tagIds",
+              "smart-folder-tags-label",
+              "Any Tag",
+              sortTagsByName(tags).map((tag) => ({
+                id: tag.id,
+                title: tag.name,
+              })),
+              (id) =>
+                tagsContext?.hasLoaded
+                  ? `Unavailable Tag (${id})`
+                  : `Tag (${id})`
+            )}
+            {match(
+              "tagMatch",
+              "Item must have",
+              "of these Tags",
+              "Tags an item must have"
+            )}
+          </Row>
+          <Row id="smart-folder-read-status-label" label="Read status">
+            <Segmented<"" | "unread" | "read">
               name="read-status"
-              aria-labelledby="smart-folder-read-status-label"
+              labelledBy="smart-folder-read-status-label"
               value={criteria.readStatus ?? ""}
-              onChange={(event) =>
-                change({
-                  readStatus: (event.target.value ||
-                    null) as SmartFolderCriteria["readStatus"],
-                })
-              }
+              disabled={disabled}
+              onChange={(value) => change({ readStatus: value || null })}
+              choices={[
+                { value: "", label: "Any" },
+                { value: "unread", label: "Unread" },
+                { value: "read", label: "Read" },
+              ]}
+            />
+          </Row>
+          <Row id="smart-folder-colors-label" label="Color">
+            <div
+              role="group"
+              aria-labelledby="smart-folder-colors-label"
+              data-testid="smart-folder-colors"
+              className={css.Swatches}
             >
-              <FormControlLabel value="" control={<Radio />} label="Any" />
-              <FormControlLabel
-                value="unread"
-                control={<Radio />}
-                label="Unread"
-              />
-              <FormControlLabel value="read" control={<Radio />} label="Read" />
-            </RadioGroup>
-          </FormControl>
-          {multiple(
-            "colors",
-            "Any of these colors",
-            "Any color",
-            COLORS.map((color) => ({
-              id: color,
-              title: color[0].toUpperCase() + color.slice(1),
-            })),
-            (id) => id
-          )}
+              {COLOR_NAMES.map((color) => {
+                const chosen = criteria.colors.includes(color);
+                return (
+                  <ButtonBase
+                    key={color}
+                    aria-label={colorTitle(color)}
+                    aria-pressed={chosen}
+                    disableRipple
+                    data-color={color}
+                    disabled={disabled}
+                    className={css.SwatchButton}
+                    onClick={() =>
+                      change({
+                        colors: chosen
+                          ? criteria.colors.filter((c) => c !== color)
+                          : [...criteria.colors, color],
+                      })
+                    }
+                  >
+                    <span className={`${css.Swatch} ${colorCss[color]}`} />
+                  </ButtonBase>
+                );
+              })}
+            </div>
+          </Row>
         </DialogContent>
-        <DialogActions>
-          <Button data-testid="cancel" onClick={close} disabled={busy}>
+        <Divider />
+        <DialogActions className={css.Actions}>
+          <Button
+            variant="outlined"
+            data-testid="cancel"
+            onClick={close}
+            disabled={busy}
+          >
             {readOnly ? "Close" : "Cancel"}
           </Button>
           <Button
+            variant="contained"
             data-testid="save"
             type="submit"
-            disabled={busy || readOnly || !name.trim()}
+            disabled={disabled || !name.trim()}
           >
             {folder ? "Save" : "Create Smart Folder"}
           </Button>

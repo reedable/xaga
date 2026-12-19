@@ -689,9 +689,8 @@ export function EntityList({
 
       {!showingStartupView && !articleScopeId && (
         <div className={css.Toolbar}>
-          <Tooltip
-            title={readOnly ? "This library is read-only" : "Mark all read"}
-          >
+          {/* The label says what the button does; the tooltip only explains why it is disabled. */}
+          <Tooltip title={readOnly ? "This library is read-only" : ""}>
             <span>
               <Button
                 data-testid="mark-all-read"
