@@ -394,15 +394,15 @@ A Smart Folder lists the articles and annotations that match criteria you choose
 1. Click the **+** beside **Shortcuts** and choose **Smart Folder**.
 2. Enter a **Name**, which is required. Every criterion is optional: choose any
    of Topics, Tags, read status, and colors. A criterion
-   left on Any, such as **Any Topic**, does not restrict the results, and a result
-   must match every criterion you set.
-   - For Topics, Tags, and colors, click the field and type to narrow the
-     suggestions, then choose one with the arrow keys and **Enter** or a click.
-     Each choice appears as a chip. Remove a chip with its delete control or by
-     pressing **Backspace** or **Delete**.
-   - When you choose more than one Topic or Tag, choose **Match all** to list
-     items in every chosen Topic or with every chosen Tag, or **Match at least
-     one** to list items in any of them.
+   left empty or on **Any** does not restrict the results, and a result must match
+   every criterion you set.
+   - For Topics and Tags, click the field and type to narrow the suggestions,
+     then choose one with the arrow keys and **Enter** or a click. Each choice
+     appears as a chip. Remove a chip with its delete control or by pressing
+     **Backspace** or **Delete**.
+   - Under Topics and Tags, choose **all** to list items in every chosen Topic or
+     with every chosen Tag, or **at least one** to list items in any of them.
+   - For colors, click each color you want; click it again to remove it.
    - A saved Topic or Tag that no longer exists appears as an unavailable chip.
      Remove the chip to use the folder.
    - Choose **Any**, **Unread**, or **Read** for read status.

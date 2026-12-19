@@ -128,16 +128,19 @@ The library writer serializes edits and replaces the store atomically. Reads
 are available without a writer. The store saves IDs, names, and criteria.
 Evaluation returns members, unread counts and Saved counts without writing or caching them.
 
-The Smart Folder dialog marks Name as required and says that every criterion is
-optional. It labels each unset criterion Any, such as "Any Topic",
-and says that a result must match every criterion set. Topics, Tags, and colors
-use the ListView filter's interaction: an autocomplete input shows each selection
-as a removable chip, typing narrows the suggestions, and chips already selected
-are not suggested. Enter chooses a highlighted suggestion and does not save the
-folder. Read status is a radio group of Any, Unread, and Read. Below Topics and below Tags,
-a radio group labeled with the field offers "Match all" and "Match at least one",
-and the field's label follows the choice, such as "In at least one of these
-Topics". A saved Topic or Tag that no longer exists is a chip
+The Smart Folder dialog puts each label beside its control, with Name above a
+Criteria section. It says that a result must match every criterion set and that
+an empty criterion is skipped, and Name is required. An empty Topics or Tags
+field shows "Any Topic" or "Any Tag". Topics and Tags use the ListView filter's
+interaction: an autocomplete input shows each selection as a removable chip,
+typing narrows the suggestions, and chips already selected are not suggested.
+Enter chooses a highlighted suggestion and does not save the folder. Below each
+field, the sentence "Item must be in … of these Topics" or "Item must have … of
+these Tags" holds a choice of "all" or "at least one". That choice and Read status
+(Any, Unread, Read) are radio groups drawn as joined buttons; the native radios
+keep arrow-key selection and screen reader announcements. Colors are a row of
+swatch buttons, each named for its color and pressed when chosen, with a ring
+that shows the choice without relying on color. A saved Topic or Tag that no longer exists is a chip
 labeled "Unavailable Topic (id)" or "Unavailable Tag (id)", the dialog keeps its
 alert, and removing the chip removes the ID from the criteria without offering it
 as a suggestion.
