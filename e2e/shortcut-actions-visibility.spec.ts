@@ -95,3 +95,56 @@ for (const [kind, rowOf] of [
     await expect(count).toHaveCSS("opacity", "1");
   });
 }
+
+test("tag actions replace the count as shortcut actions do", async ({
+  page,
+}, testInfo) => {
+  await start(page);
+  await control(page, "button", "sidebar-tags-toggle").click();
+  const tag = control(page, "button", "tag-row", true).first();
+  const row = tag.locator(
+    'xpath=ancestor::div[contains(@class,"TagActionRow")]'
+  );
+  const actions = row.locator("[data-tag-action]");
+  const count = row.locator("[data-collection-count]").locator("..");
+  const feedEdge = async () => {
+    const box = (await row.locator("[data-collection-count]").boundingBox())!;
+    return box.x + box.width;
+  };
+  await away(page);
+  await expect(actions).toHaveCSS("opacity", "0");
+  await expect(count).toHaveCSS("opacity", "1");
+  // The count ends where every other collection's count ends.
+  const allItems = (await control(page, "button", "all-items")
+    .locator("xpath=..")
+    .locator("[data-collection-count]")
+    .boundingBox())!;
+  expect(await feedEdge()).toBeCloseTo(allItems.x + allItems.width, 0);
+
+  await row.hover();
+  await testInfo.attach("tag-actions-hover", {
+    body: await page.locator("#sidebar-column").screenshot({
+      path: testInfo.outputPath("tag-actions-hover.png"),
+    }),
+    contentType: "image/png",
+  });
+  await expect(actions).toHaveCSS("opacity", "1");
+  await expect(count).toHaveCSS("opacity", "0");
+
+  // A selected, focused tag keeps its count.
+  await tag.click();
+  await away(page);
+  await expect(actions).toHaveCSS("opacity", "0");
+  await expect(count).toHaveCSS("opacity", "1");
+
+  await page.keyboard.press("Tab");
+  await expect(actions).toBeFocused();
+  await expect(actions).toHaveCSS("opacity", "1");
+  await expect(count).toHaveCSS("opacity", "0");
+
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menu")).toBeVisible();
+  await away(page);
+  await expect(count).toHaveCSS("opacity", "0");
+  await expect(actions).toHaveCSS("opacity", "1");
+});
