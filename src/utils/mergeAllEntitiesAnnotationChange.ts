@@ -14,7 +14,7 @@ export function entityMatchesTextFilter(
   if (entity.title.toLowerCase().includes(lower)) return true;
   if (isEntry(entity)) {
     if (entity.url.toLowerCase().includes(lower)) return true;
-    if (entity.description?.toLowerCase().includes(lower)) return true;
+    if (entity.summary?.toLowerCase().includes(lower)) return true;
   }
   return false;
 }

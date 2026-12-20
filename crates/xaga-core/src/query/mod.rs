@@ -6,5 +6,6 @@
 
 pub mod entities;
 pub mod filter;
+pub mod library_filter;
 pub mod sites;
 pub mod topics;

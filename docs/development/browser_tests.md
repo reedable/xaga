@@ -195,6 +195,10 @@ menu events and failed menu updates. Projection tests cover nested groups and co
 updates. The native `collection_filter_menu` test verifies macOS menu construction,
 checkmark updates, enabled commands, and Cocoa action dispatch.
 
+`e2e/library-filter.spec.ts` sets the library filter to a tag and to a word, and
+checks the Collections that remain, their numbers, the list each opens, and
+removing a tag from the keyboard.
+
 Assertions use visible controls and results through roles and stable control
 identities. Field names, selected state, counts and saved fixture data establish
 behavior; tests do not depend on English UI labels or explanatory copy. The capture API is used only to

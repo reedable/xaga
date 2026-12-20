@@ -266,8 +266,8 @@ impl ManagedEntity for EmbeddedEntry {
     fn updated_at(&self) -> Option<&str> {
         self.entry.updated_at()
     }
-    fn description(&self) -> Option<&str> {
-        self.entry.description()
+    fn summary(&self) -> Option<&str> {
+        self.entry.summary()
     }
     fn published_at(&self) -> Option<&str> {
         self.entry.published_at()

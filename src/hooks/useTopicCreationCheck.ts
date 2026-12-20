@@ -51,7 +51,7 @@ export function useTopicCreationCheck(
           matches = await platform.searchSimilarTopics(
             controller.signal,
             draft.title,
-            draft.description
+            draft.summary
           );
         } catch {
           matches = null;

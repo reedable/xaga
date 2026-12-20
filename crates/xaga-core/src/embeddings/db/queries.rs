@@ -367,6 +367,43 @@ impl EmbeddingsDb {
         Ok(entries)
     }
 
+    /// Entries and annotations carrying every Tag group, with their summaries.
+    pub(crate) async fn list_tagged_items(
+        &self,
+        groups: &[Vec<String>],
+    ) -> Result<Vec<crate::types::EmbeddedEntry>, EmbeddingsError> {
+        let matching = self.tag_group_filter_for(
+            groups,
+            TagMatch::All,
+            crate::types::EntityFilter::All,
+            None,
+        )?;
+        let batches: Vec<RecordBatch> = self
+            .table
+            .query()
+            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .only_if_expr(self.visible(matching, None).into_expr())
+            .execute()
+            .await?
+            .try_collect()
+            .await?;
+        let mut items = Vec::new();
+        for batch in &batches {
+            let Some(columns) = BatchSummaryColumns::from_batch(batch) else {
+                return Err(EmbeddingsError::Parse("unexpected summary columns".into()));
+            };
+            items.extend(
+                (0..batch.num_rows()).map(|row| crate::types::EmbeddedEntry {
+                    kind: columns.kind_at(row),
+                    reference: columns.reference_at(row),
+                    entry: columns.summary_at(row),
+                    similarity: 0.0,
+                }),
+            );
+        }
+        Ok(items)
+    }
+
     /// Bounded ordered candidate IDs for resumable rename; assignments keep their IDs.
     pub(crate) async fn tag_entry_id_batch(
         &self,

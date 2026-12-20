@@ -74,12 +74,12 @@ pub async fn search_by_text(
 #[tauri::command]
 pub async fn search_similar_topics(
     title: String,
-    description: String,
+    summary: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<Topic>, AppError> {
     let _indexing = state.require_document_indexing().await?;
     let library = state.library_path();
-    let vector = embed_search_text(&state, title, description).await?;
+    let vector = embed_search_text(&state, title, summary).await?;
     Ok(entities::search_similar_topics(&library, vector).await?)
 }
 

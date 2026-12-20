@@ -142,7 +142,7 @@ async fn verify(app: tauri::AppHandle) {
     *app.state::<AppState>().load_remote_image.write().unwrap() = false;
     let before = snapshot(&library);
     let disabled = recover(&app, recovery()).await;
-    assert_eq!(disabled.meta.description.as_deref(), Some(source.as_str()));
+    assert_eq!(disabled.meta.summary.as_deref(), Some(source.as_str()));
     assert_eq!(snapshot(&library), before);
     assert_eq!(redirect.requests.load(Ordering::SeqCst), 0);
     assert_eq!(response.requests.load(Ordering::SeqCst), 0);
@@ -154,7 +154,7 @@ async fn verify(app: tauri::AppHandle) {
         .write()
         .unwrap() = false;
     let blocked = recover(&app, recovery()).await;
-    assert_eq!(blocked.meta.description.as_deref(), Some(source.as_str()));
+    assert_eq!(blocked.meta.summary.as_deref(), Some(source.as_str()));
     assert_eq!(snapshot(&library), before);
     assert_eq!(redirect.requests.load(Ordering::SeqCst), 0);
     assert_eq!(response.requests.load(Ordering::SeqCst), 0);
@@ -164,7 +164,7 @@ async fn verify(app: tauri::AppHandle) {
         .unwrap() = true;
     let saved = recover(&app, recovery()).await;
     assert_eq!(saved.content, "unchanged body");
-    let local_summary = saved.meta.description.unwrap();
+    let local_summary = saved.meta.summary.unwrap();
     assert!(local_summary.contains("../images/article/"));
     assert_eq!(redirect.requests.load(Ordering::SeqCst), 1);
     assert_eq!(response.requests.load(Ordering::SeqCst), 1);
@@ -185,10 +185,7 @@ async fn verify(app: tauri::AppHandle) {
     // URL in the summary. Recovery must reuse its bytes without another request.
     seed(&writer, &source, &local_summary).await;
     let reused = recover(&app, recovery()).await;
-    assert_eq!(
-        reused.meta.description.as_deref(),
-        Some(local_summary.as_str())
-    );
+    assert_eq!(reused.meta.summary.as_deref(), Some(local_summary.as_str()));
     assert_eq!(response.requests.load(Ordering::SeqCst), 1);
     assert_eq!(redirect.requests.load(Ordering::SeqCst), 1);
     println!("PASS: known remote URL reuses local bytes without acquisition");
@@ -222,7 +219,7 @@ async fn verify(app: tauri::AppHandle) {
         )
         .await;
         assert_eq!(
-            rejected.meta.description.as_deref(),
+            rejected.meta.summary.as_deref(),
             Some(invalid_source.as_str())
         );
         assert_eq!(invalid.requests.load(Ordering::SeqCst), 1);
@@ -267,7 +264,7 @@ async fn verify(app: tauri::AppHandle) {
     let after_edit = snapshot(&library);
     gate.release();
     let edited = pending_recovery.await.unwrap();
-    assert_eq!(edited.meta.description.as_deref(), Some("newer summary"));
+    assert_eq!(edited.meta.summary.as_deref(), Some("newer summary"));
     assert_eq!(
         snapshot(&library),
         after_edit,
@@ -281,7 +278,7 @@ async fn verify(app: tauri::AppHandle) {
     for enabled in [false, true] {
         *app.state::<AppState>().load_remote_image.write().unwrap() = enabled;
         let article = recover(&app, recovery()).await;
-        assert_eq!(article.meta.description.as_deref(), Some(source.as_str()));
+        assert_eq!(article.meta.summary.as_deref(), Some(source.as_str()));
         assert_eq!(response.requests.load(Ordering::SeqCst), 1);
         assert_eq!(snapshot(&library), before);
     }
@@ -368,7 +365,7 @@ async fn verify(app: tauri::AppHandle) {
         assert!(
             playback
                 .meta
-                .description
+                .summary
                 .as_deref()
                 .unwrap()
                 .contains("../images/")

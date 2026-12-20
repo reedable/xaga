@@ -61,7 +61,7 @@ afterEach(async () => {
 it("downloads without reading and resubmitting saved metadata", async () => {
   mocks.platform.findArticle.mockResolvedValue({
     id: "entry",
-    description: "Stale summary",
+    summary: "Stale summary",
     publishedAt: "old",
     updatedAt: "old",
   });
@@ -74,7 +74,7 @@ it("downloads without reading and resubmitting saved metadata", async () => {
     content: "Body",
     url: "https://example.org/article",
   });
-  for (const field of ["description", "publishedAt", "updatedAt"]) {
+  for (const field of ["summary", "publishedAt", "updatedAt"]) {
     expect(submitted).not.toHaveProperty(field);
   }
   expect(mocks.sink.pushError).not.toHaveBeenCalled();
@@ -84,7 +84,7 @@ it("returns the saved article from readback after downloading", async () => {
   const saved = {
     id: "entry",
     content: "Body",
-    description: "Current saved summary",
+    summary: "Current saved summary",
   };
   mocks.platform.readArticle.mockResolvedValue(saved);
   let result;

@@ -254,7 +254,7 @@ fn seed_atom(id: String, url: String) -> Atom {
         title: String::new(),
         created_at: String::new(),
         updated_at: None,
-        description: None,
+        summary: None,
         is_pinned: false,
         entry_count: 0,
         unread_count: 0,
@@ -378,7 +378,7 @@ async fn commit_via_writer(
                 entry.title,
                 entry.published_at,
                 entry.updated_at,
-                entry.description,
+                entry.summary,
             )
             .await
         {
@@ -980,7 +980,7 @@ mod tests {
         assert_eq!(listed.entry_count, 2);
         assert_eq!(recovered.id, id);
         assert_eq!(recovered.title, listed.title);
-        assert_eq!(recovered.description, listed.description);
+        assert_eq!(recovered.summary, listed.summary);
         assert_eq!(recovered.url, listed.url);
         assert!(listed.is_pinned && recovered.is_pinned);
         writer.shutdown().await;
@@ -1338,7 +1338,7 @@ mod tests {
             title: "T".into(),
             created_at: String::new(),
             updated_at: None,
-            description: None,
+            summary: None,
             is_pinned: false,
             entry_count: 0,
             unread_count: 0,

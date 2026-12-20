@@ -72,7 +72,7 @@ time. Building the ID list accounted for almost all of the measured conversion
 cost. The separately timed ID pass can take longer than the production
 conversion because the measurements come from separate executions.
 
-Recovery and the feed embedding pipeline need the local ID, title, description,
+Recovery and the feed embedding pipeline need the local ID, title, summary,
 and pin state to reconcile rows. The row projection also uses the feed URL as
 its source. Counts and members from the `Feed` value do not contribute to the row.
 Pin state comes from the library pin store. Since 0.18, recovery also compares
@@ -89,7 +89,7 @@ identity-repair path may reread a legacy file whose local ID needs stamping.
 
 | Option considered                         | Implementation and maintenance trade-off                                                                                                                                                                                                                                                                  |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Recovery-specific projection              | Makes the fields recovery consumes explicit. Reuse the Atom walk and share field extraction, or the recovery and listing paths can diverge on local IDs, self links, descriptions, and pin projection.                                                                                                    |
+| Recovery-specific projection              | Makes the fields recovery consumes explicit. Reuse the Atom walk and share field extraction, or the recovery and listing paths can diverge on local IDs, self links, summaries, and pin projection.                                                                                                       |
 | Shared conversion with conditional counts | Keeps field extraction and discovery shared. A fast path for two empty sets preserves the result at every caller and needs no new API. An explicit projection mode would express recovery intent but adds an option callers must select. Both retain the broad `Feed` result unless its type changes too. |
 | Retain the current conversion             | Requires no API or code changes. The link selection, URL normalization, hashing, and temporary ID allocations continue to scale with total stored memberships.                                                                                                                                            |
 
@@ -499,6 +499,31 @@ The History count runs again, debounced, after every visit, change of reading or
 Saved state, and index change while Unread or Saved is chosen. At this scale each
 such count takes about 13 seconds. The figures do not cover other hardware, a cold
 file cache, or more visits per article.
+
+## Library filter
+
+The [library filter](../library/pins.md#library-filter) finds every matching
+item and counts it for each collection
+([`match_library`](../../../crates/xaga-core/src/query/library_filter.rs)).
+The `library_filter_scaling` test there measured a release build on an
+Apple M1 Max with 32 GiB. Of the items, 10% were annotations, 1% carried
+the tag, and 0.1% contained the word. Medians of three runs:
+
+| Items   | Tag (ms) | Words (ms) |
+| ------- | -------: | ---------: |
+| 20,000  |        3 |         10 |
+| 40,000  |        7 |         22 |
+| 80,000  |       12 |         41 |
+| 160,000 |       23 |         86 |
+
+Both grow linearly. Extrapolated to the declared target, a tag takes about
+0.3 s and words about 1.1 s. The extrapolation assumes the same shares of
+matching items and a warm file cache.
+
+The test library had no Topics, Feeds, Smart Folders, or Reading History.
+Their counting cost is unmeasured: each match reevaluates every Topic and
+Smart Folder and parses the Feed files. End-to-end latency in the app is
+also unmeasured.
 
 ## Reading History queries
 

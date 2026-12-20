@@ -38,7 +38,7 @@ type EditTopicDialogProps = {
   onClose: () => void;
   onSave: (
     title: string,
-    description: string,
+    summary: string,
     threshold: number
   ) => Promise<Topic | undefined>;
   onSaved: (topic: Topic) => Promise<void>;
@@ -84,7 +84,7 @@ export default function EditTopicDialog({
       resetShortcut();
       resetForm({
         title: topic?.title ?? initialTitle,
-        description: topic?.description,
+        summary: topic?.summary,
         threshold: topic?.threshold,
       });
     }
@@ -94,7 +94,7 @@ export default function EditTopicDialog({
   async function saveDraft(draft: TopicFormValues) {
     const saved =
       savedTopic.current ??
-      (await onSave(draft.title, draft.description, draft.threshold));
+      (await onSave(draft.title, draft.summary, draft.threshold));
     if (!saved) return;
     savedTopic.current = saved;
     setEntitySaved(true);

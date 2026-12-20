@@ -77,6 +77,8 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
   await page.keyboard.press("Enter");
   await expect(control(page, "textbox", "filter-collections")).toBeFocused();
   await page.keyboard.press("Shift+Tab");
+  await expect(control(page, "combobox", "filter-library")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
   await expect(control(page, "radio", "filter-all")).toBeFocused();
   await testInfo.attach("sidebar-filter-panel", {
     body: await page.screenshot(),

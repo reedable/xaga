@@ -100,7 +100,7 @@ through these storage contracts:
   tags: `is_unread: true` means unread; an absent field or explicit false means
   read. Writers omit read state rather than persisting false. Collection unread
   counts aggregate member Entry booleans.
-- **Topic `.md` files** store the Topic description and similarity threshold. Older files can retain manual references used by the 0.26 upgrade.
+- **Topic `.md` files** store the Topic summary and similarity threshold. Older files can retain manual references used by the 0.26 upgrade.
 - **Pins** are owned by the library's ordered `pins.yaml` store of typed target
   references. Feed categories, Topic/article tags, and LanceDB rows do not own
   membership. Displayed pin state resolves central references against current

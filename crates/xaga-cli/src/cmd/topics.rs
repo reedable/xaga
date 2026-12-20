@@ -39,7 +39,7 @@ pub async fn handle(cmd: TopicsCommand, data_dir: &Path) {
                 println!("title:   {}", t.title);
                 println!("created: {}", t.created_at);
                 println!();
-                print!("{}", t.description.as_deref().unwrap_or(""));
+                print!("{}", t.summary.as_deref().unwrap_or(""));
             }
             Err(e) => die(e),
         },

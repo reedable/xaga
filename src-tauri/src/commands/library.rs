@@ -136,13 +136,37 @@ pub(crate) async fn list_history_entries(
     after: Option<xaga_core::library::reading_history::HistoryPosition>,
     entity_filter: Option<String>,
     text: String,
+    library_filter: Option<xaga_core::query::library_filter::LibraryFilter>,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::library::reading_history::HistoryPage, AppError> {
     let filter = super::parse_entity_filter(entity_filter)?;
     let library = state.library_path();
-    xaga_core::library::reading_history::list_entries(&library, period, &as_of, after, filter, text)
-        .await
-        .map_err(|_| AppError::Message("Cannot read this History Collection.".into()))
+    let among = match library_filter {
+        Some(library_filter) => {
+            let _indexing = state.require_document_indexing().await?;
+            let db = state
+                .embeddings_read
+                .lock()
+                .unwrap()
+                .clone()
+                .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+            Some(
+                xaga_core::query::library_filter::list_matching_entry_ids(
+                    &library,
+                    &db,
+                    &library_filter,
+                )
+                .await
+                .map_err(|_| AppError::Message("Cannot filter the library.".into()))?,
+            )
+        }
+        None => None,
+    };
+    xaga_core::library::reading_history::list_entries(
+        &library, period, &as_of, after, filter, text, among,
+    )
+    .await
+    .map_err(|_| AppError::Message("Cannot read this History Collection.".into()))
 }
 
 /// The unread and Saved counts of each requested period, in the order requested.
@@ -163,6 +187,37 @@ pub(crate) async fn count_history_entries(
     xaga_core::library::reading_history::count_entries(&state.library_path(), &db, periods, &as_of)
         .await
         .map_err(|_| AppError::Message("Cannot count History articles.".into()))
+}
+
+/// The items the library filter matches, and how many each Collection lists.
+#[tauri::command]
+pub(crate) async fn match_library(
+    library_filter: xaga_core::query::library_filter::LibraryFilter,
+    entity_filter: Option<String>,
+    periods: Vec<xaga_core::library::reading_history::HistoryPeriod>,
+    as_of: String,
+    state: State<'_, AppState>,
+) -> Result<xaga_core::query::library_filter::LibraryMatches, AppError> {
+    let entity_filter = super::parse_entity_filter(entity_filter)?;
+    let _indexing = state.require_document_indexing().await?;
+    let db = state
+        .embeddings_read
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+    let writer = state.writer();
+    xaga_core::query::library_filter::match_library(
+        &state.library_path(),
+        &db,
+        &library_filter,
+        entity_filter,
+        periods,
+        &as_of,
+        writer.as_ref(),
+    )
+    .await
+    .map_err(|_| AppError::Message("Cannot filter the library.".into()))
 }
 
 #[tauri::command]

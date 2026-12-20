@@ -42,6 +42,9 @@ vi.mock("./AppLayout", () => ({
 vi.mock("./providers/CollectionFilterProvider", () => ({
   CollectionFilterProvider: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock("./providers/LibraryMatchesProvider", () => ({
+  LibraryMatchesProvider: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock("./providers/ExpandedListProvider", () => ({
   ExpandedListProvider: ({ children }: { children: ReactNode }) => children,
 }));

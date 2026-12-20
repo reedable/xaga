@@ -212,7 +212,7 @@ mod tests {
             title: id.into(),
             created_at: String::new(),
             updated_at: None,
-            description: None,
+            summary: None,
             is_pinned: false,
             entry_count: 0,
             unread_count: 0,

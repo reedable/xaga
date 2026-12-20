@@ -48,6 +48,14 @@ function sum(nodes: ShortcutNode[], count: "unreadCount" | "savedCount") {
   return nodes.reduce((total, node) => total + node[count], 0);
 }
 
+/** Undefined until a descendant has a number of matches. */
+function sumMatches(nodes: ShortcutNode[]) {
+  const counted = nodes.filter((node) => node.matchCount !== undefined);
+  return counted.length
+    ? counted.reduce((total, node) => total + node.matchCount!, 0)
+    : undefined;
+}
+
 /** One projection supplies hierarchy, recursive counts and sorting to all views. */
 export function projectPinTree(
   nodes: PinNode[],
@@ -71,6 +79,7 @@ export function projectPinTree(
               title: node.title,
               unreadCount: sum(children, "unreadCount"),
               savedCount: sum(children, "savedCount"),
+              matchCount: sumMatches(children),
               children,
             };
           }
@@ -84,6 +93,10 @@ export function projectPinTree(
               (pending(node) ? "Loading shortcut…" : "Shortcut unavailable"),
             unreadCount: counted?.unreadCount ?? 0,
             savedCount: counted?.savedCount ?? 0,
+            matchCount:
+              counted && "matchCount" in counted
+                ? counted.matchCount
+                : undefined,
             countPending:
               counted && "countPending" in counted
                 ? counted.countPending

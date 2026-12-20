@@ -695,7 +695,7 @@ mod tests {
                         created_at: "2026-01-01".into(),
                         published_at: None,
                         updated_at: None,
-                        description: None,
+                        summary: None,
                         is_unread: false,
                         is_pinned: false,
                         color: None,

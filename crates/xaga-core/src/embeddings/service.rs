@@ -1580,7 +1580,7 @@ mod pdf_entry_tests {
             };
             assert_eq!(recovered.id, id);
             assert_eq!(recovered.title, original.title);
-            assert_eq!(recovered.description, original.description);
+            assert_eq!(recovered.summary, original.summary);
             assert_eq!(recovered.color.as_deref(), Some("blue"));
             sync_saved_entry(library, &db, &events, &id).await.unwrap();
             assert_eq!(db.count_tag_unread(&ids).await.unwrap(), 1);
@@ -1720,7 +1720,7 @@ mod pdf_entry_tests {
                     .unwrap();
                 assert_eq!(updated.color.as_deref(), color);
                 assert_eq!(updated.title, original.title);
-                assert_eq!(updated.description, original.description);
+                assert_eq!(updated.summary, original.summary);
                 assert_eq!(updated.is_unread, original.is_unread);
 
                 db.delete_by_id(&id).await.unwrap();

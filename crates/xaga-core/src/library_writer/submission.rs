@@ -470,14 +470,14 @@ impl LibraryWriter {
         tier: Tier,
         id: String,
         title: String,
-        description: String,
+        summary: String,
         threshold: Option<f32>,
     ) -> Result<Topic, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::SaveTopic {
             id,
             title,
-            description,
+            summary,
             threshold,
             resp,
         };
@@ -492,14 +492,14 @@ impl LibraryWriter {
         tier: Tier,
         id: String,
         title: String,
-        description: String,
+        summary: String,
         threshold: Option<f32>,
     ) -> Result<Topic, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::EditTopicMeta {
             id,
             title,
-            description,
+            summary,
             threshold,
             resp,
         };
@@ -511,12 +511,11 @@ impl LibraryWriter {
         &self,
         tier: Tier,
         title: String,
-        description: String,
+        summary: String,
         threshold: Option<f32>,
     ) -> Result<Topic, WriterError> {
         let id = uuid::Uuid::new_v4().to_string();
-        self.save_topic(tier, id, title, description, threshold)
-            .await
+        self.save_topic(tier, id, title, summary, threshold).await
     }
 
     pub async fn delete_topic(&self, tier: Tier, id: String) -> Result<(), WriterError> {
