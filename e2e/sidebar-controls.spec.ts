@@ -40,7 +40,10 @@ for (const theme of ["light", "dark"] as const) {
     for (const option of await group.getByRole("radio").all())
       await expect(option).toHaveAccessibleName(/\S/);
     await page.keyboard.press("Shift+Tab");
+    await expect(control(page, "combobox", "filter-library")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
     await expect(control(page, "radio", "filter-all")).toBeFocused();
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await filter.fill("no matching collection");
     await page.keyboard.press("Escape");
