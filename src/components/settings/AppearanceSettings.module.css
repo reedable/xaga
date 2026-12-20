@@ -7,41 +7,41 @@
 }
 
 .StepperLabel {
-  min-width: 52px;
-  padding: 0 8px;
+  min-width: 3.25rem;
+  padding: 0 0.5rem;
   text-align: center;
   user-select: none;
 }
 
 .ThemeSection {
-  margin-top: 24px;
+  margin-top: 1.5rem;
 }
 
 .SummarySection {
-  margin-top: 16px;
+  margin-top: 1rem;
 }
 
 .ReadingHeading {
   font-weight: 600;
-  margin-bottom: 8px;
-  margin-top: 32px;
+  margin-bottom: 0.5rem;
+  margin-top: 2rem;
 }
 
 .SelectControl {
-  min-width: 200px;
+  min-width: 12.5rem;
 }
 
 .FontSection {
-  margin-top: 8px;
+  margin-top: 0.5rem;
 }
 
 .StepperRow {
   align-items: center;
   display: flex;
-  gap: 16px;
-  margin-top: 16px;
+  gap: 1rem;
+  margin-top: 1rem;
 }
 
 .StepperRowLabel {
-  min-width: 80px;
+  min-width: 5rem;
 }

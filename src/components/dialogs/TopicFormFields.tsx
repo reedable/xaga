@@ -141,7 +141,7 @@ export function TopicFormFields({
             }
             size="small"
             disabled={busy || entitySaved}
-            sx={{ width: 80 }}
+            sx={{ width: "5rem" }}
             slotProps={{ htmlInput: { style: { textAlign: "center" } } }}
           />
           <Tooltip title="Increase threshold">

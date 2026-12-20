@@ -1,7 +1,7 @@
 .Tooltip {
   border-left: 4px solid var(--color-accent, transparent);
-  max-width: 320px;
-  min-width: 320px;
+  max-width: 20rem;
+  min-width: 20rem;
   position: fixed;
   z-index: 9999;
 }
@@ -9,8 +9,8 @@
 .Body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px;
+  gap: 0.25rem;
+  padding: 0.5rem;
 }
 
 .NoteField {
@@ -29,8 +29,8 @@
 .Swatch {
   background: var(--color-accent);
   border-radius: 50%;
-  height: 16px;
-  width: 16px;
+  height: 1rem;
+  width: 1rem;
 }
 
 .Selected {
@@ -43,9 +43,9 @@
   align-items: center;
   display: flex;
   flex-shrink: 0;
-  height: 24px;
+  height: 1.5rem;
   justify-content: center;
-  width: 24px;
+  width: 1.5rem;
 }
 
 .SwatchTarget .SwatchButton {
@@ -54,15 +54,15 @@
 }
 
 .Remove {
-  font-size: 14px;
-  padding: 0 4px 0 0;
+  font-size: 0.875rem;
+  padding: 0 0.25rem 0 0;
   width: auto;
   white-space: nowrap;
 }
 
 .Remove .RemoveButton {
-  width: 24px;
-  height: 24px;
+  width: 1.5rem;
+  height: 1.5rem;
   padding: 0;
   transition: none;
 }
@@ -73,7 +73,7 @@
 }
 
 .RemovePending .SwatchTarget {
-  margin: 0 -13px 0 0;
+  margin: 0 -0.8125rem 0 0;
 }
 
 .RemovePending .SwatchTarget:first-of-type {

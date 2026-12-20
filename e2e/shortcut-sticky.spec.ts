@@ -159,6 +159,8 @@ test("group labels stay on one line through renaming, font scaling, and column r
   await singleLine();
   await page.addStyleTag({ content: "html { font-size: 125%; }" });
   await singleLine();
+  // Rows grow with the font, so the group moves; scroll into it again.
+  await scrollGroup(page, "research", 300);
   await stacked(page, ["research", "background", "sources"]);
   await page.setViewportSize({ width: 1440, height: 600 });
   await expect(

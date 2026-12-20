@@ -9,7 +9,9 @@ body,
 }
 
 :root {
+  /* px, not rem: the macOS window controls do not scale. */
   --titlebar-height: 24px;
+  --titlebar-gap: 14px;
 }
 
 /* See App.tsx for data-theme attribute */

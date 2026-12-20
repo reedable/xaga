@@ -1,5 +1,5 @@
 .RootDrop {
-  min-height: 40px;
+  min-height: 2.5rem;
 
   .TreeNode {
     min-width: 0;
@@ -86,14 +86,14 @@
 
         > .Empty {
           display: block;
-          padding: 8px 16px;
+          padding: 0.5rem 1rem;
         }
       }
     }
   }
 
   > .RootDestination {
-    padding: 12px;
+    padding: 0.75rem;
     border: 1px dashed currentColor;
   }
 }
