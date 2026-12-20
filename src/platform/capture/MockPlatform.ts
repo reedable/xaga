@@ -2,6 +2,8 @@ import {
   saveStartupView,
   summarizeStartupRow,
 } from "../../components/list/startupViewSnapshot";
+import { historyPeriodId } from "../../readingHistory";
+import type { LibraryFilter } from "../../libraryFilter";
 import { emitDocumentConflict } from "../../events/documentConflict";
 import type { FetchSettings } from "../fetchSettings";
 import type { CollectionFilter } from "../../collectionFilter";
@@ -724,20 +726,112 @@ export class MockPlatform implements Platform {
       };
     });
   };
+  /** Every item outside Trash that carries the Tags and contains the words. */
+  private async libraryItems({ tagIds, text }: LibraryFilter) {
+    const items = await this.listAllEntities(
+      new AbortController().signal,
+      "all"
+    );
+    const lower = text.trim().toLowerCase();
+    return items.filter(
+      (item) =>
+        tagIds.every((id) => item.tagIds?.includes(id)) &&
+        ("isPinned" in item
+          ? [
+              item.title,
+              item.url,
+              this.data.articles.find((a) => a.id === item.id)?.summary,
+            ]
+          : [item.title]
+        ).some((value) => value?.toLowerCase().includes(lower))
+    );
+  }
+  matchLibrary: Platform["matchLibrary"] = async (
+    signal,
+    libraryFilter,
+    filter,
+    periods,
+    asOf
+  ) => {
+    const matches = await this.libraryItems(libraryFilter);
+    const passing = this.filter(matches, filter);
+    const ids = new Set(passing.map(({ id }) => id));
+    const count = (members: string[]) =>
+      members.filter((id) => ids.has(id)).length;
+    const sites = new Map<string, number>();
+    const tags = new Map<string, number>();
+    for (const item of passing) {
+      if ("isPinned" in item) {
+        const { hostname } = new URL(item.url);
+        sites.set(hostname, (sites.get(hostname) ?? 0) + 1);
+      }
+      for (const id of item.tagIds ?? []) tags.set(id, (tags.get(id) ?? 0) + 1);
+    }
+    const topics = await Promise.all(
+      this.data.topics.map(async ({ id }) => {
+        const members = await this.listTopicEntities(
+          signal,
+          id,
+          "all",
+          "similarity"
+        );
+        return [id, count(members.map((m) => m.id))] as const;
+      })
+    );
+    const smartFolders = await Promise.all(
+      this.smartFolders.map(async ({ id }) => {
+        try {
+          const { entities } = await this.evaluateSmartFolder(signal, id, true);
+          return [id, count(entities.map((m) => m.id))] as const;
+        } catch {
+          // A folder with missing criteria lists nothing.
+          return [id, 0] as const;
+        }
+      })
+    );
+    signal.throwIfAborted();
+    return {
+      ids: new Set(matches.map(({ id }) => id)),
+      all: passing.length,
+      feeds: new Map(
+        this.data.feeds.map((feed) => [
+          feed.id,
+          count(feed.members.map((m) => m.id)),
+        ])
+      ),
+      sites,
+      topics: new Map(topics),
+      tags,
+      smartFolders: new Map(smartFolders),
+      history: new Map(
+        periods.map((period) => [
+          historyPeriodId(period),
+          count(
+            this.historyRows(period, asOf).rows.map(({ article }) => article.id)
+          ),
+        ])
+      ),
+    };
+  };
   listHistoryEntries: Platform["listHistoryEntries"] = async (
     signal,
     period,
     asOf,
     after,
     filter,
-    text
+    text,
+    libraryFilter
   ) => {
     signal.throwIfAborted();
+    const among =
+      libraryFilter &&
+      new Set((await this.libraryItems(libraryFilter)).map(({ id }) => id));
     const lower = text.toLowerCase();
     const { rows: visited, compare } = this.historyRows(period, asOf);
     const rows = visited.filter(
       ({ visit, article }) =>
         (!after || compare(visit, after) > 0) &&
+        (!among || among.has(article.id)) &&
         this.filter([this.project(article)], filter).length > 0 &&
         [article.title, article.url, article.summary].some((value) =>
           value?.toLowerCase().includes(lower)

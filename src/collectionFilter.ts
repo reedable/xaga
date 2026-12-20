@@ -4,7 +4,8 @@ export const COLLECTION_FILTERS = ["unread", "saved", "all"] as const;
 export type CollectionFilter = (typeof COLLECTION_FILTERS)[number];
 
 /** The count that the Sidebar shows, sorts by, and filters on. */
-export type CountKind = Exclude<CollectionFilter, "all">;
+// "match" counts the items the library filter matches.
+export type CountKind = Exclude<CollectionFilter, "all"> | "match";
 
 export function isCollectionFilter(value: unknown): value is CollectionFilter {
   return (COLLECTION_FILTERS as readonly unknown[]).includes(value);

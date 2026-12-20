@@ -1,5 +1,9 @@
 import { useHistoryNavigation } from "../providers/HistoryNavigationContext";
-import { historyCollection, historyPeriodFromId } from "../readingHistory";
+import {
+  historyCollection,
+  historyPeriodFromId,
+  historyPeriodId,
+} from "../readingHistory";
 import { useCallback, useContext, useMemo } from "react";
 import { usePins } from "../providers/PinsContext";
 import { useCollectionFilter } from "./useCollectionFilter";
@@ -15,6 +19,10 @@ import { useSmartFolders } from "../providers/SmartFoldersContext";
 import { TagsContext } from "../providers/TagsContext";
 import { findPinnedTag } from "../utils/tags";
 import { useTagCounts } from "../providers/TagCountsContext";
+import {
+  useLibraryMatches,
+  withMatchCounts,
+} from "../providers/LibraryMatchesContext";
 
 /** The same resolved targets serve sidebar and native menu presentation. */
 export function useShortcutTargets() {
@@ -34,10 +42,12 @@ export function useShortcutTargets() {
   const tagState = useContext(TagsContext);
   const tagCounts = useTagCounts();
   const historyCounts = useHistoryCounts();
+  const matches = useLibraryMatches();
   const targets = useMemo(
     () => [
-      ...(sites.pinnedSites ?? []),
+      ...withMatchCounts(sites.pinnedSites ?? [], matches?.sites),
       ...smartFolders.folders.map((folder) => ({
+        matchCount: matches && (matches.smartFolders.get(folder.id) ?? 0),
         __kind: "smart-folder" as const,
         id: folder.id,
         title: folder.name,
@@ -62,6 +72,7 @@ export function useShortcutTargets() {
                 title: tag.name,
                 entryCount: 0,
                 ...findCounts(tagCounts, tag.id),
+                matchCount: matches && (matches.tags.get(tag.id) ?? 0),
               },
             ]
           : [];
@@ -70,7 +81,16 @@ export function useShortcutTargets() {
         ? pins.flatMap((pin) => {
             const period =
               pin.type === "history" ? historyPeriodFromId(pin.id) : undefined;
-            return period ? [historyCollection(period, historyCounts)] : [];
+            return period
+              ? [
+                  {
+                    ...historyCollection(period, historyCounts),
+                    matchCount:
+                      matches &&
+                      (matches.history.get(historyPeriodId(period)) ?? 0),
+                  },
+                ]
+              : [];
           })
         : []),
       // Article shortcuts show no counts and contribute zero to sorting.
@@ -80,11 +100,17 @@ export function useShortcutTargets() {
         unreadCount: 0,
         savedCount: 0,
       })),
-      ...topics.pinnedTopicIds.flatMap((id) =>
-        topicItems.filter((topic) => topic.id === id)
+      ...withMatchCounts(
+        topics.pinnedTopicIds.flatMap((id) =>
+          topicItems.filter((topic) => topic.id === id)
+        ),
+        matches?.topics
       ),
-      ...feeds.pinnedFeedIds.flatMap((id) =>
-        feedItems.filter((feed) => feed.id === id)
+      ...withMatchCounts(
+        feeds.pinnedFeedIds.flatMap((id) =>
+          feedItems.filter((feed) => feed.id === id)
+        ),
+        matches?.feeds
       ),
     ],
     [
@@ -100,6 +126,7 @@ export function useShortcutTargets() {
       tagState?.merging,
       tagCounts,
       historyCounts,
+      matches,
       pins,
       historyEnabled,
     ]

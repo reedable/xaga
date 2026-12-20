@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
     filter: "all",
     countKind: null,
     setFilter: vi.fn(),
+    libraryFilter: { tagIds: [], text: "" },
+    libraryFiltering: false,
+    setLibraryFilter: () => {},
   } as CollectionFilterContextValue,
   selectShortcutTarget: vi.fn(),
   state: {} as { shortcutId?: string; articleScopeId?: string },
@@ -143,6 +146,9 @@ function selectFilter(filter: CollectionFilter) {
     filter,
     countKind: filter === "all" ? null : filter,
     setFilter: vi.fn(),
+    libraryFilter: { tagIds: [], text: "" },
+    libraryFiltering: false,
+    setLibraryFilter: () => {},
   };
 }
 

@@ -6,6 +6,9 @@ import {
   type CollectionFilter,
 } from "../../collectionFilter";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import { useTags } from "../../providers/TagsContext";
+import TagTextFilter from "../TagTextFilter";
 import css from "./SidebarFilterPanel.module.css";
 
 const labels: Record<CollectionFilter, string> = {
@@ -27,7 +30,10 @@ export default function SidebarFilterPanel({
   onNameFilterChange: (text: string) => void;
   onDismiss: () => void;
 }) {
-  const { filter, setFilter } = useCollectionFilter();
+  const { filter, setFilter, libraryFilter, setLibraryFilter } =
+    useCollectionFilter();
+  const { tags, deleting = [] } = useTags();
+  const tagsAvailable = useEmbeddingStartupState() === "available";
 
   function handleKeyDown(event: KeyboardEvent) {
     // Escape during text composition cancels the composition only.
@@ -53,6 +59,25 @@ export default function SidebarFilterPanel({
           </label>
         ))}
       </div>
+
+      <TagTextFilter
+        testId="filter-library"
+        label="Filter library"
+        placeholder="Filter library"
+        clearLabel="Clear library filter"
+        variant="outlined"
+        name="library-filter"
+        tags={tagsAvailable ? tags : undefined}
+        unavailableTagIds={deleting}
+        tagIds={libraryFilter.tagIds}
+        onTagIdsChange={(tagIds) =>
+          setLibraryFilter((current) => ({ ...current, tagIds }))
+        }
+        text={libraryFilter.text}
+        onTextChange={(text) =>
+          setLibraryFilter((current) => ({ ...current, text }))
+        }
+      />
 
       <TextField
         inputRef={inputRef}

@@ -1,3 +1,5 @@
+import { TagsContext } from "../../providers/TagsContext";
+import { emptyLibraryFilter } from "../../libraryFilter";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -11,24 +13,34 @@ vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 function Host() {
   const [filter, setFilter] = useState<CollectionFilter>("all");
   const [nameFilter, setNameFilter] = useState("");
+  const [libraryFilter, setLibraryFilter] = useState(emptyLibraryFilter);
   return (
-    <CollectionFilterContext.Provider
-      value={{ filter, setFilter, countKind: null }}
-    >
-      <SidebarFilterControl
-        nameFilter={nameFilter}
-        open
-        panelId="panel"
-        onToggle={vi.fn()}
-      />
-      <SidebarFilterPanel
-        id="panel"
-        inputRef={null}
-        nameFilter={nameFilter}
-        onNameFilterChange={setNameFilter}
-        onDismiss={vi.fn()}
-      />
-    </CollectionFilterContext.Provider>
+    <TagsContext.Provider value={{ tags: [], hasLoaded: true, unreadCount: 0 }}>
+      <CollectionFilterContext.Provider
+        value={{
+          filter,
+          setFilter,
+          countKind: null,
+          libraryFilter,
+          setLibraryFilter,
+          libraryFiltering: false,
+        }}
+      >
+        <SidebarFilterControl
+          nameFilter={nameFilter}
+          open
+          panelId="panel"
+          onToggle={vi.fn()}
+        />
+        <SidebarFilterPanel
+          id="panel"
+          inputRef={null}
+          nameFilter={nameFilter}
+          onNameFilterChange={setNameFilter}
+          onDismiss={vi.fn()}
+        />
+      </CollectionFilterContext.Provider>
+    </TagsContext.Provider>
   );
 }
 let container: HTMLDivElement;

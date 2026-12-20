@@ -49,6 +49,9 @@ const snapshot = z
     filterPanelOpen: z.boolean().optional(),
     text: z.string(),
     filterTagIds: z.array(id),
+    libraryFilter: z
+      .object({ tagIds: z.array(id), text: z.string() })
+      .optional(),
     topicSort: z.custom<TopicSort>(isTopicSort).optional(),
     historyAfter: z.object({ entryId: id, visitedAt: z.string() }).optional(),
     selection: z

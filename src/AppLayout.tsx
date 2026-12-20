@@ -91,10 +91,14 @@ export function AppLayout({
     )
       selectShortcut(ALL_ENTITIES);
   }, [clearSearch, indexing, search, selectShortcut, state]);
-  const { filter, setFilter } = useCollectionFilter();
+  const { filter, setFilter, setLibraryFilter } = useCollectionFilter();
   const [newFeed, setNewFeed] = useState<NewFeedList>();
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
-  const startupView = useRestoreStartupView(setFilter, setFilterPanelOpen);
+  const startupView = useRestoreStartupView(
+    setFilter,
+    setFilterPanelOpen,
+    setLibraryFilter
+  );
   const [startupListStatus, setStartupListStatus] =
     useState<StartupListStatus>();
   const appRef = useRef<HTMLDivElement>(null);

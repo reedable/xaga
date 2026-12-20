@@ -6,6 +6,7 @@ import type {
   HistoryNavigationPosition,
   SavedHistoryDestination,
 } from "../readingHistory";
+import type { LibraryFilter, LibraryMatches } from "../libraryFilter";
 import type { FetchSettings, FetchSettingChange } from "./fetchSettings";
 import type { CollectionFilter } from "../collectionFilter";
 import type { Counts } from "../utils/collectionCounts";
@@ -223,8 +224,17 @@ export interface Platform {
     asOf: string,
     after: HistoryPosition | null,
     filter: CollectionFilter,
-    text: string
+    text: string,
+    libraryFilter?: LibraryFilter
   ): Promise<HistoryPage>;
+  /** The items a library filter matches, and how many each Collection lists. */
+  matchLibrary(
+    signal: AbortSignal,
+    libraryFilter: LibraryFilter,
+    filter: CollectionFilter,
+    periods: HistoryPeriod[],
+    asOf: string
+  ): Promise<LibraryMatches>;
   /** The counts of each period, in the order requested. */
   countHistoryEntries(
     signal: AbortSignal,

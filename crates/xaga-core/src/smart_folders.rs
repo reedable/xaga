@@ -422,6 +422,18 @@ pub struct Evaluation {
     tag_names: HashMap<String, String>,
 }
 
+impl Evaluation {
+    pub(crate) fn entities(&self) -> &[ListEntity] {
+        &self.entities
+    }
+}
+
+impl SmartFolder {
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+}
+
 pub async fn read(library_dir: &Path, id: &str) -> Result<SmartFolder, SmartFolderError> {
     list(library_dir)
         .await?

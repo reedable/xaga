@@ -1,11 +1,21 @@
 import { createContext } from "react";
 import type { CollectionFilter, CountKind } from "../collectionFilter";
+import type { LibraryFilter } from "../libraryFilter";
 
 export type CollectionFilterContextValue = {
   filter: CollectionFilter;
   setFilter: (value: CollectionFilter) => void;
-  /** Null under All, and while the index cannot supply counts. */
+  /**
+   * Null under All without a library filter, and while the index cannot supply
+   * counts.
+   */
   countKind: CountKind | null;
+  libraryFilter: LibraryFilter;
+  setLibraryFilter: (
+    value: LibraryFilter | ((current: LibraryFilter) => LibraryFilter)
+  ) => void;
+  /** Whether the library filter is set and the index can match it. */
+  libraryFiltering: boolean;
 };
 
 export const CollectionFilterContext =

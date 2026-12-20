@@ -1,4 +1,5 @@
 import type { CollectionFilter } from "../../collectionFilter";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { SavedStartupList } from "./SavedStartupList";
 import { matchesStartupViewport } from "./startupViewSnapshot";
@@ -162,6 +163,7 @@ export function EntityList({
     readOnly,
     replaceAnnotationSelection,
   });
+  const { libraryFilter } = useCollectionFilter();
   const [dismissedStartupView, dismissStartupView] = useState(false);
   const [comparison, setComparison] = useState<
     | { kind: "match" }
@@ -175,6 +177,9 @@ export function EntityList({
     startupView &&
     (!startupView.filter || filter === startupView.filter) &&
     data.filterText === startupView.text &&
+    (!startupView.libraryFilter ||
+      JSON.stringify(libraryFilter) ===
+        JSON.stringify(startupView.libraryFilter)) &&
     JSON.stringify(data.filterTagIds) ===
       JSON.stringify(startupView.filterTagIds) &&
     // Startup keeps Topics on Most recent until the user changes the sort.
@@ -190,13 +195,14 @@ export function EntityList({
   if (
     savedView &&
     fresh?.entities &&
+    !data.libraryPending &&
     !comparison &&
     JSON.stringify(data.queryTagIds) ===
       JSON.stringify(savedView.filterTagIds) &&
     JSON.stringify(fresh.collection) === JSON.stringify(savedView.collection)
   ) {
     setComparison(
-      matchesStartupViewport(savedView, fresh.entities)
+      matchesStartupViewport(savedView, data.filterByLibrary(fresh.entities))
         ? { kind: "match" }
         : { kind: "different", fresh }
     );
@@ -599,6 +605,7 @@ export function EntityList({
 
       {!showingStartupView &&
         !folderUnavailable &&
+        !data.libraryPending &&
         entities.length > 0 &&
         displayEntities.length === 0 && (
           <div className={cx(css.List, css.Placeholder)}>

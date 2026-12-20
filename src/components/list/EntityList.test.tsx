@@ -86,8 +86,13 @@ const mocks = vi.hoisted(() => {
 vi.mock("../../hooks/useEmbeddingStartupState", () => ({
   useEmbeddingStartupState: () => mocks.embeddingState,
 }));
+const libraryFilter = vi.hoisted(() => ({ tagIds: [], text: "" }));
 vi.mock("../../hooks/useCollectionFilter", () => ({
-  useCollectionFilter: () => ({ countKind: null }),
+  useCollectionFilter: () => ({
+    countKind: null,
+    libraryFilter,
+    libraryFiltering: false,
+  }),
 }));
 vi.mock("../../platform/Platform", () => ({ usePlatform: () => platform }));
 const platform = {

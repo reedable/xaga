@@ -73,6 +73,7 @@
     "commands::library::list_history_years",
     "commands::library::list_history_entries",
     "commands::library::count_history_entries",
+    "commands::library::match_library",
     "commands::library::record_history_visit",
     "commands::library::get_history_navigation",
     "commands::library::find_history_destination",

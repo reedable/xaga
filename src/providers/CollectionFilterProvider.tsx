@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { CollectionFilter } from "../collectionFilter";
+import type { CollectionFilter, CountKind } from "../collectionFilter";
+import { emptyLibraryFilter, isLibraryFilterSet } from "../libraryFilter";
 import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
@@ -7,8 +8,9 @@ import { usePlatform } from "../platform/Platform";
 import { CollectionFilterContext } from "./CollectionFilterContext";
 
 /**
- * Owns the Unread, Saved, or All choice for this session. The native View menu
- * requests a change here and is told the result, so it cannot differ.
+ * Owns the Unread, Saved, or All choice and the library filter for this session.
+ * The native View menu requests a change of the choice here and is told the
+ * result, so it cannot differ.
  */
 export function CollectionFilterProvider({
   children,
@@ -30,10 +32,23 @@ export function CollectionFilterProvider({
 
   // Every count reads zero until the index opens.
   const counted = startup !== "disabled" && startup !== "initializing";
-  const countKind = counted && filter !== "all" ? filter : null;
+  const [libraryFilter, setLibraryFilter] = useState(emptyLibraryFilter);
+  const libraryFiltering = counted && isLibraryFilterSet(libraryFilter);
+  const countKind: CountKind | null = libraryFiltering
+    ? "match"
+    : counted && filter !== "all"
+      ? filter
+      : null;
   const value = useMemo(
-    () => ({ filter, setFilter, countKind }),
-    [filter, countKind]
+    () => ({
+      filter,
+      setFilter,
+      countKind,
+      libraryFilter,
+      setLibraryFilter,
+      libraryFiltering,
+    }),
+    [filter, countKind, libraryFilter, libraryFiltering]
   );
   return (
     <CollectionFilterContext.Provider value={value}>

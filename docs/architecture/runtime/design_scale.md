@@ -500,6 +500,31 @@ Saved state, and index change while Unread or Saved is chosen. At this scale eac
 such count takes about 13 seconds. The figures do not cover other hardware, a cold
 file cache, or more visits per article.
 
+## Library filter
+
+The [library filter](../library/pins.md#library-filter) finds every matching
+item and counts it for each collection
+([`match_library`](../../../crates/xaga-core/src/query/library_filter.rs)).
+The `library_filter_scaling` test there measured a release build on an
+Apple M1 Max with 32 GiB. Of the items, 10% were annotations, 1% carried
+the tag, and 0.1% contained the word. Medians of three runs:
+
+| Items   | Tag (ms) | Words (ms) |
+| ------- | -------: | ---------: |
+| 20,000  |        3 |         10 |
+| 40,000  |        7 |         22 |
+| 80,000  |       12 |         41 |
+| 160,000 |       23 |         86 |
+
+Both grow linearly. Extrapolated to the declared target, a tag takes about
+0.3 s and words about 1.1 s. The extrapolation assumes the same shares of
+matching items and a warm file cache.
+
+The test library had no Topics, Feeds, Smart Folders, or Reading History.
+Their counting cost is unmeasured: each match reevaluates every Topic and
+Smart Folder and parses the Feed files. End-to-end latency in the app is
+also unmeasured.
+
 ## Reading History queries
 
 Reading History retains completed visits on disk. The History query walks

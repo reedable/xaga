@@ -101,7 +101,14 @@ createRoot(document.querySelector("#counts")!).render(
     createElement(
       CollectionFilterContext.Provider,
       {
-        value: { filter: "unread", countKind: "unread", setFilter: () => {} },
+        value: {
+          filter: "unread",
+          countKind: "unread",
+          setFilter: () => {},
+          libraryFilter: { tagIds: [], text: "" },
+          libraryFiltering: false,
+          setLibraryFilter: () => {},
+        },
       },
       createElement(AllEntitiesCountsProvider, {
         children: createElement(CountProbe),

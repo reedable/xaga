@@ -101,6 +101,23 @@ export const toFeed = (data: z.infer<typeof FeedSchema>): Feed => {
   };
 };
 
+const collectionMatches = z
+  .array(z.object({ id: z.string(), count: z.number() }))
+  .transform(
+    (counts) => new Map(counts.map(({ id, count }) => [id, count] as const))
+  );
+
+export const LibraryMatchesSchema = z.object({
+  ids: z.array(z.string()).transform((ids) => new Set(ids)),
+  all: z.number(),
+  feeds: collectionMatches,
+  sites: collectionMatches,
+  topics: collectionMatches,
+  tags: collectionMatches,
+  smartFolders: collectionMatches,
+  history: z.array(z.number()),
+});
+
 export const EntrySchema = ManagedEntitySchema.extend({
   reference: z.string().nullable().optional(),
   tag_ids: z.array(z.string()).optional(),

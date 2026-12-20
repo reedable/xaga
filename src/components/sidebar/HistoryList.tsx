@@ -10,6 +10,7 @@ import {
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useHistoryCounts } from "../../providers/HistoryCountsContext";
 import { matchesCount } from "../../utils/collectionCounts";
+import { useLibraryMatches } from "../../providers/LibraryMatchesContext";
 import CollectionActions from "./CollectionActions";
 import RowActions from "./RowActions";
 import rowCss from "./RowActions.module.css";
@@ -31,6 +32,7 @@ export default function HistoryList({
   const indexing = useEmbeddingStartupState() !== "disabled";
   const { countKind } = useCollectionFilter();
   const counts = useHistoryCounts();
+  const matches = useLibraryMatches();
   const current =
     state.historyPeriod && historyCollection(state.historyPeriod).id;
   const periods: HistoryPeriod[] = [
@@ -40,7 +42,11 @@ export default function HistoryList({
   const rows = periods
     .map((period) => ({
       period,
-      collection: historyCollection(period, counts),
+      collection: {
+        ...historyCollection(period, counts),
+        matchCount:
+          matches && (matches.history.get(historyPeriodId(period)) ?? 0),
+      },
     }))
     .filter(
       ({ collection }) =>

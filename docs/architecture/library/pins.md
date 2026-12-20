@@ -259,6 +259,33 @@ hidden by the filter, and the choice still filters the ListView. The same applie
 the sidebar while the index is initializing. The filter is available in read-only
 libraries because it changes no library data.
 
+### Library filter
+
+**Filter library**, in the same panel, takes Tags and words. An item passes when
+it carries every Tag and its title, URL, or summary contains the words, ignoring
+case; an annotation matches by its title. It combines with Unread, Saved, or All.
+`CollectionFilterProvider` owns it for the session, and the [startup
+view](../interface/list_view.md#restoring-a-view-at-startup) restores it.
+
+While it is set and the index is available, it replaces the Unread and Saved
+numbers: each Collection shows how many matching items it lists, Collections with
+none are hidden, and the rest order by that number and then name. The native menu
+follows. All items, Trash, and article shortcuts stay visible, and article
+shortcut and Trash lists are not filtered.
+
+`match_library` matches once
+(`crates/xaga-core/src/query/library_filter.rs`) and returns the IDs of the
+matching items with the number for each Feed, Site, Topic, Tag, Smart Folder,
+and History period. The ListView keeps the rows with those IDs, so a number and
+its list come from the same match. History pages are matched by
+`list_history_entries`. The words are matched in Rust against every item that
+carries the Tags, and each Topic and Smart Folder is evaluated, so the cost grows
+with the library; see [library filter
+measurements](../runtime/design_scale.md#library-filter).
+
+While Index documents is off or the index is initializing, there are no numbers,
+Tags are unavailable, and words filter the listed rows.
+
 ## Sidebar height
 
 Let `A` be the sidebar height available below All items and `H` the combined

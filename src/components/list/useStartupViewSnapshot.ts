@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import type { ListRange } from "react-virtuoso";
 import { usePlatform } from "../../platform/Platform";
 import type { NavigationState } from "../../types";
@@ -16,6 +17,7 @@ export function useStartupViewSnapshot(
   filterPanelOpen = false
 ) {
   const platform = usePlatform();
+  const { libraryFilter } = useCollectionFilter();
   const [library, setLibrary] = useState<{
     platform: typeof platform;
     path: string;
@@ -47,9 +49,11 @@ export function useStartupViewSnapshot(
     queryTagIds,
     topicSort,
     loading,
+    libraryPending,
   } = data;
   useEffect(() => {
-    if (!enabled || !path || !snapshotResult || loading) return;
+    if (!enabled || !path || !snapshotResult || loading || libraryPending)
+      return;
     if (
       displayEntities.length &&
       (!range || range.startIndex >= displayEntities.length)
@@ -67,6 +71,7 @@ export function useStartupViewSnapshot(
         // The filter also applies to the Sidebar, so save it for every list.
         filter,
         filterPanelOpen,
+        libraryFilter,
         text: filterText,
         filterTagIds:
           collection.kind === "trash" || collection.kind === "article"
@@ -94,6 +99,8 @@ export function useStartupViewSnapshot(
     entryId,
     annotationId,
     filterPanelOpen,
+    libraryFilter,
+    libraryPending,
   ]);
 
   return setRange;

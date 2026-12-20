@@ -140,6 +140,9 @@ shortcut whose tag is retired stays as a
 
 ## Filtering within a collection
 
+The [library filter](../library/pins.md#library-filter) narrows a Collection's
+rows before the ListView filter does. The ListView filter does not show it.
+
 The ListView filter combines free text and removable tag pills without changing
 the selected collection or navigation history. Text retains its existing match
 rules. All selected tag identities intersect with the current All items, Feed,
