@@ -2,17 +2,17 @@
   align-items: center;
   border-radius: 4px;
   display: flex;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
   position: absolute;
-  right: 8px;
-  top: 8px;
+  right: 0.5rem;
+  top: 0.5rem;
   z-index: 100;
 }
 
 .Input {
   font-size: 0.875rem;
-  min-width: 160px;
+  min-width: 10rem;
 }
 
 .InputNoResults input {
@@ -20,6 +20,6 @@
 }
 
 .Count {
-  min-width: 44px;
+  min-width: 2.75rem;
   text-align: center;
 }

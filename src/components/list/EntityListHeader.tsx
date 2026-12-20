@@ -141,7 +141,7 @@ export function EntityListHeader({
                   size="small"
                   onClick={handleEdit}
                 >
-                  <Settings sx={{ fontSize: 16 }} />
+                  <Settings sx={{ fontSize: "1rem" }} />
                 </IconButton>
               </Tooltip>
             )}

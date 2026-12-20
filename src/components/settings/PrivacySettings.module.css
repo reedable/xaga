@@ -1,12 +1,12 @@
 .Section {
-  margin-top: 24px;
+  margin-top: 1.5rem;
 }
 
 .InputRow {
   align-items: flex-start;
   display: flex;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 .DomainInput {
@@ -20,6 +20,6 @@
 .ChipList {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }

@@ -1,4 +1,4 @@
-import { Add, RssFeed } from "@mui/icons-material";
+import { RssFeed } from "@mui/icons-material";
 import { IconButton, Tooltip } from "@mui/material";
 import { useCallback, useMemo } from "react";
 import useAbortController from "../../hooks/useAbortController";
@@ -8,10 +8,10 @@ import useRouter from "../../hooks/useRouter";
 import { type Feed } from "../../types";
 import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
-import css from "./FeedList.module.css";
 import SidebarEntity from "./SidebarEntity";
 import CollectionActions from "./CollectionActions";
 import RowActions from "./RowActions";
+import HeaderAddIcon from "./HeaderAddIcon";
 import rowCss from "./RowActions.module.css";
 
 type FeedListProps = {
@@ -52,7 +52,6 @@ export default function FeedList({
   return (
     <ExpandableList
       section="feeds"
-      className={css.FeedList}
       count={feeds.length}
       total={total}
       label="Feeds"
@@ -69,7 +68,7 @@ export default function FeedList({
               onClick={onAddFeed}
               aria-label="Add feed"
             >
-              <Add className={css.AddIcon} />
+              <HeaderAddIcon />
             </IconButton>
           </span>
         </Tooltip>

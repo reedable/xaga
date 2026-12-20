@@ -151,7 +151,8 @@ and unknown fields, as for other targets. A Tag pin changes through `set_pin`,
 the same writer lane and `pin:changed` event as other pins. No cache column
 mirrors it, and tag assignments and definitions are unchanged.
 
-The tag's actions menu offers **Shortcut for “name”**, which opens the
+The tag's actions menu offers **Add “name” to Shortcuts**, or **Move “name” in
+Shortcuts** when the tag already has a pin. Either opens the
 **Shortcut destination** dropdown. It shows the current location from the shared
 pin store, or **No shortcut**, and saving a different choice adds, moves, or
 removes the pin. In a read-only library the menu item is disabled, and a pinned

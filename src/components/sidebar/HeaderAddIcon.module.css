@@ -1,0 +1,6 @@
+/* The margin keeps the button as wide as the toolbar buttons above it, so the
+   plus sits under them. */
+.Icon {
+  font-size: 1rem !important;
+  margin: 0 0.125rem;
+}

@@ -153,8 +153,8 @@ In **Settings → General**, turn on **Record reading history** for the open
 library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
 **Last 30 days**, **YTD**, and prior years with visits. Opening an article from
 one of these Collections keeps its previous visit time. With document indexing
-on, open a Collection's three-dot menu and choose **Shortcut for** to keep it in
-Shortcuts, or choose **No shortcut** there to remove it.
+on, open a Collection's three-dot menu and choose **Add to Shortcuts** to keep it
+in Shortcuts. To remove it, choose **Move in Shortcuts**, then **No shortcut**.
 
 Back and Forward resume from your saved position after you reopen the library.
 Turn off **Record reading history** to pause recording and hide the History
@@ -395,10 +395,11 @@ appears under **Shortcuts** in the sidebar.
 
 The three-dot menu of a feed, Topic, or site under **Shortcuts** can also edit
 it. Each row under **Topics**, **Feeds**, and **Sites** has a three-dot menu, shown
-when you point at the row or Tab to it, with **Edit** and **Shortcut for** the
-item. Use the same dropdown when adding or editing a feed or Topic, or opening
+when you point at the row or Tab to it, with **Edit** and **Add “name” to
+Shortcuts**, or **Move “name” in Shortcuts** once it has one. Use the same dropdown when adding or editing a feed or Topic, or opening
 **Site Settings**. For a tag, open its actions menu
-in **Tags** and choose **Shortcut for “name”**. Opening a tag shortcut selects only
+in **Tags** and choose **Add “name” to Shortcuts** or **Move “name” in
+Shortcuts**. To rename or delete the tag, choose **Edit “name”**. Opening a tag shortcut selects only
 that tag. In a read-only library you can open a tag
 shortcut but not change it. The edit form shows the current
 shortcut location. Choose another location and save to move the shortcut, or

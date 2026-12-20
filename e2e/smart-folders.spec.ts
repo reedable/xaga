@@ -166,6 +166,7 @@ test("deleting a referenced Tag removes it from the folder's criteria", async ({
   await control(page, "button", "sidebar-tags-toggle").click();
   const tags = control(page, "list", "sidebar-tags-list");
   await tags.locator("[data-tag-action]").first().click();
+  await page.getByTestId("edit-tag").click();
   await page.getByTestId("delete-tag").click();
   const confirmation = page.getByRole("dialog");
   const impact = confirmation.getByTestId("smart-folder-impact");

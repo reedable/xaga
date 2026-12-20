@@ -83,6 +83,10 @@ async function dialog() {
     (document.querySelector('[role="menuitem"]') as HTMLElement).click()
   );
 }
+async function deletion() {
+  await dialog();
+  await act(async () => button("delete-tag").click());
+}
 async function name(value: string) {
   await act(async () => {
     const input = document.querySelector<HTMLInputElement>("input")!;
@@ -130,7 +134,7 @@ it("refuses another rename while transitioning and in read-only mode", async () 
   mocks.renaming = [tag.id];
   await menu();
   const item = document.querySelector('[role="menuitem"]')!;
-  expect(item.getAttribute("data-testid")).toBe("rename-tag");
+  expect(item.getAttribute("data-testid")).toBe("edit-tag");
   expect(item.getAttribute("aria-disabled")).toBe("true");
   await act(async () =>
     container.querySelector<HTMLButtonElement>("button")!.click()
@@ -152,17 +156,12 @@ it("enables another rename as soon as indexed work completes", async () => {
   mocks.renaming = [];
   await act(async () => root.render(<TagActions tag={tag} />));
   const item = document.querySelector('[role="menuitem"]')!;
-  expect(item.getAttribute("data-testid")).toBe("rename-tag");
+  expect(item.getAttribute("data-testid")).toBe("edit-tag");
   expect(item.getAttribute("aria-disabled")).not.toBe("true");
 });
 
 it("confirms deletion once, preserves the tag on cancellation, and restores focus", async () => {
-  await menu();
-  const deleteItem = () =>
-    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.getAttribute("data-testid") === "delete-tag"
-    )!;
-  await act(async () => deleteItem().click());
+  await deletion();
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   await act(async () => button("cancel").click());
   expect(mocks.deleteTag).not.toHaveBeenCalled();
@@ -170,10 +169,7 @@ it("confirms deletion once, preserves the tag on cancellation, and restores focu
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   expect(document.activeElement).toBe(container.querySelector("button"));
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>("button")!.click()
-  );
-  await act(async () => deleteItem().click());
+  await deletion();
   await act(async () => button("delete").click());
   expect(mocks.deleteTag).toHaveBeenCalledExactlyOnceWith(tag.id, []);
 });
@@ -189,12 +185,7 @@ it("says what deleting the tag does to each affected folder's criteria", async (
     folder("more", "fixture-more", { colors: ["red"] }),
     folder("two", "fixture-two", { tagIds: [tag.id, "tag-b"] }),
   ]);
-  await menu();
-  await act(async () =>
-    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-      .find((item) => item.getAttribute("data-testid") === "delete-tag")!
-      .click()
-  );
+  await deletion();
   const impact = document.querySelector('[data-testid="smart-folder-impact"]')!;
   expect(impact.textContent).toContain("will no longer use “Research”");
   for (const name of ["fixture-only", "fixture-more", "fixture-two"])
@@ -211,23 +202,25 @@ it("says what deleting the tag does to each affected folder's criteria", async (
   ]);
 });
 
-it("disables conflicting actions while deleting and refuses read-only deletion", async () => {
+it("disables conflicting actions while deleting", async () => {
   mocks.deleting = [tag.id];
   await menu();
-  let items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  // Rename and delete are blocked, and so is changing the shortcut.
+  const items = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ];
+  // Editing is blocked, and so is changing the shortcut.
   expect(items.map((item) => item.getAttribute("aria-disabled"))).toEqual([
     "true",
     "true",
-    "true",
   ]);
-  expect(items[2].getAttribute("data-testid")).toBe("delete-tag");
-  mocks.deleting = [];
+  expect(items[0].textContent).toContain("Deleting");
+});
+
+it("refuses deletion once the library becomes read-only", async () => {
+  await dialog();
   mocks.readOnly = true;
   await act(async () => root.render(<TagActions tag={tag} />));
-  items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  await act(async () => items[2].click());
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect((button("delete-tag") as HTMLButtonElement).disabled).toBe(true);
   expect(mocks.deleteTag).not.toHaveBeenCalled();
 });
 
@@ -357,6 +350,7 @@ async function choose(value: string) {
 }
 it("pins the tag at the chosen destination from its actions menu", async () => {
   await openWithPins([], "tag-shortcut");
+  expect(document.body.textContent).toContain("Add “Research” to Shortcuts");
   const select = document.querySelector<HTMLSelectElement>(
     '[data-testid="shortcut-location"]'
   )!;
@@ -372,6 +366,7 @@ it("pins the tag at the chosen destination from its actions menu", async () => {
 });
 it("removes the pin when No shortcut is chosen", async () => {
   await openWithPins([pinTarget], "tag-shortcut");
+  expect(document.body.textContent).toContain("Move “Research” in Shortcuts");
   expect(
     document.querySelector<HTMLSelectElement>(
       '[data-testid="shortcut-location"]'
@@ -397,13 +392,15 @@ it("does not offer shortcut changes in a read-only library", async () => {
   ).toBe("true");
 });
 it("warns that a pinned tag's shortcut stays after deletion", async () => {
-  await openWithPins([pinTarget], "delete-tag");
+  await openWithPins([pinTarget], "edit-tag");
+  await act(async () => button("delete-tag").click());
   expect(
     document.querySelector('[data-testid="pinned-warning"]')
   ).not.toBeNull();
 });
 it("shows no pinned warning for a tag that is not pinned", async () => {
-  await openWithPins([], "delete-tag");
+  await openWithPins([], "edit-tag");
+  await act(async () => button("delete-tag").click());
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   expect(document.querySelector('[data-testid="pinned-warning"]')).toBeNull();
 });

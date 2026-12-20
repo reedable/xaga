@@ -1,4 +1,4 @@
-import { Add, Feed as FeedIcon } from "@mui/icons-material";
+import { Feed as FeedIcon } from "@mui/icons-material";
 import { IconButton, Tooltip } from "@mui/material";
 import { useCallback, useMemo } from "react";
 import useAbortController from "../../hooks/useAbortController";
@@ -9,9 +9,9 @@ import { type Topic } from "../../types";
 import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
-import css from "./TopicList.module.css";
 import CollectionActions from "./CollectionActions";
 import RowActions from "./RowActions";
+import HeaderAddIcon from "./HeaderAddIcon";
 import rowCss from "./RowActions.module.css";
 
 type TopicListProps = {
@@ -52,7 +52,6 @@ export default function TopicList({
   return (
     <ExpandableList
       section="topics"
-      className={css.TopicList}
       count={topics.length}
       total={total}
       label="Topics"
@@ -69,7 +68,7 @@ export default function TopicList({
               onClick={onAddTopic}
               aria-label="Add topic"
             >
-              <Add className={css.AddIcon} />
+              <HeaderAddIcon />
             </IconButton>
           </span>
         </Tooltip>

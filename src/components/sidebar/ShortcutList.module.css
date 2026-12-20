@@ -4,7 +4,7 @@
 
 .SkeletonRow {
   min-height: 2.25rem;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .SkeletonIcon,
@@ -16,14 +16,14 @@
 }
 
 .SkeletonIcon {
-  width: 16px;
-  height: 16px;
+  width: 1rem;
+  height: 1rem;
   flex-shrink: 0;
 }
 
 .SkeletonTitle {
   width: 65%;
-  height: 12px;
+  height: 0.75rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -41,5 +41,5 @@
 
 .TargetDetails {
   overflow-wrap: anywhere;
-  margin-top: 16px !important;
+  margin-top: 1rem !important;
 }
