@@ -59,11 +59,9 @@ pub async fn list_topic_entities_with_writer(
     sort: crate::types::EntitySort,
     writer: Option<&crate::library_writer::LibraryWriter>,
 ) -> Result<Vec<crate::types::ListEntity>, TopicsError> {
-    let threshold = topic_threshold(library_dir, id, writer).await?;
+    require_topic(library_dir, id, writer).await?;
     let matches = match crate::embeddings::EmbeddingsDb::open_readonly(library_dir).await {
-        Ok(db) => topic_matches(&db, id, threshold, None, None)
-            .await
-            .unwrap_or_default(),
+        Ok(db) => db.topic_members(id, None).await.unwrap_or_default(),
         Err(_) => Vec::new(),
     };
     let mut entities: Vec<_> = matches
@@ -85,12 +83,39 @@ pub(crate) fn topic_list_entity(entity: crate::types::EmbeddedEntry) -> crate::t
     }
 }
 
-/// The similarity threshold saved with the Topic.
-pub(crate) async fn topic_threshold(
+/// How many items outside Trash belong to a Topic, and how many of them are
+/// unread articles and Saved.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct TopicCounts {
+    pub entry_count: usize,
+    pub unread_count: usize,
+    pub saved_count: usize,
+}
+
+/// The counts of every Topic some item belongs to, by Topic ID, read in one pass.
+pub async fn topic_counts(
+    db: &crate::embeddings::EmbeddingsDb,
+) -> Result<std::collections::HashMap<String, TopicCounts>, crate::embeddings::EmbeddingsError> {
+    db.reload().await?;
+    let mut counts = std::collections::HashMap::<String, TopicCounts>::new();
+    for item in db.list_topic_members().await? {
+        let row = topic_list_entity(item.row);
+        for id in item.topic_ids {
+            let counts = counts.entry(id).or_default();
+            counts.entry_count += 1;
+            counts.unread_count += usize::from(row.reference.is_none() && row.is_unread);
+            counts.saved_count += usize::from(row.is_saved);
+        }
+    }
+    Ok(counts)
+}
+
+/// Fails unless the Topic `id` has a file.
+async fn require_topic(
     library_dir: &Path,
     id: &str,
     writer: Option<&crate::library_writer::LibraryWriter>,
-) -> Result<f32, TopicsError> {
+) -> Result<(), TopicsError> {
     if !crate::persistence::entries::is_safe_id(id) {
         return Err(crate::md::MdError::Frontmatter("invalid lookup identity".into()).into());
     }
@@ -105,47 +130,8 @@ pub(crate) async fn topic_threshold(
     )
     .await
     .map_err(crate::persistence::topics::document_error)?;
-    let (fm, _body) = crate::md::parse_indexed(&raw, &path)?;
-    Ok(fm.threshold.unwrap_or(0.8))
-}
-
-/// The Topic's matching Entries and annotations, restricted to rows that match
-/// `criteria` when given. Topic browsing and Smart Folders share this query.
-pub(crate) async fn topic_matches(
-    db: &crate::embeddings::EmbeddingsDb,
-    id: &str,
-    threshold: f32,
-    criteria: Option<&crate::embeddings::EntityCriteria>,
-    // At least as many as the rows `criteria` selects, when the caller knows it;
-    // otherwise the search counts them first.
-    limit: Option<usize>,
-) -> Result<Vec<crate::types::EmbeddedEntry>, crate::embeddings::EmbeddingsError> {
-    // The vector query's distance ceiling is exclusive, so query just below the saved
-    // threshold and apply it exactly below; exact-threshold matches stay included. An
-    // unbounded query fetches every row once per Topic, which stalls Topic listing on
-    // a large library.
-    let matches = db
-        .search_related_matching(
-            id,
-            limit,
-            Some(threshold - THRESHOLD_QUERY_MARGIN),
-            None,
-            None,
-            criteria,
-        )
-        .await?
-        .unwrap_or_default();
-    let mut seen = HashSet::new();
-    Ok(matches
-        .into_iter()
-        .filter(|entity| {
-            matches!(
-                entity.kind,
-                crate::types::Kind::Entry | crate::types::Kind::Annotation
-            ) && entity.similarity >= threshold
-                && seen.insert(entity.entry.id.clone())
-        })
-        .collect())
+    crate::md::parse_indexed(&raw, &path)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -250,8 +236,14 @@ mod tests {
         };
         let db = EmbeddingsDb::open_writer(dir, &lock).await.unwrap();
         // Orthogonal vectors have cosine similarity exactly 0.0, the saved threshold.
+        db.add_batch(vec![EmbeddingEntry::from_topic(
+            &topic,
+            Some(vector(1.0, 0.0)),
+        )])
+        .await
+        .unwrap();
+        db.load_library_topics(dir).await.unwrap();
         db.add_batch(vec![
-            EmbeddingEntry::from_topic(&topic, Some(vector(1.0, 0.0))),
             EmbeddingEntry::from_article(&article("exact").await, Some(vector(0.0, 1.0)), vec![]),
             EmbeddingEntry::from_article(&article("below").await, Some(vector(-0.1, 1.0)), vec![]),
             EmbeddingEntry::from_article(&article("close").await, Some(vector(1.0, 0.1)), vec![]),

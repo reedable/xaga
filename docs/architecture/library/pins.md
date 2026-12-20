@@ -277,17 +277,17 @@ shortcut and Trash lists are not filtered.
 `match_library`
 (`crates/xaga-core/src/query/library_filter.rs`) turns the Tags and words into a
 context query. It returns the IDs of the items that match it, with the number
-for each Feed, Site, Topic, Tag, Smart Folder, and History period. Each Topic
-and Smart Folder query extends the context query, so it compares only items in
-the context. Each matching article's row records the Feeds that list it, so
-Feeds, Sites, and Tags are counted from the matching rows without another query.
+for each Feed, Site, Topic, Tag, Smart Folder, and History period. Each Smart
+Folder query extends the context query, so it compares only items in the
+context. Each matching row records the Feeds that list it and the Topics it
+belongs to, so Feeds, Sites, Topics, and Tags are counted from the matching rows
+without another query.
 Until recovery has recorded the Feeds of every matching article, the Feed files
 are read instead; see [Feed membership in the
 index](library_layout.md#data-ownership-and-derived-indexes). The ListView keeps the rows with the returned IDs, so a number and
 its list agree. History pages are matched by `list_history_entries`, which
-checks words in Rust. The cost grows with the number of Topics and with the
-library; see [library filter
-measurements](../runtime/design_scale.md#library-filter).
+checks words in Rust. The cost grows with the matching items; see [library
+filter measurements](../runtime/design_scale.md#library-filter).
 
 An open list keeps the items it has accepted, so removing a Tag from an article
 does not remove it from the list, while the numbers follow the change. Items

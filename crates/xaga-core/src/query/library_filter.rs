@@ -10,8 +10,6 @@ use crate::embeddings::{EmbeddingsDb, EntityCriteria};
 use crate::library::reading_history::{self, HistoryPeriod};
 use crate::library_writer::LibraryWriter;
 use crate::persistence::feeds::{self, FeedStateIds};
-use crate::persistence::topics;
-use crate::query::topics::{topic_matches, topic_threshold};
 use crate::tags::Tags;
 use crate::types::{EntityFilter, Kind};
 
@@ -45,6 +43,8 @@ pub(crate) struct Match {
     tag_ids: Vec<String>,
     /// The Feeds whose `.atom` lists the item; `None` until the index has them.
     feed_ids: Option<Vec<String>>,
+    /// The Topics the item belongs to.
+    topic_ids: Vec<String>,
     is_unread: bool,
     is_saved: bool,
 }
@@ -102,27 +102,34 @@ async fn list_matches(
         .map_err(std::io::Error::other)?;
     Ok(rows
         .into_iter()
-        .map(|(row, feed_ids)| {
-            let reference = (row.kind == Kind::Annotation).then_some(row.reference);
-            Match {
-                is_saved: crate::saved::embedded_is_saved(
-                    row.kind,
-                    &row.entry,
-                    reference.as_deref().unwrap_or_default(),
-                ),
-                kind: row.kind,
-                tag_ids: row
-                    .entry
-                    .tag_ids
-                    .as_deref()
-                    .map(<[String]>::to_vec)
-                    .unwrap_or_default(),
-                feed_ids,
-                is_unread: row.entry.is_unread,
-                id: row.entry.id,
-                url: row.entry.url,
-            }
-        })
+        .map(
+            |crate::embeddings::IndexedRow {
+                 row,
+                 feed_ids,
+                 topic_ids,
+             }| {
+                let reference = (row.kind == Kind::Annotation).then_some(row.reference);
+                Match {
+                    is_saved: crate::saved::embedded_is_saved(
+                        row.kind,
+                        &row.entry,
+                        reference.as_deref().unwrap_or_default(),
+                    ),
+                    kind: row.kind,
+                    tag_ids: row
+                        .entry
+                        .tag_ids
+                        .as_deref()
+                        .map(<[String]>::to_vec)
+                        .unwrap_or_default(),
+                    feed_ids,
+                    topic_ids,
+                    is_unread: row.entry.is_unread,
+                    id: row.entry.id,
+                    url: row.entry.url,
+                }
+            },
+        )
         .collect())
 }
 
@@ -261,31 +268,14 @@ pub async fn match_library(
     };
     let feed_time = lap(&mut mark);
 
-    let mut topic_counts = Vec::new();
-    for topic in topics::list_topics_with_writer(library_dir, writer)
-        .await
-        .map_err(std::io::Error::other)?
-    {
-        // The context query, extended by the Topic's similarity.
-        let count = match context.as_ref().filter(|_| !matches.is_empty()) {
-            Some(context) => {
-                let threshold = topic_threshold(library_dir, &topic.id, writer)
-                    .await
-                    .map_err(std::io::Error::other)?;
-                topic_matches(db, &topic.id, threshold, Some(context), Some(matches.len()))
-                    .await
-                    .unwrap_or_default()
-                    .iter()
-                    .filter(|item| passing_ids.contains(item.entry.id.as_str()))
-                    .count()
-            }
-            None => 0,
-        };
-        topic_counts.push(CollectionMatches {
-            id: topic.id,
-            count,
-        });
+    // Each row records the Topics it belongs to, so Topics count like Tags.
+    let mut topics: HashMap<String, usize> = HashMap::new();
+    for item in &passing {
+        for id in &item.topic_ids {
+            *topics.entry(id.clone()).or_default() += 1;
+        }
     }
+    let topic_counts = collection_matches(topics);
     let topic_time = lap(&mut mark);
 
     let mut smart_folders = Vec::new();
@@ -482,6 +472,7 @@ mod tests {
         let mut topic = row("films", Kind::Topic, "", "", &[]);
         topic.vector = Some(clustered(0, 0));
         db.upsert(topic).await.unwrap();
+        db.load_library_topics(library).await.unwrap();
         for mut entry in [
             row(
                 "tagged",
@@ -647,7 +638,7 @@ mod tests {
     #[ignore = "explicit scaling measurement of Topic counting under a filter"]
     async fn library_filter_topic_scaling() {
         const TOPICS: usize = 171;
-        for size in [10_000usize, 40_000] {
+        for size in [20_000usize, 40_000, 80_000, 160_000] {
             let directory = tempfile::tempdir().unwrap();
             let library = directory.path();
             let writer = LibraryWriter::start(
@@ -699,6 +690,39 @@ mod tests {
                 db.add_batch(rows).await.unwrap();
             }
             db.ensure_indexes().await.unwrap();
+            // The rows were written before the Topics loaded, as in a library from
+            // before Topic membership was saved: the first recovery fills it in.
+            db.load_library_topics(library).await.unwrap();
+            let started = std::time::Instant::now();
+            let filled = db.reconcile_topic_members().await.unwrap();
+            println!(
+                "items={size} topics={TOPICS} first_fill_rows={filled} ms={}",
+                started.elapsed().as_millis()
+            );
+            let started = std::time::Instant::now();
+            let unchanged = db.reconcile_topic_members().await.unwrap();
+            println!(
+                "items={size} topics={TOPICS} recovery_check_rows={unchanged} ms={}",
+                started.elapsed().as_millis()
+            );
+            // A Topic edit that admits about half the library, then the original
+            // threshold again, so both rewrite those rows.
+            for threshold in [0.0, 0.8] {
+                let started = std::time::Instant::now();
+                assert!(db.set_topic("topic-000", threshold).await.unwrap());
+                let changed = db.rescore_topic("topic-000").await.unwrap();
+                println!(
+                    "items={size} topic_edit threshold={threshold} rows_changed={changed} ms={}",
+                    started.elapsed().as_millis()
+                );
+            }
+            let started = std::time::Instant::now();
+            let counts = crate::query::topics::topic_counts(&db).await.unwrap();
+            println!(
+                "items={size} list_topics_counts topics_with_items={} ms={}",
+                counts.len(),
+                started.elapsed().as_millis()
+            );
             for (name, tag_ids, text) in [
                 ("tag", vec![funny.clone()], ""),
                 ("words", vec![], "citicorp"),

@@ -23,7 +23,7 @@ impl EmbeddingsDb {
     }
 
     /// Updates the rows that match `rows`, checking write ownership before each commit.
-    async fn update_rows(
+    pub(super) async fn update_rows(
         &self,
         rows: Filter,
         update: &rows::RowUpdate<'_>,
@@ -208,7 +208,7 @@ impl EmbeddingsDb {
                 .cloned()
                 .collect()
         };
-        let changes: [(&[String], rows::FeedChange<'_>); 2] =
+        let changes: [(&[String], rows::ListChange<'_>); 2] =
             [(&joining, &join), (&leaving, &leave)];
         for (ids, change) in changes {
             for ids in ids.chunks(rows::UPDATE_BATCH_ROWS) {
@@ -270,6 +270,8 @@ impl EmbeddingsDb {
         // regardless of prior state.  The service processes one message at a time
         // on a single thread, so this two-step operation is effectively atomic from
         // the application's perspective.
+        let mut entry = entry;
+        self.assign_topics(&mut entry);
         self.ensure_owned()?;
         rows::delete(&self.table, filter::id(&entry.id))
             .await
@@ -300,6 +302,10 @@ impl EmbeddingsDb {
     ) -> Result<(), EmbeddingsError> {
         if entries.is_empty() {
             return Ok(());
+        }
+        let mut entries = entries;
+        for entry in &mut entries {
+            self.assign_topics(entry);
         }
 
         let batch = entries_to_batch(entries, &self.schema)?;

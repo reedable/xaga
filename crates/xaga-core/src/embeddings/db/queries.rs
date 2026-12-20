@@ -381,15 +381,25 @@ impl EmbeddingsDb {
         Ok(entries)
     }
 
-    /// The Entries and annotations that match `criteria`, with their summaries.
-    /// The rows that match `criteria`, each with the Feed IDs its row records:
-    /// `None` until recovery has filled Feed membership for the row.
+    /// The Entries and annotations outside Trash that match `criteria`.
     pub(crate) async fn list_embedded_matching(
         &self,
         criteria: &EntityCriteria,
-    ) -> Result<Vec<(crate::types::EmbeddedEntry, Option<Vec<String>>)>, EmbeddingsError> {
-        let matching = self.criteria_filter(criteria)?;
+    ) -> Result<Vec<IndexedRow>, EmbeddingsError> {
+        self.list_indexed(self.criteria_filter(criteria)?).await
+    }
+
+    /// The Entries and annotations outside Trash that belong to some Topic.
+    pub(crate) async fn list_topic_members(&self) -> Result<Vec<IndexedRow>, EmbeddingsError> {
+        self.list_indexed(
+            filter::kind_in(&[Kind::Entry, Kind::Annotation]).and(filter::in_some_topic()),
+        )
+        .await
+    }
+
+    async fn list_indexed(&self, matching: Filter) -> Result<Vec<IndexedRow>, EmbeddingsError> {
         let mut columns = Self::SUMMARY_COLUMNS.to_vec();
+        columns.push("topics");
         if self.table.schema().await?.field_with_name("feeds").is_ok() {
             columns.push("feeds");
         }
@@ -407,19 +417,25 @@ impl EmbeddingsDb {
             let Some(columns) = BatchSummaryColumns::from_batch(batch) else {
                 return Err(EmbeddingsError::Parse("unexpected summary columns".into()));
             };
-            let feeds = batch
-                .column_by_name("feeds")
-                .and_then(|column| column.as_any().downcast_ref::<ListArray>());
+            let list = |name: &str| {
+                batch
+                    .column_by_name(name)
+                    .and_then(|column| column.as_any().downcast_ref::<ListArray>())
+            };
+            let (feeds, topics) = (list("feeds"), list("topics"));
             items.extend((0..batch.num_rows()).map(|row| {
-                (
-                    crate::types::EmbeddedEntry {
+                IndexedRow {
+                    row: crate::types::EmbeddedEntry {
                         kind: columns.kind_at(row),
                         reference: columns.reference_at(row),
                         entry: columns.summary_at(row),
                         similarity: 0.0,
                     },
-                    feeds.and_then(|feeds| list_at(feeds, row)),
-                )
+                    feed_ids: feeds.and_then(|feeds| list_at(feeds, row)),
+                    topic_ids: topics
+                        .and_then(|topics| list_at(topics, row))
+                        .unwrap_or_default(),
+                }
             }));
         }
         Ok(items)
@@ -591,6 +607,14 @@ impl EmbeddingsDb {
         }
         if !criteria.colors.is_empty() {
             matching = matching.and(filter::color_in(&criteria.colors));
+        }
+        if !criteria.topic_ids.is_empty() {
+            matching = matching.and(match criteria.topic_match {
+                TagMatch::All => {
+                    filter::all(criteria.topic_ids.iter().map(|id| filter::in_topic(id)))
+                }
+                TagMatch::Any => filter::in_any_topic(&criteria.topic_ids),
+            });
         }
         if !criteria.text.is_empty() {
             matching = matching.and(filter::contains_text(&criteria.text));

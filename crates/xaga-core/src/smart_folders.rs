@@ -14,9 +14,8 @@ use crate::{
     library_writer::{LibraryWriter, WriteToken},
     persistence::{entries::is_safe_id, topics::TopicsError},
     pins::{PinTarget, Pins, PinsError},
-    query::topics::{topic_list_entity, topic_matches, topic_threshold},
     tags::{Tags, TagsError},
-    types::{EmbeddedEntry, Kind, ListEntity},
+    types::ListEntity,
 };
 
 const MAX_STORE_BYTES: u64 = 1024 * 1024;
@@ -515,52 +514,18 @@ pub(crate) async fn evaluate_within(
             .read_status
             .map(|status| matches!(status, ReadStatus::Unread)),
         colors: criteria.colors,
+        topic_ids: result.topic_names.keys().cloned().collect(),
+        topic_match: match criteria.topic_match {
+            Match::All => TagMatch::All,
+            Match::Any => TagMatch::Any,
+        },
         text: String::new(),
         within: context.cloned().map(Box::new),
     };
-    if result.topic_names.is_empty() {
-        (result.unread_count, result.saved_count) = db.count_matching(&matching).await?;
-        if include_entities {
-            result.entities = db.list_matching(&matching).await?;
-        }
-    } else {
-        // Each Topic's query applies the other criteria; the folder takes the rows
-        // every Topic returns, or the rows any Topic returns, each once.
-        let topic_ids: Vec<String> = result.topic_names.keys().cloned().collect();
-        let mut members: Option<HashMap<(String, String), EmbeddedEntry>> = None;
-        for id in &topic_ids {
-            let threshold = topic_threshold(library_dir, id, writer).await?;
-            let rows = topic_matches(db, id, threshold, Some(&matching), None).await?;
-            let rows = rows
-                .into_iter()
-                .map(|row| ((row.reference.clone(), row.entry.id.clone()), row));
-            let current = match (members, criteria.topic_match) {
-                (None, _) => rows.collect(),
-                (Some(mut members), Match::All) => {
-                    let keys: HashSet<_> = rows.map(|(key, _)| key).collect();
-                    members.retain(|key, _| keys.contains(key));
-                    members
-                }
-                (Some(mut members), Match::Any) => {
-                    for (key, row) in rows {
-                        members.entry(key).or_insert(row);
-                    }
-                    members
-                }
-            };
-            if current.is_empty() && criteria.topic_match == Match::All {
-                return Ok(result);
-            }
-            members = Some(current);
-        }
-        for row in members.into_iter().flat_map(HashMap::into_values) {
-            result.unread_count += usize::from(row.kind == Kind::Entry && row.entry.is_unread);
-            let entity = topic_list_entity(row);
-            result.saved_count += usize::from(entity.is_saved);
-            if include_entities {
-                result.entities.push(entity);
-            }
-        }
+    // Each row records the Topics it belongs to, so Topics are criteria like Tags.
+    (result.unread_count, result.saved_count) = db.count_matching(&matching).await?;
+    if include_entities {
+        result.entities = db.list_matching(&matching).await?;
     }
     // Rows come in no fixed order, so order equal dates by id first.
     result.entities.sort_unstable_by(|a, b| a.id.cmp(&b.id));

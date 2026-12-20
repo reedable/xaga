@@ -5,6 +5,9 @@ mod queries;
 pub(crate) mod rows;
 mod schema;
 mod similarity;
+mod topic_scores;
+
+pub(crate) use topic_scores::topic_threshold;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -63,10 +66,21 @@ pub(crate) struct EntityCriteria {
     pub(crate) tag_match: TagMatch,
     pub(crate) is_unread: Option<bool>,
     pub(crate) colors: Vec<String>,
+    /// Topic IDs: a row must belong to every one, or to at least one, by `topic_match`.
+    pub(crate) topic_ids: Vec<String>,
+    pub(crate) topic_match: TagMatch,
     /// Lowercase words to find in the title, URL, or summary; empty finds every row.
     pub(crate) text: String,
     /// The criteria this query extends: a row must match them too.
     pub(crate) within: Option<Box<EntityCriteria>>,
+}
+
+/// An Entry or annotation row with the Feeds and Topics its row records.
+pub(crate) struct IndexedRow {
+    pub(crate) row: EmbeddedEntry,
+    /// `None` until recovery has filled Feed membership for the row.
+    pub(crate) feed_ids: Option<Vec<String>>,
+    pub(crate) topic_ids: Vec<String>,
 }
 
 /// The unread articles and the Saved articles and annotations that carry a Tag.
@@ -120,6 +134,9 @@ pub struct EmbeddingsDb {
     /// Set on a writer handle owned by a running library writer; see
     /// [`EmbeddingsDb::guard_mutations`].
     ownership: Option<crate::library_writer::Ownership>,
+    /// The loaded Topics that rows written through this handle are scored against;
+    /// `None` until loaded. Shared by the handle's clones.
+    topic_scorer: Arc<std::sync::RwLock<Option<topic_scores::TopicScorer>>>,
 }
 
 #[cfg(test)]

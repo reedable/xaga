@@ -128,8 +128,22 @@ through these storage contracts:
   retiring its deletion record.
 - **LanceDB** is the queryable index for the library. The library files are authoritative, and every index column must be reconstructible from them.
 
-Topic results are derived from embedding similarity. The Entry row’s
-`items` list continues to track its annotations for index recovery.
+The Entry row’s `items` list continues to track its annotations for index
+recovery.
+
+Each Entry and annotation row’s `topics` list holds the IDs of the Topics it
+belongs to: those whose vector has a cosine similarity with the row’s vector at
+or above the Topic’s saved threshold. A row without a vector belongs to none.
+The embedding service loads every Topic file’s threshold with the Topic’s
+stored vector when it starts and when recovery starts, and scores each row as it
+writes it
+([`topic_scores.rs`](../../../crates/xaga-core/src/embeddings/db/topic_scores.rs)).
+When a Topic’s vector or threshold changes, it scores every row against that
+Topic and rewrites the rows that joined or left; a deleted Topic is removed
+from every row. Each recovery scores every row and corrects the rows that
+differ. Topic counts, Topic lists, and Smart Folders read the list, so they agree
+on every row; a Topic list orders its rows by similarity. Until the first
+recovery after this change, rows keep the values written by earlier versions.
 
 The Entry row’s `feeds` list holds the IDs of the Feeds whose `.atom` lists the
 article. Rewriting a row from its Entry file keeps the list. Adding or
