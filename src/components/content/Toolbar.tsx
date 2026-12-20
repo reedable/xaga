@@ -452,10 +452,12 @@ export function Toolbar({
                   <div className={css.Favicon}>
                     <img
                       src={displayFavicon}
-                      width={16}
-                      height={16}
                       alt="Show original site"
-                      style={{ margin: "0 2px" }}
+                      style={{
+                        width: "1rem",
+                        height: "1rem",
+                        margin: "0 0.125rem",
+                      }}
                     />
                   </div>
                 ) : (

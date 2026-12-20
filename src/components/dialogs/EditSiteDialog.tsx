@@ -70,7 +70,7 @@ export default function EditSiteDialog({
             display: "flex",
             flexDirection: "column",
             gap: 2,
-            pt: "16px !important",
+            pt: "1rem !important",
           }}
         >
           <TextField

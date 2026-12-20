@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createRoot } from "react-dom/client";
 import ErrorSinkProvider from "./providers/ErrorSinkProvider";
 import App from "./App";
+import RemStyles from "./theme/RemStyles";
 import type { CollectionFilter } from "./collectionFilter";
 import "@reedable/lliwio-css/colors.css";
 import "@reedable/lliwio-css/semanticColors.css";
@@ -80,16 +81,20 @@ window.addEventListener("popstate", () =>
 
 createRoot(root!).render(
   // <StrictMode>
-  <PlatformContext.Provider value={platform}>
-    <ErrorSinkProvider subscribeErrors={platform.onError}>
-      <SettingsProvider>
-        <AppearanceProvider handleMenuActions={entryPoint !== "error-console"}>
-          <EmbeddingStartupProvider>
-            <App entryPoint={entryPoint} />
-          </EmbeddingStartupProvider>
-        </AppearanceProvider>
-      </SettingsProvider>
-    </ErrorSinkProvider>
-  </PlatformContext.Provider>
+  <RemStyles>
+    <PlatformContext.Provider value={platform}>
+      <ErrorSinkProvider subscribeErrors={platform.onError}>
+        <SettingsProvider>
+          <AppearanceProvider
+            handleMenuActions={entryPoint !== "error-console"}
+          >
+            <EmbeddingStartupProvider>
+              <App entryPoint={entryPoint} />
+            </EmbeddingStartupProvider>
+          </AppearanceProvider>
+        </SettingsProvider>
+      </ErrorSinkProvider>
+    </PlatformContext.Provider>
+  </RemStyles>
   // </StrictMode>
 );
