@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -161,6 +162,12 @@ fn collection_matches(counts: HashMap<String, usize>) -> Vec<CollectionMatches> 
         .collect()
 }
 
+/// The time since `mark`, which moves to now.
+fn lap(mark: &mut Instant) -> Duration {
+    let now = Instant::now();
+    now.duration_since(std::mem::replace(mark, now))
+}
+
 /// Matches `filter` once and counts it against every Collection. `state` is the
 /// All, Unread, or Saved choice, which limits the numbers but not `keys`.
 pub async fn match_library(
@@ -172,7 +179,10 @@ pub async fn match_library(
     as_of: &str,
     writer: Option<&LibraryWriter>,
 ) -> std::io::Result<LibraryMatches> {
+    let started = Instant::now();
+    let mut mark = started;
     let matches = list_matches(library_dir, db, filter).await?;
+    let matching_time = lap(&mut mark);
     let ids = matches.iter().map(|item| item.id.clone()).collect();
     let passing: Vec<&Match> = matches.iter().filter(|item| item.passes(state)).collect();
     let passing_ids: HashSet<&str> = passing.iter().map(|item| item.id.as_str()).collect();
@@ -211,6 +221,8 @@ pub async fn match_library(
         }
     }
 
+    let site_tag_time = lap(&mut mark);
+
     // A Feed counts its members the same way it counts unread articles.
     let feed_ids = FeedStateIds {
         unread: entry_ids.clone(),
@@ -224,7 +236,8 @@ pub async fn match_library(
             id: feed.id,
             count: feed.unread_count,
         })
-        .collect();
+        .collect::<Vec<_>>();
+    let feed_time = lap(&mut mark);
 
     let mut topic_counts = Vec::new();
     for topic in topics::list_topics_with_writer(library_dir, writer)
@@ -250,6 +263,8 @@ pub async fn match_library(
         });
     }
 
+    let topic_time = lap(&mut mark);
+
     let mut smart_folders = Vec::new();
     for folder in crate::smart_folders::list(library_dir)
         .await
@@ -269,8 +284,32 @@ pub async fn match_library(
         smart_folders.push(CollectionMatches { id, count });
     }
 
+    let folder_time = lap(&mut mark);
+
     let history =
         reading_history::count_entries_among(library_dir, periods, as_of, &entry_ids).await?;
+
+    let history_time = lap(&mut mark);
+
+    // Users send logs: record only durations and counts, never what was filtered.
+    log::info!(
+        "match_library took {} ms: matching {} ms ({} items, {} tags, words: {}), \
+         sites and tags {} ms, {} feeds {} ms, {} topics {} ms, \
+         {} smart folders {} ms, history {} ms",
+        started.elapsed().as_millis(),
+        matching_time.as_millis(),
+        matches.len(),
+        filter.tag_ids.len(),
+        !filter.text.trim().is_empty(),
+        site_tag_time.as_millis(),
+        feeds.len(),
+        feed_time.as_millis(),
+        topic_counts.len(),
+        topic_time.as_millis(),
+        smart_folders.len(),
+        folder_time.as_millis(),
+        history_time.as_millis(),
+    );
 
     Ok(LibraryMatches {
         ids,
