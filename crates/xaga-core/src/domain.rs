@@ -355,6 +355,10 @@ pub struct Feed {
     pub saved_count: usize,
     /// The feed's entries, as references (`ManagedCollection<Entry>` membership).
     pub members: Vec<Reference>,
+    /// The article IDs the saved `.atom` lists, when a Feed write read them, so the
+    /// index can record each article's Feeds. Never sent to the frontend.
+    #[serde(skip)]
+    pub member_ids: Option<Vec<String>>,
 }
 
 impl Entity for Feed {

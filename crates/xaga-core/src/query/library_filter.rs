@@ -43,6 +43,8 @@ pub(crate) struct Match {
     pub(crate) id: String,
     url: String,
     tag_ids: Vec<String>,
+    /// The Feeds whose `.atom` lists the item; `None` until the index has them.
+    feed_ids: Option<Vec<String>>,
     is_unread: bool,
     is_saved: bool,
 }
@@ -100,7 +102,7 @@ async fn list_matches(
         .map_err(std::io::Error::other)?;
     Ok(rows
         .into_iter()
-        .map(|row| {
+        .map(|(row, feed_ids)| {
             let reference = (row.kind == Kind::Annotation).then_some(row.reference);
             Match {
                 is_saved: crate::saved::embedded_is_saved(
@@ -115,6 +117,7 @@ async fn list_matches(
                     .as_deref()
                     .map(<[String]>::to_vec)
                     .unwrap_or_default(),
+                feed_ids,
                 is_unread: row.entry.is_unread,
                 id: row.entry.id,
                 url: row.entry.url,
@@ -229,20 +232,33 @@ pub async fn match_library(
 
     let site_tag_time = lap(&mut mark);
 
-    // A Feed counts its members the same way it counts unread articles.
-    let feed_ids = FeedStateIds {
-        unread: entry_ids.clone(),
-        saved: HashSet::new(),
+    // Each article row records the Feeds that list it, so Feeds count like Tags.
+    // Until recovery has filled that in, the Feed files are read instead.
+    let entries = || passing.iter().filter(|item| item.kind == Kind::Entry);
+    let indexed = entries().all(|item| item.feed_ids.is_some());
+    let feeds = if indexed {
+        let mut feeds: HashMap<String, usize> = HashMap::new();
+        for item in entries() {
+            for id in item.feed_ids.iter().flatten() {
+                *feeds.entry(id.clone()).or_default() += 1;
+            }
+        }
+        collection_matches(feeds)
+    } else {
+        let feed_ids = FeedStateIds {
+            unread: entry_ids.clone(),
+            saved: HashSet::new(),
+        };
+        feeds::list_feeds_with_writer(library_dir, &feed_ids, writer)
+            .await
+            .map_err(std::io::Error::other)?
+            .into_iter()
+            .map(|feed| CollectionMatches {
+                id: feed.id,
+                count: feed.unread_count,
+            })
+            .collect::<Vec<_>>()
     };
-    let feeds = feeds::list_feeds_with_writer(library_dir, &feed_ids, writer)
-        .await
-        .map_err(std::io::Error::other)?
-        .into_iter()
-        .map(|feed| CollectionMatches {
-            id: feed.id,
-            count: feed.unread_count,
-        })
-        .collect::<Vec<_>>();
     let feed_time = lap(&mut mark);
 
     let mut topic_counts = Vec::new();
@@ -308,7 +324,7 @@ pub async fn match_library(
     // Users send logs: record only durations and counts, never what was filtered.
     log::info!(
         "match_library took {} ms: matching {} ms ({} items, {} tags, words: {}), \
-         sites and tags {} ms, {} feeds {} ms, {} topics {} ms, \
+         sites and tags {} ms, {} feeds {} ms ({}), {} topics {} ms, \
          {} smart folders {} ms, history {} ms",
         started.elapsed().as_millis(),
         matching_time.as_millis(),
@@ -318,6 +334,7 @@ pub async fn match_library(
         site_tag_time.as_millis(),
         feeds.len(),
         feed_time.as_millis(),
+        if indexed { "index" } else { "files" },
         topic_counts.len(),
         topic_time.as_millis(),
         smart_folders.len(),
@@ -363,9 +380,76 @@ mod tests {
             is_trashed: false,
             topics: vec![],
             entities: vec![],
+            feeds: vec![],
             checksum: String::new(),
             vector: None,
         }
+    }
+
+    #[tokio::test]
+    async fn feeds_count_from_the_index_once_it_records_them() {
+        let directory = tempfile::tempdir().unwrap();
+        let library = directory.path();
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>news</id><title>News</title><updated>2026-01-01T00:00:00Z</updated><entry><id>e</id><title>E</title><updated>2026-01-01T00:00:00Z</updated><link rel="alternate" href="https://a.example/1"/></entry></feed>"#;
+        let listed = crate::atom::entry_ids(&crate::atom::parse_atom(xml).unwrap()).remove(0);
+        let path = crate::library::feed_path(library, "news");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, xml).unwrap();
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        let mut quote = row("quote", Kind::Annotation, "", "", &[]);
+        quote.reference = listed.clone();
+        db.add_batch(vec![
+            row(&listed, Kind::Entry, "https://a.example/1", "", &[]),
+            row("other", Kind::Entry, "https://b.example/1", "", &[]),
+            quote,
+        ])
+        .await
+        .unwrap();
+        let counts = async |db: &EmbeddingsDb, state| {
+            let mut feeds = match_library(
+                library,
+                db,
+                &LibraryFilter::default(),
+                state,
+                vec![],
+                "2026-01-01T00:00:00Z",
+                None,
+            )
+            .await
+            .unwrap()
+            .feeds
+            .into_iter()
+            .filter(|feed| feed.count > 0)
+            .map(|feed| (feed.id, feed.count))
+            .collect::<Vec<_>>();
+            feeds.sort();
+            feeds
+        };
+
+        // Until recovery fills in the Feeds, the Feed files decide.
+        db.drop_column("feeds").await;
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        assert_eq!(counts(&db, EntityFilter::All).await, [("news".into(), 1)]);
+
+        let expected = HashMap::from([(listed.clone(), vec!["news".to_string()])]);
+        db.reconcile_feed_members(&expected).await.unwrap();
+        assert_eq!(counts(&db, EntityFilter::All).await, [("news".into(), 1)]);
+
+        // From then on the index decides, without reading the files.
+        db.set_feed_members("digest", &[listed.clone(), "other".into()])
+            .await
+            .unwrap();
+        assert_eq!(
+            counts(&db, EntityFilter::All).await,
+            [("digest".into(), 2), ("news".into(), 1)]
+        );
+        db.set_unread_batch(&["other".to_string()], false)
+            .await
+            .unwrap();
+        assert_eq!(
+            counts(&db, EntityFilter::Unread).await,
+            [("digest".into(), 1), ("news".into(), 1)]
+        );
     }
 
     #[tokio::test]

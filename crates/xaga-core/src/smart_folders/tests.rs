@@ -724,6 +724,7 @@ async fn saved_count_at_design_scale() {
         tags: vec![],
         topics: vec![],
         entities: vec![],
+        feeds: vec![],
         is_unread: false,
         is_pinned: false,
         is_trashed: false,

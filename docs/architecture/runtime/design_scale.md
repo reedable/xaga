@@ -540,6 +540,12 @@ so their cost still grows with the library. Topic counting at the declared
 target is not measured. Neither test has Feeds or Reading History, and
 end-to-end latency in the app is unmeasured.
 
+Feeds are counted from the `feeds` list of the matching rows, so their cost
+grows with the matching items, not with the number of Feeds or their files. A
+log from a library with 104 Feeds and about 500 matching items showed 1.5 to
+2.2 s per match for reading the Feed files, before the index recorded Feed
+membership.
+
 ## Reading History queries
 
 Reading History retains completed visits on disk. The History query walks

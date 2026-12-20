@@ -279,7 +279,11 @@ shortcut and Trash lists are not filtered.
 context query. It returns the IDs of the items that match it, with the number
 for each Feed, Site, Topic, Tag, Smart Folder, and History period. Each Topic
 and Smart Folder query extends the context query, so it compares only items in
-the context. The ListView keeps the rows with the returned IDs, so a number and
+the context. Each matching article's row records the Feeds that list it, so
+Feeds, Sites, and Tags are counted from the matching rows without another query.
+Until recovery has recorded the Feeds of every matching article, the Feed files
+are read instead; see [Feed membership in the
+index](library_layout.md#data-ownership-and-derived-indexes). The ListView keeps the rows with the returned IDs, so a number and
 its list agree. History pages are matched by `list_history_entries`, which
 checks words in Rust. The cost grows with the number of Topics and with the
 library; see [library filter
@@ -294,7 +298,8 @@ Only one match runs at a time. Changes that arrive during it share the next
 one, because a started match cannot be cancelled.
 
 The log records how long each step of a match takes, and how long each Smart
-Folder evaluation takes. Users send these logs, so the lines hold only durations
+Folder evaluation takes. The Feed step also says whether it counted from the
+index or read the Feed files. Users send these logs, so the lines hold only durations
 and counts, never filter words, names, or IDs.
 
 While Index documents is off or the index is initializing, there are no numbers,

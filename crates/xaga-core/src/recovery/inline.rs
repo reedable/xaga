@@ -166,6 +166,12 @@ async fn process_inline(
         }
     }
 
+    if let Some(members) = &residue.feed_members {
+        if let Err(error) = db.reconcile_feed_members(members).await {
+            report.errors.push(format!("Feed membership: {error}"));
+        }
+    }
+
     for feed in &residue.to_embed_feeds {
         if let Err(error) = sync_feed_row(feed, db).await {
             report

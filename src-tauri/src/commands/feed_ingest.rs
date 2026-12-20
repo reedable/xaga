@@ -118,7 +118,17 @@ pub(crate) fn queue_feeds_indexing(
 ) {
     let (feeds, articles) = combine(saved);
     state.enqueue_entries(Tier::Interactive, articles);
-    for feed in feeds {
+    for mut feed in feeds {
+        // After the new articles' rows, on their tier, so those rows get the Feed too.
+        if let Some(members) = feed.member_ids.take() {
+            state.enqueue(
+                Tier::Interactive,
+                Message::SetFeedMembers {
+                    id: feed.id.clone(),
+                    members,
+                },
+            );
+        }
         state.enqueue(feed_tier, Message::Upsert(Payload::Feed(feed)));
     }
 }
@@ -218,6 +228,7 @@ mod tests {
             unread_count: 0,
             saved_count: 0,
             members: Vec::new(),
+            member_ids: None,
         };
         let saved = vec![
             (feed("first"), articles.by_ref().take(2).collect()),

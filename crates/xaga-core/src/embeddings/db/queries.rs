@@ -14,6 +14,16 @@ fn validate_tag_ids(ids: &[String]) -> Result<(), EmbeddingsError> {
     Ok(())
 }
 
+/// The strings of a list cell, or `None` when the cell is null.
+fn list_at(array: &ListArray, row: usize) -> Option<Vec<String>> {
+    if array.is_null(row) {
+        return None;
+    }
+    let values = array.value(row);
+    let values = values.as_any().downcast_ref::<StringArray>()?;
+    Some(values.iter().flatten().map(str::to_owned).collect())
+}
+
 fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
     let get_str = |name: &str| -> String {
         batch
@@ -73,6 +83,7 @@ fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
         tags: read_list("tags"),
         topics: read_list("topics"),
         entities: read_list("items"),
+        feeds: read_list("feeds"),
         is_unread: get_bool("is_unread"),
         is_pinned: get_bool("is_pinned"),
         is_trashed: get_bool("is_trashed"),
@@ -213,7 +224,10 @@ impl EmbeddingsDb {
         self.scan_ids(self.visible(matching, None)).await
     }
 
-    async fn scan_ids(&self, matching: Filter) -> Result<HashSet<String>, EmbeddingsError> {
+    pub(super) async fn scan_ids(
+        &self,
+        matching: Filter,
+    ) -> Result<HashSet<String>, EmbeddingsError> {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
@@ -368,15 +382,21 @@ impl EmbeddingsDb {
     }
 
     /// The Entries and annotations that match `criteria`, with their summaries.
+    /// The rows that match `criteria`, each with the Feed IDs its row records:
+    /// `None` until recovery has filled Feed membership for the row.
     pub(crate) async fn list_embedded_matching(
         &self,
         criteria: &EntityCriteria,
-    ) -> Result<Vec<crate::types::EmbeddedEntry>, EmbeddingsError> {
+    ) -> Result<Vec<(crate::types::EmbeddedEntry, Option<Vec<String>>)>, EmbeddingsError> {
         let matching = self.criteria_filter(criteria)?;
+        let mut columns = Self::SUMMARY_COLUMNS.to_vec();
+        if self.table.schema().await?.field_with_name("feeds").is_ok() {
+            columns.push("feeds");
+        }
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .select(Select::columns(&columns))
             .only_if_expr(self.visible(matching, None).into_expr())
             .execute()
             .await?
@@ -387,16 +407,55 @@ impl EmbeddingsDb {
             let Some(columns) = BatchSummaryColumns::from_batch(batch) else {
                 return Err(EmbeddingsError::Parse("unexpected summary columns".into()));
             };
-            items.extend(
-                (0..batch.num_rows()).map(|row| crate::types::EmbeddedEntry {
-                    kind: columns.kind_at(row),
-                    reference: columns.reference_at(row),
-                    entry: columns.summary_at(row),
-                    similarity: 0.0,
-                }),
-            );
+            let feeds = batch
+                .column_by_name("feeds")
+                .and_then(|column| column.as_any().downcast_ref::<ListArray>());
+            items.extend((0..batch.num_rows()).map(|row| {
+                (
+                    crate::types::EmbeddedEntry {
+                        kind: columns.kind_at(row),
+                        reference: columns.reference_at(row),
+                        entry: columns.summary_at(row),
+                        similarity: 0.0,
+                    },
+                    feeds.and_then(|feeds| list_at(feeds, row)),
+                )
+            }));
         }
         Ok(items)
+    }
+
+    /// Every Entry row's Feed IDs, sorted; `None` where they were never filled.
+    pub(crate) async fn feed_memberships(
+        &self,
+    ) -> Result<HashMap<String, Option<Vec<String>>>, EmbeddingsError> {
+        let batches: Vec<RecordBatch> = self
+            .table
+            .query()
+            .only_if_expr(filter::kind(Kind::Entry).into_expr())
+            .select(Select::columns(&["id", "feeds"]))
+            .execute()
+            .await?
+            .try_collect()
+            .await?;
+        let mut memberships = HashMap::new();
+        for batch in &batches {
+            let ids = batch
+                .column_by_name("id")
+                .and_then(|column| column.as_any().downcast_ref::<StringArray>());
+            let feeds = batch
+                .column_by_name("feeds")
+                .and_then(|column| column.as_any().downcast_ref::<ListArray>());
+            let Some(ids) = ids else { continue };
+            for row in 0..batch.num_rows() {
+                let mut feeds = feeds.and_then(|feeds| list_at(feeds, row));
+                if let Some(feeds) = &mut feeds {
+                    feeds.sort();
+                }
+                memberships.insert(ids.value(row).to_owned(), feeds);
+            }
+        }
+        Ok(memberships)
     }
 
     /// Bounded ordered candidate IDs for resumable rename; assignments keep their IDs.

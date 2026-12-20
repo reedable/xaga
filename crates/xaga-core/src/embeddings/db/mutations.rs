@@ -173,6 +173,89 @@ impl EmbeddingsDb {
             .await
     }
 
+    /// Makes `members`, the article IDs the Feed's `.atom` lists, the only Entry
+    /// rows that carry `feed_id`. Rows that already agree are not rewritten.
+    pub(crate) async fn set_feed_members(
+        &self,
+        feed_id: &str,
+        members: &[String],
+    ) -> Result<(), EmbeddingsError> {
+        let members: HashSet<&str> = members.iter().map(String::as_str).collect();
+        let current = self
+            .scan_ids(filter::kind(Kind::Entry).and(filter::in_feed(feed_id)))
+            .await?;
+        let joining: Vec<String> = members
+            .iter()
+            .filter(|id| !current.contains(**id))
+            .map(|id| (*id).to_owned())
+            .collect();
+        let leaving: Vec<String> = current
+            .into_iter()
+            .filter(|id| !members.contains(id.as_str()))
+            .collect();
+        let join = |_: &str, feeds: &[String]| -> Vec<String> {
+            let mut feeds = feeds.to_vec();
+            if !feeds.iter().any(|feed| feed == feed_id) {
+                feeds.push(feed_id.to_owned());
+                feeds.sort();
+            }
+            feeds
+        };
+        let leave = |_: &str, feeds: &[String]| -> Vec<String> {
+            feeds
+                .iter()
+                .filter(|feed| *feed != feed_id)
+                .cloned()
+                .collect()
+        };
+        let changes: [(&[String], rows::FeedChange<'_>); 2] =
+            [(&joining, &join), (&leaving, &leave)];
+        for (ids, change) in changes {
+            for ids in ids.chunks(rows::UPDATE_BATCH_ROWS) {
+                self.update_rows(
+                    filter::kind(Kind::Entry).and(filter::id_in(ids)),
+                    &rows::RowUpdate {
+                        feeds: Some(change),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Gives every Entry row the Feed IDs that `expected` lists for it, sorted, and
+    /// none when it is absent. `expected` must come from every `.atom` file.
+    /// Returns the number of rows corrected.
+    pub(crate) async fn reconcile_feed_members(
+        &self,
+        expected: &HashMap<String, Vec<String>>,
+    ) -> Result<usize, EmbeddingsError> {
+        let stale: Vec<String> = self
+            .feed_memberships()
+            .await?
+            .into_iter()
+            .filter(|(id, feeds)| {
+                let wanted = expected.get(id).map(Vec::as_slice).unwrap_or_default();
+                feeds.as_deref() != Some(wanted)
+            })
+            .map(|(id, _)| id)
+            .collect();
+        let change = |id: &str, _: &[String]| expected.get(id).cloned().unwrap_or_default();
+        for ids in stale.chunks(rows::UPDATE_BATCH_ROWS) {
+            self.update_rows(
+                filter::kind(Kind::Entry).and(filter::id_in(ids)),
+                &rows::RowUpdate {
+                    feeds: Some(&change),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        }
+        Ok(stale.len())
+    }
+
     /// Inserts an embedding row, replacing any existing row with the same id.
     pub(crate) async fn upsert(&self, entry: EmbeddingEntry) -> Result<(), EmbeddingsError> {
         // Delete before insert rather than using merge_insert.

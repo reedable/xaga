@@ -3,7 +3,7 @@
 //! + deletes) is returned. Writable recovery first resumes durable tag conversions, then
 //! delegates source reads to persistence and streams ordinary repairs through the sink.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::embeddings::pipeline::annotation_checksum;
@@ -300,18 +300,38 @@ async fn repair_embeddings<S: RepairSink>(
     // date during recovery as well, since the source cannot restore a prior index time.
     let feed_dates = db.feed_dates().await?;
 
-    let (all_feeds, feeds_outcome) =
-        match crate::persistence::feeds::discover_feeds(library_dir, None, writer, "Feed recovery")
-            .await
-        {
-            Ok(result) => result,
-            Err(error) => {
-                log::warn!("recovery Feed discovery failed: {}", error.code());
-                (Vec::new(), WalkOutcome::Unreadable)
-            }
-        };
+    let (all_feeds, feeds_outcome) = match crate::persistence::feeds::discover_feeds(
+        library_dir,
+        None,
+        true,
+        writer,
+        "Feed recovery",
+    )
+    .await
+    {
+        Ok(result) => result,
+        Err(error) => {
+            log::warn!("recovery Feed discovery failed: {}", error.code());
+            (Vec::new(), WalkOutcome::Unreadable)
+        }
+    };
 
+    let mut all_feeds = all_feeds;
     let feed_ids: HashSet<String> = all_feeds.iter().map(|f| f.id.clone()).collect();
+
+    // Each article's Feeds, from every `.atom`. Only a complete walk can say that an
+    // article is in no Feed.
+    let mut feed_members: HashMap<String, Vec<String>> = HashMap::new();
+    for feed in &mut all_feeds {
+        for article in feed.member_ids.take().unwrap_or_default() {
+            let feeds = feed_members.entry(article).or_default();
+            if !feeds.contains(&feed.id) {
+                feeds.push(feed.id.clone());
+            }
+        }
+    }
+    feed_members.values_mut().for_each(|feeds| feeds.sort());
+    let feed_members = (feeds_outcome == WalkOutcome::Enumerated).then_some(feed_members);
 
     let to_embed_feeds: Vec<Feed> = all_feeds
         .into_iter()
@@ -371,6 +391,7 @@ async fn repair_embeddings<S: RepairSink>(
 
     Ok(RepairResidue {
         to_embed_feeds,
+        feed_members,
         to_delete,
         complete: source_reliable,
     })
@@ -417,6 +438,7 @@ mod tests {
             tags: vec![],
             topics: vec![],
             entities: vec![],
+            feeds: vec![],
             is_unread: false,
             is_pinned: false,
             is_trashed: false,
@@ -504,10 +526,15 @@ mod tests {
                 </feed>"#,
         )
         .unwrap();
-        let (feeds, _) =
-            crate::persistence::feeds::discover_feeds(dir.path(), None, None, "Feed recovery")
-                .await
-                .unwrap();
+        let (feeds, _) = crate::persistence::feeds::discover_feeds(
+            dir.path(),
+            None,
+            false,
+            None,
+            "Feed recovery",
+        )
+        .await
+        .unwrap();
         let feed = &feeds[0];
 
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
@@ -536,6 +563,53 @@ mod tests {
         let row = EmbeddingEntry::from_feed(&undated, None);
         let indexed_at = chrono::DateTime::parse_from_rfc3339(&row.updated_at).unwrap();
         assert!(indexed_at >= before && indexed_at <= chrono::Utc::now());
+    }
+
+    #[tokio::test]
+    async fn recovery_lists_each_article_with_the_feeds_that_list_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = |url: &str| {
+            format!(
+                r#"<entry><id>{url}</id><title>E</title><updated>2026-01-01T00:00:00Z</updated><link rel="alternate" href="{url}"/></entry>"#
+            )
+        };
+        let feed = |id: &str, entries: &[&str]| {
+            let path = library::feed_path(dir.path(), id);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let entries: String = entries.iter().map(|url| entry(url)).collect();
+            std::fs::write(
+                path,
+                format!(
+                    r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>{id}</id><title>{id}</title><updated>2026-01-01T00:00:00Z</updated>{entries}</feed>"#
+                ),
+            )
+            .unwrap();
+        };
+        feed("news", &["https://a.example/1", "https://a.example/2"]);
+        feed("digest", &["https://a.example/2"]);
+        let id = |url: &str| {
+            let xml = format!(
+                r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>x</id><title>x</title><updated>2026-01-01T00:00:00Z</updated>{}</feed>"#,
+                entry(url)
+            );
+            crate::atom::entry_ids(&crate::atom::parse_atom(&xml).unwrap()).remove(0)
+        };
+
+        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let mut sink = CollectingSink { articles: vec![] };
+        let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+            .await
+            .unwrap();
+        let members = residue.feed_members.unwrap();
+        assert_eq!(members.len(), 2);
+        assert_eq!(members[&id("https://a.example/1")], ["news"]);
+        assert_eq!(members[&id("https://a.example/2")], ["digest", "news"]);
+        assert!(
+            residue
+                .to_embed_feeds
+                .iter()
+                .all(|feed| feed.member_ids.is_none())
+        );
     }
 
     #[tokio::test]

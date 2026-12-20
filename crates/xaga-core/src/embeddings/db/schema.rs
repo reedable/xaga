@@ -46,6 +46,13 @@ pub(super) fn make_schema() -> Arc<Schema> {
         // Derived from kind, color, tags and items (`crate::saved::index_expression`) so
         // Saved is a bitmap-indexed predicate that reads no list column.
         Field::new("is_saved", DataType::Boolean, true),
+        // The Feeds whose `.atom` lists the Entry. Nullable so it can be added to an
+        // existing table without rewriting it; recovery fills it from the `.atom` files.
+        Field::new(
+            "feeds",
+            DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
+            true,
+        ),
     ]))
 }
 
@@ -85,6 +92,7 @@ pub(super) fn entries_to_batch(
     let mut tags_builder = ListBuilder::new(StringBuilder::new());
     let mut topics_builder = ListBuilder::new(StringBuilder::new());
     let mut entities_builder = ListBuilder::new(StringBuilder::new());
+    let mut feeds_builder = ListBuilder::new(StringBuilder::new());
 
     let mut vec_values: Vec<f32> = Vec::with_capacity(n * dim);
     let mut vec_validity: Vec<bool> = Vec::with_capacity(n);
@@ -125,6 +133,11 @@ pub(super) fn entries_to_batch(
             entities_builder.values().append_value(entity);
         }
         entities_builder.append(true);
+
+        for feed in &entry.feeds {
+            feeds_builder.values().append_value(feed);
+        }
+        feeds_builder.append(true);
 
         match entry.vector {
             Some(v) => {
@@ -168,6 +181,7 @@ pub(super) fn entries_to_batch(
             Arc::new(vector_array),
             Arc::new(BooleanArray::from(trashed)),
             Arc::new(BooleanArray::from(saved)),
+            Arc::new(feeds_builder.finish()),
         ],
     )?)
 }

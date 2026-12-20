@@ -99,6 +99,9 @@ pub struct EmbeddingEntry {
     /// interrupted write. Legacy Topic rows can still carry prior memberships
     /// from older caches. A missing or null column reads as empty.
     pub entities: Vec<String>,
+    /// For Entry rows: the Feeds whose `.atom` lists the Entry, as Feed IDs. Feed
+    /// membership is owned by the `.atom` files; see [`EmbeddingsDb::set_feed_members`].
+    pub feeds: Vec<String>,
     pub is_unread: bool,
     pub is_pinned: bool,
     pub is_trashed: bool,

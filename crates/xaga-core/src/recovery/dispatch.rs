@@ -168,6 +168,11 @@ pub(crate) async fn dispatch_recovery(
         residue.to_delete.len(),
     );
 
+    // After the row repairs queued above, so rows they create get their Feeds too.
+    if let Some(members) = residue.feed_members {
+        senders.enqueue(Tier::Maintenance, Message::ReconcileFeedMembers { members });
+    }
+
     // All deletes (entities + stale feed rows) as a single batch (one LanceDB version).
     senders.enqueue(
         Tier::Maintenance,

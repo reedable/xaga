@@ -84,6 +84,8 @@ impl EmbeddingEntry {
             // Reconciliation fills Topic and annotation relationships separately.
             topics: Vec::new(),
             entities: Vec::new(),
+            // Feed membership is set from the `.atom` files, never from the entity.
+            feeds: Vec::new(),
             is_unread: fields.is_unread,
             is_pinned: entity.is_pinned(),
             is_trashed: fields.is_trashed,
@@ -275,6 +277,7 @@ mod tests {
             unread_count: 1,
             saved_count: 0,
             members: vec![Reference::Entry { id: "entry".into() }],
+            member_ids: None,
         };
         let before = Utc::now();
         let row = EmbeddingEntry::from_feed(&feed, Some(vec![0.75]));

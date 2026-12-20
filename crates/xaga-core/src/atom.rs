@@ -853,6 +853,7 @@ pub(crate) fn atom_to_feed(
             .then(|| feed.updated().to_rfc3339()),
         is_pinned: false,
         members: vec![],
+        member_ids: None,
     }
 }
 

@@ -92,6 +92,17 @@ pub enum Message {
         id: String,
         response: tokio::sync::oneshot::Sender<Result<(), EmbeddingsError>>,
     },
+    /// Record that the Feed `id`'s `.atom` lists exactly `members`, as article IDs.
+    /// An empty list removes the Feed from every row, as when the Feed is removed.
+    SetFeedMembers {
+        id: String,
+        members: Vec<String>,
+    },
+    /// Give every Entry row the Feeds that `members`, read from every `.atom`, lists
+    /// for it: article ID to sorted Feed IDs.
+    ReconcileFeedMembers {
+        members: std::collections::HashMap<String, Vec<String>>,
+    },
     /// Reconcile the entity row before scheduling vector work.
     Upsert(Payload),
     /// Reconcile multiple rows. Article runs are written in bounded batches.
@@ -1439,6 +1450,23 @@ async fn handle_job(
             tag_changes.remove(&entity.id);
             if let Err(e) = db.delete_by_id(&entity.id).await {
                 log::error!("delete failed id={}: {e}", entity.id);
+            }
+        }
+        Message::SetFeedMembers { id, members } => {
+            if let Err(error) = db.set_feed_members(&id, &members).await {
+                log::error!("set_feed_members failed: {error}");
+                *correction_failed = true;
+            }
+        }
+        Message::ReconcileFeedMembers { members } => {
+            match db.reconcile_feed_members(&members).await {
+                Ok(corrected) => {
+                    log::info!("recovery: Feed membership corrected for {corrected} rows")
+                }
+                Err(error) => {
+                    log::error!("reconcile_feed_members failed: {error}");
+                    *correction_failed = true;
+                }
             }
         }
         Message::DeleteBatch { ids } => {

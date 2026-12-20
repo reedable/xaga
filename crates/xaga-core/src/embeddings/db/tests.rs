@@ -427,6 +427,7 @@ fn sample(id: &str, kind: &str, vector: Option<Vec<f32>>) -> EmbeddingEntry {
         tags: vec![],
         topics: vec!["topic-1".to_string(), "topic-2".to_string()],
         entities: vec![],
+        feeds: vec![],
         is_unread: true,
         is_pinned: true,
         is_trashed: false,
@@ -798,6 +799,7 @@ async fn saved_ids_are_the_entries_with_a_color_a_tag_or_an_annotation() {
         is_trashed: false,
         topics: vec![],
         entities: vec![],
+        feeds: vec![],
         checksum: String::new(),
         vector: None,
     };
@@ -1752,4 +1754,117 @@ async fn hostile_values_match_only_themselves_in_queries_counts_updates_and_dele
     for id in ["plain", "x", "a"] {
         assert!(db.get_entry(id).await.unwrap().is_some(), "{id}");
     }
+}
+
+async fn memberships(db: &EmbeddingsDb) -> HashMap<String, Option<Vec<String>>> {
+    db.feed_memberships().await.unwrap()
+}
+
+fn feeds(ids: &[&str]) -> Option<Vec<String>> {
+    Some(ids.iter().map(ToString::to_string).collect())
+}
+
+#[tokio::test]
+async fn feed_membership_follows_each_feed_and_survives_other_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let mut note = sample("note", "annotation", None);
+    note.reference = "a".into();
+    db.add_batch(vec![
+        sample("a", "entry", None),
+        sample("b", "entry", None),
+        sample("c", "entry", None),
+        note,
+    ])
+    .await
+    .unwrap();
+    let ids = |ids: &[&str]| ids.iter().map(ToString::to_string).collect::<Vec<_>>();
+
+    // An article without a row and an annotation are not given the Feed.
+    db.set_feed_members("f1", &ids(&["a", "b", "missing", "note"]))
+        .await
+        .unwrap();
+    db.set_feed_members("f2", &ids(&["b", "c"])).await.unwrap();
+    let rows = memberships(&db).await;
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows["a"], feeds(&["f1"]));
+    assert_eq!(rows["b"], feeds(&["f1", "f2"]));
+    assert_eq!(rows["c"], feeds(&["f2"]));
+    assert!(
+        db.get_entry("note")
+            .await
+            .unwrap()
+            .unwrap()
+            .feeds
+            .is_empty()
+    );
+
+    // Other column updates and rewrites of a read row keep the Feeds.
+    db.set_unread_batch(&["b".to_string()], false)
+        .await
+        .unwrap();
+    let row = db.get_entry("b").await.unwrap().unwrap();
+    assert!(!row.is_unread);
+    db.upsert(row).await.unwrap();
+    assert_eq!(memberships(&db).await["b"], feeds(&["f1", "f2"]));
+
+    // An article that leaves a Feed loses only that Feed.
+    db.set_feed_members("f1", &ids(&["b"])).await.unwrap();
+    let rows = memberships(&db).await;
+    assert_eq!(rows["a"], feeds(&[]));
+    assert_eq!(rows["b"], feeds(&["f1", "f2"]));
+
+    // A removed Feed leaves every row.
+    db.set_feed_members("f2", &[]).await.unwrap();
+    let rows = memberships(&db).await;
+    assert_eq!(rows["b"], feeds(&["f1"]));
+    assert_eq!(rows["c"], feeds(&[]));
+}
+
+#[tokio::test]
+async fn feed_membership_is_added_to_an_older_table_and_filled_by_reconciling() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    db.add_batch(vec![sample("a", "entry", None), sample("b", "entry", None)])
+        .await
+        .unwrap();
+    db.table.drop_columns(&["feeds"]).await.unwrap();
+
+    // A read-only handle on the older table reads no Feeds.
+    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let matching = old
+        .list_embedded_matching(&EntityCriteria::default())
+        .await
+        .unwrap();
+    assert_eq!(matching.len(), 2);
+    assert!(matching.iter().all(|(_, feeds)| feeds.is_none()));
+
+    // Opening it for writing adds the column, empty until recovery fills it.
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let rows = memberships(&db).await;
+    assert_eq!(rows["a"], None);
+    assert_eq!(rows["b"], None);
+    let matching = db
+        .list_embedded_matching(&EntityCriteria::default())
+        .await
+        .unwrap();
+    assert!(matching.iter().all(|(_, feeds)| feeds.is_none()));
+
+    let expected = HashMap::from([("a".to_string(), vec!["f1".to_string(), "f2".to_string()])]);
+    assert_eq!(db.reconcile_feed_members(&expected).await.unwrap(), 2);
+    let rows = memberships(&db).await;
+    assert_eq!(rows["a"], feeds(&["f1", "f2"]));
+    assert_eq!(rows["b"], feeds(&[]));
+    let matching = db
+        .list_embedded_matching(&EntityCriteria::default())
+        .await
+        .unwrap();
+    assert!(matching.iter().all(|(_, feeds)| feeds.is_some()));
+
+    // Rows that agree are left alone; a row whose Feeds drifted is corrected.
+    assert_eq!(db.reconcile_feed_members(&expected).await.unwrap(), 0);
+    db.set_feed_members("f3", &["b".to_string()]).await.unwrap();
+    assert_eq!(db.reconcile_feed_members(&expected).await.unwrap(), 1);
+    assert_eq!(memberships(&db).await["b"], feeds(&[]));
+    db.ensure_indexes().await.unwrap();
 }

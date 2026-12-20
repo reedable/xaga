@@ -201,6 +201,14 @@ pub(crate) fn has_any_tag(ids: &[String]) -> Filter {
     Filter(array_has_any(col("tags"), utf8_list(ids.iter().cloned())))
 }
 
+/// Rows whose `.atom` membership includes the Feed `id`.
+pub(crate) fn in_feed(id: &str) -> Filter {
+    Filter(datafusion_functions_nested::expr_fn::array_has(
+        col("feeds"),
+        lit(id),
+    ))
+}
+
 /// Rows whose title, URL, or summary contains `lowercase_text`, ignoring case. An
 /// annotation is found by its own text, not its article's, so only its title counts.
 pub(crate) fn contains_text(lowercase_text: &str) -> Filter {
