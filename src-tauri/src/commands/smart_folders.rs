@@ -78,15 +78,21 @@ pub async fn evaluate_smart_folder(
         .unwrap()
         .clone()
         .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+    let started = std::time::Instant::now();
     db.reload().await?;
-    Ok(smart_folders::evaluate(
+    let evaluation = smart_folders::evaluate(
         &path,
         folder,
         include_entities,
         state.writer().as_ref(),
         &db,
     )
-    .await?)
+    .await?;
+    log::info!(
+        "evaluate_smart_folder took {} ms (items listed: {include_entities})",
+        started.elapsed().as_millis()
+    );
+    Ok(evaluation)
 }
 
 #[tauri::command]

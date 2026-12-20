@@ -284,6 +284,10 @@ carries the Tags, and each Topic and Smart Folder is evaluated, so the cost grow
 with the library; see [library filter
 measurements](../runtime/design_scale.md#library-filter).
 
+The log records how long each step of a match takes, and how long each Smart
+Folder evaluation takes. Users send these logs, so the lines hold only durations
+and counts, never filter words, names, or IDs.
+
 While Index documents is off or the index is initializing, there are no numbers,
 Tags are unavailable, and words filter the listed rows.
 
