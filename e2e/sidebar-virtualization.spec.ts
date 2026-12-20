@@ -89,7 +89,8 @@ for (const height of [900, 480]) {
 test("Tab and Shift+Tab traverse virtual rows and leave the list at its boundaries", async ({
   page,
 }) => {
-  test.setTimeout(60_000);
+  // Every row is two Tab stops in each direction; CI takes most of a minute.
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 480 });
   await page.goto("/?scenario=sidebar-height");
   await waitForCaptureReady(page);

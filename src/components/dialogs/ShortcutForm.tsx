@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import type { PinTarget } from "../../pins";
+import { useShortcutLabel } from "./useShortcutLabel";
 import ShortcutDestination, {
   useShortcutSelection,
 } from "./ShortcutDestination";
@@ -28,6 +29,9 @@ export default function ShortcutForm({
   const { pushError } = useErrorSink();
   const readOnly = useLibraryReadOnly();
   const shortcut = useShortcutSelection(target);
+  // Held so that saving does not reword the dialog as it closes.
+  const label = useShortcutLabel(name, target);
+  const [title] = useState(label);
   const [saving, setSaving] = useState(false);
   const submit = async (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -44,7 +48,7 @@ export default function ShortcutForm({
   };
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <DialogTitle id={titleId}>Shortcut for “{name}”</DialogTitle>
+      <DialogTitle id={titleId}>{title}</DialogTitle>
       <DialogContent>
         <Box sx={{ pt: 1 }}>
           <ShortcutDestination

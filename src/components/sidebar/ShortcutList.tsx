@@ -1,5 +1,4 @@
 import {
-  Add,
   ErrorOutlined as UnavailableIcon,
   SavedSearch as SmartIcon,
   Feed as FeedIcon,
@@ -44,6 +43,7 @@ import {
 } from "../../types";
 import ExpandableList from "./ExpandableList";
 import css from "./ShortcutList.module.css";
+import HeaderAddIcon from "./HeaderAddIcon";
 import SidebarEntity from "./SidebarEntity";
 
 import type { PinTarget } from "../../pins";
@@ -143,7 +143,7 @@ export default function ShortcutList({
                 setCreateMenu(event.currentTarget);
               }}
             >
-              <Add fontSize="small" />
+              <HeaderAddIcon />
             </IconButton>
           </span>
         </Tooltip>

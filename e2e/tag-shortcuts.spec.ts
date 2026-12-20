@@ -129,6 +129,7 @@ test("deleting a pinned tag warns first and leaves a removable unavailable short
   await control(page, "list", "sidebar-tags-list")
     .getByRole("button", { name: "Actions for Outdoors" })
     .click();
+  await page.getByTestId("edit-tag").click();
   await page.getByTestId("delete-tag").click();
   const confirmation = page.getByRole("dialog");
   await expect(confirmation.getByTestId("pinned-warning")).toContainText(
@@ -152,6 +153,7 @@ test("deleting an unpinned tag shows no pinned warning", async ({ page }) => {
   await control(page, "list", "sidebar-tags-list")
     .getByRole("button", { name: "Actions for Projects" })
     .click();
+  await page.getByTestId("edit-tag").click();
   await page.getByTestId("delete-tag").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByTestId("pinned-warning")).toHaveCount(0);
