@@ -274,15 +274,19 @@ none are hidden, and the rest order by that number and then name. The native men
 follows. All items, Trash, and article shortcuts stay visible, and article
 shortcut and Trash lists are not filtered.
 
-`match_library` matches once
-(`crates/xaga-core/src/query/library_filter.rs`) and returns the IDs of the
-matching items with the number for each Feed, Site, Topic, Tag, Smart Folder,
-and History period. The ListView keeps the rows with those IDs, so a number and
-its list come from the same match. History pages are matched by
-`list_history_entries`. The words are matched in Rust against every item that
-carries the Tags, and each Topic and Smart Folder is evaluated, so the cost grows
-with the library; see [library filter
+`match_library`
+(`crates/xaga-core/src/query/library_filter.rs`) turns the Tags and words into a
+context query. It returns the IDs of the items that match it, with the number
+for each Feed, Site, Topic, Tag, Smart Folder, and History period. Each Topic
+and Smart Folder query extends the context query, so it compares only items in
+the context. The ListView keeps the rows with the returned IDs, so a number and
+its list agree. History pages are matched by `list_history_entries`, which
+checks words in Rust. The cost grows with the number of Topics and with the
+library; see [library filter
 measurements](../runtime/design_scale.md#library-filter).
+
+Only one match runs at a time. Changes that arrive during it share the next
+one, because a started match cannot be cancelled.
 
 The log records how long each step of a match takes, and how long each Smart
 Folder evaluation takes. Users send these logs, so the lines hold only durations

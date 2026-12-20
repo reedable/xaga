@@ -90,7 +90,7 @@ async fn evaluate_files(
     let mut topic_members: Option<HashSet<(String, String)>> = None;
     for id in &criteria.topic_ids {
         let threshold = topic_threshold(dir, id, None).await.unwrap();
-        let rows: HashSet<_> = topic_matches(db, id, threshold, None)
+        let rows: HashSet<_> = topic_matches(db, id, threshold, None, None)
             .await
             .unwrap()
             .into_iter()

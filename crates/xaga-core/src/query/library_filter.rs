@@ -6,11 +6,12 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::embeddings::EmbeddingsDb;
+use crate::embeddings::{EmbeddingsDb, EntityCriteria};
 use crate::library::reading_history::{self, HistoryPeriod};
 use crate::library_writer::LibraryWriter;
 use crate::persistence::feeds::{self, FeedStateIds};
 use crate::persistence::topics;
+use crate::query::topics::{topic_matches, topic_threshold};
 use crate::tags::Tags;
 use crate::types::{EntityFilter, Kind};
 
@@ -56,46 +57,49 @@ impl Match {
     }
 }
 
-/// Every Entry and annotation outside Trash that passes `filter`.
-pub(crate) async fn list_matches(
+/// The query that `filter` sets, which each Collection's query extends. `None`
+/// when a chosen Tag is gone, so nothing can match.
+async fn context(
     library_dir: &Path,
-    db: &EmbeddingsDb,
     filter: &LibraryFilter,
+) -> std::io::Result<Option<EntityCriteria>> {
+    let mut criteria = EntityCriteria {
+        text: filter.text.trim().to_lowercase(),
+        ..EntityCriteria::default()
+    };
+    if filter.tag_ids.is_empty() {
+        return Ok(Some(criteria));
+    }
+    let visible = Tags::read(library_dir)
+        .await
+        .map_err(std::io::Error::other)?
+        .snapshot();
+    let retired = filter
+        .tag_ids
+        .iter()
+        .any(|id| visible.deleting.contains(id) || !visible.tags.iter().any(|tag| &tag.id == id));
+    if retired {
+        return Ok(None);
+    }
+    criteria.tag_groups = visible.identity_groups(filter.tag_ids.iter().cloned());
+    Ok(Some(criteria))
+}
+
+/// Every Entry and annotation outside Trash that matches `context`.
+async fn list_matches(
+    db: &EmbeddingsDb,
+    context: Option<&EntityCriteria>,
 ) -> std::io::Result<Vec<Match>> {
-    let groups = if filter.tag_ids.is_empty() {
-        Vec::new()
-    } else {
-        let visible = Tags::read(library_dir)
-            .await
-            .map_err(std::io::Error::other)?
-            .snapshot();
-        let retired = filter.tag_ids.iter().any(|id| {
-            visible.deleting.contains(id) || !visible.tags.iter().any(|tag| &tag.id == id)
-        });
-        if retired {
-            return Ok(Vec::new());
-        }
-        visible.identity_groups(filter.tag_ids.iter().cloned())
+    let Some(context) = context else {
+        return Ok(Vec::new());
     };
     db.reload().await.map_err(std::io::Error::other)?;
-    let text = filter.text.trim().to_lowercase();
     let rows = db
-        .list_tagged_items(&groups)
+        .list_embedded_matching(context)
         .await
         .map_err(std::io::Error::other)?;
     Ok(rows
         .into_iter()
-        .filter(|row| {
-            let entry = &row.entry;
-            // An annotation is found by its own text, not its article's.
-            let annotation = row.kind == Kind::Annotation;
-            matches_text(
-                &entry.title,
-                (!annotation).then_some(entry.url.as_str()),
-                entry.summary.as_deref().filter(|_| !annotation),
-                &text,
-            )
-        })
         .map(|row| {
             let reference = (row.kind == Kind::Annotation).then_some(row.reference);
             Match {
@@ -125,7 +129,8 @@ pub async fn list_matching_entry_ids(
     db: &EmbeddingsDb,
     filter: &LibraryFilter,
 ) -> std::io::Result<HashSet<String>> {
-    Ok(list_matches(library_dir, db, filter)
+    let context = context(library_dir, filter).await?;
+    Ok(list_matches(db, context.as_ref())
         .await?
         .into_iter()
         .filter(|item| item.kind == Kind::Entry)
@@ -181,7 +186,8 @@ pub async fn match_library(
 ) -> std::io::Result<LibraryMatches> {
     let started = Instant::now();
     let mut mark = started;
-    let matches = list_matches(library_dir, db, filter).await?;
+    let context = context(library_dir, filter).await?;
+    let matches = list_matches(db, context.as_ref()).await?;
     let matching_time = lap(&mut mark);
     let ids = matches.iter().map(|item| item.id.clone()).collect();
     let passing: Vec<&Match> = matches.iter().filter(|item| item.passes(state)).collect();
@@ -244,25 +250,26 @@ pub async fn match_library(
         .await
         .map_err(std::io::Error::other)?
     {
-        let members = crate::query::topics::list_topic_entities_with_writer(
-            library_dir,
-            &topic.id,
-            EntityFilter::All,
-            crate::types::EntitySort::Similarity,
-            writer,
-        )
-        .await
-        .map_err(std::io::Error::other)?;
-        let count = members
-            .iter()
-            .filter(|item| passing_ids.contains(item.id.as_str()))
-            .count();
+        // The context query, extended by the Topic's similarity.
+        let count = match context.as_ref().filter(|_| !matches.is_empty()) {
+            Some(context) => {
+                let threshold = topic_threshold(library_dir, &topic.id, writer)
+                    .await
+                    .map_err(std::io::Error::other)?;
+                topic_matches(db, &topic.id, threshold, Some(context), Some(matches.len()))
+                    .await
+                    .unwrap_or_default()
+                    .iter()
+                    .filter(|item| passing_ids.contains(item.entry.id.as_str()))
+                    .count()
+            }
+            None => 0,
+        };
         topic_counts.push(CollectionMatches {
             id: topic.id,
             count,
         });
     }
-
     let topic_time = lap(&mut mark);
 
     let mut smart_folders = Vec::new();
@@ -272,15 +279,22 @@ pub async fn match_library(
     {
         let id = folder.id().to_owned();
         // A folder with missing criteria lists nothing.
-        let count = crate::smart_folders::evaluate(library_dir, folder, true, writer, db)
-            .await
-            .map_or(0, |evaluation| {
-                evaluation
-                    .entities()
-                    .iter()
-                    .filter(|item| passing_ids.contains(item.id.as_str()))
-                    .count()
-            });
+        let count = crate::smart_folders::evaluate_within(
+            library_dir,
+            folder,
+            true,
+            writer,
+            db,
+            context.as_ref(),
+        )
+        .await
+        .map_or(0, |evaluation| {
+            evaluation
+                .entities()
+                .iter()
+                .filter(|item| passing_ids.contains(item.id.as_str()))
+                .count()
+        });
         smart_folders.push(CollectionMatches { id, count });
     }
 
@@ -364,7 +378,27 @@ mod tests {
         );
         let funny = writer.create_tag("funny".into()).await.unwrap().tag.id;
         let db = EmbeddingsDb::open(library).await.unwrap();
-        for entry in [
+        let topic_path = crate::library::topic_path(library, "films");
+        std::fs::create_dir_all(topic_path.parent().unwrap()).unwrap();
+        std::fs::write(
+            topic_path,
+            "---\nid: films\ntitle: Films\nthreshold: 0.8\n---\n",
+        )
+        .unwrap();
+        let folder = serde_json::from_value(serde_json::json!({
+            "id": "00000000-0000-4000-8000-000000000001",
+            "name": "Films",
+            "criteria": { "topicIds": ["films"] },
+        }))
+        .unwrap();
+        writer
+            .edit_smart_folder(crate::smart_folders::SmartFolderEdit::Create { folder })
+            .await
+            .unwrap();
+        let mut topic = row("films", Kind::Topic, "", "", &[]);
+        topic.vector = Some(clustered(0, 0));
+        db.upsert(topic).await.unwrap();
+        for mut entry in [
             row(
                 "tagged",
                 Kind::Entry,
@@ -381,6 +415,7 @@ mod tests {
                 &[&funny],
             ),
         ] {
+            entry.vector = Some(clustered(0, 1));
             db.upsert(entry).await.unwrap();
         }
         let matched = async |tag_ids: Vec<String>, text: &str, state| {
@@ -410,10 +445,14 @@ mod tests {
         assert_eq!(tagged.all, 2);
         assert_eq!(tagged.tags[0].count, 2);
         assert_eq!(tagged.sites[0].id, "a.example");
+        assert_eq!(tagged.topics[0].count, 2);
+        assert_eq!(tagged.smart_folders[0].count, 2);
 
         // A summary and a URL match; an annotation matches by its own text only.
         let words = matched(vec![], "CITICORP", EntityFilter::All).await;
         assert_eq!(sorted(words.ids), ["plain", "tagged"]);
+        assert_eq!(words.topics[0].count, 2);
+        assert_eq!(words.smart_folders[0].count, 2);
 
         // The Unread choice limits the numbers and leaves the matching items.
         let unread = matched(vec![funny.clone()], "", EntityFilter::Unread).await;
@@ -496,6 +535,111 @@ mod tests {
                 println!(
                     "items={size} filter={name} matched={matched} median_ms={} runs_ms={times:?}",
                     times[1]
+                );
+            }
+        }
+    }
+
+    /// SplitMix64, so neighboring seeds give unrelated numbers.
+    fn mix(seed: u64) -> u64 {
+        let mut x = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        x ^ (x >> 31)
+    }
+
+    /// A vector near `cluster`'s direction, so a Topic there lists the cluster.
+    fn clustered(cluster: usize, row: usize) -> Vec<f32> {
+        let noise = |seed: u64| ((mix(seed) >> 40) as f32 / (1u64 << 24) as f32) - 0.5;
+        (0..384)
+            .map(|d| {
+                noise((cluster * 384 + d + 1) as u64)
+                    + 0.2 * noise(((row + 1) * 100_003 + d) as u64)
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    #[ignore = "explicit scaling measurement of Topic counting under a filter"]
+    async fn library_filter_topic_scaling() {
+        const TOPICS: usize = 171;
+        for size in [10_000usize, 40_000] {
+            let directory = tempfile::tempdir().unwrap();
+            let library = directory.path();
+            let writer = LibraryWriter::start(
+                library.into(),
+                crate::library::acquire_lock(library).unwrap(),
+            );
+            let funny = writer.create_tag("funny".into()).await.unwrap().tag.id;
+            let db = EmbeddingsDb::open_writer(library, &writer.lock())
+                .await
+                .unwrap();
+            let mut topics = Vec::new();
+            for topic in 0..TOPICS {
+                let id = format!("topic-{topic:03}");
+                let path = crate::library::topic_path(library, &id);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(
+                    path,
+                    format!("---\nid: {id}\ntitle: {id}\nthreshold: 0.8\n---\n"),
+                )
+                .unwrap();
+                let mut entry = row(&id, Kind::Topic, "", "", &[]);
+                entry.vector = Some(clustered(topic, size + topic));
+                topics.push(entry);
+            }
+            db.add_batch(topics).await.unwrap();
+            // 510 items carry the Tag, and 510 others contain the word.
+            let every = size / 510;
+            for base in (0..size).step_by(10_000) {
+                let rows = (base..base + 10_000)
+                    .map(|i| {
+                        let summary = if i % every == 1 && i / every < 510 {
+                            "A visit to the Citicorp Center".to_string()
+                        } else {
+                            "An ordinary summary of an article. ".repeat(6)
+                        };
+                        let tags: &[&str] = if i % every == 0 && i / every < 510 {
+                            &[&funny]
+                        } else {
+                            &[]
+                        };
+                        let url = format!("https://site{}.example/{i}", i % 500);
+                        let mut entry =
+                            row(&format!("item-{i:07}"), Kind::Entry, &url, &summary, tags);
+                        let cluster = (mix(i as u64) % TOPICS as u64) as usize;
+                        entry.vector = Some(clustered(cluster, i));
+                        entry
+                    })
+                    .collect();
+                db.add_batch(rows).await.unwrap();
+            }
+            db.ensure_indexes().await.unwrap();
+            for (name, tag_ids, text) in [
+                ("tag", vec![funny.clone()], ""),
+                ("words", vec![], "citicorp"),
+            ] {
+                let filter = LibraryFilter {
+                    tag_ids,
+                    text: text.into(),
+                };
+                let started = std::time::Instant::now();
+                let result = match_library(
+                    library,
+                    &db,
+                    &filter,
+                    EntityFilter::All,
+                    vec![],
+                    "2026-01-01T00:00:00Z",
+                    None,
+                )
+                .await
+                .unwrap();
+                let counted: usize = result.topics.iter().map(|topic| topic.count).sum();
+                println!(
+                    "items={size} topics={TOPICS} filter={name} matched={} counted={counted} ms={}",
+                    result.ids.len(),
+                    started.elapsed().as_millis()
                 );
             }
         }

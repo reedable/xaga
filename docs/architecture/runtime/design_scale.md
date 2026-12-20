@@ -502,28 +502,43 @@ file cache, or more visits per article.
 
 ## Library filter
 
-The [library filter](../library/pins.md#library-filter) finds every matching
-item and counts it for each collection
+The [library filter](../library/pins.md#library-filter) sets a context query
+that finds the matching items and that each Topic and Smart Folder query
+extends
 ([`match_library`](../../../crates/xaga-core/src/query/library_filter.rs)).
-The `library_filter_scaling` test there measured a release build on an
-Apple M1 Max with 32 GiB. Of the items, 10% were annotations, 1% carried
-the tag, and 0.1% contained the word. Medians of three runs:
+The measurements are release builds on an Apple M1 Max with 32 GiB, on a
+machine that was also doing other work.
+
+`library_filter_scaling` measures a library without Topics, so mostly the
+cost of finding the matching items. Of the items, 10% were annotations, 1%
+carried the tag, and 0.1% contained the word. Medians of three runs:
 
 | Items   | Tag (ms) | Words (ms) |
 | ------- | -------: | ---------: |
-| 20,000  |        3 |         10 |
-| 40,000  |        7 |         22 |
-| 80,000  |       12 |         41 |
-| 160,000 |       23 |         86 |
+| 20,000  |        8 |          9 |
+| 40,000  |       13 |         14 |
+| 80,000  |       15 |         16 |
+| 160,000 |       23 |         26 |
 
-Both grow linearly. Extrapolated to the declared target, a tag takes about
-0.3 s and words about 1.1 s. The extrapolation assumes the same shares of
-matching items and a warm file cache.
+Scaling the largest point in proportion gives about 0.3 s for either at the
+declared target, assuming the same shares of matching items and a warm file
+cache.
 
-The test library had no Topics, Feeds, Smart Folders, or Reading History.
-Their counting cost is unmeasured: each match reevaluates every Topic and
-Smart Folder and parses the Feed files. End-to-end latency in the app is
-also unmeasured.
+`library_filter_topic_scaling` adds 171 Topics, with 510 matching items. One
+run each, compared with querying each Topic over the whole library and then
+dropping the items outside the context:
+
+| Items, filter | Whole library (ms) | Extending the context (ms) |
+| ------------- | -----------------: | -------------------------: |
+| 10,000, tag   |              1,687 |                      1,010 |
+| 10,000, words |              1,686 |                      1,339 |
+| 40,000, tag   |              3,317 |                      1,086 |
+| 40,000, words |              3,333 |                      2,507 |
+
+Words cost more than a Tag because each Topic query checks the text again,
+so their cost still grows with the library. Topic counting at the declared
+target is not measured. Neither test has Feeds or Reading History, and
+end-to-end latency in the app is unmeasured.
 
 ## Reading History queries
 

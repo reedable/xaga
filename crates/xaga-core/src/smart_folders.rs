@@ -449,6 +449,18 @@ pub async fn evaluate(
     writer: Option<&LibraryWriter>,
     db: &EmbeddingsDb,
 ) -> Result<Evaluation, SmartFolderError> {
+    evaluate_within(library_dir, folder, include_entities, writer, db, None).await
+}
+
+/// [`evaluate`], extending the `context` query when there is one.
+pub(crate) async fn evaluate_within(
+    library_dir: &Path,
+    folder: SmartFolder,
+    include_entities: bool,
+    writer: Option<&LibraryWriter>,
+    db: &EmbeddingsDb,
+    context: Option<&EntityCriteria>,
+) -> Result<Evaluation, SmartFolderError> {
     let criteria = folder.criteria;
     let mut missing_topics = Vec::new();
     let mut missing_tags = Vec::new();
@@ -503,6 +515,8 @@ pub async fn evaluate(
             .read_status
             .map(|status| matches!(status, ReadStatus::Unread)),
         colors: criteria.colors,
+        text: String::new(),
+        within: context.cloned().map(Box::new),
     };
     if result.topic_names.is_empty() {
         (result.unread_count, result.saved_count) = db.count_matching(&matching).await?;
@@ -516,7 +530,7 @@ pub async fn evaluate(
         let mut members: Option<HashMap<(String, String), EmbeddedEntry>> = None;
         for id in &topic_ids {
             let threshold = topic_threshold(library_dir, id, writer).await?;
-            let rows = topic_matches(db, id, threshold, Some(&matching)).await?;
+            let rows = topic_matches(db, id, threshold, Some(&matching), None).await?;
             let rows = rows
                 .into_iter()
                 .map(|row| ((row.reference.clone(), row.entry.id.clone()), row));

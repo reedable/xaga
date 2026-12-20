@@ -57,12 +57,16 @@ pub(crate) enum TagMatch {
 /// Selects Entry and annotation rows. A row matches a Tag group by carrying any ID
 /// of the group, and must match every group or at least one by `tag_match`. It also
 /// matches each other criterion that is set.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct EntityCriteria {
     pub(crate) tag_groups: Vec<Vec<String>>,
     pub(crate) tag_match: TagMatch,
     pub(crate) is_unread: Option<bool>,
     pub(crate) colors: Vec<String>,
+    /// Lowercase words to find in the title, URL, or summary; empty finds every row.
+    pub(crate) text: String,
+    /// The criteria this query extends: a row must match them too.
+    pub(crate) within: Option<Box<EntityCriteria>>,
 }
 
 /// The unread articles and the Saved articles and annotations that carry a Tag.

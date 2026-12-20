@@ -61,7 +61,7 @@ pub async fn list_topic_entities_with_writer(
 ) -> Result<Vec<crate::types::ListEntity>, TopicsError> {
     let threshold = topic_threshold(library_dir, id, writer).await?;
     let matches = match crate::embeddings::EmbeddingsDb::open_readonly(library_dir).await {
-        Ok(db) => topic_matches(&db, id, threshold, None)
+        Ok(db) => topic_matches(&db, id, threshold, None, None)
             .await
             .unwrap_or_default(),
         Err(_) => Vec::new(),
@@ -116,6 +116,9 @@ pub(crate) async fn topic_matches(
     id: &str,
     threshold: f32,
     criteria: Option<&crate::embeddings::EntityCriteria>,
+    // At least as many as the rows `criteria` selects, when the caller knows it;
+    // otherwise the search counts them first.
+    limit: Option<usize>,
 ) -> Result<Vec<crate::types::EmbeddedEntry>, crate::embeddings::EmbeddingsError> {
     // The vector query's distance ceiling is exclusive, so query just below the saved
     // threshold and apply it exactly below; exact-threshold matches stay included. An
@@ -124,7 +127,7 @@ pub(crate) async fn topic_matches(
     let matches = db
         .search_related_matching(
             id,
-            None,
+            limit,
             Some(threshold - THRESHOLD_QUERY_MARGIN),
             None,
             None,

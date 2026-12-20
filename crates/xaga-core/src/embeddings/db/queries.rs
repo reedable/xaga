@@ -367,17 +367,12 @@ impl EmbeddingsDb {
         Ok(entries)
     }
 
-    /// Entries and annotations carrying every Tag group, with their summaries.
-    pub(crate) async fn list_tagged_items(
+    /// The Entries and annotations that match `criteria`, with their summaries.
+    pub(crate) async fn list_embedded_matching(
         &self,
-        groups: &[Vec<String>],
+        criteria: &EntityCriteria,
     ) -> Result<Vec<crate::types::EmbeddedEntry>, EmbeddingsError> {
-        let matching = self.tag_group_filter_for(
-            groups,
-            TagMatch::All,
-            crate::types::EntityFilter::All,
-            None,
-        )?;
+        let matching = self.criteria_filter(criteria)?;
         let batches: Vec<RecordBatch> = self
             .table
             .query()
@@ -537,6 +532,12 @@ impl EmbeddingsDb {
         }
         if !criteria.colors.is_empty() {
             matching = matching.and(filter::color_in(&criteria.colors));
+        }
+        if !criteria.text.is_empty() {
+            matching = matching.and(filter::contains_text(&criteria.text));
+        }
+        if let Some(within) = &criteria.within {
+            matching = matching.and(self.criteria_filter(within)?);
         }
         Ok(matching)
     }
