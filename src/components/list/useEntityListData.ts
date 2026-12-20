@@ -404,24 +404,48 @@ export function useEntityListData({
     !historyPeriod &&
     libraryFiltering &&
     libraryMatches === undefined;
+  // A list keeps the items it has accepted: managing one must not remove it.
+  // Another list, another filter, or Refresh starts again.
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  const membershipKey = JSON.stringify([
+    resultKey,
+    libraryFilter,
+    refreshRevision,
+  ]);
+  const [accepted, setAccepted] = useState<{
+    key: string;
+    matches: typeof libraryMatches;
+    ids: ReadonlySet<string>;
+  }>();
+  // Leaving a list forgets it, even before the next one's matches arrive.
+  if (accepted && accepted.key !== membershipKey && !libraryMatches)
+    setAccepted(undefined);
+  if (
+    libraryMatches &&
+    (accepted?.key !== membershipKey || accepted.matches !== libraryMatches)
+  )
+    setAccepted({
+      key: membershipKey,
+      matches: libraryMatches,
+      ids:
+        accepted?.key === membershipKey
+          ? new Set([...accepted.ids, ...libraryMatches.ids])
+          : libraryMatches.ids,
+    });
+  const acceptedIds =
+    accepted?.key === membershipKey ? accepted.ids : libraryMatches?.ids;
   const filterByLibrary = useCallback(
     <T extends ManagedEntity>(values: T[]) => {
       if (!libraryScoped) return values;
       if (libraryFiltering)
         return historyPeriod
           ? values
-          : values.filter(({ id }) => libraryMatches?.ids.has(id));
+          : values.filter(({ id }) => acceptedIds?.has(id));
       return libraryText
         ? values.filter((value) => entityMatchesTextFilter(value, libraryText))
         : values;
     },
-    [
-      libraryScoped,
-      libraryFiltering,
-      libraryMatches,
-      libraryText,
-      historyPeriod,
-    ]
+    [libraryScoped, libraryFiltering, acceptedIds, libraryText, historyPeriod]
   );
   const displayEntities = useMemo(() => {
     return filterByLibrary(entities).filter((entity) =>
@@ -770,6 +794,7 @@ export function useEntityListData({
   }, [historyPeriod, platform, pushError, requestEntities, selectedScope]);
 
   const handleRefresh = useCallback(async () => {
+    setRefreshRevision((revision) => revision + 1);
     newFeedRef.current = undefined;
     if (
       historyPeriod ||
@@ -929,6 +954,12 @@ export function useEntityListData({
       }
       setEntities((prev) =>
         prev.map((value) => (value.id === oldId ? entity : value))
+      );
+      // The replacement keeps its predecessor's place in the list.
+      setAccepted((current) =>
+        current?.ids.has(oldId)
+          ? { ...current, ids: new Set([...current.ids, entity.id]) }
+          : current
       );
     });
   }, [

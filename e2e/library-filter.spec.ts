@@ -56,6 +56,40 @@ test("a tag narrows the Sidebar to the Collections that hold it", async ({
   await expect(listRows(page)).not.toHaveCount(2);
 });
 
+test("removing the tag from an article keeps it in the open list", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openFilterPanel(page);
+  const library = control(page, "combobox", "filter-library");
+  await library.fill("proj");
+  await library.press("ArrowDown");
+  await library.press("Enter");
+  const allItems = control(page, "button", "all-items");
+  await allItems.click();
+  await expect(listRows(page)).toHaveCount(2);
+
+  await articleButton(page, workshop).click();
+  await control(page, "tab", "inspector-tags").click();
+  const projects = page.getByRole("button", {
+    name: "Projects",
+    exact: true,
+    pressed: true,
+  });
+  await projects.click();
+  await expect(projects).toHaveCount(0);
+
+  // The number follows the change, and the list stays as the user found it.
+  await expect(countOf(allItems)).toHaveAttribute("data-collection-count", "1");
+  await expect(listRows(page)).toHaveCount(2);
+  await expect(articleButton(page, workshop)).toBeVisible();
+
+  // Another choice lists the matches afresh.
+  await control(page, "radio", "filter-unread").click();
+  await control(page, "radio", "filter-all").click();
+  await expect(listRows(page)).toHaveCount(1);
+});
+
 test("words find the Collections that hold a known article", async ({
   page,
 }) => {

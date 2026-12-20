@@ -285,6 +285,11 @@ checks words in Rust. The cost grows with the number of Topics and with the
 library; see [library filter
 measurements](../runtime/design_scale.md#library-filter).
 
+An open list keeps the items it has accepted, so removing a Tag from an article
+does not remove it from the list, while the numbers follow the change. Items
+that start to match join it. Another list, another filter, or Refresh lists the
+matches afresh.
+
 Only one match runs at a time. Changes that arrive during it share the next
 one, because a started match cannot be cancelled.
 
