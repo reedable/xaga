@@ -34,6 +34,9 @@ configured in Tauri. Native window dimensions are independent of WebKit root fon
 scaling. `main_window_layout` verifies the Cocoa constraints and resizing at both
 minimum dimensions without opening an account or library.
 
+That minimum size at a 16px root font size is the highest magnification the
+interface supports.
+
 `AppLayout` retains independent Sidebar and EntityList widths in refs, in rem.
 Sidebar starts at `15rem` and ranges from `15rem` to `22.5rem`; EntityList starts
 at `20rem` and ranges from `20rem` to `30rem`. Changing one never changes the
