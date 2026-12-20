@@ -843,7 +843,7 @@ pub(crate) fn atom_to_feed(
         article_view: feed_article_view(feed),
         url: self_link_url(feed).unwrap_or_default(),
         title: feed.title().value.clone(),
-        description: feed.subtitle().map(|s| s.value.clone()),
+        summary: feed.subtitle().map(|s| s.value.clone()),
         entry_count: active_entries(feed).count(),
         unread_count,
         saved_count,
@@ -853,6 +853,7 @@ pub(crate) fn atom_to_feed(
             .then(|| feed.updated().to_rfc3339()),
         is_pinned: false,
         members: vec![],
+        member_ids: None,
     }
 }
 
@@ -879,7 +880,7 @@ pub(crate) fn atom_to_entry(feed: &Atom, e: &AtomEntry) -> Entry {
         created_at: first_seen,
         published_at,
         updated_at,
-        description: summary,
+        summary,
         is_unread: false,
         is_pinned: false,
         color: None,

@@ -351,23 +351,28 @@ fn latest_visit(
 struct VisitFilter {
     filter: EntityFilter,
     text: String,
+    /// The articles the library filter matched.
+    among: Option<std::collections::HashSet<String>>,
 }
 
 impl VisitFilter {
     async fn matches(&self, library: &Path, id: &str) -> io::Result<bool> {
         use crate::persistence::entries::{EntryError, read_entry_metadata};
+        if self.among.as_ref().is_some_and(|ids| !ids.contains(id)) {
+            return Ok(false);
+        }
         let entry = match read_entry_metadata(library, id).await {
             Ok(entry) => entry,
             Err(EntryError::NotFound) => return Ok(false),
             Err(_) => return Err(io::Error::from(ErrorKind::InvalidData)),
         };
         Ok(matches_filter(&entry, &self.filter)
-            && (self.text.is_empty()
-                || entry.title.to_lowercase().contains(&self.text)
-                || entry.url.to_lowercase().contains(&self.text)
-                || entry
-                    .description
-                    .is_some_and(|value| value.to_lowercase().contains(&self.text))))
+            && crate::query::library_filter::matches_text(
+                &entry.title,
+                Some(&entry.url),
+                entry.summary.as_deref(),
+                &self.text,
+            ))
     }
 }
 
@@ -386,6 +391,7 @@ pub async fn list_entries(
     after: Option<HistoryPosition>,
     filter: EntityFilter,
     text: String,
+    among: Option<std::collections::HashSet<String>>,
 ) -> Result<HistoryPage, crate::persistence::entries::EntryError> {
     use crate::persistence::entries::{EntryError, read_entry_metadata};
     let as_of = as_of
@@ -394,10 +400,12 @@ pub async fn list_entries(
     let bounds = period
         .local_bounds(as_of)
         .ok_or_else(|| io::Error::from(ErrorKind::InvalidInput))?;
-    let filter = (filter != EntityFilter::All || !text.is_empty()).then(|| VisitFilter {
-        filter,
-        text: text.to_lowercase(),
-    });
+    let filter =
+        (filter != EntityFilter::All || !text.is_empty() || among.is_some()).then(|| VisitFilter {
+            filter,
+            text: text.to_lowercase(),
+            among,
+        });
     let (positions, has_more) =
         list_visits(library, bounds, after.as_ref(), filter.as_ref()).await?;
     let mut entries = Vec::with_capacity(positions.len());
@@ -455,6 +463,35 @@ pub async fn count_entries(
         for period in periods {
             counts[period].unread_count += usize::from(unread.contains(&id));
             counts[period].saved_count += usize::from(saved.contains(&id));
+        }
+    }
+    Ok(counts)
+}
+
+/// How many of each period's articles are among `ids`.
+pub(crate) async fn count_entries_among(
+    library: &Path,
+    periods: Vec<HistoryPeriod>,
+    as_of: &str,
+    ids: &std::collections::HashSet<String>,
+) -> io::Result<Vec<usize>> {
+    let as_of = as_of
+        .parse()
+        .map_err(|_| io::Error::from(ErrorKind::InvalidInput))?;
+    let bounds: Vec<_> = periods
+        .into_iter()
+        .map(|period| period.local_bounds(as_of))
+        .collect();
+    let mut counts = vec![0; bounds.len()];
+    let library = library.to_owned();
+    let visited = tokio::task::spawn_blocking(move || list_visited(&library, &bounds))
+        .await
+        .map_err(io::Error::other)??;
+    for (id, periods) in visited {
+        if ids.contains(&id) {
+            for period in periods {
+                counts[period] += 1;
+            }
         }
     }
     Ok(counts)
@@ -658,6 +695,7 @@ mod tests {
             tags: Vec::new(),
             topics: Vec::new(),
             entities: Vec::new(),
+            feeds: vec![],
             is_unread,
             is_pinned: false,
             is_trashed: false,
@@ -728,9 +766,10 @@ mod tests {
                 (EntityFilter::Unread, count.unread_count),
                 (EntityFilter::Saved, count.saved_count),
             ] {
-                let listed = list_entries(library, period, &as_of, None, filter, String::new())
-                    .await
-                    .map_or(0, |page| page.entries.len());
+                let listed =
+                    list_entries(library, period, &as_of, None, filter, String::new(), None)
+                        .await
+                        .map_or(0, |page| page.entries.len());
                 assert_eq!(listed, count, "{period:?} {filter:?}");
             }
         }

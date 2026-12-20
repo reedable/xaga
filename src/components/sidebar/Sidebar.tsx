@@ -28,6 +28,10 @@ import CollectionCount from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import {
+  useLibraryMatches,
+  useMatchCounted,
+} from "../../providers/LibraryMatchesContext";
+import {
   findCounts,
   matchesCount,
   type Counted,
@@ -112,9 +116,10 @@ export function Sidebar({
     useFeeds(abortControllerRef);
   const { selectShortcutTarget, state } = useRouter();
   const counts = useAllEntitiesCounts();
+  const matches = useLibraryMatches();
   const allEntities = useMemo(
-    () => (counts ? { ...ALL_ENTITIES, ...counts } : ALL_ENTITIES),
-    [counts]
+    () => ({ ...ALL_ENTITIES, ...counts, matchCount: matches?.all }),
+    [counts, matches]
   );
 
   const { expandedList, setExpandedList } = useSidebar(abortControllerRef);
@@ -138,25 +143,33 @@ export function Sidebar({
     filterInputRef.current?.focus();
   }, [filterPanelOpen]);
 
+  const countedTopics = useMatchCounted(topics, "topics");
+  const countedFeeds = useMatchCounted(feeds, "feeds");
+  const countedSites = useMatchCounted(sites, "sites");
+  const countedTags = useMatchCounted(tags, "tags");
   const filteredTopics = useMemo(
-    () => topics.filter(matchesFilter),
-    [matchesFilter, topics]
+    () => countedTopics.filter(matchesFilter),
+    [matchesFilter, countedTopics]
   );
   const filteredFeeds = useMemo(
-    () => feeds.filter(matchesFilter),
-    [feeds, matchesFilter]
+    () => countedFeeds.filter(matchesFilter),
+    [countedFeeds, matchesFilter]
   );
   const filteredSites = useMemo(
-    () => sites.filter(matchesFilter),
-    [matchesFilter, sites]
+    () => countedSites.filter(matchesFilter),
+    [matchesFilter, countedSites]
   );
 
   const filteredTags = useMemo(
     () =>
-      tags.filter((tag) =>
-        matchesFilter({ title: tag.name, ...findCounts(tagCounts, tag.id) })
+      countedTags.filter((tag) =>
+        matchesFilter({
+          title: tag.name,
+          matchCount: tag.matchCount,
+          ...findCounts(tagCounts, tag.id),
+        })
       ),
-    [matchesFilter, tags, tagCounts]
+    [matchesFilter, countedTags, tagCounts]
   );
 
   const historyEnabled = historyYears !== undefined;
@@ -350,7 +363,9 @@ export function Sidebar({
           }
           onSelectCollection={selectShortcutTarget}
           renderSecondaryAction={
-            counts ? () => <CollectionCount collection={counts} /> : undefined
+            counts
+              ? () => <CollectionCount collection={allEntities} />
+              : undefined
           }
         />
         <SidebarEntity

@@ -6,6 +6,8 @@ import type {
   HistoryNavigationPosition,
   SavedHistoryDestination,
 } from "../readingHistory";
+import { historyPeriodId } from "../readingHistory";
+import type { LibraryFilter, LibraryMatches } from "../libraryFilter";
 import { z, type ZodType } from "zod";
 import {
   isNativeAppError,
@@ -45,6 +47,7 @@ import {
   AnnotationReplacementSchema,
   CollectionFilterSchema,
   HistoryCountsSchema,
+  LibraryMatchesSchema,
   TagCountsSchema,
   TagIdsSchema,
   CountSchema,
@@ -403,17 +406,48 @@ export class TauriPlatform implements Platform {
     return HistoryCountsSchema.length(periods.length).parse(result);
   }
 
+  async matchLibrary(
+    signal: AbortSignal,
+    libraryFilter: LibraryFilter,
+    filter: CollectionFilter,
+    periods: HistoryPeriod[],
+    asOf: string
+  ): Promise<LibraryMatches> {
+    const result = await decorate(nativeInvoke).with(abortable, { signal })(
+      "match_library",
+      { libraryFilter, entityFilter: filter, periods, asOf }
+    );
+    const matches = LibraryMatchesSchema.parse(result);
+    return {
+      ...matches,
+      history: new Map(
+        periods.map((period, index) => [
+          historyPeriodId(period),
+          matches.history[index] ?? 0,
+        ])
+      ),
+    };
+  }
+
   async listHistoryEntries(
     signal: AbortSignal,
     period: HistoryPeriod,
     asOf: string,
     after: HistoryPosition | null,
     filter: CollectionFilter,
-    text: string
+    text: string,
+    libraryFilter?: LibraryFilter
   ): Promise<HistoryPage> {
     const result = await decorate(nativeInvoke).with(abortable, { signal })(
       "list_history_entries",
-      { period, asOf, after, entityFilter: filter, text }
+      {
+        period,
+        asOf,
+        after,
+        entityFilter: filter,
+        text,
+        ...(libraryFilter && { libraryFilter }),
+      }
     );
     return z
       .object({
@@ -763,7 +797,7 @@ export class TauriPlatform implements Platform {
       title: article.title,
       publishedAt: article.publishedAt,
       updatedAt: article.updatedAt,
-      summary: article.description,
+      summary: article.summary,
       favicon: article.favicon ?? null,
       markdown: article.content,
       imageData,
@@ -904,7 +938,7 @@ export class TauriPlatform implements Platform {
       title: article.title,
       publishedAt: article.publishedAt,
       updatedAt: article.updatedAt,
-      summary: article.description,
+      summary: article.summary,
       favicon: article.favicon ?? null,
       markdown: article.content,
       imageData,
@@ -1014,7 +1048,7 @@ export class TauriPlatform implements Platform {
 
     const result = await invoker<unknown>("create_topic", {
       title: topic.title,
-      description: topic.description ?? null,
+      summary: topic.summary ?? null,
       threshold: topic.threshold ?? null,
     });
     return TopicSchema.transform(toTopic).parse(result);
@@ -1028,7 +1062,7 @@ export class TauriPlatform implements Platform {
     const result = await invoker<unknown>("save_topic", {
       id: topic.id,
       title: topic.title,
-      description: topic.description ?? null,
+      summary: topic.summary ?? null,
       threshold: topic.threshold ?? null,
     });
 
@@ -1186,12 +1220,12 @@ export class TauriPlatform implements Platform {
   async searchSimilarTopics(
     signal: AbortSignal,
     title: string,
-    description: string
+    summary: string
   ): Promise<Topic[]> {
     const invokeSearch = decorate(invoke).with(abortable, { signal });
     const results = await invokeSearch<unknown[]>("search_similar_topics", {
       title,
-      description,
+      summary,
     });
     return results.map((result) =>
       TopicSchema.transform(toTopic).parse(result)

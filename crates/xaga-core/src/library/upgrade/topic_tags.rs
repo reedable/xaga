@@ -370,8 +370,14 @@ mod tests {
             .resolver()
             .resolve(ad.meta.tags.as_deref().unwrap())
             .unwrap();
+        db.add_batch(vec![EmbeddingEntry::from_topic(
+            &topic,
+            Some(topic_vector.clone()),
+        )])
+        .await
+        .unwrap();
+        db.load_library_topics(dir).await.unwrap();
         db.add_batch(vec![
-            EmbeddingEntry::from_topic(&topic, Some(topic_vector.clone())),
             EmbeddingEntry::from_article(&ad, Some(ad_vector), ad_tags),
             EmbeddingEntry::from_article(&article, Some(topic_vector), vec![]),
         ])

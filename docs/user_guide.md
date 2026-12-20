@@ -363,6 +363,34 @@ With **Index documents** off, the sidebar shows no counts and lists every
 collection by name. Your choice still filters the open list, and only a name
 changes the section header counts.
 
+### Filter the library by tag or words
+
+Use **Filter library**, in the same panel, when you know something about what you
+want but not which collection holds it. It looks inside your collections, where
+**Filter collections** looks only at their names.
+
+- To read something you tagged, type the tag name in **Filter library** and
+  choose it. For example, choose `funny`, open the Topic that looks right, and
+  read only its `funny` items.
+- To find an article you remember, type a word such as `Citicorp`. Xaga matches
+  an item’s title, address, and summary, not the article’s full text. An
+  annotation matches by its own title.
+
+The sidebar shows the collections that hold matching items, each with its number,
+most first. The list you open shows only those items, and **All items** shows
+every match. You can add several tags and words; an item must match all of them.
+**All**, **Saved**, or **Unread** still applies.
+
+Remove a tag with its remove control, or press Backspace in the empty box. The
+filter stays set while you browse, and the dot on the filter button shows that
+it is on. **Trash** and article shortcuts are not filtered. With **Index
+documents** off, words still filter the open list, but tags are unavailable and
+the sidebar shows no numbers.
+
+The list you have open does not lose items while you work on them. For example,
+if you remove the tag from an article, it stays in the list until you open
+another list, change the filter, or refresh.
+
 ## Keep a shortcut
 
 For an open article, choose **Share → Add to Shortcuts**, select **Top level**

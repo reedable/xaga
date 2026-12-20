@@ -8,7 +8,7 @@
     margin: 1rem 0;
 
     :global(.MuiInputBase-root.MuiInput-root) {
-      font-size: 13px;
+      font-size: 0.8125rem;
     }
   }
 

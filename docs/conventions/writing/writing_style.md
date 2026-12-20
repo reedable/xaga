@@ -11,6 +11,7 @@
 | Software sending HTTP requests                                              | HTTP client                                                                |
 | One running application process                                             | Xaga process                                                               |
 | Saved web article                                                           | article; use `Entry` or `Article` when discussing those exact code types   |
+| Short text describing an article, Topic, or Feed                            | summary; `summary` in code. In UI copy for a Topic or Feed, “Description”  |
 | Highlighted passage and optional comment                                    | annotation; use `Annotation` for the code type                             |
 | Inspector view showing Topics similar to an inspected article or annotation | Topics view                                                                |
 | External website where an article was published                             | website                                                                    |

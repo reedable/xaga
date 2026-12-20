@@ -91,10 +91,14 @@ export function AppLayout({
     )
       selectShortcut(ALL_ENTITIES);
   }, [clearSearch, indexing, search, selectShortcut, state]);
-  const { filter, setFilter } = useCollectionFilter();
+  const { filter, setFilter, setLibraryFilter } = useCollectionFilter();
   const [newFeed, setNewFeed] = useState<NewFeedList>();
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
-  const startupView = useRestoreStartupView(setFilter, setFilterPanelOpen);
+  const startupView = useRestoreStartupView(
+    setFilter,
+    setFilterPanelOpen,
+    setLibraryFilter
+  );
   const [startupListStatus, setStartupListStatus] =
     useState<StartupListStatus>();
   const appRef = useRef<HTMLDivElement>(null);
@@ -188,10 +192,10 @@ export function AppLayout({
   }, []);
 
   const handleSaveTopic = useCallback(
-    (title: string, description: string, threshold: number) =>
+    (title: string, summary: string, threshold: number) =>
       editingTopic
-        ? saveTopic({ ...editingTopic, title, description, threshold })
-        : createTopic({ title, description, threshold }),
+        ? saveTopic({ ...editingTopic, title, summary, threshold })
+        : createTopic({ title, summary, threshold }),
     [editingTopic, saveTopic, createTopic]
   );
 

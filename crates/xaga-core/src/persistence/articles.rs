@@ -643,7 +643,7 @@ Original body
             assert_eq!(stored_fields[key], original_fields[key], "changed {key}");
         }
         assert_eq!(
-            article.meta.description.as_deref(),
+            article.meta.summary.as_deref(),
             Some("First line\nSecond line\n")
         );
         assert_eq!(

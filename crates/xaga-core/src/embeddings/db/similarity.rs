@@ -454,6 +454,70 @@ impl EmbeddingsDb {
         Ok(Some(results))
     }
 
+    /// The Entries and annotations outside Trash that belong to the Topic `id`, and
+    /// match `criteria` when given, most similar to the Topic first. Membership is
+    /// read from the `topics` column; the similarity only orders the rows.
+    pub(crate) async fn topic_members(
+        &self,
+        id: &str,
+        criteria: Option<&EntityCriteria>,
+    ) -> Result<Vec<EmbeddedEntry>, EmbeddingsError> {
+        let mut matching =
+            filter::kind_in(&[Kind::Entry, Kind::Annotation]).and(filter::in_topic(id));
+        if let Some(criteria) = criteria {
+            matching = matching.and(self.criteria_filter(criteria)?);
+        }
+        let members = self.visible(matching.and(filter::has_vector()), None);
+        let count = rows::count(&self.table, Some(members.clone()))
+            .await
+            .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let Some(topic_vector) = self.get_entry(id).await?.and_then(|row| row.vector) else {
+            return Ok(Vec::new());
+        };
+        // An exact search, filtered before it runs and limited to every member, so
+        // the order never drops one.
+        let batches: Vec<RecordBatch> = self
+            .table
+            .query()
+            .nearest_to(topic_vector)
+            .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?
+            .bypass_vector_index()
+            .distance_type(DistanceType::Cosine)
+            .only_if_expr(members.into_expr())
+            .limit(count)
+            .execute()
+            .await?
+            .try_collect()
+            .await
+            .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
+        let mut results = Vec::new();
+        for batch in &batches {
+            let Some(cols) = BatchSummaryColumns::from_batch(batch) else {
+                continue;
+            };
+            let distances = batch
+                .column_by_name("_distance")
+                .and_then(|c| c.as_any().downcast_ref::<Float32Array>());
+            for i in 0..batch.num_rows() {
+                let mut entry = cols.summary_at(i);
+                let color = cols.color_at(i);
+                if !color.is_empty() {
+                    entry.color = Some(color);
+                }
+                results.push(EmbeddedEntry {
+                    entry,
+                    kind: cols.kind_at(i),
+                    similarity: distances.map_or(0.0, |d| 1.0 - d.value(i)),
+                    reference: cols.reference_at(i),
+                });
+            }
+        }
+        Ok(results)
+    }
+
     /// Returns entities whose vectors are most similar to the given query vector.
     /// Unlike `search_related`, no ID lookup is performed and nothing is excluded.
     pub(crate) async fn search_by_vector(

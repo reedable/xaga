@@ -184,7 +184,7 @@ it("uses saved Markdown without network loading", async () => {
 
 it("shows a stored summary before Reader permits live loading", async () => {
   const url = "https://example.org/article";
-  const article = { id: "saved", content: "", description: "Feed excerpt" };
+  const article = { id: "saved", content: "", summary: "Feed excerpt" };
   mocks.articles.findArticleByUrl.mockResolvedValue(article);
 
   await act(() => hook.resolve(url, false, false));

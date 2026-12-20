@@ -2,6 +2,7 @@ import { FilterList } from "@mui/icons-material";
 import { Badge, IconButton, Tooltip } from "@mui/material";
 import type { Ref } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { isLibraryFilterSet } from "../../libraryFilter";
 import cx from "../../utils/cx";
 import css from "./SidebarFilterControl.module.css";
 
@@ -21,8 +22,11 @@ export default function SidebarFilterControl({
   panelId: string;
   onToggle: () => void;
 }) {
-  const { filter } = useCollectionFilter();
-  const active = filter !== "all" || !!nameFilter.trim();
+  const { filter, libraryFilter } = useCollectionFilter();
+  const active =
+    filter !== "all" ||
+    !!nameFilter.trim() ||
+    isLibraryFilterSet(libraryFilter);
 
   const label = active
     ? "Filter collections and items (filter active)"

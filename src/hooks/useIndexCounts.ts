@@ -23,7 +23,7 @@ export function useIndexCounts(
   const { pushError } = useErrorSink();
   const { countKind } = useCollectionFilter();
   const [counts, setCounts] = useState<CountsById>();
-  const active = enabled && countKind !== null;
+  const active = enabled && countKind !== null && countKind !== "match";
 
   useEffect(() => {
     if (!active) return;

@@ -5,6 +5,7 @@ import useRouter from "../../hooks/useRouter";
 import { useTags } from "../../providers/TagsContext";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useTagCounts } from "../../providers/TagCountsContext";
+import { useLibraryMatches } from "../../providers/LibraryMatchesContext";
 import { findCounts, sortCollections } from "../../utils/collectionCounts";
 import cx from "../../utils/cx";
 import ExpandableList from "./ExpandableList";
@@ -35,6 +36,7 @@ export default function TagList({
   const selected = state.tagIds ?? [];
   const { countKind } = useCollectionFilter();
   const tagCounts = useTagCounts();
+  const matchCounts = useLibraryMatches()?.tags;
 
   const options = sortCollections(
     [
@@ -47,6 +49,7 @@ export default function TagList({
       title: tag.name,
       entryCount: 0,
       ...findCounts(tagCounts, tag.id),
+      matchCount: matchCounts && (matchCounts.get(tag.id) ?? 0),
     })),
     countKind
   );

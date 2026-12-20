@@ -11,7 +11,7 @@ export async function articleScopeEntities(
   // Template content stays inert: ordering must never load article resources.
   const template = document.createElement("template");
   template.innerHTML = await prepareEntryImages(
-    await markdownToHtml(article.content || article.description || ""),
+    await markdownToHtml(article.content || article.summary || ""),
     article.id,
     resolveImages
   );

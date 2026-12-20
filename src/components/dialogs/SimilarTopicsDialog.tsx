@@ -56,7 +56,7 @@ export default function SimilarTopicsDialog({
                 >
                   <ListItemText
                     primary={topic.title}
-                    secondary={topic.description}
+                    secondary={topic.summary}
                   />
                 </ListItemButton>
               </ListItem>

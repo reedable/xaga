@@ -2,6 +2,7 @@ import {
   isCollectionFilter,
   type CollectionFilter,
 } from "../../collectionFilter";
+import type { LibraryFilter } from "../../libraryFilter";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import useRouter from "../../hooks/useRouter";
@@ -54,7 +55,8 @@ function scopeKey(state: NavigationState) {
 
 export function useRestoreStartupView(
   setFilter: (filter: CollectionFilter) => void,
-  setFilterPanelOpen: (open: boolean) => void
+  setFilterPanelOpen: (open: boolean) => void,
+  setLibraryFilter: (filter: LibraryFilter) => void
 ) {
   const startup = useEmbeddingStartupState();
   const platform = usePlatform();
@@ -94,6 +96,7 @@ export function useRestoreStartupView(
         current.current.selectCollectionState(collection);
         if (isCollectionFilter(snapshot.filter)) setFilter(snapshot.filter);
         if (snapshot.filterPanelOpen) setFilterPanelOpen(true);
+        if (snapshot.libraryFilter) setLibraryFilter(snapshot.libraryFilter);
         setRestored({ snapshot, scope: scopeKey(collection) });
       } catch {
         // This session can browse when the live list becomes available.
@@ -102,7 +105,7 @@ export function useRestoreStartupView(
     return () => {
       cancelled = true;
     };
-  }, [platform, setFilter, setFilterPanelOpen, startup]);
+  }, [platform, setFilter, setFilterPanelOpen, setLibraryFilter, startup]);
 
   if (
     restored &&

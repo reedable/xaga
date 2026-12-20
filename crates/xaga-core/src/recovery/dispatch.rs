@@ -168,6 +168,14 @@ pub(crate) async fn dispatch_recovery(
         residue.to_delete.len(),
     );
 
+    // After the row repairs queued above, so rows they create get their Feeds too.
+    if let Some(members) = residue.feed_members {
+        senders.enqueue(Tier::Maintenance, Message::ReconcileFeedMembers { members });
+    }
+    // Scores every row once; afterwards each written vector and each Topic change
+    // keeps membership current.
+    senders.enqueue(Tier::Maintenance, Message::ReconcileTopicMembers);
+
     // All deletes (entities + stale feed rows) as a single batch (one LanceDB version).
     senders.enqueue(
         Tier::Maintenance,
@@ -293,7 +301,7 @@ mod tests {
                 title: "Topic".into(),
                 created_at: "2026-01-01T00:00:00Z".into(),
                 updated_at: None,
-                description: None,
+                summary: None,
                 threshold: None,
                 is_pinned: false,
                 entry_count: 0,
@@ -353,7 +361,7 @@ mod tests {
                 created_at: "2026-01-01T00:00:00Z".into(),
                 updated_at: None,
                 published_at: None,
-                description: None,
+                summary: None,
                 is_unread: false,
                 is_pinned: false,
                 color: None,

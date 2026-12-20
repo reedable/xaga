@@ -355,7 +355,7 @@ export default function ShortcutTree({
                 <ChevronRight
                   sx={{
                     transform: isOpen ? "rotate(90deg)" : undefined,
-                    fontSize: 16,
+                    fontSize: "1rem",
                   }}
                 />
                 <span className={css.GroupTitle} title={node.title}>

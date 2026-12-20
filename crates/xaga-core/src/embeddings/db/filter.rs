@@ -10,7 +10,7 @@
 
 use datafusion_common::ScalarValue;
 use datafusion_expr::{Expr, col, lit};
-use datafusion_functions::expr_fn::coalesce;
+use datafusion_functions::expr_fn::{coalesce, contains, lower};
 use datafusion_functions_nested::expr_fn::{array_has_all, array_has_any, array_length};
 
 use crate::types::Kind;
@@ -199,6 +199,43 @@ pub(crate) fn has_any_tag(ids: &[String]) -> Filter {
         return Filter(lit(false));
     }
     Filter(array_has_any(col("tags"), utf8_list(ids.iter().cloned())))
+}
+
+/// Rows whose `.atom` membership includes the Feed `id`.
+pub(crate) fn in_feed(id: &str) -> Filter {
+    Filter(datafusion_functions_nested::expr_fn::array_has(
+        col("feeds"),
+        lit(id),
+    ))
+}
+
+/// Rows that belong to the Topic `id`.
+pub(crate) fn in_topic(id: &str) -> Filter {
+    Filter(datafusion_functions_nested::expr_fn::array_has(
+        col("topics"),
+        lit(id),
+    ))
+}
+
+/// Rows that belong to any of the Topics `ids`.
+pub(crate) fn in_any_topic(ids: &[String]) -> Filter {
+    if ids.is_empty() {
+        return Filter(lit(false));
+    }
+    Filter(array_has_any(col("topics"), utf8_list(ids.iter().cloned())))
+}
+
+/// Rows that belong to some Topic.
+pub(crate) fn in_some_topic() -> Filter {
+    Filter(datafusion_functions_nested::expr_fn::cardinality(col("topics")).gt(lit(0u64)))
+}
+
+/// Rows whose title, URL, or summary contains `lowercase_text`, ignoring case. An
+/// annotation is found by its own text, not its article's, so only its title counts.
+pub(crate) fn contains_text(lowercase_text: &str) -> Filter {
+    let has = |column: &str| Filter(contains(lower(col(column)), lit(lowercase_text)));
+    let article = Filter(col("kind").not_eq(lit(Kind::Annotation.as_str())));
+    has("title").or(article.and(has("source").or(has("summary"))))
 }
 
 pub(crate) fn has_vector() -> Filter {

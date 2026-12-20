@@ -22,7 +22,7 @@ pub trait ManagedEntity: Entity {
     fn created_at(&self) -> &str;
     fn updated_at(&self) -> Option<&str>;
     /// Optional blurb. `None` for entities without one.
-    fn description(&self) -> Option<&str> {
+    fn summary(&self) -> Option<&str> {
         None
     }
     /// ISO-8601 publish date, if known.
@@ -192,7 +192,7 @@ pub struct Entry {
     pub created_at: String,
     pub published_at: Option<String>,
     pub updated_at: Option<String>,
-    pub description: Option<String>,
+    pub summary: Option<String>,
     pub is_unread: bool,
     pub is_pinned: bool,
     /// The bookmark color (from `Colorable`); `None` when uncolored.
@@ -283,7 +283,7 @@ impl Entry {
         entry.serialize_field("created_at", &self.created_at)?;
         entry.serialize_field("published_at", &self.published_at)?;
         entry.serialize_field("updated_at", &self.updated_at)?;
-        entry.serialize_field("description", &self.description)?;
+        entry.serialize_field("summary", &self.summary)?;
         entry.serialize_field("is_unread", &self.is_unread)?;
         entry.serialize_field("is_trashed", &self.is_trashed)?;
         entry.serialize_field("is_pinned", &self.is_pinned)?;
@@ -308,8 +308,8 @@ impl ManagedEntity for Entry {
     fn updated_at(&self) -> Option<&str> {
         self.updated_at.as_deref()
     }
-    fn description(&self) -> Option<&str> {
-        self.description.as_deref()
+    fn summary(&self) -> Option<&str> {
+        self.summary.as_deref()
     }
     fn published_at(&self) -> Option<&str> {
         self.published_at.as_deref()
@@ -348,13 +348,17 @@ pub struct Feed {
     pub title: String,
     pub created_at: String,
     pub updated_at: Option<String>,
-    pub description: Option<String>,
+    pub summary: Option<String>,
     pub is_pinned: bool,
     pub entry_count: usize,
     pub unread_count: usize,
     pub saved_count: usize,
     /// The feed's entries, as references (`ManagedCollection<Entry>` membership).
     pub members: Vec<Reference>,
+    /// The article IDs the saved `.atom` lists, when a Feed write read them, so the
+    /// index can record each article's Feeds. Never sent to the frontend.
+    #[serde(skip)]
+    pub member_ids: Option<Vec<String>>,
 }
 
 impl Entity for Feed {
@@ -372,8 +376,8 @@ impl ManagedEntity for Feed {
     fn updated_at(&self) -> Option<&str> {
         self.updated_at.as_deref()
     }
-    fn description(&self) -> Option<&str> {
-        self.description.as_deref()
+    fn summary(&self) -> Option<&str> {
+        self.summary.as_deref()
     }
 }
 impl WebResource for Feed {
@@ -406,7 +410,7 @@ pub struct Topic {
     pub title: String,
     pub created_at: String,
     pub updated_at: Option<String>,
-    pub description: Option<String>,
+    pub summary: Option<String>,
     pub threshold: Option<f32>,
     pub is_pinned: bool,
     pub entry_count: usize,
@@ -431,8 +435,8 @@ impl ManagedEntity for Topic {
     fn updated_at(&self) -> Option<&str> {
         self.updated_at.as_deref()
     }
-    fn description(&self) -> Option<&str> {
-        self.description.as_deref()
+    fn summary(&self) -> Option<&str> {
+        self.summary.as_deref()
     }
 }
 impl Countable for Topic {
@@ -504,8 +508,8 @@ impl ManagedEntity for Article {
     fn updated_at(&self) -> Option<&str> {
         self.meta.updated_at()
     }
-    fn description(&self) -> Option<&str> {
-        self.meta.description()
+    fn summary(&self) -> Option<&str> {
+        self.meta.summary()
     }
     fn published_at(&self) -> Option<&str> {
         self.meta.published_at()

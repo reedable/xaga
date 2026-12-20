@@ -227,9 +227,16 @@ pub async fn remove_feed(url: String, state: State<'_, AppState>) -> Result<Stri
     let writer = crate::commands::require_writer(&state)?;
     let feed_id = feeds::url_to_feed_id(&url).map_err(AppError::from)?;
     writer
-        .remove_feed(WriteTier::Interactive, feed_id)
+        .remove_feed(WriteTier::Interactive, feed_id.clone())
         .await
         .map_err(AppError::from)?;
+    state.enqueue(
+        Tier::Interactive,
+        Message::SetFeedMembers {
+            id: feed_id,
+            members: Vec::new(),
+        },
+    );
     Ok(url)
 }
 

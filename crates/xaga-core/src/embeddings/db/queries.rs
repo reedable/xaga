@@ -14,6 +14,16 @@ fn validate_tag_ids(ids: &[String]) -> Result<(), EmbeddingsError> {
     Ok(())
 }
 
+/// The strings of a list cell, or `None` when the cell is null.
+fn list_at(array: &ListArray, row: usize) -> Option<Vec<String>> {
+    if array.is_null(row) {
+        return None;
+    }
+    let values = array.value(row);
+    let values = values.as_any().downcast_ref::<StringArray>()?;
+    Some(values.iter().flatten().map(str::to_owned).collect())
+}
+
 fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
     let get_str = |name: &str| -> String {
         batch
@@ -73,6 +83,7 @@ fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
         tags: read_list("tags"),
         topics: read_list("topics"),
         entities: read_list("items"),
+        feeds: read_list("feeds"),
         is_unread: get_bool("is_unread"),
         is_pinned: get_bool("is_pinned"),
         is_trashed: get_bool("is_trashed"),
@@ -213,7 +224,10 @@ impl EmbeddingsDb {
         self.scan_ids(self.visible(matching, None)).await
     }
 
-    async fn scan_ids(&self, matching: Filter) -> Result<HashSet<String>, EmbeddingsError> {
+    pub(super) async fn scan_ids(
+        &self,
+        matching: Filter,
+    ) -> Result<HashSet<String>, EmbeddingsError> {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
@@ -367,6 +381,99 @@ impl EmbeddingsDb {
         Ok(entries)
     }
 
+    /// The Entries and annotations outside Trash that match `criteria`.
+    pub(crate) async fn list_embedded_matching(
+        &self,
+        criteria: &EntityCriteria,
+    ) -> Result<Vec<IndexedRow>, EmbeddingsError> {
+        self.list_indexed(self.criteria_filter(criteria)?).await
+    }
+
+    /// The Entries and annotations outside Trash that belong to some Topic.
+    pub(crate) async fn list_topic_members(&self) -> Result<Vec<IndexedRow>, EmbeddingsError> {
+        self.list_indexed(
+            filter::kind_in(&[Kind::Entry, Kind::Annotation]).and(filter::in_some_topic()),
+        )
+        .await
+    }
+
+    async fn list_indexed(&self, matching: Filter) -> Result<Vec<IndexedRow>, EmbeddingsError> {
+        let mut columns = Self::SUMMARY_COLUMNS.to_vec();
+        columns.push("topics");
+        if self.table.schema().await?.field_with_name("feeds").is_ok() {
+            columns.push("feeds");
+        }
+        let batches: Vec<RecordBatch> = self
+            .table
+            .query()
+            .select(Select::columns(&columns))
+            .only_if_expr(self.visible(matching, None).into_expr())
+            .execute()
+            .await?
+            .try_collect()
+            .await?;
+        let mut items = Vec::new();
+        for batch in &batches {
+            let Some(columns) = BatchSummaryColumns::from_batch(batch) else {
+                return Err(EmbeddingsError::Parse("unexpected summary columns".into()));
+            };
+            let list = |name: &str| {
+                batch
+                    .column_by_name(name)
+                    .and_then(|column| column.as_any().downcast_ref::<ListArray>())
+            };
+            let (feeds, topics) = (list("feeds"), list("topics"));
+            items.extend((0..batch.num_rows()).map(|row| {
+                IndexedRow {
+                    row: crate::types::EmbeddedEntry {
+                        kind: columns.kind_at(row),
+                        reference: columns.reference_at(row),
+                        entry: columns.summary_at(row),
+                        similarity: 0.0,
+                    },
+                    feed_ids: feeds.and_then(|feeds| list_at(feeds, row)),
+                    topic_ids: topics
+                        .and_then(|topics| list_at(topics, row))
+                        .unwrap_or_default(),
+                }
+            }));
+        }
+        Ok(items)
+    }
+
+    /// Every Entry row's Feed IDs, sorted; `None` where they were never filled.
+    pub(crate) async fn feed_memberships(
+        &self,
+    ) -> Result<HashMap<String, Option<Vec<String>>>, EmbeddingsError> {
+        let batches: Vec<RecordBatch> = self
+            .table
+            .query()
+            .only_if_expr(filter::kind(Kind::Entry).into_expr())
+            .select(Select::columns(&["id", "feeds"]))
+            .execute()
+            .await?
+            .try_collect()
+            .await?;
+        let mut memberships = HashMap::new();
+        for batch in &batches {
+            let ids = batch
+                .column_by_name("id")
+                .and_then(|column| column.as_any().downcast_ref::<StringArray>());
+            let feeds = batch
+                .column_by_name("feeds")
+                .and_then(|column| column.as_any().downcast_ref::<ListArray>());
+            let Some(ids) = ids else { continue };
+            for row in 0..batch.num_rows() {
+                let mut feeds = feeds.and_then(|feeds| list_at(feeds, row));
+                if let Some(feeds) = &mut feeds {
+                    feeds.sort();
+                }
+                memberships.insert(ids.value(row).to_owned(), feeds);
+            }
+        }
+        Ok(memberships)
+    }
+
     /// Bounded ordered candidate IDs for resumable rename; assignments keep their IDs.
     pub(crate) async fn tag_entry_id_batch(
         &self,
@@ -500,6 +607,20 @@ impl EmbeddingsDb {
         }
         if !criteria.colors.is_empty() {
             matching = matching.and(filter::color_in(&criteria.colors));
+        }
+        if !criteria.topic_ids.is_empty() {
+            matching = matching.and(match criteria.topic_match {
+                TagMatch::All => {
+                    filter::all(criteria.topic_ids.iter().map(|id| filter::in_topic(id)))
+                }
+                TagMatch::Any => filter::in_any_topic(&criteria.topic_ids),
+            });
+        }
+        if !criteria.text.is_empty() {
+            matching = matching.and(filter::contains_text(&criteria.text));
+        }
+        if let Some(within) = &criteria.within {
+            matching = matching.and(self.criteria_filter(within)?);
         }
         Ok(matching)
     }

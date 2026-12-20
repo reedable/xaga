@@ -72,7 +72,7 @@ pub(crate) async fn save_topic(
     library_dir: &Path,
     id: &str,
     title: &str,
-    description: &str,
+    summary: &str,
     threshold: Option<f32>,
     _token: WriteToken,
 ) -> Result<Topic, TopicsError> {
@@ -81,23 +81,14 @@ pub(crate) async fn save_topic(
     let snapshot = super::documents::read_snapshot(&path)
         .await
         .map_err(document_error)?;
-    save_topic_from_snapshot(
-        library_dir,
-        id,
-        title,
-        description,
-        threshold,
-        snapshot,
-        _token,
-    )
-    .await
+    save_topic_from_snapshot(library_dir, id, title, summary, threshold, snapshot, _token).await
 }
 
 pub(crate) async fn edit_topic_meta(
     library_dir: &Path,
     id: &str,
     title: &str,
-    description: &str,
+    summary: &str,
     threshold: Option<f32>,
     token: WriteToken,
 ) -> Result<Topic, TopicsError> {
@@ -108,7 +99,7 @@ pub(crate) async fn edit_topic_meta(
         library_dir,
         id,
         title,
-        description,
+        summary,
         threshold,
         Some(snapshot),
         token,
@@ -121,7 +112,7 @@ async fn save_topic_from_snapshot(
     library_dir: &Path,
     id: &str,
     title: &str,
-    description: &str,
+    summary: &str,
     threshold: Option<f32>,
     snapshot: Option<String>,
     token: WriteToken,
@@ -143,7 +134,7 @@ async fn save_topic_from_snapshot(
         title: title.to_string(),
         created_at,
         updated_at: Some(updated_at),
-        description: Some(description.to_string()),
+        summary: Some(summary.to_string()),
         threshold,
         is_pinned,
         entry_count: 0,
@@ -154,7 +145,7 @@ async fn save_topic_from_snapshot(
     let mut updates = vec![
         ("title", serde_json::json!(title)),
         ("updated", serde_json::json!(topic.updated_at)),
-        ("summary", serde_json::json!(description)),
+        ("summary", serde_json::json!(summary)),
         ("threshold", serde_json::json!(threshold)),
     ];
     if snapshot.is_none() {

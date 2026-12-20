@@ -19,9 +19,9 @@ const mocks = vi.hoisted(() => ({
   article: {
     id: "entry",
     title: "Comic",
-    description: '<img src="https://example.org/comic.png" alt="Comic">',
+    summary: '<img src="https://example.org/comic.png" alt="Comic">',
     content: "Full body",
-  } as { id: string; title: string; description?: string; content: string },
+  } as { id: string; title: string; summary?: string; content: string },
   html: "",
   sink: { pushError: vi.fn() },
   platform: {
@@ -98,7 +98,7 @@ beforeEach(() => {
   mocks.platform.getLoadRemoteImage.mockResolvedValue(false);
   mocks.platform.readEntryImages.mockResolvedValue([null]);
   mocks.appearance.htmlReaderView = "summary";
-  mocks.article.description =
+  mocks.article.summary =
     '<img src="https://example.org/comic.png" alt="Comic">';
   mocks.find.mockImplementation(async () => mocks.article);
   root = createRoot(document.createElement("div"));
@@ -162,7 +162,7 @@ it("has no external title heading outside the iframe document", async () => {
 });
 
 it("does not invent a remote URL to repair a missing hash-only local image", async () => {
-  mocks.article.description = "![Missing image](../images/entry/0123456789ab)";
+  mocks.article.summary = "![Missing image](../images/entry/0123456789ab)";
   mocks.platform.getLoadRemoteImage.mockResolvedValue(true);
   await act(() =>
     root.render(
@@ -179,7 +179,7 @@ it("does not invent a remote URL to repair a missing hash-only local image", asy
   expect(mocks.platform.recoverEntryImages).not.toHaveBeenCalled();
 });
 it("reproduces the empty iframe document when URL ingestion has removed the saved summary", async () => {
-  mocks.article.description = undefined;
+  mocks.article.summary = undefined;
   await act(() =>
     root.render(
       <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />
@@ -288,7 +288,7 @@ it("recovers a viewed summary then displays the saved local image", async () => 
   mocks.platform.readEntryImages.mockResolvedValue([data]);
   mocks.platform.recoverEntryImages.mockResolvedValue({
     ...mocks.article,
-    description: '<img src="../images/entry/123456789abc" alt="Comic">',
+    summary: '<img src="../images/entry/123456789abc" alt="Comic">',
   });
   await act(() =>
     root.render(
@@ -298,7 +298,7 @@ it("recovers a viewed summary then displays the saved local image", async () => 
   expect(mocks.platform.recoverEntryImages).toHaveBeenCalledOnce();
   expect(mocks.platform.recoverEntryImages.mock.calls[0][2]).toMatchObject({
     summary: true,
-    expected: mocks.article.description,
+    expected: mocks.article.summary,
     patches: [{ url: "https://example.org/comic.png" }],
   });
   expect(mocks.html).toContain(`src="${data}"`);

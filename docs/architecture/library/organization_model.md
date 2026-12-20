@@ -171,14 +171,14 @@ Tag IDs in each row, and during a committed merge the survivor also matches both
 merging IDs, as in Tag browsing. With Match all, each selected Tag is an
 `array_has_any` of its merge participants and the Tags are ANDed; with Match at
 least one, a single `array_has_any` takes every selected Tag and its
-participants. Each selected Topic runs its membership query with the other
-criteria as the query's predicate. With Match all, the folder takes the rows that
-every Topic returns; with Match at least one, the rows that any Topic returns,
-each row once. Annotations have their own color and tags and are always
+participants. A Topic criterion matches the Topic IDs each row records; see
+[Topic membership in the index](library_layout.md#data-ownership-and-derived-indexes).
+With Match all, a row must belong to every selected Topic; with Match at least
+one, to any of them. Annotations have their own color and tags and are always
 Read. Unread counts include each matching unread Entry once, independently of
 temporary ListView filters. The Saved count is the number of matching Saved
-Entries plus matching annotations, each counted once. Without Topic criteria, both
-counts are LanceDB row counts and a count request returns no rows.
+Entries plus matching annotations, each counted once. Both counts are LanceDB
+row counts and a count request returns no rows.
 
 Library version 0.29 retired the Document type and Date criteria. The upgrade to
 0.29 removes them from `smart-folders.json`. Before the upgrade, a folder that has

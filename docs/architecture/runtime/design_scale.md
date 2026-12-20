@@ -72,7 +72,7 @@ time. Building the ID list accounted for almost all of the measured conversion
 cost. The separately timed ID pass can take longer than the production
 conversion because the measurements come from separate executions.
 
-Recovery and the feed embedding pipeline need the local ID, title, description,
+Recovery and the feed embedding pipeline need the local ID, title, summary,
 and pin state to reconcile rows. The row projection also uses the feed URL as
 its source. Counts and members from the `Feed` value do not contribute to the row.
 Pin state comes from the library pin store. Since 0.18, recovery also compares
@@ -89,7 +89,7 @@ identity-repair path may reread a legacy file whose local ID needs stamping.
 
 | Option considered                         | Implementation and maintenance trade-off                                                                                                                                                                                                                                                                  |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Recovery-specific projection              | Makes the fields recovery consumes explicit. Reuse the Atom walk and share field extraction, or the recovery and listing paths can diverge on local IDs, self links, descriptions, and pin projection.                                                                                                    |
+| Recovery-specific projection              | Makes the fields recovery consumes explicit. Reuse the Atom walk and share field extraction, or the recovery and listing paths can diverge on local IDs, self links, summaries, and pin projection.                                                                                                       |
 | Shared conversion with conditional counts | Keeps field extraction and discovery shared. A fast path for two empty sets preserves the result at every caller and needs no new API. An explicit projection mode would express recovery intent but adds an option callers must select. Both retain the broad `Feed` result unless its type changes too. |
 | Retain the current conversion             | Requires no API or code changes. The link selection, URL normalization, hashing, and temporary ID allocations continue to scale with total stored memberships.                                                                                                                                            |
 
@@ -402,8 +402,8 @@ Each figure is one debug-build run on an Apple M1 Max with macOS 27.2.1. Before
 LanceDB read them row by row for the rows a bitmap index selected: the Read status
 and Color requests took 189.3 and 88.3 seconds. Evaluating the saved files instead
 took 496.0 seconds without criteria. The result does not establish a release-build
-time or the time of a folder with Topic criteria, which runs a vector query for
-each Topic. A pinned folder is counted one at a time, and each notification
+time or the time of a folder with Topic criteria. Topic criteria then ran a vector
+query for each Topic; they now match the Topic IDs each row records. A pinned folder is counted one at a time, and each notification
 schedules another count of every folder.
 
 In 0.30 the counts use expression filters through the Lance scanner, and the test
@@ -499,6 +499,58 @@ The History count runs again, debounced, after every visit, change of reading or
 Saved state, and index change while Unread or Saved is chosen. At this scale each
 such count takes about 13 seconds. The figures do not cover other hardware, a cold
 file cache, or more visits per article.
+
+## Library filter
+
+The [library filter](../library/pins.md#library-filter) sets a context query
+that finds the matching items and that each Smart Folder query extends
+([`match_library`](../../../crates/xaga-core/src/query/library_filter.rs)).
+The measurements are release builds on an Apple M1 Max with 32 GiB, on a
+machine that was also doing other work.
+
+`library_filter_scaling` measures a library without Topics, so mostly the
+cost of finding the matching items. Of the items, 10% were annotations, 1%
+carried the tag, and 0.1% contained the word. Medians of three runs:
+
+| Items   | Tag (ms) | Words (ms) |
+| ------- | -------: | ---------: |
+| 20,000  |        8 |          9 |
+| 40,000  |       13 |         14 |
+| 80,000  |       15 |         16 |
+| 160,000 |       23 |         26 |
+
+Scaling the largest point in proportion gives about 0.3 s for either at the
+declared target, assuming the same shares of matching items and a warm file
+cache.
+
+`library_filter_topic_scaling` adds 171 Topics, with 510 matching items, and
+writes the rows before the Topics load, as in a library from before Topic
+membership was saved. One release run each, in milliseconds:
+
+| Items   | First fill | Recovery, nothing to correct | Topic edit moving about half the rows | All Topic counts | Filter, tag | Filter, words |
+| ------- | ---------: | ---------------------------: | ------------------------------------: | ---------------: | ----------: | ------------: |
+| 20,000  |        985 |                          864 |                                    80 |               21 |           8 |             9 |
+| 40,000  |      1,973 |                        1,719 |                                   172 |               40 |           9 |            11 |
+| 80,000  |      4,082 |                        3,394 |                                   415 |               74 |          12 |            18 |
+| 160,000 |      8,880 |                        6,884 |                                 1,247 |              150 |          18 |            31 |
+
+Before Topic membership was saved, the same filters took 1,010 to 2,507 ms at
+10,000 and 40,000 items, because each Topic ran its own query. Counting now grows
+with the matching items. Recovery scores every row against every Topic in the
+background on each start, and the first fill also rewrites every row; both grow
+in proportion to the library, which suggests about 90 s and 110 s at the declared
+target. A Topic edit reads every vector, about 0.2 s at 160,000 rows, and then
+rewrites the rows that joined or left. Rewrites go 8,192 rows per commit; at
+1,024 the edit above took 4.4 s at 160,000 rows, growing faster than the rows.
+The edit that moves half the library grows slightly faster than in proportion,
+so its time at the declared target is not established. Neither test has Feeds
+or Reading History, and end-to-end latency in the app is unmeasured.
+
+Feeds are counted from the `feeds` list of the matching rows, so their cost
+grows with the matching items, not with the number of Feeds or their files. A
+log from a library with 104 Feeds and about 500 matching items showed 1.5 to
+2.2 s per match for reading the Feed files, before the index recorded Feed
+membership.
 
 ## Reading History queries
 

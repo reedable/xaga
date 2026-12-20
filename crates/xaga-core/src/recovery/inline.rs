@@ -68,7 +68,7 @@ pub async fn run_full_recovery(
     let mut sink = InlineSink::default();
 
     match repair_entity_embeddings(library_dir, db, &mut sink, Some(writer)).await {
-        Ok(residue) => process_inline(sink, residue, embedder, db, &mut report).await,
+        Ok(residue) => process_inline(library_dir, sink, residue, embedder, db, &mut report).await,
         Err(e) => report
             .errors
             .push(format!("repair_entity_embeddings failed: {e}")),
@@ -80,6 +80,7 @@ pub async fn run_full_recovery(
 // Unlike `dispatch`, this processes the corrections inline (synchronously), after the walk.
 // Intended for use in CLI, not GUI.
 async fn process_inline(
+    library_dir: &Path,
     sink: InlineSink,
     residue: RepairResidue,
     embedder: &Arc<Embedder>,
@@ -110,6 +111,11 @@ async fn process_inline(
             Ok(()) => report.embedded += 1,
             Err(e) => report.errors.push(format!("embed topic {}: {e}", topic.id)),
         }
+    }
+
+    // After the Topic vectors above, so each article vector written below is scored.
+    if let Err(error) = db.load_library_topics(library_dir).await {
+        report.errors.push(format!("load Topics: {error}"));
     }
 
     for (article, tag_ids, annotation_tag_ids) in &sink.articles {
@@ -164,6 +170,16 @@ async fn process_inline(
                 .errors
                 .push(format!("embed Entry {}: {error}", entry.id)),
         }
+    }
+
+    if let Some(members) = &residue.feed_members {
+        if let Err(error) = db.reconcile_feed_members(members).await {
+            report.errors.push(format!("Feed membership: {error}"));
+        }
+    }
+
+    if let Err(error) = db.reconcile_topic_members().await {
+        report.errors.push(format!("Topic membership: {error}"));
     }
 
     for feed in &residue.to_embed_feeds {

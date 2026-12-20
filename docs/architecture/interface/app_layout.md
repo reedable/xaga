@@ -8,10 +8,34 @@ article HTML includes the same stylesheet: article content has a `42.5rem`
 maximum, and horizontal padding derives from the difference between that maximum
 and the `46.5rem` reading-pane maximum.
 
+## Sizing units
+
+The interface is sized in `rem`, designed at a 16px root font size, so text,
+icons, controls, and spacing follow the root size together. Stylesheets and
+inline styles are written in `rem`. MUI writes many paddings and sizes in px, so
+`src/theme/remStylePlugin.ts` converts them where Emotion generates CSS,
+including `sx` and `styled` rules.
+
+These stay in px:
+
+- borders, outlines and their offsets, shadows, corner radii, and lengths of 1px
+  or less;
+- the title bar and the space it reserves for the macOS window controls, which
+  do not scale;
+- article content, whose size the reader's appearance settings control.
+
+The plugin converts `sx` values too. Pass a length measured in px through an
+inline `style`, which it leaves unchanged.
+
+## Window
+
 The native main window has a minimum content size of 320 × 256 logical pixels,
 configured in Tauri. Native window dimensions are independent of WebKit root font
 scaling. `main_window_layout` verifies the Cocoa constraints and resizing at both
 minimum dimensions without opening an account or library.
+
+That minimum size at a 16px root font size is the highest magnification the
+interface supports.
 
 `AppLayout` retains independent Sidebar and EntityList widths in refs, in rem.
 Sidebar starts at `15rem` and ranges from `15rem` to `22.5rem`; EntityList starts

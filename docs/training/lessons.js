@@ -1737,7 +1737,7 @@ const TRAINING = {
           "Identify which file owns a value before changing it or rebuilding its database copy.",
         paragraphs: [
           "Xaga saves library content in files and uses LanceDB to query a database copy. The files are the source of truth: recovery must be able to rebuild the database from them. Command handlers apply saved user actions to the database; recovery reconciles it with the files.",
-          "Different files own different facts. `Entry` is the article type used by the code. Its Markdown file stores article content, read status, color, tags, and annotations. Feed Atom files store Feed membership. Topic Markdown stores the title, description, and similarity threshold. `pins.yaml` stores shortcuts, `tags.yaml` stores tag IDs and unfinished tag operations, and `library.yaml` stores library-version information.",
+          "Different files own different facts. `Entry` is the article type used by the code. Its Markdown file stores article content, read status, color, tags, and annotations. Feed Atom files store Feed membership. Topic Markdown stores the title, summary, and similarity threshold. `pins.yaml` stores shortcuts, `tags.yaml` stores tag IDs and unfinished tag operations, and `library.yaml` stores library-version information.",
           "A Topic’s results depend on similarity to the Topic’s embedding. Tags preserve the associations people make directly. A content checksum can detect edits to text while reading state and tags can change independently.",
         ],
         example:

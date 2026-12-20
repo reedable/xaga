@@ -2,23 +2,23 @@ use tauri::State;
 use xaga_core::embeddings::{EntityRef, Message, Payload, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::persistence::topics;
-use xaga_core::types::{EntityFilter, EntitySort, Kind, ListEntity, Topic};
+use xaga_core::types::{Kind, ListEntity, Topic};
 
 use super::{parse_entity_filter, parse_entity_sort};
+use crate::AppState;
 use crate::error::AppError;
-use crate::{AppState, get_unread_ids};
 
 #[tauri::command]
 pub async fn save_topic(
     id: String,
     title: String,
-    description: String,
+    summary: String,
     threshold: Option<f32>,
     state: State<'_, AppState>,
 ) -> Result<Topic, AppError> {
     let writer = crate::commands::require_writer(&state)?;
     let topic = writer
-        .edit_topic_meta(WriteTier::Interactive, id, title, description, threshold)
+        .edit_topic_meta(WriteTier::Interactive, id, title, summary, threshold)
         .await
         .map_err(AppError::from)?;
     state.enqueue(
@@ -31,13 +31,13 @@ pub async fn save_topic(
 #[tauri::command]
 pub async fn create_topic(
     title: String,
-    description: String,
+    summary: String,
     threshold: Option<f32>,
     state: State<'_, AppState>,
 ) -> Result<Topic, AppError> {
     let writer = crate::commands::require_writer(&state)?;
     let topic = writer
-        .create_topic(WriteTier::Interactive, title, description, threshold)
+        .create_topic(WriteTier::Interactive, title, summary, threshold)
         .await
         .map_err(AppError::from)?;
     state.enqueue(
@@ -72,24 +72,20 @@ pub async fn list_topics(state: State<'_, AppState>) -> Result<Vec<Topic>, AppEr
         .await
         .map_err(AppError::from)?;
 
-    let unread = get_unread_ids(&state).await?;
-
+    // Each row records the Topics it belongs to, so every Topic counts in one pass.
+    crate::ensure_library_reads_available(&state)?;
+    let db = state.embeddings_read.lock().unwrap().clone();
+    let counts = match db {
+        Some(db) => xaga_core::query::topics::topic_counts(&db)
+            .await
+            .map_err(AppError::from)?,
+        None => Default::default(),
+    };
     for topic in &mut topics {
-        let entities = xaga_core::query::topics::list_topic_entities_with_writer(
-            &data_dir,
-            &topic.id,
-            EntityFilter::All,
-            EntitySort::Similarity,
-            state.writer().as_ref(),
-        )
-        .await
-        .map_err(AppError::from)?;
-        topic.entry_count = entities.len();
-        topic.unread_count = entities
-            .iter()
-            .filter(|entity| unread.contains(&entity.id))
-            .count();
-        topic.saved_count = entities.iter().filter(|entity| entity.is_saved).count();
+        let counts = counts.get(&topic.id).copied().unwrap_or_default();
+        topic.entry_count = counts.entry_count;
+        topic.unread_count = counts.unread_count;
+        topic.saved_count = counts.saved_count;
     }
 
     Ok(topics)

@@ -230,7 +230,7 @@ pub(super) enum Op {
     SaveTopic {
         id: String,
         title: String,
-        description: String,
+        summary: String,
         threshold: Option<f32>,
         resp: oneshot::Sender<Result<Topic, WriterError>>,
     },
@@ -240,7 +240,7 @@ pub(super) enum Op {
     EditTopicMeta {
         id: String,
         title: String,
-        description: String,
+        summary: String,
         threshold: Option<f32>,
         resp: oneshot::Sender<Result<Topic, WriterError>>,
     },
@@ -1002,35 +1002,28 @@ impl Op {
             Op::SaveTopic {
                 id,
                 title,
-                description,
+                summary,
                 threshold,
                 resp,
             } => {
-                let r =
-                    topics::save_topic(library_dir, &id, &title, &description, threshold, token)
-                        .await
-                        .map_err(WriterError::from);
+                let r = topics::save_topic(library_dir, &id, &title, &summary, threshold, token)
+                    .await
+                    .map_err(WriterError::from);
                 let _ = resp.send(r);
             }
             Op::EditTopicMeta {
                 id,
                 title,
-                description,
+                summary,
                 threshold,
                 resp,
             } => {
                 // Read the current items and rewrite with the edited metadata, all inside
                 // the lane — no item change made concurrently can be lost.
-                let r = topics::edit_topic_meta(
-                    library_dir,
-                    &id,
-                    &title,
-                    &description,
-                    threshold,
-                    token,
-                )
-                .await
-                .map_err(WriterError::from);
+                let r =
+                    topics::edit_topic_meta(library_dir, &id, &title, &summary, threshold, token)
+                        .await
+                        .map_err(WriterError::from);
                 let _ = resp.send(r);
             }
             Op::DeleteTopic { id, resp } => {

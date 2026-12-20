@@ -260,6 +260,51 @@ hidden by the filter, and the choice still filters the ListView. The same applie
 the sidebar while the index is initializing. The filter is available in read-only
 libraries because it changes no library data.
 
+### Library filter
+
+**Filter library**, in the same panel, takes Tags and words. An item passes when
+it carries every Tag and its title, URL, or summary contains the words, ignoring
+case; an annotation matches by its title. It combines with Unread, Saved, or All.
+`CollectionFilterProvider` owns it for the session, and the [startup
+view](../interface/list_view.md#restoring-a-view-at-startup) restores it.
+
+While it is set and the index is available, it replaces the Unread and Saved
+numbers: each Collection shows how many matching items it lists, Collections with
+none are hidden, and the rest order by that number and then name. The native menu
+follows. All items, Trash, and article shortcuts stay visible, and article
+shortcut and Trash lists are not filtered.
+
+`match_library`
+(`crates/xaga-core/src/query/library_filter.rs`) turns the Tags and words into a
+context query. It returns the IDs of the items that match it, with the number
+for each Feed, Site, Topic, Tag, Smart Folder, and History period. Each Smart
+Folder query extends the context query, so it compares only items in the
+context. Each matching row records the Feeds that list it and the Topics it
+belongs to, so Feeds, Sites, Topics, and Tags are counted from the matching rows
+without another query.
+Until recovery has recorded the Feeds of every matching article, the Feed files
+are read instead; see [Feed membership in the
+index](library_layout.md#data-ownership-and-derived-indexes). The ListView keeps the rows with the returned IDs, so a number and
+its list agree. History pages are matched by `list_history_entries`, which
+checks words in Rust. The cost grows with the matching items; see [library
+filter measurements](../runtime/design_scale.md#library-filter).
+
+An open list keeps the items it has accepted, so removing a Tag from an article
+does not remove it from the list, while the numbers follow the change. Items
+that start to match join it. Another list, another filter, or Refresh lists the
+matches afresh.
+
+Only one match runs at a time. Changes that arrive during it share the next
+one, because a started match cannot be cancelled.
+
+The log records how long each step of a match takes, and how long each Smart
+Folder evaluation takes. The Feed step also says whether it counted from the
+index or read the Feed files. Users send these logs, so the lines hold only durations
+and counts, never filter words, names, or IDs.
+
+While Index documents is off or the index is initializing, there are no numbers,
+Tags are unavailable, and words filter the listed rows.
+
 ## Sidebar height
 
 Let `A` be the sidebar height available below All items and `H` the combined

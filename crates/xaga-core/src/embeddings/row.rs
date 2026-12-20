@@ -29,20 +29,20 @@ pub(crate) fn article_embed_text(article: &Article) -> &str {
 }
 
 pub(crate) fn entry_embed_text<'a>(entry: &'a Entry, body: &'a str) -> &'a str {
-    entry.description.as_deref().unwrap_or(body)
+    entry.summary.as_deref().unwrap_or(body)
 }
 
-/// The text embedded for a topic: its description (the `summary` key); empty when absent.
+/// The text embedded for a topic: its summary (the `summary` key); empty when absent.
 pub(crate) fn topic_embed_text(topic: &Topic) -> &str {
-    topic.description.as_deref().unwrap_or("")
+    topic.summary.as_deref().unwrap_or("")
 }
 
-/// The text embedded for a feed: its description (the `atom:subtitle`, mapped to the domain
-/// `description` by persistence); empty when absent. Embedding real feed content is what makes
+/// The text embedded for a feed: its summary (the `atom:subtitle`, mapped to the domain
+/// `summary` by persistence); empty when absent. Embedding real feed content is what makes
 /// feeds surface as semantic search hits — the UI combines them with its local name/URL filter
 /// (hybrid feed search, `SearchResultList.tsx`).
 pub(crate) fn feed_embed_text(feed: &Feed) -> &str {
-    feed.description.as_deref().unwrap_or("")
+    feed.summary.as_deref().unwrap_or("")
 }
 
 /// An absent publisher date needs an index-write timestamp on reconciliation.
@@ -79,11 +79,13 @@ impl EmbeddingEntry {
             checksum: checksum(entity.title(), embed_text),
             reference: String::new(),
             color: fields.color,
-            summary: entity.description().unwrap_or_default().to_owned(),
+            summary: entity.summary().unwrap_or_default().to_owned(),
             tags: fields.tags,
             // Reconciliation fills Topic and annotation relationships separately.
             topics: Vec::new(),
             entities: Vec::new(),
+            // Feed membership is set from the `.atom` files, never from the entity.
+            feeds: Vec::new(),
             is_unread: fields.is_unread,
             is_pinned: entity.is_pinned(),
             is_trashed: fields.is_trashed,
@@ -181,7 +183,7 @@ mod tests {
         assert_eq!(row.kind, kind);
         assert_eq!(row.title, entity.title());
         assert_eq!(row.created_at, entity.created_at());
-        assert_eq!(row.summary, entity.description().unwrap_or_default());
+        assert_eq!(row.summary, entity.summary().unwrap_or_default());
         assert_eq!(row.checksum, checksum(entity.title(), embed_text));
         assert_eq!(row.is_pinned, entity.is_pinned());
         assert_eq!(row.vector.as_deref(), vector);
@@ -205,7 +207,7 @@ mod tests {
                 created_at: "created".into(),
                 published_at: Some("published".into()),
                 updated_at: None,
-                description: None,
+                summary: None,
                 tags: crate::domain::TagValues::Known(vec!["Readable tag".into()]),
                 is_unread: true,
                 is_pinned: true,
@@ -224,7 +226,7 @@ mod tests {
         assert_eq!(row.tags, ["tag-id"]);
         assert!(row.is_unread);
 
-        article.meta.description = Some("Article summary".into());
+        article.meta.summary = Some("Article summary".into());
         let row = EmbeddingEntry::from_article(&article, Some(vec![0.5]), vec![]);
         assert_common_fields(
             &row,
@@ -242,7 +244,7 @@ mod tests {
             title: "Topic".into(),
             created_at: "created".into(),
             updated_at: Some("updated".into()),
-            description: Some("Topic summary".into()),
+            summary: Some("Topic summary".into()),
             threshold: None,
             is_pinned: true,
             entry_count: 1,
@@ -269,12 +271,13 @@ mod tests {
             title: "Feed".into(),
             created_at: "created".into(),
             updated_at: None,
-            description: Some("Feed summary".into()),
+            summary: Some("Feed summary".into()),
             is_pinned: false,
             entry_count: 1,
             unread_count: 1,
             saved_count: 0,
             members: vec![Reference::Entry { id: "entry".into() }],
+            member_ids: None,
         };
         let before = Utc::now();
         let row = EmbeddingEntry::from_feed(&feed, Some(vec![0.75]));

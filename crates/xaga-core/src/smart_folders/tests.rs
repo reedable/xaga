@@ -1,6 +1,7 @@
 use super::*;
 use crate::embeddings::db::EmbeddingEntry;
 use crate::tags::{Progress, Tag, Transition};
+use crate::types::Kind;
 use std::collections::BTreeSet;
 
 fn write(path: &Path, contents: impl AsRef<[u8]>) {
@@ -76,12 +77,15 @@ async fn index_topic(dir: &Path, db: &EmbeddingsDb, id: &str, vector: Vec<f32>) 
     db.upsert(EmbeddingEntry::from_topic(&topic, Some(vector)))
         .await
         .unwrap();
+    // As the embedding service does when a Topic's vector is stored.
+    db.load_library_topics(dir).await.unwrap();
+    db.rescore_topic(id).await.unwrap();
 }
 
 type Members = BTreeSet<(Option<String>, String)>;
 
 /// The criteria applied in Rust to every saved Entry file, with Topic membership
-/// from the Topic query. LanceDB evaluation must select the same items.
+/// from each Topic's list. LanceDB evaluation must select the same items.
 async fn evaluate_files(
     dir: &Path,
     db: &EmbeddingsDb,
@@ -89,8 +93,8 @@ async fn evaluate_files(
 ) -> (Members, usize, usize) {
     let mut topic_members: Option<HashSet<(String, String)>> = None;
     for id in &criteria.topic_ids {
-        let threshold = topic_threshold(dir, id, None).await.unwrap();
-        let rows: HashSet<_> = topic_matches(db, id, threshold, None)
+        let rows: HashSet<_> = db
+            .topic_members(id, None)
             .await
             .unwrap()
             .into_iter()
@@ -575,7 +579,7 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
         created_at: "2026-01-01".into(),
         published_at: Some("2026-02-01".into()),
         updated_at: Some("2026-03-01".into()),
-        description: None,
+        summary: None,
         is_pinned: false,
         is_unread: true,
         color: None,
@@ -724,6 +728,7 @@ async fn saved_count_at_design_scale() {
         tags: vec![],
         topics: vec![],
         entities: vec![],
+        feeds: vec![],
         is_unread: false,
         is_pinned: false,
         is_trashed: false,

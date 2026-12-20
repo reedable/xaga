@@ -9,19 +9,19 @@ import { TOPIC_THRESHOLD } from "../../consts";
 
 export interface TopicFormValues {
   title: string;
-  description: string;
+  summary: string;
   threshold: number;
 }
 
 interface TopicFormInitialValues {
   title?: string;
-  description?: string;
+  summary?: string;
   threshold?: number;
 }
 
 export function useTopicForm(initial: TopicFormInitialValues = {}) {
   const [title, setTitle] = useState(initial.title ?? "");
-  const [description, setDescription] = useState(initial.description ?? "");
+  const [summary, setSummary] = useState(initial.summary ?? "");
   const [thresholdString, setThresholdString] = useState(
     (initial.threshold ?? TOPIC_THRESHOLD).toFixed(2)
   );
@@ -34,22 +34,22 @@ export function useTopicForm(initial: TopicFormInitialValues = {}) {
 
   const reset = useCallback((values: TopicFormInitialValues = {}) => {
     setTitle(values.title ?? "");
-    setDescription(values.description ?? "");
+    setSummary(values.summary ?? "");
     setThresholdString((values.threshold ?? TOPIC_THRESHOLD).toFixed(2));
   }, []);
 
   return {
     title,
     setTitle,
-    description,
-    setDescription,
+    summary,
+    setSummary,
     thresholdString,
     setThresholdString,
     parseThreshold,
     reset,
     values: {
       title: title.trim(),
-      description,
+      summary,
       threshold: parseThreshold(),
     } satisfies TopicFormValues,
   };
@@ -98,10 +98,10 @@ export function TopicFormFields({
         fullWidth
       />
       <TextField
-        data-testid="topic-description"
+        data-testid="topic-summary"
         label="Description"
-        value={form.description}
-        onChange={(event) => form.setDescription(event.target.value)}
+        value={form.summary}
+        onChange={(event) => form.setSummary(event.target.value)}
         multiline
         minRows={4}
         disabled={busy || entitySaved}
@@ -141,7 +141,7 @@ export function TopicFormFields({
             }
             size="small"
             disabled={busy || entitySaved}
-            sx={{ width: 80 }}
+            sx={{ width: "5rem" }}
             slotProps={{ htmlInput: { style: { textAlign: "center" } } }}
           />
           <Tooltip title="Increase threshold">

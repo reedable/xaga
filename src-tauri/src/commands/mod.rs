@@ -121,6 +121,7 @@ pub(crate) fn requires_document_indexing(command: &str) -> bool {
             | "count_tag_unread"
             | "count_tags"
             | "count_history_entries"
+            | "match_library"
     )
 }
 

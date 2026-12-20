@@ -50,6 +50,7 @@
     "github:login": "gh auth login -h github.com -p https -w"
   },
   "dependencies": {
+    "@emotion/cache": "^11.14.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@mozilla/readability": "^0.6.0",
@@ -77,6 +78,7 @@
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.2",
     "remark-stringify": "^11.0.0",
+    "stylis": "^4.2.0",
     "tldts": "^7.4.2",
     "unified": "^11.0.5",
     "uuid": "^13.0.0",
@@ -89,6 +91,7 @@
     "@types/node": "^24.12.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@types/stylis": "^4.2.7",
     "@vitejs/plugin-react": "^6.0.1",
     "autoprefixer": "^10.5.0",
     "esbuild": "^0.28.1",

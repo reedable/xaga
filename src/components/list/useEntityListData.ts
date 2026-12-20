@@ -6,6 +6,11 @@ import {
   type HistoryPeriod,
   type HistoryPosition,
 } from "../../readingHistory";
+import {
+  useLibraryMatches,
+  useMatchCounted,
+  withMatchCounts,
+} from "../../providers/LibraryMatchesContext";
 import { useHistoryNavigation } from "../../providers/HistoryNavigationContext";
 import { onTrashEmptied } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
@@ -154,19 +159,20 @@ export function useEntityListData({
     ],
     [tags, tagIds]
   );
-  const { countKind } = useCollectionFilter();
+  const { countKind, libraryFilter, libraryFiltering } = useCollectionFilter();
+  const libraryMatches = useLibraryMatches();
   const tagCounts = useTagCounts();
   const sortedTagOptions = useMemo(
     () =>
       sortCollections(
-        tagOptions.map((tag) => ({
+        withMatchCounts(tagOptions, libraryMatches?.tags).map((tag) => ({
           ...tag,
           ...findCounts(tagCounts, tag.id),
           title: tag.name,
         })),
         countKind
       ),
-    [tagOptions, tagCounts, countKind]
+    [tagOptions, tagCounts, countKind, libraryMatches]
   );
   const platform = usePlatform();
   const { pushError } = useErrorSink();
@@ -211,13 +217,15 @@ export function useEntityListData({
     refreshAllFeeds,
   } = useFeeds(abortControllerRef);
 
+  const countedTopics = useMatchCounted(topics, "topics");
+  const countedFeeds = useMatchCounted(feeds, "feeds");
   const sortedTopics = useMemo(
-    () => sortCollections(topics, countKind),
-    [topics, countKind]
+    () => sortCollections(countedTopics, countKind),
+    [countedTopics, countKind]
   );
   const sortedFeeds = useMemo(
-    () => sortCollections(feeds, countKind),
-    [feeds, countKind]
+    () => sortCollections(countedFeeds, countKind),
+    [countedFeeds, countKind]
   );
   const missingPins = useMissingPins(pinnedEntries, feeds, topics);
   const [loading, setLoading] = useState(false);
@@ -280,8 +288,11 @@ export function useEntityListData({
       [...sites, ...pinnedSites].map((site) => [site.id, site])
     );
     if (isSite(selectedScope)) options.set(selectedScope.id, selectedScope);
-    return sortCollections([...options.values()], countKind);
-  }, [sites, pinnedSites, selectedScope, countKind]);
+    return sortCollections(
+      withMatchCounts([...options.values()], libraryMatches?.sites),
+      countKind
+    );
+  }, [sites, pinnedSites, selectedScope, countKind, libraryMatches]);
 
   const articleOptions = useMemo(
     () =>
@@ -331,6 +342,10 @@ export function useEntityListData({
   const [onFirstHistoryPage, setOnFirstHistoryPage] = useState(true);
   const historyQueryAt = useRef<string | null>(null);
   const historyText = historyPeriod ? filterText : "";
+  // Without the index, words filter the listed rows and Tags are unavailable.
+  const libraryText = libraryFiltering ? "" : libraryFilter.text.trim();
+  const historyLibraryKey =
+    historyPeriod && JSON.stringify([libraryFiltering, libraryFilter]);
   const tagTextFilter =
     tagIds !== undefined || queryTagIds.length ? filterText : undefined;
   const [chosenTopicSort, setTopicSort] = useState<TopicSort>(
@@ -365,6 +380,7 @@ export function useEntityListData({
     statusUnavailable,
     topicSort,
     historyText,
+    historyLibraryKey,
     tagTextFilter,
   ]);
   const allEntitiesMergeRef = useRef({
@@ -380,11 +396,62 @@ export function useEntityListData({
     hasTagFilter: !!queryTagIds.length,
   };
 
+  // The library filter applies to Collections, not Trash or an article's items.
+  const libraryScoped = !articleScopeId && state.shortcutId !== TRASH.id;
+  // History pages arrive already matched, so their rows need no second pass.
+  const libraryPending =
+    libraryScoped &&
+    !historyPeriod &&
+    libraryFiltering &&
+    libraryMatches === undefined;
+  // A list keeps the items it has accepted: managing one must not remove it.
+  // Another list, another filter, or Refresh starts again.
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  const membershipKey = JSON.stringify([
+    resultKey,
+    libraryFilter,
+    refreshRevision,
+  ]);
+  const [accepted, setAccepted] = useState<{
+    key: string;
+    matches: typeof libraryMatches;
+    ids: ReadonlySet<string>;
+  }>();
+  // Leaving a list forgets it, even before the next one's matches arrive.
+  if (accepted && accepted.key !== membershipKey && !libraryMatches)
+    setAccepted(undefined);
+  if (
+    libraryMatches &&
+    (accepted?.key !== membershipKey || accepted.matches !== libraryMatches)
+  )
+    setAccepted({
+      key: membershipKey,
+      matches: libraryMatches,
+      ids:
+        accepted?.key === membershipKey
+          ? new Set([...accepted.ids, ...libraryMatches.ids])
+          : libraryMatches.ids,
+    });
+  const acceptedIds =
+    accepted?.key === membershipKey ? accepted.ids : libraryMatches?.ids;
+  const filterByLibrary = useCallback(
+    <T extends ManagedEntity>(values: T[]) => {
+      if (!libraryScoped) return values;
+      if (libraryFiltering)
+        return historyPeriod
+          ? values
+          : values.filter(({ id }) => acceptedIds?.has(id));
+      return libraryText
+        ? values.filter((value) => entityMatchesTextFilter(value, libraryText))
+        : values;
+    },
+    [libraryScoped, libraryFiltering, acceptedIds, libraryText, historyPeriod]
+  );
   const displayEntities = useMemo(() => {
-    return entities.filter((entity) =>
+    return filterByLibrary(entities).filter((entity) =>
       entityMatchesTextFilter(entity, filterText)
     );
-  }, [entities, filterText]);
+  }, [entities, filterText, filterByLibrary]);
 
   const tagStatusRef = useRef({ hasLoaded, tags, deleting, merging });
   tagStatusRef.current = { hasLoaded, tags, deleting, merging };
@@ -556,7 +623,8 @@ export function useEntityListData({
             historyQueryAt.current,
             after,
             filter,
-            historyText
+            historyText || (libraryText && historyPeriod ? libraryText : ""),
+            libraryFiltering ? libraryFilter : undefined
           );
           if (!signal.aborted && request === listRequestRef.current) {
             setEntities(page.entries);
@@ -701,6 +769,9 @@ export function useEntityListData({
       filter,
       historyPeriod,
       historyText,
+      libraryText,
+      libraryFilter,
+      libraryFiltering,
       listEntries,
       listTopicEntities,
       listSiteEntries,
@@ -723,6 +794,7 @@ export function useEntityListData({
   }, [historyPeriod, platform, pushError, requestEntities, selectedScope]);
 
   const handleRefresh = useCallback(async () => {
+    setRefreshRevision((revision) => revision + 1);
     newFeedRef.current = undefined;
     if (
       historyPeriod ||
@@ -883,6 +955,12 @@ export function useEntityListData({
       setEntities((prev) =>
         prev.map((value) => (value.id === oldId ? entity : value))
       );
+      // The replacement keeps its predecessor's place in the list.
+      setAccepted((current) =>
+        current?.ids.has(oldId)
+          ? { ...current, ids: new Set([...current.ids, entity.id]) }
+          : current
+      );
     });
   }, [
     onAnnotationReplaced,
@@ -1015,6 +1093,8 @@ export function useEntityListData({
     entities,
     filterText,
     setFilterText,
+    filterByLibrary,
+    libraryPending,
     topicSort,
     setTopicSort,
     initializing,
