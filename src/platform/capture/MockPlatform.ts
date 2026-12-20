@@ -739,7 +739,7 @@ export class MockPlatform implements Platform {
       ({ visit, article }) =>
         (!after || compare(visit, after) > 0) &&
         this.filter([this.project(article)], filter).length > 0 &&
-        [article.title, article.url, article.description].some((value) =>
+        [article.title, article.url, article.summary].some((value) =>
           value?.toLowerCase().includes(lower)
         )
     );
@@ -1958,7 +1958,7 @@ export class MockPlatform implements Platform {
   searchSimilarTopics: Platform["searchSimilarTopics"] = async (
     signal,
     title,
-    description
+    summary
   ) => {
     signal.throwIfAborted();
     if (this.scenario === "topic-check-unavailable") {
@@ -1983,10 +1983,10 @@ export class MockPlatform implements Platform {
         })
       );
     }
-    const draft = [title, description].map((text) => text.trim().toLowerCase());
+    const draft = [title, summary].map((text) => text.trim().toLowerCase());
     return this.data.topics
       .filter((topic) =>
-        [topic.title, topic.description].some(
+        [topic.title, topic.summary].some(
           (text) => text && draft.includes(text.trim().toLowerCase())
         )
       )

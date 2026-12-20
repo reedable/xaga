@@ -12,7 +12,7 @@ export type ManagedEntity = Entity & {
   createdAt: string;
   effectiveAt?: string | null;
   updatedAt?: string;
-  description?: string; // any managed entity may have one
+  summary?: string; // any managed entity may have one
   publishedAt?: string; // any managed entity may be published
 };
 
@@ -88,7 +88,7 @@ export type Entry = WebResource &
     isUnread?: boolean;
     isTrashed?: boolean;
     isSaved?: boolean;
-    // description? / publishedAt? from ManagedEntity; color? (from Colorable) = the bookmark color
+    // summary? / publishedAt? from ManagedEntity; color? (from Colorable) = the bookmark color
   };
 
 // Feed and Topic are pinnable ManagedCollections with different member types.
@@ -97,7 +97,7 @@ export type Feed = ManagedCollection<Entry> &
   WebResource &
   Pinnable & {
     articleView?: "summary" | "reader";
-    readonly __kind: "feed"; // description? (from ManagedEntity) = the .atom subtitle
+    readonly __kind: "feed"; // summary? (from ManagedEntity) = the .atom subtitle
     // createdAt is the preserved creation time of the local .atom file.
   };
 
@@ -105,7 +105,7 @@ export type Topic = ManagedCollection<Entry | Annotation | Note> &
   Pinnable & {
     readonly __kind: "topic";
     threshold?: number; // semantic threshold (Topic only)
-    // NOT a Document — a Topic has no body content; its blurb is description? (from ManagedEntity)
+    // NOT a Document — a Topic has no body content; its blurb is summary? (from ManagedEntity)
   };
 
 // A Collection whose membership derives from stored article URLs, without its own record.

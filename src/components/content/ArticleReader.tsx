@@ -214,8 +214,8 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
               )
             );
           // First display available local content, without waiting for remote recovery.
-          const summaryHtml = article.description
-            ? await render(article.description)
+          const summaryHtml = article.summary
+            ? await render(article.summary)
             : null;
           const contentHtml = await render(article.content, true);
           signal.throwIfAborted();
@@ -232,9 +232,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           signal.throwIfAborted();
           if (enabled) {
             const summary = htmlReaderView === "summary" || !article.content;
-            const source = summary
-              ? (article.description ?? "")
-              : article.content;
+            const source = summary ? (article.summary ?? "") : article.content;
             const patches = imageReferences(source, article.url);
             if (!patches.length) return;
             const updated = await attempt.runStep("images", () =>
@@ -247,8 +245,8 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
             );
             signal.throwIfAborted();
             const html = summary
-              ? updated.description
-                ? await render(updated.description)
+              ? updated.summary
+                ? await render(updated.summary)
                 : null
               : await render(updated.content, true);
             signal.throwIfAborted();
@@ -319,9 +317,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           [],
           showReadingTime
         );
-      setSummaryHtml(
-        article.description ? await render(article.description) : null
-      );
+      setSummaryHtml(article.summary ? await render(article.summary) : null);
       setContentHtml(await render(article.content, true));
     }, [
       entryId,

@@ -750,7 +750,7 @@ mod tests {
             std::fs::read_to_string(&path).unwrap(),
             original.replacen("---\n", &format!("---\nid: {id:?}\n"), 1)
         );
-        assert_eq!(result.description.as_deref(), Some("Saved summary"));
+        assert_eq!(result.summary.as_deref(), Some("Saved summary"));
         let result = write_read_entry(
             dir.path(),
             url,
@@ -768,7 +768,7 @@ mod tests {
             std::fs::read_to_string(&path).unwrap(),
             original.replacen("---\n", &format!("---\nid: {id:?}\n"), 1)
         );
-        assert_eq!(result.description.as_deref(), Some("Saved summary"));
+        assert_eq!(result.summary.as_deref(), Some("Saved summary"));
         assert!(result.color.is_some());
     }
 

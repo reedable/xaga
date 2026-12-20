@@ -188,10 +188,10 @@ export function AppLayout({
   }, []);
 
   const handleSaveTopic = useCallback(
-    (title: string, description: string, threshold: number) =>
+    (title: string, summary: string, threshold: number) =>
       editingTopic
-        ? saveTopic({ ...editingTopic, title, description, threshold })
-        : createTopic({ title, description, threshold }),
+        ? saveTopic({ ...editingTopic, title, summary, threshold })
+        : createTopic({ title, summary, threshold }),
     [editingTopic, saveTopic, createTopic]
   );
 

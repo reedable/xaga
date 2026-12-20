@@ -17,6 +17,8 @@ const entry = z.object({
   effectiveAt: z.string().nullish(),
   updatedAt: z.string().optional(),
   publishedAt: z.string().optional(),
+  summary: z.string().optional(),
+  // Lists saved by earlier versions name the summary `description`.
   description: z.string().optional(),
   isUnread: z.boolean().optional(),
   isSaved: z.boolean(),
@@ -24,7 +26,12 @@ const entry = z.object({
   isPinned: z.boolean().optional(),
   color: z.string().optional(),
 });
-const savedList = z.array(entry);
+const savedList = z.array(
+  entry.transform(({ description, ...saved }) => ({
+    ...saved,
+    summary: saved.summary ?? description,
+  }))
+);
 
 function keyFor(library: string, feedId: string) {
   const name = library.split("/").filter(Boolean).at(-1);

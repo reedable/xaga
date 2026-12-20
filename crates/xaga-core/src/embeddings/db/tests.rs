@@ -1200,7 +1200,7 @@ async fn read_api_filters_by_kind_and_state() {
     assert_eq!(by_id, vec!["e2".to_string()]);
 
     let e1_read = db.list_entries_by_ids(&["e1".to_string()]).await.unwrap();
-    assert_eq!(e1_read[0].description.as_deref(), Some("s1"));
+    assert_eq!(e1_read[0].summary.as_deref(), Some("s1"));
     assert!(e1_read[0].color.is_some());
 }
 

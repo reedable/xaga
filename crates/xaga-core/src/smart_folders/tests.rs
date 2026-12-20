@@ -575,7 +575,7 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
         created_at: "2026-01-01".into(),
         published_at: Some("2026-02-01".into()),
         updated_at: Some("2026-03-01".into()),
-        description: None,
+        summary: None,
         is_pinned: false,
         is_unread: true,
         color: None,

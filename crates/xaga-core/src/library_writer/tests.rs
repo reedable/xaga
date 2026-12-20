@@ -221,7 +221,7 @@ async fn download_and_user_edits_preserve_persisted_metadata() {
     .await
     .unwrap();
     let saved = articles::read_article(dir.path(), &id).await.unwrap();
-    assert_eq!(saved.meta.description.as_deref(), Some("Feed summary"));
+    assert_eq!(saved.meta.summary.as_deref(), Some("Feed summary"));
     assert_eq!(saved.content, "Downloaded body");
     assert!(saved.meta.color.is_some());
     assert!(saved.meta.is_unread);
@@ -252,7 +252,7 @@ async fn download_and_user_edits_preserve_persisted_metadata() {
         .await
         .unwrap();
     let saved = articles::read_article(dir.path(), &id).await.unwrap();
-    assert_eq!(saved.meta.description.as_deref(), Some("Feed summary"));
+    assert_eq!(saved.meta.summary.as_deref(), Some("Feed summary"));
     assert_eq!(saved.annotations.len(), 1);
     assert_eq!(saved.annotations[0].content, "Irreplaceable note");
     assert_eq!(

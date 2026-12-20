@@ -89,9 +89,9 @@ fn main() {
                 let output = result.clone();
                 let callback = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
                     let text = if error.is_null() && !value.is_null() {
-                        let description: Retained<NSString> =
-                            unsafe { objc2::msg_send![value, description] };
-                        description.to_string()
+                        let summary: Retained<NSString> =
+                            unsafe { objc2::msg_send![value, summary] };
+                        summary.to_string()
                     } else {
                         "pending".into()
                     };

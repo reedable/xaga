@@ -107,7 +107,7 @@ export const EntrySchema = ManagedEntitySchema.extend({
   is_saved: z.boolean(),
   url: z.string(),
   published_at: z.string().nullable(),
-  description: z.string().nullable(),
+  summary: z.string().nullable(),
   is_unread: z.boolean(),
   is_trashed: z.boolean().optional(),
   is_pinned: z.boolean().optional(),
@@ -149,7 +149,7 @@ export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
     isSaved: data.is_saved,
     url: data.url,
     publishedAt: data.published_at ?? undefined,
-    description: data.description ?? undefined,
+    summary: data.summary ?? undefined,
     isUnread: data.is_unread,
     ...(data.is_trashed ? { isTrashed: true } : {}),
     isPinned: data.is_pinned ?? false,
@@ -158,7 +158,7 @@ export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
 };
 
 export const TopicSchema = ManagedEntitySchema.extend({
-  description: z.string().nullable().optional(),
+  summary: z.string().nullable().optional(),
   threshold: z.number().nullable().optional(),
   entry_count: z.number(),
   unread_count: z.number(),
@@ -174,7 +174,7 @@ export const SimilarTopicsSchema = z
 export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
   ...toManagedEntity(data),
   __kind: "topic",
-  description: data.description ?? undefined,
+  summary: data.summary ?? undefined,
   threshold: data.threshold ?? undefined,
   entryCount: data.entry_count,
   unreadCount: data.unread_count,

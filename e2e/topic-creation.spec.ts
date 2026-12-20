@@ -52,14 +52,14 @@ test("dismissing or revising a warning keeps the draft and rechecks edited text"
 }) => {
   await start(page);
   await startDraft(page, existing);
-  const description = control(page, "textbox", "topic-description");
-  await description.fill("Field observations");
+  const summary = control(page, "textbox", "topic-summary");
+  await summary.fill("Field observations");
   const save = control(page, "button", "save");
   await save.click();
   await expect(warning(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(title(page)).toHaveValue(existing);
-  await expect(description).toHaveValue("Field observations");
+  await expect(summary).toHaveValue("Field observations");
   await save.click();
   await control(warning(page), "button", "revise-topic").click();
   await title(page).fill("Field sketches");

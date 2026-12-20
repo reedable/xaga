@@ -72,7 +72,7 @@ time. Building the ID list accounted for almost all of the measured conversion
 cost. The separately timed ID pass can take longer than the production
 conversion because the measurements come from separate executions.
 
-Recovery and the feed embedding pipeline need the local ID, title, description,
+Recovery and the feed embedding pipeline need the local ID, title, summary,
 and pin state to reconcile rows. The row projection also uses the feed URL as
 its source. Counts and members from the `Feed` value do not contribute to the row.
 Pin state comes from the library pin store. Since 0.18, recovery also compares
@@ -89,7 +89,7 @@ identity-repair path may reread a legacy file whose local ID needs stamping.
 
 | Option considered                         | Implementation and maintenance trade-off                                                                                                                                                                                                                                                                  |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Recovery-specific projection              | Makes the fields recovery consumes explicit. Reuse the Atom walk and share field extraction, or the recovery and listing paths can diverge on local IDs, self links, descriptions, and pin projection.                                                                                                    |
+| Recovery-specific projection              | Makes the fields recovery consumes explicit. Reuse the Atom walk and share field extraction, or the recovery and listing paths can diverge on local IDs, self links, summaries, and pin projection.                                                                                                       |
 | Shared conversion with conditional counts | Keeps field extraction and discovery shared. A fast path for two empty sets preserves the result at every caller and needs no new API. An explicit projection mode would express recovery intent but adds an option callers must select. Both retain the broad `Feed` result unless its type changes too. |
 | Retain the current conversion             | Requires no API or code changes. The link selection, URL normalization, hashing, and temporary ID allocations continue to scale with total stored memberships.                                                                                                                                            |
 

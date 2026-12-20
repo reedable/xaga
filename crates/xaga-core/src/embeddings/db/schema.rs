@@ -311,7 +311,7 @@ impl<'a> BatchSummaryColumns<'a> {
             created_at: self.created_ats.value(i).to_string(),
             published_at: opt_str(self.published_ats, i).filter(|_| publisher_dated),
             updated_at: opt_str(self.updated_ats, i).filter(|_| publisher_dated),
-            description: opt_str(self.summaries, i),
+            summary: opt_str(self.summaries, i),
             is_unread,
             is_pinned: self.pinned.is_some_and(|values| values.value(i)),
             color: opt_str(self.colors, i),

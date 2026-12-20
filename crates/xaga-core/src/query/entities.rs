@@ -355,7 +355,7 @@ mod tests {
                 created_at: "2025-01-01T00:00:00+00:00".to_string(),
                 published_at: None,
                 updated_at: None,
-                description: None,
+                summary: None,
                 is_unread: false,
                 is_pinned: false,
                 color: None,

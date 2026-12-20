@@ -12,13 +12,13 @@ use crate::{AppState, get_unread_ids};
 pub async fn save_topic(
     id: String,
     title: String,
-    description: String,
+    summary: String,
     threshold: Option<f32>,
     state: State<'_, AppState>,
 ) -> Result<Topic, AppError> {
     let writer = crate::commands::require_writer(&state)?;
     let topic = writer
-        .edit_topic_meta(WriteTier::Interactive, id, title, description, threshold)
+        .edit_topic_meta(WriteTier::Interactive, id, title, summary, threshold)
         .await
         .map_err(AppError::from)?;
     state.enqueue(
@@ -31,13 +31,13 @@ pub async fn save_topic(
 #[tauri::command]
 pub async fn create_topic(
     title: String,
-    description: String,
+    summary: String,
     threshold: Option<f32>,
     state: State<'_, AppState>,
 ) -> Result<Topic, AppError> {
     let writer = crate::commands::require_writer(&state)?;
     let topic = writer
-        .create_topic(WriteTier::Interactive, title, description, threshold)
+        .create_topic(WriteTier::Interactive, title, summary, threshold)
         .await
         .map_err(AppError::from)?;
     state.enqueue(

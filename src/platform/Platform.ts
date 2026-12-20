@@ -405,7 +405,7 @@ export interface Platform {
   searchSimilarTopics(
     signal: AbortSignal,
     title: string,
-    description: string
+    summary: string
   ): Promise<Topic[]>;
 
   // Theme

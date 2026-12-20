@@ -763,7 +763,7 @@ export class TauriPlatform implements Platform {
       title: article.title,
       publishedAt: article.publishedAt,
       updatedAt: article.updatedAt,
-      summary: article.description,
+      summary: article.summary,
       favicon: article.favicon ?? null,
       markdown: article.content,
       imageData,
@@ -904,7 +904,7 @@ export class TauriPlatform implements Platform {
       title: article.title,
       publishedAt: article.publishedAt,
       updatedAt: article.updatedAt,
-      summary: article.description,
+      summary: article.summary,
       favicon: article.favicon ?? null,
       markdown: article.content,
       imageData,
@@ -1014,7 +1014,7 @@ export class TauriPlatform implements Platform {
 
     const result = await invoker<unknown>("create_topic", {
       title: topic.title,
-      description: topic.description ?? null,
+      summary: topic.summary ?? null,
       threshold: topic.threshold ?? null,
     });
     return TopicSchema.transform(toTopic).parse(result);
@@ -1028,7 +1028,7 @@ export class TauriPlatform implements Platform {
     const result = await invoker<unknown>("save_topic", {
       id: topic.id,
       title: topic.title,
-      description: topic.description ?? null,
+      summary: topic.summary ?? null,
       threshold: topic.threshold ?? null,
     });
 
@@ -1186,12 +1186,12 @@ export class TauriPlatform implements Platform {
   async searchSimilarTopics(
     signal: AbortSignal,
     title: string,
-    description: string
+    summary: string
   ): Promise<Topic[]> {
     const invokeSearch = decorate(invoke).with(abortable, { signal });
     const results = await invokeSearch<unknown[]>("search_similar_topics", {
       title,
-      description,
+      summary,
     });
     return results.map((result) =>
       TopicSchema.transform(toTopic).parse(result)

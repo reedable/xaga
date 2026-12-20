@@ -629,7 +629,7 @@ pub(crate) async fn recover_entry_images(
     let current =
         articles::read_article_with_writer(&library, &id, state.writer().as_ref()).await?;
     let expected = if recovery.summary {
-        current.meta.description.as_deref().unwrap_or("")
+        current.meta.summary.as_deref().unwrap_or("")
     } else {
         &current.content
     };

@@ -92,7 +92,7 @@ fn render(entries: &[Entry]) -> String {
             escape_html(&e.title)
         ));
 
-        if let Some(ref desc) = e.description {
+        if let Some(ref desc) = e.summary {
             out.push_str(&format!("    <DD>{}\n", escape_html(desc)));
         }
     }
@@ -172,7 +172,7 @@ fn parse(html: &str) -> Vec<Entry> {
             created_at,
             published_at,
             updated_at,
-            description: summary,
+            summary,
             is_unread: false,
             is_pinned: false,
             color: a
@@ -232,7 +232,7 @@ pub async fn import_bookmarks(
                 entry.created_at,
                 entry.published_at,
                 entry.updated_at,
-                entry.description,
+                entry.summary,
                 entry.color,
             )
             .await

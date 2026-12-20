@@ -366,7 +366,7 @@ impl VisitFilter {
                 || entry.title.to_lowercase().contains(&self.text)
                 || entry.url.to_lowercase().contains(&self.text)
                 || entry
-                    .description
+                    .summary
                     .is_some_and(|value| value.to_lowercase().contains(&self.text))))
     }
 }

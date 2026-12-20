@@ -113,7 +113,7 @@ it("uses the full body even when a summary-only anchor resolves, and falls back 
     annotation("summary", ["Summary passage"]),
     annotation("body", ["Last"]),
   ]);
-  value.description = "Summary passage.";
+  value.summary = "Summary passage.";
   expect((await articleScopeEntities(value)).map((item) => item.id)).toEqual([
     "article",
     "body",

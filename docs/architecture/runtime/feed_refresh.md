@@ -68,7 +68,7 @@ Semantic search reads both timestamps from the Feed's LanceDB row. Feed indexing
 uses the current time for the row's `updated_at` when the publisher date is
 missing. Recovery reconciles Feed dates independently of vector inputs and
 regenerates fallback timestamps for undated feeds. Date and pin metadata changes
-reuse the existing vector when the title and description are unchanged.
+reuse the existing vector when the title and summary are unchanged.
 
 ## Articles permanently deleted from a Feed
 
