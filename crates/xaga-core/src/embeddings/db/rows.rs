@@ -60,6 +60,9 @@ pub(crate) async fn delete(table: &lancedb::Table, filter: Filter) -> Result<(),
 /// Computes a row's new Tag IDs from its current ones.
 pub(crate) type TagChange<'a> = &'a (dyn Fn(&[String]) -> Vec<String> + Sync);
 
+/// Computes a row's new Feed or Topic IDs from its ID and its current ones.
+pub(crate) type ListChange<'a> = &'a (dyn Fn(&str, &[String]) -> Vec<String> + Sync);
+
 /// New values for the columns an update changes. Every other column keeps its
 /// value. Whenever `color` or `tags` changes, the row's `is_saved` is derived again,
 /// in the same commit.
@@ -70,6 +73,8 @@ pub(crate) struct RowUpdate<'a> {
     pub(crate) is_trashed: Option<bool>,
     pub(crate) color: Option<&'a str>,
     pub(crate) tags: Option<TagChange<'a>>,
+    pub(crate) feeds: Option<ListChange<'a>>,
+    pub(crate) topics: Option<ListChange<'a>>,
 }
 
 struct Current {
@@ -78,6 +83,8 @@ struct Current {
     color: String,
     tags: Vec<String>,
     items: Vec<String>,
+    feeds: Vec<String>,
+    topics: Vec<String>,
 }
 
 fn strings(array: Option<&StringArray>, row: usize) -> String {
@@ -119,6 +126,12 @@ pub(crate) async fn update(
     if has_items {
         columns.push("items");
     }
+    if update.feeds.is_some() {
+        columns.push("feeds");
+    }
+    if update.topics.is_some() {
+        columns.push("topics");
+    }
     let mut stream = table
         .query()
         .only_if_expr(filter.into_expr())
@@ -143,6 +156,12 @@ pub(crate) async fn update(
         let items = batch
             .column_by_name("items")
             .and_then(|column| column.as_any().downcast_ref::<ListArray>());
+        let feeds = batch
+            .column_by_name("feeds")
+            .and_then(|column| column.as_any().downcast_ref::<ListArray>());
+        let topics = batch
+            .column_by_name("topics")
+            .and_then(|column| column.as_any().downcast_ref::<ListArray>());
         let Some(ids) = ids else {
             return Err(super::EmbeddingsError::Parse("missing id column".into()));
         };
@@ -153,6 +172,8 @@ pub(crate) async fn update(
                 color: strings(colors, row),
                 tags: list(tags, row),
                 items: list(items, row),
+                feeds: list(feeds, row),
+                topics: list(topics, row),
             });
             if pending.len() >= batch_rows {
                 updated += merge(table, &schema, &pending, update, derive_saved, guard).await?;
@@ -220,6 +241,33 @@ async fn merge(
         for tags in &new_tags {
             for tag in tags {
                 builder.values().append_value(tag);
+            }
+            builder.append(true);
+        }
+        arrays.push(Arc::new(builder.finish()));
+    }
+    for (name, change, current) in [
+        (
+            "feeds",
+            update.feeds,
+            (|row: &Current| &row.feeds) as fn(&Current) -> &Vec<String>,
+        ),
+        ("topics", update.topics, |row: &Current| &row.topics),
+    ] {
+        let Some(change) = change else { continue };
+        fields.push(field(name)?);
+        let item = match field(name)?.data_type() {
+            arrow_schema::DataType::List(item) => item.clone(),
+            _ => {
+                return Err(super::EmbeddingsError::Parse(format!(
+                    "{name} is not a list"
+                )));
+            }
+        };
+        let mut builder = ListBuilder::new(StringBuilder::new()).with_field(item);
+        for row in &rows {
+            for id in change(&row.id, current(row)) {
+                builder.values().append_value(id);
             }
             builder.append(true);
         }

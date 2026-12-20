@@ -61,6 +61,7 @@ impl EmbeddingsDb {
             schema,
             has_saved_column,
             ownership: None,
+            topic_scorer: Default::default(),
         })
     }
 
@@ -77,6 +78,12 @@ impl EmbeddingsDb {
     #[cfg(test)]
     pub(crate) async fn open(library_dir: &Path) -> Result<Self, EmbeddingsError> {
         Self::open_mutating(library_dir).await
+    }
+
+    /// Removes a column, as a table from before it existed lacks it.
+    #[cfg(test)]
+    pub(crate) async fn drop_column(&self, name: &str) {
+        self.table.drop_columns(&[name]).await.unwrap();
     }
 
     /// Opens the `embeddings.lance` database inside `library_dir`, creating an empty table only
@@ -146,6 +153,22 @@ impl EmbeddingsDb {
                         )
                         .await?;
                 }
+                // Recovery fills Feed membership from the `.atom` files; until then
+                // every row reads as in no Feed.
+                if table.schema().await?.field_with_name("feeds").is_err() {
+                    log::info!("EmbeddingsDb: adding 'feeds' column to existing table");
+                    let feeds_schema = Arc::new(Schema::new(vec![Field::new(
+                        "feeds",
+                        DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
+                        true,
+                    )]));
+                    table
+                        .add_columns(
+                            lancedb::table::NewColumnTransform::AllNulls(feeds_schema),
+                            None,
+                        )
+                        .await?;
+                }
                 Ok(EmbeddingsDb {
                     tag_resolver: crate::tags::CachedResolver::new(library_dir),
                     _connection: connection,
@@ -153,6 +176,7 @@ impl EmbeddingsDb {
                     schema,
                     has_saved_column: true,
                     ownership: None,
+                    topic_scorer: Default::default(),
                 })
             }
             // First run: the table genuinely does not exist yet — create it empty.
@@ -166,6 +190,7 @@ impl EmbeddingsDb {
                     schema,
                     has_saved_column: true,
                     ownership: None,
+                    topic_scorer: Default::default(),
                 })
             }
             // The table exists but failed to open. Surface the error — never recreate/overwrite,
@@ -183,6 +208,14 @@ impl EmbeddingsDb {
         self.ensure_owned()?;
         create_empty_documents_table(&self._connection, &self.schema).await?;
         self.table = self._connection.open_table("documents").execute().await?;
+        // The Topic vectors went with the table; each Topic's embedding adds it back.
+        let mut scorer = self
+            .topic_scorer
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if scorer.is_some() {
+            *scorer = Some(Default::default());
+        }
         Ok(())
     }
 
@@ -244,16 +277,25 @@ impl EmbeddingsDb {
                 .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
             log::info!("EmbeddingsDb: created Bitmap index on `{col}`");
         }
-        if !indexed.contains("tags") {
+        for col in ["tags", "feeds", "topics"] {
+            if indexed.contains(col) {
+                continue;
+            }
             self.ensure_owned()?;
-            self.table
-                .create_index(
-                    &["tags"],
-                    lancedb::index::Index::LabelList(Default::default()),
-                )
+            let created = self
+                .table
+                .create_index(&[col], lancedb::index::Index::LabelList(Default::default()))
                 .execute()
-                .await?;
-            log::info!("EmbeddingsDb: created LabelList index on `tags`");
+                .await;
+            match created {
+                Ok(()) => log::info!("EmbeddingsDb: created LabelList index on `{col}`"),
+                // Feed and Topic queries still work without it, by scanning; the next
+                // run retries.
+                Err(error) if col != "tags" => {
+                    log::warn!("EmbeddingsDb: LabelList index on `{col}` failed: {error}")
+                }
+                Err(error) => return Err(error.into()),
+            }
         }
         Ok(())
     }

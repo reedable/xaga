@@ -274,18 +274,32 @@ none are hidden, and the rest order by that number and then name. The native men
 follows. All items, Trash, and article shortcuts stay visible, and article
 shortcut and Trash lists are not filtered.
 
-`match_library` matches once
-(`crates/xaga-core/src/query/library_filter.rs`) and returns the IDs of the
-matching items with the number for each Feed, Site, Topic, Tag, Smart Folder,
-and History period. The ListView keeps the rows with those IDs, so a number and
-its list come from the same match. History pages are matched by
-`list_history_entries`. The words are matched in Rust against every item that
-carries the Tags, and each Topic and Smart Folder is evaluated, so the cost grows
-with the library; see [library filter
-measurements](../runtime/design_scale.md#library-filter).
+`match_library`
+(`crates/xaga-core/src/query/library_filter.rs`) turns the Tags and words into a
+context query. It returns the IDs of the items that match it, with the number
+for each Feed, Site, Topic, Tag, Smart Folder, and History period. Each Smart
+Folder query extends the context query, so it compares only items in the
+context. Each matching row records the Feeds that list it and the Topics it
+belongs to, so Feeds, Sites, Topics, and Tags are counted from the matching rows
+without another query.
+Until recovery has recorded the Feeds of every matching article, the Feed files
+are read instead; see [Feed membership in the
+index](library_layout.md#data-ownership-and-derived-indexes). The ListView keeps the rows with the returned IDs, so a number and
+its list agree. History pages are matched by `list_history_entries`, which
+checks words in Rust. The cost grows with the matching items; see [library
+filter measurements](../runtime/design_scale.md#library-filter).
+
+An open list keeps the items it has accepted, so removing a Tag from an article
+does not remove it from the list, while the numbers follow the change. Items
+that start to match join it. Another list, another filter, or Refresh lists the
+matches afresh.
+
+Only one match runs at a time. Changes that arrive during it share the next
+one, because a started match cannot be cancelled.
 
 The log records how long each step of a match takes, and how long each Smart
-Folder evaluation takes. Users send these logs, so the lines hold only durations
+Folder evaluation takes. The Feed step also says whether it counted from the
+index or read the Feed files. Users send these logs, so the lines hold only durations
 and counts, never filter words, names, or IDs.
 
 While Index documents is off or the index is initializing, there are no numbers,

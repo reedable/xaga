@@ -111,6 +111,7 @@ pub(crate) fn annotation_embedding_entry(
         tags: vec![],
         topics,
         entities: vec![],
+        feeds: vec![],
         is_unread: false,
         is_pinned: false,
         is_trashed: entry.is_trashed,
@@ -313,6 +314,7 @@ fn preserve_indexed_fields(row: &mut EmbeddingEntry, existing: Option<&Embedding
     if let Some(existing) = existing {
         row.topics.clone_from(&existing.topics);
         row.entities.clone_from(&existing.entities);
+        row.feeds.clone_from(&existing.feeds);
         if existing.checksum == row.checksum {
             row.vector.clone_from(&existing.vector);
         }
@@ -720,6 +722,7 @@ async fn store_entry_vector(
         row.is_trashed = existing.is_trashed;
         row.topics = existing.topics.clone();
         row.entities = existing.entities.clone();
+        row.feeds = existing.feeds.clone();
     }
     db.upsert(row).await
 }
@@ -994,6 +997,7 @@ mod tests {
             unread_count: 0,
             saved_count: 0,
             members: vec![],
+            member_ids: None,
         };
         let mut wrong_kind = EmbeddingEntry::from_feed(&feed, Some(vec![0.25; 384]));
         wrong_kind.kind = Kind::Topic;
@@ -1104,6 +1108,10 @@ mod tests {
         row.topics = vec!["parent-topic".into()];
         row.vector = Some(vec![0.25; 384]);
         db.upsert(row).await.unwrap();
+        // The article file does not record its Feeds, so every rewrite keeps them.
+        db.set_feed_members("feed", std::slice::from_ref(&id))
+            .await
+            .unwrap();
 
         source.meta.is_pinned = true;
         sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
@@ -1114,6 +1122,7 @@ mod tests {
         assert_eq!(row.vector, Some(vec![0.25; 384]));
         assert_eq!(row.topics, ["parent-topic"]);
         assert_eq!(row.entities, ["note"]);
+        assert_eq!(row.feeds, ["feed"]);
 
         source.content.push_str(" edited");
         sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
@@ -1124,6 +1133,14 @@ mod tests {
         assert!(edited.vector.is_none());
         assert_eq!(edited.topics, row.topics);
         assert_eq!(edited.entities, row.entities);
+        assert_eq!(edited.feeds, row.feeds);
+
+        store_entry_vector((&source).into(), vec![0.5; 384], Some(&edited), &db)
+            .await
+            .unwrap();
+        let embedded = db.get_entry(&id).await.unwrap().unwrap();
+        assert_eq!(embedded.vector, Some(vec![0.5; 384]));
+        assert_eq!(embedded.feeds, ["feed"]);
     }
 
     #[tokio::test]

@@ -82,6 +82,7 @@ mod tests {
             is_trashed: false,
             topics: vec![],
             entities: vec![],
+            feeds: vec![],
             checksum: String::new(),
             vector: None,
         }

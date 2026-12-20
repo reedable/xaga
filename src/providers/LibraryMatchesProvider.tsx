@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onSavedStateChanged } from "../events/savedChanges";
 import { useCollectionFilter } from "../hooks/useCollectionFilter";
 import { useErrorSink } from "../hooks/useErrorSink";
@@ -46,14 +46,16 @@ export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
     matches: LibraryMatches;
     periodIds: string;
   }>();
+  // A match is costly and cannot be cancelled, so only one runs at a time.
+  const running = useRef(Promise.resolve());
 
   useEffect(() => {
     if (!libraryFiltering) return;
     const controller = new AbortController();
-    let latest = 0;
-    const refresh = async () => {
+    let waiting = false;
+    const match = async () => {
+      waiting = false;
       if (controller.signal.aborted) return;
-      const request = ++latest;
       const periods = (JSON.parse(periodIds) as string[]).flatMap(
         (id): HistoryPeriod[] => {
           const period = historyPeriodFromId(id);
@@ -62,21 +64,28 @@ export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
       );
       try {
         const matches = await platform.matchLibrary(
-          controller.signal,
+          // Aborting would end the wait while the backend still works.
+          new AbortController().signal,
           libraryFilter,
           filter,
           periods,
           new Date().toISOString()
         );
-        if (!controller.signal.aborted && request === latest)
+        if (!controller.signal.aborted)
           setResult({ key: requestKey, matches, periodIds });
       } catch (error) {
-        if (!controller.signal.aborted && request === latest) pushError(error);
+        if (!controller.signal.aborted) pushError(error);
       }
+    };
+    // Changes that arrive during a match share the next one.
+    const refresh = () => {
+      if (waiting) return;
+      waiting = true;
+      running.current = running.current.then(match);
     };
     // Typing changes the filter at each keystroke, so wait for a pause.
     const first = setTimeout(refresh, 250);
-    const refreshLater = debounced(refresh, { wait: 400 });
+    const refreshLater = debounced(async () => refresh(), { wait: 400 });
     const stops = [
       subscribe(() => platform.onUnreadChanged(refreshLater)),
       subscribe(() => platform.onEmbeddingsChanged(refreshLater)),

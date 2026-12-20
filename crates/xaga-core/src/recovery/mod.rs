@@ -33,6 +33,9 @@ pub(crate) trait RepairSink {
 pub(crate) struct RepairResidue {
     /// All current feed rows to (re)embed. Feeds have no `.md`, so they're listed, not walked.
     pub to_embed_feeds: Vec<Feed>,
+    /// Each article's Feed IDs, sorted, from every `.atom`; `None` when a Feed file
+    /// could not be read, so membership must not be reconciled.
+    pub feed_members: Option<std::collections::HashMap<String, Vec<String>>>,
     /// IDs of LanceDB rows (entities or feeds) whose source no longer exists on disk.
     pub to_delete: Vec<String>,
     /// Whether every source was read. When false, `to_delete` was withheld.

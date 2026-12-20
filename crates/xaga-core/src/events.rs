@@ -204,6 +204,7 @@ mod tests {
                 unread_count: 0,
                 saved_count: 0,
                 members: Vec::new(),
+                member_ids: None,
             }),
             DomainEvent::FeedsRefreshed,
             DomainEvent::LibraryModeChanged {

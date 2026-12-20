@@ -92,6 +92,19 @@ pub enum Message {
         id: String,
         response: tokio::sync::oneshot::Sender<Result<(), EmbeddingsError>>,
     },
+    /// Record that the Feed `id`'s `.atom` lists exactly `members`, as article IDs.
+    /// An empty list removes the Feed from every row, as when the Feed is removed.
+    SetFeedMembers {
+        id: String,
+        members: Vec<String>,
+    },
+    /// Give every Entry row the Feeds that `members`, read from every `.atom`, lists
+    /// for it: article ID to sorted Feed IDs.
+    ReconcileFeedMembers {
+        members: std::collections::HashMap<String, Vec<String>>,
+    },
+    /// Give every Entry and annotation row the Topics its vector belongs to.
+    ReconcileTopicMembers,
     /// Reconcile the entity row before scheduling vector work.
     Upsert(Payload),
     /// Reconcile multiple rows. Article runs are written in bounded batches.
@@ -519,6 +532,8 @@ async fn run_loop(
     let mut annotation_parents = std::collections::HashSet::new();
     // Set when a record correction fails; cleared when recovery starts.
     let mut correction_failed = false;
+    // Rows written before the Topics load would keep stale Topic membership.
+    load_topics(&db, writer.library_dir()).await;
     loop {
         // Queues are defined per *priority*, and the definition and examples of each level of
         // priority are provided below.
@@ -545,6 +560,7 @@ async fn run_loop(
                     }
                     annotation_parents.clear();
                     tag_changes.retain(|_, changes| changes.keys().any(|id| merged_tags.contains(id)));
+                    load_topics(&db, &dir).await;
                     log::info!("embedding service: starting recovery for {}", dir.display());
                     crate::recovery::dispatch::dispatch_recovery(&dir, &db, &senders, &writer, reconciled).await;
                     log::info!("embedding service: recovery dispatch complete");
@@ -940,6 +956,28 @@ async fn can_sync_article(writer: &crate::library_writer::LibraryWriter, id: &st
         Err(error) => {
             log::warn!("could not resolve article {id} before indexing: {error}");
             false
+        }
+    }
+}
+
+/// Loads the Topics that written rows are scored against.
+async fn load_topics(db: &EmbeddingsDb, library_dir: &std::path::Path) {
+    if let Err(error) = db.load_library_topics(library_dir).await {
+        log::error!("embedding service: loading Topics failed: {error}");
+    }
+}
+
+/// Scores every row against the Topic `id` again, or removes the Topic from them.
+async fn rescore_topic(db: &EmbeddingsDb, id: &str, correction_failed: &mut bool) {
+    let started = std::time::Instant::now();
+    match db.rescore_topic(id).await {
+        Ok(changed) => log::info!(
+            "Topic membership: {changed} rows changed in {} ms",
+            started.elapsed().as_millis()
+        ),
+        Err(error) => {
+            log::error!("Topic membership failed: {error}");
+            *correction_failed = true;
         }
     }
 }
@@ -1405,6 +1443,18 @@ async fn handle_job(
             if let Err(e) = embed_topic_vector(&topic, embedder, db).await {
                 log::error!("embed_topic failed id={}: {e}", topic.id);
             }
+            // A new vector or threshold changes which rows belong to the Topic.
+            match db
+                .set_topic(&topic.id, super::topic_threshold(&topic))
+                .await
+            {
+                Ok(true) => rescore_topic(db, &topic.id, correction_failed).await,
+                Ok(false) => {}
+                Err(error) => {
+                    log::error!("Topic membership failed: {error}");
+                    *correction_failed = true;
+                }
+            }
         }
         Message::Embed(Payload::Feed(feed)) => {
             if let Err(e) = embed_feed(&feed, embedder, db).await {
@@ -1440,6 +1490,39 @@ async fn handle_job(
             if let Err(e) = db.delete_by_id(&entity.id).await {
                 log::error!("delete failed id={}: {e}", entity.id);
             }
+            if db.forget_topic(&entity.id) {
+                rescore_topic(db, &entity.id, correction_failed).await;
+            }
+        }
+        Message::SetFeedMembers { id, members } => {
+            if let Err(error) = db.set_feed_members(&id, &members).await {
+                log::error!("set_feed_members failed: {error}");
+                *correction_failed = true;
+            }
+        }
+        Message::ReconcileTopicMembers => {
+            let started = std::time::Instant::now();
+            match db.reconcile_topic_members().await {
+                Ok(corrected) => log::info!(
+                    "recovery: Topic membership corrected for {corrected} rows in {} ms",
+                    started.elapsed().as_millis()
+                ),
+                Err(error) => {
+                    log::error!("reconcile_topic_members failed: {error}");
+                    *correction_failed = true;
+                }
+            }
+        }
+        Message::ReconcileFeedMembers { members } => {
+            match db.reconcile_feed_members(&members).await {
+                Ok(corrected) => {
+                    log::info!("recovery: Feed membership corrected for {corrected} rows")
+                }
+                Err(error) => {
+                    log::error!("reconcile_feed_members failed: {error}");
+                    *correction_failed = true;
+                }
+            }
         }
         Message::DeleteBatch { ids } => {
             for id in &ids {
@@ -1450,6 +1533,11 @@ async fn handle_job(
             if let Err(e) = db.delete_by_ids(&ids).await {
                 log::error!("delete_batch failed: {e}");
                 *correction_failed = true;
+            }
+            for id in &ids {
+                if db.forget_topic(id) {
+                    rescore_topic(db, id, correction_failed).await;
+                }
             }
         }
         Message::Compact => {

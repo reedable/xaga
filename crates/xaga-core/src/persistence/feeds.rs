@@ -179,14 +179,15 @@ pub async fn add_feed(
         };
 
     match commit_via_writer(writer, &id, &atom, new_entries, false).await {
-        Ok((atom, created)) => Ok((
-            project_saved_feed(
+        Ok((atom, created)) => {
+            let mut feed = project_saved_feed(
                 library_dir,
                 atom_to_feed_with_ids(&id, &atom, ids, created_at(&path, &atom)),
             )
-            .await,
-            created,
-        )),
+            .await;
+            feed.member_ids = Some(entry_ids(&atom));
+            Ok((feed, created))
+        }
         Err(e) => {
             commit_via_writer(writer, &id, &empty_atom, Vec::new(), false).await?;
             Err(FeedError::SavedRefresh {
@@ -260,6 +261,7 @@ fn seed_atom(id: String, url: String) -> Atom {
         unread_count: 0,
         saved_count: 0,
         members: vec![],
+        member_ids: None,
     })
 }
 
@@ -301,14 +303,13 @@ async fn refresh_feed(
         .await
         .map_err(saved_refresh_error)?;
 
-    Ok((
-        project_saved_feed(
-            library_dir,
-            atom_to_feed_with_ids(id, &saved, ids, created_at),
-        )
-        .await,
-        created,
-    ))
+    let mut feed = project_saved_feed(
+        library_dir,
+        atom_to_feed_with_ids(id, &saved, ids, created_at),
+    )
+    .await;
+    feed.member_ids = Some(entry_ids(&saved));
+    Ok((feed, created))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -490,11 +491,15 @@ pub async fn list_feeds_with_writer(
             count_feed_entries_in(atom, &ids.saved),
         )
     };
-    Ok(
-        discover_feeds(library_dir, Some(&summarize), writer, "Feed discovery")
-            .await?
-            .0,
+    Ok(discover_feeds(
+        library_dir,
+        Some(&summarize),
+        false,
+        writer,
+        "Feed discovery",
     )
+    .await?
+    .0)
 }
 
 fn atom_to_feed_with_ids(id: &str, atom: &Atom, ids: &FeedStateIds, created_at: String) -> Feed {
@@ -538,9 +543,12 @@ pub(super) fn preserve_created_at(
 /// Counts a parsed Feed's unread and Saved entries, in that order.
 type FeedCountVisitor<'a> = dyn Fn(&Atom) -> (usize, usize) + Sync + 'a;
 
+/// Every saved Feed. With `with_members`, each carries the article IDs its `.atom`
+/// lists in [`Feed::member_ids`].
 pub(crate) async fn discover_feeds(
     library_dir: &Path,
     summarize: Option<&FeedCountVisitor<'_>>,
+    with_members: bool,
     writer: Option<&LibraryWriter>,
     operation: &str,
 ) -> Result<(Vec<Feed>, crate::fs::WalkOutcome)> {
@@ -552,13 +560,17 @@ pub(crate) async fn discover_feeds(
         |path, atom_feed| {
             let id = crate::util::entity_id(&path);
             let (unread_count, saved_count) = summarize.map_or((0, 0), |visit| visit(&atom_feed));
-            feeds.push(atom_to_feed(
+            let mut feed = atom_to_feed(
                 &id,
                 &atom_feed,
                 unread_count,
                 saved_count,
                 created_at(&path, &atom_feed),
-            ));
+            );
+            if with_members {
+                feed.member_ids = Some(entry_ids(&atom_feed));
+            }
+            feeds.push(feed);
         },
         writer,
     )
@@ -963,7 +975,7 @@ mod tests {
         let listed = list_feeds_with_writer(lib, &ids, Some(&writer))
             .await
             .unwrap();
-        let (recovered, outcome) = discover_feeds(lib, None, Some(&writer), "Feed recovery")
+        let (recovered, outcome) = discover_feeds(lib, None, false, Some(&writer), "Feed recovery")
             .await
             .unwrap();
         assert_eq!(outcome, WalkOutcome::Enumerated);
@@ -1218,6 +1230,7 @@ mod tests {
             articles.is_empty(),
             "no-new-article refresh is still successful"
         );
+
         let failure = results.iter().find(|(id, _, _)| id == "bad").unwrap();
         assert_eq!(failure.1, "Unavailable feed");
         assert!(failure.2.is_err());
@@ -1320,6 +1333,54 @@ mod tests {
         writer.shutdown().await;
     }
 
+    #[tokio::test]
+    async fn refresh_reports_every_article_the_saved_feed_lists() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        tokio::fs::create_dir_all(crate::library::feeds_dir(library))
+            .await
+            .unwrap();
+        let rss = br#"<rss version="2.0"><channel><title>Feed</title>
+            <link>https://example.test/</link><description>Example</description>
+            <item><guid>a</guid><title>First</title><link>https://example.test/a</link></item>
+            </channel></rss>"#;
+        let (port, _request) = serve_once(xml_response(rss, false));
+        let mut atom = seed_atom("feed".into(), format!("http://127.0.0.1:{port}/"));
+        let earlier = r#"<rss version="2.0"><channel><title>Feed</title>
+            <link>https://example.test/</link><description>Example</description>
+            <item><guid>b</guid><title>Earlier</title><link>https://example.test/b</link></item>
+            </channel></rss>"#;
+        apply_incoming_xml(&mut atom, earlier, "feed").unwrap();
+        write_feed_atom(library, "feed", &atom, false, WriteToken::for_test())
+            .await
+            .unwrap();
+        let writer = LibraryWriter::start(
+            library.to_path_buf(),
+            crate::library::acquire_lock(library).unwrap(),
+        );
+
+        let (feed, created) = refresh_saved_feed(
+            &reqwest::Client::new(),
+            library,
+            &writer,
+            "feed",
+            &FeedStateIds::default(),
+            2,
+            1 << 20,
+        )
+        .await
+        .unwrap();
+        assert_eq!(created.len(), 1);
+        let mut members = feed.member_ids.unwrap();
+        members.sort();
+        let mut expected = ["https://example.test/a", "https://example.test/b"]
+            .map(crate::util::url_hash12)
+            .to_vec();
+        expected.sort();
+        assert_eq!(members, expected);
+        writer.shutdown().await;
+    }
+
     /// A refresh commit (`require_exists = true`) must NOT recreate a feed the user removed
     /// during the network fetch; an add commit (`require_exists = false`) creates it. This
     /// is the existence gate that closes the remove-during-refresh resurrection.
@@ -1344,6 +1405,7 @@ mod tests {
             unread_count: 0,
             saved_count: 0,
             members: vec![],
+            member_ids: None,
         });
         let path = crate::library::feed_path(lib, id);
 

@@ -677,7 +677,7 @@ mod tests {
         ));
         *state.library_upgrade.lock().unwrap() = failed;
         assert!(state.is_library_read_only());
-        assert!(crate::get_unread_ids(&state).await.is_ok());
+        assert!(crate::ensure_library_reads_available(&state).is_ok());
         std::fs::remove_file(library::pins_path(dir.path())).unwrap();
         let success =
             perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
@@ -746,10 +746,6 @@ mod tests {
         ));
         *state.library_upgrade.lock().unwrap() = failed;
         assert!(matches!(
-            crate::get_unread_ids(&state).await,
-            Err(AppError::LibraryReadUnavailable)
-        ));
-        assert!(matches!(
             crate::get_bookmarked_ids(&state).await,
             Err(AppError::LibraryReadUnavailable)
         ));
@@ -773,7 +769,7 @@ mod tests {
             }
         ));
         *state.library_upgrade.lock().unwrap() = retry;
-        assert!(crate::get_unread_ids(&state).await.is_ok());
+        assert!(crate::ensure_library_reads_available(&state).is_ok());
     }
 
     // Invoked by the process test below, with only a disposable settings path.

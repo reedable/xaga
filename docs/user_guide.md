@@ -387,6 +387,10 @@ it is on. **Trash** and article shortcuts are not filtered. With **Index
 documents** off, words still filter the open list, but tags are unavailable and
 the sidebar shows no numbers.
 
+The list you have open does not lose items while you work on them. For example,
+if you remove the tag from an article, it stays in the list until you open
+another list, change the filter, or refresh.
+
 ## Keep a shortcut
 
 For an open article, choose **Share → Add to Shortcuts**, select **Top level**
