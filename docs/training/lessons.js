@@ -1182,6 +1182,7 @@ const TRAINING = {
         paragraphs: [
           "Opening an article and choosing a different list are separate actions. A list can continue showing the articles you were browsing while the reading pane displays one selected article or annotation. Marking an article read or changing its bookmark updates it without rebuilding that list.",
           "The router stores these choices separately. For an article shortcut, `articleScopeId` identifies the article whose list is open. `entryId` and `annotationId` identify the article or annotation currently selected in the reading pane. Selecting an annotation should move the reading pane to that passage without changing which article the list belongs to.",
+          "Date headings are presentation of the displayed rows. A list ordered newest first groups them by local calendar day under a pinned heading, while selection and scroll restoration still use row identity. Switching a Topic to Sort by most relevant removes the headings without changing which articles are listed.",
           "Queries must follow the latest navigation. If a previous tag query finishes after the user changes their selection, ignore its result. Back and Forward restore selected tag IDs through navigation history; those IDs are not saved as library preferences.",
         ],
         example:
