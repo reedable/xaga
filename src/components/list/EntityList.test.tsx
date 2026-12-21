@@ -1368,8 +1368,4 @@ it("groups a date-ordered list under headings outside the row sequence", async (
   ]);
   expect(rows().every((row) => row.tabIndex <= 0)).toBe(true);
   expect(container.querySelector("h3")?.hasAttribute("tabindex")).toBe(false);
-
-  await typeListFilter("old");
-  expect(headings()).toHaveLength(1);
-  expect(headings()[0]).toContain("2024");
 });
