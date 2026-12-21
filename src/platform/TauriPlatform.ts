@@ -108,6 +108,8 @@ import Logger from "../utils/Logger";
 import type {
   ArticleLoadResult,
   CreateTopicInput,
+  HistoryDirection,
+  HistoryNavigationAvailability,
   LoaderClosed,
   Platform,
 } from "./Platform";
@@ -1583,6 +1585,24 @@ export class TauriPlatform implements Platform {
     const name: AppEvent = "menu:find";
     const listener = decorate(callback).with(logged, { logger, name });
     return listen(name, listener);
+  }
+
+  onHistoryNavigate(
+    callback: (direction: HistoryDirection) => void
+  ): Promise<UnlistenFn> {
+    const name: AppEvent = "menu:history-navigate";
+    return listen<HistoryDirection>(name, (event) => callback(event.payload));
+  }
+
+  setHistoryNavigation(
+    availability: HistoryNavigationAvailability
+  ): Promise<void> {
+    const name = "set_history_navigation";
+    const invoker = decorate(invoke).with(logged, { logger, name });
+    return invoker<void>(name, {
+      canGoBack: availability.canGoBack,
+      canGoForward: availability.canGoForward,
+    });
   }
 
   onClearHistory(callback: () => void): Promise<UnlistenFn> {

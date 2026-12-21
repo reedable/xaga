@@ -206,3 +206,32 @@ pub(crate) fn evaluate(window: &WebviewWindow, script: &'static str) -> tauri::R
         }
     })
 }
+
+/// Reports whether the loader's page has an earlier or later history entry.
+pub(crate) fn history_availability(
+    window: &WebviewWindow,
+    report: impl FnOnce(bool, bool) + Send + 'static,
+) -> tauri::Result<()> {
+    window.with_webview(move |platform| {
+        // SAFETY: Tauri provides the live WKWebView for this main-thread callback.
+        let webview = unsafe { &*platform.inner().cast::<WKWebView>() };
+        let (back, forward) = unsafe { (webview.canGoBack(), webview.canGoForward()) };
+        report(back, forward);
+    })
+}
+
+/// Moves the loader's WebKit back-forward list one step. WebKit ignores a step
+/// past either end.
+pub(crate) fn navigate_history(window: &WebviewWindow, forward: bool) -> tauri::Result<()> {
+    window.with_webview(move |platform| {
+        // SAFETY: Tauri provides the live WKWebView for this main-thread callback.
+        let webview = unsafe { &*platform.inner().cast::<WKWebView>() };
+        unsafe {
+            if forward {
+                webview.goForward();
+            } else {
+                webview.goBack();
+            }
+        }
+    })
+}

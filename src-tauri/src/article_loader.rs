@@ -371,6 +371,7 @@ async fn load_one(
     attempt.add_started_event("webview_create");
     let navigation_attempt = attempt.clone();
     let page_attempt = attempt.clone();
+    let page_app = app.clone();
     let build_pending = pending.clone();
     let build_id = id.clone();
     let build_proxy = proxy.clone();
@@ -486,6 +487,10 @@ async fn load_one(
                 true
             })
             .on_page_load(move |_, payload| {
+                if keep_open && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                    // A finished page can change what Back and Forward reach.
+                    crate::history_navigation::refresh(&page_app);
+                }
                 page_attempt.add_event(
                     "native",
                     "navigation",

@@ -79,6 +79,13 @@ export type LoaderClosed = {
   error: unknown;
 };
 
+export type HistoryDirection = "back" | "forward";
+
+export type HistoryNavigationAvailability = {
+  canGoBack: boolean;
+  canGoForward: boolean;
+};
+
 export type CreateTopicInput = Omit<
   Topic,
   | "id"
@@ -487,6 +494,13 @@ export interface Platform {
   ): Promise<UnlistenFn>;
   onFind(callback: () => void): Promise<UnlistenFn>;
   setFindEnabled(enabled: boolean): Promise<void>;
+  /** Reports which native History menu directions the main window can take. */
+  setHistoryNavigation(
+    availability: HistoryNavigationAvailability
+  ): Promise<void>;
+  onHistoryNavigate(
+    callback: (direction: HistoryDirection) => void
+  ): Promise<UnlistenFn>;
   setShortcutsMenu(items: ShortcutMenuItem[]): Promise<void>;
   onShortcutMenuSelected(callback: (key: string) => void): Promise<UnlistenFn>;
   onShutdown(callback: () => void): Promise<UnlistenFn>;

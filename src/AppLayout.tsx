@@ -45,6 +45,7 @@ import { SearchResultList } from "./components/search/SearchResultList";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { TitleBar } from "./components/titlebar/TitleBar";
 import ShortcutsMenu from "./components/ShortcutsMenu";
+import HistoryNavigationMenu from "./components/HistoryNavigationMenu";
 import { useErrorSink } from "./hooks/useErrorSink";
 import useAbortController from "./hooks/useAbortController";
 import { useAppearance } from "./hooks/useAppearance";
@@ -287,6 +288,7 @@ export function AppLayout({
   return (
     <ReadingPaneContext.Provider value={readingPane}>
       <div className={css.Root}>
+        <HistoryNavigationMenu />
         {indexing && <ShortcutsMenu />}
         <TitleBar className={css.TitleBar} />
 

@@ -1,6 +1,15 @@
 use super::*;
 
 pub(super) fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
+    if let tauri::RunEvent::WindowEvent {
+        label,
+        event: tauri::WindowEvent::Focused(true),
+        ..
+    } = &event
+    {
+        // The History menu follows whichever window the person is using.
+        crate::history_navigation::refresh_for(app, Some(label));
+    }
     match event {
         tauri::RunEvent::WindowEvent {
             label,
