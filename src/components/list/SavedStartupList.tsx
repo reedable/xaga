@@ -4,11 +4,18 @@ import {
   ListItemText,
   Typography,
 } from "@mui/material";
-import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
-import { useId, useRef } from "react";
+import {
+  GroupedVirtuoso,
+  Virtuoso,
+  type ListRange,
+  type VirtuosoHandle,
+} from "react-virtuoso";
+import { useId, useMemo, useRef } from "react";
 import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";
 import formatDate from "../../utils/formatDate";
+import { DateHeading } from "./DateHeading";
+import { groupByLocalDay, isDateOrdered } from "./dateGroups";
 import Quotes from "../Quotes";
 import css from "./EntityList.module.css";
 import type { StartupView } from "./useRestoreStartupView";
@@ -41,6 +48,81 @@ export function SavedStartupList({
     ? selectedId
     : snapshot.anchor;
 
+  const { collection, topicSort } = snapshot;
+  const groups = useMemo(
+    () =>
+      isDateOrdered({
+        history: collection.kind === "history",
+        article: collection.kind === "article",
+        trash: collection.kind === "trash",
+        topic: collection.kind === "topic",
+        topicSort,
+      })
+        ? groupByLocalDay(snapshot.rows, (row) =>
+            row.date ? new Date(row.date) : null
+          )
+        : undefined,
+    [collection.kind, topicSort, snapshot.rows]
+  );
+  const renderRow = (index: number, row: Row) => (
+    <div className={css.ListEntity}>
+      <ListItemButton
+        ref={(node) => {
+          if (node) nodes.current.set(row.id, node);
+          else nodes.current.delete(row.id);
+        }}
+        className={cx(
+          css.ListItemButton,
+          row.kind === "entry" && css.ArticleItem,
+          row.kind === "entry" && row.color && css.Bookmarked,
+          row.kind === "entry" && row.color && colorCss[row.color]
+        )}
+        selected={selected === row.id}
+        tabIndex={tabStop === row.id ? 0 : -1}
+        onClick={() => onOpen(row)}
+        onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+            return;
+          const offset =
+            event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+          const next = offset && snapshot.rows[index + offset];
+          if (!next) return;
+          event.preventDefault();
+          onOpen(next);
+          list.current?.scrollIntoView({
+            index: index + offset,
+            done: () => nodes.current.get(next.id)?.focus(),
+          });
+        }}
+      >
+        <ListItemText
+          primary={
+            <Quotes quoted={row.kind === "annotation"} color={row.color}>
+              {row.title}
+            </Quotes>
+          }
+          secondary={[
+            row.date &&
+              formatDate({
+                id: row.id,
+                title: row.title,
+                createdAt: row.date,
+              }),
+            row.host,
+            row.unread && "Unread",
+            row.trashed && "In Trash",
+          ]
+            .filter(Boolean)
+            .join(" • ")}
+          slotProps={{
+            primary: { className: css.Primary },
+            secondary: { className: css.Secondary },
+          }}
+        />
+      </ListItemButton>
+    </div>
+  );
+
   return (
     <>
       <Typography
@@ -66,87 +148,33 @@ export function SavedStartupList({
           Update
         </Button>
       )}
-      {snapshot.rows.length > 0 && (
-        <Virtuoso
-          aria-labelledby={label}
-          data-testid="saved-entity-list-scroller"
-          ref={list}
-          className={css.List}
-          data={snapshot.rows}
-          rangeChanged={onRangeChanged}
-          computeItemKey={(_, row) => row.id}
-          itemContent={(index, row) => (
-            <div className={css.ListEntity}>
-              <ListItemButton
-                ref={(node) => {
-                  if (node) nodes.current.set(row.id, node);
-                  else nodes.current.delete(row.id);
-                }}
-                className={cx(
-                  css.ListItemButton,
-                  row.kind === "entry" && css.ArticleItem,
-                  row.kind === "entry" && row.color && css.Bookmarked,
-                  row.kind === "entry" && row.color && colorCss[row.color]
-                )}
-                selected={selected === row.id}
-                tabIndex={tabStop === row.id ? 0 : -1}
-                onClick={() => onOpen(row)}
-                onKeyDown={(event) => {
-                  if (
-                    event.altKey ||
-                    event.ctrlKey ||
-                    event.metaKey ||
-                    event.shiftKey
-                  )
-                    return;
-                  const offset =
-                    event.key === "ArrowDown"
-                      ? 1
-                      : event.key === "ArrowUp"
-                        ? -1
-                        : 0;
-                  const next = offset && snapshot.rows[index + offset];
-                  if (!next) return;
-                  event.preventDefault();
-                  onOpen(next);
-                  list.current?.scrollIntoView({
-                    index: index + offset,
-                    done: () => nodes.current.get(next.id)?.focus(),
-                  });
-                }}
-              >
-                <ListItemText
-                  primary={
-                    <Quotes
-                      quoted={row.kind === "annotation"}
-                      color={row.color}
-                    >
-                      {row.title}
-                    </Quotes>
-                  }
-                  secondary={[
-                    row.date &&
-                      formatDate({
-                        id: row.id,
-                        title: row.title,
-                        createdAt: row.date,
-                      }),
-                    row.host,
-                    row.unread && "Unread",
-                    row.trashed && "In Trash",
-                  ]
-                    .filter(Boolean)
-                    .join(" • ")}
-                  slotProps={{
-                    primary: { className: css.Primary },
-                    secondary: { className: css.Secondary },
-                  }}
-                />
-              </ListItemButton>
-            </div>
-          )}
-        />
-      )}
+      {snapshot.rows.length > 0 &&
+        (groups ? (
+          <GroupedVirtuoso
+            aria-labelledby={label}
+            data-testid="saved-entity-list-scroller"
+            ref={list}
+            className={css.List}
+            data={snapshot.rows}
+            groupCounts={groups.map(({ count }) => count)}
+            groupContent={(index) => (
+              <DateHeading label={groups[index].label} />
+            )}
+            rangeChanged={onRangeChanged}
+            itemContent={(index) => renderRow(index, snapshot.rows[index])}
+          />
+        ) : (
+          <Virtuoso
+            aria-labelledby={label}
+            data-testid="saved-entity-list-scroller"
+            ref={list}
+            className={css.List}
+            data={snapshot.rows}
+            rangeChanged={onRangeChanged}
+            computeItemKey={(_, row) => row.id}
+            itemContent={(index, row) => renderRow(index, row)}
+          />
+        ))}
     </>
   );
 }

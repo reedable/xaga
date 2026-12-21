@@ -136,8 +136,18 @@ Xaga keeps the other editor’s change and tells you the save was rejected. Xaga
 tries to reload the affected open view so you can review the saved content
 before trying again.
 
+Lists ordered newest first group their rows under date headings. This covers
+Feeds, Sites, All items, Tags, Smart Folders, and Topics with **Sort by most
+recent**. A heading shows the local calendar day, with the year when it is not
+the current year, and stays at the top of the list until the next day's heading
+replaces it. Items without a usable date appear last under **Undated**. Choosing
+**Sort by most relevant** in a Topic removes the headings, and choosing **Sort by
+most recent** restores them. Reading History, Trash, and an article's own list
+keep their usual presentation. Screen readers announce each date heading in
+reading order, and keyboard focus moves between items only.
+
 Use **↑** and **↓** while an article in the list has keyboard focus to move
-between articles. In a narrow window, use **Browse collections and tags** above
+between articles, including across date headings. In a narrow window, use **Browse collections and tags** above
 the list to navigate when the sidebar is hidden.
 
 ## Revisit articles with History

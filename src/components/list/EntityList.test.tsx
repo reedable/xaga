@@ -127,6 +127,48 @@ vi.mock("../EntityStatus", () => ({
   ),
 }));
 vi.mock("react-virtuoso", () => ({
+  GroupedVirtuoso: forwardRef(function GroupedRows(
+    {
+      data,
+      groupCounts,
+      groupContent,
+      itemContent,
+      rangeChanged,
+    }: {
+      data: ListEntity[];
+      groupCounts: number[];
+      groupContent: (index: number) => React.ReactNode;
+      rangeChanged: (range: { startIndex: number; endIndex: number }) => void;
+      itemContent: (index: number, group: number) => React.ReactNode;
+    },
+    ref
+  ) {
+    useImperativeHandle(ref, () => ({
+      scrollIntoView: mocks.scrollIntoView,
+    }));
+    useEffect(() => {
+      rangeChanged({ startIndex: 0, endIndex: Math.min(data.length - 1, 1) });
+    }, [data, rangeChanged]);
+    const starts = groupCounts.map((_, group) =>
+      groupCounts.slice(0, group).reduce((sum, count) => sum + count, 0)
+    );
+    return (
+      <div>
+        {groupCounts.map((count, group) => {
+          const first = starts[group];
+          const offset = first + count;
+          return (
+            <section key={group}>
+              {groupContent(group)}
+              {data.slice(first, offset).map((entity, index) => (
+                <div key={entity.id}>{itemContent(first + index, group)}</div>
+              ))}
+            </section>
+          );
+        })}
+      </div>
+    );
+  }),
   Virtuoso: forwardRef(function Rows(
     {
       data,
@@ -465,7 +507,10 @@ it("updates the article bookmark label on assignment, recoloring, and removal", 
     labels.add(label);
   }
   await act(async () =>
-    mocks.callbacks.onBookmarkChanged({ ...article, color: undefined } as never)
+    mocks.callbacks.onBookmarkChanged({
+      ...article,
+      color: undefined,
+    } as never)
   );
   expect(rows()[0]).toBe(row);
   expect(row.getAttribute("data-bookmark-color") ?? "").toBe("");
@@ -1292,4 +1337,40 @@ it("keeps a live Topic list and its sort when similarity ranking becomes availab
   await render(scope);
   expect(rows()[0]).toBe(firstRow);
   expect(mocks.topics.listTopicEntities).toHaveBeenCalledTimes(1);
+});
+
+it("groups a date-ordered list under headings outside the row sequence", async () => {
+  const dated = (id: string, date: Date | undefined) => ({
+    ...article,
+    id,
+    title: id,
+    createdAt: date?.toISOString() ?? "",
+  });
+  mocks.entries.listAllEntities.mockResolvedValue([
+    dated("late", new Date(2025, 5, 2, 0, 0, 1)),
+    dated("early", new Date(2025, 5, 1, 23, 59, 59)),
+    dated("same", new Date(2025, 5, 1, 8)),
+    dated("old", new Date(2024, 5, 1, 8)),
+    dated("none", undefined),
+  ]);
+  await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
+  const headings = () =>
+    [...container.querySelectorAll("h3")].map((heading) => heading.textContent);
+  expect(headings()).toHaveLength(4);
+  expect(headings()[0]).toContain("2025");
+  expect(headings()[2]).toContain("2024");
+  expect(headings()[3]).toBe("Undated");
+  expect(rows().map((row) => row.textContent)).toEqual([
+    "late",
+    "early",
+    "same",
+    "old",
+    "none",
+  ]);
+  expect(rows().every((row) => row.tabIndex <= 0)).toBe(true);
+  expect(container.querySelector("h3")?.hasAttribute("tabindex")).toBe(false);
+
+  await typeListFilter("old");
+  expect(headings()).toHaveLength(1);
+  expect(headings()[0]).toContain("2024");
 });
