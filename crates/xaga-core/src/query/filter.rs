@@ -1,4 +1,4 @@
-use crate::domain::effective_at;
+use crate::domain::effective_at_as;
 use crate::types::{EmbeddedEntry, EntityFilter, Entry, ManagedEntity};
 
 /// The read/bookmark/reference state the list filters need. Implemented by the URL-bearing,
@@ -61,8 +61,10 @@ pub(crate) fn matches_filter(entity: &impl Filterable, filter: &EntityFilter) ->
     }
 }
 
-/// Sorts `entities` newest first by [`effective_at`]. Undated entities go last,
-/// and entities with the same date keep their order.
+/// Sorts `entities` newest first by [`effective_at_as`], evaluated once at the
+/// time of the call. Undated entities go last, and entities with the same date
+/// keep their order.
 pub fn sort_entities<T: ManagedEntity>(entities: &mut Vec<T>) {
-    entities.sort_by_cached_key(|entity| std::cmp::Reverse(effective_at(entity)));
+    let now = chrono::Utc::now();
+    entities.sort_by_cached_key(|entity| std::cmp::Reverse(effective_at_as(entity, now)));
 }
