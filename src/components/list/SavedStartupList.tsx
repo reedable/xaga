@@ -155,7 +155,6 @@ export function SavedStartupList({
             data-testid="saved-entity-list-scroller"
             ref={list}
             className={css.List}
-            data={snapshot.rows}
             groupCounts={groups.map(({ count }) => count)}
             groupContent={(index) => (
               <DateHeading label={groups[index].label} />
