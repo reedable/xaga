@@ -7,6 +7,7 @@ import { Sidebar } from "./Sidebar";
 
 const mocks = vi.hoisted(() => ({
   readOnly: false,
+  embeddingState: "ready",
   collectionFilter: {
     filter: "all",
     countKind: null,
@@ -113,6 +114,9 @@ vi.mock("../../hooks/useShortcutTargets", () => ({
     missing: [],
   }),
 }));
+vi.mock("../../hooks/useEmbeddingStartupState", () => ({
+  useEmbeddingStartupState: () => mocks.embeddingState,
+}));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => mocks.readOnly,
 }));
@@ -191,6 +195,9 @@ vi.mock("./ShortcutList", () => ({ default: listMock("shortcuts") }));
 vi.mock("./TopicList", () => ({ default: listMock("topics") }));
 vi.mock("./FeedList", () => ({ default: listMock("feeds") }));
 vi.mock("./SiteList", () => ({ default: listMock("sites") }));
+vi.mock("./HistoryList", () => ({
+  default: () => <div data-section="history" />,
+}));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 let container: HTMLDivElement;
@@ -215,6 +222,7 @@ function selectFilter(filter: CollectionFilter, text = "") {
 }
 
 beforeEach(() => {
+  mocks.embeddingState = "ready";
   selectFilter("all");
   setMatchCounts(2);
   mocks.allCounts = { entryCount: 5, unreadCount: 2, savedCount: 4 };
@@ -516,4 +524,37 @@ it("keeps the All items row a focusable button beside its count", async () => {
   expect(button.tabIndex).toBe(0);
   expect(button.textContent).toBe("All items");
   expect(row.querySelector("[data-collection-count]")?.textContent).toBe("5");
+});
+
+it("lists History after Tags, and after Feeds when indexing is off", async () => {
+  const render = async (indexing: boolean) => {
+    mocks.embeddingState = indexing ? "ready" : "disabled";
+    await act(async () => {
+      root.render(
+        <Sidebar
+          historyYears={[2025]}
+          onAddFeed={vi.fn()}
+          onAddTopic={vi.fn()}
+          onEditFeed={vi.fn()}
+          onEditTopic={vi.fn()}
+          onEditSite={vi.fn()}
+          filterPanelOpen={false}
+          onFilterPanelOpenChange={vi.fn()}
+        />
+      );
+    });
+    return [...container.querySelectorAll("[data-section]")].map((section) =>
+      section.getAttribute("data-section")
+    );
+  };
+
+  expect(await render(true)).toEqual([
+    "shortcuts",
+    "topics",
+    "feeds",
+    "sites",
+    "tags",
+    "history",
+  ]);
+  expect(await render(false)).toEqual(["feeds", "history"]);
 });

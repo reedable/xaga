@@ -423,15 +423,6 @@ export function Sidebar({
               isExpanded={selectedList === "FEEDS"}
             />
 
-            {historyYears && (
-              <HistoryList
-                years={historyYears}
-                filter={nameText}
-                expanded={selectedList === "HISTORY"}
-                onToggle={() => handleExpandedList("HISTORY")}
-              />
-            )}
-
             {indexing && (
               <>
                 <SiteList
@@ -449,6 +440,15 @@ export function Sidebar({
                   onClickHeader={() => handleExpandedList("TAGS")}
                 />
               </>
+            )}
+
+            {historyYears && (
+              <HistoryList
+                years={historyYears}
+                filter={nameText}
+                expanded={selectedList === "HISTORY"}
+                onToggle={() => handleExpandedList("HISTORY")}
+              />
             )}
           </SidebarListLayoutContext.Provider>
         </NameHighlightContext.Provider>
