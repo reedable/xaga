@@ -151,6 +151,7 @@ export function SavedStartupList({
       {snapshot.rows.length > 0 &&
         (groups ? (
           <GroupedVirtuoso
+            key="grouped"
             aria-labelledby={label}
             data-testid="saved-entity-list-scroller"
             ref={list}
@@ -164,6 +165,7 @@ export function SavedStartupList({
           />
         ) : (
           <Virtuoso
+            key="flat"
             aria-labelledby={label}
             data-testid="saved-entity-list-scroller"
             ref={list}
