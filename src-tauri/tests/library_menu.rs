@@ -27,7 +27,7 @@ fn main() {
             assert!(
                 file_menu.items()?.iter().any(|item| matches!(
                     item,
-                    MenuItemKind::Predefined(p) if p.text().as_deref() == Ok("Close Window")
+                    MenuItemKind::Predefined(p) if p.text().ok().as_deref() == Some("Close Window")
                 )),
                 "File menu lacks Close Window"
             );
