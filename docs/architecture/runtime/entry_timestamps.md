@@ -67,6 +67,17 @@ The Entry file (`entries/<hash12>.md`) records `created`, the time Xaga first
 saved the Entry, `published`, and `updated`. Refresh writes `updated` only when
 the publisher stated it.
 
+## Byline
+
+The Reader's byline shows the publication time the publisher stated, taken from
+the Entry file's `published`, never the effective date above. It omits a missing,
+unparseable, or Unix-epoch value. Authors come from the saved Feed's `<author>`
+names through `read_article_authors`, in source order. An RSS 2.0 `author` value
+shows only its display name, as in `jane@example.org (Jane Doe)`. The parser
+stores that value in the email slot under the placeholder name `author`; Xaga
+omits email addresses and the placeholder. An article with no saved Feed entry
+has no authors.
+
 ## Related documentation
 
 - [Feed timestamps](feed_refresh.md#feed-timestamps) defines the Feed's dates.
