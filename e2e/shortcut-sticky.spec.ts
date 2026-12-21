@@ -6,7 +6,7 @@ import {
   reader,
   test,
 } from "./fixtures";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const heading = (page: Page, id: string) =>
   page.locator(`[data-group-heading="${id}"]`);
@@ -428,4 +428,32 @@ test("read-only shortcut groups retain expansion and sticky context", async ({
     "aria-expanded",
     "true"
   );
+});
+
+test("an empty shortcut group's label matches the shortcut row label size", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=sidebar-sticky&legacyGroupPaths=true");
+  await waitForCaptureReady(page);
+  const size = (locator: Locator) =>
+    locator.evaluate((element) => getComputedStyle(element).fontSize);
+  const empty = node(page, "research-notes").getByText("Empty", {
+    exact: true,
+  });
+  const row = node(page, "methods").locator(".MuiListItemText-primary").first();
+  await expect(groupButton(page, "research-notes")).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  await expect(groupButton(page, "methods")).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  await expect(empty).toBeVisible();
+  await expect(row).toBeVisible();
+  expect(await size(empty)).toBe(await size(row));
+  // The populated group shows no label.
+  await expect(
+    node(page, "methods").getByText("Empty", { exact: true })
+  ).toHaveCount(0);
 });
