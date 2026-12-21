@@ -109,7 +109,9 @@ function bylineHtml(byline: ReaderByline | null): string {
   }
   if (date) {
     parts.push(
-      escapeText(date.toLocaleDateString(undefined, { dateStyle: "medium" }))
+      `<time datetime="${date.toISOString()}">${escapeText(
+        date.toLocaleDateString(undefined, { dateStyle: "medium" })
+      )}</time>`
     );
   }
   return parts.length

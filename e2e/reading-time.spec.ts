@@ -15,7 +15,7 @@ test("Reader estimates only visible article text and updates when the body chang
   page,
 }) => {
   await page.goto("/?scenario=reading-time");
-  const estimate = reader(page).locator("body > p > time");
+  const estimate = reader(page).locator("body > p.xaga-reading-time > time");
   await openArticle(page, garden);
   await expect(estimate).toBeVisible();
   await expect(estimate).toHaveAttribute("datetime", "PT1M");
@@ -40,5 +40,7 @@ test("Summary omits the estimate even when an article body is saved", async ({
   await expect(reader(page).locator("article")).toContainText(
     "Small observations, practical ideas, and time to explore."
   );
-  await expect(reader(page).locator("body > p > time")).toHaveCount(0);
+  await expect(
+    reader(page).locator("body > p.xaga-reading-time > time")
+  ).toHaveCount(0);
 });
