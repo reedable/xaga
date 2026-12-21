@@ -26,7 +26,7 @@ pub async fn list_similar_topics(
             None,
             Some(threshold - THRESHOLD_QUERY_MARGIN),
             None,
-            Some(crate::types::Kind::Topic),
+            Some(&[crate::types::Kind::Topic]),
         )
         .await?;
     let mut seen = HashSet::new();
