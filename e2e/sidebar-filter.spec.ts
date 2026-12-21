@@ -67,10 +67,16 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
     .getByRole("button")
     .filter({ hasText: /^(Field notes|A workshop)$/ });
 
-  // All is the default: every item, every collection by name, and no counts.
+  // All is the default: every item, every collection by name, and no
+  // collection counts. Only All items shows the library's article count.
   await expectFilter(page, "all");
   await expect(feeds).toHaveText(["A workshop", "Field notes"]);
-  await expect(page.locator("[data-collection-count]")).toHaveCount(0);
+  await expect(page.locator("[data-collection-count]")).toHaveCount(1);
+  await expect(
+    rowOf(control(page, "button", "all-items")).locator(
+      "[data-collection-count]"
+    )
+  ).toHaveCount(1);
   await expect(articleButton(page, garden)).toBeVisible();
   await expect(articleButton(page, workshop)).toBeVisible();
 

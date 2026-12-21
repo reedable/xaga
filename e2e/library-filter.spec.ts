@@ -52,7 +52,12 @@ test("a tag narrows the Sidebar to the Collections that hold it", async ({
   // The chosen tag is removed from the keyboard.
   await library.focus();
   await library.press("Backspace");
-  await expect(countOf(allItems)).toHaveCount(0);
+  // Under All, All items shows the library's article count, not the match count.
+  await expect(countOf(allItems)).not.toHaveAttribute(
+    "data-collection-count",
+    "2"
+  );
+  await expect(countOf(making)).toHaveCount(0);
   await expect(listRows(page)).not.toHaveCount(2);
 });
 
