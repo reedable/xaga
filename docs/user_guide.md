@@ -126,6 +126,12 @@ text. Xaga estimates 200 words per minute and rounds up to the next whole
 minute. The estimate appears when the article has readable body text. Summary
 view omits it.
 
+Both Summary and Reader show a byline beneath the title when the publisher
+stated an author, a publication date, or both. Xaga shows the publisher's
+publication date, not the update date used to order lists, and omits a missing
+or invalid field. It reads authors from the saved Feed, so the byline works
+offline. An article saved directly from a webpage shows its date when it has one.
+
 Opening an article marks it as read. To change that status, open **Share** in the
 reading pane's toolbar and choose **Mark as unread** or **Mark as read**. With **Unread** chosen, the
 counts beside collections update. An article can stay in the open list

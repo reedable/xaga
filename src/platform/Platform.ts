@@ -309,6 +309,8 @@ export interface Platform {
   ): Promise<Article>;
   /** Reads article content and annotations without an incidental mark-read. */
   readArticleScope(signal: AbortSignal, id: string): Promise<Article>;
+  /** Usable author names the saved Feeds hold for the article, in source order. */
+  readArticleAuthors(signal: AbortSignal, id: string): Promise<string[]>;
   listTrashedEntries(signal: AbortSignal): Promise<Entry[]>;
   setArticleTrashed(id: string, trashed: boolean): Promise<Article>;
   emptyTrash(ids: string[]): Promise<string[]>;

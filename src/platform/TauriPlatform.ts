@@ -842,6 +842,14 @@ export class TauriPlatform implements Platform {
     return ArticleSchema.transform(toArticle).parse(result);
   }
 
+  async readArticleAuthors(signal: AbortSignal, id: string): Promise<string[]> {
+    const result = await decorate(invoke).with(abortable, { signal })<unknown>(
+      "read_article_authors",
+      { id }
+    );
+    return z.array(z.string()).parse(result);
+  }
+
   onEntryPinChanged(callback: (entry: Entry) => void): Promise<UnlistenFn> {
     const name: DomainEvent = "entry-pin:changed";
     return listen<unknown>(name, (event) => {

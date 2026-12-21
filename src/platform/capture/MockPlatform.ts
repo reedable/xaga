@@ -1116,6 +1116,7 @@ export class MockPlatform implements Platform {
     }
     return this.project(this.article(id));
   };
+  readArticleAuthors: Platform["readArticleAuthors"] = async () => [];
   readArticle: Platform["readArticle"] = async (_signal, id) =>
     this.article(id).isTrashed ||
     this.scenario === "read-only" ||

@@ -30,6 +30,7 @@ import { usePlatform } from "../../platform/Platform";
 import {
   buildEntryHtml,
   type HtmlReaderStyle,
+  type ReaderByline,
 } from "../../text/buildEntryHtml";
 import { prepareEntryImages } from "../../text/prepareEntryImages";
 import { imageReferences } from "../../text/imageReferences";
@@ -86,6 +87,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     const [inTrash, setInTrash] = useState(false);
     const [contentHtml, setContentHtml] = useState<string | null>(null);
     const contentRevision = useRef(0);
+    const bylineRef = useRef<ReaderByline | null>(null);
 
     const html = useMemo(() => {
       if (htmlReaderView === "summary") {
@@ -193,6 +195,17 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           signal.throwIfAborted();
 
           const title = article.title ?? "Untitled";
+          const byline = {
+            authors: await platform
+              .readArticleAuthors(signal, article.id)
+              .catch((error) => {
+                if (isAbortError(error)) throw error;
+                pushError(error);
+                return [];
+              }),
+            publishedAt: article.publishedAt,
+          };
+          bylineRef.current = byline;
 
           if (reload && !article.isTrashed && !savedArticle) {
             const content = (await loadArticle(article, false, attempt))
@@ -210,7 +223,8 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
                 title,
                 htmlReaderStyle,
                 [],
-                showReadingTime
+                showReadingTime,
+                byline
               )
             );
           // First display available local content, without waiting for remote recovery.
@@ -315,7 +329,11 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           title,
           htmlReaderStyle,
           [],
-          showReadingTime
+          showReadingTime,
+          {
+            authors: bylineRef.current?.authors ?? [],
+            publishedAt: article.publishedAt,
+          }
         );
       setSummaryHtml(article.summary ? await render(article.summary) : null);
       setContentHtml(await render(article.content, true));

@@ -793,6 +793,43 @@ pub(crate) fn entry_ids(feed: &Atom) -> Vec<String> {
         .collect()
 }
 
+/// The usable author names the feed saved for the article `id`, in source order.
+/// `None` when no active entry of the feed is that article.
+pub(crate) fn entry_author_names(feed: &Atom, id: &str) -> Option<Vec<String>> {
+    let entry = active_entries(feed).find(|entry| entry_article_id(entry_url(entry)) == id)?;
+    Some(entry.authors().iter().filter_map(author_name).collect())
+}
+
+/// The name `feed-rs` gives an RSS 2.0 item's `<author>`, which holds an email
+/// address with an optional display name and so sets only the email slot.
+const RSS_AUTHOR_PLACEHOLDER: &str = "author";
+
+/// The name to show for a saved author. Email addresses and the parser's
+/// placeholder are not names.
+fn author_name(person: &atom_persistence::Person) -> Option<String> {
+    let name = person.name().trim();
+    match person.email().map(str::trim) {
+        Some(email) if name == RSS_AUTHOR_PLACEHOLDER => display_name(email),
+        _ => (!name.is_empty()).then(|| name.to_owned()),
+    }
+}
+
+/// The display name in an RSS `author` value such as `jane@example.org (Jane Doe)`
+/// or `Jane Doe <jane@example.org>`. A bare email address has none.
+fn display_name(value: &str) -> Option<String> {
+    let name = if let Some((_, rest)) = value.split_once('(') {
+        rest.rsplit_once(')')?.0
+    } else if let Some((name, _)) = value.split_once('<') {
+        name
+    } else if value.contains('@') {
+        return None;
+    } else {
+        value
+    };
+    let name = name.trim().trim_matches('"').trim();
+    (!name.is_empty() && !name.contains('@')).then(|| name.to_owned())
+}
+
 /// The feed's active entries as list rows, in document order. They are unread,
 /// unpinned and uncolored: the saved Atom carries no reading state.
 pub(crate) fn unread_entries(feed: &Atom) -> Vec<Entry> {
@@ -1324,5 +1361,94 @@ mod tests {
               <updated>2024-02-01T00:00:00Z</updated></entry></feed>"#,
         );
         assert_eq!(titles_in_order(&atom), ["Edited", "Posted", "Older"]);
+    }
+
+    fn authors_of(xml_entry: &str) -> Vec<String> {
+        let saved = parse_atom(&format!(
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>f</id><title>F</title>
+            <updated>2026-01-01T00:00:00Z</updated>
+            <entry><id>e</id><title>Entry</title><link href="https://example.test/e"/>
+              <updated>2024-03-01T10:00:00Z</updated>{xml_entry}</entry></feed>"#
+        ))
+        .unwrap();
+        entry_author_names(&saved, &entry_article_id("https://example.test/e")).unwrap()
+    }
+
+    fn rss_author(email: &str) -> atom_persistence::Person {
+        let mut person = atom_persistence::Person::default();
+        person.set_name("author");
+        person.set_email(email.to_owned());
+        person
+    }
+
+    #[test]
+    fn atom_author_names_keep_source_order() {
+        assert_eq!(
+            authors_of("<author><name>Jane Doe</name></author><author><name>Roe</name></author>"),
+            ["Jane Doe", "Roe"]
+        );
+        assert!(authors_of("").is_empty());
+    }
+
+    #[test]
+    fn an_rss_author_shows_only_its_display_name() {
+        assert_eq!(
+            author_name(&rss_author("jane@example.org (Jane Doe)")),
+            Some("Jane Doe".into())
+        );
+        assert_eq!(
+            author_name(&rss_author("Jane Doe <jane@example.org>")),
+            Some("Jane Doe".into())
+        );
+        assert_eq!(author_name(&rss_author("jane@example.org")), None);
+        assert_eq!(author_name(&rss_author("<jane@example.org>")), None);
+    }
+
+    #[test]
+    fn markup_in_an_author_name_stays_text() {
+        assert_eq!(
+            authors_of("<author><name>&lt;img src=x onerror=alert(1)&gt;</name></author>"),
+            ["<img src=x onerror=alert(1)>"]
+        );
+    }
+
+    #[test]
+    fn an_article_the_feed_does_not_hold_has_no_author_lookup() {
+        let saved = parse_atom(
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>f</id><title>F</title>
+            <updated>2026-01-01T00:00:00Z</updated></feed>"#,
+        )
+        .unwrap();
+        assert_eq!(entry_author_names(&saved, "missing"), None);
+    }
+
+    #[test]
+    fn parsed_rss_authors_survive_saving_as_usable_names() {
+        let item = |link: &str, who: &str| {
+            format!(
+                "<item><title>{link}</title><link>https://example.test/{link}</link>{who}</item>"
+            )
+        };
+        let xml = format!(
+            r#"<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
+            <title>F</title><link>https://example.test/</link><description>d</description>{}{}{}{}</channel></rss>"#,
+            item("named", "<author>jane@example.org (Jane Doe)</author>"),
+            item("bare", "<author>jane@example.org</author>"),
+            item("creator", "<dc:creator>Roe</dc:creator>"),
+            item("none", ""),
+        );
+        let saved = parse_atom(&String::from_utf8(atom_to_xml(&refreshed(&xml)).unwrap()).unwrap())
+            .unwrap();
+        let authors = |link: &str| {
+            entry_author_names(
+                &saved,
+                &entry_article_id(&format!("https://example.test/{link}")),
+            )
+            .unwrap()
+        };
+        assert_eq!(authors("named"), ["Jane Doe"]);
+        assert!(authors("bare").is_empty());
+        assert_eq!(authors("creator"), ["Roe"]);
+        assert!(authors("none").is_empty());
     }
 }
