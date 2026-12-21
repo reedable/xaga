@@ -82,6 +82,11 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         &[
             &MenuItem::with_id(app, "open_library", "Open Library", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
+            // Native `performClose:` on the focused window raises the same
+            // CloseRequested as the title-bar button, so each window's close
+            // handling (shutdown, Settings save, loader capture) applies.
+            &PredefinedMenuItem::close_window(app, Some("Close Window"))?,
+            &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(
                 app,
                 "import_feeds",

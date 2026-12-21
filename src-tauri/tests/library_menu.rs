@@ -24,6 +24,13 @@ fn main() {
             else {
                 panic!("File submenu missing");
             };
+            assert!(
+                file_menu.items()?.iter().any(|item| matches!(
+                    item,
+                    MenuItemKind::Predefined(p) if p.text().as_deref() == Ok("Close Window")
+                )),
+                "File menu lacks Close Window"
+            );
             for writable in [false, true, false] {
                 library_menu::update_imports(app.handle(), writable)?;
                 for (index, id) in ids.iter().enumerate() {
