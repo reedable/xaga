@@ -18,7 +18,6 @@ import cx from "../../utils/cx";
 import MissingShortcutsButton from "../sidebar/MissingShortcutsButton";
 import { TagActions } from "../TagActions";
 import css from "./EntityList.module.css";
-import TagTextFilter from "../TagTextFilter";
 
 import type { useEntityListData } from "./useEntityListData";
 
@@ -72,11 +71,6 @@ export function EntityListHeader({
     setTopicSort,
     initializing,
     semanticReady,
-    filterText,
-    setFilterText,
-    filterTagIds,
-    setFilterTagIds,
-    tagFilteringAvailable,
   } = data;
   function shortcutOptions(
     nodes: ShortcutNode[],
@@ -372,22 +366,6 @@ export function EntityListHeader({
           )}
         </div>
       )}
-
-      <TagTextFilter
-        testId="filter-items"
-        className={css.FilterInput}
-        label="Filter items"
-        placeholder="Filter items…"
-        clearLabel="Clear filter"
-        variant="standard"
-        name="list-filter"
-        tags={tagFilteringAvailable && !articleScopeId ? tags : undefined}
-        unavailableTagIds={deleting}
-        tagIds={filterTagIds}
-        onTagIdsChange={setFilterTagIds}
-        text={filterText}
-        onTextChange={setFilterText}
-      />
     </div>
   );
 }

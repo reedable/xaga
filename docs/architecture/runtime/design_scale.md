@@ -234,12 +234,7 @@ cost. The LabelList index avoids scanning all tag lists for selective queries;
 it does not remove the cost of returning millions of matching summaries.
 
 Collection list queries carry direct tag IDs with article and annotation summaries.
-ListView pills match those summaries in the UI in collection order, without a
-second membership query or an IPC payload of candidate IDs. Summary payload size grows
-with the number of assignments on the returned rows. Client filtering checks
-each row against the selected groups and their alternatives. The measurements
-above cover core tag browsing only. End-to-end latency and memory for dense
-multi-million-row collections with pills remain unmeasured.
+Summary payload size grows with the number of assignments on the returned rows.
 
 ## Tag rename scaling
 
@@ -557,7 +552,7 @@ membership.
 Reading History retains completed visits on disk. The History query walks
 Entry visit directories in batches of 128, keeps one candidate per Entry in
 that batch, and retains at most one result page plus a lookahead across batches.
-Unread, Saved and text filters can read one capped Entry document at a time before
+Unread, Saved and library-filter words can read one capped Entry document at a time before
 retaining a candidate. The bounded working set does not grow with the number of
 recorded visits. See `crates/xaga-core/src/library/reading_history.rs`.
 

@@ -45,8 +45,6 @@ export function useStartupViewSnapshot(
     snapshotResult,
     displayEntities,
     filter,
-    filterText,
-    queryTagIds,
     topicSort,
     loading,
     libraryPending,
@@ -72,11 +70,6 @@ export function useStartupViewSnapshot(
         filter,
         filterPanelOpen,
         libraryFilter,
-        text: filterText,
-        filterTagIds:
-          collection.kind === "trash" || collection.kind === "article"
-            ? []
-            : queryTagIds,
         topicSort: collection.kind === "topic" ? topicSort : undefined,
         historyAfter,
         selection: entryId ? { articleId: entryId, annotationId } : undefined,
@@ -92,8 +85,6 @@ export function useStartupViewSnapshot(
     displayEntities,
     range,
     filter,
-    filterText,
-    queryTagIds,
     topicSort,
     loading,
     entryId,

@@ -17,8 +17,6 @@ const second = "/private/second/Library";
 const snapshot = {
   collection: { kind: "all" as const },
   filter: "all" as const,
-  text: "",
-  filterTagIds: [],
   rows: [],
 };
 
@@ -37,15 +35,9 @@ it("replaces a library's last view and keeps same-name libraries independent", a
   await saveStartupView(first, snapshot);
   expect(await readStartupView(second)).toBeUndefined();
   await saveStartupView(second, { ...snapshot, filter: "saved" });
-  await saveStartupView(first, { ...snapshot, text: "news" });
-  expect(await readStartupView(first)).toMatchObject({
-    filter: "all",
-    text: "news",
-  });
-  expect(await readStartupView(second)).toMatchObject({
-    filter: "saved",
-    text: "",
-  });
+  await saveStartupView(first, { ...snapshot, filter: "unread" });
+  expect(await readStartupView(first)).toMatchObject({ filter: "unread" });
+  expect(await readStartupView(second)).toMatchObject({ filter: "saved" });
 });
 
 it("treats malformed, missing, and unreadable data as a cache miss", async () => {
@@ -61,7 +53,20 @@ it("treats malformed, missing, and unreadable data as a cache miss", async () =>
   await expect(saveStartupView(first, snapshot)).resolves.toBeUndefined();
 });
 
-it("compares ordered summaries in the anchored, filtered viewport", () => {
+it("restores a view saved with ListView text and tag filters without them", async () => {
+  vi.mocked(getViewState).mockResolvedValueOnce({
+    ...snapshot,
+    filter: "saved",
+    text: "news",
+    filterTagIds: ["tag"],
+  });
+  const restored = await readStartupView(first);
+  expect(restored).toMatchObject({ filter: "saved" });
+  expect(restored).not.toHaveProperty("text");
+  expect(restored).not.toHaveProperty("filterTagIds");
+});
+
+it("compares ordered summaries in the anchored viewport", () => {
   const article = (id: string, title: string) => ({
     __kind: "entry" as const,
     id,
@@ -74,16 +79,15 @@ it("compares ordered summaries in the anchored, filtered viewport", () => {
   const secondRow = article("second", "News two");
   const saved = {
     ...snapshot,
-    text: "News",
     anchor: firstRow.id,
     rows: [firstRow, secondRow].map(summarizeStartupRow),
   };
-  const unrelated = article("other", "Old headline");
+  const before = article("before", "Before the viewport");
   const outside = article("outside", "News outside viewport");
 
-  expect(
-    matchesStartupViewport(saved, [outside, firstRow, unrelated, secondRow])
-  ).toBe(true);
+  expect(matchesStartupViewport(saved, [before, firstRow, secondRow])).toBe(
+    true
+  );
   expect(matchesStartupViewport(saved, [firstRow, secondRow, outside])).toBe(
     true
   );

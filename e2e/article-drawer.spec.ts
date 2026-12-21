@@ -8,6 +8,7 @@ import {
   articleButton,
   reader,
   control,
+  openFilterPanel,
   addArticleShortcut,
 } from "./fixtures";
 
@@ -250,9 +251,14 @@ test("backdrop dismissal and virtualized focus return retain the reader", async 
     .click({ position: { x: 10, y: 200 } });
   await expect(articleButton(page, garden)).toBeFocused();
   await openArticle(page, garden);
-  // The selected article can be absent from the current list after a text filter.
+  // The selected article can be absent from the current list after a filter.
   await close(page).click();
-  await control(page, "combobox", "filter-items").fill("no-matching-fixture");
+  await openFilterPanel(page);
+  const library = control(page, "combobox", "filter-library");
+  await library.fill("proj");
+  await library.press("ArrowDown");
+  await library.press("Enter");
+  await expect(articleButton(page, garden)).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(pane(page)).toHaveAttribute("data-presentation", "inline");
   await page.setViewportSize({ width: 800, height: 800 });

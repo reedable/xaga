@@ -131,9 +131,9 @@ Evaluation returns members, unread counts and Saved counts without writing or ca
 The Smart Folder dialog puts each label beside its control, with Name above a
 Criteria section. It says that a result must match every criterion set and that
 an empty criterion is skipped, and Name is required. An empty Topics or Tags
-field shows "Any Topic" or "Any Tag". Topics and Tags use the ListView filter's
-interaction: an autocomplete input shows each selection as a removable chip,
-typing narrows the suggestions, and chips already selected are not suggested.
+field shows "Any Topic" or "Any Tag". Topics and Tags use an
+autocomplete input that shows each selection as a removable chip. Typing narrows
+the suggestions, and chips already selected are not suggested.
 Enter chooses a highlighted suggestion and does not save the folder. Below each
 field, the sentence "Item must be in … of these Topics" or "Item must have … of
 these Tags" holds a choice of "all" or "at least one". That choice and Read status
@@ -176,7 +176,7 @@ participants. A Topic criterion matches the Topic IDs each row records; see
 With Match all, a row must belong to every selected Topic; with Match at least
 one, to any of them. Annotations have their own color and tags and are always
 Read. Unread counts include each matching unread Entry once, independently of
-temporary ListView filters. The Saved count is the number of matching Saved
+the reading-state filter. The Saved count is the number of matching Saved
 Entries plus matching annotations, each counted once. Both counts are LanceDB
 row counts and a count request returns no rows.
 

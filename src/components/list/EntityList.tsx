@@ -59,9 +59,8 @@ function registerReturnFocus(
   };
 }
 
-function getEmptyMessage(filter: CollectionFilter, filterText: string): string {
-  const label = filter === "all" ? "items" : `${filter} items`;
-  return filterText ? `No ${label} match "${filterText}"` : `No ${label}`;
+function getEmptyMessage(filter: CollectionFilter): string {
+  return filter === "all" ? "No items" : `No ${filter} items`;
 }
 
 export type StartupListStatus =
@@ -176,12 +175,9 @@ export function EntityList({
   const startupFiltersMatch =
     startupView &&
     (!startupView.filter || filter === startupView.filter) &&
-    data.filterText === startupView.text &&
     (!startupView.libraryFilter ||
       JSON.stringify(libraryFilter) ===
         JSON.stringify(startupView.libraryFilter)) &&
-    JSON.stringify(data.filterTagIds) ===
-      JSON.stringify(startupView.filterTagIds) &&
     // Startup keeps Topics on Most recent until the user changes the sort.
     (startupView.collection.kind !== "topic" || data.topicSort === "timestamp");
 
@@ -197,8 +193,6 @@ export function EntityList({
     fresh?.entities &&
     !data.libraryPending &&
     !comparison &&
-    JSON.stringify(data.queryTagIds) ===
-      JSON.stringify(savedView.filterTagIds) &&
     JSON.stringify(fresh.collection) === JSON.stringify(savedView.collection)
   ) {
     setComparison(
@@ -279,7 +273,6 @@ export function EntityList({
     selectedScope,
     siteOptions,
     entities,
-    filterText,
     displayEntities,
     listLoading,
     handleMarkEntriesRead,
@@ -598,7 +591,7 @@ export function EntityList({
             <Typography component="div" variant="body2" color="text.disabled">
               {selectedScope.id === TRASH.id
                 ? "Trash is empty"
-                : getEmptyMessage(articleScopeId ? "all" : filter, "")}
+                : getEmptyMessage(articleScopeId ? "all" : filter)}
             </Typography>
           </div>
         )}
@@ -610,7 +603,7 @@ export function EntityList({
         displayEntities.length === 0 && (
           <div className={cx(css.List, css.Placeholder)}>
             <Typography component="div" variant="body2" color="text.disabled">
-              {getEmptyMessage(articleScopeId ? "all" : filter, filterText)}
+              {getEmptyMessage(articleScopeId ? "all" : filter)}
             </Typography>
           </div>
         )}

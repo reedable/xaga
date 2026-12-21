@@ -24,8 +24,7 @@ export function mergeAllEntitiesAnnotationChange(
   current: ManagedEntity[],
   changed: ListEntity,
   isAllEntitiesActive: boolean,
-  filter: Filter | undefined,
-  filterText: string
+  filter: Filter | undefined
 ): ManagedEntity[] {
   const existing = current.findIndex((entity) => entity.id === changed.id);
   if (existing >= 0) {
@@ -36,8 +35,7 @@ export function mergeAllEntitiesAnnotationChange(
 
   if (
     !isAllEntitiesActive ||
-    (filter !== "all" && (filter !== "saved" || !changed.isSaved)) ||
-    !entityMatchesTextFilter(changed, filterText)
+    (filter !== "all" && (filter !== "saved" || !changed.isSaved))
   ) {
     return current;
   }
