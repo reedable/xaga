@@ -276,6 +276,7 @@ pub(crate) fn is_library_open_gate_allowed(command: &str) -> bool {
             | "open_error_console"
             | "get_article_diagnostic"
             | "set_find_enabled"
+            | "set_history_navigation"
             | "set_shortcuts_menu"
     ) || crate::command_policy::SETTINGS_COMMANDS.contains(&command)
 }

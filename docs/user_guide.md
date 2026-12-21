@@ -157,6 +157,13 @@ on, open a Collection's three-dot menu and choose **Add to Shortcuts** to keep i
 in Shortcuts. To remove it, choose **Move in Shortcuts**, then **No shortcut**.
 
 Back and Forward resume from your saved position after you reopen the library.
+
+On macOS, **History → Back** (**⌘[**) and **History → Forward** (**⌘]**) move
+through the same history as the toolbar buttons in the main window. In an open
+article loader window, they move through that window's page history and leave
+the main window where it is. A command is dimmed when the focused window can't
+move that way, including when Settings has focus.
+
 Turn off **Record reading history** to pause recording and hide the History
 Collections and shortcuts. Turn it back on to use the retained history again.
 

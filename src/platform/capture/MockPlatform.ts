@@ -985,6 +985,7 @@ export class MockPlatform implements Platform {
     document.title = title;
   };
   setFindEnabled: Platform["setFindEnabled"] = async () => {};
+  setHistoryNavigation: Platform["setHistoryNavigation"] = async () => {};
   setShortcutsMenu: Platform["setShortcutsMenu"] = async () => {};
   listFeeds: Platform["listFeeds"] = async () =>
     this.data.feeds.map((f) =>
@@ -2133,6 +2134,8 @@ export class MockPlatform implements Platform {
   onLoaderPageLoaded: Platform["onLoaderPageLoaded"] = (callback) =>
     this.subscribe("onLoaderPageLoaded", callback);
   onFind: Platform["onFind"] = (callback) => this.subscribe("onFind", callback);
+  onHistoryNavigate: Platform["onHistoryNavigate"] = (callback) =>
+    this.subscribe("onHistoryNavigate", callback);
   onShortcutMenuSelected: Platform["onShortcutMenuSelected"] = (callback) =>
     this.subscribe("onShortcutMenuSelected", callback);
   onShutdown: Platform["onShutdown"] = (callback) =>

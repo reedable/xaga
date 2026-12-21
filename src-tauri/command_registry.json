@@ -18,6 +18,7 @@
     "error_console::open_error_console",
     "ui_network::take_ui_errors",
     "set_find_enabled",
+    "history_navigation::set_history_navigation",
     "shortcuts_menu::set_shortcuts_menu",
     "commands::settings::get_load_remote_image",
     "commands::settings::set_load_remote_image",

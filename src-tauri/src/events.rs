@@ -75,6 +75,8 @@ pub(crate) enum AppEvent {
     MenuHtmlReaderView(String),
     MenuClearHistory,
     MenuFind,
+    /// `"back"` or `"forward"`, delivered to the main window only.
+    MenuHistoryNavigate(String),
     ErrorConsoleChanged,
     MenuShortcut(String),
     FeedsImported(Outcome<ImportResult>),
@@ -109,6 +111,7 @@ impl AppEvent {
             AppEvent::MenuHtmlReaderView(_) => "menu:html-reader-view",
             AppEvent::MenuClearHistory => "menu:clear-history",
             AppEvent::MenuFind => "menu:find",
+            AppEvent::MenuHistoryNavigate(_) => "menu:history-navigate",
             AppEvent::ErrorConsoleChanged => "error-console:changed",
             AppEvent::MenuShortcut(_) => "menu:shortcut",
             AppEvent::FeedsImported(_) => "feeds:imported",
@@ -192,6 +195,9 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
         AppEvent::LoaderClosed(v) => {
             target.emit_to(tauri::EventTarget::webview_window("main"), name, v)
         }
+        AppEvent::MenuHistoryNavigate(v) => {
+            target.emit_to(tauri::EventTarget::webview_window("main"), name, v)
+        }
     };
     if let Err(e) = result {
         log::warn!("emit {name} failed: {e}");
@@ -229,6 +235,7 @@ mod tests {
             AppEvent::MenuHtmlReaderView(String::new()),
             AppEvent::MenuClearHistory,
             AppEvent::MenuFind,
+            AppEvent::MenuHistoryNavigate(String::new()),
             AppEvent::ErrorConsoleChanged,
             AppEvent::MenuShortcut(String::new()),
             AppEvent::FeedsImported(outcome()),
@@ -298,6 +305,7 @@ mod tests {
                 "menu:html-reader-view",
                 "menu:clear-history",
                 "menu:find",
+                "menu:history-navigate",
                 "error-console:changed",
                 "menu:shortcut",
                 "feeds:imported",
