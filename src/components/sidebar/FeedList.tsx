@@ -1,8 +1,6 @@
 import { RssFeed } from "@mui/icons-material";
 import { IconButton, Tooltip } from "@mui/material";
 import { useCallback, useMemo } from "react";
-import useAbortController from "../../hooks/useAbortController";
-import { useFeeds } from "../../hooks/useFeeds";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
 import { type Feed } from "../../types";
@@ -36,8 +34,6 @@ export default function FeedList({
 }: FeedListProps) {
   const { selectFeed, state } = useRouter();
   const { feedId } = state;
-  const [, abortControllerRef] = useAbortController();
-  const { loadingFeedIds } = useFeeds(abortControllerRef);
   const { countKind } = useCollectionFilter();
   const sortedFeeds = useMemo(
     () => sortCollections(feeds, countKind),
@@ -80,7 +76,6 @@ export default function FeedList({
             component="div"
             collection={feed}
             icon={RssFeed}
-            loading={loadingFeedIds.has(feed.id)}
             selected={feedId === feed.id}
             onSelectCollection={handleSelectFeed}
             renderSecondaryAction={() => (

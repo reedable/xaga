@@ -27,8 +27,6 @@ import {
   type ShortcutNode,
   type ShortcutTarget,
 } from "../../utils/projectPinTree";
-import useAbortController from "../../hooks/useAbortController";
-import { useFeeds } from "../../hooks/useFeeds";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
@@ -87,8 +85,6 @@ export default function ShortcutList({
     smartFolderId,
     tagIds,
   } = state;
-  const [, abortControllerRef] = useAbortController();
-  const { loadingFeedIds } = useFeeds(abortControllerRef);
   const { countKind } = useCollectionFilter();
   const nodes =
     hierarchy ??
@@ -230,11 +226,6 @@ export default function ShortcutList({
                           : isEntry(shortcut)
                             ? Newspaper
                             : FolderOutlined
-              }
-              loading={
-                isFeed(shortcut)
-                  ? loadingFeedIds.has(shortcut.id)
-                  : loadingFeedIds.size > 0
               }
               selected={
                 shortcut.__kind === "history"

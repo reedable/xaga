@@ -323,7 +323,7 @@ it("keeps All items and every section available with zero matches", async () => 
 
 vi.mock("../../hooks/useMissingPins", () => ({ useMissingPins: () => [] }));
 
-it("preserves All items selection and feed-loading feedback", async () => {
+it("preserves All items selection and shows no per-row progress while feeds load", async () => {
   const { ALL_ENTITIES } = await import("../../Shortcuts");
   mocks.state = { shortcutId: ALL_ENTITIES.id };
   mocks.loadingFeedIds = new Set(["feed-alpha"]);
@@ -344,7 +344,7 @@ it("preserves All items selection and feed-loading feedback", async () => {
   expect(
     item.querySelector('[role="button"]')!.classList.contains("Mui-selected")
   ).toBe(true);
-  expect(item.querySelector('[role="progressbar"]')).not.toBeNull();
+  expect(item.querySelector('[role="progressbar"]')).toBeNull();
   mocks.state = { shortcutId: ALL_ENTITIES.id, articleScopeId: "article" };
   mocks.loadingFeedIds = new Set();
   await act(async () => render());

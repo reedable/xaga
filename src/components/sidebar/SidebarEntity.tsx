@@ -1,6 +1,5 @@
 import { RssFeed } from "@mui/icons-material";
 import {
-  CircularProgress,
   ListItem,
   ListItemButton,
   ListItemIcon,
@@ -32,7 +31,6 @@ export interface SidebarEntityProps<T extends SidebarSummary> {
   testId?: string;
   collection: T;
   icon?: ElementType;
-  loading?: boolean;
   /** Progress shown beneath the title, such as a pending rename. */
   status?: string;
   selected?: boolean;
@@ -46,7 +44,6 @@ export default function SidebarEntity<T extends SidebarSummary>({
   testId,
   collection,
   icon: Icon = RssFeed,
-  loading = false,
   status,
   selected = false,
   onSelectCollection,
@@ -75,11 +72,7 @@ export default function SidebarEntity<T extends SidebarSummary>({
         onClick={() => onSelectCollection(collection)}
       >
         <ListItemIcon className={css.ListItemIcon}>
-          {loading ? (
-            <CircularProgress size={16} />
-          ) : (
-            <Icon className={css.Icon} />
-          )}
+          <Icon className={css.Icon} />
         </ListItemIcon>
 
         <ListItemText

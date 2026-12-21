@@ -1,8 +1,6 @@
 import { Feed as FeedIcon } from "@mui/icons-material";
 import { IconButton, Tooltip } from "@mui/material";
 import { useCallback, useMemo } from "react";
-import useAbortController from "../../hooks/useAbortController";
-import { useFeeds } from "../../hooks/useFeeds";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
 import { type Topic } from "../../types";
@@ -36,8 +34,6 @@ export default function TopicList({
 }: TopicListProps) {
   const { selectTopic, state } = useRouter();
   const { topicId } = state;
-  const [, abortControllerRef] = useAbortController();
-  const { loadingFeedIds } = useFeeds(abortControllerRef);
   const { countKind } = useCollectionFilter();
   const sortedTopics = useMemo(
     () => sortCollections(topics, countKind),
@@ -80,7 +76,6 @@ export default function TopicList({
             component="div"
             collection={topic}
             icon={FeedIcon}
-            loading={loadingFeedIds.size > 0}
             selected={topicId === topic.id}
             onSelectCollection={handleSelectTopic}
             renderSecondaryAction={() => (

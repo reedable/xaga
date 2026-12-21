@@ -110,8 +110,7 @@ export function Sidebar({
   } = useShortcutTargets();
   const { topics } = useTopics(abortControllerRef);
 
-  const { loading, loadingFeedIds, feeds, refreshAllFeeds } =
-    useFeeds(abortControllerRef);
+  const { loading, feeds, refreshAllFeeds } = useFeeds(abortControllerRef);
   const { selectShortcutTarget, state } = useRouter();
   const counts = useAllEntitiesCounts();
   const matches = useLibraryMatches();
@@ -355,7 +354,6 @@ export function Sidebar({
           testId="all-items"
           icon={Newspaper}
           collection={allEntities}
-          loading={loadingFeedIds.size > 0}
           selected={
             !state.articleScopeId && state.shortcutId === ALL_ENTITIES.id
           }
