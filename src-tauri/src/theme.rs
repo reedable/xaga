@@ -7,13 +7,13 @@ use super::*;
 ///
 /// `theme_setting` is the persisted "auto" | "light" | "dark" value. "auto"
 /// (and any unexpected value) follows the OS via the window's reported theme.
-/// Colors mirror `--background-color` in `src/index.css`.
+/// Colors mirror `--surface-content` in `src/index.css`.
 pub(super) fn theme_background_color<R: Runtime>(
     theme_setting: &str,
     window: &WebviewWindow<R>,
 ) -> Color {
     const LIGHT: Color = Color(0xFF, 0xFF, 0xFF, 0xFF); // #ffffff
-    const DARK: Color = Color(0x12, 0x12, 0x12, 0xFF); // #121212
+    const DARK: Color = Color(0x1E, 0x1E, 0x20, 0xFF); // #1e1e20
 
     let dark = match theme_setting {
         "dark" => true,
@@ -32,7 +32,7 @@ pub(super) fn theme_bootstrap_script(theme_setting: &str) -> String {
     };
     let setting = serde_json::to_string(setting).expect("theme setting serializes");
     format!(
-        "(() => {{ const setting = {setting}; const resolved = setting === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : setting; window.__XAGA_THEME_SETTING__ = setting; document.documentElement.dataset.theme = resolved; document.documentElement.style.colorScheme = resolved; document.documentElement.style.backgroundColor = resolved === 'dark' ? '#121212' : '#ffffff'; }})();"
+        "(() => {{ const setting = {setting}; const resolved = setting === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : setting; window.__XAGA_THEME_SETTING__ = setting; document.documentElement.dataset.theme = resolved; document.documentElement.style.colorScheme = resolved; document.documentElement.style.backgroundColor = resolved === 'dark' ? '#1e1e20' : '#ffffff'; }})();"
     )
 }
 

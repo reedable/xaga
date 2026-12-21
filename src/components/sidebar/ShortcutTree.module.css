@@ -13,7 +13,7 @@
         position: sticky;
         top: var(--shortcut-heading-offset, 0);
         z-index: calc(5 - var(--shortcut-heading-depth));
-        background-color: var(--lliw-semanticColor__background-color--primary);
+        background-color: var(--surface-sidebar);
       }
 
       .TargetRow {
@@ -61,12 +61,9 @@
           opacity: 1;
 
           svg {
-            background-color: var(
-              --lliw-semanticColor__background-color--primary
-            );
+            background-color: var(--surface-sidebar);
             border-radius: 1rem;
-            outline: 0.125rem solid
-              var(--lliw-semanticColor__background-color--primary);
+            outline: 0.125rem solid var(--surface-sidebar);
           }
         }
 
@@ -81,9 +78,6 @@
       padding-left: calc(1.5rem - 0.5px);
 
       .GroupChildren {
-        border-left: 1px solid
-          var(--lliw-semanticColor__background-color--tertiary);
-
         > .Empty {
           display: block;
           padding: 0.5rem 1rem;

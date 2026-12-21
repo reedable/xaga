@@ -37,9 +37,43 @@
   .Buttons {
     align-items: center;
     display: inline-flex;
+    gap: 0.5rem;
     justify-content: flex-end;
-    padding: 0.25rem 0.5rem 0 0;
+    /* The right inset keeps Refresh centered over the section header + icons. */
+    padding: 0.75rem 0.6875rem 0.5rem 0;
     width: 100%;
+  }
+
+  /* The filter and refresh controls share one capsule, as in a macOS toolbar. */
+  .ButtonGroup {
+    align-items: center;
+    background-color: var(--surface-chrome);
+    /* Half the 2rem height, so the capsule ends are concentric with the
+       round buttons inside. */
+    border-radius: 1rem;
+    box-shadow: var(--control-shadow);
+    display: inline-flex;
+    /* The end buttons sit flush against the capsule edge. */
+    padding: 0;
+    /* Sit above the window title bar's drag surface. */
+    position: relative;
+    z-index: 10;
+
+    /* The buttons fill the capsule, so the outline is drawn over them
+       instead of taking up room around them. */
+    &::after {
+      border: 0.0625rem solid var(--control-border);
+      border-radius: inherit;
+      content: "";
+      inset: 0;
+      pointer-events: none;
+      position: absolute;
+    }
+
+    :global(.MuiIconButton-root) {
+      height: 2rem;
+      width: 2rem;
+    }
   }
 
   .ToolbarButton {
@@ -118,7 +152,25 @@
 
   .AllItems {
     flex-shrink: 0;
-    /* margin-bottom: 0.5rem; */
+    padding: 0.25rem 0 0.5rem;
+  }
+
+  /* Rows are inset, rounded tiles: a fill marks hover and selection. */
+  :global(.MuiListItemButton-root) {
+    border-radius: var(--radius-row);
+    margin: 0 0.5rem;
+    min-height: 1.875rem;
+    padding-block: 0.25rem;
+    width: auto;
+
+    &:hover {
+      background-color: var(--fill-hover);
+    }
+
+    &:global(.Mui-selected),
+    &:global(.Mui-selected):hover {
+      background-color: var(--fill-sidebar-selected);
+    }
   }
 }
 

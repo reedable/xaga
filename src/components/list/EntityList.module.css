@@ -27,18 +27,25 @@
     flex: 1;
     align-items: center;
     justify-content: center;
+
+    > div {
+      color: var(--text-secondary);
+      font-size: 1.0625rem;
+      font-weight: 600;
+    }
   }
 
   .Header {
     align-items: flex-start;
     display: flex;
     flex-direction: column;
-    padding: 0.25rem 0 0 0;
+    padding: 0.75rem 0 0 0;
 
     .HeadingWrapper {
       align-items: center;
       display: flex;
-      padding: 0 0.25rem 0 1rem;
+      min-height: 2rem;
+      padding: 0 0.75rem 0 1.25rem;
       width: 100%;
 
       /* Keep interactive controls above the overlapping titlebar drag surface. */
@@ -48,11 +55,27 @@
         z-index: 10;
       }
 
+      /* A round, filled control, like the other toolbar buttons. */
+      .EditButton {
+        background-color: var(--fill-circle-button);
+        height: 2rem;
+        width: 2rem;
+      }
+
       /* With Sidebar */
       .Heading {
+        color: inherit;
         flex-grow: 1;
+        font-size: 1.0625rem;
+        font-weight: 700;
+        letter-spacing: normal;
         line-height: 1.5;
-        margin: 0.5em 0;
+        margin: 0;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-transform: none;
+        white-space: nowrap;
       }
 
       /* No Sidebar */
@@ -109,10 +132,31 @@
       }
     }
 
+    /* The sort control is an outlined capsule that fits its label. */
     .SortSelect {
-      font-size: 0.8125em;
-      margin: 1em 1rem 0;
-      width: calc(100% - 2rem);
+      font-size: 0.9375rem;
+      margin: 0.75rem 1.25rem 0.5rem;
+
+      :global(.MuiFormControl-root) {
+        width: auto;
+      }
+
+      :global(.MuiInputBase-root) {
+        background-color: var(--surface-raised);
+        border: 0.0625rem solid var(--control-border);
+        border-radius: var(--radius-capsule);
+        font-size: inherit;
+        padding-inline: 0.75rem 0.25rem;
+      }
+
+      :global(.MuiInputBase-root)::before,
+      :global(.MuiInputBase-root)::after {
+        display: none;
+      }
+
+      :global(.MuiSelect-select) {
+        padding-block: 0.3125rem;
+      }
     }
   }
 
@@ -122,36 +166,60 @@
     /* Pinned by GroupedVirtuoso; it must cover the rows that scroll beneath. */
     .DateHeading {
       background: var(--background-color, Canvas);
-      border-bottom: var(--border);
-      font-size: 0.8125em;
-      font-weight: 600;
-      line-height: 2rem;
+      font-size: 0.9375rem;
+      font-weight: 700;
+      line-height: 2.5rem;
       margin: 0;
-      padding: 0 1rem;
+      padding: 0 1.25rem;
     }
 
+    /* Each row is an inset tile; a short rule separates it from the next. */
     .ListEntity {
-      border-bottom: var(--border);
+      padding: 0 0.5rem;
+      position: relative;
+
+      &::after {
+        border-bottom: var(--border);
+        bottom: 0;
+        content: "";
+        left: 1.25rem;
+        pointer-events: none;
+        position: absolute;
+        right: 1.25rem;
+      }
 
       .ListItemButton {
         align-items: flex-start;
+        border-radius: 0.75rem;
 
         /* Keep a row that receives focus clear of the pinned date heading. */
         scroll-margin-top: 2rem;
-        padding: 0.75rem 1rem;
+        padding: 0.75rem;
 
+        &:hover {
+          background-color: var(--fill-hover);
+        }
+
+        &:global(.Mui-selected),
+        &:global(.Mui-selected):hover {
+          background-color: var(--fill-list-selected);
+        }
+
+        /* Bookmarked and plain rows share one inset, so a title never moves
+           when its bar appears. */
         &.ArticleItem {
-          padding-left: 1.25rem;
+          padding-left: 1rem;
         }
 
         &.Bookmarked::before {
-          content: "";
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
           border-left: 0.25rem solid var(--color-icon);
+          border-radius: 0.125rem;
+          bottom: 0.5rem;
+          content: "";
+          left: 0.25rem;
           pointer-events: none;
+          position: absolute;
+          top: 0.5rem;
         }
 
         .Primary {
@@ -199,9 +267,10 @@
   }
 
   .Toolbar {
+    border-top: var(--border);
     display: flex;
     justify-content: space-between;
-    padding: 0.5em 0.5em;
+    padding: 0.5rem 0.75rem;
   }
 }
 

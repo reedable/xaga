@@ -302,39 +302,41 @@ export function Sidebar({
             Update
           </ButtonBase>
         ) : null}
-        <SidebarFilterControl
-          ref={filterTriggerRef}
-          className={css.ToolbarButton}
-          open={filterPanelOpen}
-          panelId={filterPanelId}
-          onToggle={() => {
-            focusFilterInput.current = !filterPanelOpen;
-            onFilterPanelOpenChange(!filterPanelOpen);
-          }}
-        />
-        <Tooltip
-          title={
-            isLibraryReadOnly
-              ? "This library is read-only"
-              : spin || loading
-                ? "Refresh in progress…"
-                : "Refresh"
-          }
-        >
-          {/* span keeps the Tooltip working when the button is disabled */}
-          <span className={css.RefreshWrap}>
-            <IconButton
-              data-testid="refresh"
-              className={cx(css.ToolbarButton, spin && css.Loading)}
-              size="small"
-              aria-label="Refresh"
-              disabled={isLibraryReadOnly || spin || loading}
-              onClick={() => handleRefreshAllFeeds()}
-            >
-              <Refresh fontSize="small" />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <div className={css.ButtonGroup}>
+          <SidebarFilterControl
+            ref={filterTriggerRef}
+            className={css.ToolbarButton}
+            open={filterPanelOpen}
+            panelId={filterPanelId}
+            onToggle={() => {
+              focusFilterInput.current = !filterPanelOpen;
+              onFilterPanelOpenChange(!filterPanelOpen);
+            }}
+          />
+          <Tooltip
+            title={
+              isLibraryReadOnly
+                ? "This library is read-only"
+                : spin || loading
+                  ? "Refresh in progress…"
+                  : "Refresh"
+            }
+          >
+            {/* span keeps the Tooltip working when the button is disabled */}
+            <span className={css.RefreshWrap}>
+              <IconButton
+                data-testid="refresh"
+                className={cx(css.ToolbarButton, spin && css.Loading)}
+                size="small"
+                aria-label="Refresh"
+                disabled={isLibraryReadOnly || spin || loading}
+                onClick={() => handleRefreshAllFeeds()}
+              >
+                <Refresh fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        </div>
       </div>
 
       {filterPanelOpen && (

@@ -1,9 +1,17 @@
 .Trigger {
-  border: 0.0625rem solid transparent;
-  border-radius: 0.25rem;
+  border-radius: 50%;
 
+  /* Like the bookmark button, an open panel shows as an accent-tinted circle. */
   &.Open {
-    background-color: var(--lightest-gray);
-    border-color: var(--text-secondary);
+    --tint: var(--tint-accent);
+    background-image: radial-gradient(
+      closest-side,
+      var(--tint) 85%,
+      color-mix(in srgb, var(--tint) 25%, transparent)
+    );
+
+    svg {
+      color: var(--accent);
+    }
   }
 }

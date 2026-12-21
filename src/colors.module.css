@@ -6,7 +6,7 @@
  *                    tooltip border); designed for contrast against dark text
  *   --color-icon   — fully opaque foreground colour for standalone icons
  *                    (e.g. FormatQuote); designed for contrast against the
- *                    app background (white in light mode, #121212 in dark mode)
+ *                    app background (white in light mode, #1e1e20 in dark mode)
  *
  * Dark-mode overrides are keyed on the [data-theme="dark"] attribute set by
  * AppearanceProvider on <html>.

@@ -67,6 +67,7 @@ import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
 import { AddressBar } from "../AddressBar";
 import { ArticleComment } from "./ArticleComment";
 import { ColorSwatches } from "./ColorSwatches";
+import cx from "../../utils/cx";
 import css from "./Toolbar.module.css";
 
 interface ToolbarProps {
@@ -413,29 +414,31 @@ export function Toolbar({
 
   return (
     <div className={css.Toolbar}>
-      <Tooltip title="Back">
-        <IconButton
-          data-testid="back"
-          size="small"
-          onClick={back}
-          disabled={!canGoBack}
-          aria-label="Back"
-        >
-          <ArrowBack fontSize="small" />
-        </IconButton>
-      </Tooltip>
+      <div className={css.History}>
+        <Tooltip title="Back">
+          <IconButton
+            data-testid="back"
+            size="small"
+            onClick={back}
+            disabled={!canGoBack}
+            aria-label="Back"
+          >
+            <ArrowBack fontSize="small" />
+          </IconButton>
+        </Tooltip>
 
-      <Tooltip title="Forward">
-        <IconButton
-          data-testid="forward"
-          size="small"
-          onClick={forward}
-          disabled={!canGoForward}
-          aria-label="Forward"
-        >
-          <ArrowForward fontSize="small" />
-        </IconButton>
-      </Tooltip>
+        <Tooltip title="Forward">
+          <IconButton
+            data-testid="forward"
+            size="small"
+            onClick={forward}
+            disabled={!canGoForward}
+            aria-label="Forward"
+          >
+            <ArrowForward fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      </div>
 
       <div className={css.AddressBarContainer}>
         <div>
@@ -711,7 +714,11 @@ export function Toolbar({
                       aria-label="Article comment and bookmark"
                       aria-haspopup="dialog"
                       aria-expanded={!!bookmarkAnchor}
-                      className={css.BookmarkButton}
+                      className={cx(
+                        css.BookmarkButton,
+                        entry?.color && colorCss[entry.color]
+                      )}
+                      data-bookmark-color={entry?.color ?? undefined}
                     >
                       <Bookmark
                         fontSize="small"
@@ -866,6 +873,7 @@ export function Toolbar({
             <span>
               <IconButton
                 data-testid="search"
+                className={css.SearchButton}
                 size="small"
                 onClick={handleSearchToggle}
                 aria-label="Show Search"

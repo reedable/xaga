@@ -20,10 +20,9 @@
     opacity: 1;
 
     svg {
-      background-color: var(--lliw-semanticColor__background-color--primary);
+      background-color: var(--surface-sidebar);
       border-radius: 1rem;
-      outline: 0.125rem solid
-        var(--lliw-semanticColor__background-color--primary);
+      outline: 0.125rem solid var(--surface-sidebar);
     }
   }
 

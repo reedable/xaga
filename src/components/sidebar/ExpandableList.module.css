@@ -3,7 +3,7 @@
   border-top: 0.0625rem solid var(--border-color);
   display: flex;
   flex-shrink: 0;
-  height: 3.0625rem;
+  height: 2.5rem;
 
   &:first-of-type,
   &[data-sidebar-section-header="shortcuts"] {
@@ -11,14 +11,13 @@
   }
 
   .ExpandableListHeader {
-    background-color: var(--background-color);
+    background-color: transparent;
     border: 0;
     border-radius: 0;
-    color: var(--gray);
+    color: var(--text-secondary);
     flex: 1;
-    height: 3rem;
+    height: 2.4375rem;
     justify-content: flex-start;
-    letter-spacing: 0.1em;
     min-width: 0;
     padding: 0.5rem 0.25rem 0.5rem 0.75rem;
     text-align: left;
@@ -27,16 +26,24 @@
 
     .Label {
       flex: 1;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      letter-spacing: normal;
+      line-height: 1.5;
       margin-left: 0.5rem;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
+      text-transform: none;
       white-space: nowrap;
     }
 
     .Count {
-      letter-spacing: normal;
-      text-transform: none;
+      font-weight: 400;
+    }
+
+    .ChevronIcon {
+      font-size: 1rem;
     }
 
     .ChevronIcon {
@@ -50,7 +57,7 @@
     }
 
     &[aria-pressed="true"] {
-      background-color: var(--background-color);
+      background-color: transparent;
 
       .ChevronIcon {
         transform: rotate(90deg);
@@ -60,7 +67,7 @@
   }
 
   .ExpandableListHeaderAction {
-    margin: 0 0.5em 0 0;
+    margin: 0 0.75rem 0 0;
   }
 }
 

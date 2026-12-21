@@ -26,26 +26,69 @@
   margin-left: auto;
 }
 
+/* Swatches use the macOS system colors, brighter in dark mode. */
+.SwatchButton {
+  &[data-color="red"] {
+    --swatch: #ff3b30;
+  }
+  &[data-color="orange"] {
+    --swatch: #ff9500;
+  }
+  &[data-color="yellow"] {
+    --swatch: #ffcc00;
+  }
+  &[data-color="green"] {
+    --swatch: #34c759;
+  }
+  &[data-color="blue"] {
+    --swatch: #007aff;
+  }
+  &[data-color="violet"] {
+    --swatch: #af52de;
+  }
+}
+
+:global([data-theme="dark"]) .SwatchButton {
+  &[data-color="red"] {
+    --swatch: #ff453a;
+  }
+  &[data-color="orange"] {
+    --swatch: #ff9f0a;
+  }
+  &[data-color="yellow"] {
+    --swatch: #ffd60a;
+  }
+  &[data-color="green"] {
+    --swatch: #30d158;
+  }
+  &[data-color="blue"] {
+    --swatch: #0a84ff;
+  }
+  &[data-color="violet"] {
+    --swatch: #bf5af2;
+  }
+}
+
 .Swatch {
-  background: var(--color-accent);
+  background: var(--swatch, var(--color-accent));
   border-radius: 50%;
   height: 1rem;
   width: 1rem;
 }
 
 .Selected {
-  outline: 2px solid var(--color-accent);
+  outline: 0.125rem solid var(--swatch, var(--color-accent));
   outline-offset: 2px;
 }
 
-/* Preserve the original 24px targets and -10px margins when Remove opens. */
+/* The targets are 2rem wide and close up when Remove opens. */
 .SwatchTarget {
   align-items: center;
   display: flex;
   flex-shrink: 0;
-  height: 1.5rem;
+  height: 2rem;
   justify-content: center;
-  width: 1.5rem;
+  width: 2rem;
 }
 
 .SwatchTarget .SwatchButton {
@@ -61,10 +104,32 @@
 }
 
 .Remove .RemoveButton {
+  border-radius: 0.5rem;
   width: 1.5rem;
   height: 1.5rem;
   padding: 0;
   transition: none;
+
+  svg {
+    font-size: 1rem;
+  }
+}
+
+/* Once Remove is offered, the trash button and Remove read as one action. */
+.RemovePending .Remove .RemoveButton {
+  background-color: var(--fill-control-track);
+  border: 0.0625rem solid var(--control-border);
+  height: 1.75rem;
+  width: 1.75rem;
+}
+
+.Remove :global(.MuiButton-root) {
+  border: 0.0625rem solid var(--control-border);
+  border-radius: 0.5rem;
+  color: var(--destructive);
+  height: 1.75rem;
+  margin-inline-start: 0.5rem;
+  padding-inline: 0.75rem;
 }
 
 .SwatchTarget :global(.Mui-focusVisible) {
@@ -73,7 +138,7 @@
 }
 
 .RemovePending .SwatchTarget {
-  margin: 0 -0.8125rem 0 0;
+  margin: 0 -1rem 0 0;
 }
 
 .RemovePending .SwatchTarget:first-of-type {

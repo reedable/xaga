@@ -16,7 +16,7 @@ body,
 
 /* See App.tsx for data-theme attribute */
 html {
-  --background-color: var(--lliw-semanticColor__background-color--primary);
+  --background-color: var(--surface-content);
 
   body {
     background-color: var(--background-color);
@@ -25,24 +25,79 @@ html {
     padding: 0;
   }
 
+  /* Surface, fill, and control tokens follow the macOS appearance model:
+     a tinted sidebar, a content surface, raised controls, and translucent
+     separators. Keep the values in step with theme.rs, which pre-paints the
+     window. */
   &[data-theme="light"] {
-    /* --background-color: #ffffff; */
     --white: #ffffff;
     --lightest-gray: #ededed;
     --light-gray: #cccccc;
     --dark-gray: #333333;
     --text-secondary: rgba(0, 0, 0, 0.6);
+
+    --surface-content: #ffffff;
+    --surface-sidebar: #f0f0f3;
+    --surface-inspector: #fafafb;
+    --surface-raised: #ffffff;
+    --fill-list-selected: #e3e5eb;
+    --fill-sidebar-selected: #dcdce3;
+    --fill-control-track: #e1e1e5;
+    --fill-control-active: #ffffff;
+    --fill-hover: rgba(0, 0, 0, 0.05);
+    --fill-skeleton: #ececef;
+    --fill-circle-button: #ececee;
+    --surface-chrome: #ffffff;
+    --tint-accent: #dbebfe;
+    --tint-bookmark: #fcf1d0;
+    --separator: rgba(0, 0, 0, 0.1);
+    --control-border: rgba(0, 0, 0, 0.14);
+    --control-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.08);
+    --accent: #0a64d6;
+    --destructive: #d70015;
+    --accent-dot: #0a7aff;
+    --popover-shadow:
+      0 0.5rem 2rem rgba(0, 0, 0, 0.16), 0 0 0 0.0625rem rgba(0, 0, 0, 0.06);
   }
 
   &[data-theme="dark"] {
-    /* --background-color: #121212; */
     --white: #000000;
     --lightest-gray: #121212;
     --light-gray: #333333;
     --dark-gray: #cccccc;
     --text-secondary: rgba(255, 255, 255, 0.7);
+
+    --surface-content: #1e1e20;
+    --surface-sidebar: #262628;
+    --surface-inspector: #232325;
+    --surface-raised: #2c2c2e;
+    --fill-list-selected: #3a3c42;
+    --fill-sidebar-selected: #3e3e42;
+    --fill-control-track: #3a3a3c;
+    --fill-control-active: #636366;
+    --fill-hover: rgba(255, 255, 255, 0.08);
+    --fill-skeleton: #3a3a3c;
+    --fill-circle-button: #505053;
+    --surface-chrome: #3c3c40;
+    --tint-accent: #2e4d6f;
+    --tint-bookmark: #5c5133;
+    --separator: rgba(255, 255, 255, 0.1);
+    --control-border: rgba(255, 255, 255, 0.16);
+    --control-shadow: none;
+    --accent: #0a84ff;
+    --destructive: #ff453a;
+    --accent-dot: #0a84ff;
+    --popover-shadow:
+      0 0.5rem 2rem rgba(0, 0, 0, 0.5),
+      0 0 0 0.0625rem rgba(255, 255, 255, 0.08);
   }
 
-  --border-color: var(--light-gray);
-  --border: 1px solid var(--border-color);
+  --border-color: var(--separator);
+  --border: 0.0625rem solid var(--border-color);
+  /* Fully rounded ends for controls of any height: any value at least half the
+     tallest control works, because browsers clamp a radius to half the height.
+     Fixed-height capsules use their exact half-height instead. */
+  --radius-capsule: 62.5rem;
+  --radius-row: 0.5rem;
+  --radius-popover: 0.75rem;
 }

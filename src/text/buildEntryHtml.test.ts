@@ -62,8 +62,11 @@ it("emits the Xaga reader's bounded compact-title treatment", () => {
     "border-top: 2px solid var(--lliw-semanticColor__color--link);"
   );
   expect(compact).toContain(
-    "body>h1[aria-hidden] { display: none; @media (prefers-reduced-motion: no-preference) { display: block;"
+    "body>header>h1[aria-hidden] { display: none; @media (prefers-reduced-motion: no-preference) { display: block;"
   );
+  // The header makes no box, so the sticky heading inside it is positioned
+  // against the whole document rather than only the header's own extent.
+  expect(compact).toContain("body>header { display: contents; }");
 });
 
 it.each([
@@ -117,16 +120,18 @@ it("preserves reader size, rhythm, and theme overrides", () => {
   expect(html).toContain("--lliw-typography__rhythm-unit: 28px;");
 });
 
-it("renders the escaped canonical title in a sibling header", async () => {
+it("renders the escaped canonical title in the header before the article", async () => {
   const dom = await render("<p>Body</p>", '<img src=x onerror="bad"> & title');
   const { document } = dom.window;
 
   expect(document.body.children[0]?.tagName).toBe("HEADER");
-  expect(document.body.children[1]?.matches("h1[aria-hidden=true]")).toBe(true);
-  expect(document.body.children[2]?.tagName).toBe("ARTICLE");
-  expect(document.querySelector("header > h1")?.textContent).toBe(
-    '<img src=x onerror="bad"> & title'
-  );
+  expect(document.body.children[1]?.tagName).toBe("ARTICLE");
+  const header = document.body.children[0]!;
+  expect(header.children[0]?.matches(".xaga-reader-heading")).toBe(true);
+  expect(header.children[1]?.matches("h1[aria-hidden=true]")).toBe(true);
+  expect(
+    document.querySelector("header > .xaga-reader-heading > h1")?.textContent
+  ).toBe('<img src=x onerror="bad"> & title');
   expect(document.querySelector("h1[aria-hidden]")?.textContent).toBe(
     '<img src=x onerror="bad"> & title'
   );
