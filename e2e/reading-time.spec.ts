@@ -15,7 +15,9 @@ test("Reader estimates only visible article text and updates when the body chang
   page,
 }) => {
   await page.goto("/?scenario=reading-time");
-  const estimate = reader(page).locator("body > header > p.xaga-reading-time > time");
+  const estimate = reader(page).locator(
+    "body > header > p.xaga-reading-time > time"
+  );
   await openArticle(page, garden);
   await expect(estimate).toBeVisible();
   await expect(estimate).toHaveAttribute("datetime", "PT1M");

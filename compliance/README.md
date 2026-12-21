@@ -44,7 +44,7 @@ the limits of verified correspondence between those sources and the binary.
 The owner directed this explicit disclosure instead of requiring a new
 licensing statement from the publisher.
 
-`notices/lliwio-css-0.0.5.txt` records the copyright owner's authorization to
+`notices/lliwio-css-0.0.6.txt` records the copyright owner's authorization to
 include the proprietary lliwio-css component in Xaga while retaining all rights
 reserved. Its `LicenseRef-Reedable-Lliwio-All-Rights-Reserved` declaration is
 scoped to the content-pinned package and explicit `copyright-owner`

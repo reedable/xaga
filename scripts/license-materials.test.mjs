@@ -250,12 +250,12 @@ test("owned proprietary lliwio can ship only with explicit, content-pinned permi
   const f = fixture(t);
   writeJson(join(f.root, "node_modules/frontend/package.json"), {
     name: "@reedable/lliwio-css",
-    version: "0.0.5",
+    version: "0.0.6",
   });
   writeJson(join(f.root, "package-lock.json"), {
     packages: {
       "node_modules/frontend": {
-        version: "0.0.5",
+        version: "0.0.6",
         resolved: "https://example.test/lliwio.tgz",
         integrity: "fixture",
       },
@@ -266,7 +266,7 @@ test("owned proprietary lliwio can ship only with explicit, content-pinned permi
     "Copyright Reedable. All rights reserved. Included in Xaga with copyright-owner permission."
   );
   const supplement = {
-    id: "npm:@reedable/lliwio-css@0.0.5",
+    id: "npm:@reedable/lliwio-css@0.0.6",
     content: contentIdentity(join(f.root, "node_modules/frontend")),
     license: "LicenseRef-Reedable-Lliwio-All-Rights-Reserved",
     distributionPermission: "copyright-owner",
