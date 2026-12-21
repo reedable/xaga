@@ -71,9 +71,10 @@ test("only history restoration scrolls the selected entity into view", async ({
   await selectFilter(page, "all");
   await openArticle(page, garden);
   const wood = "Making room for a workshop";
-  // Constrain the list so the small shared fixture requires scrolling.
+  // Constrain the list so the small shared fixture requires scrolling. The
+  // pinned date heading takes some of this height.
   await page.addStyleTag({
-    content: '[data-testid="entity-list-scroller"] { max-height: 6rem; }',
+    content: '[data-testid="entity-list-scroller"] { max-height: 8rem; }',
   });
   const scroller = page.getByTestId("entity-list-scroller");
   await scroller.evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
