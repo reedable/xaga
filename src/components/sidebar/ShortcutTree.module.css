@@ -23,6 +23,9 @@
 
       .GroupButton {
         min-width: 0;
+        /* The button is already inset by the row margin; a leaf's count sits 1rem
+           from the list item edge, so a group's count must end at the same x. */
+        padding-right: 0.5rem;
 
         > svg,
         .NodeCount {
