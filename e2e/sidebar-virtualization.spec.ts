@@ -4,6 +4,8 @@ import {
   expect,
   scrollSidebarList,
   test,
+  closeFilterPanel,
+  libraryFilter,
 } from "./fixtures";
 
 for (const height of [900, 480]) {
@@ -62,19 +64,19 @@ for (const height of [900, 480]) {
     await expect(last).toHaveClass(/Mui-selected/);
 
     await control(page, "button", "sidebar-filter-trigger").click();
-    const filter = control(page, "textbox", "filter-collections");
+    const filter = libraryFilter(page);
     await filter.fill("Collection 00");
-    await page.keyboard.press("Escape");
+    await closeFilterPanel(page);
     await expect(first).toBeInViewport();
     await expect(last).toHaveCount(0);
     await control(page, "button", "sidebar-filter-trigger").click();
     await filter.fill("no matching collection");
-    await page.keyboard.press("Escape");
+    await closeFilterPanel(page);
     await expect(list.getByRole("listitem")).toHaveCount(0);
     await expect(list.locator("[data-virtuoso-scroller]")).toHaveCount(0);
     await control(page, "button", "sidebar-filter-trigger").click();
-    await control(page, "button", "clear-collection-filter").click();
-    await page.keyboard.press("Escape");
+    await libraryFilter(page).fill("");
+    await closeFilterPanel(page);
     await expect(first).toBeVisible();
     // Clearing an empty filter mounts the virtual list again, and it can still
     // be measuring rows. Scroll again if a measurement moved the bottom edge.
@@ -102,8 +104,8 @@ test("Tab and Shift+Tab traverse virtual rows and leave the list at its boundari
     .click();
   const list = control(page, "list", "sidebar-topics-list");
   await control(page, "button", "sidebar-filter-trigger").click();
-  await control(page, "textbox", "filter-collections").fill("Collection");
-  await page.keyboard.press("Escape");
+  await libraryFilter(page).fill("Collection");
+  await closeFilterPanel(page);
   await list
     .getByRole("button", { name: "Collection 00", exact: true })
     .focus();

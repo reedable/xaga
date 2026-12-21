@@ -5,6 +5,8 @@ import {
   openArticle,
   reader,
   test,
+  closeFilterPanel,
+  libraryFilter,
 } from "./fixtures";
 import type { Page } from "@playwright/test";
 
@@ -181,8 +183,8 @@ for (const motion of ["reduce", "no-preference"] as const) {
       "false"
     );
     await control(page, "button", "sidebar-filter-trigger").click();
-    await control(page, "textbox", "filter-collections").fill("Collection 10");
-    await page.keyboard.press("Escape");
+    await libraryFilter(page).fill("Collection 10");
+    await closeFilterPanel(page);
     await expect(groupButton(page, "background")).toHaveAttribute(
       "aria-expanded",
       "true"
@@ -198,8 +200,8 @@ for (const motion of ["reduce", "no-preference"] as const) {
       })
     ).toBeVisible();
     await control(page, "button", "sidebar-filter-trigger").click();
-    await control(page, "button", "clear-collection-filter").click();
-    await page.keyboard.press("Escape");
+    await libraryFilter(page).fill("");
+    await closeFilterPanel(page);
     await expect(groupButton(page, "background")).toHaveAttribute(
       "aria-expanded",
       "false"

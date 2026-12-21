@@ -12,6 +12,7 @@ import {
   startCapture,
   test,
   waitForCaptureReady,
+  libraryFilter,
 } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 
@@ -75,9 +76,7 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
 
   await trigger.focus();
   await page.keyboard.press("Enter");
-  await expect(control(page, "textbox", "filter-collections")).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(control(page, "combobox", "filter-library")).toBeFocused();
+  await expect(libraryFilter(page)).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(control(page, "radio", "filter-all")).toBeFocused();
   await testInfo.attach("sidebar-filter-panel", {
@@ -224,7 +223,7 @@ test("a restored filter applies to the Sidebar and the list", async ({
   await page.goto("/?scenario=startup-view-unread");
   await expectFilter(page, "unread");
   // The panel was saved open, and restoring it leaves focus alone.
-  const filter = control(page, "textbox", "filter-collections");
+  const filter = libraryFilter(page);
   await expect(filter).toBeVisible();
   await expect(filter).not.toBeFocused();
   await page.evaluate(() =>

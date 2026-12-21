@@ -29,6 +29,16 @@ export function matchesCount(
   return readCount(collection, kind) !== 0;
 }
 
+/** The text that Collection names must contain, as items must contain it. */
+export function normalizeNameText(text: string): string {
+  return text.trim().toLocaleLowerCase();
+}
+
+/** Whether a name contains the normalized text. No text matches no name. */
+export function nameMatches(name: string, text: string): boolean {
+  return !!text && name.toLocaleLowerCase().includes(text);
+}
+
 /** Looks up a Collection's counts. `counts` is undefined until it has been read. */
 export function findCounts(
   counts: ReadonlyMap<string, Counts> | undefined,

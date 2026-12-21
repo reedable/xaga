@@ -12,6 +12,8 @@ import {
   startCapture,
   test,
   waitForCaptureReady,
+  closeFilterPanel,
+  libraryFilter,
 } from "./fixtures";
 
 for (const theme of ["light", "dark"] as const) {
@@ -20,7 +22,7 @@ for (const theme of ["light", "dark"] as const) {
   }, testInfo) => {
     await startCapture(page, theme);
     const trigger = control(page, "button", "sidebar-filter-trigger");
-    const filter = control(page, "textbox", "filter-collections");
+    const filter = libraryFilter(page);
     const topic = control(page, "list", "sidebar-shortcuts-list").getByRole(
       "button",
       { name: "Everyday discoveries", exact: true }
@@ -40,13 +42,11 @@ for (const theme of ["light", "dark"] as const) {
     for (const option of await group.getByRole("radio").all())
       await expect(option).toHaveAccessibleName(/\S/);
     await page.keyboard.press("Shift+Tab");
-    await expect(control(page, "combobox", "filter-library")).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
     await expect(control(page, "radio", "filter-all")).toBeFocused();
     await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
+    await expect(filter).toBeFocused();
     await filter.fill("no matching collection");
-    await page.keyboard.press("Escape");
+    await closeFilterPanel(page);
     await expect(trigger).toBeFocused();
     await expect(filter).toHaveCount(0);
     await expect(topic).toHaveCount(0);
@@ -54,7 +54,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(await trigger.getAttribute("aria-label")).not.toBe(unfilteredName);
     await trigger.click();
     await expect(filter).toHaveValue("no matching collection");
-    await control(page, "button", "clear-collection-filter").click();
+    await libraryFilter(page).fill("");
     await expect(filter).toBeEmpty();
     await expect(filter).toBeFocused();
     await expect(topic).toBeVisible();
@@ -90,7 +90,7 @@ test("headers count matches and names highlight them", async ({
   for (const section of sections)
     await expect(header(section)).toHaveText(/\(\d+\)$/);
   await openFilterPanel(page);
-  await control(page, "textbox", "filter-collections").fill("RESEARCH");
+  await libraryFilter(page).fill("RESEARCH");
   for (const section of sections)
     await expect(header(section)).toHaveText(/\(\d+ of \d+\)$/);
   await expect(marks.first()).toHaveText(/^research$/i);
@@ -100,12 +100,12 @@ test("headers count matches and names highlight them", async ({
       name: /^Research/,
     })
   ).toBeVisible();
-  await control(page, "textbox", "filter-collections").fill("");
+  await libraryFilter(page).fill("");
   await expect(marks).toHaveCount(0);
   await control(page, "radio", "filter-unread").check();
   for (const section of sections)
     await expect(header(section)).toHaveText(/\(\d+ of \d+\)$/);
-  await control(page, "textbox", "filter-collections").fill("e");
+  await libraryFilter(page).fill("e");
   // Each header stays on one line with its counts.
   for (const section of sections)
     expect((await header(section).boundingBox())!.height).toBe(
@@ -120,7 +120,7 @@ test("headers count matches and names highlight them", async ({
     body: await page.screenshot(),
     contentType: "image/png",
   });
-  await control(page, "textbox", "filter-collections").fill("");
+  await libraryFilter(page).fill("");
   await control(page, "radio", "filter-all").check();
   for (const section of sections)
     await expect(header(section)).toHaveText(/\(\d+\)$/);
@@ -136,7 +136,7 @@ test("filter panel fits a narrow Sidebar in a short window with large text", asy
   const sidebar = (await page.locator("#sidebar-column").boundingBox())!;
   for (const target of [
     ...(await page.getByRole("radio").all()),
-    control(page, "textbox", "filter-collections"),
+    libraryFilter(page),
   ]) {
     await expect(target).toBeInViewport();
     const box = (await target.boundingBox())!;
@@ -158,7 +158,7 @@ test("unread collection filtering follows live counts and preserves the open Top
   await waitForCaptureReady(page);
 
   const trigger = control(page, "button", "sidebar-filter-trigger");
-  const filter = control(page, "textbox", "filter-collections");
+  const filter = libraryFilter(page);
   const unread = control(page, "radio", "filter-unread");
   const shortcuts = control(page, "list", "sidebar-shortcuts-list");
   const topicTitle = "Everyday discoveries";
@@ -190,16 +190,18 @@ test("unread collection filtering follows live counts and preserves the open Top
 
   await trigger.click();
   await filter.fill("Research");
-  await page.keyboard.press("Escape");
+  await closeFilterPanel(page);
   await expect(topicShortcut).toBeVisible();
-  await expect(emptyShortcut).toHaveCount(0);
+  // A folder whose name matches keeps everything inside it.
+  await expect(emptyShortcut).toBeVisible();
   await trigger.click();
   await filter.fill("Collection 00");
-  await page.keyboard.press("Escape");
+  await closeFilterPanel(page);
   await expect(topicShortcut).toHaveCount(0);
-  await expect(emptyShortcut).toHaveCount(0);
+  // A name that matches stays, whatever the read status of its items.
+  await expect(emptyShortcut).toBeVisible();
   await trigger.click();
-  await control(page, "button", "clear-collection-filter").click();
+  await libraryFilter(page).fill("");
   await expect(unread).toBeChecked();
   await page.keyboard.press("Escape");
 

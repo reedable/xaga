@@ -345,29 +345,25 @@ match. **All items**, **Trash**, and article shortcuts always stay available. If
 collection stops matching while you have it open, its list and the reading pane stay
 open. Selecting another collection keeps your choice.
 
-Type in **Filter collections** to narrow the sidebar by name as well. The
-matching text is highlighted in the names. **Clear collection filter** clears the
-name.
-
-While a choice other than **All**, or a name, is active, each section header shows
+While a choice other than **All**, or [**Filter library**](#filter-the-library-by-tag-or-words), is active, each section header shows
 how many of its collections match, such as **Shortcuts (4 of 81)**. Shortcuts
 counts the shortcuts, including those in folders, and not the folders.
 
 The panel stays open while you browse. Click the button again, or press Escape in
-the panel, to hide it. Hiding it keeps your choice and the name, and a dot on the
+the panel, to hide it. Hiding it keeps your choice and **Filter library**, and a dot on the
 button shows that a filter is active. With **Keep main window state between
 launches** on, Xaga also remembers whether the panel was open when it restores
 your last view.
 
 With **Index documents** off, the sidebar shows no counts and lists every
-collection by name. Your choice still filters the open list, and only a name
-changes the section header counts.
+collection by name. Your choice still filters the open list, and the sidebar
+shows every collection.
 
 ### Filter the library by tag or words
 
 Use **Filter library**, in the same panel, when you know something about what you
-want but not which collection holds it. It looks inside your collections, where
-**Filter collections** looks only at their names.
+want but not which collection holds it. It looks inside your collections, and
+also at their names.
 
 - To read something you tagged, type the tag name in **Filter library** and
   choose it. For example, choose `funny`, open the Topic that looks right, and
@@ -378,8 +374,14 @@ want but not which collection holds it. It looks inside your collections, where
 
 The sidebar shows the collections that hold matching items, each with its number,
 most first. The list you open shows only those items, and **All items** shows
-every match. You can add several tags and words; an item must match all of them.
-**All**, **Saved**, or **Unread** still applies.
+every match. You can add several tags and an item must carry all of them. The
+words work as one phrase. **All**, **Saved**, or **Unread** still applies to the
+items.
+
+The sidebar also keeps a collection whose name contains the words, whatever its
+items, and highlights the words in the names. A collection kept only for its name
+can show 0 and open an empty list. Tags do not match names, and **All**,
+**Saved**, and **Unread** do not hide a collection that its name keeps.
 
 Remove a tag with its remove control, or press Backspace in the empty box. The
 filter stays set while you browse, and the dot on the filter button shows that

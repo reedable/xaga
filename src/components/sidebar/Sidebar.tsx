@@ -34,6 +34,8 @@ import {
 import {
   findCounts,
   matchesCount,
+  nameMatches,
+  normalizeNameText,
   type Counted,
 } from "../../utils/collectionCounts";
 import useAbortController from "../../hooks/useAbortController";
@@ -59,8 +61,6 @@ import type { ListType } from "../../providers/ExpandedListContext";
 type SidebarProps = {
   className?: string;
   historyYears?: number[];
-  nameFilter: string;
-  onNameFilterChange: (text: string) => void;
   filterPanelOpen: boolean;
   onFilterPanelOpenChange: (open: boolean) => void;
   onAddFeed: () => void;
@@ -75,8 +75,6 @@ type SidebarProps = {
 export function Sidebar({
   className,
   historyYears,
-  nameFilter,
-  onNameFilterChange,
   filterPanelOpen,
   onFilterPanelOpenChange,
   onAddFeed,
@@ -124,16 +122,17 @@ export function Sidebar({
 
   const { expandedList, setExpandedList } = useSidebar(abortControllerRef);
   const { sites } = useSites(abortControllerRef);
-  const { countKind } = useCollectionFilter();
+  const { countKind, libraryFilter } = useCollectionFilter();
   const tagCounts = useTagCounts();
-  const normalizedFilter = nameFilter.trim().toLocaleLowerCase();
+  // Names match the library filter's text only while the Sidebar filters.
+  const nameText = countKind ? normalizeNameText(libraryFilter.text) : "";
   const matchesFilter = useCallback(
     (collection: Counted & { title: string }) =>
-      collection.title.toLocaleLowerCase().includes(normalizedFilter) &&
-      matchesCount(collection, countKind),
-    [countKind, normalizedFilter]
+      matchesCount(collection, countKind) ||
+      nameMatches(collection.title, nameText),
+    [countKind, nameText]
   );
-  const filtering = !!normalizedFilter || !!countKind;
+  const filtering = !!countKind;
   const totalWhileFiltering = (all: unknown[]) =>
     filtering ? all.length : undefined;
 
@@ -306,7 +305,6 @@ export function Sidebar({
         <SidebarFilterControl
           ref={filterTriggerRef}
           className={css.ToolbarButton}
-          nameFilter={nameFilter}
           open={filterPanelOpen}
           panelId={filterPanelId}
           onToggle={() => {
@@ -343,8 +341,6 @@ export function Sidebar({
         <SidebarFilterPanel
           id={filterPanelId}
           inputRef={filterInputRef}
-          nameFilter={nameFilter}
-          onNameFilterChange={onNameFilterChange}
           onDismiss={() => {
             onFilterPanelOpenChange(false);
             filterTriggerRef.current?.focus();
@@ -385,14 +381,14 @@ export function Sidebar({
           </div>
         )}
 
-        <NameHighlightContext.Provider value={normalizedFilter}>
+        <NameHighlightContext.Provider value={nameText}>
           <SidebarListLayoutContext.Provider value={{ compact, actions }}>
             {indexing && (
               <>
                 <ShortcutList
                   shortcuts={pinnedTargets}
                   hierarchy={hierarchy}
-                  filter={nameFilter}
+                  filter={nameText}
                   missing={missingPins}
                   onEditFeed={onEditFeed}
                   onEditTopic={onEditTopic}
@@ -425,7 +421,7 @@ export function Sidebar({
             {historyYears && (
               <HistoryList
                 years={historyYears}
-                filter={normalizedFilter}
+                filter={nameText}
                 expanded={selectedList === "HISTORY"}
                 onToggle={() => handleExpandedList("HISTORY")}
               />
