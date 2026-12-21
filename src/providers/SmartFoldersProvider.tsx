@@ -77,16 +77,21 @@ export default function SmartFoldersProvider({
       for (const folder of folders) {
         let next: SmartFolderStatus | undefined;
         try {
-          const { unreadCount, savedCount } =
+          const { entryCount, unreadCount, savedCount } =
             await platform.evaluateSmartFolder(
               controller.signal,
               folder.id,
               false
             );
-          next = { unreadCount, savedCount, unavailable: false };
+          next = { entryCount, unreadCount, savedCount, unavailable: false };
         } catch (error) {
           if (errorCode(error) === "smart-folder:missing-criteria")
-            next = { unreadCount: 0, savedCount: 0, unavailable: true };
+            next = {
+              entryCount: 0,
+              unreadCount: 0,
+              savedCount: 0,
+              unavailable: true,
+            };
         }
         if (controller.signal.aborted) return;
         setStatus((current) => {

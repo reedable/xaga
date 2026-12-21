@@ -46,8 +46,11 @@ export function shortcutReference(target: ShortcutTarget): PinTarget {
     : { type: target.__kind, id: target.id };
 }
 
-function sum(nodes: ShortcutNode[], count: "unreadCount" | "savedCount") {
-  return nodes.reduce((total, node) => total + node[count], 0);
+function sum(
+  nodes: ShortcutNode[],
+  count: "entryCount" | "unreadCount" | "savedCount"
+) {
+  return nodes.reduce((total, node) => total + (node[count] ?? 0), 0);
 }
 
 /** Undefined until a descendant has a number of matches. */
@@ -79,6 +82,7 @@ export function projectPinTree(
             return {
               reference: { type: "group", id: node.id },
               title: node.title,
+              entryCount: sum(children, "entryCount"),
               unreadCount: sum(children, "unreadCount"),
               savedCount: sum(children, "savedCount"),
               matchCount: sumMatches(children),
@@ -93,6 +97,7 @@ export function projectPinTree(
             title:
               target?.title ??
               (pending(node) ? "Loading favorite…" : "Favorite unavailable"),
+            entryCount: counted?.entryCount ?? 0,
             unreadCount: counted?.unreadCount ?? 0,
             savedCount: counted?.savedCount ?? 0,
             matchCount:

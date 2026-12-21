@@ -20,6 +20,7 @@ function Host() {
           filter,
           setFilter,
           countKind: null,
+          countAll: true,
           libraryFilter,
           setLibraryFilter,
           libraryFiltering: false,

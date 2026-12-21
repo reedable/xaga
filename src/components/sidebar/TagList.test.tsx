@@ -33,8 +33,8 @@ function Host() {
       <TagCountsContext.Provider
         value={
           new Map([
-            ["a", { unreadCount: 1, savedCount: 5 }],
-            ["b", { unreadCount: 2, savedCount: 4 }],
+            ["a", { entryCount: 6, unreadCount: 1, savedCount: 5 }],
+            ["b", { entryCount: 5, unreadCount: 2, savedCount: 4 }],
           ])
         }
       >

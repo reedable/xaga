@@ -1,14 +1,23 @@
 import type { CountKind } from "../collectionFilter";
 import sortByTitle from "./sortByTitle";
 
-export type Counts = { unreadCount: number; savedCount: number };
+export type Counts = {
+  entryCount: number;
+  unreadCount: number;
+  savedCount: number;
+};
 
 /** `countPending` marks counts that have not been read yet. Both are then zero. */
-export type Counted = Counts & {
+export type Counted = Pick<Counts, "unreadCount" | "savedCount"> & {
+  /** The articles under All. Absent where the count is unknown. */
+  entryCount?: number;
   countPending?: boolean;
   /** Set while a library filter applies and its matches have been read. */
   matchCount?: number;
 };
+
+/** Formats a count with the reader's thousands separator. */
+export const formatCount = (count: number) => count.toLocaleString();
 
 /** Undefined when no count applies, or when it has not been read yet. */
 export function readCount(
@@ -46,6 +55,7 @@ export function findCounts(
 ): Counted {
   const found = counts?.get(id);
   return {
+    entryCount: found?.entryCount ?? 0,
     unreadCount: found?.unreadCount ?? 0,
     savedCount: found?.savedCount ?? 0,
     countPending: !counts,

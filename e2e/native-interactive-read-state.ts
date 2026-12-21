@@ -104,6 +104,7 @@ createRoot(document.querySelector("#counts")!).render(
         value: {
           filter: "unread",
           countKind: "unread",
+          countAll: false,
           setFilter: () => {},
           libraryFilter: { tagIds: [], text: "" },
           libraryFiltering: false,

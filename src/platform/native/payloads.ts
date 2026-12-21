@@ -483,6 +483,7 @@ export const CollectionFilterSchema = z.enum(COLLECTION_FILTERS);
 export const TagIdsSchema = z.array(z.uuid({ version: "v4" }));
 export const CountSchema = z.number().int().nonnegative();
 const CountsSchema = z.object({
+  entryCount: CountSchema,
   unreadCount: CountSchema,
   savedCount: CountSchema,
 });
@@ -618,6 +619,7 @@ export const SmartFolderSchema = z.object({
 });
 export const SmartFoldersSchema = z.array(SmartFolderSchema);
 export const SmartFolderEvaluationSchema = z.object({
+  entryCount: CountSchema,
   unreadCount: CountSchema,
   savedCount: CountSchema,
   entities: ListEntitiesSchema,

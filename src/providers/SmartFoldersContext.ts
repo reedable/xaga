@@ -3,6 +3,7 @@ import type { SmartFolder, SmartFolderEdit } from "../smartFolders";
 
 /** `unavailable` means a saved Topic or Tag no longer resolves. */
 export type SmartFolderStatus = {
+  entryCount: number;
   unreadCount: number;
   savedCount: number;
   unavailable: boolean;

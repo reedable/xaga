@@ -156,8 +156,8 @@ it("keeps article shortcuts, shortcuts with unread items, and whatever the text 
 it("keeps shortcuts with Saved items, the groups that hold them, and article shortcuts", () => {
   const counts = { entryCount: 0, unreadCount: 0 };
   const historyCounts = new Map([
-    ["today", { unreadCount: 2, savedCount: 0 }],
-    ["yearToDate", { unreadCount: 2, savedCount: 1 }],
+    ["today", { entryCount: 3, unreadCount: 2, savedCount: 0 }],
+    ["yearToDate", { entryCount: 4, unreadCount: 2, savedCount: 1 }],
   ]);
   const tree = projectPinTree(
     [

@@ -1,19 +1,30 @@
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
-import { readCount, type Counted } from "../../utils/collectionCounts";
+import {
+  formatCount,
+  readCount,
+  type Counted,
+} from "../../utils/collectionCounts";
 import css from "./CollectionCount.module.css";
 
-/** The count for the current filter. Nothing is shown for zero or under All. */
+/**
+ * The count for the current filter, or the article count under All. Nothing is
+ * shown for zero or while the index cannot supply counts.
+ */
 export default function CollectionCount({
   collection,
 }: {
   collection: Counted;
 }) {
-  const { countKind } = useCollectionFilter();
-  const count = readCount(collection, countKind);
+  const { countKind, countAll } = useCollectionFilter();
+  const count = countKind
+    ? readCount(collection, countKind)
+    : countAll && !collection.countPending
+      ? collection.entryCount
+      : undefined;
   if (!count) return null;
   return (
     <span data-collection-count={count} className={css.CollectionCount}>
-      {count}
+      {formatCount(count)}
     </span>
   );
 }
@@ -27,7 +38,7 @@ export function ArticleCount({ count }: { count: number | undefined }) {
   if (countKind !== null || count === undefined) return null;
   return (
     <span data-collection-count={count} className={css.CollectionCount}>
-      {count}
+      {formatCount(count)}
     </span>
   );
 }

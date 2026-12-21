@@ -414,6 +414,7 @@ pub async fn list_referencing(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Evaluation {
+    entry_count: usize,
     unread_count: usize,
     saved_count: usize,
     entities: Vec<ListEntity>,
@@ -464,6 +465,7 @@ pub(crate) async fn evaluate_within(
     let mut missing_topics = Vec::new();
     let mut missing_tags = Vec::new();
     let mut result = Evaluation {
+        entry_count: 0,
         unread_count: 0,
         saved_count: 0,
         entities: Vec::new(),
@@ -523,7 +525,8 @@ pub(crate) async fn evaluate_within(
         within: context.cloned().map(Box::new),
     };
     // Each row records the Topics it belongs to, so Topics are criteria like Tags.
-    (result.unread_count, result.saved_count) = db.count_matching(&matching).await?;
+    (result.entry_count, result.unread_count, result.saved_count) =
+        db.count_matching(&matching).await?;
     if include_entities {
         result.entities = db.list_matching(&matching).await?;
     }

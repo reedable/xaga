@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { Virtuoso, type ItemProps, type VirtuosoHandle } from "react-virtuoso";
 import cx from "../../utils/cx";
+import { formatCount } from "../../utils/collectionCounts";
 import css from "./ExpandableList.module.css";
 import { SidebarListLayoutContext } from "./SidebarListLayoutContext";
 
@@ -151,7 +152,11 @@ export default function ExpandableList({
           <Typography className={css.Label} component="div" variant="overline">
             {label}{" "}
             <span className={css.Count}>
-              ({total === undefined ? count : `${count} of ${total}`})
+              (
+              {total === undefined
+                ? formatCount(count)
+                : `${formatCount(count)} of ${formatCount(total)}`}
+              )
             </span>
           </Typography>
         </ToggleButton>

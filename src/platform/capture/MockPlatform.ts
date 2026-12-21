@@ -721,6 +721,7 @@ export class MockPlatform implements Platform {
         this.project(article)
       );
       return {
+        entryCount: articles.length,
         unreadCount: this.filter(articles, "unread").length,
         savedCount: this.filter(articles, "saved").length,
       };
@@ -1577,6 +1578,7 @@ export class MockPlatform implements Platform {
       ),
     ];
     return structuredClone({
+      entryCount: entities.filter((entity) => "isUnread" in entity).length,
       unreadCount: entities.filter(
         (entity) => "isUnread" in entity && entity.isUnread
       ).length,
@@ -1732,8 +1734,13 @@ export class MockPlatform implements Platform {
       entities.filter((entity) =>
         this.data.assignments[entity.id]?.includes(id)
       ).length;
+    const all = await this.listAllEntities(signal, "all");
     return this.data.tags.map(({ id }) => ({
       id,
+      entryCount: all.filter(
+        (entity) =>
+          "isUnread" in entity && this.data.assignments[entity.id]?.includes(id)
+      ).length,
       unreadCount: count(unread, id),
       savedCount: count(saved, id),
     }));

@@ -89,8 +89,18 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
             .unwrap();
         assert_eq!(counts[id], (unread.len(), saved.len()));
     }
+    // Only articles count as entries; a tagged annotation or feed does not.
+    let entries = |counts: Vec<crate::embeddings::TagCounts>| -> HashMap<String, usize> {
+        counts
+            .into_iter()
+            .map(|count| (count.id, count.entry_count))
+            .collect()
+    };
+    let by_tag = entries(db.count_tags(&HashMap::new()).await.unwrap());
+    assert_eq!((by_tag[TAG_A], by_tag[TAG_B]), (3, 2));
     // While B merges into A, a row that carries both counts once.
     let merged = HashMap::from([(TAG_B.to_owned(), TAG_A.to_owned())]);
+    assert_eq!(entries(db.count_tags(&merged).await.unwrap())[TAG_A], 3);
     let merging = tag_counts(&db, &merged).await;
     assert_eq!(merging.len(), 1);
     assert_eq!(merging[TAG_A], (2, 4));

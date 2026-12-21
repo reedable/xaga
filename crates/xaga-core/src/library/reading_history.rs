@@ -424,10 +424,11 @@ pub async fn list_entries(
     Ok(HistoryPage { entries, next })
 }
 
-/// The unread and the Saved articles a period lists under those filters.
+/// The articles, the unread, and the Saved articles a period lists under those filters.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryCounts {
+    pub entry_count: usize,
     pub unread_count: usize,
     pub saved_count: usize,
 }
@@ -461,6 +462,7 @@ pub async fn count_entries(
     )?;
     for (id, periods) in visited {
         for period in periods {
+            counts[period].entry_count += 1;
             counts[period].unread_count += usize::from(unread.contains(&id));
             counts[period].saved_count += usize::from(saved.contains(&id));
         }
@@ -763,6 +765,7 @@ mod tests {
         for ((period, count), expected) in periods.into_iter().zip(&counts).zip(expected) {
             assert_eq!((count.unread_count, count.saved_count), expected);
             for (filter, count) in [
+                (EntityFilter::All, count.entry_count),
                 (EntityFilter::Unread, count.unread_count),
                 (EntityFilter::Saved, count.saved_count),
             ] {

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   collectionFilter: {
     filter: "all",
     countKind: null,
+    countAll: true,
     setFilter: vi.fn(),
     libraryFilter: { tagIds: [], text: "" },
     libraryFiltering: false,
@@ -214,6 +215,7 @@ function selectFilter(filter: CollectionFilter, text = "") {
   mocks.collectionFilter = {
     filter,
     countKind: libraryFiltering ? "match" : filter === "all" ? null : filter,
+    countAll: filter === "all" && !libraryFiltering,
     setFilter: vi.fn(),
     libraryFilter: { tagIds: [], text },
     libraryFiltering,

@@ -131,13 +131,14 @@ it("maps the Saved count of Feeds, Topics and Smart Folder evaluations", async (
     { __kind: "topic", entryCount: 5, unreadCount: 3, savedCount: 2 },
   ]);
   invokeMock.mockResolvedValueOnce({
+    entryCount: 6,
     unreadCount: 1,
     savedCount: 4,
     entities: [],
   });
   await expect(
     platform.evaluateSmartFolder(signal, "folder", false)
-  ).resolves.toMatchObject({ unreadCount: 1, savedCount: 4 });
+  ).resolves.toMatchObject({ entryCount: 6, unreadCount: 1, savedCount: 4 });
 });
 
 it("keeps All Entities counts unavailable when the cache is unavailable", async () => {
@@ -488,7 +489,7 @@ it("queries tag intersections and counts over the native read boundary", async (
   expect(invokeMock).toHaveBeenLastCalledWith("count_tag_unread", {
     tagIds: ids,
   });
-  const counts = [{ id: ids[0], unreadCount: 2, savedCount: 5 }];
+  const counts = [{ id: ids[0], entryCount: 6, unreadCount: 2, savedCount: 5 }];
   invokeMock.mockResolvedValueOnce(counts);
   expect(await platform.countTags(new AbortController().signal)).toEqual(
     counts
@@ -633,8 +634,8 @@ it("reads one count per History period and lists a period under the filter", asy
     { type: "year" as const, year: 2025 },
   ];
   const counts = [
-    { unreadCount: 1, savedCount: 2 },
-    { unreadCount: 3, savedCount: 4 },
+    { entryCount: 3, unreadCount: 1, savedCount: 2 },
+    { entryCount: 5, unreadCount: 3, savedCount: 4 },
   ];
   invokeMock.mockResolvedValueOnce(counts);
   expect(await platform.countHistoryEntries(signal, periods, asOf)).toEqual(
