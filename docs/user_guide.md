@@ -331,6 +331,11 @@ show. Your choice applies to the sidebar and to the open list together:
 | **Unread** | Those with unread articles, most unread first, with their counts | Articles you have not read                                                    |
 | **Saved**  | Those with saved items, most saved first, with their counts      | Articles and PDFs you tagged, bookmarked, or annotated, and their annotations |
 
+Under **All**, **All items** shows how many articles your library holds, read and
+unread, without annotations or items in Trash. It shows 0 for an empty library, and
+it updates when you move an article to Trash or restore it. Other collections show
+no count under **All**.
+
 Xaga starts with **All**. With **Keep main window state between launches** on, it
 starts with your last choice when it restores your last view. On macOS, the
 **View** menu has the same three choices beside **Show Sidebar**. Use them to

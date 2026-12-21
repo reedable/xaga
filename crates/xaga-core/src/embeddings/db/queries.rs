@@ -832,14 +832,14 @@ impl EmbeddingsDb {
         Ok(n)
     }
 
-    /// Counts the rows shown by All Entities and its unread and Saved subsets without
-    /// materializing rows or vectors.
+    /// Counts the articles in All items (annotations and Trash excluded) and the unread
+    /// and Saved rows shown by All Entities, without materializing rows or vectors.
     pub async fn all_entities_counts(&self) -> Result<AllEntitiesCounts, EmbeddingsError> {
         let saved = self.tag_filter_for(&[], crate::types::EntityFilter::Saved, None)?;
         let (entry_count, unread_count, saved_count) = tokio::try_join!(
             rows::count(
                 &self.table,
-                Some(self.visible(filter::kind_in(&[Kind::Entry, Kind::Annotation]), None)),
+                Some(self.visible(filter::kind(Kind::Entry), None)),
             ),
             rows::count(
                 &self.table,

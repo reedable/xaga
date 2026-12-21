@@ -559,7 +559,7 @@ async fn projected_point_reads_decode_lists_without_materializing_vectors() {
 }
 
 #[tokio::test]
-async fn all_entities_counts_entries_annotations_and_unread_entries() {
+async fn all_entities_counts_articles_not_annotations_and_unread_entries() {
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
 
@@ -578,7 +578,7 @@ async fn all_entities_counts_entries_annotations_and_unread_entries() {
     assert_eq!(
         db.all_entities_counts().await.unwrap(),
         AllEntitiesCounts {
-            entry_count: 3,
+            entry_count: 2,
             unread_count: 1,
             saved_count: 1,
         }
