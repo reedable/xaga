@@ -703,6 +703,7 @@ export function EntityList({
         displayEntities.length > 0 &&
         (dateGroups ? (
           <GroupedVirtuoso
+            key="grouped"
             data-testid="entity-list-scroller"
             ref={virtuosoRef}
             className={css.List}
@@ -716,6 +717,7 @@ export function EntityList({
           />
         ) : (
           <Virtuoso
+            key="flat"
             data-testid="entity-list-scroller"
             ref={virtuosoRef}
             className={css.List}
