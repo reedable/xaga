@@ -7,6 +7,8 @@ import {
   startCapture,
   scrollSidebarList,
   test,
+  closeFilterPanel,
+  libraryFilter,
 } from "./fixtures";
 
 import type { Page } from "@playwright/test";
@@ -156,10 +158,8 @@ test("filtering reaches empty lists and clearing restores them in compact mode",
   await startCapture(page);
   await chooseList(page, "TOPICS");
   await control(page, "button", "sidebar-filter-trigger").click();
-  await control(page, "textbox", "filter-collections").fill(
-    "no matching collection"
-  );
-  await page.keyboard.press("Escape");
+  await libraryFilter(page).fill("no matching collection");
+  await closeFilterPanel(page);
   await expect(
     control(page, "list", "sidebar-topics-list").getByRole("button")
   ).toHaveCount(0);
@@ -168,8 +168,8 @@ test("filtering reaches empty lists and clearing restores them in compact mode",
     control(page, "list", "sidebar-feeds-list").getByRole("button")
   ).toHaveCount(0);
   await control(page, "button", "sidebar-filter-trigger").click();
-  await control(page, "button", "clear-collection-filter").click();
-  await page.keyboard.press("Escape");
+  await libraryFilter(page).fill("");
+  await closeFilterPanel(page);
   await expect(
     control(page, "list", "sidebar-feeds-list").getByRole("button", {
       name: "Field notes",

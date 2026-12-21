@@ -52,9 +52,7 @@ import { useFeeds } from "./hooks/useFeeds";
 import useRouter from "./hooks/useRouter";
 import { useTopics } from "./hooks/useTopics";
 import { usePlatform } from "./platform/Platform";
-import { useSettings } from "./hooks/useSettings";
 import { useCollectionFilter } from "./hooks/useCollectionFilter";
-import { useNameFilter } from "./hooks/useNameFilter";
 import {
   type Entry,
   type Feed,
@@ -139,8 +137,6 @@ export function AppLayout({
   const articleModalOpen = articleDrawer && articleOpen && hasContent;
   const [autoHideSidebar] = useState(false);
   const { showSidebar } = useAppearance();
-  const { library } = useSettings();
-  const { nameFilter, setNameFilter } = useNameFilter(library);
 
   const platform = usePlatform();
   const readingHistory = useHistoryNavigation();
@@ -307,8 +303,6 @@ export function AppLayout({
                 historyYears={
                   readingHistory?.enabled ? readingHistory.years : undefined
                 }
-                nameFilter={nameFilter}
-                onNameFilterChange={setNameFilter}
                 filterPanelOpen={filterPanelOpen}
                 onFilterPanelOpenChange={setFilterPanelOpen}
                 onAddFeed={() => setIsAddingFeed(true)}

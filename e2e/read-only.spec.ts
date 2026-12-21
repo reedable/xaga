@@ -7,6 +7,8 @@ import {
   expect,
   openArticle,
   reader,
+  closeFilterPanel,
+  libraryFilter,
 } from "./fixtures";
 
 for (const scenario of ["read-only", "read-only-delayed"]) {
@@ -47,12 +49,10 @@ for (const scenario of ["read-only", "read-only-delayed"]) {
     await expectFilter(page, "saved");
     await selectFilter(page, "all");
     await control(page, "button", "sidebar-filter-trigger").click();
-    await control(page, "textbox", "filter-collections").fill("Everyday");
-    await page.keyboard.press("Escape");
+    await libraryFilter(page).fill("Everyday");
+    await closeFilterPanel(page);
     await control(page, "button", "sidebar-filter-trigger").click();
-    await expect(control(page, "textbox", "filter-collections")).toHaveValue(
-      "Everyday"
-    );
+    await expect(libraryFilter(page)).toHaveValue("Everyday");
   });
 }
 

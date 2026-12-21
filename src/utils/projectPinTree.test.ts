@@ -112,7 +112,7 @@ it("preserves unavailable references and loading state within their group", () =
   });
 });
 
-it("keeps article shortcuts and existing group counts when filtering collections by name and unread count", () => {
+it("keeps article shortcuts, shortcuts with unread items, and whatever the text names, whatever its count", () => {
   const tree = projectPinTree(
     pins,
     targets.map((target) =>
@@ -122,6 +122,7 @@ it("keeps article shortcuts and existing group counts when filtering collections
     () => false
   );
 
+  // A group whose name matches stays whole.
   const [research] = filterPinTree(tree, "research", "unread");
   expect(research.children?.map((node) => node.title)).toEqual([
     "Article",
@@ -129,8 +130,21 @@ it("keeps article shortcuts and existing group counts when filtering collections
   ]);
   expect(research.children?.[1].children?.map((node) => node.title)).toEqual([
     "Feed",
+    "Topic",
   ]);
-  expect(filterPinTree(tree, "topic", "unread")).toEqual([]);
+  // Without unread items, the Topic stays because its name matches.
+  const topicOnly = filterPinTree(tree, "topic", "unread").find(
+    (node) => node.title === "Research"
+  );
+  expect(topicOnly?.children?.[1].children?.map((node) => node.title)).toEqual([
+    "Feed",
+    "Topic",
+  ]);
+  // The count alone keeps the Feed, and drops the Topic and the empty group.
+  const [counted] = filterPinTree(tree, "", "unread");
+  expect(counted.children?.[1].children?.map((node) => node.title)).toEqual([
+    "Feed",
+  ]);
   expect(filterPinTree(tree, "", "unread").map((node) => node.title)).toEqual([
     "Research",
   ]);

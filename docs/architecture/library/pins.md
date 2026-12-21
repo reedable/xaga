@@ -197,18 +197,18 @@ sidebar shows, the count beside each, their order, and which items the ListView
 lists. The choices are mutually exclusive. The sidebar toolbar's **Filter
 collections and items** button, immediately left of Refresh, shows and hides a
 panel above All items with the three choices as a segmented radio group and the
-**Filter collections** text input. The choice and the text apply immediately. A dot
-on the button and its accessible name indicate a choice other than All or a
-non-empty text, and the button exposes whether the panel is open. Opening the panel
-with the button focuses the text input. Escape inside the panel closes it and
+[**Filter library**](#library-filter) input. The choice and the filter apply
+immediately. A dot on the button and its accessible name indicate a choice other
+than All or a library filter, and the button exposes whether the panel is open.
+Opening the panel with the button focuses **Filter library**. Escape inside the panel closes it and
 returns focus to the button. `AppLayout` holds the open state, so hiding the
 Sidebar keeps it, and the [startup
 view](../interface/list_view.md#restoring-a-view-at-startup) restores it.
 
-While the choice filters Collections or the text is not empty, each section header
-reads `matched of total`. Shortcuts counts the leaves of the pin tree at every
-depth, not its groups. Names in the six sections highlight every
-case-insensitive occurrence of the text, including group names.
+While the choice or the library filter filters Collections, each section header
+reads `matched of total`, counting the Collections that the table or the library
+filter keeps. Shortcuts counts the leaves of the pin tree at every depth, not its
+groups.
 
 | Choice | Count shown                          | Collections shown            | Order                          |
 | ------ | ------------------------------------ | ---------------------------- | ------------------------------ |
@@ -273,6 +273,15 @@ numbers: each Collection shows how many matching items it lists, Collections wit
 none are hidden, and the rest order by that number and then name. The native menu
 follows. All items, Trash, and article shortcuts stay visible, and article
 shortcut and Trash lists are not filtered.
+
+A Collection whose name contains the text, ignoring case, is also kept, and the
+six sections highlight every occurrence of the text in names, including group
+names. The name match ignores Tags and the Unread, Saved, or All choice, so a
+Collection kept only for its name can show 0 and open an empty list. A shortcut
+group whose name matches keeps every shortcut inside it, and a match in a pin's
+identity keeps an unavailable shortcut. With no text, nothing matches a name.
+While Index documents is off or the index is initializing, no Collection is
+hidden and no name is highlighted.
 
 `match_library`
 (`crates/xaga-core/src/query/library_filter.rs`) turns the Tags and words into a

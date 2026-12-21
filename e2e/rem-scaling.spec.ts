@@ -44,7 +44,7 @@ async function sizes(page: Page) {
   return {
     refresh: await height("sidebar-filter-trigger"),
     add: await height("add-topic"),
-    filter: await height("filter-collections"),
+    filter: await height("filter-library"),
   };
 }
 
