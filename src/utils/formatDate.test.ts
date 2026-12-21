@@ -17,14 +17,14 @@ it("uses the first usable article timestamp in display order", () => {
 
   expect(getEntityDate(article)).toEqual(new Date("2026-03-01"));
   expect(getEntityDate({ ...article, updatedAt: "invalid" })).toEqual(
-    new Date("2026-02-01"),
+    new Date("2026-02-01")
   );
   expect(
     getEntityDate({
       ...article,
       updatedAt: "1970-01-01",
       publishedAt: undefined,
-    }),
+    })
   ).toEqual(new Date("2026-01-01"));
 });
 
@@ -102,7 +102,7 @@ describe("future-dated Entry timestamps", () => {
     });
     const reached = Date.parse("2026-12-23T00:00:00Z");
     expect(getEntityDate(value, reached - 1)).toEqual(
-      new Date("2026-12-19T00:00:00Z"),
+      new Date("2026-12-19T00:00:00Z")
     );
     expect(getEntityDate(value, reached)).toEqual(new Date(reached));
   });

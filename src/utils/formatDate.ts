@@ -53,7 +53,7 @@ export function getEntityDate(entity: ManagedEntity, now = Date.now()) {
     isEntry(entity) ? now : undefined,
     entity.updatedAt,
     entity.publishedAt,
-    entity.createdAt,
+    entity.createdAt
   );
 }
 
