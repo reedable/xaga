@@ -1,4 +1,4 @@
-import { type ManagedEntity } from "../types";
+import { isEntry, type ManagedEntity } from "../types";
 
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
@@ -43,20 +43,32 @@ function formatDateString(date: Date | null): string {
  * implementation of `docs/architecture/runtime/entry_timestamps.md`. The
  * fallback repeats its precedence for entities that arrive without that value,
  * such as Feeds, Topics, and browser capture fixtures; change both together.
+ * An Entry's fallback date is never after `now`.
  */
-export function getEntityDate(entity: ManagedEntity) {
+export function getEntityDate(entity: ManagedEntity, now = Date.now()) {
   if (entity.effectiveAt !== undefined) {
-    return stringToDate(entity.effectiveAt ?? undefined);
+    return stringToDate(undefined, entity.effectiveAt ?? undefined);
   }
-  return stringToDate(entity.updatedAt, entity.publishedAt, entity.createdAt);
+  return stringToDate(
+    isEntry(entity) ? now : undefined,
+    entity.updatedAt,
+    entity.publishedAt,
+    entity.createdAt
+  );
 }
 
-// Use the first valid timestamp, treating Unix epoch as unset.
-function stringToDate(...dateStrings: (string | undefined)[]): Date | null {
+// Use the first valid timestamp, treating Unix epoch as unset. With a `latest`
+// time, a timestamp after it is not valid.
+function stringToDate(
+  latest: number | undefined,
+  ...dateStrings: (string | undefined)[]
+): Date | null {
   for (const value of dateStrings) {
     if (!value) continue;
     const date = new Date(value);
-    if (date.getTime()) return date;
+    if (!date.getTime()) continue;
+    if (latest !== undefined && date.getTime() > latest) continue;
+    return date;
   }
   return null;
 }

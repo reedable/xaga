@@ -29,16 +29,30 @@ pub trait ManagedEntity: Entity {
     fn published_at(&self) -> Option<&str> {
         None
     }
+    /// Whether this is an Entry, whose date never lies in the future.
+    fn is_entry(&self) -> bool {
+        false
+    }
 }
 
-/// The date of an entity: the update time, else the publication time, else the
-/// creation time, taking the first that parses and is not the Unix epoch
+/// The date of an entity as of now. See [`effective_at_as`].
+pub(crate) fn effective_at(entity: &impl ManagedEntity) -> Option<DateTime<Utc>> {
+    effective_at_as(entity, Utc::now())
+}
+
+/// The date of an entity as of `now`: the update time, else the publication
+/// time, else the creation time, taking the first that parses, is not the Unix
+/// epoch, and, for an Entry, is not after `now`
 /// (`docs/architecture/runtime/entry_timestamps.md`).
 ///
 /// This is the authoritative implementation. Lists, ordering, and Smart Folder
 /// criteria use it. `getEntityDate` in `src/utils/formatDate.ts` repeats the
 /// precedence for the WebView; change both together.
-pub(crate) fn effective_at(entity: &impl ManagedEntity) -> Option<DateTime<Utc>> {
+pub(crate) fn effective_at_as(
+    entity: &impl ManagedEntity,
+    now: DateTime<Utc>,
+) -> Option<DateTime<Utc>> {
+    let no_future = entity.is_entry();
     [
         entity.updated_at(),
         entity.published_at(),
@@ -47,28 +61,33 @@ pub(crate) fn effective_at(entity: &impl ManagedEntity) -> Option<DateTime<Utc>>
     .into_iter()
     .flatten()
     .find_map(|value| {
-        let date = DateTime::parse_from_rfc3339(value)
-            .ok()
-            .map(|date| date.to_utc())
-            .or_else(|| {
-                DateTime::parse_from_rfc2822(value)
-                    .ok()
-                    .map(|date| date.to_utc())
-            })
-            .or_else(|| {
-                NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
-                    .ok()
-                    .and_then(|date| Local.from_local_datetime(&date).earliest())
-                    .map(|date| date.to_utc())
-            })
-            .or_else(|| {
-                NaiveDate::parse_from_str(value, "%Y-%m-%d")
-                    .ok()
-                    .and_then(|date| date.and_hms_opt(0, 0, 0))
-                    .map(|date| date.and_utc())
-            });
-        date.filter(|date| date.timestamp_millis() != 0)
+        parse_date(value)
+            .filter(|date| date.timestamp_millis() != 0)
+            .filter(|date| !no_future || *date <= now)
     })
+}
+
+fn parse_date(value: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(value)
+        .ok()
+        .map(|date| date.to_utc())
+        .or_else(|| {
+            DateTime::parse_from_rfc2822(value)
+                .ok()
+                .map(|date| date.to_utc())
+        })
+        .or_else(|| {
+            NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
+                .ok()
+                .and_then(|date| Local.from_local_datetime(&date).earliest())
+                .map(|date| date.to_utc())
+        })
+        .or_else(|| {
+            NaiveDate::parse_from_str(value, "%Y-%m-%d")
+                .ok()
+                .and_then(|date| date.and_hms_opt(0, 0, 0))
+                .map(|date| date.and_utc())
+        })
 }
 
 pub trait WebResource: ManagedEntity {
@@ -313,6 +332,9 @@ impl ManagedEntity for Entry {
     }
     fn published_at(&self) -> Option<&str> {
         self.published_at.as_deref()
+    }
+    fn is_entry(&self) -> bool {
+        true
     }
 }
 impl WebResource for Entry {
@@ -619,5 +641,133 @@ impl Document for Annotation {
 impl Colorable for Annotation {
     fn color(&self) -> Option<&str> {
         Some(&self.color)
+    }
+}
+
+#[cfg(test)]
+mod effective_date_tests {
+    use super::*;
+
+    const NOW: &str = "2026-12-21T12:00:00Z";
+
+    fn at(value: &str) -> DateTime<Utc> {
+        value.parse().unwrap()
+    }
+
+    fn entry(updated: Option<&str>, published: Option<&str>, created: &str) -> Entry {
+        Entry {
+            resource_reference: Default::default(),
+            tag_ids: Default::default(),
+            is_trashed: false,
+            has_annotations: None,
+            id: "entry".into(),
+            url: "https://example.org".into(),
+            title: "Title".into(),
+            created_at: created.into(),
+            published_at: published.map(str::to_owned),
+            updated_at: updated.map(str::to_owned),
+            summary: None,
+            is_unread: true,
+            is_pinned: false,
+            color: None,
+            tags: TagValues::Unknown,
+        }
+    }
+
+    fn date(entry: &Entry, now: &str) -> Option<DateTime<Utc>> {
+        effective_at_as(entry, at(now))
+    }
+
+    #[test]
+    fn an_eligible_update_takes_precedence_over_publication() {
+        let entry = entry(
+            Some("2026-12-20T18:00:00Z"),
+            Some("2026-12-19T00:00:00Z"),
+            "2026-12-20T12:00:00Z",
+        );
+        assert_eq!(date(&entry, NOW), Some(at("2026-12-20T18:00:00Z")));
+    }
+
+    #[test]
+    fn a_future_update_falls_back_to_an_eligible_publication() {
+        let entry = entry(
+            Some("2026-12-23T00:00:00Z"),
+            Some("2026-12-19T00:00:00Z"),
+            "2026-12-20T12:00:00Z",
+        );
+        assert_eq!(date(&entry, NOW), Some(at("2026-12-19T00:00:00Z")));
+    }
+
+    #[test]
+    fn future_publisher_dates_fall_back_to_first_seen() {
+        let entry = entry(
+            Some("2026-12-23T00:00:00Z"),
+            Some("2026-12-22T00:00:00Z"),
+            "2026-12-20T12:00:00Z",
+        );
+        assert_eq!(date(&entry, NOW), Some(at("2026-12-20T12:00:00Z")));
+    }
+
+    #[test]
+    fn a_timestamp_equal_to_the_evaluation_time_is_eligible() {
+        let entry = entry(
+            Some(NOW),
+            Some("2026-12-19T00:00:00Z"),
+            "2026-12-20T12:00:00Z",
+        );
+        assert_eq!(date(&entry, NOW), Some(at(NOW)));
+    }
+
+    #[test]
+    fn no_date_is_chosen_when_every_candidate_is_unavailable_or_future() {
+        let entry = entry(
+            Some("1970-01-01T00:00:00Z"),
+            Some("invalid"),
+            "2026-12-22T00:00:00Z",
+        );
+        assert_eq!(date(&entry, NOW), None);
+    }
+
+    #[test]
+    fn a_future_timestamp_is_selected_once_the_evaluation_time_reaches_it() {
+        let entry = entry(
+            Some("2026-12-23T00:00:00Z"),
+            Some("2026-12-19T00:00:00Z"),
+            "2026-12-20T12:00:00Z",
+        );
+        assert_eq!(
+            date(&entry, "2026-12-22T23:59:59Z"),
+            Some(at("2026-12-19T00:00:00Z"))
+        );
+        assert_eq!(
+            date(&entry, "2026-12-23T00:00:00Z"),
+            Some(at("2026-12-23T00:00:00Z"))
+        );
+        assert_eq!(
+            date(&entry, "2026-12-24T00:00:00Z"),
+            Some(at("2026-12-23T00:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn other_entity_types_keep_future_dates() {
+        let annotation = crate::types::ListEntity {
+            tag_ids: Default::default(),
+            is_saved: true,
+            id: "annotation".into(),
+            title: "Highlight".into(),
+            created_at: "2026-12-23T00:00:00Z".into(),
+            url: "https://example.org".into(),
+            is_unread: false,
+            is_pinned: false,
+            reference: Some("parent".into()),
+            color: Some("red".into()),
+            published_at: None,
+            updated_at: None,
+        };
+        assert_eq!(
+            effective_at_as(&annotation, at(NOW)),
+            Some(at("2026-12-23T00:00:00Z"))
+        );
     }
 }

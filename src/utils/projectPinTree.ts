@@ -4,6 +4,8 @@ import type { Collection, Countable, Entry } from "../types";
 import type { CountKind } from "../collectionFilter";
 import {
   matchesCount,
+  nameMatches,
+  normalizeNameText,
   sortCollections,
   type Counted,
 } from "./collectionCounts";
@@ -115,35 +117,30 @@ export function projectPinTree(
   return visit(nodes);
 }
 
-function filterPinTreeByName(
+/**
+ * Keeps the shortcuts that match the count or whose names contain `text`, and
+ * the groups that still have one. A group whose name matches stays whole.
+ */
+function filterPinTreeByCountOrName(
   nodes: ShortcutNode[],
+  countKind: CountKind | null,
   text: string
 ): ShortcutNode[] {
-  if (!text) return nodes;
   return nodes.flatMap((node) => {
-    if (
-      node.title.toLocaleLowerCase().includes(text) ||
-      (!node.target &&
-        !node.children &&
-        pinKey(node.reference).toLocaleLowerCase().includes(text))
-    )
-      return [node];
-    const children = node.children && filterPinTreeByName(node.children, text);
-    return children?.length ? [{ ...node, children }] : [];
-  });
-}
-
-/** Keeps the shortcuts that match the count, and the groups that still have one. */
-function filterPinTreeByCount(
-  nodes: ShortcutNode[],
-  countKind: CountKind
-): ShortcutNode[] {
-  return nodes.flatMap((node) => {
+    if (nameMatches(node.title, text)) return [node];
     if (node.children) {
-      const children = filterPinTreeByCount(node.children, countKind);
+      const children = filterPinTreeByCountOrName(
+        node.children,
+        countKind,
+        text
+      );
       return children.length ? [{ ...node, children }] : [];
     }
-    return node.reference.type === "entry" || matchesCount(node, countKind)
+    const counted =
+      !!countKind &&
+      (node.reference.type === "entry" || matchesCount(node, countKind));
+    return counted ||
+      (!node.target && nameMatches(pinKey(node.reference), text))
       ? [node]
       : [];
   });
@@ -158,15 +155,18 @@ export function countShortcuts(nodes: ShortcutNode[]): number {
   );
 }
 
-/** Applies the name filter, and the Unread or Saved filter that `countKind` names. */
+/**
+ * Applies the Unread, Saved, or library filter count that `countKind` names,
+ * and keeps what `text` names, whatever the count. Without a count kind, only
+ * the names decide.
+ */
 export function filterPinTree(
   nodes: ShortcutNode[],
-  filter: string,
+  text: string,
   countKind: CountKind | null = null
 ): ShortcutNode[] {
-  const matching = filterPinTreeByName(
-    nodes,
-    filter.trim().toLocaleLowerCase()
-  );
-  return countKind ? filterPinTreeByCount(matching, countKind) : matching;
+  const normalized = normalizeNameText(text);
+  return countKind || normalized
+    ? filterPinTreeByCountOrName(nodes, countKind, normalized)
+    : nodes;
 }

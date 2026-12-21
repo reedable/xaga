@@ -108,20 +108,13 @@ limited to 500 groups and 5 MiB, so older groups can disappear as new errors arr
 Choose a feed, or choose **All items** at the top of the sidebar to browse across
 your library. To show only what you have not read, open
 [**Filter collections and items**](#filter-collections-and-items) at the top of the
-sidebar and choose **Unread**. Type in **Filter items…** to narrow the current
-list, then click an article to open it in the reading pane.
+sidebar and choose **Unread**. Then click an article to open it in the reading
+pane.
 
-To filter by tag, type a tag name in **Filter items…** and choose a matching
-suggestion. The tag appears as a removable pill. Add more tags or type free text
-to narrow the results further: each result must match every selected tag and the
-text, within your current Feed, Topic, Site, or All items list and your
-**All**, **Saved**, or **Unread** choice. Tags belong directly to each article or annotation;
-an article’s tags do not include its annotations, or vice versa.
-
-Suggestions are listed alphabetically. Use Up/Down and Enter to choose a suggestion. Remove a pill with its remove
-control, or press Backspace in the empty input to remove the last pill. Clearing
-the filter restores the current collection’s results. Tag filtering requires
-indexing; text filtering remains available when indexing is unavailable.
+To narrow a list by tag or words, use [**Filter library**](#filter-the-library-by-tag-or-words).
+To read everything with one or more tags, choose them under Tags. Tags belong
+directly to each article or annotation; an article’s tags do not include its
+annotations, or vice versa.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/reading-dark.png">
@@ -133,6 +126,12 @@ text. Xaga estimates 200 words per minute and rounds up to the next whole
 minute. The estimate appears when the article has readable body text. Summary
 view omits it.
 
+Both Summary and Reader show a byline beneath the title when the publisher
+stated an author, a publication date, or both. Xaga shows the publisher's
+publication date, not the update date used to order lists, and omits a missing
+or invalid field. It reads authors from the saved Feed, so the byline works
+offline. An article saved directly from a webpage shows its date when it has one.
+
 Opening an article marks it as read. To change that status, open **Share** in the
 reading pane's toolbar and choose **Mark as unread** or **Mark as read**. With **Unread** chosen, the
 counts beside collections update. An article can stay in the open list
@@ -143,8 +142,18 @@ Xaga keeps the other editor’s change and tells you the save was rejected. Xaga
 tries to reload the affected open view so you can review the saved content
 before trying again.
 
+Lists ordered newest first group their rows under date headings. This covers
+Feeds, Sites, All items, Tags, Smart Folders, and Topics with **Sort by most
+recent**. A heading shows the local calendar day, with the year when it is not
+the current year, and stays at the top of the list until the next day's heading
+replaces it. Items without a usable date appear last under **Undated**. Choosing
+**Sort by most relevant** in a Topic removes the headings, and choosing **Sort by
+most recent** restores them. Reading History, Trash, and an article's own list
+keep their usual presentation. Screen readers announce each date heading in
+reading order, and keyboard focus moves between items only.
+
 Use **↑** and **↓** while an article in the list has keyboard focus to move
-between articles. In a narrow window, use **Browse collections and tags** above
+between articles, including across date headings. In a narrow window, use **Browse collections and tags** above
 the list to navigate when the sidebar is hidden.
 
 ## Revisit articles with History
@@ -157,6 +166,13 @@ on, open a Collection's three-dot menu and choose **Add to Shortcuts** to keep i
 in Shortcuts. To remove it, choose **Move in Shortcuts**, then **No shortcut**.
 
 Back and Forward resume from your saved position after you reopen the library.
+
+On macOS, **History → Back** (**⌘[**) and **History → Forward** (**⌘]**) move
+through the same history as the toolbar buttons in the main window. In an open
+article loader window, they move through that window's page history and leave
+the main window where it is. A command is dimmed when the focused window can't
+move that way, including when Settings has focus.
+
 Turn off **Record reading history** to pause recording and hide the History
 Collections and shortcuts. Turn it back on to use the retained history again.
 
@@ -331,6 +347,11 @@ show. Your choice applies to the sidebar and to the open list together:
 | **Unread** | Those with unread articles, most unread first, with their counts | Articles you have not read                                                    |
 | **Saved**  | Those with saved items, most saved first, with their counts      | Articles and PDFs you tagged, bookmarked, or annotated, and their annotations |
 
+Under **All**, **All items** shows how many articles your library holds, read and
+unread, without annotations or items in Trash. It shows 0 for an empty library, and
+it updates when you move an article to Trash or restore it. Other collections show
+no count under **All**.
+
 Xaga starts with **All**. With **Keep main window state between launches** on, it
 starts with your last choice when it restores your last view. On macOS, the
 **View** menu has the same three choices beside **Show Sidebar**. Use them to
@@ -345,29 +366,25 @@ match. **All items**, **Trash**, and article shortcuts always stay available. If
 collection stops matching while you have it open, its list and the reading pane stay
 open. Selecting another collection keeps your choice.
 
-Type in **Filter collections** to narrow the sidebar by name as well. The
-matching text is highlighted in the names. **Clear collection filter** clears the
-name.
-
-While a choice other than **All**, or a name, is active, each section header shows
+While a choice other than **All**, or [**Filter library**](#filter-the-library-by-tag-or-words), is active, each section header shows
 how many of its collections match, such as **Shortcuts (4 of 81)**. Shortcuts
 counts the shortcuts, including those in folders, and not the folders.
 
 The panel stays open while you browse. Click the button again, or press Escape in
-the panel, to hide it. Hiding it keeps your choice and the name, and a dot on the
+the panel, to hide it. Hiding it keeps your choice and **Filter library**, and a dot on the
 button shows that a filter is active. With **Keep main window state between
 launches** on, Xaga also remembers whether the panel was open when it restores
 your last view.
 
 With **Index documents** off, the sidebar shows no counts and lists every
-collection by name. Your choice still filters the open list, and only a name
-changes the section header counts.
+collection by name. Your choice still filters the open list, and the sidebar
+shows every collection.
 
 ### Filter the library by tag or words
 
 Use **Filter library**, in the same panel, when you know something about what you
-want but not which collection holds it. It looks inside your collections, where
-**Filter collections** looks only at their names.
+want but not which collection holds it. It looks inside your collections, and
+also at their names.
 
 - To read something you tagged, type the tag name in **Filter library** and
   choose it. For example, choose `funny`, open the Topic that looks right, and
@@ -378,8 +395,14 @@ want but not which collection holds it. It looks inside your collections, where
 
 The sidebar shows the collections that hold matching items, each with its number,
 most first. The list you open shows only those items, and **All items** shows
-every match. You can add several tags and words; an item must match all of them.
-**All**, **Saved**, or **Unread** still applies.
+every match. You can add several tags and an item must carry all of them. The
+words work as one phrase. **All**, **Saved**, or **Unread** still applies to the
+items.
+
+The sidebar also keeps a collection whose name contains the words, whatever its
+items, and highlights the words in the names. A collection kept only for its name
+can show 0 and open an empty list. Tags do not match names, and **All**,
+**Saved**, and **Unread** do not hide a collection that its name keeps.
 
 Remove a tag with its remove control, or press Backspace in the empty box. The
 filter stays set while you browse, and the dot on the filter button shows that

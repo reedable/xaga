@@ -48,6 +48,10 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
   and rounds up at 200 word-like segments per minute. It inserts the estimate
   outside `<article>` and excludes it from Find. Feed summaries and bodies
   without word-like text omit the estimate.
+- **The byline renders author names as text.** `buildEntryHtml` places the
+  byline between the title and `<article>`. It escapes every author name from the
+  saved Feed, so markup in a name displays literally and creates no element. The
+  byline sits outside `<article>`, so it takes no part in annotation identity.
 - **Annotation identity is scoped to `<article>`.** Stored-highlight traversal,
   occurrence counting, and new-selection lookup exclude the sibling header.
   Selections wholly inside the header or crossing the header/article boundary

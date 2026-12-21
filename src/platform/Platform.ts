@@ -79,6 +79,13 @@ export type LoaderClosed = {
   error: unknown;
 };
 
+export type HistoryDirection = "back" | "forward";
+
+export type HistoryNavigationAvailability = {
+  canGoBack: boolean;
+  canGoForward: boolean;
+};
+
 export type CreateTopicInput = Omit<
   Topic,
   | "id"
@@ -309,6 +316,8 @@ export interface Platform {
   ): Promise<Article>;
   /** Reads article content and annotations without an incidental mark-read. */
   readArticleScope(signal: AbortSignal, id: string): Promise<Article>;
+  /** Usable author names the saved Feeds hold for the article, in source order. */
+  readArticleAuthors(signal: AbortSignal, id: string): Promise<string[]>;
   listTrashedEntries(signal: AbortSignal): Promise<Entry[]>;
   setArticleTrashed(id: string, trashed: boolean): Promise<Article>;
   emptyTrash(ids: string[]): Promise<string[]>;
@@ -485,6 +494,13 @@ export interface Platform {
   ): Promise<UnlistenFn>;
   onFind(callback: () => void): Promise<UnlistenFn>;
   setFindEnabled(enabled: boolean): Promise<void>;
+  /** Reports which native History menu directions the main window can take. */
+  setHistoryNavigation(
+    availability: HistoryNavigationAvailability
+  ): Promise<void>;
+  onHistoryNavigate(
+    callback: (direction: HistoryDirection) => void
+  ): Promise<UnlistenFn>;
   setShortcutsMenu(items: ShortcutMenuItem[]): Promise<void>;
   onShortcutMenuSelected(callback: (key: string) => void): Promise<UnlistenFn>;
   onShutdown(callback: () => void): Promise<UnlistenFn>;

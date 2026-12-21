@@ -125,6 +125,11 @@ fn loader_authority_remains_the_reviewed_callbacks() {
         "read_stored_pdf_by_id"
     ));
     assert!(command_policy::TRUSTED_COMMANDS.contains(&"set_shortcuts_menu"));
+    assert!(command_policy::TRUSTED_COMMANDS.contains(&"set_history_navigation"));
+    assert!(!command_policy::is_invoke_allowed(
+        "loader-7",
+        "set_history_navigation"
+    ));
     for label in ["main", "settings", "loader-7", "unknown"] {
         assert!(!command_policy::is_invoke_allowed(
             label,

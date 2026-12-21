@@ -357,6 +357,20 @@ pub async fn read_article_scope(
     .map_err(AppError::from)
 }
 
+/// The usable author names the saved feeds hold for an article, for the Reader byline.
+#[tauri::command]
+pub async fn read_article_authors(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, AppError> {
+    Ok(xaga_core::persistence::feeds::read_entry_authors(
+        &state.library_path(),
+        &id,
+        state.writer().as_ref(),
+    )
+    .await)
+}
+
 #[cfg(test)]
 mod mark_read_tests {
     use std::sync::Mutex;

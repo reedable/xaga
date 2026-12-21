@@ -1,5 +1,3 @@
-import { Clear, Search } from "@mui/icons-material";
-import { IconButton, InputAdornment, TextField, Tooltip } from "@mui/material";
 import type { KeyboardEvent, Ref } from "react";
 import {
   COLLECTION_FILTERS,
@@ -20,14 +18,10 @@ const labels: Record<CollectionFilter, string> = {
 export default function SidebarFilterPanel({
   id,
   inputRef,
-  nameFilter,
-  onNameFilterChange,
   onDismiss,
 }: {
   id: string;
   inputRef: Ref<HTMLInputElement>;
-  nameFilter: string;
-  onNameFilterChange: (text: string) => void;
   onDismiss: () => void;
 }) {
   const { filter, setFilter, libraryFilter, setLibraryFilter } =
@@ -61,6 +55,7 @@ export default function SidebarFilterPanel({
       </div>
 
       <TagTextFilter
+        inputRef={inputRef}
         testId="filter-library"
         label="Filter library"
         placeholder="Filter library"
@@ -77,49 +72,6 @@ export default function SidebarFilterPanel({
         onTextChange={(text) =>
           setLibraryFilter((current) => ({ ...current, text }))
         }
-      />
-
-      <TextField
-        inputRef={inputRef}
-        size="small"
-        fullWidth
-        placeholder="Filter collections"
-        value={nameFilter}
-        onChange={(event) => onNameFilterChange(event.target.value)}
-        slotProps={{
-          htmlInput: {
-            "aria-label": "Filter collections",
-            "data-testid": "filter-collections",
-          },
-          input: {
-            startAdornment: (
-              <InputAdornment position="start">
-                <Search fontSize="small" />
-              </InputAdornment>
-            ),
-            endAdornment: nameFilter ? (
-              <InputAdornment position="end">
-                <Tooltip title="Clear collection filter">
-                  <IconButton
-                    data-testid="clear-collection-filter"
-                    aria-label="Clear collection filter"
-                    edge="end"
-                    size="small"
-                    onClick={(event) => {
-                      onNameFilterChange("");
-                      event.currentTarget
-                        .closest(".MuiInputBase-root")
-                        ?.querySelector("input")
-                        ?.focus();
-                    }}
-                  >
-                    <Clear fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ) : null,
-          },
-        }}
       />
     </div>
   );

@@ -11,7 +11,6 @@ import {
   type TopicSort,
 } from "../../types";
 import { getEntityDate } from "../../utils/formatDate";
-import { entityMatchesTextFilter } from "../../utils/mergeAllEntitiesAnnotationChange";
 
 export const maxStartupRows = 100;
 const maxTitleLength = 1024;
@@ -47,8 +46,6 @@ const snapshot = z
     ]),
     filter: z.custom<Filter>(isFilter).optional(),
     filterPanelOpen: z.boolean().optional(),
-    text: z.string(),
-    filterTagIds: z.array(id),
     libraryFilter: z
       .object({ tagIds: z.array(id), text: z.string() })
       .optional(),
@@ -87,15 +84,12 @@ export function matchesStartupViewport(
   saved: Snapshot,
   ordered: readonly ManagedEntity[]
 ): boolean {
-  const inView = (entity: ManagedEntity) =>
-    !saved.text || entityMatchesTextFilter(entity, saved.text);
-  if (!saved.rows.length) return !ordered.some(inView);
+  if (!saved.rows.length) return !ordered.length;
   let index = ordered.findIndex(({ id }) => id === saved.anchor);
   if (index < 0) return false;
 
   // Locate the anchor in the ordered result, then project only the saved window.
   return saved.rows.every((row) => {
-    while (index < ordered.length && !inView(ordered[index])) index += 1;
     const entity = ordered[index++];
     if (!entity) return false;
     const fresh = summarizeStartupRow(entity);

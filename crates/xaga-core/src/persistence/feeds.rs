@@ -746,6 +746,28 @@ pub async fn list_entry_ids_with_writer(
     Ok(ids)
 }
 
+/// The usable author names the saved feeds hold for the article `id`, in source
+/// order. Empty when no saved feed carries the article or it names no usable author.
+pub async fn read_entry_authors(
+    library_dir: &Path,
+    id: &str,
+    writer: Option<&LibraryWriter>,
+) -> Vec<String> {
+    let mut authors = None;
+    super::walk::for_each_atom_with_writer(
+        &crate::library::feeds_dir(library_dir),
+        "Article byline lookup",
+        |_path, feed| {
+            if authors.is_none() {
+                authors = crate::atom::entry_author_names(&feed, id).filter(|a| !a.is_empty());
+            }
+        },
+        writer,
+    )
+    .await;
+    authors.unwrap_or_default()
+}
+
 // ── Shared infrastructure (private) ──────────────────────────────────────────
 
 async fn fetch_xml(
@@ -841,6 +863,40 @@ mod tests {
     use super::*;
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
+
+    #[tokio::test]
+    async fn an_article_byline_comes_from_the_first_saved_feed_that_holds_it() {
+        let library = tempfile::tempdir().unwrap();
+        let save = |feed: &str, entries: &str| {
+            let path = crate::library::feed_path(library.path(), feed);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(
+                path,
+                format!(
+                    r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:xaga="urn:xaga:atom">
+                    <id>{feed}</id><title>F</title><updated>2026-01-01T00:00:00Z</updated>
+                    {entries}</feed>"#
+                ),
+            )
+            .unwrap();
+        };
+        save(
+            "feedaaaaaaaa",
+            r#"<entry><id>e</id><title>E</title><link href="https://example.test/e"/>
+            <updated>2024-01-01T00:00:00Z</updated>
+            <author><name>Jane Doe</name></author></entry>"#,
+        );
+        let id = crate::util::url_hash12("https://example.test/e");
+        assert_eq!(
+            read_entry_authors(library.path(), &id, None).await,
+            ["Jane Doe"]
+        );
+        assert!(
+            read_entry_authors(library.path(), "000000000000", None)
+                .await
+                .is_empty()
+        );
+    }
 
     #[test]
     fn feed_article_view_comes_from_the_local_atom_extension() {

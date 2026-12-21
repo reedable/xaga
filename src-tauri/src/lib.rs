@@ -32,6 +32,7 @@ mod error;
 mod error_console;
 mod events;
 mod fetch_client;
+mod history_navigation;
 mod library_menu;
 mod loader_download;
 mod loader_identity;

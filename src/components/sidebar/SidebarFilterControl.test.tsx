@@ -12,7 +12,6 @@ vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 function Host() {
   const [filter, setFilter] = useState<CollectionFilter>("all");
-  const [nameFilter, setNameFilter] = useState("");
   const [libraryFilter, setLibraryFilter] = useState(emptyLibraryFilter);
   return (
     <TagsContext.Provider value={{ tags: [], hasLoaded: true, unreadCount: 0 }}>
@@ -26,19 +25,8 @@ function Host() {
           libraryFiltering: false,
         }}
       >
-        <SidebarFilterControl
-          nameFilter={nameFilter}
-          open
-          panelId="panel"
-          onToggle={vi.fn()}
-        />
-        <SidebarFilterPanel
-          id="panel"
-          inputRef={null}
-          nameFilter={nameFilter}
-          onNameFilterChange={setNameFilter}
-          onDismiss={vi.fn()}
-        />
+        <SidebarFilterControl open panelId="panel" onToggle={vi.fn()} />
+        <SidebarFilterPanel id="panel" inputRef={null} onDismiss={vi.fn()} />
       </CollectionFilterContext.Provider>
     </TagsContext.Provider>
   );

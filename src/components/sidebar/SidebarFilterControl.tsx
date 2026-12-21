@@ -10,23 +10,18 @@ import css from "./SidebarFilterControl.module.css";
 export default function SidebarFilterControl({
   ref,
   className,
-  nameFilter,
   open,
   panelId,
   onToggle,
 }: {
   ref?: Ref<HTMLButtonElement>;
   className?: string;
-  nameFilter: string;
   open: boolean;
   panelId: string;
   onToggle: () => void;
 }) {
   const { filter, libraryFilter } = useCollectionFilter();
-  const active =
-    filter !== "all" ||
-    !!nameFilter.trim() ||
-    isLibraryFilterSet(libraryFilter);
+  const active = filter !== "all" || isLibraryFilterSet(libraryFilter);
 
   const label = active
     ? "Filter collections and items (filter active)"

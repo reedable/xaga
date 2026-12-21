@@ -9,6 +9,9 @@ import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
 import { EmptyTrashButton } from "./EmptyTrashButton";
 import { EntityListHeader } from "./EntityListHeader";
 import { EntityListRow } from "./EntityListRow";
+import { DateHeading } from "./DateHeading";
+import { groupByLocalDay, isDateOrdered } from "./dateGroups";
+import { getEntityDate } from "../../utils/formatDate";
 import { useReadingPane } from "../../providers/ReadingPaneContext";
 import { pinKey } from "../../pins";
 import { shortcutReference } from "../../utils/projectPinTree";
@@ -30,7 +33,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
+import {
+  GroupedVirtuoso,
+  Virtuoso,
+  type ListRange,
+  type VirtuosoHandle,
+} from "react-virtuoso";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
@@ -59,9 +67,8 @@ function registerReturnFocus(
   };
 }
 
-function getEmptyMessage(filter: CollectionFilter, filterText: string): string {
-  const label = filter === "all" ? "items" : `${filter} items`;
-  return filterText ? `No ${label} match "${filterText}"` : `No ${label}`;
+function getEmptyMessage(filter: CollectionFilter): string {
+  return filter === "all" ? "No items" : `No ${filter} items`;
 }
 
 export type StartupListStatus =
@@ -176,12 +183,9 @@ export function EntityList({
   const startupFiltersMatch =
     startupView &&
     (!startupView.filter || filter === startupView.filter) &&
-    data.filterText === startupView.text &&
     (!startupView.libraryFilter ||
       JSON.stringify(libraryFilter) ===
         JSON.stringify(startupView.libraryFilter)) &&
-    JSON.stringify(data.filterTagIds) ===
-      JSON.stringify(startupView.filterTagIds) &&
     // Startup keeps Topics on Most recent until the user changes the sort.
     (startupView.collection.kind !== "topic" || data.topicSort === "timestamp");
 
@@ -197,8 +201,6 @@ export function EntityList({
     fresh?.entities &&
     !data.libraryPending &&
     !comparison &&
-    JSON.stringify(data.queryTagIds) ===
-      JSON.stringify(savedView.filterTagIds) &&
     JSON.stringify(fresh.collection) === JSON.stringify(savedView.collection)
   ) {
     setComparison(
@@ -279,7 +281,6 @@ export function EntityList({
     selectedScope,
     siteOptions,
     entities,
-    filterText,
     displayEntities,
     listLoading,
     handleMarkEntriesRead,
@@ -506,6 +507,63 @@ export function EntityList({
     loading,
   ]);
 
+  const dateGroups = useMemo(
+    () =>
+      isDateOrdered({
+        history: !!historyPeriod,
+        article: !!articleScopeId,
+        trash: selectedScope.id === TRASH.id,
+        topic: !!topicId || isTopic(selectedScope),
+        topicSort: data.topicSort,
+      })
+        ? groupByLocalDay(displayEntities, getEntityDate)
+        : undefined,
+    [
+      historyPeriod,
+      articleScopeId,
+      selectedScope,
+      topicId,
+      data.topicSort,
+      displayEntities,
+    ]
+  );
+  const liveAnchorProps = liveAnchor
+    ? {
+        initialTopMostItemIndex: Math.max(
+          0,
+          displayEntities.findIndex(({ id }) => id === liveAnchor)
+        ),
+      }
+    : {};
+  const renderRow = (entity: (typeof displayEntities)[number]) => (
+    <EntityListRow
+      entity={entity}
+      inTrash={
+        trashState[
+          isPartialAnnotation(entity) ? entity.reference : entity.id
+        ] ?? selectedScope.id === TRASH.id
+      }
+      selected={selectedEntityId === entity.id}
+      rowRef={(node) => {
+        if (node) itemRefs.current.set(entity.id, node);
+        else itemRefs.current.delete(entity.id);
+      }}
+      tabIndex={
+        selectedEntityId === entity.id ||
+        (!displayEntities.some((value) => value.id === selectedEntityId) &&
+          displayEntities[0].id === entity.id)
+          ? 0
+          : -1
+      }
+      onKeyDown={handleEntityKeyDown}
+      onClick={() =>
+        historyPeriod
+          ? selectEntity(entity, state.feedId, true)
+          : selectEntity(entity, state.feedId)
+      }
+    />
+  );
+
   return (
     <div className={cx(className, css.EntityList)}>
       <EntityListHeader
@@ -598,7 +656,7 @@ export function EntityList({
             <Typography component="div" variant="body2" color="text.disabled">
               {selectedScope.id === TRASH.id
                 ? "Trash is empty"
-                : getEmptyMessage(articleScopeId ? "all" : filter, "")}
+                : getEmptyMessage(articleScopeId ? "all" : filter)}
             </Typography>
           </div>
         )}
@@ -610,7 +668,7 @@ export function EntityList({
         displayEntities.length === 0 && (
           <div className={cx(css.List, css.Placeholder)}>
             <Typography component="div" variant="body2" color="text.disabled">
-              {getEmptyMessage(articleScopeId ? "all" : filter, filterText)}
+              {getEmptyMessage(articleScopeId ? "all" : filter)}
             </Typography>
           </div>
         )}
@@ -642,53 +700,33 @@ export function EntityList({
 
       {!showingStartupView &&
         !folderUnavailable &&
-        displayEntities.length > 0 && (
+        displayEntities.length > 0 &&
+        (dateGroups ? (
+          <GroupedVirtuoso
+            key="grouped"
+            data-testid="entity-list-scroller"
+            ref={virtuosoRef}
+            className={css.List}
+            groupCounts={dateGroups.map(({ count }) => count)}
+            groupContent={(index) => (
+              <DateHeading label={dateGroups[index].label} />
+            )}
+            {...liveAnchorProps}
+            rangeChanged={handleLiveRange}
+            itemContent={(index) => renderRow(displayEntities[index])}
+          />
+        ) : (
           <Virtuoso
+            key="flat"
             data-testid="entity-list-scroller"
             ref={virtuosoRef}
             className={css.List}
             data={displayEntities}
-            {...(liveAnchor
-              ? {
-                  initialTopMostItemIndex: Math.max(
-                    0,
-                    displayEntities.findIndex(({ id }) => id === liveAnchor)
-                  ),
-                }
-              : {})}
+            {...liveAnchorProps}
             rangeChanged={handleLiveRange}
-            itemContent={(_index, entity) => (
-              <EntityListRow
-                entity={entity}
-                inTrash={
-                  trashState[
-                    isPartialAnnotation(entity) ? entity.reference : entity.id
-                  ] ?? selectedScope.id === TRASH.id
-                }
-                selected={selectedEntityId === entity.id}
-                rowRef={(node) => {
-                  if (node) itemRefs.current.set(entity.id, node);
-                  else itemRefs.current.delete(entity.id);
-                }}
-                tabIndex={
-                  selectedEntityId === entity.id ||
-                  (!displayEntities.some(
-                    (value) => value.id === selectedEntityId
-                  ) &&
-                    displayEntities[0].id === entity.id)
-                    ? 0
-                    : -1
-                }
-                onKeyDown={handleEntityKeyDown}
-                onClick={() =>
-                  historyPeriod
-                    ? selectEntity(entity, state.feedId, true)
-                    : selectEntity(entity, state.feedId)
-                }
-              />
-            )}
+            itemContent={(_index, entity) => renderRow(entity)}
           />
-        )}
+        ))}
 
       {!showingStartupView && loading && entities.length === 0 && (
         <div className={cx(css.List, css.Placeholder)}>

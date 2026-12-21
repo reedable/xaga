@@ -5,8 +5,10 @@ import {
   openArticle,
   reader,
   test,
+  closeFilterPanel,
+  libraryFilter,
 } from "./fixtures";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const heading = (page: Page, id: string) =>
   page.locator(`[data-group-heading="${id}"]`);
@@ -181,8 +183,8 @@ for (const motion of ["reduce", "no-preference"] as const) {
       "false"
     );
     await control(page, "button", "sidebar-filter-trigger").click();
-    await control(page, "textbox", "filter-collections").fill("Collection 10");
-    await page.keyboard.press("Escape");
+    await libraryFilter(page).fill("Collection 10");
+    await closeFilterPanel(page);
     await expect(groupButton(page, "background")).toHaveAttribute(
       "aria-expanded",
       "true"
@@ -198,8 +200,8 @@ for (const motion of ["reduce", "no-preference"] as const) {
       })
     ).toBeVisible();
     await control(page, "button", "sidebar-filter-trigger").click();
-    await control(page, "button", "clear-collection-filter").click();
-    await page.keyboard.press("Escape");
+    await libraryFilter(page).fill("");
+    await closeFilterPanel(page);
     await expect(groupButton(page, "background")).toHaveAttribute(
       "aria-expanded",
       "false"
@@ -428,4 +430,32 @@ test("read-only shortcut groups retain expansion and sticky context", async ({
     "aria-expanded",
     "true"
   );
+});
+
+test("an empty shortcut group's label matches the shortcut row label size", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=sidebar-sticky&legacyGroupPaths=true");
+  await waitForCaptureReady(page);
+  const size = (locator: Locator) =>
+    locator.evaluate((element) => getComputedStyle(element).fontSize);
+  const empty = node(page, "research-notes").getByText("Empty", {
+    exact: true,
+  });
+  const row = node(page, "methods").locator(".MuiListItemText-primary").first();
+  await expect(groupButton(page, "research-notes")).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  await expect(groupButton(page, "methods")).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  await expect(empty).toBeVisible();
+  await expect(row).toBeVisible();
+  expect(await size(empty)).toBe(await size(row));
+  // The populated group shows no label.
+  await expect(
+    node(page, "methods").getByText("Empty", { exact: true })
+  ).toHaveCount(0);
 });

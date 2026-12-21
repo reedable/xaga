@@ -11,6 +11,10 @@ use crate::{
     },
 };
 
+/// Kinds the Inspector's Related view lists. Topics and Feeds have their own views, so they
+/// are excluded before the result limit applies.
+const RELATED_KINDS: &[Kind] = &[Kind::Entry, Kind::Annotation, Kind::Note];
+
 // ── EmbeddedEntitySource ──────────────────────────────────────────────────────────
 
 /// Describes the source for an embedding similarity query.
@@ -80,7 +84,13 @@ pub async fn list_embedded_entities(
         } => {
             let db = EmbeddingsDb::open_readonly(library_dir).await?;
             let entries = db
-                .search_related(&id, limit, min_similarity, max_similarity, None)
+                .search_related(
+                    &id,
+                    limit,
+                    min_similarity,
+                    max_similarity,
+                    Some(RELATED_KINDS),
+                )
                 .await?;
             filter::filter_entities(entries, &entity_filter)
                 .await

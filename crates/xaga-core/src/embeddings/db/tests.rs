@@ -559,7 +559,7 @@ async fn projected_point_reads_decode_lists_without_materializing_vectors() {
 }
 
 #[tokio::test]
-async fn all_entities_counts_entries_annotations_and_unread_entries() {
+async fn all_entities_counts_articles_not_annotations_and_unread_entries() {
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
 
@@ -578,7 +578,7 @@ async fn all_entities_counts_entries_annotations_and_unread_entries() {
     assert_eq!(
         db.all_entities_counts().await.unwrap(),
         AllEntitiesCounts {
-            entry_count: 3,
+            entry_count: 2,
             unread_count: 1,
             saved_count: 1,
         }
@@ -1943,4 +1943,52 @@ async fn topic_membership_is_scored_when_rows_and_topics_change() {
     assert_eq!(topics_of(&db, "eastern").await, ["east"]);
     assert!(topics_of(&db, "note").await.is_empty());
     assert!(db.topic_members("north", None).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn related_kinds_exclude_topics_and_feeds_before_the_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let at = |angle: f32| {
+        let mut vector = vec![0.0; EMBEDDING_DIM as usize];
+        vector[0] = angle.cos();
+        vector[1] = angle.sin();
+        Some(vector)
+    };
+    let mut rows = vec![
+        sample("query", "entry", at(0.0)),
+        sample("topic", "topic", at(0.001)),
+        sample("feed", "feed", at(0.002)),
+    ];
+    for i in 0..13 {
+        let kind = if i % 2 == 0 { "entry" } else { "annotation" };
+        rows.push(sample(
+            &format!("match-{i:02}"),
+            kind,
+            at(0.01 + i as f32 * 0.01),
+        ));
+    }
+    db.add_batch(rows).await.unwrap();
+
+    let kinds = [Kind::Entry, Kind::Annotation, Kind::Note];
+    for max_similarity in [None, Some(1.0)] {
+        let ids: Vec<_> = db
+            .search_related("query", Some(12), Some(0.5), max_similarity, Some(&kinds))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|result| result.entry.id)
+            .collect();
+        let expected: Vec<_> = (0..12).map(|i| format!("match-{i:02}")).collect();
+        assert_eq!(ids, expected);
+    }
+
+    let unrestricted: Vec<_> = db
+        .search_related("query", Some(12), Some(0.5), None, None)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|result| result.entry.id)
+        .collect();
+    assert_eq!(&unrestricted[..2], ["topic", "feed"]);
 }

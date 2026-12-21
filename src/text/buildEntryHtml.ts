@@ -85,12 +85,47 @@ function escapeText(value: string): string {
     .replaceAll(">", "&gt;");
 }
 
+/** What the publisher stated about an article, shown beneath its title. */
+export interface ReaderByline {
+  authors: string[];
+  publishedAt?: string | null;
+}
+
+/**
+ * The byline paragraph, or an empty string when there are neither authors nor a
+ * valid publication date. Author names are publisher text: they are escaped, never
+ * markup. The date is the publisher's publication time only.
+ */
+function bylineHtml(byline: ReaderByline | null): string {
+  if (!byline) return "";
+  const authors = byline.authors.map((name) => name.trim()).filter(Boolean);
+  const published = byline.publishedAt ? new Date(byline.publishedAt) : null;
+  // The Unix epoch is unset, as in `getEntityDate`.
+  const date = published && published.getTime() ? published : null;
+  const parts: string[] = [];
+  if (authors.length) {
+    const names = new Intl.ListFormat(undefined, { type: "conjunction" });
+    parts.push(`By ${escapeText(names.format(authors))}`);
+  }
+  if (date) {
+    parts.push(
+      `<time datetime="${date.toISOString()}">${escapeText(
+        date.toLocaleDateString(undefined, { dateStyle: "medium" })
+      )}</time>`
+    );
+  }
+  return parts.length
+    ? `<p class="xaga-reader-byline">${parts.join(" · ")}</p>`
+    : "";
+}
+
 export function buildEntryHtml(
   bodyHtml: string,
   title: string,
   style: HtmlReaderStyle,
   annotations: SerializedAnnotation[] = [],
-  showReadingTime = false
+  showReadingTime = false,
+  byline: ReaderByline | null = null
 ): string {
   const { themeMode, fontFamily, fontSize, lineHeight } = style;
   const prefersDark = themeMode === "dark";
@@ -204,7 +239,7 @@ export function buildEntryHtml(
           z-index: -1;
         }
       }
-      article, body > .xaga-reading-time {
+      article, body > .xaga-reading-time, body > .xaga-reader-byline {
         max-width: var(--article-width-max);
         margin: 1rlh auto;
       }
@@ -272,6 +307,7 @@ export function buildEntryHtml(
     </header>
     <!-- h1 spacer to keep the scroll position stable -->
     <h1 aria-hidden="true"><span class="xaga-reader-title">${escapeText(title)}</span></h1>
+    ${bylineHtml(byline)}
     <article${showReadingTime ? ' data-xaga-reading-time=""' : ""}>${bodyHtml}</article>
     <script type="application/json" id="__xaga_annotations__">${annotationsJson}</script><script>
     document.addEventListener('error', function(event) {

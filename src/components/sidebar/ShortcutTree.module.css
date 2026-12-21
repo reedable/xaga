@@ -87,6 +87,8 @@
         > .Empty {
           display: block;
           padding: 0.5rem 1rem;
+          /* Match the shortcut row label size (SidebarEntity.module.css). */
+          font-size: 0.8125rem;
         }
       }
     }

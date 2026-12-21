@@ -13,6 +13,8 @@ import {
   reader,
   addArticleShortcut,
   shareAction,
+  closeFilterPanel,
+  libraryFilter,
 } from "./fixtures";
 
 const garden = "A garden for every season";
@@ -28,7 +30,7 @@ test("All items remains available while collection filtering is in the panel", a
 }) => {
   const allItems = control(page, "button", "all-items");
   const trigger = control(page, "button", "sidebar-filter-trigger");
-  const filter = control(page, "textbox", "filter-collections");
+  const filter = libraryFilter(page);
   await expect(allItems).toHaveCount(1);
   await expect(filter).not.toBeVisible();
   for (const section of ["shortcuts", "topics", "feeds"]) {
@@ -37,12 +39,13 @@ test("All items remains available while collection filtering is in the panel", a
   }
   await trigger.click();
   await filter.fill("no matching collection");
-  await page.keyboard.press("Escape");
+  await closeFilterPanel(page);
   await expect(allItems).toBeVisible();
   await allItems.focus();
   await page.keyboard.press("Enter");
   await expect(allItems).toHaveClass(/Mui-selected/);
-  await expect(articleButton(page, water)).toBeVisible();
+  // The library filter also filters the list, and nothing matches it.
+  await expect(articleButton(page, water)).toHaveCount(0);
   await trigger.click();
   await expect(filter).toHaveValue("no matching collection");
 });
@@ -308,9 +311,8 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
   await selectFilter(page, "saved");
   await control(page, "button", "sidebar-feeds-toggle").click();
   await control(page, "button", "sidebar-filter-trigger").click();
-  await control(page, "textbox", "filter-collections").fill("Field");
-  await page.keyboard.press("Escape");
-  await control(page, "combobox", "filter-items").fill("garden");
+  await libraryFilter(page).fill("Field");
+  await closeFilterPanel(page);
   await Promise.all([
     page.waitForEvent("load"),
     page.evaluate(() =>
@@ -326,9 +328,8 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
   ).toHaveAttribute("aria-pressed", "true");
   await expectFilter(page, "all");
   await control(page, "button", "sidebar-filter-trigger").click();
-  await expect(control(page, "textbox", "filter-collections")).toBeEmpty();
+  await expect(libraryFilter(page)).toBeEmpty();
   await page.keyboard.press("Escape");
-  await expect(control(page, "combobox", "filter-items")).toBeEmpty();
   await expect(articleButton(page, garden)).toBeVisible();
   await expect(articleButton(page, water)).toBeVisible();
   await selectFilter(page, "saved");

@@ -163,12 +163,30 @@ export async function selectFilter(page: Page, filter: CollectionFilter) {
   await expect(control(page, "radio", `filter-${filter}`)).toHaveCount(0);
 }
 
+/**
+ * Hide the filter panel with Escape. While the library input offers Tags, the
+ * first Escape closes only their list.
+ */
+export async function closeFilterPanel(page: Page) {
+  const trigger = control(page, "button", "sidebar-filter-trigger");
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await page.keyboard.press("Escape");
+    if ((await trigger.getAttribute("aria-expanded")) === "false") return;
+  }
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+}
+
+/** The Filter library input, whether or not Tags are offered. */
+export function libraryFilter(page: Page) {
+  return page.locator('input[name="library-filter"]');
+}
+
 /** Show the Sidebar's filter panel, if it is hidden. */
 export async function openFilterPanel(page: Page) {
   const trigger = control(page, "button", "sidebar-filter-trigger");
   if ((await trigger.getAttribute("aria-expanded")) !== "true")
     await trigger.click();
-  await expect(control(page, "textbox", "filter-collections")).toBeVisible();
+  await expect(libraryFilter(page)).toBeVisible();
 }
 
 /** Choose the filter from the native View menu, which also works without a Sidebar. */

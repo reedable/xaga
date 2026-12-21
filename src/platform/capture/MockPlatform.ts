@@ -923,8 +923,6 @@ export class MockPlatform implements Platform {
       await saveStartupView(await this.getLibrary(), {
         collection: { kind: "topic", id: "observations" },
         filter: "all",
-        text: "",
-        filterTagIds: [],
         topicSort: "timestamp",
         anchor: rows[0].id,
         rows,
@@ -935,8 +933,6 @@ export class MockPlatform implements Platform {
       collection: { kind: "topic", id: "observations" },
       filter: this.scenario === "startup-view-unread" ? "unread" : "all",
       filterPanelOpen: this.scenario === "startup-view-unread",
-      text: "",
-      filterTagIds: [],
       topicSort: "similarity",
       selection: { articleId: "garden" },
       anchor: "garden",
@@ -985,6 +981,7 @@ export class MockPlatform implements Platform {
     document.title = title;
   };
   setFindEnabled: Platform["setFindEnabled"] = async () => {};
+  setHistoryNavigation: Platform["setHistoryNavigation"] = async () => {};
   setShortcutsMenu: Platform["setShortcutsMenu"] = async () => {};
   listFeeds: Platform["listFeeds"] = async () =>
     this.data.feeds.map((f) =>
@@ -1120,6 +1117,7 @@ export class MockPlatform implements Platform {
     }
     return this.project(this.article(id));
   };
+  readArticleAuthors: Platform["readArticleAuthors"] = async () => [];
   readArticle: Platform["readArticle"] = async (_signal, id) =>
     this.article(id).isTrashed ||
     this.scenario === "read-only" ||
@@ -2133,6 +2131,8 @@ export class MockPlatform implements Platform {
   onLoaderPageLoaded: Platform["onLoaderPageLoaded"] = (callback) =>
     this.subscribe("onLoaderPageLoaded", callback);
   onFind: Platform["onFind"] = (callback) => this.subscribe("onFind", callback);
+  onHistoryNavigate: Platform["onHistoryNavigate"] = (callback) =>
+    this.subscribe("onHistoryNavigate", callback);
   onShortcutMenuSelected: Platform["onShortcutMenuSelected"] = (callback) =>
     this.subscribe("onShortcutMenuSelected", callback);
   onShutdown: Platform["onShutdown"] = (callback) =>

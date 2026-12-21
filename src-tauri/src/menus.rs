@@ -82,6 +82,11 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         &[
             &MenuItem::with_id(app, "open_library", "Open Library", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
+            // Native `performClose:` on the focused window raises the same
+            // CloseRequested as the title-bar button, so each window's close
+            // handling (shutdown, Settings save, loader capture) applies.
+            &PredefinedMenuItem::close_window(app, Some("Close Window"))?,
+            &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(
                 app,
                 "import_feeds",
@@ -200,17 +205,37 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &PredefinedMenuItem::fullscreen(app, Some("Enter Full Screen"))?,
         ],
     )?;
-    let history_menu = Submenu::with_items(
+    // Both commands start unavailable; `history_navigation` enables them for
+    // the focused window.
+    let history_menu = Submenu::with_id_and_items(
         app,
+        history_navigation::MENU_ID,
         "History",
         true,
-        &[&MenuItem::with_id(
-            app,
-            "clear_history",
-            "Clear Website Data",
-            true,
-            None::<&str>,
-        )?],
+        &[
+            &MenuItem::with_id(
+                app,
+                history_navigation::BACK_ID,
+                "Back",
+                false,
+                Some("cmd+["),
+            )?,
+            &MenuItem::with_id(
+                app,
+                history_navigation::FORWARD_ID,
+                "Forward",
+                false,
+                Some("cmd+]"),
+            )?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(
+                app,
+                "clear_history",
+                "Clear Website Data",
+                true,
+                None::<&str>,
+            )?,
+        ],
     )?;
     let window_menu = Submenu::with_items(
         app,
@@ -329,6 +354,11 @@ pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
         }
         "clear_history" => {
             events::emit_app(app, events::AppEvent::MenuClearHistory);
+        }
+        id if history_navigation::Direction::from_menu_id(id).is_some() => {
+            if let Some(direction) = history_navigation::Direction::from_menu_id(id) {
+                history_navigation::navigate(app, direction);
+            }
         }
         "find" => {
             events::emit_app(app, events::AppEvent::MenuFind);

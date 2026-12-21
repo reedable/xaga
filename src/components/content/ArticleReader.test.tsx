@@ -21,11 +21,18 @@ const mocks = vi.hoisted(() => ({
     title: "Comic",
     summary: '<img src="https://example.org/comic.png" alt="Comic">',
     content: "Full body",
-  } as { id: string; title: string; summary?: string; content: string },
+  } as {
+    id: string;
+    title: string;
+    summary?: string;
+    content: string;
+    publishedAt?: string;
+  },
   html: "",
   sink: { pushError: vi.fn() },
   platform: {
     getLoadRemoteImage: vi.fn().mockResolvedValue(false),
+    readArticleAuthors: vi.fn(),
     readEntryImages: vi.fn(),
     recoverEntryImages: vi.fn(),
   },
@@ -97,6 +104,8 @@ beforeEach(() => {
   mocks.html = "";
   mocks.platform.getLoadRemoteImage.mockResolvedValue(false);
   mocks.platform.readEntryImages.mockResolvedValue([null]);
+  mocks.platform.readArticleAuthors.mockResolvedValue([]);
+  mocks.article.publishedAt = undefined;
   mocks.appearance.htmlReaderView = "summary";
   mocks.article.summary =
     '<img src="https://example.org/comic.png" alt="Comic">';
@@ -348,4 +357,70 @@ it("retains the mounted saved reader while imperative reload is pending or fails
   });
   expect(mocks.html).toBe(original);
   expect(mocks.sink.pushError).toHaveBeenCalledWith(error);
+});
+
+function bylineText() {
+  return (
+    new DOMParser()
+      .parseFromString(mocks.html, "text/html")
+      .querySelector("body > .xaga-reader-byline")?.textContent ?? null
+  );
+}
+
+it.each(["summary", "reader"] as const)(
+  "shows the same byline beneath the title in the %s view",
+  async (view) => {
+    mocks.appearance.htmlReaderView = view;
+    mocks.article.publishedAt = "2024-03-01T12:00:00Z";
+    mocks.platform.readArticleAuthors.mockResolvedValue(["Jane Doe", "Roe"]);
+    await act(() => root.render(<ArticleReader htmlReaderView={view} />));
+    expect(bylineText()).toMatch(/^By Jane Doe and Roe · .*2024/);
+    expect(mocks.platform.readArticleAuthors).toHaveBeenCalledWith(
+      expect.any(AbortSignal),
+      "entry"
+    );
+  }
+);
+
+it("shows the single available byline field", async () => {
+  mocks.platform.readArticleAuthors.mockResolvedValue(["Jane Doe"]);
+  await act(() => root.render(<ArticleReader htmlReaderView="summary" />));
+  expect(bylineText()).toBe("By Jane Doe");
+
+  mocks.platform.readArticleAuthors.mockResolvedValue([]);
+  mocks.article.publishedAt = "2024-03-01T12:00:00Z";
+  await act(() => root.render(<ArticleReader htmlReaderView="reader" />));
+  expect(bylineText()).toMatch(/2024/);
+  expect(bylineText()).not.toContain("By");
+});
+
+it("omits the byline without a usable author or valid date", async () => {
+  mocks.article.publishedAt = "not a date";
+  await act(() => root.render(<ArticleReader htmlReaderView="summary" />));
+  expect(bylineText()).toBeNull();
+  expectReaderTitle("Comic");
+  expect(mocks.sink.pushError).not.toHaveBeenCalled();
+});
+
+it("renders author markup as text", async () => {
+  mocks.platform.readArticleAuthors.mockResolvedValue([
+    "<img src=x onerror=alert(1)><script>alert(2)</script>",
+  ]);
+  await act(() => root.render(<ArticleReader htmlReaderView="summary" />));
+  const readerDocument = new DOMParser().parseFromString(
+    mocks.html,
+    "text/html"
+  );
+  const byline = readerDocument.querySelector("body > .xaga-reader-byline");
+  expect(byline?.children).toHaveLength(0);
+  expect(byline?.textContent).toBe(
+    "By <img src=x onerror=alert(1)><script>alert(2)</script>"
+  );
+});
+
+it("keeps the article readable when the author lookup fails", async () => {
+  mocks.platform.readArticleAuthors.mockRejectedValue(new Error("disk"));
+  await act(() => root.render(<ArticleReader htmlReaderView="summary" />));
+  expectReaderTitle("Comic");
+  expect(bylineText()).toBeNull();
 });

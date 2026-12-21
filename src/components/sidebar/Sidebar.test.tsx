@@ -7,6 +7,7 @@ import { Sidebar } from "./Sidebar";
 
 const mocks = vi.hoisted(() => ({
   readOnly: false,
+  embeddingState: "ready",
   collectionFilter: {
     filter: "all",
     countKind: null,
@@ -16,22 +17,81 @@ const mocks = vi.hoisted(() => ({
     setLibraryFilter: () => {},
   } as CollectionFilterContextValue,
   selectShortcutTarget: vi.fn(),
+  allCounts: { entryCount: 5, unreadCount: 2, savedCount: 4 } as {
+    entryCount: number;
+    unreadCount: number;
+    savedCount: number;
+  } | null,
   state: {} as { shortcutId?: string; articleScopeId?: string },
   loadingFeedIds: new Set<string>(),
   feeds: [
-    { id: "feed-alpha", title: "Alpha Feed", unreadCount: 1, savedCount: 0 },
-    { id: "feed-beta", title: "Beta Feed", unreadCount: 1, savedCount: 2 },
-    { id: "feed-gamma", title: "Gamma Feed", unreadCount: 0, savedCount: 1 },
+    {
+      id: "feed-alpha",
+      title: "Alpha Feed",
+      unreadCount: 1,
+      savedCount: 0,
+      matchCount: 0,
+    },
+    {
+      id: "feed-beta",
+      title: "Beta Feed",
+      unreadCount: 1,
+      savedCount: 2,
+      matchCount: 0,
+    },
+    {
+      id: "feed-gamma",
+      title: "Gamma Feed",
+      unreadCount: 0,
+      savedCount: 1,
+      matchCount: 0,
+    },
   ],
   sites: [
-    { id: "site-alpha", title: "Alpha Site", unreadCount: 1, savedCount: 0 },
-    { id: "site-beta", title: "Beta Site", unreadCount: 1, savedCount: 2 },
-    { id: "site-gamma", title: "Gamma Site", unreadCount: 0, savedCount: 1 },
+    {
+      id: "site-alpha",
+      title: "Alpha Site",
+      unreadCount: 1,
+      savedCount: 0,
+      matchCount: 0,
+    },
+    {
+      id: "site-beta",
+      title: "Beta Site",
+      unreadCount: 1,
+      savedCount: 2,
+      matchCount: 0,
+    },
+    {
+      id: "site-gamma",
+      title: "Gamma Site",
+      unreadCount: 0,
+      savedCount: 1,
+      matchCount: 0,
+    },
   ],
   topics: [
-    { id: "topic-alpha", title: "Alpha Topic", unreadCount: 1, savedCount: 0 },
-    { id: "topic-beta", title: "Beta Topic", unreadCount: 1, savedCount: 2 },
-    { id: "topic-gamma", title: "Gamma Topic", unreadCount: 0, savedCount: 1 },
+    {
+      id: "topic-alpha",
+      title: "Alpha Topic",
+      unreadCount: 1,
+      savedCount: 0,
+      matchCount: 0,
+    },
+    {
+      id: "topic-beta",
+      title: "Beta Topic",
+      unreadCount: 1,
+      savedCount: 2,
+      matchCount: 0,
+    },
+    {
+      id: "topic-gamma",
+      title: "Gamma Topic",
+      unreadCount: 0,
+      savedCount: 1,
+      matchCount: 0,
+    },
   ],
 }));
 
@@ -53,6 +113,9 @@ vi.mock("../../hooks/useShortcutTargets", () => ({
     targets: [...mocks.feeds, ...mocks.topics],
     missing: [],
   }),
+}));
+vi.mock("../../hooks/useEmbeddingStartupState", () => ({
+  useEmbeddingStartupState: () => mocks.embeddingState,
 }));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => mocks.readOnly,
@@ -86,11 +149,7 @@ vi.mock("../../hooks/useRouter", () => ({
   }),
 }));
 vi.mock("../../hooks/useAllEntitiesCounts", () => ({
-  useAllEntitiesCounts: () => ({
-    entryCount: 5,
-    unreadCount: 2,
-    savedCount: 4,
-  }),
+  useAllEntitiesCounts: () => mocks.allCounts,
 }));
 
 function listMock(section: string) {
@@ -136,24 +195,37 @@ vi.mock("./ShortcutList", () => ({ default: listMock("shortcuts") }));
 vi.mock("./TopicList", () => ({ default: listMock("topics") }));
 vi.mock("./FeedList", () => ({ default: listMock("feeds") }));
 vi.mock("./SiteList", () => ({ default: listMock("sites") }));
+vi.mock("./HistoryList", () => ({
+  default: () => <div data-section="history" />,
+}));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
-function selectFilter(filter: CollectionFilter) {
+/** Only the Beta collections hold items that match the library filter. */
+function setMatchCounts(beta: number) {
+  for (const collection of [...mocks.feeds, ...mocks.sites, ...mocks.topics])
+    collection.matchCount = collection.id.endsWith("beta") ? beta : 0;
+}
+
+function selectFilter(filter: CollectionFilter, text = "") {
+  const libraryFiltering = !!text.trim();
   mocks.collectionFilter = {
     filter,
-    countKind: filter === "all" ? null : filter,
+    countKind: libraryFiltering ? "match" : filter === "all" ? null : filter,
     setFilter: vi.fn(),
-    libraryFilter: { tagIds: [], text: "" },
-    libraryFiltering: false,
+    libraryFilter: { tagIds: [], text },
+    libraryFiltering,
     setLibraryFilter: () => {},
   };
 }
 
 beforeEach(() => {
+  mocks.embeddingState = "ready";
   selectFilter("all");
+  setMatchCounts(2);
+  mocks.allCounts = { entryCount: 5, unreadCount: 2, savedCount: 4 };
   mocks.state = {};
   mocks.loadingFeedIds = new Set();
   vi.clearAllMocks();
@@ -165,11 +237,11 @@ afterEach(async () => {
   await act(async () => root.unmount());
 });
 
-it("applies one trimmed, case-insensitive filter to every collection section", async () => {
+it("also keeps collections whose names contain the trimmed, case-insensitive library text", async () => {
+  selectFilter("all", "  ALPHA  ");
   await act(async () => {
     root.render(
       <Sidebar
-        nameFilter="  ALPHA  "
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
         onEditFeed={vi.fn()}
@@ -177,7 +249,6 @@ it("applies one trimmed, case-insensitive filter to every collection section", a
         onEditSite={vi.fn()}
         filterPanelOpen={false}
         onFilterPanelOpenChange={vi.fn()}
-        onNameFilterChange={vi.fn()}
       />
     );
   });
@@ -191,25 +262,25 @@ it("applies one trimmed, case-insensitive filter to every collection section", a
     container
       .querySelector('[data-section="topics"]')
       ?.getAttribute("data-titles")
-  ).toBe("Alpha Topic");
+  ).toBe("Alpha Topic,Beta Topic");
   expect(
     container
       .querySelector('[data-section="feeds"]')
       ?.getAttribute("data-titles")
-  ).toBe("Alpha Feed");
+  ).toBe("Alpha Feed,Beta Feed");
   expect(
     container
       .querySelector('[data-section="sites"]')
       ?.getAttribute("data-titles")
-  ).toBe("Alpha Site");
+  ).toBe("Alpha Site,Beta Site");
 });
 
 it("keeps All items and every section available with zero matches", async () => {
-  selectFilter("unread");
+  setMatchCounts(0);
+  selectFilter("unread", "missing");
   await act(async () => {
     root.render(
       <Sidebar
-        nameFilter="missing"
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
         onEditFeed={vi.fn()}
@@ -217,7 +288,6 @@ it("keeps All items and every section available with zero matches", async () => 
         onEditSite={vi.fn()}
         filterPanelOpen={false}
         onFilterPanelOpenChange={vi.fn()}
-        onNameFilterChange={vi.fn()}
       />
     );
   });
@@ -229,9 +299,7 @@ it("keeps All items and every section available with zero matches", async () => 
     )
   ).toBe(true);
 
-  expect(
-    container.querySelector('[data-testid="filter-collections"]')
-  ).toBeNull();
+  expect(container.querySelector('input[name="library-filter"]')).toBeNull();
   const allItems = [
     ...container.querySelectorAll<HTMLElement>('[role="button"]'),
   ].filter((button) => button.getAttribute("data-testid") === "all-items");
@@ -240,7 +308,7 @@ it("keeps All items and every section available with zero matches", async () => 
     allItems[0]
       .parentElement!.querySelector("[data-collection-count]")
       ?.getAttribute("data-collection-count")
-  ).toBe("2");
+  ).toBeUndefined();
   await act(async () => allItems[0].click());
   expect(mocks.selectShortcutTarget).toHaveBeenCalledWith(
     expect.objectContaining({ title: "All items", unreadCount: 2 })
@@ -262,7 +330,6 @@ it("preserves All items selection and feed-loading feedback", async () => {
   const render = () =>
     root.render(
       <Sidebar
-        nameFilter=""
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
         onEditFeed={vi.fn()}
@@ -270,7 +337,6 @@ it("preserves All items selection and feed-loading feedback", async () => {
         onEditSite={vi.fn()}
         filterPanelOpen={false}
         onFilterPanelOpenChange={vi.fn()}
-        onNameFilterChange={vi.fn()}
       />
     );
   await act(async () => render());
@@ -293,8 +359,6 @@ it("keeps the filter control available in a read-only library", async () => {
   await act(async () =>
     root.render(
       <Sidebar
-        nameFilter=""
-        onNameFilterChange={vi.fn()}
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
         onEditFeed={vi.fn()}
@@ -318,19 +382,20 @@ it("keeps the filter control available in a read-only library", async () => {
 });
 
 it.each([
-  { filter: "all", nameFilter: "", expected: ["Alpha", "Beta", "Gamma"] },
-  { filter: "unread", nameFilter: "", expected: ["Alpha", "Beta"] },
-  { filter: "saved", nameFilter: "", expected: ["Beta", "Gamma"] },
-  { filter: "saved", nameFilter: "alpha", expected: [] },
+  { filter: "all", text: "", expected: ["Alpha", "Beta", "Gamma"] },
+  { filter: "unread", text: "", expected: ["Alpha", "Beta"] },
+  { filter: "saved", text: "", expected: ["Beta", "Gamma"] },
+  // Names match whatever the choice, and the items they hold do not matter.
+  { filter: "saved", text: "alpha", expected: ["Alpha", "Beta"] },
+  { filter: "unread", text: "gamma", expected: ["Beta", "Gamma"] },
+  { filter: "all", text: "no such name", expected: ["Beta"] },
 ] as const)(
-  "shows collections that pass filter=$filter nameFilter=$nameFilter",
-  async ({ filter, nameFilter, expected }) => {
-    selectFilter(filter);
+  "shows collections that pass filter=$filter text=$text",
+  async ({ filter, text, expected }) => {
+    selectFilter(filter, text);
     await act(async () =>
       root.render(
         <Sidebar
-          nameFilter={nameFilter}
-          onNameFilterChange={vi.fn()}
           onAddFeed={vi.fn()}
           onAddTopic={vi.fn()}
           onEditFeed={vi.fn()}
@@ -356,12 +421,12 @@ it.each([
         .querySelector('[data-testid="all-items"]')!
         .parentElement!.querySelector("[data-collection-count]")
         ?.getAttribute("data-collection-count")
-    ).toBe({ all: undefined, unread: "2", saved: "4" }[filter]);
+    ).toBe(text ? undefined : { all: "5", unread: "2", saved: "4" }[filter]);
     expect(
       container
         .querySelector('[data-testid="sidebar-filter-trigger"] .MuiBadge-badge')
         ?.classList.contains("MuiBadge-invisible")
-    ).toBe(filter === "all" && !nameFilter);
+    ).toBe(filter === "all" && !text);
   }
 );
 
@@ -370,8 +435,6 @@ it("moves focus into the panel from the button and back on Escape", async () => 
     const [open, setOpen] = useState(false);
     return (
       <Sidebar
-        nameFilter=""
-        onNameFilterChange={vi.fn()}
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
         onEditFeed={vi.fn()}
@@ -388,9 +451,7 @@ it("moves focus into the panel from the button and back on Escape", async () => 
     '[data-testid="sidebar-filter-trigger"]'
   )!;
   const input = () =>
-    container.querySelector<HTMLInputElement>(
-      '[data-testid="filter-collections"]'
-    );
+    container.querySelector<HTMLInputElement>('input[name="library-filter"]');
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
   await act(async () => trigger.click());
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
@@ -410,8 +471,6 @@ it("does not take focus when the panel starts open", async () => {
   await act(async () =>
     root.render(
       <Sidebar
-        nameFilter=""
-        onNameFilterChange={vi.fn()}
         onAddFeed={vi.fn()}
         onAddTopic={vi.fn()}
         onEditFeed={vi.fn()}
@@ -423,8 +482,79 @@ it("does not take focus when the panel starts open", async () => {
     )
   );
   expect(
-    container.querySelector('[data-testid="filter-collections"]')
+    container.querySelector('input[name="library-filter"]')
   ).not.toBeNull();
   expect(document.activeElement).toBe(document.body);
   container.remove();
+});
+
+async function renderSidebar() {
+  await act(async () => {
+    root.render(
+      <Sidebar
+        onAddFeed={vi.fn()}
+        onAddTopic={vi.fn()}
+        onEditFeed={vi.fn()}
+        onEditTopic={vi.fn()}
+        onEditSite={vi.fn()}
+        filterPanelOpen={false}
+        onFilterPanelOpenChange={vi.fn()}
+      />
+    );
+  });
+  return container.querySelector('[data-testid="all-items"]')!.parentElement!;
+}
+
+it("shows zero beside All items under All for an empty library", async () => {
+  mocks.allCounts = { entryCount: 0, unreadCount: 0, savedCount: 0 };
+  const row = await renderSidebar();
+  expect(row.querySelector("[data-collection-count]")?.textContent).toBe("0");
+});
+
+it("leaves the All items count empty while counts are unavailable", async () => {
+  mocks.allCounts = null;
+  const row = await renderSidebar();
+  expect(row.querySelector("[data-collection-count]")).toBeNull();
+});
+
+it("keeps the All items row a focusable button beside its count", async () => {
+  const row = await renderSidebar();
+  const button = row.querySelector<HTMLElement>('[data-testid="all-items"]')!;
+  expect(button.getAttribute("role")).toBe("button");
+  expect(button.tabIndex).toBe(0);
+  expect(button.textContent).toBe("All items");
+  expect(row.querySelector("[data-collection-count]")?.textContent).toBe("5");
+});
+
+it("lists History after Tags, and after Feeds when indexing is off", async () => {
+  const render = async (indexing: boolean) => {
+    mocks.embeddingState = indexing ? "ready" : "disabled";
+    await act(async () => {
+      root.render(
+        <Sidebar
+          historyYears={[2025]}
+          onAddFeed={vi.fn()}
+          onAddTopic={vi.fn()}
+          onEditFeed={vi.fn()}
+          onEditTopic={vi.fn()}
+          onEditSite={vi.fn()}
+          filterPanelOpen={false}
+          onFilterPanelOpenChange={vi.fn()}
+        />
+      );
+    });
+    return [...container.querySelectorAll("[data-section]")].map((section) =>
+      section.getAttribute("data-section")
+    );
+  };
+
+  expect(await render(true)).toEqual([
+    "shortcuts",
+    "topics",
+    "feeds",
+    "sites",
+    "tags",
+    "history",
+  ]);
+  expect(await render(false)).toEqual(["feeds", "history"]);
 });

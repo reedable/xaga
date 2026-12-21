@@ -1050,3 +1050,16 @@ it("preserves a whole-article comment from native article data", async () => {
   invokeMock.mockResolvedValueOnce(legacy);
   expect((await platform.readArticle(signal, data.id)).note).toBeUndefined();
 });
+
+it("reads the saved author names of an article", async () => {
+  invokeMock.mockResolvedValueOnce(["Jane Doe"]);
+  expect(
+    await new TauriPlatform().readArticleAuthors(
+      new AbortController().signal,
+      "article"
+    )
+  ).toEqual(["Jane Doe"]);
+  expect(invokeMock).toHaveBeenLastCalledWith("read_article_authors", {
+    id: "article",
+  });
+});

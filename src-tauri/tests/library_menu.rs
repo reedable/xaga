@@ -24,6 +24,35 @@ fn main() {
             else {
                 panic!("File submenu missing");
             };
+            assert!(
+                file_menu.items()?.iter().any(|item| matches!(
+                    item,
+                    MenuItemKind::Predefined(p) if p.text().ok().as_deref() == Some("Close Window")
+                )),
+                "File menu lacks Close Window"
+            );
+            let Some(MenuItemKind::Submenu(history_menu)) =
+                app.menu().and_then(|menu| menu.get("history_menu"))
+            else {
+                panic!("History submenu missing");
+            };
+            let history_ids: Vec<_> = history_menu
+                .items()?
+                .iter()
+                .map(|item| item.id().as_ref().to_string())
+                .collect();
+            assert_eq!(
+                history_ids[..2],
+                ["history_back", "history_forward"],
+                "History menu starts with Back and Forward"
+            );
+            for (id, text) in [("history_back", "Back"), ("history_forward", "Forward")] {
+                let Some(MenuItemKind::MenuItem(item)) = history_menu.get(id) else {
+                    panic!("History menu item missing: {id}");
+                };
+                assert_eq!(item.text()?, text);
+                assert!(!item.is_enabled()?, "{id} starts unavailable");
+            }
             for writable in [false, true, false] {
                 library_menu::update_imports(app.handle(), writable)?;
                 for (index, id) in ids.iter().enumerate() {

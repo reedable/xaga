@@ -14,6 +14,15 @@ An Entry's date is the first of these that exists:
 
 Use the third value only when the publisher stated neither of the first two.
 
+Xaga picks the first of these that is not after the time of evaluation. A
+publisher time in the future is skipped, so the Entry takes the next value. When
+every value is missing, invalid, or in the future, the Entry has no date. A time
+equal to the time of evaluation counts. Xaga evaluates the rule each time it
+builds a list payload or orders a list, and it does not change what is saved,
+so an Entry whose publisher time was in the future takes that time once the
+clock reaches it. This applies to Entries, including those saved before the
+rule existed, and not to other entity types.
+
 - A date that describes the feed or channel as a whole is not a statement about
   an Entry. It never becomes an Entry's date, even when the parser copies it
   onto each item.
@@ -59,13 +68,24 @@ the publisher stated no update time, and it treats a stated time of exactly
 that value the same way. An unparseable `created` counts as no time.
 
 The Entry's date is the `<updated>` time, then the `<published>` time, then the
-`created` time, taking the first that is a time. A refresh keeps the Entries
+`created` time, taking the first that is a time and is not in the future. A refresh keeps the Entries
 the saved Feed already holds, so `created` does not change. Xaga does not
 correct Entries saved before the `created` field existed.
 
 The Entry file (`entries/<hash12>.md`) records `created`, the time Xaga first
 saved the Entry, `published`, and `updated`. Refresh writes `updated` only when
 the publisher stated it.
+
+## Byline
+
+The Reader's byline shows the publication time the publisher stated, taken from
+the Entry file's `published`, never the effective date above. It omits a missing,
+unparseable, or Unix-epoch value. Authors come from the saved Feed's `<author>`
+names through `read_article_authors`, in source order. An RSS 2.0 `author` value
+shows only its display name, as in `jane@example.org (Jane Doe)`. The parser
+stores that value in the email slot under the placeholder name `author`; Xaga
+omits email addresses and the placeholder. An article with no saved Feed entry
+has no authors.
 
 ## Related documentation
 

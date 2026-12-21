@@ -9,7 +9,7 @@ import {
 } from "../../readingHistory";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useHistoryCounts } from "../../providers/HistoryCountsContext";
-import { matchesCount } from "../../utils/collectionCounts";
+import { matchesCount, nameMatches } from "../../utils/collectionCounts";
 import { useLibraryMatches } from "../../providers/LibraryMatchesContext";
 import CollectionActions from "./CollectionActions";
 import RowActions from "./RowActions";
@@ -50,8 +50,8 @@ export default function HistoryList({
     }))
     .filter(
       ({ collection }) =>
-        collection.title.toLowerCase().includes(filter) &&
-        matchesCount(collection, countKind)
+        matchesCount(collection, countKind) ||
+        nameMatches(collection.title, filter)
     );
   return (
     <ExpandableList
@@ -60,7 +60,7 @@ export default function HistoryList({
       isExpanded={expanded}
       onClickHeader={onToggle}
       count={rows.length}
-      total={filter || countKind ? periods.length : undefined}
+      total={countKind ? periods.length : undefined}
     >
       {rows.map(({ period, collection }) => {
         const id = historyPeriodId(period);

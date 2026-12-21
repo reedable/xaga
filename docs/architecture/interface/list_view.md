@@ -18,7 +18,7 @@ Back/Forward restores collection and article selection using the current filter;
 it neither restores an earlier filter nor resets it to All. An article restored
 in the reading pane can therefore be absent from the filtered list, including
 when opening it previously marked it read. Tag-selection history and the existing
-text-filter behavior are independent of this reading-state filter.
+library filter are independent of this reading-state filter.
 
 Selecting a Feed, Topic, Site, or the All items shortcut changes the current
 browsing view in `NavigationProvider` component state. It neither pushes nor
@@ -58,6 +58,34 @@ through that shortcut. The list remains open even after its shortcut is removed.
 These are expected Xaga interactions to preserve when changing list loading,
 state-event handling, or navigation. They do not specify behavior for deletion
 of the underlying content.
+
+## Date groups
+
+A ListView ordered newest first by effective date groups its rows by calendar
+day: Feeds, Sites, All items, Tags, Smart Folders, and Topics using **Sort by
+most recent**, including when it is the fallback while relevance ranking is
+unavailable. Reading History (visit order), Trash, and article-scoped lists
+(passage order) and a Topic using **Sort by most relevant** show no headings.
+`isDateOrdered` in `src/components/list/dateGroups.ts` decides this for both the
+live and the saved startup list.
+
+`groupByLocalDay` splits the displayed rows, in their existing order, into runs
+that share a local calendar day, using the date that orders each row
+(`getEntityDate`, see [Entry timestamps](../runtime/entry_timestamps.md)). The
+label is the date in the user's locale, with the year when it is not the current
+year. Rows without a usable date form a final **Undated** group. Grouping
+changes neither order nor membership; it recomputes from the displayed rows when
+the collection, filter, or sort changes, so a filter that removes every row of a
+day removes its heading.
+
+The list renders with `GroupedVirtuoso`, which keeps virtualization and pins the
+current heading until the next group replaces it. A heading is an `h3`, so a
+screen reader finds it in reading order. It is not a focus stop: Up/Down moves
+between rows across day boundaries, and rows reserve `scroll-margin-top` for the
+pinned heading so a focused row stays visible. Selection, keyboard navigation,
+and scroll restoration continue to use row identity, which the heading does not
+change. The saved startup list groups its rows by their saved date with the same
+functions, so a restored view shows the headings of the live view.
 
 ## Annotation selection after edits
 
@@ -116,13 +144,13 @@ contract](../library/organization_model.md#delete).
 
 Reading/color events update displayed articles without removing them. Assignment
 changes and index notifications do not reload Tags list membership. Changing
-the selected set, an available reading-state filter, text filter, or explicitly refreshing
+the selected set, an available reading-state filter, or explicitly refreshing
 establishes a fresh list. Feed refresh notifications also preserve the active
 Tags list. Results for a previous collection or selection cannot replace the list for the current one.
 
 The selected combination's unread count remains available through the query API
 and navigation provider. The sidebar and ListView header do not display it.
-The count uses the intersection independently of reading-state and text filters,
+The count uses the intersection independently of the reading-state filter,
 counting each matching Entry once. Index-drain and unread events refresh it with
 debouncing; results from earlier selections are discarded.
 
@@ -138,47 +166,17 @@ shortcut whose tag is retired stays as a
 "Shortcut unavailable" row until the user removes it. See
 [Tag shortcuts](../library/pins.md#tag-shortcuts-025).
 
-## Filtering within a collection
+## Narrowing a collection
 
-The [library filter](../library/pins.md#library-filter) narrows a Collection's
-rows before the ListView filter does. The ListView filter does not show it.
+The ListView header has no text or tag filter input. The reading-state
+[collection filter](../library/pins.md#collection-filter) and the sidebar's
+[library filter](../library/pins.md#library-filter) narrow a Collection's rows.
+Tag browsing selects tags, and search finds articles; none of them keeps ListView
+filter state. A startup snapshot stores no ListView text or tags. Opening a library
+with a snapshot saved by an earlier version restores its supported view state and
+ignores any saved ListView text or tag filters.
 
-The ListView filter combines free text and removable tag pills without changing
-the selected collection or navigation history. Text retains its existing match
-rules. All selected tag identities intersect with the current All items, Feed,
-Topic, Site, or Tags browsing results and their effective reading-state filter.
-The collection query establishes membership and ordering and returns each row's
-direct tag IDs. The UI retains a row when its IDs match every selected pill.
-Either participant ID satisfies a pill during an active merge. An unavailable
-or deleting selection matches no rows. Parent article and Annotation assignments
-are independent, and Topic similarity ordering survives the intersection.
-
-Tag suggestions are listed in the order of `sortTagsByName`, the sort that orders
-the Inspector's tag chips ([Tags](../library/tags.md)). Sorting changes only the
-displayed order, not the registry's saved order, the matching of suggestions, or
-the order of selected pills.
-
-Pills and text are ListView component state and remain active across collection
-navigation, like the existing text filter. Choosing a suggestion clears the
-input text so additional text or tags can be entered. Up/Down and Enter select
-suggestions; pill controls and Backspace support keyboard removal. Tag filtering
-is available read-only. Without indexing, the text field remains usable.
-Article shortcuts retain their source-file list and text-only filter.
-
-Changing pills or text while pills are active establishes fresh membership from
-the current collection. Reading/color events continue to update retained results.
-Annotation edits cannot append an unrelated annotation to a tag-filtered list.
 Aborted or superseded queries cannot replace a newer collection or filter result.
-
-The optional `entityIds` argument to `listTagEntities` restricts matches to the
-already selected collection. Core queries at most 1,024 candidate IDs per
-LanceDB filter, escapes IDs as literals, and reuses tag validation and
-active-merge resolution. An explicitly empty candidate set returns no matches.
-This bounds individual LanceDB filters, not whole-list memory: existing
-collection APIs materialize their results, and filtering additionally carries
-their IDs through IPC and retains a matching-ID set. End-to-end latency and
-memory for dense multi-million-entity lists with pills have not been measured.
-See [Design scale](../runtime/design_scale.md#tag-query-scaling).
 
 ## Article shortcuts
 
@@ -195,7 +193,7 @@ reading pane's per-text-node, non-overlapping occurrence convention. Multi-segme
 annotations sort at their earliest resolved segment, even if another segment fails
 to resolve. Annotations with no resolved segment appear last, without a guaranteed
 order among them. Creation, edits, replacement and removal refresh the scoped list
-from the article file. Text filtering remains available; reading-state filters and
+from the article file. Reading-state filters and
 Mark all read are omitted in this scope. Selection and keyboard movement use the Annotation ID when an Annotation is selected.
 
 Pinned articles appear alongside pinned Feeds and Topics, including in the
@@ -214,8 +212,7 @@ references retain the existing Retry/Remove shortcut access. See
 ## Smart Folders
 
 Opening a Smart Folder shortcut lists its evaluated members under the current
-collection filter, which opening it does not change. The text filter and tag pills
-keep their usual behavior across navigation.
+collection filter, which opening it does not change.
 
 Membership is fixed until the user changes a filter, refreshes, saves the
 folder's criteria, or a Feed refresh reloads the list. Reading and color changes
@@ -235,7 +232,7 @@ History is opt-in for each library. Today, YTD, and prior-year Collections use
 local calendar boundaries. Last 7 days and Last 30 days use elapsed time.
 Each result is ordered by the article’s latest qualifying visit. History
 Collections follow the collection filter, so Unread lists visited articles that were
-marked unread again. Local text filtering applies before the History page limit.
+marked unread again. The library filter's words apply before the History page limit.
 
 Opening a History Collection or shortcut changes the browsing view. Opening an
 article from it preserves that origin on the route, including during saved

@@ -248,7 +248,8 @@ it("counts matching shortcuts at every depth, without folders", async () => {
   // A matching folder name admits everything inside it.
   await render("folder");
   expect(header()).toEqual(["2", "2"]);
+  // The count keeps what the text does not name.
   mocks.countKind = "unread";
   await render("nothing");
-  expect(header()).toEqual(["0", "2"]);
+  expect(header()).toEqual(["2", "2"]);
 });
