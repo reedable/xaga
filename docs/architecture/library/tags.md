@@ -154,7 +154,6 @@ counts of every Tag for the [collection filter](pins.md#collection-filter). It
 makes one scan of the tagged rows, so its cost does not grow with the number of
 Tags. An item that carries both participants of an active merge counts once for the
 surviving Tag.
-ListView pills intersect tag IDs in the [current collection's rows](../interface/list_view.md#filtering-within-a-collection).
 Selection resolves through the library's current definitions and aliases before
 querying indexed UUIDs. A missing/deleting selected definition produces an empty
 result and zero count, preserving the caller's selected set. Query construction

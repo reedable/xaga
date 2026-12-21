@@ -402,27 +402,19 @@ it("keeps a reading-state event that arrives while an older article snapshot is 
   expect(mocks.read).toHaveBeenCalledTimes(1);
 });
 
-it("filters article-scope rows without changing the open list target", async () => {
+function expectNoListFilter() {
+  expect(container.querySelector('[data-testid="filter-items"]')).toBeNull();
+  expect(container.querySelector('[name="list-filter"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Filter items"]')).toBeNull();
+  expect(container.textContent).not.toContain("Filter items");
+  expect(container.querySelector('[aria-label="Clear filter"]')).toBeNull();
+}
+
+it("has no Filter items control in an article's list", async () => {
   await render();
-  const input = container.querySelector<HTMLInputElement>(
-    '[data-testid="filter-items"] input'
-  )!;
-  const setValue = Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value"
-  )!.set!;
-  await act(async () => {
-    setValue.call(input, "Last");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(rows().map((row) => row.textContent)).toEqual(["Last"]);
-  expect(route.state.articleScopeId).toBe("article");
-  await act(async () => {
-    setValue.call(input, "");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  expectNoListFilter();
   expect(rows()).toHaveLength(3);
-  expect(mocks.read).toHaveBeenCalledTimes(1);
+  expect(route.state.articleScopeId).toBe("article");
 });
 
 vi.mock("../../hooks/useMissingPins", () => ({ useMissingPins: () => [] }));
@@ -709,7 +701,7 @@ it("updates renamed or missing labels without reloading the active list", async 
   expect(route.state.tagIds).toEqual(["tag-a"]);
 });
 
-it("ignores a superseded tag query and refreshes membership when text filtering changes", async () => {
+it("ignores a superseded tag query", async () => {
   let oldResult!: (value: ListEntity[]) => void;
   mocks.tagEntries.mockImplementationOnce(
     () =>
@@ -723,18 +715,7 @@ it("ignores a superseded tag query and refreshes membership when text filtering 
     oldResult([{ ...article, id: "old", title: "Old result" }])
   );
   expect(rows().map((row) => row.textContent)).toEqual(["Pinned article"]);
-  const input = container.querySelector<HTMLInputElement>(
-    '[data-testid="filter-items"] input'
-  )!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )!.set!.call(input, "Pinned");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(mocks.tagEntries).toHaveBeenCalledTimes(3);
-  expect(rows().map((row) => row.textContent)).toEqual(["Pinned article"]);
+  expect(mocks.tagEntries).toHaveBeenCalledTimes(2);
 });
 
 it("provides Tab access to tag actions inside the responsive selector without selecting the tag", async () => {
@@ -1192,40 +1173,23 @@ it("does not scroll later when a history-restored selection was filtered out", a
   expect(mocks.scrollIntoView).not.toHaveBeenCalled();
 });
 
-async function typeListFilter(value: string) {
-  const input = container.querySelector<HTMLInputElement>(
-    '[data-testid="filter-items"] input'
-  )!;
-  await act(async () => {
-    input.focus();
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )!.set!.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
-
-it("keeps text filtering available without indexing and makes no tag query", async () => {
-  mocks.entries.listAllEntities.mockResolvedValue([
-    article,
-    { ...article, id: "other", title: "Other" },
-  ]);
+it.each([
+  ["indexing off", "disabled"],
+  ["indexing on", "available"],
+])("has no Filter items control with %s", async (_name, state) => {
+  mocks.embeddingState = state;
+  mocks.entries.listAllEntities.mockResolvedValue([article]);
   await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
-  await typeListFilter("Other");
-  expect(rows().map((row) => row.textContent)).toEqual(["Other"]);
+  expectNoListFilter();
   expect(
-    container
-      .querySelector('[data-testid="filter-items"] input')
-      ?.getAttribute("role")
-  ).not.toBe("combobox");
+    container.querySelector('[data-testid="entity-list-header"] input')
+  ).toBeNull();
   expect(mocks.tagEntries).not.toHaveBeenCalled();
 });
 
-it("discards a filtered collection result after navigating to another collection", async () => {
+it("discards a superseded collection result after navigating to another collection", async () => {
   mocks.embeddingState = "available";
   const other = { ...article, id: "other", title: "Other", tagIds: ["tag-a"] };
-  mocks.entries.listAllEntities.mockResolvedValueOnce([article]);
   mocks.feeds.feeds = [
     {
       __kind: "feed",
@@ -1249,12 +1213,6 @@ it("discards a filtered collection result after navigating to another collection
       })
   );
   await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
-  await typeListFilter("Res");
-  await act(async () => {
-    const option = document.querySelector<HTMLElement>('[role="option"]')!;
-    option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-    option.click();
-  });
   expect(resolveOld).toBeTypeOf("function");
   await act(async () => route.selectCollection(mocks.feeds.feeds[0]));
   expect(rows().map((row) => row.textContent)).toEqual(["Other"]);
@@ -1268,80 +1226,6 @@ it("discards a filtered collection result after navigating to another collection
       anchor: other.id,
     })
   );
-});
-
-it.each(["Research", "Source"])(
-  "matches direct assignments with the %s pill during a merge",
-  async (firstPill) => {
-    mocks.embeddingState = "available";
-    mocks.tagContext.tags.push({ id: "tag-source", name: "Source" });
-    mocks.entries.listAllEntities.mockResolvedValue([
-      { ...article, title: "Parent", tagIds: ["tag-a"] },
-      {
-        ...article.annotations[0],
-        title: "Passage",
-        url: article.url,
-        tagIds: ["tag-b"],
-      },
-      {
-        ...article,
-        id: "source",
-        title: "Source article",
-        tagIds: ["tag-source", "tag-b"],
-      },
-      {
-        ...article,
-        id: "destination",
-        title: "Destination article",
-        tagIds: ["tag-a", "tag-b"],
-      },
-    ]);
-    await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
-    for (const name of [firstPill, "Work"]) {
-      if (name === "Work") {
-        mocks.tagContext.tags = mocks.tagContext.tags.filter(
-          ({ id }) => id !== "tag-source"
-        );
-        mocks.tagContext.merging = [
-          {
-            sourceId: "tag-source",
-            destinationId: "tag-a",
-            survivorId: "tag-a",
-            destinationName: "Research",
-          },
-        ];
-      }
-      await typeListFilter(name);
-      await act(async () => {
-        const option = document.querySelector<HTMLElement>('[role="option"]')!;
-        option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-        option.click();
-      });
-    }
-    expect(rows().map((row) => row.textContent)).toEqual([
-      "Source article",
-      "Destination article",
-    ]);
-    expect(mocks.tagEntries).not.toHaveBeenCalled();
-  }
-);
-
-it("uses existing tag-name character handling for suggestions", async () => {
-  mocks.embeddingState = "available";
-  const original = mocks.tagContext.tags;
-  mocks.tagContext.tags = [{ id: "accented", name: "Résumé" }];
-  try {
-    mocks.entries.listAllEntities.mockResolvedValue([article]);
-    await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
-    await typeListFilter("Resume");
-    expect(document.querySelector('[role="option"]')).toBeNull();
-    await typeListFilter("rés");
-    expect(document.querySelector('[role="option"]')?.textContent).toBe(
-      "Résumé"
-    );
-  } finally {
-    mocks.tagContext.tags = original;
-  }
 });
 
 it("saves the displayed viewport with selection and without the article body", async () => {

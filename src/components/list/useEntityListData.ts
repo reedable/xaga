@@ -58,7 +58,6 @@ import {
   type ManagedEntity,
   type NewFeedList,
   type Site,
-  type TagSnapshot,
   type TopicSort,
 } from "../../types";
 import { articleScopeEntities } from "../../utils/articleScopeEntities";
@@ -127,15 +126,6 @@ export function useEntityListData({
         : [],
     [savedHistory?.enabled, savedHistory?.years]
   );
-  const tagFilteringAvailable =
-    startup === "available" && historyPeriod === undefined;
-  const [filterTagIds, setFilterTagIds] = useState<string[]>([]);
-  const activeFilterTagIds = tagFilteringAvailable ? filterTagIds : [];
-  const filterTagKey = JSON.stringify(activeFilterTagIds);
-  const queryTagIds: string[] = useMemo(
-    () => JSON.parse(filterTagKey),
-    [filterTagKey]
-  );
   const listLoading = useRef(false);
   const tagSelectionKey = JSON.stringify(state.tagIds);
   const tagIds: string[] | undefined = useMemo(
@@ -143,13 +133,7 @@ export function useEntityListData({
       tagSelectionKey === undefined ? undefined : JSON.parse(tagSelectionKey),
     [tagSelectionKey]
   );
-  const {
-    tags,
-    hasLoaded,
-    renaming = [],
-    deleting = [],
-    merging = [],
-  } = useTags();
+  const { tags, renaming = [], deleting = [], merging = [] } = useTags();
   const tagOptions = useMemo(
     () => [
       ...tags,
@@ -336,18 +320,14 @@ export function useEntityListData({
     nextHistoryPage?: HistoryPosition | null;
   }>();
   const [entities, setEntities] = useState<ManagedEntity[]>([]);
-  const [filterText, setFilterText] = useState("");
   const [nextHistoryPage, setNextHistoryPage] =
     useState<HistoryPosition | null>(null);
   const [onFirstHistoryPage, setOnFirstHistoryPage] = useState(true);
   const historyQueryAt = useRef<string | null>(null);
-  const historyText = historyPeriod ? filterText : "";
   // Without the index, words filter the listed rows and Tags are unavailable.
   const libraryText = libraryFiltering ? "" : libraryFilter.text.trim();
   const historyLibraryKey =
     historyPeriod && JSON.stringify([libraryFiltering, libraryFilter]);
-  const tagTextFilter =
-    tagIds !== undefined || queryTagIds.length ? filterText : undefined;
   const [chosenTopicSort, setTopicSort] = useState<TopicSort>(
     semanticReady ? "similarity" : "timestamp"
   );
@@ -357,8 +337,6 @@ export function useEntityListData({
   const [appliedStartupView, setAppliedStartupView] = useState<StartupView>();
   if (startupView && startupView !== appliedStartupView) {
     setAppliedStartupView(startupView);
-    setFilterText(startupView.text);
-    setFilterTagIds(startupView.filterTagIds);
     pendingHistoryPage.current = startupView.historyAfter;
   }
   // Tie accepted rows to the inputs that established their membership.
@@ -373,28 +351,15 @@ export function useEntityListData({
     smartFolderId,
     articleScopeId,
     filter,
-    filterTagKey,
     tagSelectionKey,
     state.tagSelectionRevision,
     criteriaKey,
     statusUnavailable,
     topicSort,
-    historyText,
     historyLibraryKey,
-    tagTextFilter,
   ]);
-  const allEntitiesMergeRef = useRef({
-    shortcutId,
-    filter,
-    filterText,
-    hasTagFilter: !!queryTagIds.length,
-  });
-  allEntitiesMergeRef.current = {
-    shortcutId,
-    filter,
-    filterText,
-    hasTagFilter: !!queryTagIds.length,
-  };
+  const allEntitiesMergeRef = useRef({ shortcutId, filter });
+  allEntitiesMergeRef.current = { shortcutId, filter };
 
   // The library filter applies to Collections, not Trash or an article's items.
   const libraryScoped = !articleScopeId && state.shortcutId !== TRASH.id;
@@ -447,46 +412,9 @@ export function useEntityListData({
     },
     [libraryScoped, libraryFiltering, acceptedIds, libraryText, historyPeriod]
   );
-  const displayEntities = useMemo(() => {
-    return filterByLibrary(entities).filter((entity) =>
-      entityMatchesTextFilter(entity, filterText)
-    );
-  }, [entities, filterText, filterByLibrary]);
-
-  const tagStatusRef = useRef({ hasLoaded, tags, deleting, merging });
-  tagStatusRef.current = { hasLoaded, tags, deleting, merging };
-
-  const filterScopeTags = useCallback(
-    (
-      entries: ListEntity[],
-      {
-        tags,
-        deleting,
-        merging,
-      }: Pick<TagSnapshot, "tags" | "deleting" | "merging">
-    ): ListEntity[] => {
-      if (!queryTagIds.length || !entries.length) return entries;
-      const groups: string[][] = [];
-      for (const id of queryTagIds) {
-        const merge = merging.find(
-          ({ sourceId, destinationId }) =>
-            id === sourceId || id === destinationId
-        );
-        const currentId = merge?.survivorId ?? id;
-        if (
-          deleting.includes(currentId) ||
-          !tags.some((tag) => tag.id === currentId)
-        )
-          return [];
-        groups.push(merge ? [merge.sourceId, merge.destinationId] : [id]);
-      }
-      return entries.filter(
-        ({ tagIds }) =>
-          tagIds?.length &&
-          groups.every((group) => group.some((id) => tagIds.includes(id)))
-      );
-    },
-    [queryTagIds]
+  const displayEntities = useMemo(
+    () => filterByLibrary(entities),
+    [entities, filterByLibrary]
   );
 
   const requestArticleScope = useCallback(async () => {
@@ -582,16 +510,8 @@ export function useEntityListData({
       }
       const signal = abortControllerRef.current.signal;
       const request = ++listRequestRef.current;
-      let initialTagStatus: TagSnapshot | undefined;
       const commit = (entries: ListEntity[], collection: StartupCollection) => {
         if (signal.aborted || request !== listRequestRef.current) return;
-        if (selectedList.id !== TRASH.id) {
-          const latest = tagStatusRef.current;
-          entries = filterScopeTags(
-            entries,
-            latest.hasLoaded ? latest : (initialTagStatus ?? latest)
-          );
-        }
         setEntities(entries);
         setSnapshotResult({
           key: resultKey,
@@ -604,14 +524,6 @@ export function useEntityListData({
       listLoading.current = true;
 
       try {
-        if (
-          queryTagIds.length &&
-          selectedList.id !== TRASH.id &&
-          !tagStatusRef.current.hasLoaded
-        ) {
-          initialTagStatus = await platform.readTagStatus(signal);
-          if (signal.aborted || request !== listRequestRef.current) return;
-        }
         if (historyPeriod) {
           after ??= startupView ? (pendingHistoryPage.current ?? null) : null;
           pendingHistoryPage.current = undefined;
@@ -623,7 +535,7 @@ export function useEntityListData({
             historyQueryAt.current,
             after,
             filter,
-            historyText || (libraryText && historyPeriod ? libraryText : ""),
+            libraryText && historyPeriod ? libraryText : "",
             libraryFiltering ? libraryFilter : undefined
           );
           if (!signal.aborted && request === listRequestRef.current) {
@@ -679,8 +591,7 @@ export function useEntityListData({
           if (
             returned?.list.feedId === selectedList.id &&
             returned.filter === filter &&
-            filter !== "saved" &&
-            !queryTagIds.length
+            filter !== "saved"
           ) {
             commit(returned.list.entries, {
               kind: "feed",
@@ -759,8 +670,6 @@ export function useEntityListData({
       topicId,
       smartFolderId,
       tagIds,
-      filterScopeTags,
-      queryTagIds,
       platform,
       abortControllerRef,
       pushError,
@@ -768,7 +677,6 @@ export function useEntityListData({
       requestArticleScope,
       filter,
       historyPeriod,
-      historyText,
       libraryText,
       libraryFilter,
       libraryFiltering,
@@ -856,7 +764,6 @@ export function useEntityListData({
     restoredScopeId,
     tagSelectionKey,
     state.tagSelectionRevision,
-    tagTextFilter,
     articleScopeId,
     feedId,
     topicId,
@@ -932,9 +839,8 @@ export function useEntityListData({
         mergeAllEntitiesAnnotationChange(
           current,
           entity,
-          active.shortcutId === ALL_ENTITIES.id && !active.hasTagFilter,
-          active.filter,
-          active.filterText
+          active.shortcutId === ALL_ENTITIES.id,
+          active.filter
         )
       );
     });
@@ -1057,9 +963,6 @@ export function useEntityListData({
         (id) => !tags.some((tag) => tag.id === id) || deleting.includes(id)
       ),
     },
-    filterTagIds,
-    setFilterTagIds,
-    tagFilteringAvailable,
     tagIds,
     historyPeriod,
     nextHistoryPage,
@@ -1091,8 +994,6 @@ export function useEntityListData({
     siteOptions,
     articleOptions,
     entities,
-    filterText,
-    setFilterText,
     filterByLibrary,
     libraryPending,
     topicSort,
@@ -1107,7 +1008,6 @@ export function useEntityListData({
       !folderUnavailable
         ? snapshotResult
         : undefined,
-    queryTagIds,
     listLoading,
     handleRefresh,
     handleMarkEntriesRead,

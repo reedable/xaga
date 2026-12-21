@@ -108,20 +108,13 @@ limited to 500 groups and 5 MiB, so older groups can disappear as new errors arr
 Choose a feed, or choose **All items** at the top of the sidebar to browse across
 your library. To show only what you have not read, open
 [**Filter collections and items**](#filter-collections-and-items) at the top of the
-sidebar and choose **Unread**. Type in **Filter items…** to narrow the current
-list, then click an article to open it in the reading pane.
+sidebar and choose **Unread**. Then click an article to open it in the reading
+pane.
 
-To filter by tag, type a tag name in **Filter items…** and choose a matching
-suggestion. The tag appears as a removable pill. Add more tags or type free text
-to narrow the results further: each result must match every selected tag and the
-text, within your current Feed, Topic, Site, or All items list and your
-**All**, **Saved**, or **Unread** choice. Tags belong directly to each article or annotation;
-an article’s tags do not include its annotations, or vice versa.
-
-Suggestions are listed alphabetically. Use Up/Down and Enter to choose a suggestion. Remove a pill with its remove
-control, or press Backspace in the empty input to remove the last pill. Clearing
-the filter restores the current collection’s results. Tag filtering requires
-indexing; text filtering remains available when indexing is unavailable.
+To narrow a list by tag or words, use [**Filter library**](#filter-the-library-by-tag-or-words).
+To read everything with one or more tags, choose them under Tags. Tags belong
+directly to each article or annotation; an article’s tags do not include its
+annotations, or vice versa.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/reading-dark.png">

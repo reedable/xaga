@@ -333,14 +333,12 @@ refused comment writes and navigation during a save. The native
 Tauri’s command handlers and a real PDF companion to check persistence and
 read-only access.
 
-`e2e/list-tag-filter.spec.ts` checks combined text and tag pills, multiple-tag
-intersection, no matches, keyboard selection/removal, and collection-preserving
-Feed, Topic, and Site filtering with the existing reading-state controls. It uses
-the shared capture fixtures and direct article/annotation assignments. Component
-checks cover unavailable indexing, superseded collection queries, and direct
-assignment intersection during active merges. Rust checks cover tag IDs in
-serialized collection rows and active-merge groups in Tags browsing. Browser tests do not establish native IPC or LanceDB
-query correctness.
+`e2e/list-view-header.spec.ts` checks that the ListView header has no
+**Filter items** input and that keyboard focus moves from Refresh to the
+collection selector. It also checks that **Filter library** still narrows the
+list. Component checks cover the control's absence with indexing on and off and in
+an article's list, and superseded collection queries. Browser tests do not
+establish native IPC or LanceDB query correctness.
 
 `e2e/trash.spec.ts` checks that the inline Inspector shows Related and read-only
 tag assignments in Trash and that the narrow layout offers no Article Inspector

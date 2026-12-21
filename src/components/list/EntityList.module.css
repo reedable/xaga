@@ -114,16 +114,6 @@
       margin: 1em 1rem 0;
       width: calc(100% - 2rem);
     }
-
-    .FilterInput {
-      margin-top: 0.5625rem;
-      padding: 0 1rem 0.5rem 1rem;
-
-      input {
-        font-size: 0.8125em;
-        padding: 0.3125rem 0.5rem;
-      }
-    }
   }
 
   .List {

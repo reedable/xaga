@@ -313,7 +313,6 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
   await control(page, "button", "sidebar-filter-trigger").click();
   await libraryFilter(page).fill("Field");
   await closeFilterPanel(page);
-  await control(page, "combobox", "filter-items").fill("garden");
   await Promise.all([
     page.waitForEvent("load"),
     page.evaluate(() =>
@@ -331,7 +330,6 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
   await control(page, "button", "sidebar-filter-trigger").click();
   await expect(libraryFilter(page)).toBeEmpty();
   await page.keyboard.press("Escape");
-  await expect(control(page, "combobox", "filter-items")).toBeEmpty();
   await expect(articleButton(page, garden)).toBeVisible();
   await expect(articleButton(page, water)).toBeVisible();
   await selectFilter(page, "saved");
