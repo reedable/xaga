@@ -284,15 +284,17 @@ impl EmbeddingsDb {
     /// - `limit`: cap on results; `None` returns all matches above the threshold.
     /// - `min_similarity`: cosine similarity floor in [0, 1]; `None` uses
     ///   `DEFAULT_MAX_COSINE_DISTANCE` (0.5 similarity).
+    /// - `row_kinds`: only rows of these kinds are candidates, so the limit applies
+    ///   after the exclusion; `None` searches every kind.
     pub(crate) async fn search_related(
         &self,
         id: &str,
         limit: Option<usize>,
         min_similarity: Option<f32>,
         max_similarity: Option<f32>,
-        row_kind: Option<Kind>,
+        row_kinds: Option<&[Kind]>,
     ) -> Result<Vec<EmbeddedEntry>, EmbeddingsError> {
-        self.search_related_if_available(id, limit, min_similarity, max_similarity, row_kind)
+        self.search_related_if_available(id, limit, min_similarity, max_similarity, row_kinds)
             .await?
             .ok_or_else(|| EmbeddingsError::LanceDb(format!("id not found: {id}")))
     }
@@ -303,9 +305,9 @@ impl EmbeddingsDb {
         limit: Option<usize>,
         min_similarity: Option<f32>,
         max_similarity: Option<f32>,
-        row_kind: Option<Kind>,
+        row_kinds: Option<&[Kind]>,
     ) -> Result<Option<Vec<EmbeddedEntry>>, EmbeddingsError> {
-        self.search_related_matching(id, limit, min_similarity, max_similarity, row_kind, None)
+        self.search_related_matching(id, limit, min_similarity, max_similarity, row_kinds, None)
             .await
     }
 
@@ -317,12 +319,14 @@ impl EmbeddingsDb {
         limit: Option<usize>,
         min_similarity: Option<f32>,
         max_similarity: Option<f32>,
-        row_kind: Option<Kind>,
+        row_kinds: Option<&[Kind]>,
         criteria: Option<&EntityCriteria>,
     ) -> Result<Option<Vec<EmbeddedEntry>>, EmbeddingsError> {
         use arrow_array::Array as _;
 
-        let mut matching = row_kind.map(filter::kind).unwrap_or_else(filter::all_rows);
+        let mut matching = row_kinds
+            .map(filter::kind_in)
+            .unwrap_or_else(filter::all_rows);
         if let Some(criteria) = criteria {
             matching = matching.and(self.criteria_filter(criteria)?);
         }
@@ -392,7 +396,7 @@ impl EmbeddingsDb {
             filter::not_id(id).and(matching).and(filter::has_vector()),
             trash_parent,
         );
-        let effective_limit = match (limit, row_kind.is_some() || criteria.is_some()) {
+        let effective_limit = match (limit, row_kinds.is_some() || criteria.is_some()) {
             (Some(n), _) => n,
             (None, true) => rows::count(&self.table, Some(candidates.clone()))
                 .await

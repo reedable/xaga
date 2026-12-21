@@ -41,6 +41,9 @@ inspected Annotation returns inspection to the parent Article. Navigation to a
 different Article or Annotation resets the drawer target to that navigation context.
 `articleScopeId` does not independently determine the target. Related uses the
 inspected entity's ID and retains its ranking and entity-selection navigation.
+Related lists Articles and Annotations only. Its query excludes Topic and Feed
+rows before applying the 12-result limit, so Related still shows 12 eligible
+matches; similar Topics appear in the Topics view.
 
 Topics searches stored Topic embeddings using the inspected entity's vector.
 It lists each Topic at or above `inspector_topic_similarity_threshold` in
