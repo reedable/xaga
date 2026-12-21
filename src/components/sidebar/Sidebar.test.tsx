@@ -7,6 +7,7 @@ import { Sidebar } from "./Sidebar";
 
 const mocks = vi.hoisted(() => ({
   readOnly: false,
+  embeddingState: "ready",
   collectionFilter: {
     filter: "all",
     countKind: null,
@@ -53,6 +54,9 @@ vi.mock("../../hooks/useShortcutTargets", () => ({
     targets: [...mocks.feeds, ...mocks.topics],
     missing: [],
   }),
+}));
+vi.mock("../../hooks/useEmbeddingStartupState", () => ({
+  useEmbeddingStartupState: () => mocks.embeddingState,
 }));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => mocks.readOnly,
@@ -136,6 +140,9 @@ vi.mock("./ShortcutList", () => ({ default: listMock("shortcuts") }));
 vi.mock("./TopicList", () => ({ default: listMock("topics") }));
 vi.mock("./FeedList", () => ({ default: listMock("feeds") }));
 vi.mock("./SiteList", () => ({ default: listMock("sites") }));
+vi.mock("./HistoryList", () => ({
+  default: () => <div data-section="history" />,
+}));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 let container: HTMLDivElement;
@@ -153,6 +160,7 @@ function selectFilter(filter: CollectionFilter) {
 }
 
 beforeEach(() => {
+  mocks.embeddingState = "ready";
   selectFilter("all");
   mocks.state = {};
   mocks.loadingFeedIds = new Set();
@@ -427,4 +435,39 @@ it("does not take focus when the panel starts open", async () => {
   ).not.toBeNull();
   expect(document.activeElement).toBe(document.body);
   container.remove();
+});
+
+it("lists History after Tags, and after Feeds when indexing is off", async () => {
+  const render = async (indexing: boolean) => {
+    mocks.embeddingState = indexing ? "ready" : "disabled";
+    await act(async () => {
+      root.render(
+        <Sidebar
+          historyYears={[2025]}
+          nameFilter=""
+          onAddFeed={vi.fn()}
+          onAddTopic={vi.fn()}
+          onEditFeed={vi.fn()}
+          onEditTopic={vi.fn()}
+          onEditSite={vi.fn()}
+          filterPanelOpen={false}
+          onFilterPanelOpenChange={vi.fn()}
+          onNameFilterChange={vi.fn()}
+        />
+      );
+    });
+    return [...container.querySelectorAll("[data-section]")].map((section) =>
+      section.getAttribute("data-section")
+    );
+  };
+
+  expect(await render(true)).toEqual([
+    "shortcuts",
+    "topics",
+    "feeds",
+    "sites",
+    "tags",
+    "history",
+  ]);
+  expect(await render(false)).toEqual(["feeds", "history"]);
 });
