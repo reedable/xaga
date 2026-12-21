@@ -309,7 +309,7 @@ function DocumentIndexingSetting() {
       <Typography id={helpId} variant="body2" color="text.secondary">
         Indexing uses computation and makes browsing faster. With indexing off,
         Xaga reads saved files, which can take longer. Text Search, Topics,
-        Sites, Tags, Shortcuts, and the Inspector are unavailable.
+        Sites, Tags, Favorites, and the Inspector are unavailable.
       </Typography>
     </>
   );

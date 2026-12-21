@@ -221,7 +221,7 @@ export function EntityListHeader({
               }}
               onChange={handleCollectionChange}
             >
-              {indexing && <ListSubheader>Shortcuts</ListSubheader>}
+              {indexing && <ListSubheader>Favorites</ListSubheader>}
               {historyPeriod &&
                 !historyOptions.some(({ id }) => id === selectedScope.id) && (
                   <MenuItem value={selectedScope.id}>

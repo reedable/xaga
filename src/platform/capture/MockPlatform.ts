@@ -1602,7 +1602,7 @@ export class MockPlatform implements Platform {
       this.refuseNextShortcut = false;
       throw {
         code: "pins:invalid-store",
-        message: "Could not save Shortcuts.",
+        message: "Could not save Favorites.",
         detail: "Capture fixture",
       };
     }
@@ -1616,7 +1616,7 @@ export class MockPlatform implements Platform {
       throw {
         code: "pins:destination-unavailable",
         message:
-          "This shortcut folder is no longer available. Choose another location.",
+          "This favorite folder is no longer available. Choose another location.",
       };
     }
     const siblings =
@@ -2213,7 +2213,7 @@ export class MockPlatform implements Platform {
     this.subscribe("onTagCreated", callback);
   organizePins: Platform["organizePins"] = async (edit) => {
     const invalid = (): never => {
-      throw { code: "app:error", message: "Invalid shortcut group edit." };
+      throw { code: "app:error", message: "Invalid favorite group edit." };
     };
     if (await this.isLibraryReadOnly()) invalid();
     const pins = structuredClone(this.pins);
@@ -2291,7 +2291,7 @@ export class MockPlatform implements Platform {
             .join(" / ");
           throw {
             code: "pins:duplicate-group-path",
-            message: `A shortcut folder already uses the path ${displayPath}.`,
+            message: `A favorite folder already uses the path ${displayPath}.`,
             detail: "duplicate shortcut group path",
           };
         }

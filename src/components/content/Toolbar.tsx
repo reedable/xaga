@@ -671,8 +671,8 @@ export function Toolbar({
                         <PushPinOutlined fontSize="small" sx={{ mr: 1 }} />
                       )}
                       {entry?.isPinned
-                        ? "Remove from Shortcuts"
-                        : "Add to Shortcuts"}
+                        ? "Remove from Favorites"
+                        : "Add to Favorites"}
                     </MenuItem>
                   )}
                   <MenuItem
@@ -807,7 +807,7 @@ export function Toolbar({
                 }}
               >
                 <DialogTitle id="article-shortcut-title">
-                  Add to Shortcuts
+                  Add to Favorites
                 </DialogTitle>
                 <DialogContent>
                   {pinError && <Alert severity="error">{pinError}</Alert>}

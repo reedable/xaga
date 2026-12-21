@@ -21,9 +21,9 @@ export default function MissingShortcutsButton({
   if (!targets.length) return null;
   return (
     <>
-      <Tooltip title="Unavailable shortcuts">
+      <Tooltip title="Unavailable favorites">
         <IconButton
-          aria-label={`Unavailable shortcuts (${targets.length})`}
+          aria-label={`Unavailable favorites (${targets.length})`}
           onClick={() => setOpen(true)}
           size="small"
         >
@@ -36,7 +36,7 @@ export default function MissingShortcutsButton({
         aria-labelledby="missing-shortcuts-title"
       >
         <DialogTitle id="missing-shortcuts-title">
-          Unavailable shortcuts
+          Unavailable favorites
         </DialogTitle>
         <List>
           {targets.map((target) => (

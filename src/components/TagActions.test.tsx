@@ -350,11 +350,11 @@ async function choose(value: string) {
 }
 it("pins the tag at the chosen destination from its actions menu", async () => {
   await openWithPins([], "tag-shortcut");
-  expect(document.body.textContent).toContain("Add “Research” to Shortcuts");
+  expect(document.body.textContent).toContain("Add “Research” to Favorites");
   const select = document.querySelector<HTMLSelectElement>(
     '[data-testid="shortcut-location"]'
   )!;
-  // A tag with no pin starts at No shortcut, and saving that changes nothing.
+  // A tag with no pin starts at No favorite, and saving that changes nothing.
   expect(select.value).toBe("none");
   await choose("root");
   await act(async () => button("save-shortcut").click());
@@ -364,9 +364,9 @@ it("pins the tag at the chosen destination from its actions menu", async () => {
   });
   expect(mocks.pushError).not.toHaveBeenCalled();
 });
-it("removes the pin when No shortcut is chosen", async () => {
+it("removes the pin when No favorite is chosen", async () => {
   await openWithPins([pinTarget], "tag-shortcut");
-  expect(document.body.textContent).toContain("Move “Research” in Shortcuts");
+  expect(document.body.textContent).toContain("Move “Research” in Favorites");
   expect(
     document.querySelector<HTMLSelectElement>(
       '[data-testid="shortcut-location"]'

@@ -22,7 +22,7 @@ pub(crate) fn build<R: Runtime>(
     app: &tauri::AppHandle<R>,
     items: &[ShortcutMenuItem],
 ) -> tauri::Result<Submenu<R>> {
-    let menu = Submenu::with_id(app, MENU_ID, "Shortcuts", true)?;
+    let menu = Submenu::with_id(app, MENU_ID, "Favorites", true)?;
     menu.append(&MenuItem::with_id(
         app,
         "shortcut:all",

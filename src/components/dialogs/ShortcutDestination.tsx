@@ -41,7 +41,7 @@ export function shortcutSaveError(
 ): AppError {
   return {
     code: "app:error",
-    message: `The ${entity} was saved. Its shortcut could not be saved. ${errorMessage(error)}`,
+    message: `The ${entity} was saved. Its favorite could not be saved. ${errorMessage(error)}`,
     detail: isAppError(error) ? error.detail : "",
   };
 }
@@ -83,7 +83,7 @@ export default function ShortcutDestination({
   return (
     <TextField
       select
-      label="Shortcut destination"
+      label="Favorite destination"
       autoFocus={autoFocus}
       fullWidth
       value={value}
@@ -97,7 +97,7 @@ export default function ShortcutDestination({
         inputLabel: { shrink: true },
       }}
     >
-      {allowNone && <option value={noShortcut}>No shortcut</option>}
+      {allowNone && <option value={noShortcut}>No favorite</option>}
       <option value={topLevel}>Top level</option>
       {value.startsWith("group:") &&
         !groups.some(({ id }) => `group:${id}` === value) && (

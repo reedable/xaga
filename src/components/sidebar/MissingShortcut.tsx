@@ -36,7 +36,7 @@ export default function MissingShortcut({ target }: { target: PinTarget }) {
   if (pending) {
     return (
       <ListItem
-        aria-label="Loading shortcut"
+        aria-label="Loading favorite"
         aria-busy="true"
         className={css.SkeletonRow}
       >
@@ -56,7 +56,7 @@ export default function MissingShortcut({ target }: { target: PinTarget }) {
             <WarningAmberOutlined className={itemCss.Icon} />
           </ListItemIcon>
           <ListItemText
-            primary="Shortcut unavailable"
+            primary="Favorite unavailable"
             slotProps={{ primary: { className: itemCss.ListItemTextPrimary } }}
           />
         </ListItemButton>

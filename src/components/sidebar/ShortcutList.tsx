@@ -126,7 +126,7 @@ export default function ShortcutList({
         filtering ? filterPinTree(nodes, filter, countKind) : nodes
       )}
       total={filtering ? countShortcuts(nodes) : undefined}
-      label="Shortcuts"
+      label="Favorites"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
       renderHeaderAction={() => (

@@ -228,7 +228,7 @@ export function ModelDownloadControl({
             faster.{" "}
             {readOnly
               ? "You can decline this download and keep the saved library preference."
-              : "If you turn indexing off for this library, browsing reads saved files and can take longer. Text Search, Topics, Sites, Tags, Shortcuts, and the Inspector are unavailable."}
+              : "If you turn indexing off for this library, browsing reads saved files and can take longer. Text Search, Topics, Sites, Tags, Favorites, and the Inspector are unavailable."}
           </DialogContentText>
           {actionFailed && (
             <Alert severity="error">

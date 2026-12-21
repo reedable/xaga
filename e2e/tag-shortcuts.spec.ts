@@ -101,7 +101,7 @@ test("a tag pinned from its actions menu opens Tags browsing with that tag", asy
     "aria-current",
     "true"
   );
-  // Choosing No shortcut removes the pin and leaves the open list alone.
+  // Choosing No favorite removes the pin and leaves the open list alone.
   await control(page, "list", "sidebar-tags-list")
     .getByRole("button", { name: "Actions for Outdoors" })
     .click();
@@ -133,7 +133,7 @@ test("deleting a pinned tag warns first and leaves a removable unavailable short
   await page.getByTestId("delete-tag").click();
   const confirmation = page.getByRole("dialog");
   await expect(confirmation.getByTestId("pinned-warning")).toContainText(
-    "pinned to Shortcuts"
+    "pinned to Favorites"
   );
   await control(confirmation, "button", "delete").click();
   await expect(tagRow(page, "Outdoors")).toHaveCount(0);

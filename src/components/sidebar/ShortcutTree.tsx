@@ -265,7 +265,7 @@ export default function ShortcutTree({
     const open =
       !!actionMenu &&
       pinKey(actionMenu.node.reference) === pinKey(node.reference);
-    const label = node.reference.type === "group" ? "folder" : "shortcut";
+    const label = node.reference.type === "group" ? "folder" : "favorite";
     const smart = node.reference.type === "smart-folder";
 
     return (
@@ -274,7 +274,7 @@ export default function ShortcutTree({
           title={
             node.reference.type === "group"
               ? "Folder actions"
-              : "Shortcut actions"
+              : "Favorite actions"
           }
         >
           <span>
@@ -413,7 +413,7 @@ export default function ShortcutTree({
         {render(visibleNodes)}
         {dragging && (
           <div className={css.RootDestination}>
-            Move to top level of Shortcuts
+            Move to top level of Favorites
           </div>
         )}
       </div>
@@ -520,7 +520,7 @@ export default function ShortcutTree({
             ? "Remove folder"
             : actionMenu?.node.reference.type === "smart-folder"
               ? "Remove Smart Folder"
-              : "Remove shortcut"}
+              : "Remove favorite"}
         </MenuItem>
       </Menu>
 
@@ -618,7 +618,7 @@ export default function ShortcutTree({
             }}
           >
             <MenuItem data-testid="shortcuts-root" value="">
-              Top level of Shortcuts
+              Top level of Favorites
             </MenuItem>
             {moveDialog &&
               listShortcutDestinations(
