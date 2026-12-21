@@ -102,14 +102,14 @@ export function SearchInput({
         autoFocus
         className={css.TextField}
         size="small"
-        placeholder="Search…"
+        placeholder="Search library"
         value={inputValue}
         disabled={disabled}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         autoComplete="off"
         slotProps={{
-          htmlInput: { "aria-label": "Search", name: "search-query" },
+          htmlInput: { "aria-label": "Search library", name: "search-query" },
           input: {
             autoComplete: "off",
             autoCorrect: "off",

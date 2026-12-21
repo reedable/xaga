@@ -866,7 +866,7 @@ export function Toolbar({
           <Tooltip
             title={
               embeddingStartupState === "available"
-                ? "Show Search"
+                ? "Search library…"
                 : "Search unavailable"
             }
           >
@@ -876,11 +876,15 @@ export function Toolbar({
                 className={css.SearchButton}
                 size="small"
                 onClick={handleSearchToggle}
-                aria-label="Show Search"
+                aria-label="Search library…"
+                aria-describedby="search-opens-pane"
                 disabled={embeddingStartupState !== "available"}
               >
                 <Search fontSize="small" />
               </IconButton>
+              <span id="search-opens-pane" className={css.VisuallyHidden}>
+                Opens search pane
+              </span>
             </span>
           </Tooltip>
         </Collapse>

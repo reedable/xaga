@@ -279,3 +279,16 @@
     animation: reload-spin 1s linear infinite;
   }
 }
+
+/* Read by screen readers only. */
+.VisuallyHidden {
+  border: 0;
+  clip-path: inset(50%);
+  height: 0.0625rem;
+  margin: -0.0625rem;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 0.0625rem;
+}
