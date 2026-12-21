@@ -177,6 +177,9 @@ impl ManagedEntity for ListEntity {
     fn published_at(&self) -> Option<&str> {
         self.published_at.as_deref()
     }
+    fn is_entry(&self) -> bool {
+        self.reference.is_none()
+    }
 }
 
 // ── PartialAnnotation ───────────────────────────────────────────────────────────
@@ -271,6 +274,9 @@ impl ManagedEntity for EmbeddedEntry {
     }
     fn published_at(&self) -> Option<&str> {
         self.entry.published_at()
+    }
+    fn is_entry(&self) -> bool {
+        true
     }
 }
 
