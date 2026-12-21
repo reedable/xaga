@@ -71,14 +71,21 @@
   }
 }
 
+/* The sections trade space by animating flex-grow, so headers glide instead of
+   snapping. The list inside reveals at full size and the container clips it. */
 .ExpanderContent {
-  /* background-color: var(--lliw-semanticColor__background-color--secondary); */
-  flex: 0;
+  flex: 0 1 0;
   min-height: 0;
+  overflow: hidden;
+  transition: flex-grow 250ms ease-in-out;
 
   &.Expanded {
-    flex: 1;
+    flex-grow: 1;
     overflow-y: auto;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 

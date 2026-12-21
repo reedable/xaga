@@ -182,7 +182,7 @@ export default function ExpandableList({
           isExpanded && css.Expanded
         )}
       >
-        <Collapse in={isExpanded} timeout={compact ? 0 : undefined}>
+        <Collapse in={isExpanded} timeout={0}>
           <List
             component={virtualized ? "div" : "ul"}
             role="list"
