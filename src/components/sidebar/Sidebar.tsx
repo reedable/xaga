@@ -24,7 +24,7 @@ import { ALL_ENTITIES, TRASH } from "../../Shortcuts";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
 import useRouter from "../../hooks/useRouter";
 import SidebarEntity from "./SidebarEntity";
-import CollectionCount from "./CollectionCount";
+import CollectionCount, { ArticleCount } from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import {
@@ -360,7 +360,12 @@ export function Sidebar({
           onSelectCollection={selectShortcutTarget}
           renderSecondaryAction={
             counts
-              ? () => <CollectionCount collection={allEntities} />
+              ? () =>
+                  countKind ? (
+                    <CollectionCount collection={allEntities} />
+                  ) : (
+                    <ArticleCount count={counts.entryCount} />
+                  )
               : undefined
           }
         />

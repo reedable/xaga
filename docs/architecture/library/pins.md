@@ -214,7 +214,14 @@ groups.
 | ------ | ------------------------------------ | ---------------------------- | ------------------------------ |
 | Unread | Unread                               | With a positive unread count | Unread count, descending; name |
 | Saved  | [Saved](organization_model.md#saved) | With a positive Saved count  | Saved count, descending; name  |
-| All    | None                                 | All                          | Name                           |
+| All    | Articles, beside All items only      | All                          | Name                           |
+
+Under All, with indexing on and no library filter, **All items** shows its
+article count: every read and unread Entry in the library, without annotations or
+items in Trash, whichever collection is selected. An empty library shows zero, and
+the count stays empty until the index supplies it. It is the `entry_count` of
+`get_all_entities_counts`, and moving an article to Trash or restoring it recounts it
+with the Saved count. Unread, Saved, and library-filter matches keep their counts.
 
 Name order ignores case and orders numbers naturally (Tag 2 before Tag 10).
 Within the top level of Shortcuts and within each shortcut group, shortcuts come

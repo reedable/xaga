@@ -16,6 +16,11 @@ const mocks = vi.hoisted(() => ({
     setLibraryFilter: () => {},
   } as CollectionFilterContextValue,
   selectShortcutTarget: vi.fn(),
+  allCounts: { entryCount: 5, unreadCount: 2, savedCount: 4 } as {
+    entryCount: number;
+    unreadCount: number;
+    savedCount: number;
+  } | null,
   state: {} as { shortcutId?: string; articleScopeId?: string },
   loadingFeedIds: new Set<string>(),
   feeds: [
@@ -140,11 +145,7 @@ vi.mock("../../hooks/useRouter", () => ({
   }),
 }));
 vi.mock("../../hooks/useAllEntitiesCounts", () => ({
-  useAllEntitiesCounts: () => ({
-    entryCount: 5,
-    unreadCount: 2,
-    savedCount: 4,
-  }),
+  useAllEntitiesCounts: () => mocks.allCounts,
 }));
 
 function listMock(section: string) {
@@ -216,6 +217,7 @@ function selectFilter(filter: CollectionFilter, text = "") {
 beforeEach(() => {
   selectFilter("all");
   setMatchCounts(2);
+  mocks.allCounts = { entryCount: 5, unreadCount: 2, savedCount: 4 };
   mocks.state = {};
   mocks.loadingFeedIds = new Set();
   vi.clearAllMocks();
@@ -411,9 +413,7 @@ it.each([
         .querySelector('[data-testid="all-items"]')!
         .parentElement!.querySelector("[data-collection-count]")
         ?.getAttribute("data-collection-count")
-    ).toBe(
-      text ? undefined : { all: undefined, unread: "2", saved: "4" }[filter]
-    );
+    ).toBe(text ? undefined : { all: "5", unread: "2", saved: "4" }[filter]);
     expect(
       container
         .querySelector('[data-testid="sidebar-filter-trigger"] .MuiBadge-badge')
@@ -478,4 +478,42 @@ it("does not take focus when the panel starts open", async () => {
   ).not.toBeNull();
   expect(document.activeElement).toBe(document.body);
   container.remove();
+});
+
+async function renderSidebar() {
+  await act(async () => {
+    root.render(
+      <Sidebar
+        onAddFeed={vi.fn()}
+        onAddTopic={vi.fn()}
+        onEditFeed={vi.fn()}
+        onEditTopic={vi.fn()}
+        onEditSite={vi.fn()}
+        filterPanelOpen={false}
+        onFilterPanelOpenChange={vi.fn()}
+      />
+    );
+  });
+  return container.querySelector('[data-testid="all-items"]')!.parentElement!;
+}
+
+it("shows zero beside All items under All for an empty library", async () => {
+  mocks.allCounts = { entryCount: 0, unreadCount: 0, savedCount: 0 };
+  const row = await renderSidebar();
+  expect(row.querySelector("[data-collection-count]")?.textContent).toBe("0");
+});
+
+it("leaves the All items count empty while counts are unavailable", async () => {
+  mocks.allCounts = null;
+  const row = await renderSidebar();
+  expect(row.querySelector("[data-collection-count]")).toBeNull();
+});
+
+it("keeps the All items row a focusable button beside its count", async () => {
+  const row = await renderSidebar();
+  const button = row.querySelector<HTMLElement>('[data-testid="all-items"]')!;
+  expect(button.getAttribute("role")).toBe("button");
+  expect(button.tabIndex).toBe(0);
+  expect(button.textContent).toBe("All items");
+  expect(row.querySelector("[data-collection-count]")?.textContent).toBe("5");
 });
