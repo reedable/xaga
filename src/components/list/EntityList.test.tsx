@@ -129,13 +129,11 @@ vi.mock("../EntityStatus", () => ({
 vi.mock("react-virtuoso", () => ({
   GroupedVirtuoso: forwardRef(function GroupedRows(
     {
-      data,
       groupCounts,
       groupContent,
       itemContent,
       rangeChanged,
     }: {
-      data: ListEntity[];
       groupCounts: number[];
       groupContent: (index: number) => React.ReactNode;
       rangeChanged: (range: { startIndex: number; endIndex: number }) => void;
@@ -147,8 +145,8 @@ vi.mock("react-virtuoso", () => ({
       scrollIntoView: mocks.scrollIntoView,
     }));
     useEffect(() => {
-      rangeChanged({ startIndex: 0, endIndex: Math.min(data.length - 1, 1) });
-    }, [data, rangeChanged]);
+      rangeChanged({ startIndex: 0, endIndex: 1 });
+    }, [rangeChanged]);
     const starts = groupCounts.map((_, group) =>
       groupCounts.slice(0, group).reduce((sum, count) => sum + count, 0)
     );
@@ -156,12 +154,13 @@ vi.mock("react-virtuoso", () => ({
       <div>
         {groupCounts.map((count, group) => {
           const first = starts[group];
-          const offset = first + count;
           return (
             <section key={group}>
               {groupContent(group)}
-              {data.slice(first, offset).map((entity, index) => (
-                <div key={entity.id}>{itemContent(first + index, group)}</div>
+              {Array.from({ length: count }, (_, index) => (
+                <div key={first + index}>
+                  {itemContent(first + index, group)}
+                </div>
               ))}
             </section>
           );

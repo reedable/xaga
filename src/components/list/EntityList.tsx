@@ -713,7 +713,6 @@ export function EntityList({
             data-testid="entity-list-scroller"
             ref={virtuosoRef}
             className={css.List}
-            data={displayEntities}
             groupCounts={dateGroups.map(({ count }) => count)}
             groupContent={(index) => (
               <DateHeading label={dateGroups[index].label} />
