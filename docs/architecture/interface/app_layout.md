@@ -54,7 +54,8 @@ rerender the app tree; each column's CSS property controls its own flex width.
 Refs retain widths when Sidebar temporarily unmounts. Sidebar visibility follows
 the Show Sidebar preference; window width does not automatically hide it.
 Existing height-dependent Sidebar rendering and the hidden-Sidebar collection
-selector are retained.
+selector are retained. The selector is a multiple-choice
+[`Dropdown`](../../conventions/interface/ui_styling.md#dropdowns).
 
 The remaining `ReadingSpace` container has a zero minimum width so flex content
 cannot impose its intrinsic width on the surrounding columns. Its inner width,

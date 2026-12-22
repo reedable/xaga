@@ -7,7 +7,6 @@ import {
   IconButton,
   ListSubheader,
   MenuItem,
-  Select,
   Typography,
   type SelectChangeEvent,
 } from "@mui/material";
@@ -169,9 +168,8 @@ export function EntityListHeader({
               </IconButton>
             </span>
 
-            <Select
+            <Dropdown<string[]>
               className={css.CollectionSelect}
-              size="small"
               MenuProps={{
                 onKeyDownCapture: (event) => {
                   if (
@@ -328,7 +326,7 @@ export function EntityListHeader({
                     </Typography>
                   </MenuItem>
                 ))}
-            </Select>
+            </Dropdown>
             {indexing && <MissingShortcutsButton targets={missingPins} />}
           </div>
         )}

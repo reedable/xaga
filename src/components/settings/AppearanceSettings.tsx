@@ -5,14 +5,11 @@ import {
   TextIncrease,
 } from "@mui/icons-material";
 import {
-  FormControl,
   FormControlLabel,
   IconButton,
-  InputLabel,
   MenuItem,
   Radio,
   RadioGroup,
-  Select,
   Typography,
 } from "@mui/material";
 import type { ReactNode } from "react";
@@ -26,6 +23,7 @@ import {
   type ThemeSetting,
 } from "../../providers/AppearanceContext";
 import type { FontFamily } from "../../utils/FontFamily";
+import Dropdown from "../Dropdown";
 import css from "./AppearanceSettings.module.css";
 
 interface StepperProps {
@@ -103,18 +101,16 @@ export function AppearanceSettings() {
       </Typography>
 
       <div className={css.ThemeSection}>
-        <FormControl size="small" className={css.SelectControl}>
-          <InputLabel>Theme</InputLabel>
-          <Select
-            value={themeSetting}
-            label="Theme"
-            onChange={(e) => changeTheme(e.target.value as ThemeSetting)}
-          >
-            <MenuItem value="auto">Auto (System)</MenuItem>
-            <MenuItem value="dark">Dark</MenuItem>
-            <MenuItem value="light">Light</MenuItem>
-          </Select>
-        </FormControl>
+        <Dropdown
+          className={css.SelectControl}
+          label="Theme"
+          value={themeSetting}
+          onChange={(e) => changeTheme(e.target.value as ThemeSetting)}
+        >
+          <MenuItem value="auto">Auto (System)</MenuItem>
+          <MenuItem value="dark">Dark</MenuItem>
+          <MenuItem value="light">Light</MenuItem>
+        </Dropdown>
       </div>
 
       <Typography
@@ -150,21 +146,19 @@ export function AppearanceSettings() {
       </div>
 
       <div className={css.FontSection}>
-        <FormControl size="small" className={css.SelectControl}>
-          <InputLabel>Font</InputLabel>
-          <Select
-            value={htmlReaderFontFamily}
-            label="Font"
-            onChange={(e) =>
-              setHtmlReaderFontFamily(e.target.value as FontFamily)
-            }
-          >
-            <MenuItem value="system">System UI</MenuItem>
-            <MenuItem value="serif">Serif</MenuItem>
-            <MenuItem value="sans-serif">Sans-serif</MenuItem>
-            <MenuItem value="monospace">Monospace</MenuItem>
-          </Select>
-        </FormControl>
+        <Dropdown
+          className={css.SelectControl}
+          label="Font"
+          value={htmlReaderFontFamily}
+          onChange={(e) =>
+            setHtmlReaderFontFamily(e.target.value as FontFamily)
+          }
+        >
+          <MenuItem value="system">System UI</MenuItem>
+          <MenuItem value="serif">Serif</MenuItem>
+          <MenuItem value="sans-serif">Sans-serif</MenuItem>
+          <MenuItem value="monospace">Monospace</MenuItem>
+        </Dropdown>
       </div>
 
       <div className={css.StepperRow}>

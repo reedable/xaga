@@ -29,7 +29,6 @@ import {
   Menu,
   MenuItem,
   Popover,
-  TextField,
 } from "@mui/material";
 import {
   useCallback,
@@ -73,6 +72,7 @@ import { ArticleComment } from "./ArticleComment";
 import { ColorSwatches } from "./ColorSwatches";
 import cx from "../../utils/cx";
 import css from "./Toolbar.module.css";
+import Dropdown from "../Dropdown";
 
 interface ToolbarProps {
   reload: (() => void) | null;
@@ -503,34 +503,26 @@ export function Toolbar({
 
             <div className={css.ReloadAndView}>
               {articleView && (
-                <TextField
-                  select
-                  size="small"
-                  variant="standard"
+                <Dropdown
                   className={css.ArticleView}
                   name="article-view"
                   data-testid="article-view"
                   value={articleView.value}
-                  slotProps={{
-                    input: { disableUnderline: true },
-                    select: {
-                      SelectDisplayProps: {
-                        "aria-label": `Article view, ${articleViewLabel}`,
-                      },
-                      renderValue: (value) => (
-                        <>
-                          {value === "reader" ? (
-                            <ArticleOutlined className={css.ArticleViewIcon} />
-                          ) : (
-                            <ShortText className={css.ArticleViewIcon} />
-                          )}
-                          <span className={css.ArticleViewLabel}>
-                            {articleViewLabel}
-                          </span>
-                        </>
-                      ),
-                    },
+                  SelectDisplayProps={{
+                    "aria-label": `Article view, ${articleViewLabel}`,
                   }}
+                  renderValue={(value) => (
+                    <>
+                      {value === "reader" ? (
+                        <ArticleOutlined className={css.ArticleViewIcon} />
+                      ) : (
+                        <ShortText className={css.ArticleViewIcon} />
+                      )}
+                      <span className={css.ArticleViewLabel}>
+                        {articleViewLabel}
+                      </span>
+                    </>
+                  )}
                   onChange={(event) => {
                     const view = event.target.value;
                     if (view === "summary" || view === "reader") {
@@ -540,7 +532,7 @@ export function Toolbar({
                 >
                   <MenuItem value="summary">Summary</MenuItem>
                   <MenuItem value="reader">Reader</MenuItem>
-                </TextField>
+                </Dropdown>
               )}
               {inTrash && entry && (
                 <>
