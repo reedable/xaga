@@ -109,9 +109,12 @@ async function render() {
                 error: null,
                 loading: false,
                 loadingFeedIds: new Set(),
+                refreshing: false,
+                refreshingRef: { current: false },
                 setError: vi.fn(),
                 setLoading: vi.fn(),
                 setLoadingSet: vi.fn(),
+                setRefreshing: vi.fn(),
                 setFeeds: vi.fn(),
                 setFeedPinned: vi.fn(),
               }}

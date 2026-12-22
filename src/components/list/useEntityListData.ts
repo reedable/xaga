@@ -198,6 +198,7 @@ export function useEntityListData({
   const {
     feeds,
     loading: loadingFeeds,
+    refreshing: refreshSpin,
     refreshAllFeeds,
   } = useFeeds(abortControllerRef);
 
@@ -213,7 +214,6 @@ export function useEntityListData({
   );
   const missingPins = useMissingPins(pinnedEntries, feeds, topics);
   const [loading, setLoading] = useState(false);
-  const [refreshSpin, setRefreshSpin] = useState(false);
 
   const selectedScope = useMemo(
     () =>
@@ -714,12 +714,7 @@ export function useEntityListData({
       return;
     }
     if (readOnly || refreshSpin || loadingFeeds) return;
-    setRefreshSpin(true);
-    try {
-      await refreshAllFeeds();
-    } finally {
-      setRefreshSpin(false);
-    }
+    await refreshAllFeeds();
   }, [
     historyPeriod,
     tagIds,

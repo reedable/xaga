@@ -23,11 +23,14 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
     error,
     loading,
     loadingFeedIds,
+    refreshing,
+    refreshingRef,
     feeds,
     pinnedFeedIds,
     setError,
     setLoading,
     setLoadingSet,
+    setRefreshing,
     setFeeds,
     setFeedPinned,
   } = context;
@@ -38,6 +41,11 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
 
   const refreshAllFeeds = useCallback(
     async (callback: (feed: Feed) => void = () => {}) => {
+      // Every Refresh button shares one refresh: a second request while one is
+      // running does nothing.
+      if (refreshingRef.current) return;
+      refreshingRef.current = true;
+      setRefreshing(true);
       const signal = abortControllerRef.current.signal;
       const cb = decorate(callback).with(debounced, { wait: 400 });
       setError(null);
@@ -68,9 +76,20 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
         }
       } finally {
         setLoadingSet(new Set());
+        refreshingRef.current = false;
+        setRefreshing(false);
       }
     },
-    [abortControllerRef, platform, setError, setLoadingSet, setFeeds, pushError]
+    [
+      abortControllerRef,
+      platform,
+      refreshingRef,
+      setError,
+      setLoadingSet,
+      setRefreshing,
+      setFeeds,
+      pushError,
+    ]
   );
 
   const addFeed = useCallback(
@@ -133,6 +152,7 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
     error,
     loading,
     loadingFeedIds,
+    refreshing,
     feeds,
     pinnedFeedIds,
     requestFeeds,
