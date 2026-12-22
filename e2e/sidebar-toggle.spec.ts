@@ -17,6 +17,13 @@ test("the Sidebar toggle hides and shows the Sidebar from either button group", 
   await expect(toggle).toHaveAttribute("title", "Show Sidebar");
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
 
+  // The Sidebar fills the height of the row, as the other columns do.
+  const columnHeight = (await page.locator("#sidebar-column").boundingBox())!
+    .height;
+  const listHeight = (await page.locator("#entity-list-column").boundingBox())!
+    .height;
+  expect(columnHeight).toBeCloseTo(listHeight, 0);
+
   // In the Sidebar's group it follows Refresh.
   const refresh = control(page, "button", "refresh").first();
   const refreshBox = (await refresh.boundingBox())!;
@@ -87,7 +94,10 @@ test("the Sidebar slides its width when motion is allowed, and the List View hea
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await startCapture(page);
   const column = page.locator("#sidebar-column");
-  const full = (await column.boundingBox())!.width;
+  // The frame around the column is what animates; the column keeps its width.
+  const frame = page.locator(".MuiCollapse-root:has(#sidebar-column)");
+  const frameWidth = async () => (await frame.boundingBox())?.width ?? 0;
+  const full = await frameWidth();
   const listColumn = page.locator("#entity-list-column");
   const listWidth = (await listColumn.boundingBox())!.width;
   await control(page, "button", "sidebar-toggle").click();
@@ -96,11 +106,8 @@ test("the Sidebar slides its width when motion is allowed, and the List View hea
   // is still on its way out and cannot take focus.
   await expect(control(page, "button", "refresh-collection")).toBeVisible();
   await expect(column).toHaveAttribute("inert", "");
-  await expect
-    .poll(async () => (await column.boundingBox())?.width ?? 0)
-    .toBeLessThan(full);
-  const mid = (await column.boundingBox())?.width ?? 0;
-  expect(mid).toBeGreaterThan(0);
+  await expect.poll(frameWidth).toBeLessThan(full);
+  expect(await frameWidth()).toBeGreaterThan(0);
 
   // Each column keeps its own width throughout; the Sidebar's does not
   // change theirs.
@@ -110,11 +117,7 @@ test("the Sidebar slides its width when motion is allowed, and the List View hea
   await expect(page.getByTestId("sidebar-column-resize")).toHaveCount(0);
 
   await control(page, "button", "sidebar-toggle").click();
-  await expect
-    .poll(async () => (await column.boundingBox())?.width ?? 0)
-    .toBeGreaterThan(0);
-  await expect
-    .poll(async () => (await column.boundingBox())?.width ?? 0)
-    .toBeCloseTo(full, 0);
+  await expect.poll(frameWidth).toBeGreaterThan(0);
+  await expect.poll(frameWidth).toBeCloseTo(full, 0);
   await expect(column).not.toHaveAttribute("inert", "");
 });

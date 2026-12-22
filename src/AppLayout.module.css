@@ -26,8 +26,15 @@
   flex-shrink: 0;
 }
 
+/* Collapse puts two wrappers around the column. They pass the row's height down
+   so the Sidebar fills it, as it did when it was a flex item. */
+.SidebarCollapseFill {
+  height: 100%;
+}
+
 .SidebarColumn {
   --sidebar-width: var(--sidebar-width-default);
+  height: 100%;
   position: relative;
   flex: 0 0 var(--sidebar-width);
   width: var(--sidebar-width);
