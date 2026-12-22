@@ -81,14 +81,14 @@
   outline-offset: 2px;
 }
 
-/* The targets are 2rem wide and close up when Remove opens. */
+/* The targets are 1.25rem wide, the swatch pitch, and close up when Remove opens. */
 .SwatchTarget {
   align-items: center;
   display: flex;
   flex-shrink: 0;
   height: 2rem;
   justify-content: center;
-  width: 2rem;
+  width: 1.25rem;
 }
 
 .SwatchTarget .SwatchButton {
@@ -127,7 +127,7 @@
 }
 
 .RemovePending .SwatchTarget {
-  margin: 0 -1rem 0 0;
+  margin: 0 -0.25rem 0 0;
 }
 
 .RemovePending .SwatchTarget:first-of-type {
