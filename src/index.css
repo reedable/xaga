@@ -56,6 +56,8 @@ html {
     --accent: #0a64d6;
     --destructive: #d70015;
     --accent-dot: #0a7aff;
+    /* The selected-button fill, sampled from Mail's toolbar. */
+    --accent-fill: #0088ff;
     --popover-shadow:
       0 0.5rem 2rem rgba(0, 0, 0, 0.16), 0 0 0 0.0625rem rgba(0, 0, 0, 0.06);
   }
@@ -87,6 +89,7 @@ html {
     --accent: #0a84ff;
     --destructive: #ff453a;
     --accent-dot: #0a84ff;
+    --accent-fill: #0091ff;
     --popover-shadow:
       0 0.5rem 2rem rgba(0, 0, 0, 0.5),
       0 0 0 0.0625rem rgba(255, 255, 255, 0.08);

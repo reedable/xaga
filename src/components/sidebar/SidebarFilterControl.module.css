@@ -1,17 +1,21 @@
 .Trigger {
   border-radius: 50%;
 
-  /* Like the bookmark button, an open panel shows as an accent-tinted circle. */
+  /* As in Mail, an open panel fills the circle with the accent color and a white
+     icon. The active-filter dot turns white so it stays visible on the fill. */
   &.Open {
-    --tint: var(--tint-accent);
-    background-image: radial-gradient(
-      closest-side,
-      var(--tint) 85%,
-      color-mix(in srgb, var(--tint) 25%, transparent)
-    );
+    background-color: var(--accent-fill);
+
+    &:hover {
+      background-color: var(--accent-fill);
+    }
 
     svg {
-      color: var(--accent);
+      color: #fff;
+    }
+
+    :global(.MuiBadge-badge) {
+      background-color: #fff;
     }
   }
 }
