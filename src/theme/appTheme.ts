@@ -50,6 +50,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
     palette: {
       mode,
       primary: { main: "var(--accent)" },
+      error: { main: "var(--destructive)" },
       background: {
         default: surface[mode].content,
         paper: surface[mode].raised,
