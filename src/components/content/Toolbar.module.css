@@ -13,67 +13,15 @@
   min-width: 0;
 }
 
-/* Back and Forward share one capsule. */
-.History,
-.SearchButton {
-  background-color: var(--surface-chrome);
-  box-shadow: var(--control-shadow);
-}
-
-/* The capsules' buttons fill them, so each outline is drawn over the buttons
-   instead of taking up room around them. */
-.History,
-.AddressBar {
-  position: relative;
-
-  &::after {
-    border: 0.0625rem solid var(--control-border);
-    border-radius: inherit;
-    content: "";
-    inset: 0;
-    pointer-events: none;
-    position: absolute;
-  }
-
-  :global(.MuiIconButton-root) {
-    height: 2rem;
-    width: 2rem;
-  }
-}
-
-.SearchButton {
-  border: 0.0625rem solid var(--control-border);
-}
-
 .History {
-  align-items: center;
-  /* Half the 2rem height, so the ends are concentric with the round buttons. */
-  border-radius: 1rem;
-  box-sizing: border-box;
-  display: flex;
   flex-shrink: 0;
-  height: 2rem;
-  padding: 0;
-}
-
-.SearchButton {
-  border-radius: 50%;
-  height: 2rem;
-  width: 2rem;
 }
 
 /* The address bar is a capsule holding the site, the URL, and the actions. */
 .AddressBar {
-  align-items: center;
-  background-color: var(--surface-chrome);
-  border-radius: 1rem;
-  box-shadow: var(--control-shadow);
-  box-sizing: border-box;
   display: flex;
   flex: 1;
-  min-height: 2rem;
   min-width: 0;
-  padding: 0;
 
   & > input[name="article-url"] {
     opacity: 0.85;

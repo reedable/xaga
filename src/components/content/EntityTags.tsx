@@ -11,6 +11,7 @@ import {
   retainTagMerges,
 } from "../../utils/tags";
 import cx from "../../utils/cx";
+import capsule from "../CapsuleField.module.css";
 import css from "./EntityTags.module.css";
 
 function applyChange(ids: Set<string>, change: EntryTagChange) {
@@ -256,7 +257,7 @@ export function EntityTags({
     <Box className={css.EntityTags} aria-busy={busy}>
       <TextField
         data-testid="tag-search"
-        className={css.FilterInput}
+        className={cx(capsule.CapsuleField, css.FilterInput)}
         placeholder="Find or create a tag"
         size="small"
         value={query}

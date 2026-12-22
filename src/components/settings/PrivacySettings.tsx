@@ -8,7 +8,6 @@ import {
   Chip,
   IconButton,
   TextField,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import { useEffect, useId, useState } from "react";
@@ -180,11 +179,9 @@ export function PrivacySettings() {
                 key={domain}
                 label={domain}
                 deleteIcon={
-                  <Tooltip title={`Remove ${domain}`}>
-                    <IconButton size="small">
-                      <Close fontSize="inherit" />
-                    </IconButton>
-                  </Tooltip>
+                  <IconButton title={`Remove ${domain}`} size="small">
+                    <Close fontSize="inherit" />
+                  </IconButton>
                 }
                 onDelete={() => handleRemove(domain)}
                 variant="outlined"

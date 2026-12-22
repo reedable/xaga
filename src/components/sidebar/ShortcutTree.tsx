@@ -9,7 +9,6 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  Tooltip,
   ListItemButton,
   Menu,
   MenuItem,
@@ -270,33 +269,31 @@ export default function ShortcutTree({
 
     return (
       <span className={css.NodeActions}>
-        <Tooltip
+        <span
           title={
             node.reference.type === "group"
               ? "Folder actions"
               : "Favorite actions"
           }
         >
-          <span>
-            <IconButton
-              className={css.NodeActionButton}
-              size="small"
-              data-testid="shortcut-actions"
-              data-target-title={node.title}
-              aria-label={`Actions for ${label} ${node.title}`}
-              aria-haspopup="menu"
-              aria-expanded={open}
-              aria-controls={open ? actionMenuId : undefined}
-              // Saved criteria stay inspectable in a read-only library.
-              disabled={(readOnly && !smart) || busy}
-              onClick={(event) =>
-                setActionMenu({ anchor: event.currentTarget, node })
-              }
-            >
-              <MoreVert fontSize="small" />
-            </IconButton>
-          </span>
-        </Tooltip>
+          <IconButton
+            className={css.NodeActionButton}
+            size="small"
+            data-testid="shortcut-actions"
+            data-target-title={node.title}
+            aria-label={`Actions for ${label} ${node.title}`}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-controls={open ? actionMenuId : undefined}
+            // Saved criteria stay inspectable in a read-only library.
+            disabled={(readOnly && !smart) || busy}
+            onClick={(event) =>
+              setActionMenu({ anchor: event.currentTarget, node })
+            }
+          >
+            <MoreVert fontSize="small" />
+          </IconButton>
+        </span>
       </span>
     );
   }

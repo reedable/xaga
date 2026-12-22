@@ -6,6 +6,7 @@ import {
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useTags } from "../../providers/TagsContext";
+import SegmentedControl from "../SegmentedControl";
 import TagTextFilter from "../TagTextFilter";
 import css from "./SidebarFilterPanel.module.css";
 
@@ -39,20 +40,17 @@ export default function SidebarFilterPanel({
 
   return (
     <div id={id} className={css.Panel} onKeyDown={handleKeyDown}>
-      <div role="radiogroup" aria-label="Show" className={css.Segments}>
-        {COLLECTION_FILTERS.map((value) => (
-          <label key={value} className={css.Segment}>
-            <input
-              type="radio"
-              name={`${id}-choice`}
-              data-testid={`filter-${value}`}
-              checked={filter === value}
-              onChange={() => setFilter(value)}
-            />
-            <span>{labels[value]}</span>
-          </label>
-        ))}
-      </div>
+      <SegmentedControl
+        name={`${id}-choice`}
+        label="Show"
+        options={COLLECTION_FILTERS.map((value) => ({
+          value,
+          label: labels[value],
+          testId: `filter-${value}`,
+        }))}
+        value={filter}
+        onChange={setFilter}
+      />
 
       <TagTextFilter
         inputRef={inputRef}

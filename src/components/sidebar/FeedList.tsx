@@ -1,5 +1,5 @@
 import { RssFeed } from "@mui/icons-material";
-import { IconButton, Tooltip } from "@mui/material";
+import { IconButton } from "@mui/material";
 import { useCallback, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
@@ -54,20 +54,17 @@ export default function FeedList({
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
       renderHeaderAction={() => (
-        <Tooltip title="Add feed">
-          {/* span keeps the Tooltip working when the button is disabled */}
-          <span>
-            <IconButton
-              data-testid="add-feed"
-              size="small"
-              disabled={addDisabled}
-              onClick={onAddFeed}
-              aria-label="Add feed"
-            >
-              <HeaderAddIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <span title="Add feed">
+          <IconButton
+            data-testid="add-feed"
+            size="small"
+            disabled={addDisabled}
+            onClick={onAddFeed}
+            aria-label="Add feed"
+          >
+            <HeaderAddIcon />
+          </IconButton>
+        </span>
       )}
     >
       {sortedFeeds.map((feed) => (

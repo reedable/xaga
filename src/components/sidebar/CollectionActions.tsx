@@ -4,7 +4,6 @@ import {
   IconButton,
   Menu,
   MenuItem,
-  Tooltip,
   useMediaQuery,
 } from "@mui/material";
 import { useId, useRef, useState } from "react";
@@ -35,23 +34,20 @@ export default function CollectionActions({
 
   return (
     <>
-      <Tooltip
+      <IconButton
         title={`Actions for ${name}`}
-        slotProps={{ transition: { timeout: animate ? undefined : 0 } }}
+        ref={trigger}
+        size="small"
+        data-row-action
+        data-testid="collection-actions"
+        aria-label={`Actions for ${name}`}
+        aria-haspopup="menu"
+        aria-expanded={!!anchor}
+        onClick={(event) => setAnchor(event.currentTarget)}
       >
-        <IconButton
-          ref={trigger}
-          size="small"
-          data-row-action
-          data-testid="collection-actions"
-          aria-label={`Actions for ${name}`}
-          aria-haspopup="menu"
-          aria-expanded={!!anchor}
-          onClick={(event) => setAnchor(event.currentTarget)}
-        >
-          <MoreVert fontSize="small" />
-        </IconButton>
-      </Tooltip>
+        <MoreVert fontSize="small" />
+      </IconButton>
+
       <Menu
         transitionDuration={animate ? "auto" : 0}
         anchorEl={anchor}

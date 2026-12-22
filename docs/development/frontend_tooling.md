@@ -19,9 +19,11 @@ compiler handles checks that the previous TypeScript ESLint configuration had
 disabled, such as undefined names. Legacy octal literals are rejected by the
 parser in modules, so the former `no-octal` rule needs no replacement.
 
-The local JavaScript plugin in `lint-rules/` preserves the requirement that an
-`IconButton` be directly inside a `Tooltip`, optionally with a `span` between
-them for disabled buttons.
+The local JavaScript plugin in `lint-rules/` requires every `IconButton` to
+carry a native `title`, which macOS draws as its own tooltip. A disabled button
+swallows the pointer events the tooltip needs, so its `title` goes on a `span`
+directly around it. A MUI `Tooltip` is rejected: it would stack a second,
+differently styled tooltip over the native one.
 
 Basic Hooks checks and React Refresh use Oxlint's native rules. React Compiler
 checks use `eslint-plugin-react-hooks` through Oxlint's JavaScript plugin API:

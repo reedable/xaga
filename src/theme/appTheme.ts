@@ -98,6 +98,10 @@ export function createAppTheme(mode: ThemeMode): Theme {
             boxShadow: "var(--control-shadow)",
             height: "100%",
             zIndex: 0,
+            transition: "none",
+            "@media (prefers-reduced-motion: no-preference)": {
+              transition: "all 0.2s ease",
+            },
           },
         },
       },
@@ -124,11 +128,6 @@ export function createAppTheme(mode: ThemeMode): Theme {
       MuiOutlinedInput: {
         styleOverrides: {
           notchedOutline: { borderColor: "var(--control-border)" },
-        },
-      },
-      MuiTooltip: {
-        styleOverrides: {
-          tooltip: { borderRadius: "0.375rem" },
         },
       },
     },

@@ -1,13 +1,7 @@
 import type { useCommentEditor } from "./useCommentEditor";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { InfoOutlined } from "@mui/icons-material";
-import {
-  ClickAwayListener,
-  Paper,
-  TextField,
-  IconButton,
-  Tooltip,
-} from "@mui/material";
+import { ClickAwayListener, Paper, TextField, IconButton } from "@mui/material";
 import { useEffect } from "react";
 import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";
@@ -99,21 +93,15 @@ export function AnnotationTooltip({
 
             {color !== null && (
               <div className={css.ColorRowAction}>
-                <Tooltip
+                <IconButton
                   title="Show annotation details"
-                  slotProps={{ transition: { timeout: 0 } }}
+                  data-testid="annotation-details"
+                  size="small"
+                  aria-label="Show annotation details"
+                  onClick={(event) => void onOpenInspector(event.currentTarget)}
                 >
-                  <IconButton
-                    data-testid="annotation-details"
-                    size="small"
-                    aria-label="Show annotation details"
-                    onClick={(event) =>
-                      void onOpenInspector(event.currentTarget)
-                    }
-                  >
-                    <InfoOutlined fontSize="small" />
-                  </IconButton>
-                </Tooltip>
+                  <InfoOutlined fontSize="small" />
+                </IconButton>
               </div>
             )}
           </div>

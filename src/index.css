@@ -46,7 +46,6 @@ html {
     --fill-control-active: #ffffff;
     --fill-hover: rgba(0, 0, 0, 0.05);
     --fill-skeleton: #ececef;
-    --fill-circle-button: #ececee;
     --surface-chrome: #ffffff;
     --tint-accent: #dbebfe;
     --tint-bookmark: #fcf1d0;
@@ -79,7 +78,6 @@ html {
     --fill-control-active: #636366;
     --fill-hover: rgba(255, 255, 255, 0.08);
     --fill-skeleton: #3a3a3c;
-    --fill-circle-button: #505053;
     --surface-chrome: #3c3c40;
     --tint-accent: #2e4d6f;
     --tint-bookmark: #5c5133;

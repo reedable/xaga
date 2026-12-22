@@ -1,0 +1,18 @@
+/* The app's dropdown: the capsule of CapsuleField on a raised surface. Callers
+   place and size it; they do not restyle it. */
+.Dropdown {
+  font-size: 0.9375rem;
+
+  :global(.MuiInputBase-root) {
+    background-color: var(--surface-raised);
+    font-size: inherit;
+    padding-inline: 0.75rem 0.25rem;
+  }
+
+  /* The chevrons stay put when the menu opens, as in a macOS pop-up button. */
+  :global(.MuiSelect-icon) {
+    font-size: 1.25rem;
+    right: 0.375rem;
+    transform: none;
+  }
+}

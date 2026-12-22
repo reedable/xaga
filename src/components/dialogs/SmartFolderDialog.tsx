@@ -14,7 +14,6 @@ import {
   Divider,
   IconButton,
   TextField,
-  Tooltip,
   Typography,
   useMediaQuery,
 } from "@mui/material";
@@ -294,19 +293,18 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
       <form onSubmit={submit} data-testid="smart-folder-form">
         <DialogTitle id="smart-folder-title" className={css.Title}>
           {folder ? "Smart Folder" : "Create Smart Folder"}
-          <Tooltip title="Close">
-            <span>
-              <IconButton
-                aria-label="Close"
-                data-testid="close"
-                onClick={close}
-                disabled={busy}
-                size="small"
-              >
-                <Close fontSize="small" />
-              </IconButton>
-            </span>
-          </Tooltip>
+
+          <span title="Close">
+            <IconButton
+              aria-label="Close"
+              data-testid="close"
+              onClick={close}
+              disabled={busy}
+              size="small"
+            >
+              <Close fontSize="small" />
+            </IconButton>
+          </span>
         </DialogTitle>
         <DialogContent>
           <DialogContentText id="smart-folder-help" variant="body2">

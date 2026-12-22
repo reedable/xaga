@@ -24,8 +24,7 @@ for (const scenario of ["read-only", "read-only-delayed"]) {
     await waitForCaptureReady(page);
     const refresh = control(page, "button", "refresh").first();
     await expect(refresh).toBeDisabled();
-    await refresh.locator("..").hover();
-    await expect(page.getByRole("tooltip")).toBeVisible();
+    await expect(refresh.locator("..")).toHaveAttribute("title", /read-only/);
     await page.mouse.move(1400, 850);
     await openArticle(page, "A garden for every season");
     await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(

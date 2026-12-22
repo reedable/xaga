@@ -41,7 +41,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(badge).toHaveAccessibleName(/\S/);
     await expect(badge).toHaveAttribute("aria-haspopup", "dialog");
     await badge.focus();
-    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await expect(badge).not.toHaveAttribute("title");
     const filter = control(page, "button", "sidebar-filter-trigger");
     const badgeBox = (await badge.boundingBox())!;
     const filterBox = (await filter.boundingBox())!;

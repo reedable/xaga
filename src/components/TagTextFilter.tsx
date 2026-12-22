@@ -5,7 +5,6 @@ import {
   IconButton,
   InputAdornment,
   TextField,
-  Tooltip,
 } from "@mui/material";
 import type { Ref } from "react";
 import type { Tag } from "../domain";
@@ -61,16 +60,15 @@ export default function TagTextFilter({
           input: {
             endAdornment: text ? (
               <InputAdornment position="end">
-                <Tooltip title={clearLabel}>
-                  <IconButton
-                    size="small"
-                    aria-label={clearLabel}
-                    onClick={() => onTextChange("")}
-                    edge="end"
-                  >
-                    <Clear fontSize="small" />
-                  </IconButton>
-                </Tooltip>
+                <IconButton
+                  title={clearLabel}
+                  size="small"
+                  aria-label={clearLabel}
+                  onClick={() => onTextChange("")}
+                  edge="end"
+                >
+                  <Clear fontSize="small" />
+                </IconButton>
               </InputAdornment>
             ) : null,
           },

@@ -7,7 +7,6 @@ import { getLayoutWidth } from "./utils/layoutWidth";
 import {
   Modal,
   IconButton,
-  Tooltip,
   Button,
   Collapse,
   useMediaQuery,
@@ -386,15 +385,14 @@ export function AppLayout({
                 tabIndex={-1}
               >
                 <div className={css.DrawerClose} hidden={!articleDrawer}>
-                  <Tooltip title="Close article">
-                    <IconButton
-                      data-testid="close-article"
-                      aria-label="Close article"
-                      onClick={dismissArticle}
-                    >
-                      <Close />
-                    </IconButton>
-                  </Tooltip>
+                  <IconButton
+                    title="Close article"
+                    data-testid="close-article"
+                    aria-label="Close article"
+                    onClick={dismissArticle}
+                  >
+                    <Close />
+                  </IconButton>
                 </div>
                 <EntityView className={css.EntityView} />
               </div>

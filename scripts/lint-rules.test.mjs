@@ -34,29 +34,51 @@ function lint(source, relativePath = "fixture.tsx") {
   }
 }
 
-for (const [name, jsx, violations] of [
-  ["direct tooltip", "<Tooltip><IconButton /></Tooltip>", 0],
+for (const [name, jsx, message] of [
+  ["title on the button", '<IconButton title="Back" />', null],
+  [
+    "title on a round toolbar button",
+    '<ToolbarCircleButton title="Edit" />',
+    null,
+  ],
   [
     "disabled button wrapper",
-    "<Tooltip><span><IconButton disabled /></span></Tooltip>",
-    0,
+    '<span title="Refresh"><IconButton disabled /></span>',
+    null,
   ],
-  ["missing tooltip", "<IconButton />", 1],
-  ["unrelated wrapper", "<div><IconButton /></div>", 1],
-  ["span without tooltip", "<span><IconButton /></span>", 1],
-  ["tooltip too far above", "<Tooltip><div><IconButton /></div></Tooltip>", 1],
+  ["missing title", "<IconButton />", /IconButton must have a title/],
+  [
+    "round toolbar button without title",
+    "<ToolbarCircleButton />",
+    /must have a title/,
+  ],
+  [
+    "unrelated wrapper",
+    '<div title="Back"><IconButton /></div>',
+    /must have a title/,
+  ],
+  ["span without title", "<span><IconButton /></span>", /must have a title/],
+  [
+    "title too far above",
+    '<span title="Back"><div><IconButton /></div></span>',
+    /must have a title/,
+  ],
+  [
+    "MUI Tooltip",
+    '<Tooltip title="Back"><IconButton title="Back" /></Tooltip>',
+    /native title attribute instead of a MUI Tooltip/,
+  ],
 ]) {
   test(`tooltip rule: ${name}`, () => {
     const diagnostics = lint(
       `export default function Example() { return ${jsx}; }`
     );
-    assert.equal(diagnostics.length, violations, JSON.stringify(diagnostics));
-    for (const diagnostic of diagnostics) {
-      assert.match(
-        diagnostic.message,
-        /IconButton must be wrapped in a Tooltip/
-      );
-    }
+    assert.equal(
+      diagnostics.length,
+      message ? 1 : 0,
+      JSON.stringify(diagnostics)
+    );
+    if (message) assert.match(diagnostics[0].message, message);
   });
 }
 

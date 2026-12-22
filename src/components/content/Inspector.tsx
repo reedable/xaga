@@ -102,14 +102,6 @@ export function Inspector({
           aria-label={`${label} details views`}
           variant="fullWidth"
           selectionFollowsFocus
-          sx={(theme) => ({
-            "& .MuiTabs-indicator": {
-              transition: "none",
-              "@media (prefers-reduced-motion: no-preference)": {
-                transition: theme.transitions.create(),
-              },
-            },
-          })}
         >
           <Tab
             data-testid="inspector-related"

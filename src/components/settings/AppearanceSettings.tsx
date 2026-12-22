@@ -13,7 +13,6 @@ import {
   Radio,
   RadioGroup,
   Select,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import type { ReactNode } from "react";
@@ -56,29 +55,29 @@ function Stepper({
 }: StepperProps) {
   return (
     <div className={css.Stepper}>
-      <Tooltip title={decrementLabel}>
-        <IconButton
-          size="small"
-          disabled={value <= min}
-          onClick={() => onChange(Math.round((value - step) * 10) / 10)}
-          aria-label={decrementLabel}
-        >
-          {decrementIcon}
-        </IconButton>
-      </Tooltip>
+      <IconButton
+        title={decrementLabel}
+        size="small"
+        disabled={value <= min}
+        onClick={() => onChange(Math.round((value - step) * 10) / 10)}
+        aria-label={decrementLabel}
+      >
+        {decrementIcon}
+      </IconButton>
+
       <Typography variant="body2" className={css.StepperLabel}>
         {display}
       </Typography>
-      <Tooltip title={incrementLabel}>
-        <IconButton
-          size="small"
-          disabled={value >= max}
-          onClick={() => onChange(Math.round((value + step) * 10) / 10)}
-          aria-label={incrementLabel}
-        >
-          {incrementIcon}
-        </IconButton>
-      </Tooltip>
+
+      <IconButton
+        title={incrementLabel}
+        size="small"
+        disabled={value >= max}
+        onClick={() => onChange(Math.round((value + step) * 10) / 10)}
+        aria-label={incrementLabel}
+      >
+        {incrementIcon}
+      </IconButton>
     </div>
   );
 }

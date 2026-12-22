@@ -114,8 +114,7 @@ test("disabled responsive refresh keeps its tooltip and traffic-light clearance"
     .boundingBox())!;
   const button = (await refresh.boundingBox())!;
   expect(button.x).toBeGreaterThanOrEqual(reserved.x + reserved.width);
-  await refresh.locator("..").hover();
-  await expect(page.getByRole("tooltip")).toBeVisible();
+  await expect(refresh.locator("..")).toHaveAttribute("title", /read-only/);
 });
 
 for (const width of [1440, 720]) {

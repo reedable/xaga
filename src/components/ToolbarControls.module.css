@@ -1,0 +1,43 @@
+/* The look of every control in the window's toolbars. Callers place them and
+   set stacking; they do not restyle them. */
+
+/* A capsule holding buttons, or in the address bar's case a field. The buttons
+   fill it, so the outline is drawn over them instead of taking up room around
+   them. */
+.Capsule {
+  align-items: center;
+  background-color: var(--surface-chrome);
+  /* Half the 2rem height, so the ends are concentric with the round buttons. */
+  border-radius: 1rem;
+  box-shadow: var(--control-shadow);
+  box-sizing: border-box;
+  display: inline-flex;
+  min-height: 2rem;
+  padding: 0;
+  position: relative;
+
+  &::after {
+    border: 0.0625rem solid var(--control-border);
+    border-radius: inherit;
+    content: "";
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+  }
+
+  :global(.MuiIconButton-root) {
+    height: 2rem;
+    width: 2rem;
+  }
+}
+
+/* A single round button, standing alone. The element selector outranks MUI's
+   own button styles whatever order the stylesheets load in. */
+button.Circle {
+  background-color: var(--surface-chrome);
+  border: 0.0625rem solid var(--control-border);
+  border-radius: 50%;
+  box-shadow: var(--control-shadow);
+  height: 2rem;
+  width: 2rem;
+}

@@ -1,5 +1,5 @@
 import { Feed as FeedIcon } from "@mui/icons-material";
-import { IconButton, Tooltip } from "@mui/material";
+import { IconButton } from "@mui/material";
 import { useCallback, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
@@ -54,20 +54,17 @@ export default function TopicList({
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
       renderHeaderAction={() => (
-        <Tooltip title="Add topic">
-          {/* span keeps the Tooltip working when the button is disabled */}
-          <span>
-            <IconButton
-              data-testid="add-topic"
-              size="small"
-              disabled={addDisabled}
-              onClick={onAddTopic}
-              aria-label="Add topic"
-            >
-              <HeaderAddIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <span title="Add topic">
+          <IconButton
+            data-testid="add-topic"
+            size="small"
+            disabled={addDisabled}
+            onClick={onAddTopic}
+            aria-label="Add topic"
+          >
+            <HeaderAddIcon />
+          </IconButton>
+        </span>
       )}
     >
       {sortedTopics.map((topic) => (

@@ -67,7 +67,10 @@
   }
 
   .ExpandableListHeaderAction {
-    margin: 0 0.75rem 0 0;
+    /* The plus glyph's right edge lines up with the counts below, which end
+       1rem from the sidebar edge. The small IconButton adds 0.3125rem of
+       padding, and the 1rem Add glyph has 0.208rem of its own inset. */
+    margin: 0 calc(1rem - 0.3125rem - 0.2083rem) 0 0;
   }
 }
 

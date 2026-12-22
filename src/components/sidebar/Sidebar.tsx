@@ -4,14 +4,7 @@ import SidebarFilterControl from "./SidebarFilterControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import { NameHighlightContext } from "./NameHighlightContext";
 import { DeleteOutlined, Newspaper, Refresh } from "@mui/icons-material";
-import {
-  ButtonBase,
-  IconButton,
-  List,
-  MenuItem,
-  TextField,
-  Tooltip,
-} from "@mui/material";
+import { ButtonBase, IconButton, List, MenuItem } from "@mui/material";
 import {
   useCallback,
   useId,
@@ -46,6 +39,8 @@ import { useTopics } from "../../hooks/useTopics";
 import { useSites } from "../../hooks/useSites";
 import { useShortcutTargets } from "../../hooks/useShortcutTargets";
 import cx from "../../utils/cx";
+import Dropdown from "../Dropdown";
+import { ToolbarCapsule } from "../ToolbarControls";
 import FeedList from "./FeedList";
 import ShortcutList from "./ShortcutList";
 import css from "./Sidebar.module.css";
@@ -236,23 +231,20 @@ export function Sidebar({
   }, [compact, expandedList]);
 
   const listSelector = (
-    <TextField
-      className={css.ListSelector}
-      select
-      size="small"
+    <Dropdown<ListType>
+      fullWidth
       aria-label="Collection list"
       data-testid="sidebar-list-selector"
       value={selectedList ?? defaultList}
       onChange={(event) => setExpandedList(event.target.value as ListType)}
-      slotProps={{ select: { MenuProps: { transitionDuration: 0 } } }}
-      variant="standard"
+      MenuProps={{ transitionDuration: 0 }}
     >
       {listOptions.map(({ value, label }) => (
         <MenuItem key={value} value={value} className={css.ListOption}>
           {label}
         </MenuItem>
       ))}
-    </TextField>
+    </Dropdown>
   );
 
   const handleExpandedList = useCallback(
@@ -301,7 +293,7 @@ export function Sidebar({
             Update
           </ButtonBase>
         ) : null}
-        <div className={css.ButtonGroup}>
+        <ToolbarCapsule className={css.ButtonGroup}>
           <SidebarFilterControl
             ref={filterTriggerRef}
             className={css.ToolbarButton}
@@ -312,7 +304,8 @@ export function Sidebar({
               onFilterPanelOpenChange(!filterPanelOpen);
             }}
           />
-          <Tooltip
+
+          <span
             title={
               isLibraryReadOnly
                 ? "This library is read-only"
@@ -320,22 +313,20 @@ export function Sidebar({
                   ? "Refresh in progress…"
                   : "Refresh"
             }
+            className={css.RefreshWrap}
           >
-            {/* span keeps the Tooltip working when the button is disabled */}
-            <span className={css.RefreshWrap}>
-              <IconButton
-                data-testid="refresh"
-                className={cx(css.ToolbarButton, spin && css.Loading)}
-                size="small"
-                aria-label="Refresh"
-                disabled={isLibraryReadOnly || spin || loading}
-                onClick={() => handleRefreshAllFeeds()}
-              >
-                <Refresh fontSize="small" />
-              </IconButton>
-            </span>
-          </Tooltip>
-        </div>
+            <IconButton
+              data-testid="refresh"
+              className={cx(css.ToolbarButton, spin && css.Loading)}
+              size="small"
+              aria-label="Refresh"
+              disabled={isLibraryReadOnly || spin || loading}
+              onClick={() => handleRefreshAllFeeds()}
+            >
+              <Refresh fontSize="small" />
+            </IconButton>
+          </span>
+        </ToolbarCapsule>
       </div>
 
       {filterPanelOpen && (

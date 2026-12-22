@@ -9,13 +9,7 @@ import {
   LocalOffer as TagIcon,
   RssFeed,
 } from "@mui/icons-material";
-import {
-  IconButton,
-  Menu,
-  MenuItem,
-  Tooltip,
-  useMediaQuery,
-} from "@mui/material";
+import { IconButton, Menu, MenuItem, useMediaQuery } from "@mui/material";
 import { useState } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import ShortcutTree from "./ShortcutTree";
@@ -126,23 +120,21 @@ export default function ShortcutList({
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
       renderHeaderAction={() => (
-        <Tooltip title="Add folder">
-          <span>
-            <IconButton
-              data-testid="add-shortcut-group"
-              aria-label="Add folder or Smart Folder"
-              aria-haspopup="menu"
-              size="small"
-              disabled={readOnly}
-              onClick={(event) => {
-                event.stopPropagation();
-                setCreateMenu(event.currentTarget);
-              }}
-            >
-              <HeaderAddIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <span title="Add folder">
+          <IconButton
+            data-testid="add-shortcut-group"
+            aria-label="Add folder or Smart Folder"
+            aria-haspopup="menu"
+            size="small"
+            disabled={readOnly}
+            onClick={(event) => {
+              event.stopPropagation();
+              setCreateMenu(event.currentTarget);
+            }}
+          >
+            <HeaderAddIcon />
+          </IconButton>
+        </span>
       )}
     >
       <Menu

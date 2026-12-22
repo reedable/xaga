@@ -10,7 +10,6 @@ import {
   Menu,
   MenuItem,
   TextField,
-  Tooltip,
   useMediaQuery,
 } from "@mui/material";
 import { useContext, useRef, useState } from "react";
@@ -190,29 +189,26 @@ export function TagActions({ tag }: { tag: Tag }) {
   };
   return (
     <>
-      <Tooltip
+      <IconButton
         title={`Actions for ${tag.name}`}
-        slotProps={{ transition: { timeout: animate ? undefined : 0 } }}
+        ref={trigger}
+        size="small"
+        className={css.Trigger}
+        data-tag-action
+        data-row-action
+        aria-label={`Actions for ${tag.name}`}
+        aria-haspopup="menu"
+        aria-expanded={!!anchor}
+        onMouseDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          setAnchor(event.currentTarget);
+        }}
       >
-        <IconButton
-          ref={trigger}
-          size="small"
-          className={css.Trigger}
-          data-tag-action
-          data-row-action
-          aria-label={`Actions for ${tag.name}`}
-          aria-haspopup="menu"
-          aria-expanded={!!anchor}
-          onMouseDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation();
-            setAnchor(event.currentTarget);
-          }}
-        >
-          <MoreVert fontSize="small" />
-        </IconButton>
-      </Tooltip>
+        <MoreVert fontSize="small" />
+      </IconButton>
+
       <Menu
         transitionDuration={animate ? "auto" : 0}
         anchorEl={anchor}

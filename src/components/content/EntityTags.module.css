@@ -2,22 +2,18 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  padding: 0 1rem;
+  padding: 0 1rem 1.5rem;
 
-  /* The tag field is a capsule. */
+  /* The tag field is a capsule; see CapsuleField. */
   .FilterInput {
     margin: 0 0 0.75rem;
 
     :global(.MuiInputBase-root.MuiInput-root) {
-      border: 0.0625rem solid var(--control-border);
-      border-radius: var(--radius-capsule);
-      font-size: 0.9375rem;
       padding: 0.25rem 0.875rem;
     }
 
-    :global(.MuiInputBase-root)::before,
-    :global(.MuiInputBase-root)::after {
-      display: none;
+    :global(.MuiInputBase-input) {
+      padding-inline: 0;
     }
   }
 

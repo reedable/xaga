@@ -8,7 +8,6 @@ import {
   ListSubheader,
   MenuItem,
   Select,
-  Tooltip,
   Typography,
   type SelectChangeEvent,
 } from "@mui/material";
@@ -17,6 +16,8 @@ import { isEntry, isTopic, type TopicSort } from "../../types";
 import cx from "../../utils/cx";
 import MissingShortcutsButton from "../sidebar/MissingShortcutsButton";
 import { TagActions } from "../TagActions";
+import Dropdown from "../Dropdown";
+import { ToolbarCircleButton } from "../ToolbarControls";
 import css from "./EntityList.module.css";
 
 import type { useEntityListData } from "./useEntityListData";
@@ -128,50 +129,45 @@ export function EntityListHeader({
             </Typography>
 
             {handleEdit && (
-              <Tooltip title="Edit">
-                <IconButton
-                  className={css.EditButton}
-                  data-testid="edit-collection"
-                  size="small"
-                  onClick={handleEdit}
-                >
-                  <Settings sx={{ fontSize: "1rem" }} />
-                </IconButton>
-              </Tooltip>
+              <ToolbarCircleButton
+                title="Edit"
+                className={css.EditButton}
+                data-testid="edit-collection"
+                onClick={handleEdit}
+              >
+                <Settings sx={{ fontSize: "1rem" }} />
+              </ToolbarCircleButton>
             )}
           </>
         )}
 
         {isSelectableHeader && (
           <div className={css.HeadingControl}>
-            <Tooltip
+            <span
               title={
                 readOnly && tagIds === undefined && !smartFolderId
                   ? "This library is read-only"
                   : "Refresh"
               }
+              className={css.RefreshControl}
             >
-              <span className={css.RefreshControl}>
-                <IconButton
-                  className={cx(
-                    css.RefreshButton,
-                    refreshSpin && css.RefreshLoading
-                  )}
-                  size="small"
-                  data-testid="refresh-collection"
-                  aria-label="Refresh collection"
-                  disabled={
-                    tagIds === undefined &&
-                    ((readOnly && !smartFolderId) ||
-                      refreshSpin ||
-                      loadingFeeds)
-                  }
-                  onClick={handleRefresh}
-                >
-                  <Refresh fontSize="small" />
-                </IconButton>
-              </span>
-            </Tooltip>
+              <IconButton
+                className={cx(
+                  css.RefreshButton,
+                  refreshSpin && css.RefreshLoading
+                )}
+                size="small"
+                data-testid="refresh-collection"
+                aria-label="Refresh collection"
+                disabled={
+                  tagIds === undefined &&
+                  ((readOnly && !smartFolderId) || refreshSpin || loadingFeeds)
+                }
+                onClick={handleRefresh}
+              >
+                <Refresh fontSize="small" />
+              </IconButton>
+            </span>
 
             <Select
               className={css.CollectionSelect}
@@ -340,7 +336,7 @@ export function EntityListHeader({
 
       {(isTopic(selectedScope) || data.topicId) && (
         <div className={css.SortSelect}>
-          <Select
+          <Dropdown<TopicSort>
             fullWidth
             SelectDisplayProps={{
               "aria-label": "Topic sort",
@@ -349,14 +345,12 @@ export function EntityListHeader({
                 : undefined,
             }}
             disabled={!semanticReady}
-            size="small"
             value={topicSort}
-            variant="standard"
             onChange={(e) => setTopicSort(e.target.value as TopicSort)}
           >
             <MenuItem value="similarity">Sort by most relevant</MenuItem>
             <MenuItem value="timestamp">Sort by most recent</MenuItem>
-          </Select>
+          </Dropdown>
           {!semanticReady && (
             <Typography id="topic-sort-availability" variant="caption">
               {initializing

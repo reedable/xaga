@@ -55,13 +55,6 @@
         z-index: 10;
       }
 
-      /* A round, filled control, like the other toolbar buttons. */
-      .EditButton {
-        background-color: var(--fill-circle-button);
-        height: 2rem;
-        width: 2rem;
-      }
-
       /* With Sidebar */
       .Heading {
         color: inherit;
@@ -132,30 +125,13 @@
       }
     }
 
-    /* The sort control is an outlined capsule that fits its label. */
+    /* The sort control fits its label; Dropdown owns its look. */
     .SortSelect {
       font-size: 0.9375rem;
       margin: 0.75rem 1.25rem 0.5rem;
 
       :global(.MuiFormControl-root) {
         width: auto;
-      }
-
-      :global(.MuiInputBase-root) {
-        background-color: var(--surface-raised);
-        border: 0.0625rem solid var(--control-border);
-        border-radius: var(--radius-capsule);
-        font-size: inherit;
-        padding-inline: 0.75rem 0.25rem;
-      }
-
-      :global(.MuiInputBase-root)::before,
-      :global(.MuiInputBase-root)::after {
-        display: none;
-      }
-
-      :global(.MuiSelect-select) {
-        padding-block: 0.3125rem;
       }
     }
   }
@@ -203,6 +179,12 @@
         &:global(.Mui-selected),
         &:global(.Mui-selected):hover {
           background-color: var(--fill-list-selected);
+        }
+
+        /* As in Finder, the selected article's title is also bold, so selection
+           never relies on color alone. The date and source stay regular. */
+        &:global(.Mui-selected) .Primary {
+          font-weight: 600;
         }
 
         /* Bookmarked and plain rows share one inset, so a title never moves

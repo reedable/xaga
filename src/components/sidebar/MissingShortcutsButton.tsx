@@ -6,7 +6,6 @@ import {
   DialogTitle,
   IconButton,
   List,
-  Tooltip,
 } from "@mui/material";
 import { useState } from "react";
 import { pinKey, type PinTarget } from "../../pins";
@@ -21,15 +20,15 @@ export default function MissingShortcutsButton({
   if (!targets.length) return null;
   return (
     <>
-      <Tooltip title="Unavailable favorites">
-        <IconButton
-          aria-label={`Unavailable favorites (${targets.length})`}
-          onClick={() => setOpen(true)}
-          size="small"
-        >
-          <LinkOff fontSize="small" />
-        </IconButton>
-      </Tooltip>
+      <IconButton
+        title="Unavailable favorites"
+        aria-label={`Unavailable favorites (${targets.length})`}
+        onClick={() => setOpen(true)}
+        size="small"
+      >
+        <LinkOff fontSize="small" />
+      </IconButton>
+
       <Dialog
         open={open}
         onClose={() => setOpen(false)}

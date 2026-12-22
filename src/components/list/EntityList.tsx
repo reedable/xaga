@@ -20,7 +20,6 @@ import {
   Button,
   Collapse,
   LinearProgress,
-  Tooltip,
   Typography,
   type SelectChangeEvent,
   Alert,
@@ -739,17 +738,15 @@ export function EntityList({
       {!showingStartupView && !articleScopeId && (
         <div className={css.Toolbar}>
           {/* The label says what the button does; the tooltip only explains why it is disabled. */}
-          <Tooltip title={readOnly ? "This library is read-only" : ""}>
-            <span>
-              <Button
-                data-testid="mark-all-read"
-                disabled={readOnly || selectedScope.id === TRASH.id}
-                onClick={handleMarkEntriesRead}
-              >
-                Mark all read
-              </Button>
-            </span>
-          </Tooltip>
+          <span title={readOnly ? "This library is read-only" : undefined}>
+            <Button
+              data-testid="mark-all-read"
+              disabled={readOnly || selectedScope.id === TRASH.id}
+              onClick={handleMarkEntriesRead}
+            >
+              Mark all read
+            </Button>
+          </span>
         </div>
       )}
     </div>

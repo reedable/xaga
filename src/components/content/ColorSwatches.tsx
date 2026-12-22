@@ -4,7 +4,6 @@ import {
   ButtonBase,
   Collapse,
   IconButton,
-  Tooltip,
   useMediaQuery,
 } from "@mui/material";
 import { useState } from "react";
@@ -34,25 +33,19 @@ export function ColorSwatches({
   return (
     <div className={cx(css.ColorRow, pendingRemove && css.RemovePending)}>
       <div className={cx(css.SwatchTarget, css.Remove)}>
-        <Tooltip
-          title="Remove marking"
-          slotProps={{ transition: { timeout: 0 } }}
-        >
-          <span>
-            <IconButton
-              data-testid="remove-marking"
-              disableRipple
-              className={css.RemoveButton}
-              aria-label="Remove marking"
-              disabled={disabled || (color === null && !allowRemove)}
-              onClick={() =>
-                pendingRemove ? remove() : setPendingRemove(true)
-              }
-            >
-              <Delete />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <span title="Remove marking">
+          <IconButton
+            data-testid="remove-marking"
+            disableRipple
+            className={css.RemoveButton}
+            aria-label="Remove marking"
+            disabled={disabled || (color === null && !allowRemove)}
+            onClick={() => (pendingRemove ? remove() : setPendingRemove(true))}
+          >
+            <Delete />
+          </IconButton>
+        </span>
+
         <Collapse
           in={pendingRemove}
           orientation="horizontal"
@@ -73,28 +66,27 @@ export function ColorSwatches({
       </div>
       {COLOR_NAMES.map((name) => (
         <div key={name} className={css.SwatchTarget}>
-          <Tooltip title={name} slotProps={{ transition: { timeout: 0 } }}>
-            <ButtonBase
-              disableRipple
-              className={css.SwatchButton}
-              data-color={name}
-              aria-label={name}
-              aria-pressed={color === name}
-              disabled={disabled}
-              onClick={() => {
-                setPendingRemove(false);
-                onChange(name);
-              }}
-            >
-              <span
-                className={cx(
-                  css.Swatch,
-                  colorCss[name],
-                  name === color && css.Selected
-                )}
-              />
-            </ButtonBase>
-          </Tooltip>
+          <ButtonBase
+            title={name}
+            disableRipple
+            className={css.SwatchButton}
+            data-color={name}
+            aria-label={name}
+            aria-pressed={color === name}
+            disabled={disabled}
+            onClick={() => {
+              setPendingRemove(false);
+              onChange(name);
+            }}
+          >
+            <span
+              className={cx(
+                css.Swatch,
+                colorCss[name],
+                name === color && css.Selected
+              )}
+            />
+          </ButtonBase>
         </div>
       ))}
     </div>

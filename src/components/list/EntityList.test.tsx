@@ -540,7 +540,6 @@ it("keeps an empty Site selected when unpinned and opens its Settings", async ()
     container.querySelector<HTMLButtonElement>(
       'button[data-testid="edit-collection"]'
     );
-  // MUI Tooltip supplies the accessible name on its child button.
   expect(settings).not.toBeNull();
   await act(async () => settings!.click());
   expect(mocks.editSite).toHaveBeenCalledWith(site);

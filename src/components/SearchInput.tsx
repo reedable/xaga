@@ -6,7 +6,6 @@ import {
   Menu,
   MenuItem,
   TextField,
-  Tooltip,
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useRouter from "../hooks/useRouter";
@@ -120,31 +119,29 @@ export function SearchInput({
                 {isPending ? (
                   <CircularProgress size={14} />
                 ) : (
-                  <Tooltip title="Search menu">
-                    <IconButton
-                      size="small"
-                      edge="start"
-                      onClick={handleMenuOpen}
-                      aria-label="Search menu"
-                    >
-                      <SearchIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
+                  <IconButton
+                    title="Search menu"
+                    size="small"
+                    edge="start"
+                    onClick={handleMenuOpen}
+                    aria-label="Search menu"
+                  >
+                    <SearchIcon fontSize="small" />
+                  </IconButton>
                 )}
               </InputAdornment>
             ),
             endAdornment: (
               <InputAdornment position="end">
-                <Tooltip title="Clear Search">
-                  <IconButton
-                    size="small"
-                    onClick={handleClear}
-                    edge="end"
-                    aria-label="Clear"
-                  >
-                    <Clear fontSize="small" />
-                  </IconButton>
-                </Tooltip>
+                <IconButton
+                  title="Clear Search"
+                  size="small"
+                  onClick={handleClear}
+                  edge="end"
+                  aria-label="Clear"
+                >
+                  <Clear fontSize="small" />
+                </IconButton>
               </InputAdornment>
             ),
           },

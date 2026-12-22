@@ -1,13 +1,7 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { getLayoutWidth } from "../../utils/layoutWidth";
 import { Close } from "@mui/icons-material";
-import {
-  Drawer,
-  IconButton,
-  Tooltip,
-  Typography,
-  useMediaQuery,
-} from "@mui/material";
+import { Drawer, IconButton, Typography, useMediaQuery } from "@mui/material";
 import {
   useCallback,
   useContext,
@@ -503,15 +497,15 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               <Typography component="h2" variant="subtitle2">
                 {drawerTarget?.annotationId ? "Annotation" : "Article"} details
               </Typography>
-              <Tooltip title="Close details">
-                <IconButton
-                  data-testid="close-details"
-                  aria-label="Close details"
-                  onClick={closeInspector}
-                >
-                  <Close />
-                </IconButton>
-              </Tooltip>
+
+              <IconButton
+                title="Close details"
+                data-testid="close-details"
+                aria-label="Close details"
+                onClick={closeInspector}
+              >
+                <Close />
+              </IconButton>
             </div>
             {entryId && drawerTarget && useInspectorDrawer && inspectorOpen && (
               <Inspector
