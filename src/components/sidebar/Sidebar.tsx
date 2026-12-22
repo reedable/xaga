@@ -325,7 +325,7 @@ export function Sidebar({
               disabled={isLibraryReadOnly || spin || loading}
               onClick={() => handleRefreshAllFeeds()}
             >
-              <Refresh fontSize="medium" />
+              <Refresh fontSize="small" />
             </IconButton>
           </span>
 
