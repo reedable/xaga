@@ -7,7 +7,6 @@ import { getLayoutWidth } from "./utils/layoutWidth";
 import {
   Modal,
   Collapse,
-  useMediaQuery,
   Dialog,
   DialogActions,
   DialogContent,
@@ -49,6 +48,7 @@ import { useErrorSink } from "./hooks/useErrorSink";
 import useAbortController from "./hooks/useAbortController";
 import { useAppearance } from "./hooks/useAppearance";
 import { useFeeds } from "./hooks/useFeeds";
+import { useLayoutMotion } from "./hooks/useLayoutMotion";
 import useRouter from "./hooks/useRouter";
 import { useTopics } from "./hooks/useTopics";
 import { usePlatform } from "./platform/Platform";
@@ -67,7 +67,7 @@ export function AppLayout({
   libraryBadgeRef?: (element: HTMLSpanElement | null) => void;
 }) {
   useStartupFeedRefresh();
-  const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
+  const layoutMotion = useLayoutMotion();
   const {
     selectTopic,
     selectFeed,
@@ -300,8 +300,7 @@ export function AppLayout({
             }}
             in={showSidebar && !autoHideSidebar}
             orientation="horizontal"
-            timeout={animate ? 300 : 0}
-            easing="cubic-bezier(0.4, 0, 0.2, 1)"
+            {...layoutMotion}
             unmountOnExit
           >
             <div
@@ -413,8 +412,7 @@ export function AppLayout({
                 className={css.SearchFrame}
                 in={search !== undefined}
                 orientation="horizontal"
-                timeout={animate ? 300 : 0}
-                easing="cubic-bezier(0.4, 0, 0.2, 1)"
+                {...layoutMotion}
               >
                 <SearchPanel
                   drawer={searchDrawer}

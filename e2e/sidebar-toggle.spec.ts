@@ -121,3 +121,39 @@ test("the Sidebar slides its width when motion is allowed, and the List View hea
   await expect.poll(frameWidth).toBeCloseTo(full, 0);
   await expect(column).not.toHaveAttribute("inert", "");
 });
+
+test("the List View header changes height gradually when the Sidebar is hidden", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await startCapture(page);
+  await page.evaluate(() => {
+    const target = window as unknown as { heights: number[]; done: boolean };
+    target.heights = [];
+    target.done = false;
+    const header = document.querySelector(
+      '[data-testid="entity-list-header"]'
+    )!;
+    const start = performance.now();
+    const sample = () => {
+      target.heights.push(header.getBoundingClientRect().height);
+      if (performance.now() - start < 800) requestAnimationFrame(sample);
+      else target.done = true;
+    };
+    sample();
+  });
+  await control(page, "button", "sidebar-toggle").click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { done: boolean }).done)
+    )
+    .toBe(true);
+  const heights = await page.evaluate(
+    () => (window as unknown as { heights: number[] }).heights
+  );
+  const first = heights[0];
+  const last = heights[heights.length - 1];
+  expect(last).toBeGreaterThan(first);
+  // Some frame lies strictly between the two heights: it did not jump.
+  expect(heights.some((h) => h > first + 1 && h < last - 1)).toBe(true);
+});
