@@ -30,11 +30,7 @@ import {
   shortcutIcon,
 } from "../collectionIcons";
 import Dropdown from "../Dropdown";
-import {
-  ToolbarCapsule,
-  ToolbarCircleButton,
-  ToolbarDivider,
-} from "../ToolbarControls";
+import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
 import css from "./EntityList.module.css";
 
 import type { useEntityListData } from "./useEntityListData";
@@ -174,19 +170,16 @@ export function EntityListHeader({
           <div className={css.HeadingControl}>
             <ToolbarCapsule className={css.ButtonGroup}>
               {handleEdit && (
-                <>
-                  <IconButton
-                    title="Edit"
-                    aria-label="Edit"
-                    className={css.EditButton}
-                    data-testid="edit-collection"
-                    size="small"
-                    onClick={handleEdit}
-                  >
-                    <SettingsOutlined fontSize="small" />
-                  </IconButton>
-                  <ToolbarDivider />
-                </>
+                <IconButton
+                  title="Edit"
+                  aria-label="Edit"
+                  className={css.EditButton}
+                  data-testid="edit-collection"
+                  size="large"
+                  onClick={handleEdit}
+                >
+                  <SettingsOutlined fontSize="small" />
+                </IconButton>
               )}
 
               <span
@@ -202,7 +195,7 @@ export function EntityListHeader({
                     css.RefreshButton,
                     refreshSpin && css.RefreshLoading
                   )}
-                  size="small"
+                  size="large"
                   data-testid="refresh-collection"
                   aria-label="Refresh collection"
                   disabled={
@@ -213,11 +206,9 @@ export function EntityListHeader({
                   }
                   onClick={handleRefresh}
                 >
-                  <Refresh fontSize="small" />
+                  <Refresh fontSize="medium" />
                 </IconButton>
               </span>
-
-              <ToolbarDivider />
 
               <SidebarToggle className={css.ToggleButton} />
             </ToolbarCapsule>

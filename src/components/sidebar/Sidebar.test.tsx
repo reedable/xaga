@@ -579,10 +579,7 @@ it("puts the Sidebar toggle after Refresh in the button group and hides the Side
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
   expect(toggle.title).toBe("Show Sidebar");
   expect(toggle.parentElement).toBe(refresh.closest("span")!.parentElement);
-  // A divider separates the buttons, as in the main toolbar.
-  const divider = refresh.closest("span")!.nextElementSibling!;
-  expect(divider.getAttribute("aria-hidden")).toBe("true");
-  expect(divider.nextElementSibling).toBe(toggle);
+  expect(refresh.closest("span")!.nextElementSibling).toBe(toggle);
   await act(async () => toggle.click());
   expect(appearance.setShowSidebar).toHaveBeenCalledWith(false);
 });
