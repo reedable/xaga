@@ -533,7 +533,7 @@ export function Toolbar({
                     In Trash
                   </span>
                   <Button
-                    size="small"
+                    variant="contained"
                     ref={restoreButtonRef}
                     data-testid="restore-article"
                     disabled={libraryReadOnly || movingArticle}
