@@ -63,6 +63,7 @@
 
 /* A rule separates the view choice from the actions that follow it. */
 .AddressBar .ArticleView {
+  font-size: 0.8125rem;
   border-inline-end: var(--border);
   margin-inline-end: 0.25rem;
   padding-inline-end: 0.25rem;
