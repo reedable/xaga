@@ -1,6 +1,13 @@
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => false,
 }));
+const appearance = vi.hoisted(() => ({
+  showSidebar: true,
+  setShowSidebar: vi.fn(),
+}));
+vi.mock("../../hooks/useAppearance", () => ({
+  useAppearance: () => appearance,
+}));
 import type { CollectionFilter } from "../../collectionFilter";
 import type { TagMerge } from "../../domain";
 import type { ShortcutNode } from "../../utils/projectPinTree";
@@ -1367,4 +1374,40 @@ it("groups a date-ordered list under headings outside the row sequence", async (
   ]);
   expect(rows().every((row) => row.tabIndex <= 0)).toBe(true);
   expect(container.querySelector("h3")?.hasAttribute("tabindex")).toBe(false);
+});
+
+it("shows the Sidebar toggle in the hidden-Sidebar header and shows the Sidebar", async () => {
+  appearance.showSidebar = false;
+  appearance.setShowSidebar.mockClear();
+  await render({ shortcutId: ALL_ENTITIES.id }, true);
+  const toggle = container.querySelector<HTMLButtonElement>(
+    '[data-testid="sidebar-toggle"]'
+  )!;
+  const refresh = container.querySelector(
+    '[data-testid="refresh-collection"]'
+  )!;
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(toggle.closest("div")).toBe(refresh.closest("div"));
+  expect(
+    container.querySelector('[data-testid="sidebar-filter-trigger"]')
+  ).toBeNull();
+  await act(async () => toggle.click());
+  expect(appearance.setShowSidebar).toHaveBeenCalledWith(true);
+  appearance.showSidebar = true;
+});
+
+it("keeps the collection Edit button in the hidden-Sidebar button group", async () => {
+  const site = emptySite("edit.example");
+  mocks.sites.pinnedSites = [site];
+  mocks.sites.listSiteEntries.mockResolvedValue([]);
+  await render({ siteHostname: site.id }, true);
+  const edit = container.querySelector<HTMLButtonElement>(
+    '[data-testid="edit-collection"]'
+  )!;
+  const refresh = container.querySelector(
+    '[data-testid="refresh-collection"]'
+  )!;
+  expect(edit.closest("div")).toBe(refresh.closest("div"));
+  await act(async () => edit.click());
+  expect(mocks.editSite).toHaveBeenCalledWith(site);
 });

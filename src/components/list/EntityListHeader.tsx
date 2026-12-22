@@ -14,9 +14,10 @@ import { SHORTCUTS } from "../../Shortcuts";
 import { isEntry, isTopic, type TopicSort } from "../../types";
 import cx from "../../utils/cx";
 import MissingShortcutsButton from "../sidebar/MissingShortcutsButton";
+import SidebarToggle from "../sidebar/SidebarToggle";
 import { TagActions } from "../TagActions";
 import Dropdown from "../Dropdown";
-import { ToolbarCircleButton } from "../ToolbarControls";
+import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
 import css from "./EntityList.module.css";
 
 import type { useEntityListData } from "./useEntityListData";
@@ -84,7 +85,7 @@ export function EntityListHeader({
             key={`pin:${key}`}
             value={`pin:${key}`}
             disabled={!node.target}
-            sx={{ pl: 2 + depth * 2 }}
+            sx={{ pl: 4 + depth * 2 }}
           >
             {node.title}
           </MenuItem>,
@@ -93,12 +94,17 @@ export function EntityListHeader({
       const children = node.children.length
         ? shortcutOptions(node.children, depth + 1)
         : [
-            <MenuItem key={`empty:${key}`} disabled sx={{ pl: 4 + depth * 2 }}>
+            <MenuItem key={`empty:${key}`} disabled sx={{ pl: 6 + depth * 2 }}>
               Empty
             </MenuItem>,
           ];
       return [
-        <ListSubheader key={key} sx={{ pl: 2 + depth * 2 }}>
+        <ListSubheader
+          key={key}
+          data-folder=""
+          disableSticky
+          sx={{ pl: 4 + depth * 2 }}
+        >
           {node.title}
         </ListSubheader>,
         ...children,
@@ -142,31 +148,50 @@ export function EntityListHeader({
 
         {isSelectableHeader && (
           <div className={css.HeadingControl}>
-            <span
-              title={
-                readOnly && tagIds === undefined && !smartFolderId
-                  ? "This library is read-only"
-                  : "Refresh"
-              }
-              className={css.RefreshControl}
-            >
-              <IconButton
-                className={cx(
-                  css.RefreshButton,
-                  refreshSpin && css.RefreshLoading
-                )}
-                size="small"
-                data-testid="refresh-collection"
-                aria-label="Refresh collection"
-                disabled={
-                  tagIds === undefined &&
-                  ((readOnly && !smartFolderId) || refreshSpin || loadingFeeds)
+            <ToolbarCapsule className={css.ButtonGroup}>
+              {handleEdit && (
+                <IconButton
+                  title="Edit"
+                  aria-label="Edit"
+                  className={css.EditButton}
+                  data-testid="edit-collection"
+                  size="small"
+                  onClick={handleEdit}
+                >
+                  <Settings sx={{ fontSize: "1rem" }} />
+                </IconButton>
+              )}
+
+              <span
+                title={
+                  readOnly && tagIds === undefined && !smartFolderId
+                    ? "This library is read-only"
+                    : "Refresh"
                 }
-                onClick={handleRefresh}
+                className={css.RefreshControl}
               >
-                <Refresh fontSize="small" />
-              </IconButton>
-            </span>
+                <IconButton
+                  className={cx(
+                    css.RefreshButton,
+                    refreshSpin && css.RefreshLoading
+                  )}
+                  size="small"
+                  data-testid="refresh-collection"
+                  aria-label="Refresh collection"
+                  disabled={
+                    tagIds === undefined &&
+                    ((readOnly && !smartFolderId) ||
+                      refreshSpin ||
+                      loadingFeeds)
+                  }
+                  onClick={handleRefresh}
+                >
+                  <Refresh fontSize="small" />
+                </IconButton>
+              </span>
+
+              <SidebarToggle className={css.ToggleButton} />
+            </ToolbarCapsule>
 
             <Dropdown<string[]>
               className={css.CollectionSelect}
@@ -215,18 +240,6 @@ export function EntityListHeader({
               }}
               onChange={handleCollectionChange}
             >
-              {indexing && <ListSubheader>Favorites</ListSubheader>}
-              {historyPeriod &&
-                !historyOptions.some(({ id }) => id === selectedScope.id) && (
-                  <MenuItem value={selectedScope.id}>
-                    {selectedScope.title}
-                  </MenuItem>
-                )}
-              {historyOptions.map(({ id, title }) => (
-                <MenuItem key={id} value={id}>
-                  {title}
-                </MenuItem>
-              ))}
               {SHORTCUTS.map((s) => (
                 <MenuItem key={s.id} value={s.id}>
                   <Typography component="span" variant="body2">
@@ -234,12 +247,28 @@ export function EntityListHeader({
                   </Typography>
                 </MenuItem>
               ))}
+              {indexing && <ListSubheader>Favorites</ListSubheader>}
+              {historyPeriod &&
+                !historyOptions.some(({ id }) => id === selectedScope.id) && (
+                  <MenuItem value={selectedScope.id} sx={{ pl: 4 }}>
+                    {selectedScope.title}
+                  </MenuItem>
+                )}
+              {historyOptions.map(({ id, title }) => (
+                <MenuItem key={id} value={id} sx={{ pl: 4 }}>
+                  {title}
+                </MenuItem>
+              ))}
               {indexing && shortcutOptions(shortcutHierarchy)}
               {articleScopeId &&
                 !articleOptions.some(
                   (entry) => entry.id === articleScopeId
                 ) && (
-                  <MenuItem value={`article:${articleScopeId}`} disabled>
+                  <MenuItem
+                    value={`article:${articleScopeId}`}
+                    disabled
+                    sx={{ pl: 4 }}
+                  >
                     Loading article…
                   </MenuItem>
                 )}
@@ -255,6 +284,7 @@ export function EntityListHeader({
                     <MenuItem
                       key={`article:${entry.id}`}
                       value={`article:${entry.id}`}
+                      sx={{ pl: 4 }}
                     >
                       <Typography component="span" variant="body2">
                         {entry.title}
@@ -266,7 +296,7 @@ export function EntityListHeader({
               )}
               {indexing &&
                 topics.map((t) => (
-                  <MenuItem key={t.id} value={t.id}>
+                  <MenuItem key={t.id} value={t.id} sx={{ pl: 4 }}>
                     <Typography component="span" variant="body2">
                       {t.title}
                     </Typography>
@@ -274,7 +304,7 @@ export function EntityListHeader({
                 ))}
               {feeds.length > 0 && <ListSubheader>Feeds</ListSubheader>}
               {feeds.map((f) => (
-                <MenuItem key={f.id} value={f.id}>
+                <MenuItem key={f.id} value={f.id} sx={{ pl: 4 }}>
                   <Typography component="span" variant="body2">
                     {f.title}
                   </Typography>
@@ -282,7 +312,9 @@ export function EntityListHeader({
               ))}
               {indexing && <ListSubheader>Tags</ListSubheader>}
               {indexing && (
-                <MenuItem value="tags:all">All items (Tags)</MenuItem>
+                <MenuItem value="tags:all" sx={{ pl: 4 }}>
+                  All items (Tags)
+                </MenuItem>
               )}
               {indexing &&
                 tagOptions.map((tag) => (
@@ -290,6 +322,7 @@ export function EntityListHeader({
                     className="TagActionRow"
                     key={`tag:${tag.id}`}
                     value={`tag:${tag.id}`}
+                    sx={{ pl: 3 }}
                   >
                     <Checkbox
                       checked={tagIds?.includes(tag.id) ?? false}
@@ -320,7 +353,7 @@ export function EntityListHeader({
               )}
               {indexing &&
                 siteOptions.map((site) => (
-                  <MenuItem key={site.id} value={site.id}>
+                  <MenuItem key={site.id} value={site.id} sx={{ pl: 4 }}>
                     <Typography component="span" variant="body2">
                       {site.title}
                     </Typography>

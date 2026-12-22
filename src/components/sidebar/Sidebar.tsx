@@ -2,6 +2,7 @@ import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
 import SidebarFilterControl from "./SidebarFilterControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
+import SidebarToggle from "./SidebarToggle";
 import { NameHighlightContext } from "./NameHighlightContext";
 import { DeleteOutlined, Newspaper, Refresh } from "@mui/icons-material";
 import { ButtonBase, IconButton, List, MenuItem } from "@mui/material";
@@ -326,6 +327,8 @@ export function Sidebar({
               <Refresh fontSize="small" />
             </IconButton>
           </span>
+
+          <SidebarToggle className={css.ToolbarButton} />
         </ToolbarCapsule>
       </div>
 

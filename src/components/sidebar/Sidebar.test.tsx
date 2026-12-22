@@ -121,6 +121,13 @@ vi.mock("../../hooks/useEmbeddingStartupState", () => ({
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => mocks.readOnly,
 }));
+const appearance = vi.hoisted(() => ({
+  showSidebar: true,
+  setShowSidebar: vi.fn(),
+}));
+vi.mock("../../hooks/useAppearance", () => ({
+  useAppearance: () => appearance,
+}));
 vi.mock("../../hooks/useSidebar", () => ({
   useSidebar: () => ({ expandedList: null, setExpandedList: vi.fn() }),
 }));
@@ -559,4 +566,20 @@ it("lists History after Tags, and after Feeds when indexing is off", async () =>
     "history",
   ]);
   expect(await render(false)).toEqual(["feeds", "history"]);
+});
+
+it("puts the Sidebar toggle after Refresh in the button group and hides the Sidebar", async () => {
+  appearance.showSidebar = true;
+  appearance.setShowSidebar.mockClear();
+  await renderSidebar();
+  const toggle = container.querySelector<HTMLButtonElement>(
+    '[data-testid="sidebar-toggle"]'
+  )!;
+  const refresh = container.querySelector('[data-testid="refresh"]')!;
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(toggle.title).toBe("Show Sidebar");
+  expect(toggle.parentElement).toBe(refresh.closest("span")!.parentElement);
+  expect(refresh.closest("span")!.nextElementSibling).toBe(toggle);
+  await act(async () => toggle.click());
+  expect(appearance.setShowSidebar).toHaveBeenCalledWith(false);
 });

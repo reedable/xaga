@@ -46,6 +46,7 @@ export default function Dropdown<T = unknown>({
   labelId,
   inputProps,
   native,
+  MenuProps,
   ...props
 }: DropdownProps<T>) {
   const id = useId();
@@ -73,6 +74,10 @@ export default function Dropdown<T = unknown>({
         inputProps={
           native && label ? { id: nativeId, ...inputProps } : inputProps
         }
+        MenuProps={{
+          ...MenuProps,
+          className: cx(css.Menu, MenuProps?.className),
+        }}
         {...props}
       />
     </div>
