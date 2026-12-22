@@ -52,16 +52,13 @@ html {
     --fill-hover: rgba(0, 0, 0, 0.05);
     --fill-skeleton: #ececef;
     --surface-chrome: #ffffff;
-    --tint-accent: #dbebfe;
+    --accent-default: #0a64d6;
+    --tint-accent-mix: 15%;
     --tint-bookmark: #fcf1d0;
     --separator: rgba(0, 0, 0, 0.1);
     --control-border: rgba(0, 0, 0, 0.14);
     --control-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.08);
-    --accent: #0a64d6;
     --destructive: #d70015;
-    --accent-dot: #0a7aff;
-    /* The selected-button fill, sampled from Mail's toolbar. */
-    --accent-fill: #0088ff;
     --popover-shadow:
       0 0.5rem 2rem rgba(0, 0, 0, 0.16), 0 0 0 0.0625rem rgba(0, 0, 0, 0.06);
   }
@@ -84,15 +81,13 @@ html {
     --fill-hover: rgba(255, 255, 255, 0.08);
     --fill-skeleton: #3a3a3c;
     --surface-chrome: #3c3c40;
-    --tint-accent: #2e4d6f;
+    --accent-default: #0a84ff;
+    --tint-accent-mix: 35%;
     --tint-bookmark: #5c5133;
     --separator: rgba(255, 255, 255, 0.1);
     --control-border: rgba(255, 255, 255, 0.16);
     --control-shadow: none;
-    --accent: #0a84ff;
     --destructive: #ff453a;
-    --accent-dot: #0a84ff;
-    --accent-fill: #0091ff;
     --popover-shadow:
       0 0.5rem 2rem rgba(0, 0, 0, 0.5),
       0 0 0 0.0625rem rgba(255, 255, 255, 0.08);
@@ -106,17 +101,29 @@ html {
   --radius-capsule: 62.5rem;
   --radius-row: 0.5rem;
   --radius-popover: 0.75rem;
-  /* The fill of a default button. The fallback keeps 5.5:1 contrast with white
-     text where the system color below is unavailable. */
-  --control-accent: #0a64d6;
+  /* The one accent. Every accent-colored surface in the interface and in the
+     MUI theme derives from --accent, so the app's accent changes in one place.
+     --accent-default is the app's own accent for the current appearance; the
+     @supports block below replaces it with the user's system accent. */
+  --accent: var(--accent-default);
+  --accent-fill: var(--accent);
+  --tint-accent: color-mix(
+    in srgb,
+    var(--accent) var(--tint-accent-mix),
+    var(--surface-content)
+  );
+  /* The fill of a default button: the accent, darkened so white text on it
+     keeps contrast whichever accent the user picks. */
+  --control-accent: color-mix(in srgb, var(--accent) 88%, #000);
+  /* The keyboard focus ring: a translucent accent. */
+  --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
-/* WebKit's selected-content color is the macOS default-button fill. It follows
-   the user's accent and has 5.4:1 contrast with white text. Chromium, which
-   runs capture mode and the browser tests, does not know the keyword and keeps
-   the fallback. */
-@supports (color: -apple-system-selected-content-background) {
+/* WebKit's control-accent color is the user's macOS accent and follows it live.
+   Chromium, which runs capture mode and the browser tests, does not know the
+   keyword and keeps the app's own accent, so those runs stay deterministic. */
+@supports (color: -apple-system-control-accent) {
   html {
-    --control-accent: -apple-system-selected-content-background;
+    --accent: -apple-system-control-accent;
   }
 }

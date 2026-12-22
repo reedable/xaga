@@ -56,7 +56,7 @@ test("every button in a toolbar capsule fills the capsule", async ({
           capsule: outer.height,
         };
       });
-    })
+    }),
   );
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) expect(row.height, row.name ?? "").toBe(row.capsule);
@@ -85,7 +85,7 @@ test("Autocomplete indicators are squares in the Sidebar filter and the Smart Fo
   const sidebar = page
     .getByTestId("filter-library")
     .locator(
-      ".MuiAutocomplete-popupIndicator, .MuiAutocomplete-clearIndicator"
+      ".MuiAutocomplete-popupIndicator, .MuiAutocomplete-clearIndicator",
     );
   await expect(sidebar.first()).toBeVisible();
 
@@ -104,7 +104,7 @@ test("Autocomplete indicators are squares in the Sidebar filter and the Smart Fo
   }
 });
 
-test("the default button keeps the accent fallback where the system color is unavailable", async ({
+test("the default button fills with the app accent where the system accent is unavailable", async ({
   page,
 }) => {
   await startCapture(page);
@@ -113,6 +113,6 @@ test("the default button keeps the accent fallback where the system color is una
   await control(page, "textbox", "topic-title").fill("A new topic");
   await expect(control(page, "button", "save")).toHaveCSS(
     "background-color",
-    "rgb(10, 100, 214)"
+    "rgb(9, 88, 188)",
   );
 });
