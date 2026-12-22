@@ -534,6 +534,7 @@ export function Toolbar({
                   </span>
                   <Button
                     variant="contained"
+                    className={css.Restore}
                     ref={restoreButtonRef}
                     data-testid="restore-article"
                     disabled={libraryReadOnly || movingArticle}
