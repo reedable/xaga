@@ -1,4 +1,4 @@
-import { WarningAmberOutlined } from "@mui/icons-material";
+import { MissingIcon } from "../collectionIcons";
 import {
   ListItem,
   ListItemButton,
@@ -53,7 +53,7 @@ export default function MissingShortcut({ target }: { target: PinTarget }) {
           onClick={() => setOpen(true)}
         >
           <ListItemIcon className={itemCss.ListItemIcon}>
-            <WarningAmberOutlined className={itemCss.Icon} />
+            <MissingIcon className={itemCss.Icon} />
           </ListItemIcon>
           <ListItemText
             primary="Favorite unavailable"

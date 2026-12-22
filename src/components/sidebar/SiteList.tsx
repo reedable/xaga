@@ -1,4 +1,4 @@
-import { Language } from "@mui/icons-material";
+import { SiteIcon } from "../collectionIcons";
 import { useCallback, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
@@ -53,7 +53,7 @@ export default function SiteList({
           <SidebarEntity
             component="div"
             collection={site}
-            icon={Language}
+            icon={SiteIcon}
             selected={siteHostname === site.id}
             onSelectCollection={handleSelectSite}
             renderSecondaryAction={() => (

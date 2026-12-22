@@ -1,4 +1,4 @@
-import { Feed as FeedIcon } from "@mui/icons-material";
+import { TopicIcon } from "../collectionIcons";
 import { IconButton } from "@mui/material";
 import { useCallback, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
@@ -72,7 +72,7 @@ export default function TopicList({
           <SidebarEntity
             component="div"
             collection={topic}
-            icon={FeedIcon}
+            icon={TopicIcon}
             selected={topicId === topic.id}
             onSelectCollection={handleSelectTopic}
             renderSecondaryAction={() => (

@@ -1,4 +1,4 @@
-import { RssFeed } from "@mui/icons-material";
+import { FeedIcon } from "../collectionIcons";
 import { IconButton } from "@mui/material";
 import { useCallback, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
@@ -72,7 +72,7 @@ export default function FeedList({
           <SidebarEntity
             component="div"
             collection={feed}
-            icon={RssFeed}
+            icon={FeedIcon}
             selected={feedId === feed.id}
             onSelectCollection={handleSelectFeed}
             renderSecondaryAction={() => (

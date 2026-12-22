@@ -4,7 +4,8 @@ import SidebarFilterControl from "./SidebarFilterControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import SidebarToggle from "./SidebarToggle";
 import { NameHighlightContext } from "./NameHighlightContext";
-import { DeleteOutlined, Newspaper, Refresh } from "@mui/icons-material";
+import { Refresh } from "@mui/icons-material";
+import { AllItemsIcon, TrashIcon } from "../collectionIcons";
 import { ButtonBase, IconButton, List, MenuItem } from "@mui/material";
 import {
   useCallback,
@@ -346,7 +347,7 @@ export function Sidebar({
       <List dense disablePadding className={css.AllItems}>
         <SidebarEntity
           testId="all-items"
-          icon={Newspaper}
+          icon={AllItemsIcon}
           collection={allEntities}
           selected={
             !state.articleScopeId && state.shortcutId === ALL_ENTITIES.id
@@ -365,7 +366,7 @@ export function Sidebar({
         />
         <SidebarEntity
           testId="trash"
-          icon={DeleteOutlined}
+          icon={TrashIcon}
           collection={TRASH}
           selected={state.shortcutId === TRASH.id}
           onSelectCollection={selectShortcutTarget}
