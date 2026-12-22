@@ -206,7 +206,7 @@ export function EntityListHeader({
                   }
                   onClick={handleRefresh}
                 >
-                  <Refresh fontSize="medium" />
+                  <Refresh fontSize="small" />
                 </IconButton>
               </span>
 
