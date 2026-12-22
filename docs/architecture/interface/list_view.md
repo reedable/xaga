@@ -105,7 +105,8 @@ the collection, filter, or sort changes, so a filter that removes every row of a
 day removes its heading.
 
 The list renders with `GroupedVirtuoso`, which keeps virtualization and pins the
-current heading until the next group replaces it. A heading is an `h3`, so a
+current heading until the next group replaces it. A heading is an `h3` in the secondary text color, semibold at the macOS regular size
+(`0.8125rem`), so it reads quieter than the list title and the row titles. A
 screen reader finds it in reading order. It is not a focus stop: Up/Down moves
 between rows across day boundaries, and rows reserve `scroll-margin-top` for the
 pinned heading so a focused row stays visible. Selection, keyboard navigation,

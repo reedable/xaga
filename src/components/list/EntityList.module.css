@@ -142,9 +142,10 @@
     /* Pinned by GroupedVirtuoso; it must cover the rows that scroll beneath. */
     .DateHeading {
       background: var(--background-color, Canvas);
-      font-size: 0.9375rem;
-      font-weight: 700;
-      line-height: 2.5rem;
+      color: var(--text-secondary);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      line-height: 2rem;
       margin: 0;
       padding: 0 1.25rem;
     }
