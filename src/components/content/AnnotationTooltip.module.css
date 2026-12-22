@@ -38,14 +38,14 @@
   outline-offset: 2px;
 }
 
-/* Preserve the original 24px targets and -10px margins when Remove opens. */
+/* Swatches sit 1.25rem apart, center to center. */
 .SwatchTarget {
   align-items: center;
   display: flex;
   flex-shrink: 0;
   height: 1.5rem;
   justify-content: center;
-  width: 1.5rem;
+  width: 1.25rem;
 }
 
 .SwatchTarget .SwatchButton {
@@ -73,7 +73,7 @@
 }
 
 .RemovePending .SwatchTarget {
-  margin: 0 -0.8125rem 0 0;
+  margin: 0 -0.5625rem 0 0;
 }
 
 .RemovePending .SwatchTarget:first-of-type {
