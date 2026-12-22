@@ -62,7 +62,10 @@ export function ColorSwatches({
         </Collapse>
       </div>
       {COLOR_NAMES.map((name) => (
-        <div key={name} className={css.SwatchTarget}>
+        <div
+          key={name}
+          className={cx(css.SwatchTarget, name === color && css.SelectedTarget)}
+        >
           <SwatchButton
             title={name}
             className={css.SwatchButton}
