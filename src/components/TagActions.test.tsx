@@ -71,8 +71,20 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
 });
+const noPins = {
+  pins: [],
+  tree: [],
+  setPin: vi.fn(),
+  organizePins: vi.fn(),
+};
+const renderActions = () =>
+  root.render(
+    <PinsContext.Provider value={noPins}>
+      <TagActions tag={tag} />
+    </PinsContext.Provider>
+  );
 async function menu() {
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   await act(async () =>
     container.querySelector<HTMLButtonElement>("button")!.click()
   );
@@ -141,7 +153,7 @@ it("refuses another rename while transitioning and in read-only mode", async () 
   );
   mocks.renaming = [];
   mocks.readOnly = true;
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   expect(
     document.querySelector('[role="menuitem"]')?.getAttribute("aria-disabled")
   ).toBe("true");
@@ -154,7 +166,7 @@ it("enables another rename as soon as indexed work completes", async () => {
     document.querySelector('[role="menuitem"]')?.getAttribute("aria-disabled")
   ).toBe("true");
   mocks.renaming = [];
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   const item = document.querySelector('[role="menuitem"]')!;
   expect(item.getAttribute("data-testid")).toBe("edit-tag");
   expect(item.getAttribute("aria-disabled")).not.toBe("true");
@@ -219,7 +231,7 @@ it("disables conflicting actions while deleting", async () => {
 it("refuses deletion once the library becomes read-only", async () => {
   await dialog();
   mocks.readOnly = true;
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   expect((button("delete-tag") as HTMLButtonElement).disabled).toBe(true);
   expect(mocks.deleteTag).not.toHaveBeenCalled();
 });
@@ -264,10 +276,10 @@ it("cancels a proposed merge without mutation", async () => {
 it("waits for a destination transition and keeps a racing busy response inline", async () => {
   await collision();
   mocks.renaming = ["tag-b"];
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   expect(button("merge").disabled).toBe(true);
   mocks.renaming = [];
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   mocks.mergeTags.mockRejectedValueOnce({
     code: "tags:busy",
     message: "fixture-busy",
@@ -403,4 +415,21 @@ it("shows no pinned warning for a tag that is not pinned", async () => {
   await act(async () => button("delete-tag").click());
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   expect(document.querySelector('[data-testid="pinned-warning"]')).toBeNull();
+});
+it("saves the Favorite destination chosen in the Edit dialog with the name", async () => {
+  await openWithPins([], "edit-tag");
+  await choose("root");
+  await act(async () => button("rename").click());
+  expect(setPin).toHaveBeenCalledWith(pinTarget, true, {
+    parent: null,
+    moveExisting: true,
+  });
+  expect(mocks.renameTag).toHaveBeenCalledWith("tag-a", "Research");
+  expect(mocks.pushError).not.toHaveBeenCalled();
+});
+it("removes the favorite from the Edit dialog when No favorite is chosen", async () => {
+  await openWithPins([pinTarget], "edit-tag");
+  await choose("none");
+  await act(async () => button("rename").click());
+  expect(setPin).toHaveBeenCalledWith(pinTarget, false);
 });

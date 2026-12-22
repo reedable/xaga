@@ -47,7 +47,7 @@ export function shortcutSaveError(
 }
 
 export function useShortcutSelection(target?: PinTarget) {
-  const { tree, setPin } = usePins();
+  const { tree, setPin, organizePins } = usePins();
   const current = target ? shortcutLocation(tree, target) : noShortcut;
   const [edit, setEdit] = useState<{ initial: string; value: string }>();
   const reset = useCallback(() => setEdit(undefined), []);
@@ -60,6 +60,13 @@ export function useShortcutSelection(target?: PinTarget) {
     async save(savedTarget: PinTarget) {
       if (!edit || edit.value === edit.initial) return;
       if (edit.value === noShortcut) await setPin(savedTarget, false);
+      else if (savedTarget.type === "smart-folder")
+        // A Smart Folder exists only in Favorites, so it moves and is never added.
+        await organizePins({
+          action: "move",
+          node: savedTarget,
+          parent: shortcutPlacement(edit.value, true).parent,
+        });
       else await setPin(savedTarget, true, shortcutPlacement(edit.value, true));
     },
   };

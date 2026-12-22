@@ -8,6 +8,9 @@ import { useEntityListData } from "./useEntityListData";
 import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
 import { EmptyTrashButton } from "./EmptyTrashButton";
 import { EntityListHeader } from "./EntityListHeader";
+import { EditTagDialogs } from "../EditTagDialogs";
+import EditHistoryDialog from "../dialogs/EditHistoryDialog";
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { EntityListRow } from "./EntityListRow";
 import { DateHeading } from "./DateHeading";
 import { groupByLocalDay, isDateOrdered } from "./dateGroups";
@@ -264,6 +267,7 @@ export function EntityList({
   );
   const {
     tagIds,
+    tags,
     pinnedEntries,
     shortcutTargets,
     articleScopeId,
@@ -299,8 +303,19 @@ export function EntityList({
   const itemRefs = useRef(new Map<string, HTMLDivElement>());
 
   const { setEditing } = smartFolders;
+  const indexing = useEmbeddingStartupState() !== "disabled";
+  const [editingCollection, setEditingCollection] = useState<
+    "tag" | "history"
+  >();
+  // A selection of several Tags has no single Tag to edit.
+  const editedTag =
+    indexing && tagIds?.length === 1
+      ? tags.find((tag) => tag.id === tagIds[0])
+      : undefined;
   const handleEdit = useMemo(() => {
     if (smartFolder) return () => setEditing(smartFolder);
+    if (editedTag) return () => setEditingCollection("tag");
+    if (indexing && historyPeriod) return () => setEditingCollection("history");
     if (isSite(selectedScope)) return () => onEditSite?.(selectedScope);
     if (!isManagedCollection(selectedScope)) return undefined;
     if (isFeed(selectedScope)) return () => onEditFeed(selectedScope);
@@ -309,6 +324,9 @@ export function EntityList({
   }, [
     smartFolder,
     setEditing,
+    editedTag,
+    indexing,
+    historyPeriod,
     selectedScope,
     onEditFeed,
     onEditTopic,
@@ -576,6 +594,25 @@ export function EntityList({
         headerValues={headerValues}
         handleCollectionChange={handleCollectionChange}
       />
+      {editedTag && (
+        <EditTagDialogs
+          tag={editedTag}
+          open={editingCollection === "tag"}
+          onClose={() => setEditingCollection(undefined)}
+          onExited={() =>
+            headerRef.current
+              ?.querySelector<HTMLElement>('[data-testid="edit-collection"]')
+              ?.focus()
+          }
+        />
+      )}
+      {indexing && historyPeriod && (
+        <EditHistoryDialog
+          period={editingCollection === "history" ? historyPeriod : null}
+          title={selectedScope.title}
+          onClose={() => setEditingCollection(undefined)}
+        />
+      )}
 
       {showingStartupView &&
         (savedView ? (
