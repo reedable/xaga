@@ -439,6 +439,38 @@ it.each([
   }
 );
 
+it.each([
+  { panelOpen: false, dotHidden: false },
+  { panelOpen: true, dotHidden: true },
+])(
+  "hides the active-filter dot only while the panel is open (panelOpen=$panelOpen)",
+  async ({ panelOpen, dotHidden }) => {
+    selectFilter("unread", "");
+    await act(async () =>
+      root.render(
+        <Sidebar
+          onAddFeed={vi.fn()}
+          onAddTopic={vi.fn()}
+          onEditFeed={vi.fn()}
+          onEditTopic={vi.fn()}
+          onEditSite={vi.fn()}
+          filterPanelOpen={panelOpen}
+          onFilterPanelOpenChange={vi.fn()}
+        />
+      )
+    );
+    const trigger = container.querySelector(
+      '[data-testid="sidebar-filter-trigger"]'
+    )!;
+    expect(
+      trigger
+        .querySelector(".MuiBadge-badge")
+        ?.classList.contains("MuiBadge-invisible")
+    ).toBe(dotHidden);
+    expect(trigger.getAttribute("aria-label")).toContain("filter active");
+  }
+);
+
 it("moves focus into the panel from the button and back on Escape", async () => {
   function Host() {
     const [open, setOpen] = useState(false);

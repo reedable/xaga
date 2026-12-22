@@ -2,7 +2,7 @@
   border-radius: 50%;
 
   /* As in Mail, an open panel fills the circle with the accent color and a white
-     icon. The active-filter dot turns white so it stays visible on the fill. */
+     icon. The active-filter dot is hidden while the panel is open. */
   &.Open {
     background-color: var(--accent-fill);
     /* The fill sits inside the capsule's outline, as in Mail, so the capsule
@@ -16,10 +16,6 @@
 
     svg {
       color: #fff;
-    }
-
-    :global(.MuiBadge-badge) {
-      background-color: #fff;
     }
   }
 }
