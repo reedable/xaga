@@ -72,15 +72,25 @@ const render = (items: ShortcutNode[] = nodes) => {
     )
   );
 };
-const button = (label: string) =>
-  document.querySelector<HTMLButtonElement>(
-    `[data-testid="shortcut-actions"][data-target-title="${label}"]`
-  )!;
+const row = (label: string) =>
+  document.querySelector<HTMLElement>(`[data-target-title="${label}"]`)!;
+/** A secondary click on the row. Returns whether the browser's menu is kept away. */
+async function contextMenu(label: string) {
+  const event = new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    clientX: 12,
+    clientY: 34,
+  });
+  await act(async () => row(label).dispatchEvent(event));
+  return event.defaultPrevented;
+}
+const menuOpen = () => !!document.querySelector('[role="menu"]');
 async function click(element: HTMLElement) {
   await act(async () => element.click());
 }
 async function groupAction(title: string, action: string) {
-  await click(button(title));
+  await contextMenu(title);
   const item = [
     ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
   ].find((item) => item.getAttribute("data-testid") === action)!;
@@ -167,7 +177,8 @@ it("keeps failed mutations visible and disables organization in read-only mode",
   expect(container.textContent).toContain("Research");
   mocks.readOnly = true;
   await render();
-  expect(button("Research").disabled).toBe(true);
+  expect(await contextMenu("Research")).toBe(false);
+  expect(menuOpen()).toBe(false);
   await click(container.querySelector<HTMLElement>("[aria-expanded]")!);
   expect(
     container.querySelector("[aria-expanded]")?.getAttribute("aria-expanded")
@@ -223,16 +234,19 @@ it("accepts a drop into a collapsed group, expands it after saving, and keeps ro
 
 it("opens a single group action menu with visible labels and keyboard dismissal", async () => {
   await render();
-  const trigger = button("Research");
+  const trigger =
+    row("Research").querySelector<HTMLElement>("[aria-expanded]")!;
   trigger.focus();
   await act(async () =>
     trigger.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      new KeyboardEvent("keydown", {
+        key: "ContextMenu",
+        bubbles: true,
+        cancelable: true,
+      })
     )
   );
-  // Native button activation produces a click after Enter in the browser.
-  await click(trigger);
-  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  expect(menuOpen()).toBe(true);
   expect(
     [...document.querySelectorAll('[role="menuitem"]')].map((item) =>
       item.getAttribute("data-testid")
@@ -244,8 +258,9 @@ it("opens a single group action menu with visible labels and keyboard dismissal"
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
     )
   );
-  expect(trigger.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(trigger);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 500)));
+  expect(menuOpen()).toBe(false);
   expect(mocks.organizePins).not.toHaveBeenCalled();
 });
 it("opens the group's rename dialog from its labeled action", async () => {
@@ -269,10 +284,8 @@ it.each<PinTarget>([
     await render([
       { reference, title: "Pinned target", unreadCount: 3, savedCount: 0 },
     ]);
-    const trigger = button("Pinned target");
-    trigger.focus();
-    await click(trigger);
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(await contextMenu("Pinned target")).toBe(true);
+    expect(menuOpen()).toBe(true);
     const items = [
       ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
     ];
@@ -287,7 +300,7 @@ it.each<PinTarget>([
 );
 it("moves a shortcut through its menu and disables that menu when read-only", async () => {
   await render();
-  await click(button("Article"));
+  await contextMenu("Article");
   await click(
     [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
       (item) => item.getAttribute("data-testid") === "move-shortcut"
@@ -304,7 +317,7 @@ it("moves a shortcut through its menu and disables that menu when read-only", as
   });
   mocks.readOnly = true;
   await render();
-  expect(button("Article").disabled).toBe(true);
+  expect(await contextMenu("Article")).toBe(false);
 });
 
 it("keeps descendant elements mounted when their group collapses and reopens", async () => {

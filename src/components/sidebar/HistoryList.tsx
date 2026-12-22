@@ -11,9 +11,8 @@ import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useHistoryCounts } from "../../providers/HistoryCountsContext";
 import { matchesCount, nameMatches } from "../../utils/collectionCounts";
 import { useLibraryMatches } from "../../providers/LibraryMatchesContext";
-import CollectionActions from "./CollectionActions";
-import RowActions from "./RowActions";
-import rowCss from "./RowActions.module.css";
+import CollectionContextMenu from "./CollectionContextMenu";
+import RowCount from "./RowCount";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
 
@@ -65,7 +64,12 @@ export default function HistoryList({
       {rows.map(({ period, collection }) => {
         const id = historyPeriodId(period);
         return (
-          <div key={collection.id} className={rowCss.Row}>
+          <CollectionContextMenu
+            key={collection.id}
+            name={collection.title}
+            target={{ type: "history", id }}
+            enabled={indexing}
+          >
             <SidebarEntity
               testId={collection.id}
               component="div"
@@ -75,18 +79,11 @@ export default function HistoryList({
               onSelectCollection={() => selectHistoryPeriod(period)}
               renderSecondaryAction={
                 indexing
-                  ? () => (
-                      <RowActions collection={collection}>
-                        <CollectionActions
-                          name={collection.title}
-                          target={{ type: "history", id }}
-                        />
-                      </RowActions>
-                    )
+                  ? () => <RowCount collection={collection} />
                   : undefined
               }
             />
-          </div>
+          </CollectionContextMenu>
         );
       })}
     </ExpandableList>

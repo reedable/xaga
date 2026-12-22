@@ -44,36 +44,6 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-
-      > .NodeActions {
-        position: absolute;
-        right: 0;
-        display: flex;
-        opacity: 0;
-
-        .NodeActionButton {
-          margin: 0 0.5rem 0 0;
-        }
-      }
-
-      /* Focus elsewhere in the row (such as the group button) does not show actions. */
-      &:hover,
-      &:has(> .NodeActions .NodeActionButton:focus-visible),
-      &[data-actions-open="true"] {
-        > .NodeActions {
-          opacity: 1;
-
-          svg {
-            background-color: var(--surface-sidebar);
-            border-radius: 1rem;
-          }
-        }
-
-        /* Retain the count's layout space and screen-reader text while actions show. */
-        .NodeCount {
-          opacity: 0;
-        }
-      }
     }
 
     .GroupChildrenContainer {

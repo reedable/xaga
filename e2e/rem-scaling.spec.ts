@@ -68,7 +68,10 @@ test("menus, dialogs, and settings are styled in rem", async ({ page }) => {
   await waitForCaptureReady(page);
   await page.getByTestId("sidebar-filter-trigger").click();
   await page.getByTestId("sidebar-topics-toggle").click();
-  await page.getByTestId("collection-actions").first().click();
+  await control(page, "list", "sidebar-topics-list")
+    .getByRole("button")
+    .first()
+    .click({ button: "right" });
   await page.getByTestId("edit-row-collection").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   expect(await pixelDeclarations(page)).toEqual([]);

@@ -1,4 +1,4 @@
-import { ChevronRight, MoreVert } from "@mui/icons-material";
+import { ChevronRight } from "@mui/icons-material";
 import {
   Alert,
   Collapse,
@@ -13,10 +13,8 @@ import {
   TextField,
 } from "@mui/material";
 import { Button } from "../controls/Button";
-import { IconButton } from "../controls/IconButton";
 import {
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -25,7 +23,6 @@ import {
   type DragEvent,
   type ReactNode,
 } from "react";
-import { flushSync } from "react-dom";
 import {
   listShortcutDestinations,
   pinKey,
@@ -46,6 +43,7 @@ import cx from "../../utils/cx";
 import css from "./ShortcutTree.module.css";
 import HighlightedName from "./HighlightedName";
 import Dropdown from "../Dropdown";
+import { useRowContextMenu } from "./useRowContextMenu";
 
 const DRAG_TYPE = "application/x-xaga-pin";
 
@@ -93,12 +91,8 @@ export default function ShortcutTree({
   const [moveDialog, setMoveDialog] = useState<ShortcutNode>();
   const [conflict, setConflict] = useState<string>();
   const [destination, setDestination] = useState("");
-  const actionMenuId = useId();
-
-  const [actionMenu, setActionMenu] = useState<{
-    anchor: HTMLElement;
-    node: ShortcutNode;
-  }>();
+  const rowMenu = useRowContextMenu<ShortcutNode>();
+  const actionMenu = rowMenu.opened?.value;
 
   useEffect(() => {
     if (createRequest) {
@@ -261,44 +255,6 @@ export default function ShortcutTree({
     }
   }
 
-  function actions(node: ShortcutNode) {
-    const open =
-      !!actionMenu &&
-      pinKey(actionMenu.node.reference) === pinKey(node.reference);
-    const label = node.reference.type === "group" ? "folder" : "favorite";
-    const smart = node.reference.type === "smart-folder";
-
-    return (
-      <span className={css.NodeActions}>
-        <span
-          title={
-            node.reference.type === "group"
-              ? "Folder actions"
-              : "Favorite actions"
-          }
-        >
-          <IconButton
-            className={css.NodeActionButton}
-            size="small"
-            data-testid="shortcut-actions"
-            data-target-title={node.title}
-            aria-label={`Actions for ${label} ${node.title}`}
-            aria-haspopup="menu"
-            aria-expanded={open}
-            aria-controls={open ? actionMenuId : undefined}
-            // Saved criteria stay inspectable in a read-only library.
-            disabled={(readOnly && !smart) || busy}
-            onClick={(event) =>
-              setActionMenu({ anchor: event.currentTarget, node })
-            }
-          >
-            <MoreVert fontSize="small" />
-          </IconButton>
-        </span>
-      </span>
-    );
-  }
-
   function render(nodes: ShortcutNode[], depth = 0): ReactNode {
     return nodes.map((node) => {
       const group =
@@ -335,11 +291,12 @@ export default function ShortcutTree({
                 ? ({ "--shortcut-heading-depth": depth } as CSSProperties)
                 : undefined
             }
-            data-actions-open={
-              (actionMenu &&
-                pinKey(actionMenu.node.reference) === pinKey(node.reference)) ||
-              undefined
-            }
+            data-target-title={node.title}
+            {...rowMenu.bind(
+              node,
+              // Saved criteria stay inspectable in a read-only library.
+              (readOnly && node.reference.type !== "smart-folder") || busy
+            )}
           >
             {group ? (
               <ListItemButton
@@ -373,7 +330,6 @@ export default function ShortcutTree({
                 )}
               </div>
             )}
-            {actions(node)}
           </div>
 
           {group && (
@@ -398,7 +354,7 @@ export default function ShortcutTree({
     });
   }
 
-  const targetEdit = actionMenu && editAction?.(actionMenu.node);
+  const targetEdit = actionMenu && editAction?.(actionMenu);
 
   return (
     <>
@@ -416,25 +372,20 @@ export default function ShortcutTree({
         )}
       </div>
 
-      <Menu
-        id={actionMenuId}
-        anchorEl={actionMenu?.anchor}
-        open={!!actionMenu}
-        onClose={() => setActionMenu(undefined)}
-      >
-        {actionMenu?.node.reference.type === "group" && [
+      <Menu {...rowMenu.menuProps}>
+        {actionMenu?.reference.type === "group" && [
           <MenuItem
             data-testid="add-group"
             key="add"
             disabled={readOnly || busy}
             onClick={() => {
-              if (actionMenu?.node.reference.type !== "group") return;
+              if (actionMenu?.reference.type !== "group") return;
               setConflict(undefined);
               setTitleDialog({
-                parent: actionMenu.node.reference.id,
+                parent: actionMenu.reference.id,
                 title: "",
               });
-              setActionMenu(undefined);
+              rowMenu.close();
             }}
           >
             Add folder
@@ -444,31 +395,31 @@ export default function ShortcutTree({
             key="rename"
             disabled={readOnly || busy}
             onClick={() => {
-              if (actionMenu?.node.reference.type !== "group") return;
+              if (actionMenu?.reference.type !== "group") return;
               setConflict(undefined);
               setTitleDialog({
-                id: actionMenu.node.reference.id,
+                id: actionMenu.reference.id,
                 parent: null,
-                title: actionMenu.node.title,
+                title: actionMenu.title,
               });
-              setActionMenu(undefined);
+              rowMenu.close();
             }}
           >
             Rename folder
           </MenuItem>,
         ]}
-        {actionMenu?.node.reference.type === "smart-folder" && (
+        {actionMenu?.reference.type === "smart-folder" && (
           <MenuItem
             data-testid="edit-smart-folder"
             disabled={busy}
             onClick={() => {
-              const reference = actionMenu.node.reference;
+              const reference = actionMenu.reference;
               const folder = folders.find(
                 (value) =>
                   reference.type === "smart-folder" && value.id === reference.id
               );
               if (folder) setEditing(folder);
-              setActionMenu(undefined);
+              rowMenu.close();
             }}
           >
             {readOnly ? "View criteria" : "Edit Smart Folder"}
@@ -479,10 +430,8 @@ export default function ShortcutTree({
             data-testid="edit-shortcut-target"
             disabled={busy}
             onClick={() => {
-              const anchor = actionMenu?.anchor;
               // The dialog returns focus to whatever holds it as it opens.
-              flushSync(() => setActionMenu(undefined));
-              anchor?.focus();
+              rowMenu.close();
               targetEdit.run();
             }}
           >
@@ -495,9 +444,9 @@ export default function ShortcutTree({
           onClick={() => {
             if (!actionMenu) return;
             setConflict(undefined);
-            setMoveDialog(actionMenu.node);
+            setMoveDialog(actionMenu);
             setDestination("");
-            setActionMenu(undefined);
+            rowMenu.close();
           }}
         >
           Move to…
@@ -507,16 +456,16 @@ export default function ShortcutTree({
           disabled={readOnly || busy}
           onClick={() => {
             if (!actionMenu) return;
-            const reference = actionMenu.node.reference;
+            const reference = actionMenu.reference;
             if (reference.type === "group")
               void edit({ action: "removeGroup", id: reference.id });
             else void execute(() => setPin(reference, false));
-            setActionMenu(undefined);
+            rowMenu.close();
           }}
         >
-          {actionMenu?.node.reference.type === "group"
+          {actionMenu?.reference.type === "group"
             ? "Remove folder"
-            : actionMenu?.node.reference.type === "smart-folder"
+            : actionMenu?.reference.type === "smart-folder"
               ? "Remove Smart Folder"
               : "Remove favorite"}
         </MenuItem>

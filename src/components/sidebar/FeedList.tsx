@@ -7,10 +7,9 @@ import { type Feed } from "../../types";
 import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
-import CollectionActions from "./CollectionActions";
-import RowActions from "./RowActions";
+import CollectionContextMenu from "./CollectionContextMenu";
+import RowCount from "./RowCount";
 import HeaderAddIcon from "./HeaderAddIcon";
-import rowCss from "./RowActions.module.css";
 
 type FeedListProps = {
   isExpanded?: boolean;
@@ -68,24 +67,21 @@ export default function FeedList({
       )}
     >
       {sortedFeeds.map((feed) => (
-        <div key={feed.id} className={rowCss.Row}>
+        <CollectionContextMenu
+          key={feed.id}
+          name={feed.title}
+          target={{ type: "feed", id: feed.id }}
+          onEdit={() => onEditFeed(feed)}
+        >
           <SidebarEntity
             component="div"
             collection={feed}
             icon={FeedIcon}
             selected={feedId === feed.id}
             onSelectCollection={handleSelectFeed}
-            renderSecondaryAction={() => (
-              <RowActions collection={feed}>
-                <CollectionActions
-                  name={feed.title}
-                  target={{ type: "feed", id: feed.id }}
-                  onEdit={() => onEditFeed(feed)}
-                />
-              </RowActions>
-            )}
+            renderSecondaryAction={() => <RowCount collection={feed} />}
           />
-        </div>
+        </CollectionContextMenu>
       ))}
     </ExpandableList>
   );

@@ -109,35 +109,20 @@ test("Tab and Shift+Tab traverse virtual rows and leave the list at its boundari
   await list
     .getByRole("button", { name: "Collection 00", exact: true })
     .focus();
-  // Each row has two stops: the collection, then its actions.
-  const rowActions = (index: number) =>
-    list.getByLabel(
-      `Actions for Collection ${String(index).padStart(2, "0")}`,
-      {
-        exact: true,
-      }
-    );
-  for (let index = 1; index < 80; index++) {
-    await page.keyboard.press("Tab");
-    await expect(rowActions(index - 1)).toBeFocused();
-    await page.keyboard.press("Tab");
-    const row = list.getByRole("button", {
+  // Each row has one stop: the collection.
+  const rowAt = (index: number) =>
+    list.getByRole("button", {
       name: `Collection ${String(index).padStart(2, "0")}`,
       exact: true,
     });
-    await expect(row).toBeFocused();
-    await expect(row).toBeInViewport();
+  for (let index = 1; index < 80; index++) {
+    await page.keyboard.press("Tab");
+    await expect(rowAt(index)).toBeFocused();
+    await expect(rowAt(index)).toBeInViewport();
   }
   for (let index = 78; index >= 0; index--) {
     await page.keyboard.press("Shift+Tab");
-    await expect(rowActions(index)).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
-    await expect(
-      list.getByRole("button", {
-        name: `Collection ${String(index).padStart(2, "0")}`,
-        exact: true,
-      })
-    ).toBeFocused();
+    await expect(rowAt(index)).toBeFocused();
   }
   await page.keyboard.press("Shift+Tab");
   await expect(control(page, "button", "add-topic")).toBeFocused();
@@ -145,8 +130,6 @@ test("Tab and Shift+Tab traverse virtual rows and leave the list at its boundari
   await list
     .getByRole("button", { name: "Collection 79", exact: true })
     .focus();
-  await page.keyboard.press("Tab");
-  await expect(rowActions(79)).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(list.locator(":focus")).toHaveCount(0);
 });

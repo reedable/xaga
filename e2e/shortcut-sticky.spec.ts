@@ -72,8 +72,7 @@ async function stacked(page: Page, ids: string[]) {
     .toBe(true);
 }
 async function action(page: Page, id: string, actionId: string) {
-  await heading(page, id).hover();
-  await control(heading(page, id), "button", "shortcut-actions").click();
+  await groupButton(page, id).click({ button: "right" });
   await control(page, "menuitem", actionId).click();
 }
 
@@ -93,19 +92,11 @@ for (const [height, theme] of [
     const accessible = await groupButton(page, "research").ariaSnapshot();
     await heading(page, "research").hover();
     expect(await groupButton(page, "research").ariaSnapshot()).toBe(accessible);
-    const actions = control(
-      heading(page, "research"),
-      "button",
-      "shortcut-actions"
-    );
-    await actions.click();
+    await groupButton(page, "research").click({ button: "right" });
     await expect(page.getByRole("menu")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(actions).toBeFocused();
+    await expect(groupButton(page, "research")).toBeFocused();
     await page.mouse.move(1000, 400);
-    await groupButton(page, "research").focus();
-    await page.keyboard.press("Tab");
-    await expect(actions).toBeFocused();
     const image = testInfo.outputPath(`sticky-${height}.png`);
     await page.screenshot({ path: image });
     await testInfo.attach("sticky-groups", {
@@ -417,9 +408,8 @@ test("read-only shortcut groups retain expansion and sticky context", async ({
   await waitForCaptureReady(page);
   await scrollGroup(page, "research", 300);
   await stacked(page, ["research", "background", "sources"]);
-  await expect(
-    control(heading(page, "research"), "button", "shortcut-actions")
-  ).toBeDisabled();
+  await groupButton(page, "research").click({ button: "right" });
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await groupButton(page, "research").click();
   await expect(groupButton(page, "research")).toHaveAttribute(
     "aria-expanded",
