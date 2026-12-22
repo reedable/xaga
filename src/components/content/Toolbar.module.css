@@ -62,8 +62,9 @@
 }
 
 /* The capsule is 2rem tall and Restore 1.5rem, which leaves 0.25rem above and
-   below; the end gets the same. */
-.Restore {
+   below; the end gets the same. The element selector outranks MUI's own
+   `margin: 0` on the button, whatever order the stylesheets load in. */
+button.Restore {
   margin-inline-end: 0.25rem;
 }
 
