@@ -430,17 +430,16 @@ For an open article, choose **Share → Add to Favorites**, select **Top level**
 or a folder in **Favorite destination**, and click **Add**. The favorite
 appears under **Favorites** in the sidebar.
 
-Right-click a row under **Topics**, **Feeds**, **Sites**, or **Favorites** to open
+Right-click a row under **Topics**, **Feeds**, **Sites**, **Tags**, or **Favorites** to open
 its context menu, or Control-click it, or focus it and press the Menu key or
 **Shift+F10**. Choose **Edit** to edit it, or **Add “name” to Favorites**, or
 **Move “name” in Favorites** once it has one. Press Escape or click elsewhere to
 close the menu, and focus returns to the row. A secondary click does not select
 the row. The menu never deletes a collection; use the **Edit** button above the
 list for that. The **Edit** button also offers every other action on the open
-collection, so it remains available when the sidebar is hidden. For a tag, choose
-its three-dot button in **Tags**, or its **Edit** button when exactly one tag is
-open, and choose **Add “name” to Favorites** or **Move “name” in Favorites**. To
-rename, merge, or delete the tag, choose **Edit “name”**. Opening a tag favorite selects only
+collection, so it remains available when the sidebar is hidden. The **Edit**
+button for a tag is available when exactly one tag is open. Choose **Edit “name”**
+on a tag to rename, merge, or delete it. Opening a tag favorite selects only
 that tag. In a read-only library you can open a tag
 favorite but not change it. The edit form shows the current
 favorite location. Choose another location and save to move the favorite, or

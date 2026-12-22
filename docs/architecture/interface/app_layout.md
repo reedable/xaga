@@ -63,13 +63,12 @@ Existing height-dependent Sidebar rendering and the hidden-Sidebar collection
 selector are retained. The selector is a multiple-choice
 [`Dropdown`](../../conventions/interface/ui_styling.md#dropdowns).
 
-Feed, Topic, Site, History, and Favorites rows in the Sidebar have no actions
+Feed, Topic, Site, Tag, History, and Favorites rows in the Sidebar have no actions
 button. A secondary click, Control-click, or the Menu key or Shift+F10 on the
 focused row opens a context menu (`useRowContextMenu`) at the pointer or the row,
 without selecting the row. Escape or an outside click closes it and returns focus
 to the row. The menu is a convenience that offers no action that deletes a
-collection; the Edit button remains the source of every collection action. Tag
-rows keep their actions button.
+collection; the Edit button remains the source of every collection action.
 
 The remaining `ReadingSpace` container has a zero minimum width so flex content
 cannot impose its intrinsic width on the surrounding columns. Its inner width,
