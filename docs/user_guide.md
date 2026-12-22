@@ -162,8 +162,10 @@ In **Settings → General**, turn on **Record reading history** for the open
 library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
 **Last 30 days**, **YTD**, and prior years with visits. Opening an article from
 one of these Collections keeps its previous visit time. With document indexing
-on, open a Collection's three-dot menu and choose **Add to Favorites** to keep it
-in Favorites. To remove it, choose **Move in Favorites**, then **No favorite**.
+on, open a Collection's context menu and choose **Add “name” to Favorites** to
+keep it in Favorites. To remove it, choose **Move “name” in Favorites**, then
+**No favorite**. You can also choose the Collection's **Edit** button above the
+list and set its **Favorite destination**.
 
 Back and Forward resume from your saved position after you reopen the library.
 
@@ -428,13 +430,17 @@ For an open article, choose **Share → Add to Favorites**, select **Top level**
 or a folder in **Favorite destination**, and click **Add**. The favorite
 appears under **Favorites** in the sidebar.
 
-The three-dot menu of a feed, Topic, or site under **Favorites** can also edit
-it. Each row under **Topics**, **Feeds**, and **Sites** has a three-dot menu, shown
-when you point at the row or Tab to it, with **Edit** and **Add “name” to
-Favorites**, or **Move “name” in Favorites** once it has one. Use the same dropdown when adding or editing a feed or Topic, or opening
-**Site Settings**. For a tag, open its actions menu
-in **Tags** and choose **Add “name” to Favorites** or **Move “name” in
-Favorites**. To rename or delete the tag, choose **Edit “name”**. Opening a tag favorite selects only
+Right-click a row under **Topics**, **Feeds**, **Sites**, or **Favorites** to open
+its context menu, or Control-click it, or focus it and press the Menu key or
+**Shift+F10**. Choose **Edit** to edit it, or **Add “name” to Favorites**, or
+**Move “name” in Favorites** once it has one. Press Escape or click elsewhere to
+close the menu, and focus returns to the row. A secondary click does not select
+the row. The menu never deletes a collection; use the **Edit** button above the
+list for that. The **Edit** button also offers every other action on the open
+collection, so it remains available when the sidebar is hidden. For a tag, choose
+its three-dot button in **Tags**, or its **Edit** button when exactly one tag is
+open, and choose **Add “name” to Favorites** or **Move “name” in Favorites**. To
+rename, merge, or delete the tag, choose **Edit “name”**. Opening a tag favorite selects only
 that tag. In a read-only library you can open a tag
 favorite but not change it. The edit form shows the current
 favorite location. Choose another location and save to move the favorite, or
@@ -488,8 +494,9 @@ A Smart Folder lists the articles and annotations that match criteria you choose
 
 The folder follows your **All**, **Unread**, or **Saved** choice, as other
 collections do, and shows the matching count beside its name. The list stays as it is while you read; use **Refresh** to update it.
-Use the folder's three-dot menu to **Edit Smart Folder**, **Move to…** another
-folder, or **Remove Smart Folder**. Removing it keeps the matching articles and
+Open the folder's context menu to **Edit Smart Folder**, **Move to…** another
+folder, or **Remove Smart Folder**. Its **Edit** button above the list offers the
+criteria, a **Favorite destination**, and **Delete**. Removing it keeps the matching articles and
 annotations.
 
 Xaga names the affected Smart Folders before you delete a Topic or Tag or merge

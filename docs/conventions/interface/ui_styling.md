@@ -15,6 +15,8 @@ component builds its own `Select`, `NativeSelect`, or `TextField select`.
 - It accepts the `Select` props except `variant` and `size`. Use `multiple` for
   several choices, `native` with `<option>` children for a native menu, and
   `displayEmpty` for an empty value that has its own item.
+- `compact` sets the regular control size, `1.5rem` tall with `0.8125rem` text.
+  The default is the larger field used by form dropdowns.
 - `label` shows a visible label above the field and names the control, so a
   labeled dropdown needs no `aria-label`. Otherwise pass `aria-label` or
   `SelectDisplayProps`. Keep `role="combobox"` and `data-testid` where tests

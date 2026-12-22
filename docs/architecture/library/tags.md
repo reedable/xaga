@@ -241,11 +241,11 @@ internally; they cannot advance or retire newer progress.
 
 Sidebar tag rows and responsive header options share one actions menu and
 prefilled edit dialog. In the Sidebar, the actions button takes the count's
-place on row hover, keyboard focus of the button, or an open menu, as on
-shortcut rows. Topic, Feed, and Site rows do the same with a menu of **Edit**
-and the shortcut action, and History rows with the shortcut action alone. The
-shortcut action reads **Add to Shortcuts** or **Move in Shortcuts** by whether the
-pin exists. In the responsive
+place on row hover, keyboard focus of the button, or an open menu. Topic, Feed,
+Site, and History rows have no such button: a secondary click opens a context
+menu of **Edit** (not on History rows) and the shortcut action. The shortcut
+action reads **Add “name” to Favorites** or **Move “name” in Favorites** by whether
+the pin exists. In the responsive
 menu, actions appear on hover or focus. Both remain available on touch devices,
 where the button sits beside the count. Sidebar controls and the responsive menu
 provide Tab access to actions. Enter/form submission renames; Cancel/Escape

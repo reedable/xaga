@@ -63,8 +63,8 @@ of the underlying content.
 
 The Edit button in the ListView header is the one place that offers every action
 on the open collection, and the only one left when the Sidebar is hidden. It
-appears for a Feed, Topic, Site, Smart Folder, History Collection, and a Tag
-list that selects exactly one Tag. A list of several Tags, or of none, has no
+appears for a Feed, Topic, Site, and Smart Folder, and, with indexing on, for a
+History Collection and a Tag list that selects exactly one Tag. A list of several Tags, or of none, has no
 Edit button. Each Edit dialog offers a **Favorite destination**:
 
 - Feed, Topic, Site, and Tag: **No favorite** removes the favorite and a folder
@@ -83,7 +83,7 @@ Read-only libraries disable every change.
 
 The ListView footer holds the actions that apply to the whole list. In Trash it
 shows **Empty Trash**, styled as destructive, where other lists show **Mark all
-read**. A list of one article has no footer. Add later bulk actions to the footer.
+read**. An article-scoped list has no footer. Add later bulk actions to the footer.
 
 ## Date groups
 
