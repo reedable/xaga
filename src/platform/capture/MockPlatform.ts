@@ -1927,7 +1927,10 @@ export class MockPlatform implements Platform {
   setLibrary: Platform["setLibrary"] = async () =>
     this.unsupported("Library selection");
   refreshAllFeeds: Platform["refreshAllFeeds"] = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The slow scenario holds a refresh open long enough to inspect it.
+    await new Promise((resolve) =>
+      setTimeout(resolve, this.scenario === "refresh-slow" ? 3000 : 100)
+    );
     this.refreshAttempts += 1;
     if (this.scenario === "refresh-refused")
       throw {
