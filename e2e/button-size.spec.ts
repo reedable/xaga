@@ -34,3 +34,24 @@ test("toolbar icon buttons are 2rem squares from the theme", async ({
   expect(box?.width).toBeCloseTo(32, 1);
   expect(box?.height).toBeCloseTo(32, 1);
 });
+
+test("every button in a toolbar capsule fills the capsule", async ({
+  page,
+}) => {
+  await startCapture(page);
+  const rows = await page.evaluate(() =>
+    [...document.querySelectorAll("[class*='Capsule']")].flatMap((capsule) => {
+      const outer = capsule.getBoundingClientRect();
+      return [...capsule.querySelectorAll("button")].map((button) => {
+        const box = button.getBoundingClientRect();
+        return {
+          name: button.getAttribute("aria-label") ?? button.textContent,
+          height: box.height,
+          capsule: outer.height,
+        };
+      });
+    })
+  );
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) expect(row.height, row.name ?? "").toBe(row.capsule);
+});
