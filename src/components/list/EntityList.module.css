@@ -93,12 +93,7 @@
 
       .CollectionSelect {
         flex-grow: 1;
-        font-size: 0.8125em;
         margin: 0.25rem 0;
-
-        fieldset {
-          border: none;
-        }
       }
 
       .RefreshButton {

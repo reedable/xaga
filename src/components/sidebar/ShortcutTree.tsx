@@ -45,6 +45,7 @@ import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import cx from "../../utils/cx";
 import css from "./ShortcutTree.module.css";
 import HighlightedName from "./HighlightedName";
+import Dropdown from "../Dropdown";
 
 const DRAG_TYPE = "application/x-xaga-pin";
 
@@ -597,17 +598,11 @@ export default function ShortcutTree({
       >
         <DialogTitle>Move {moveDialog?.title} to…</DialogTitle>
         <DialogContent>
-          <TextField
-            select
+          <Dropdown
             data-testid="shortcut-destination"
             label="Destination"
-            margin="normal"
-            slotProps={{
-              select: { displayEmpty: true },
-              inputLabel: { shrink: true },
-            }}
+            displayEmpty
             value={destination}
-            fullWidth
             disabled={busy}
             onChange={(event) => {
               setConflict(undefined);
@@ -632,7 +627,7 @@ export default function ShortcutTree({
                   {group.title}
                 </MenuItem>
               ))}
-          </TextField>
+          </Dropdown>
           {moveDialog && conflict && <Alert severity="error">{conflict}</Alert>}
         </DialogContent>
 

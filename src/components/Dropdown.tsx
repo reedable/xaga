@@ -1,9 +1,11 @@
 import {
+  InputLabel,
   Select,
   SvgIcon,
   type SelectProps,
   type SvgIconProps,
 } from "@mui/material";
+import { useId } from "react";
 import cx from "../utils/cx";
 import capsule from "./CapsuleField.module.css";
 import css from "./Dropdown.module.css";
@@ -25,20 +27,52 @@ function PopUpChevrons(props: SvgIconProps) {
   );
 }
 
-/** Every single-choice dropdown in the app. Style it here, not at call sites.
- *  CapsuleField styles the field inside it, so the capsule classes sit on a
- *  wrapper and not on the Select itself. */
+export type DropdownProps<T> = Omit<
+  SelectProps<T>,
+  "variant" | "size" | "label"
+> & {
+  /** A visible label above the field. It names the control for assistive
+   *  technology, so a labeled Dropdown needs no `aria-label`. */
+  label?: string;
+};
+
+/** Every dropdown in the app: single-choice, multiple-choice (`multiple`), or
+ *  native-option (`native`). Style it here, not at call sites. CapsuleField
+ *  styles the field inside it, so the capsule classes sit on a wrapper and not
+ *  on the Select itself. */
 export default function Dropdown<T = unknown>({
   className,
+  label,
+  labelId,
+  inputProps,
+  native,
   ...props
-}: Omit<SelectProps<T>, "variant" | "size">) {
+}: DropdownProps<T>) {
+  const id = useId();
+  const nativeId = `${id}-native`;
+  const labelElementId = labelId ?? `${id}-label`;
   return (
     <div className={cx(capsule.CapsuleField, css.Dropdown, className)}>
+      {label && (
+        <InputLabel
+          id={labelElementId}
+          htmlFor={native ? nativeId : undefined}
+          className={css.Label}
+          disabled={props.disabled}
+        >
+          {label}
+        </InputLabel>
+      )}
       <Select<T>
         fullWidth
         IconComponent={PopUpChevrons}
         size="small"
         variant="standard"
+        native={native}
+        labelId={label && !native ? labelElementId : labelId}
+        inputProps={
+          native && label ? { id: nativeId, ...inputProps } : inputProps
+        }
         {...props}
       />
     </div>

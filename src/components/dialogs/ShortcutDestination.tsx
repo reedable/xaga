@@ -1,8 +1,8 @@
 /* oxlint-disable react/only-export-components -- shared destination control and its selection helpers */
-import { TextField } from "@mui/material";
 import { useCallback, useState } from "react";
 import { errorMessage, isAppError, type AppError } from "../../platform/errors";
 import { usePins } from "../../providers/PinsContext";
+import Dropdown from "../Dropdown";
 import {
   listShortcutDestinations,
   pinKey,
@@ -81,21 +81,14 @@ export default function ShortcutDestination({
   const { tree } = usePins();
   const groups = listShortcutDestinations(tree);
   return (
-    <TextField
-      select
+    <Dropdown
+      native
       label="Favorite destination"
       autoFocus={autoFocus}
-      fullWidth
       value={value}
       onChange={(event) => onChange(event.target.value)}
       disabled={disabled}
-      slotProps={{
-        select: {
-          native: true,
-          inputProps: { "data-testid": "shortcut-location" },
-        },
-        inputLabel: { shrink: true },
-      }}
+      inputProps={{ "data-testid": "shortcut-location" }}
     >
       {allowNone && <option value={noShortcut}>No favorite</option>}
       <option value={topLevel}>Top level</option>
@@ -110,6 +103,6 @@ export default function ShortcutDestination({
           {title}
         </option>
       ))}
-    </TextField>
+    </Dropdown>
   );
 }
