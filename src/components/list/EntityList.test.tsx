@@ -1,5 +1,23 @@
+const library = vi.hoisted(() => ({
+  readOnly: false,
+  folderIds: [] as string[],
+}));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
-  useLibraryReadOnly: () => false,
+  useLibraryReadOnly: () => library.readOnly,
+}));
+vi.mock("../../providers/SmartFoldersContext", () => ({
+  useSmartFolders: () => ({
+    folders: library.folderIds.map((id) => ({
+      id,
+      name: "Fixture folder",
+      criteria: EMPTY_CRITERIA,
+    })),
+    hasLoaded: true,
+    status: new Map(),
+    editing: undefined,
+    setEditing: vi.fn(),
+    editSmartFolder: vi.fn(),
+  }),
 }));
 const appearance = vi.hoisted(() => ({
   showSidebar: true,
@@ -9,6 +27,7 @@ vi.mock("../../hooks/useAppearance", () => ({
   useAppearance: () => appearance,
 }));
 import type { CollectionFilter } from "../../collectionFilter";
+import { EMPTY_CRITERIA } from "../../smartFolders";
 import type { TagMerge } from "../../domain";
 import type { ShortcutNode } from "../../utils/projectPinTree";
 import {
@@ -1451,4 +1470,19 @@ it("offers no Edit button when several Tags or none are selected", async () => {
   expect(container.querySelector('[data-testid="edit-collection"]')).toBeNull();
   await act(async () => route.selectTags([]));
   expect(container.querySelector('[data-testid="edit-collection"]')).toBeNull();
+});
+
+it("names a Smart Folder's Edit button View criteria only in a read-only library", async () => {
+  library.folderIds = ["folder"];
+  const label = () =>
+    container
+      .querySelector('[data-testid="edit-collection"]')
+      ?.getAttribute("aria-label");
+  await render({ smartFolderId: "folder" }, true);
+  expect(label()).toBe("Edit");
+  library.readOnly = true;
+  await render({ smartFolderId: "folder" }, true);
+  expect(label()).toBe("View criteria");
+  library.readOnly = false;
+  library.folderIds = [];
 });
