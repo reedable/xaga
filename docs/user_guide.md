@@ -197,6 +197,11 @@ deletion of the articles and their annotations.
 
 ## Adjust the columns and Search
 
+Select **Show Sidebar**, beside Refresh, to hide or show the sidebar. It does the
+same as **Show Sidebar** in the **View** menu on macOS. With the sidebar hidden,
+the same button group appears above the article list, with the collection's
+**Edit** button when it has one.
+
 Drag the right edge of the sidebar or article list to change its width. Each
 column resizes independently. Sidebar group labels stay on one line; hover over
 a shortened label to see its full name. The sidebar ranges from `15rem` to `22.5rem` and

@@ -59,7 +59,11 @@ it("emits the Xaga reader's bounded compact-title treatment", () => {
   expect(compact).toContain("animation-name: header__h1--scale;");
   expect(compact).toContain("animation-timeline: scroll(nearest);");
   expect(compact).toContain(
-    "border-top: 2px solid var(--lliw-semanticColor__color--link);"
+    "border-top-color: var(--lliw-semanticColor__color--link);"
+  );
+  // The spacer reserves the same progress-rule height as the heading.
+  expect(compact).toContain(
+    "body>header>.xaga-reader-heading>h1::after, body>header>h1[aria-hidden]::after { border-top: 2px solid transparent; content: ''; display: block; height: 3px; }"
   );
   expect(compact).toContain(
     "body>header>h1[aria-hidden] { display: none; @media (prefers-reduced-motion: no-preference) { display: block;"

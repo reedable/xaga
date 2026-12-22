@@ -15,8 +15,6 @@
 .LibraryRow .SwitchButton {
   white-space: nowrap;
   flex-shrink: 0;
-  text-transform: none;
-  padding-inline: 0.875rem;
 }
 
 .General .SectionHeading {

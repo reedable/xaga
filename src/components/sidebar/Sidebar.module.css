@@ -24,6 +24,12 @@
 
 .Sidebar {
   --width: var(--sidebar-width, var(--sidebar-width-default));
+  /* Where a section's plus button sits from the right edge, in the header and
+     in the short form factor's selector row alike. The plus glyph's right edge
+     lines up with the counts below, which end 1rem from the edge. The small
+     IconButton adds 0.3125rem of padding, and the 1rem Add glyph has 0.2083rem
+     of its own inset. */
+  --header-action-inset: calc(1rem - 0.3125rem - 0.2083rem);
 
   box-sizing: border-box;
   display: flex;
@@ -40,11 +46,11 @@
     gap: 0.5rem;
     justify-content: flex-end;
     /* The right inset keeps Refresh centered over the section header + icons. */
-    padding: 0.75rem 0.6875rem 0.5rem 0;
+    padding: var(--toolbar-inset-top) 0.6875rem 0.625rem 0;
     width: 100%;
   }
 
-  /* The filter and refresh controls share one ToolbarCapsule. */
+  /* The filter, refresh and Sidebar controls share one ToolbarCapsule. */
   .ButtonGroup {
     /* Sit above the window title bar's drag surface. */
     z-index: 10;
@@ -96,7 +102,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.5rem 0.75rem;
+    padding: 0.5rem var(--header-action-inset) 0.5rem 0.75rem;
     flex-shrink: 0;
 
     > :first-child {

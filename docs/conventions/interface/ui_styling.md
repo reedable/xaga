@@ -24,3 +24,13 @@ component builds its own `Select`, `NativeSelect`, or `TextField select`.
 
 `Autocomplete` fields are text-filtered comboboxes, not dropdowns, and are
 outside this rule.
+
+## Buttons
+
+`src/theme/appTheme.ts` defines button size and shape for every MUI `Button`.
+Its `small`, `medium`, and `large` sizes match the macOS 27 push-button
+control sizes small, regular, and large: heights of `1.25rem`, `1.5rem`, and
+`1.75rem`, with `0.8125rem` text from regular up. Choose a size with the
+`size` prop. Do not restate a button's height, padding, or font size in a
+component or CSS module. `IconButton` and `ToggleButton` are outside this
+theme entry; their toolbar styling lives in `ToolbarControls`.

@@ -14,9 +14,10 @@ import { SHORTCUTS } from "../../Shortcuts";
 import { isEntry, isTopic, type TopicSort } from "../../types";
 import cx from "../../utils/cx";
 import MissingShortcutsButton from "../sidebar/MissingShortcutsButton";
+import SidebarToggle from "../sidebar/SidebarToggle";
 import { TagActions } from "../TagActions";
 import Dropdown from "../Dropdown";
-import { ToolbarCircleButton } from "../ToolbarControls";
+import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
 import css from "./EntityList.module.css";
 
 import type { useEntityListData } from "./useEntityListData";
@@ -147,31 +148,50 @@ export function EntityListHeader({
 
         {isSelectableHeader && (
           <div className={css.HeadingControl}>
-            <span
-              title={
-                readOnly && tagIds === undefined && !smartFolderId
-                  ? "This library is read-only"
-                  : "Refresh"
-              }
-              className={css.RefreshControl}
-            >
-              <IconButton
-                className={cx(
-                  css.RefreshButton,
-                  refreshSpin && css.RefreshLoading
-                )}
-                size="small"
-                data-testid="refresh-collection"
-                aria-label="Refresh collection"
-                disabled={
-                  tagIds === undefined &&
-                  ((readOnly && !smartFolderId) || refreshSpin || loadingFeeds)
+            <ToolbarCapsule className={css.ButtonGroup}>
+              {handleEdit && (
+                <IconButton
+                  title="Edit"
+                  aria-label="Edit"
+                  className={css.EditButton}
+                  data-testid="edit-collection"
+                  size="small"
+                  onClick={handleEdit}
+                >
+                  <Settings sx={{ fontSize: "1rem" }} />
+                </IconButton>
+              )}
+
+              <span
+                title={
+                  readOnly && tagIds === undefined && !smartFolderId
+                    ? "This library is read-only"
+                    : "Refresh"
                 }
-                onClick={handleRefresh}
+                className={css.RefreshControl}
               >
-                <Refresh fontSize="small" />
-              </IconButton>
-            </span>
+                <IconButton
+                  className={cx(
+                    css.RefreshButton,
+                    refreshSpin && css.RefreshLoading
+                  )}
+                  size="small"
+                  data-testid="refresh-collection"
+                  aria-label="Refresh collection"
+                  disabled={
+                    tagIds === undefined &&
+                    ((readOnly && !smartFolderId) ||
+                      refreshSpin ||
+                      loadingFeeds)
+                  }
+                  onClick={handleRefresh}
+                >
+                  <Refresh fontSize="small" />
+                </IconButton>
+              </span>
+
+              <SidebarToggle className={css.ToggleButton} />
+            </ToolbarCapsule>
 
             <Dropdown<string[]>
               className={css.CollectionSelect}

@@ -39,7 +39,8 @@
     align-items: flex-start;
     display: flex;
     flex-direction: column;
-    padding: 0.75rem 0 0 0;
+    /* The bottom keeps the rows below where they were. */
+    padding: var(--toolbar-inset-top) 0 0.125rem 0;
 
     .HeadingWrapper {
       align-items: center;
@@ -50,7 +51,8 @@
 
       /* Keep interactive controls above the overlapping titlebar drag surface. */
       .EditButton,
-      .RefreshControl {
+      .RefreshControl,
+      .ToggleButton {
         position: relative;
         z-index: 10;
       }
@@ -77,17 +79,17 @@
         flex-direction: column;
         width: 100%;
 
-        .RefreshControl {
-          align-self: flex-end;
-        }
-
-        .RefreshButton {
-          margin-right: 0.25rem;
-        }
-
         & > div {
           margin-left: -0.75rem;
           margin-right: -0.125rem;
+        }
+
+        /* Edit, Refresh and the Sidebar toggle share one ToolbarCapsule, over
+           the titlebar's drag surface. */
+        .ButtonGroup {
+          align-self: flex-end;
+          margin: 0 0.25rem 0 0;
+          z-index: 10;
         }
       }
 

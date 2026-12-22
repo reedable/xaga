@@ -41,3 +41,12 @@ button.Circle {
   height: 2rem;
   width: 2rem;
 }
+
+/* Half the capsule's height, centered. */
+.Divider {
+  align-self: center;
+  background-color: var(--control-border);
+  flex-shrink: 0;
+  height: 1rem;
+  width: 0.0625rem;
+}
