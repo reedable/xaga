@@ -181,6 +181,26 @@ export function libraryFilter(page: Page) {
   return page.locator('input[name="library-filter"]');
 }
 
+/**
+ * Choose a Tag in the Filter library field from the keyboard. Tags load after
+ * the field appears, so wait for the option before moving to it; keys pressed
+ * earlier would find nothing to choose.
+ */
+export async function chooseLibraryTag(
+  page: Page,
+  search: string,
+  tag: string
+) {
+  const library = control(page, "combobox", "filter-library");
+  await library.fill(search);
+  await expect(
+    page.getByRole("option", { name: tag, exact: true })
+  ).toBeVisible();
+  await library.press("ArrowDown");
+  await library.press("Enter");
+  return library;
+}
+
 /** Show the Sidebar's filter panel, if it is hidden. */
 export async function openFilterPanel(page: Page) {
   const trigger = control(page, "button", "sidebar-filter-trigger");
