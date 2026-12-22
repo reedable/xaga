@@ -7,10 +7,9 @@ import { type Topic } from "../../types";
 import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
-import CollectionActions from "./CollectionActions";
-import RowActions from "./RowActions";
+import CollectionContextMenu from "./CollectionContextMenu";
+import RowCount from "./RowCount";
 import HeaderAddIcon from "./HeaderAddIcon";
-import rowCss from "./RowActions.module.css";
 
 type TopicListProps = {
   isExpanded?: boolean;
@@ -68,24 +67,21 @@ export default function TopicList({
       )}
     >
       {sortedTopics.map((topic) => (
-        <div key={topic.id} className={rowCss.Row}>
+        <CollectionContextMenu
+          key={topic.id}
+          name={topic.title}
+          target={{ type: "topic", id: topic.id }}
+          onEdit={() => onEditTopic(topic)}
+        >
           <SidebarEntity
             component="div"
             collection={topic}
             icon={TopicIcon}
             selected={topicId === topic.id}
             onSelectCollection={handleSelectTopic}
-            renderSecondaryAction={() => (
-              <RowActions collection={topic}>
-                <CollectionActions
-                  name={topic.title}
-                  target={{ type: "topic", id: topic.id }}
-                  onEdit={() => onEditTopic(topic)}
-                />
-              </RowActions>
-            )}
+            renderSecondaryAction={() => <RowCount collection={topic} />}
           />
-        </div>
+        </CollectionContextMenu>
       ))}
     </ExpandableList>
   );

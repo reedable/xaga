@@ -11,11 +11,7 @@ const away = (page: Page) => page.mouse.move(1000, 400);
 const folderRow = (page: Page) =>
   page.locator('[data-group-heading="research"]');
 const shortcutRow = (page: Page) =>
-  page
-    .getByTestId("shortcut-actions")
-    .locator("xpath=ancestor::div[1]")
-    .and(page.locator(":not([data-group-heading])"))
-    .first();
+  page.locator("[data-target-title]:not([data-group-heading])").first();
 
 async function start(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -28,26 +24,19 @@ async function start(page: Page) {
 }
 
 function parts(row: Locator) {
-  // Hidden-inclusive: an open menu marks the rest of the page inert for assistive technology.
-  const actions = control(row, "button", "shortcut-actions", true);
   return {
-    actions,
-    // The row's CSS fades this wrapper, not the button itself.
-    shown: actions.locator("xpath=../.."),
     count: row.locator("[data-collection-count]").locator(".."),
-    primary: row
-      .locator(
-        'a, [role="button"], button:not([data-testid="shortcut-actions"])'
-      )
-      .first(),
+    primary: row.locator('a, [role="button"], button').first(),
   };
 }
+
+const menu = (page: Page) => page.getByRole("menu");
 
 for (const [kind, rowOf] of [
   ["folder", folderRow],
   ["shortcut", shortcutRow],
 ] as const) {
-  test(`${kind} actions replace the unread count only on hover, button focus, or an open menu`, async ({
+  test(`a ${kind} row has no actions button, keeps its count on hover, and opens a context menu`, async ({
     page,
   }) => {
     await start(page);
@@ -55,50 +44,49 @@ for (const [kind, rowOf] of [
     // Measure where the row stays: hovering scrolls an off-screen row into view.
     await row.scrollIntoViewIfNeeded();
     await expect(row).toBeVisible();
-    const { actions, shown, count, primary } = parts(row);
+    const { count, primary } = parts(row);
     await expect(count).toBeVisible();
     const space = await count.boundingBox();
-    const text = await count.textContent();
-
-    await away(page);
-    await expect(shown).toHaveCSS("opacity", "0");
-    await expect(count).toHaveCSS("opacity", "1");
+    const expanded = await primary.getAttribute("aria-expanded");
 
     await row.hover();
-    await expect(shown).toHaveCSS("opacity", "1");
-    await expect(count).toHaveCSS("opacity", "0");
+    await expect(count).toHaveCSS("opacity", "1");
     expect(await count.boundingBox()).toEqual(space);
-    expect(await count.textContent()).toBe(text);
+    await expect(
+      page.getByRole("button", {
+        name: /^(Folder|Favorite) actions|^Actions for/,
+      })
+    ).toHaveCount(0);
 
-    // Focus on another control in the row keeps the count visible.
+    // A secondary click opens the menu without selecting or toggling the row.
+    await primary.click({ button: "right" });
+    await expect(menu(page)).toBeVisible();
+    await expect(primary).not.toHaveAttribute("aria-current", /.*/);
+    if (expanded !== null)
+      await expect(primary).toHaveAttribute("aria-expanded", expanded);
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toHaveCount(0);
+    await expect(primary).toBeFocused();
+
+    // The context-menu key opens it for the focused row.
     await away(page);
     await primary.focus();
-    await expect(primary).toBeFocused();
-    await expect(shown).toHaveCSS("opacity", "0");
-    await expect(count).toHaveCSS("opacity", "1");
-
-    await page.keyboard.press("Tab");
-    await expect(actions).toBeFocused();
-    await expect(shown).toHaveCSS("opacity", "1");
-    await expect(count).toHaveCSS("opacity", "0");
-
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("menu")).toBeVisible();
-    await away(page);
-    await expect(shown).toHaveCSS("opacity", "1");
-    await expect(count).toHaveCSS("opacity", "0");
-
+    await page.keyboard.press("ContextMenu");
+    await expect(menu(page)).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("menu")).toHaveCount(0);
-    await actions.blur();
-    await expect(shown).toHaveCSS("opacity", "0");
-    await expect(count).toHaveCSS("opacity", "1");
+    await expect(menu(page)).toHaveCount(0);
+    await expect(primary).toBeFocused();
+
+    // An outside click closes it and returns focus to the row.
+    await primary.click({ button: "right" });
+    await expect(menu(page)).toBeVisible();
+    await page.mouse.click(1000, 400);
+    await expect(menu(page)).toHaveCount(0);
+    await expect(primary).toBeFocused();
   });
 }
 
-test("tag actions replace the count as shortcut actions do", async ({
-  page,
-}, testInfo) => {
+test("tag actions replace the count on hover", async ({ page }, testInfo) => {
   await start(page);
   await control(page, "button", "sidebar-tags-toggle").click();
   const tag = control(page, "button", "tag-row", true).first();
@@ -154,32 +142,33 @@ for (const [section, name] of [
   ["feeds", "Field notes"],
   ["sites", "fieldnotes.example"],
 ] as const) {
-  test(`${section} rows offer Edit and Shortcut from a menu`, async ({
+  test(`${section} rows offer Edit and Shortcut from a context menu`, async ({
     page,
   }) => {
     await page.goto("/");
     await waitForCaptureReady(page);
     await control(page, "button", `sidebar-${section}-toggle`).click();
     const list = control(page, "list", `sidebar-${section}-list`, true);
-    const actions = list
-      .getByTestId("collection-actions")
-      .and(page.getByLabel(`Actions for ${name}`, { exact: true }));
-    const row = list.getByRole("listitem").filter({ hasText: name });
-    await away(page);
-    await expect(actions).toHaveCSS("opacity", "0");
-    await row.hover();
-    await expect(actions).toHaveCSS("opacity", "1");
+    const row = list.getByRole("button", { name, exact: true });
+    await expect(page.getByLabel(`Actions for ${name}`)).toHaveCount(0);
 
-    // Cancelling either dialog returns focus to the button.
-    for (const item of ["edit-row-collection", "collection-shortcut"]) {
-      await actions.click();
+    // Cancelling either dialog returns focus to the row, whether the menu
+    // opened by pointer or by keyboard.
+    for (const [index, item] of [
+      "edit-row-collection",
+      "collection-shortcut",
+    ].entries()) {
+      if (index) {
+        await row.focus();
+        await page.keyboard.press("ContextMenu");
+      } else await row.click({ button: "right" });
       await expect(page.getByRole("menuitem")).toHaveCount(2);
       await control(page, "menuitem", item).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       await control(dialog, "button", "cancel").click();
       await expect(dialog).toHaveCount(0);
-      await expect(actions).toBeFocused();
+      await expect(row).toBeFocused();
     }
 
     // A saved shortcut appears under Shortcuts.
@@ -190,8 +179,7 @@ for (const [section, name] of [
     );
     const pinned = await shortcut.count();
     await control(page, "button", `sidebar-${section}-toggle`).click();
-    await row.hover();
-    await actions.click();
+    await row.click({ button: "right" });
     await control(page, "menuitem", "collection-shortcut").click();
     await page
       .getByTestId("shortcut-location")
@@ -216,19 +204,16 @@ for (const [section, name, label] of [
     if (!(await shortcut.count())) {
       await control(page, "button", `sidebar-${section}-toggle`).click();
       const list = control(page, "list", `sidebar-${section}-list`);
-      await list.getByRole("button", { name, exact: true }).hover();
-      await list.getByLabel(`Actions for ${name}`, { exact: true }).click();
+      await list
+        .getByRole("button", { name, exact: true })
+        .click({ button: "right" });
       await control(page, "menuitem", "collection-shortcut").click();
       await page.getByTestId("shortcut-location").selectOption("root");
       await control(page, "button", "save-shortcut").click();
       await control(page, "button", "sidebar-shortcuts-toggle").click();
     }
 
-    await shortcut.hover();
-    const actions = shortcuts.locator(
-      `[data-testid="shortcut-actions"][data-target-title="${name}"]`
-    );
-    await actions.click();
+    await shortcut.click({ button: "right" });
     const edit = control(page, "menuitem", "edit-shortcut-target");
     await expect(edit).toHaveText(label);
     await expect(control(page, "menuitem", "move-shortcut")).toBeVisible();
@@ -238,6 +223,6 @@ for (const [section, name, label] of [
     await expect(dialog).toBeVisible();
     await control(dialog, "button", "cancel").click();
     await expect(dialog).toHaveCount(0);
-    await expect(actions).toBeFocused();
+    await expect(shortcut).toBeFocused();
   });
 }

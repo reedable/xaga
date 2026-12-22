@@ -44,11 +44,7 @@ async function chooseReadStatus(page: Page, value: string) {
 }
 
 async function folderAction(page: Page, action: string) {
-  const row = folderShortcut(page).locator(
-    "xpath=ancestor::*[.//*[@data-testid='shortcut-actions']][1]"
-  );
-  await row.hover();
-  await row.getByTestId("shortcut-actions").click();
+  await folderShortcut(page).click({ button: "right" });
   await page.getByTestId(action).click();
 }
 
