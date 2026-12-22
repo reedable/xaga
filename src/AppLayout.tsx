@@ -292,11 +292,18 @@ export function AppLayout({
         <TitleBar className={css.TitleBar} />
 
         <div ref={appRef} className={css.App}>
-          {showSidebar && !autoHideSidebar && (
+          <Collapse
+            className={css.SidebarCollapse}
+            in={showSidebar && !autoHideSidebar}
+            orientation="horizontal"
+            timeout={animate ? 300 : 0}
+            easing="cubic-bezier(0.4, 0, 0.2, 1)"
+            unmountOnExit
+          >
             <div
               id="sidebar-column"
               className={css.SidebarColumn}
-              inert={articleModalOpen}
+              inert={articleModalOpen || !showSidebar}
             >
               <Sidebar
                 libraryBadgeRef={libraryBadgeRef}
@@ -322,7 +329,7 @@ export function AppLayout({
                 defaultProperty="--sidebar-width-default"
               />
             </div>
-          )}
+          </Collapse>
 
           <div
             id="entity-list-column"

@@ -80,3 +80,41 @@ test("the hidden-Sidebar button group keeps the collection Edit button", async (
   const toggleBox = (await toggle.boundingBox())!;
   expect(editBox.x + editBox.width).toBeLessThanOrEqual(toggleBox.x);
 });
+
+test("the Sidebar slides its width when motion is allowed, and the List View header changes at once", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await startCapture(page);
+  const column = page.locator("#sidebar-column");
+  const full = (await column.boundingBox())!.width;
+  const listColumn = page.locator("#entity-list-column");
+  const listWidth = (await listColumn.boundingBox())!.width;
+  await control(page, "button", "sidebar-toggle").click();
+
+  // The header already offers the List View's own group, while the Sidebar
+  // is still on its way out and cannot take focus.
+  await expect(control(page, "button", "refresh-collection")).toBeVisible();
+  await expect(column).toHaveAttribute("inert", "");
+  await expect
+    .poll(async () => (await column.boundingBox())?.width ?? 0)
+    .toBeLessThan(full);
+  const mid = (await column.boundingBox())?.width ?? 0;
+  expect(mid).toBeGreaterThan(0);
+
+  // Each column keeps its own width throughout; the Sidebar's does not
+  // change theirs.
+  expect((await listColumn.boundingBox())!.width).toBeCloseTo(listWidth, 0);
+
+  await expect(column).toHaveCount(0);
+  await expect(page.getByTestId("sidebar-column-resize")).toHaveCount(0);
+
+  await control(page, "button", "sidebar-toggle").click();
+  await expect
+    .poll(async () => (await column.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(0);
+  await expect
+    .poll(async () => (await column.boundingBox())?.width ?? 0)
+    .toBeCloseTo(full, 0);
+  await expect(column).not.toHaveAttribute("inert", "");
+});

@@ -23,9 +23,10 @@ function SidebarIcon(props: SvgIconProps) {
   );
 }
 
-/** The Sidebar button group and the List View button group each hold a toggle,
- *  and only one is mounted at a time. A press made from the keyboard hands
- *  focus to the toggle that mounts next, so focus does not fall to the page. */
+/** The Sidebar button group and the List View button group each hold a toggle.
+ *  The hidden Sidebar stays mounted, but inert, while it slides away. A press
+ *  made from the keyboard hands focus to the toggle that can take it, so focus
+ *  does not fall to the page. */
 let focusHandoff: { shown: boolean; expires: number } | undefined;
 const focusHandoffMs = 2000;
 
@@ -40,7 +41,10 @@ export default function SidebarToggle({ className }: { className?: string }) {
     const handoff = focusHandoff;
     if (!handoff) return;
     if (handoff.expires < Date.now()) focusHandoff = undefined;
-    else if (handoff.shown === showSidebar) {
+    else if (
+      handoff.shown === showSidebar &&
+      !button.current?.closest("[inert]")
+    ) {
       focusHandoff = undefined;
       button.current?.focus();
     }
