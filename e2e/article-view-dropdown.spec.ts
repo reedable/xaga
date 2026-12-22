@@ -1,0 +1,29 @@
+import { expect, openArticle, test } from "./fixtures";
+
+for (const width of [1400, 520]) {
+  test(`article view dropdown is 1.5rem and has no rule before Refresh at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/?scenario=feed-article-view");
+    await openArticle(page, "A garden for every season");
+    const view = page.getByTestId("article-view");
+    const box = await view.evaluate((element) => {
+      const root = element.matches(".MuiInputBase-root")
+        ? element
+        : element.querySelector(".MuiInputBase-root")!;
+      const style = getComputedStyle(element.parentElement!);
+      return {
+        height: root.getBoundingClientRect().height,
+        rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+        ruleWidth: style.borderInlineEndWidth,
+      };
+    });
+    expect(box.height).toBeCloseTo(1.5 * box.rem, 1);
+    expect(box.ruleWidth).toBe("0px");
+    const refresh = view.locator("xpath=../..").getByTestId("refresh");
+    await expect(refresh).toBeVisible();
+    const refreshBox = await refresh.boundingBox();
+    expect(refreshBox!.height).toBeGreaterThan(box.height);
+  });
+}
