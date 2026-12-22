@@ -12,12 +12,23 @@ type Opened<T> = {
 
 const FOCUSABLE = "button, [role='button'], a[href], [tabindex='0']";
 
+/** The row's own control: the row itself when it takes focus, else the first inside. */
+function focusTarget(row: HTMLElement) {
+  return row.hasAttribute("tabindex")
+    ? row
+    : row.querySelector<HTMLElement>(FOCUSABLE);
+}
+
 /**
  * Context menus for rows. A secondary click, Control-click, or the context-menu
  * key (Shift+F10 elsewhere) on a row opens the menu, and closing it returns
  * focus to the row. Spread `bind(value)` on the row's element; render the menu
  * beside the rows, not inside one, so the menu's own events do not reach a row.
  */
+export type RowContextMenu<T = undefined> = ReturnType<
+  typeof useRowContextMenu<T>
+>;
+
 export function useRowContextMenu<T = undefined>() {
   const [opened, setOpened] = useState<Opened<T>>();
 
@@ -31,7 +42,7 @@ export function useRowContextMenu<T = undefined>() {
         setOpened({
           value,
           position: { top: event.clientY, left: event.clientX },
-          focus: event.currentTarget.querySelector<HTMLElement>(FOCUSABLE),
+          focus: focusTarget(event.currentTarget),
         });
       },
       onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -56,7 +67,7 @@ export function useRowContextMenu<T = undefined>() {
             event.target instanceof HTMLElement &&
             event.target.matches(FOCUSABLE)
               ? event.target
-              : row.querySelector<HTMLElement>(FOCUSABLE),
+              : focusTarget(row),
         });
       },
     };

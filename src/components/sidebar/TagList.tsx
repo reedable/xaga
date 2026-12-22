@@ -7,12 +7,10 @@ import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import { useLibraryMatches } from "../../providers/LibraryMatchesContext";
 import { findCounts, sortCollections } from "../../utils/collectionCounts";
-import cx from "../../utils/cx";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
-import { TagActions } from "../TagActions";
-import RowActions from "./RowActions";
-import css from "./RowActions.module.css";
+import { TagContextMenu } from "../TagActions";
+import RowCount from "./RowCount";
 
 export default function TagList({
   tags,
@@ -65,8 +63,8 @@ export default function TagList({
     >
       {!hasLoaded && <Typography role="status">Loading tags…</Typography>}
 
-      {options.map(({ tag, ...counted }) => (
-        <div key={tag.id} className={cx("TagActionRow", css.Row)}>
+      {options.map(({ tag, ...counted }) => {
+        const row = (
           <SidebarEntity
             component="div"
             testId="tag-row"
@@ -84,18 +82,17 @@ export default function TagList({
             }
             // Choosing a tag replaces the selection; choosing it again keeps it.
             onSelectCollection={() => selectTags([tag.id])}
-            renderSecondaryAction={
-              definitions.some((item) => item.id === tag.id)
-                ? () => (
-                    <RowActions collection={counted}>
-                      <TagActions tag={tag} />
-                    </RowActions>
-                  )
-                : undefined
-            }
+            renderSecondaryAction={() => <RowCount collection={counted} />}
           />
-        </div>
-      ))}
+        );
+        return definitions.some((item) => item.id === tag.id) ? (
+          <TagContextMenu key={tag.id} tag={tag}>
+            {row}
+          </TagContextMenu>
+        ) : (
+          <div key={tag.id}>{row}</div>
+        );
+      })}
     </ExpandableList>
   );
 }

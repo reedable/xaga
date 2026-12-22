@@ -134,24 +134,19 @@ test("Tab and Shift+Tab traverse virtual rows and leave the list at its boundari
   await expect(list.locator(":focus")).toHaveCount(0);
 });
 
-test("tag rows retain Tab order between selection and actions", async ({
-  page,
-}) => {
+test("tag rows have one Tab stop each", async ({ page }) => {
   await page.goto("/");
   await waitForCaptureReady(page);
   await control(page, "button", "sidebar-tags-toggle").click();
   const list = control(page, "list", "sidebar-tags-list");
   const choices = list.getByTestId("tag-row");
-  const actions = list.locator("[data-tag-action]");
   await expect(choices).toHaveCount(2);
-  await expect(actions).toHaveCount(2);
+  await expect(list.getByRole("button", { name: /^Actions for/ })).toHaveCount(
+    0
+  );
   await choices.first().focus();
   await page.keyboard.press("Tab");
-  await expect(actions.first()).toBeFocused();
-  await page.keyboard.press("Tab");
   await expect(choices.last()).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(actions.first()).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(choices.first()).toBeFocused();
 });

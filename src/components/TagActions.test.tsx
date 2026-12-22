@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PinsContext } from "../providers/PinsContext";
 import type { PinNode, PinTarget } from "../pins";
 import { EMPTY_CRITERIA } from "../smartFolders";
-import { TagActions } from "./TagActions";
+import { TagContextMenu } from "./TagActions";
 
 const mocks = vi.hoisted(() => ({
   readTagStatus: vi.fn(),
@@ -71,11 +71,24 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
 });
-async function menu() {
-  await act(async () => root.render(<TagActions tag={tag} />));
+const Row = () => (
+  <TagContextMenu tag={tag}>
+    <button type="button">Row</button>
+  </TagContextMenu>
+);
+/** A secondary click on the Tag's row. */
+async function openMenu() {
   await act(async () =>
-    container.querySelector<HTMLButtonElement>("button")!.click()
+    container
+      .querySelector("button")!
+      .dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true })
+      )
   );
+}
+async function menu() {
+  await act(async () => root.render(<Row />));
+  await openMenu();
 }
 async function dialog() {
   await menu();
@@ -136,12 +149,10 @@ it("refuses another rename while transitioning and in read-only mode", async () 
   const item = document.querySelector('[role="menuitem"]')!;
   expect(item.getAttribute("data-testid")).toBe("edit-tag");
   expect(item.getAttribute("aria-disabled")).toBe("true");
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>("button")!.click()
-  );
+  await openMenu();
   mocks.renaming = [];
   mocks.readOnly = true;
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => root.render(<Row />));
   expect(
     document.querySelector('[role="menuitem"]')?.getAttribute("aria-disabled")
   ).toBe("true");
@@ -154,7 +165,7 @@ it("enables another rename as soon as indexed work completes", async () => {
     document.querySelector('[role="menuitem"]')?.getAttribute("aria-disabled")
   ).toBe("true");
   mocks.renaming = [];
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => root.render(<Row />));
   const item = document.querySelector('[role="menuitem"]')!;
   expect(item.getAttribute("data-testid")).toBe("edit-tag");
   expect(item.getAttribute("aria-disabled")).not.toBe("true");
@@ -219,7 +230,7 @@ it("disables conflicting actions while deleting", async () => {
 it("refuses deletion once the library becomes read-only", async () => {
   await dialog();
   mocks.readOnly = true;
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => root.render(<Row />));
   expect((button("delete-tag") as HTMLButtonElement).disabled).toBe(true);
   expect(mocks.deleteTag).not.toHaveBeenCalled();
 });
@@ -264,10 +275,10 @@ it("cancels a proposed merge without mutation", async () => {
 it("waits for a destination transition and keeps a racing busy response inline", async () => {
   await collision();
   mocks.renaming = ["tag-b"];
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => root.render(<Row />));
   expect(button("merge").disabled).toBe(true);
   mocks.renaming = [];
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => root.render(<Row />));
   mocks.mergeTags.mockRejectedValueOnce({
     code: "tags:busy",
     message: "fixture-busy",
@@ -325,13 +336,11 @@ async function openWithPins(pins: PinNode[], testId: string) {
           organizePins: vi.fn(),
         }}
       >
-        <TagActions tag={tag} />
+        <Row />
       </PinsContext.Provider>
     )
   );
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>("button")!.click()
-  );
+  await openMenu();
   await act(async () =>
     document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.click()
   );

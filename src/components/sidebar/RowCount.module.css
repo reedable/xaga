@@ -1,0 +1,7 @@
+/* A row's count, kept in the layout space the row's secondary action reserves. */
+.Actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 1.875rem;
+}

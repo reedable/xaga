@@ -14,7 +14,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../hooks/useCollectionFilter", () => ({
   useCollectionFilter: () => ({ countKind: mocks.countKind }),
 }));
-vi.mock("../TagActions", () => ({ TagActions: () => null }));
+vi.mock("../TagActions", () => ({
+  TagContextMenu: ({ children }: { children?: React.ReactNode }) => children,
+}));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let root: ReturnType<typeof createRoot>;
 let container: HTMLDivElement;
