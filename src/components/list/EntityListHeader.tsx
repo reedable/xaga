@@ -215,6 +215,13 @@ export function EntityListHeader({
               }}
               onChange={handleCollectionChange}
             >
+              {SHORTCUTS.map((s) => (
+                <MenuItem key={s.id} value={s.id}>
+                  <Typography component="span" variant="body2">
+                    {s.title}
+                  </Typography>
+                </MenuItem>
+              ))}
               {indexing && <ListSubheader>Favorites</ListSubheader>}
               {historyPeriod &&
                 !historyOptions.some(({ id }) => id === selectedScope.id) && (
@@ -225,13 +232,6 @@ export function EntityListHeader({
               {historyOptions.map(({ id, title }) => (
                 <MenuItem key={id} value={id}>
                   {title}
-                </MenuItem>
-              ))}
-              {SHORTCUTS.map((s) => (
-                <MenuItem key={s.id} value={s.id}>
-                  <Typography component="span" variant="body2">
-                    {s.title}
-                  </Typography>
                 </MenuItem>
               ))}
               {indexing && shortcutOptions(shortcutHierarchy)}
