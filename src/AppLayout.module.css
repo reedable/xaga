@@ -20,6 +20,12 @@
   }
 }
 
+/* Collapse animates the Sidebar's width, as it does for inline Search. The
+   Sidebar is in the row, so the other columns follow it. */
+.SidebarCollapse {
+  flex-shrink: 0;
+}
+
 .SidebarColumn {
   --sidebar-width: var(--sidebar-width-default);
   position: relative;
