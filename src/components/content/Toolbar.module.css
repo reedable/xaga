@@ -242,39 +242,18 @@
   width: 20rem;
   max-width: calc(100vw - 2rem);
 
-  /* The comment is a bordered field. Its label rests inside the empty field
-     and floats above it once there is text. */
+  /* The comment is a bordered field; its placeholder names it. */
   :global(.MuiInputBase-root) {
     background-color: var(--surface-content);
     border: 0.0625rem solid var(--control-border);
     border-radius: 0.5rem;
+    font-size: 0.8125rem;
     padding: 0.125rem 0.625rem;
   }
 
   :global(.MuiInputBase-root)::before,
   :global(.MuiInputBase-root)::after {
     display: none;
-  }
-
-  :global(.MuiInputLabel-root) {
-    color: var(--text-secondary);
-    font-size: 0.9375rem;
-    transform: translate(0.6875rem, 0.25rem);
-    z-index: 1;
-  }
-
-  :global(.MuiInputLabel-root.Mui-focused) {
-    color: var(--text-secondary);
-  }
-
-  /* An empty, unfocused field has no floating label, so it needs no room. */
-  :global(.MuiInputLabel-root:not(.MuiInputLabel-shrink) + .MuiInputBase-root) {
-    margin-top: 0;
-  }
-
-  :global(.MuiInputLabel-shrink) {
-    font-size: 0.8125rem;
-    transform: translate(0, 0);
   }
 }
 
