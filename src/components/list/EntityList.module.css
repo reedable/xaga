@@ -148,6 +148,18 @@
       line-height: 2rem;
       margin: 0;
       padding: 0 1.25rem;
+      position: relative;
+
+      /* The same inset rule that separates the rows. */
+      &::after {
+        border-bottom: var(--border);
+        bottom: 0;
+        content: "";
+        left: 1.25rem;
+        pointer-events: none;
+        position: absolute;
+        right: 1.25rem;
+      }
     }
 
     /* Each row is an inset tile; a short rule separates it from the next. */
