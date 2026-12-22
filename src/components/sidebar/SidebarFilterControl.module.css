@@ -5,6 +5,10 @@
      icon. The active-filter dot turns white so it stays visible on the fill. */
   &.Open {
     background-color: var(--accent-fill);
+    /* The fill sits inside the capsule's outline, as in Mail, so the capsule
+       reads as larger than the button. The button keeps its full hit area. */
+    background-clip: padding-box;
+    border: 0.125rem solid transparent;
 
     &:hover {
       background-color: var(--accent-fill);
