@@ -30,6 +30,24 @@
   }
 }
 
+/* The regular control size: 1.5rem with the border, as a Button. */
+.Compact {
+  font-size: 0.8125rem;
+
+  :global(.MuiInputBase-input.MuiSelect-select),
+  :global(.MuiInputBase-input.MuiNativeSelect-select) {
+    box-sizing: border-box;
+    height: 1.375rem;
+    line-height: 1.375rem;
+    min-height: 0;
+    padding-block: 0;
+  }
+
+  :global(.MuiSelect-icon) {
+    font-size: 1rem;
+  }
+}
+
 .Label {
   color: var(--text-secondary, inherit);
   display: block;
