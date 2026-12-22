@@ -52,7 +52,7 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
   expect(refreshBox.x - (triggerBox.x + triggerBox.width)).toBe(
     forwardBox.x - (backBox.x + backBox.width)
   );
-  await expect(trigger).toHaveAttribute("title", /Library Filter/);
+  await expect(trigger).toHaveAttribute("title", /Library filter/);
 
   await control(page, "button", "add-feed").click();
   const dialog = page.getByRole("dialog").filter({ hasText: "Add Feed" });

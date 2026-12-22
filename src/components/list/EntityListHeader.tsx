@@ -203,7 +203,7 @@ export function EntityListHeader({
                 title={
                   readOnly && tagIds === undefined && !smartFolderId
                     ? "This library is read-only"
-                    : "Refresh Library"
+                    : "Refresh library"
                 }
                 className={css.RefreshControl}
               >
@@ -214,7 +214,7 @@ export function EntityListHeader({
                   )}
                   size="large"
                   data-testid="refresh-collection"
-                  aria-label="Refresh Library"
+                  aria-label="Refresh library"
                   disabled={
                     tagIds === undefined &&
                     ((readOnly && !smartFolderId) ||

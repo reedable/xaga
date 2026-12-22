@@ -840,14 +840,14 @@ export function Toolbar({
           <span
             title={
               embeddingStartupState === "available"
-                ? "Search Library…"
+                ? "Search library…"
                 : "Search unavailable"
             }
           >
             <ToolbarCircleButton
               data-testid="search"
               onClick={handleSearchToggle}
-              aria-label="Search Library…"
+              aria-label="Search library…"
               aria-describedby="search-opens-pane"
               disabled={embeddingStartupState !== "available"}
             >

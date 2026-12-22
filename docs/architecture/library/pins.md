@@ -195,7 +195,7 @@ version mismatch selects read-only mode.
 One choice of **Unread**, **Saved**, or **All** decides which collections the
 sidebar shows, the count beside each, their order, and which items the ListView
 lists. The choices are mutually exclusive. The sidebar toolbar's **Library
-Filter…** button, immediately right of **Refresh Library**, shows and hides a
+filter…** button, immediately right of **Refresh library**, shows and hides a
 panel above All items with the three choices as a segmented radio group and the
 [**Filter library**](#library-filter) input. The choice and the filter apply
 immediately. A dot on the button and its accessible name indicate a choice other

@@ -295,7 +295,7 @@ export function Sidebar({
                 ? "This library is read-only"
                 : refreshing || loading
                   ? "Refresh in progress…"
-                  : "Refresh Library"
+                  : "Refresh library"
             }
             className={css.RefreshWrap}
           >
@@ -303,7 +303,7 @@ export function Sidebar({
               data-testid="refresh"
               className={cx(css.ToolbarButton, refreshing && css.Loading)}
               size="large"
-              aria-label="Refresh Library"
+              aria-label="Refresh library"
               disabled={isLibraryReadOnly || refreshing || loading}
               onClick={() => handleRefreshAllFeeds()}
             >

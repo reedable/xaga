@@ -89,7 +89,7 @@ reconciles its index from the library when you turn indexing back on.
 
 If feeds fail to refresh, a notification shows the number of failures. Choose
 **Details** to read each feed’s name and failure reason. The list scrolls, and the
-notification stays until you dismiss it. Use **Refresh Library** to try again.
+notification stays until you dismiss it. Use **Refresh library** to try again.
 
 ## Revisit an error
 
@@ -107,7 +107,7 @@ limited to 500 groups and 5 MiB, so older groups can disappear as new errors arr
 
 Choose a feed, or choose **All items** at the top of the sidebar to browse across
 your library. To show only what you have not read, open
-[**Library Filter…**](#filter-collections-and-items) at the top of the
+[**Library filter…**](#filter-collections-and-items) at the top of the
 sidebar and choose **Unread**. Then click an article to open it in the reading
 pane.
 
@@ -200,7 +200,7 @@ the articles and their annotations.
 
 ## Adjust the columns and Search
 
-Select **Sidebar…**, the last button in the group after **Refresh Library** and **Library Filter…**, to hide or show the sidebar. It does the
+Select **Sidebar…**, the last button in the group after **Refresh library** and **Library filter…**, to hide or show the sidebar. It does the
 same as **Show Sidebar** in the **View** menu on macOS. With the sidebar hidden,
 the same button group appears above the article list, with the collection's
 **Edit** button when it has one.
@@ -212,7 +212,7 @@ the article list from `20rem` to `30rem`. To resize with the keyboard, Tab to th
 edge, then use **←** and **→**. **Home** selects the minimum width and **End**
 selects the maximum.
 
-Choose **Search Library…** in the reading pane toolbar to open search and search your library. When
+Choose **Search library…** in the reading pane toolbar to open search and search your library. When
 there is room beside the article, Search appears inline. With less room, Search
 opens in a drawer on the right. Resizing the window or columns preserves your
 query, results, and open article. Press **Escape**, use the Search clear button,
@@ -223,7 +223,7 @@ or click outside the drawer to close it and continue reading.
 1. Open an article or stored PDF and click **Article comment and bookmark** in Xaga's toolbar.
 2. Choose a color. For example, choose blue for something you want to revisit.
 3. Choose **All items**, then **Saved** in
-   [**Library Filter…**](#filter-collections-and-items), to find your
+   [**Library filter…**](#filter-collections-and-items), to find your
    bookmark. Saved shows
    articles and PDFs you tagged, bookmarked, or annotated, along with their
    annotations as separate rows.
@@ -257,7 +257,7 @@ saved comments and colors.
 </picture>
 
 The highlight and optional comment form an annotation. Choose **All items**, then
-**Saved** in **Library Filter…**, and click the quoted passage in the list to return to its place in the
+**Saved** in **Library filter…**, and click the quoted passage in the list to return to its place in the
 article. Click the highlight to edit its comment or color. **Remove marking**,
 followed by **Remove**, removes the annotation.
 
@@ -345,7 +345,7 @@ unless you choose another list.
 
 ## Filter collections and items
 
-Click **Library Filter…**, immediately right of **Refresh Library** at the top
+Click **Library filter…**, immediately right of **Refresh library** at the top
 of the sidebar, to show the filter panel above **All items**, and choose what to
 show. Your choice applies to the sidebar and to the open list together:
 
@@ -492,7 +492,7 @@ A Smart Folder lists the articles and annotations that match criteria you choose
 3. Click **Create Smart Folder**, then select it under **Favorites**.
 
 The folder follows your **All**, **Unread**, or **Saved** choice, as other
-collections do, and shows the matching count beside its name. The list stays as it is while you read; use **Refresh Library** to update it.
+collections do, and shows the matching count beside its name. The list stays as it is while you read; use **Refresh library** to update it.
 Open the folder's context menu to **Edit Smart Folder**, **Move to…** another
 folder, or **Remove Smart Folder**. Its **Edit** button above the list offers the
 criteria, a **Favorite destination**, and **Delete**. Removing it keeps the matching articles and
