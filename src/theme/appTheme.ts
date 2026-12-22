@@ -33,13 +33,23 @@ const buttonPadding = {
 };
 
 /**
- * Icon button sizes: square, at the macOS regular and large control heights,
- * and the 2rem toolbar button. Small and medium icon buttons hold an icon and
- * no text; large holds a toolbar icon.
+ * Icon button sizes. Small and medium are macOS icon-only push buttons at the
+ * regular and large control sizes: 38 x 24 pt and 42 x 28 pt. Large is the
+ * 2rem round toolbar button.
  */
 const iconButtonSize = {
-  small: { height: "1.5rem", width: "1.5rem", padding: 0 },
-  medium: { height: "1.75rem", width: "1.75rem", padding: 0 },
+  small: {
+    height: "1.5rem",
+    width: "2.375rem",
+    padding: 0,
+    borderRadius: "var(--radius-capsule)",
+  },
+  medium: {
+    height: "1.75rem",
+    width: "2.625rem",
+    padding: 0,
+    borderRadius: "var(--radius-capsule)",
+  },
   large: { height: "2rem", width: "2rem", padding: 0 },
 };
 
@@ -132,8 +142,8 @@ export function createAppTheme(mode: ThemeMode): Theme {
               transition: "none",
               "&:active": { filter: "brightness(0.9)" },
               "&.Mui-focusVisible": {
-                outline:
-                  "0.1875rem solid color-mix(in srgb, var(--accent) 50%, transparent)",
+                // The system's keyboard focus ring color: a translucent accent.
+                outline: "0.1875rem solid -webkit-focus-ring-color",
                 outlineOffset: 0,
               },
               "&.Mui-disabled": { opacity: 0.5 },
@@ -141,6 +151,14 @@ export function createAppTheme(mode: ThemeMode): Theme {
                 ? {
                     boxShadow: "none",
                     "&:hover": { boxShadow: "none" },
+                    ...(plain && {
+                      backgroundColor: "var(--control-accent)",
+                      color: "#fff",
+                      "&:hover": {
+                        backgroundColor: "var(--control-accent)",
+                        boxShadow: "none",
+                      },
+                    }),
                   }
                 : {
                     backgroundColor: "var(--surface-raised)",
