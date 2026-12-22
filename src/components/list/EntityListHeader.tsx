@@ -84,7 +84,7 @@ export function EntityListHeader({
             key={`pin:${key}`}
             value={`pin:${key}`}
             disabled={!node.target}
-            sx={{ pl: 2 + depth * 2 }}
+            sx={{ pl: 4 + depth * 2 }}
           >
             {node.title}
           </MenuItem>,
@@ -93,12 +93,17 @@ export function EntityListHeader({
       const children = node.children.length
         ? shortcutOptions(node.children, depth + 1)
         : [
-            <MenuItem key={`empty:${key}`} disabled sx={{ pl: 4 + depth * 2 }}>
+            <MenuItem key={`empty:${key}`} disabled sx={{ pl: 6 + depth * 2 }}>
               Empty
             </MenuItem>,
           ];
       return [
-        <ListSubheader key={key} sx={{ pl: 2 + depth * 2 }}>
+        <ListSubheader
+          key={key}
+          data-folder=""
+          disableSticky
+          sx={{ pl: 4 + depth * 2 }}
+        >
           {node.title}
         </ListSubheader>,
         ...children,
@@ -225,12 +230,12 @@ export function EntityListHeader({
               {indexing && <ListSubheader>Favorites</ListSubheader>}
               {historyPeriod &&
                 !historyOptions.some(({ id }) => id === selectedScope.id) && (
-                  <MenuItem value={selectedScope.id}>
+                  <MenuItem value={selectedScope.id} sx={{ pl: 4 }}>
                     {selectedScope.title}
                   </MenuItem>
                 )}
               {historyOptions.map(({ id, title }) => (
-                <MenuItem key={id} value={id}>
+                <MenuItem key={id} value={id} sx={{ pl: 4 }}>
                   {title}
                 </MenuItem>
               ))}
@@ -239,7 +244,11 @@ export function EntityListHeader({
                 !articleOptions.some(
                   (entry) => entry.id === articleScopeId
                 ) && (
-                  <MenuItem value={`article:${articleScopeId}`} disabled>
+                  <MenuItem
+                    value={`article:${articleScopeId}`}
+                    disabled
+                    sx={{ pl: 4 }}
+                  >
                     Loading article…
                   </MenuItem>
                 )}
@@ -255,6 +264,7 @@ export function EntityListHeader({
                     <MenuItem
                       key={`article:${entry.id}`}
                       value={`article:${entry.id}`}
+                      sx={{ pl: 4 }}
                     >
                       <Typography component="span" variant="body2">
                         {entry.title}
@@ -266,7 +276,7 @@ export function EntityListHeader({
               )}
               {indexing &&
                 topics.map((t) => (
-                  <MenuItem key={t.id} value={t.id}>
+                  <MenuItem key={t.id} value={t.id} sx={{ pl: 4 }}>
                     <Typography component="span" variant="body2">
                       {t.title}
                     </Typography>
@@ -274,7 +284,7 @@ export function EntityListHeader({
                 ))}
               {feeds.length > 0 && <ListSubheader>Feeds</ListSubheader>}
               {feeds.map((f) => (
-                <MenuItem key={f.id} value={f.id}>
+                <MenuItem key={f.id} value={f.id} sx={{ pl: 4 }}>
                   <Typography component="span" variant="body2">
                     {f.title}
                   </Typography>
@@ -282,7 +292,9 @@ export function EntityListHeader({
               ))}
               {indexing && <ListSubheader>Tags</ListSubheader>}
               {indexing && (
-                <MenuItem value="tags:all">All items (Tags)</MenuItem>
+                <MenuItem value="tags:all" sx={{ pl: 4 }}>
+                  All items (Tags)
+                </MenuItem>
               )}
               {indexing &&
                 tagOptions.map((tag) => (
@@ -290,6 +302,7 @@ export function EntityListHeader({
                     className="TagActionRow"
                     key={`tag:${tag.id}`}
                     value={`tag:${tag.id}`}
+                    sx={{ pl: 3 }}
                   >
                     <Checkbox
                       checked={tagIds?.includes(tag.id) ?? false}
@@ -320,7 +333,7 @@ export function EntityListHeader({
               )}
               {indexing &&
                 siteOptions.map((site) => (
-                  <MenuItem key={site.id} value={site.id}>
+                  <MenuItem key={site.id} value={site.id} sx={{ pl: 4 }}>
                     <Typography component="span" variant="body2">
                       {site.title}
                     </Typography>
