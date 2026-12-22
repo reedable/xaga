@@ -13,6 +13,19 @@ const surface: Record<ThemeMode, { content: string; raised: string }> = {
 };
 
 /**
+ * Button sizes, from macOS 27 push buttons measured with `NSButton.sizeToFit()`
+ * at control sizes small, regular, and large: heights of 20, 24, and 28 pt,
+ * 13 pt text from regular up, and padding of about 10.5, 12, and 14 pt on
+ * each side. MUI's small, medium, and large buttons take those three sizes.
+ * Every button in Xaga takes its size from here.
+ */
+const buttonSize = {
+  small: { minHeight: "1.25rem", padding: "0 0.625rem", fontSize: "0.6875rem" },
+  medium: { minHeight: "1.5rem", padding: "0 0.75rem", fontSize: "0.8125rem" },
+  large: { minHeight: "1.75rem", padding: "0 0.875rem", fontSize: "0.8125rem" },
+};
+
+/**
  * The MUI theme for the interface chrome. Surface, fill, and separator colors
  * come from the CSS custom properties in index.css, so components and CSS
  * modules share one palette.
@@ -81,7 +94,10 @@ export function createAppTheme(mode: ThemeMode): Theme {
       },
       MuiButton: {
         styleOverrides: {
-          root: { borderRadius: "var(--radius-capsule)" },
+          root: { borderRadius: "var(--radius-capsule)", lineHeight: 1.25 },
+          sizeSmall: buttonSize.small,
+          sizeMedium: buttonSize.medium,
+          sizeLarge: buttonSize.large,
         },
       },
       MuiTabs: {
