@@ -589,6 +589,7 @@ export function EntityList({
         readOnly={readOnly}
         isSelectableHeader={isSelectableHeader}
         handleEdit={handleEdit}
+        editLabel={smartFolder && readOnly ? "View criteria" : "Edit"}
         headerOpen={headerOpen}
         setHeaderOpen={setHeaderOpen}
         headerValues={headerValues}

@@ -43,6 +43,8 @@ type HeaderProps = {
   readOnly: boolean;
   isSelectableHeader: boolean;
   handleEdit: (() => void) | undefined;
+  /** The Edit button's name; a read-only Smart Folder offers only its criteria. */
+  editLabel: string;
   headerOpen: boolean;
   setHeaderOpen: (open: boolean) => void;
   headerValues: string[];
@@ -55,6 +57,7 @@ export function EntityListHeader({
   readOnly,
   isSelectableHeader,
   handleEdit,
+  editLabel,
   headerOpen,
   setHeaderOpen,
   headerValues,
@@ -160,7 +163,8 @@ export function EntityListHeader({
 
             {handleEdit && (
               <ToolbarCircleButton
-                title="Edit"
+                title={editLabel}
+                aria-label={editLabel}
                 className={css.EditButton}
                 data-testid="edit-collection"
                 onClick={handleEdit}
@@ -176,8 +180,8 @@ export function EntityListHeader({
             <ToolbarCapsule className={css.ButtonGroup}>
               {handleEdit && (
                 <IconButton
-                  title="Edit"
-                  aria-label="Edit"
+                  title={editLabel}
+                  aria-label={editLabel}
                   className={css.EditButton}
                   data-testid="edit-collection"
                   size="large"
