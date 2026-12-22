@@ -18,7 +18,7 @@ permissions:
 jobs:
   prepare:
     name: Prepare release source
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     permissions:
       statuses: write
       contents: read
@@ -217,7 +217,7 @@ jobs:
   publish:
     name: Push and create draft
     needs: build
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     permissions:
       statuses: write
       contents: write

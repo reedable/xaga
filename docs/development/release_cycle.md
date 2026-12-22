@@ -324,15 +324,18 @@ resulting Git tree with the proposed merge. If the trees match, the required
 leaves full verification in effect.
 
 For other PRs, including release-branch PRs, GitHub verifies the proposed merge
-in three sequential macOS Apple Silicon jobs:
+in four jobs. **Source checks** runs first on Linux. **Browser tests** and
+**Script and UI unit tests** then run in parallel on Linux. **Rust checks** runs
+last on macOS Apple Silicon, only after both Linux jobs pass:
 
 - **Source checks** runs lint, repository formatting, TypeScript, reader CSP,
   and Rust formatting.
-- **Rust and headless checks** runs all-target workspace compilation and the
-  headless suite with Rust compiler and documentation warnings treated as errors.
 - **Browser tests** runs the Playwright suite and uploads its diagnostics.
+- **Script and UI unit tests** runs the script tests and the Vitest suite.
+- **Rust checks** runs all-target workspace compilation and the Rust tests with
+  Rust compiler and documentation warnings treated as errors.
 
-The required **Verification** result succeeds only when all three jobs pass.
+The required **Verification** result succeeds only when all four jobs pass.
 Browser tests run as a single suite. Native WebKit and bundled macOS smoke
 checks remain separate desktop verification.
 

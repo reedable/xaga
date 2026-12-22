@@ -16,7 +16,7 @@ permissions:
 jobs:
   source:
     name: Source checks
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     steps:
       - name: Check out workflow source
         uses: actions/checkout@v7
@@ -41,9 +41,91 @@ jobs:
       - name: Verify source
         uses: ./.github/actions/verify
 
-  rust:
+  browser:
     needs: source
-    name: Rust and headless checks
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out workflow source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ inputs.prepared-artifact != '' && '0' || '1' }}
+          persist-credentials: false
+
+      - name: Restore prepared release source
+        if: ${{ inputs.prepared-artifact != '' }}
+        uses: ./.github/actions/restore-release-source
+        with:
+          artifact: ${{ inputs.prepared-artifact }}
+          commit: ${{ inputs.prepared-commit }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser tests
+        timeout-minutes: 30
+        run: npm run test:browser -- --max-failures=1
+
+      - name: Upload browser report and failure diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-integration-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  node-tests:
+    needs: source
+    name: Script and UI unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out workflow source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ inputs.prepared-artifact != '' && '0' || '1' }}
+          persist-credentials: false
+
+      - name: Restore prepared release source
+        if: ${{ inputs.prepared-artifact != '' }}
+        uses: ./.github/actions/restore-release-source
+        with:
+          artifact: ${{ inputs.prepared-artifact }}
+          commit: ${{ inputs.prepared-commit }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Run script tests
+        timeout-minutes: 15
+        run: npm run test:scripts
+
+      - name: Run UI unit tests
+        timeout-minutes: 15
+        run: npm run test:ui
+
+  rust:
+    needs: [browser, node-tests]
+    name: Rust checks
     runs-on: macos-26
     env:
       RUSTFLAGS: -D warnings
@@ -78,52 +160,6 @@ jobs:
       - name: Check Rust workspace
         run: npm run check:rust
 
-      - name: Run headless tests
+      - name: Run Rust tests
         timeout-minutes: 30
-        run: npm run test:headless
-
-  browser:
-    needs: rust
-    name: Browser tests
-    runs-on: macos-26
-    steps:
-      - name: Check out workflow source
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: ${{ inputs.prepared-artifact != '' && '0' || '1' }}
-          persist-credentials: false
-
-      - name: Restore prepared release source
-        if: ${{ inputs.prepared-artifact != '' }}
-        uses: ./.github/actions/restore-release-source
-        with:
-          artifact: ${{ inputs.prepared-artifact }}
-          commit: ${{ inputs.prepared-commit }}
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install JavaScript dependencies
-        run: npm ci
-
-      - name: Install Chromium for browser tests
-        run: npx playwright install chromium
-
-      - name: Run browser tests
-        timeout-minutes: 30
-        run: npm run test:browser -- --max-failures=1
-
-      - name: Upload browser report and failure diagnostics
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: browser-integration-${{ github.run_attempt }}
-          path: |
-            playwright-report/
-            test-results/
-          if-no-files-found: ignore
-          retention-days: 14
+        run: npm run test:rust
