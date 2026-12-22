@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
@@ -19,6 +20,7 @@ import cx from "../../utils/cx";
 import MissingShortcutsButton from "../sidebar/MissingShortcutsButton";
 import SidebarToggle from "../sidebar/SidebarToggle";
 import { TagActions } from "../TagActions";
+import { useRowContextMenu } from "../sidebar/useRowContextMenu";
 import {
   AllItemsIcon,
   ArticleIcon,
@@ -94,6 +96,12 @@ export function EntityListHeader({
     initializing,
     semanticReady,
   } = data;
+  type TagOption = (typeof tagOptions)[number];
+  const tagMenu = useRowContextMenu<TagOption>();
+  // The menu's dialogs outlive the menu itself, so keep the tag they act on.
+  const [menuTag, setMenuTag] = useState<TagOption>();
+  if (tagMenu.opened && tagMenu.opened.value !== menuTag)
+    setMenuTag(tagMenu.opened.value);
   const withIcon = (Icon: React.ElementType) => (
     <ListItemIcon>
       <Icon />
@@ -224,36 +232,6 @@ export function EntityListHeader({
 
             <Dropdown<string[]>
               className={css.CollectionSelect}
-              MenuProps={{
-                onKeyDownCapture: (event) => {
-                  if (
-                    event.key !== "Tab" ||
-                    !event.currentTarget.contains(event.target as Node)
-                  )
-                    return;
-                  const buttons = [
-                    ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                      "[data-tag-action]"
-                    ),
-                  ];
-                  const target = event.target as HTMLElement;
-                  const current = buttons.indexOf(target as HTMLButtonElement);
-                  const rowButton = target
-                    .closest(".TagActionRow")
-                    ?.querySelector<HTMLButtonElement>("[data-tag-action]");
-                  const next =
-                    current >= 0
-                      ? buttons[current + (event.shiftKey ? -1 : 1)]
-                      : event.shiftKey
-                        ? undefined
-                        : rowButton;
-                  if (next) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    next.focus();
-                  }
-                },
-              }}
               multiple
               open={headerOpen}
               onOpen={() => setHeaderOpen(true)}
@@ -355,8 +333,11 @@ export function EntityListHeader({
               {indexing &&
                 tagOptions.map((tag) => (
                   <MenuItem
-                    className="TagActionRow"
                     key={`tag:${tag.id}`}
+                    {...tagMenu.bind(
+                      tag,
+                      !tags.some((entity) => entity.id === tag.id)
+                    )}
                     value={`tag:${tag.id}`}
                     sx={{ pl: 3 }}
                   >
@@ -379,9 +360,6 @@ export function EntityListHeader({
                             ? " — Renaming…"
                             : ""}
                     </Typography>
-                    {tags.some((entity) => entity.id === tag.id) && (
-                      <TagActions tag={tag} />
-                    )}
                   </MenuItem>
                 ))}
               {indexing && siteOptions.length > 0 && (
@@ -397,6 +375,9 @@ export function EntityListHeader({
                   </MenuItem>
                 ))}
             </Dropdown>
+            {menuTag && (
+              <TagActions key={menuTag.id} tag={menuTag} rowMenu={tagMenu} />
+            )}
             {indexing && <MissingShortcutsButton targets={missingPins} />}
           </div>
         </Collapse>

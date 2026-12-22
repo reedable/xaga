@@ -237,11 +237,7 @@ vi.mock("../EditTagDialogs", () => ({
       </div>
     ) : null,
 }));
-vi.mock("../TagActions", () => ({
-  TagActions: ({ tag }: { tag: { name: string } }) => (
-    <button data-tag-action aria-label={`Actions for ${tag.name}`} />
-  ),
-}));
+vi.mock("../TagActions", () => ({ TagActions: () => null }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let route: ReturnType<typeof useRouter>;
 function Observe() {
@@ -803,7 +799,7 @@ it("ignores a superseded tag query", async () => {
   expect(mocks.tagEntries).toHaveBeenCalledTimes(2);
 });
 
-it("provides Tab access to tag actions inside the responsive selector without selecting the tag", async () => {
+it("opens a tag's context menu inside the responsive selector without selecting the tag or adding an actions button", async () => {
   await render({ tagIds: ["tag-a"], filter: "all" }, true);
   const combo = container.querySelector<HTMLElement>('[role="combobox"]')!;
   await act(async () =>
@@ -814,19 +810,15 @@ it("provides Tab access to tag actions inside the responsive selector without se
   const option = [
     ...document.querySelectorAll<HTMLElement>('[role="option"]'),
   ].find((entity) => entity.textContent === "Research")!;
-  await act(async () => {
-    option.focus();
-    option.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Tab",
-        bubbles: true,
-        cancelable: true,
-      })
-    );
+  const event = new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
   });
-  expect(document.activeElement).toBe(
-    option.closest("li")?.querySelector("[data-tag-action]")
-  );
+  await act(async () => {
+    option.dispatchEvent(event);
+  });
+  expect(event.defaultPrevented).toBe(true);
+  expect(document.querySelector("[data-tag-action]")).toBeNull();
   expect(route.state.tagIds).toEqual(["tag-a"]);
 });
 

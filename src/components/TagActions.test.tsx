@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PinsContext } from "../providers/PinsContext";
 import type { PinNode, PinTarget } from "../pins";
 import { EMPTY_CRITERIA } from "../smartFolders";
-import { TagActions } from "./TagActions";
+import { TagContextMenu } from "./TagActions";
 
 const mocks = vi.hoisted(() => ({
   readTagStatus: vi.fn(),
@@ -77,17 +77,27 @@ const noPins = {
   setPin: vi.fn(),
   organizePins: vi.fn(),
 };
+/** A secondary click on the Tag's row. */
+async function openMenu() {
+  await act(async () =>
+    container
+      .querySelector("button")!
+      .dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true })
+      )
+  );
+}
 const renderActions = () =>
   root.render(
     <PinsContext.Provider value={noPins}>
-      <TagActions tag={tag} />
+      <TagContextMenu tag={tag}>
+        <button type="button">Row</button>
+      </TagContextMenu>
     </PinsContext.Provider>
   );
 async function menu() {
   await act(async () => renderActions());
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>("button")!.click()
-  );
+  await openMenu();
 }
 async function dialog() {
   await menu();
@@ -148,9 +158,7 @@ it("refuses another rename while transitioning and in read-only mode", async () 
   const item = document.querySelector('[role="menuitem"]')!;
   expect(item.getAttribute("data-testid")).toBe("edit-tag");
   expect(item.getAttribute("aria-disabled")).toBe("true");
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>("button")!.click()
-  );
+  await openMenu();
   mocks.renaming = [];
   mocks.readOnly = true;
   await act(async () => renderActions());
@@ -337,13 +345,13 @@ async function openWithPins(pins: PinNode[], testId: string) {
           organizePins: vi.fn(),
         }}
       >
-        <TagActions tag={tag} />
+        <TagContextMenu tag={tag}>
+          <button type="button">Row</button>
+        </TagContextMenu>
       </PinsContext.Provider>
     )
   );
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>("button")!.click()
-  );
+  await openMenu();
   await act(async () =>
     document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.click()
   );

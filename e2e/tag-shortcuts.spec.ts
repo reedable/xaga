@@ -29,9 +29,7 @@ async function start(page: Page, scenario?: string) {
 }
 
 async function pinTag(page: Page, name: string) {
-  await control(page, "list", "sidebar-tags-list")
-    .getByRole("button", { name: `Actions for ${name}` })
-    .click();
+  await tagRow(page, name).click({ button: "right" });
   await page.getByTestId("tag-shortcut").click();
   await control(
     page.getByRole("dialog"),
@@ -102,9 +100,7 @@ test("a tag pinned from its actions menu opens Tags browsing with that tag", asy
     "true"
   );
   // Choosing No favorite removes the pin and leaves the open list alone.
-  await control(page, "list", "sidebar-tags-list")
-    .getByRole("button", { name: "Actions for Outdoors" })
-    .click();
+  await tagRow(page, "Outdoors").click({ button: "right" });
   await page.getByTestId("tag-shortcut").click();
   const destination = control(
     page.getByRole("dialog"),
@@ -126,9 +122,7 @@ test("deleting a pinned tag warns first and leaves a removable unavailable short
 }) => {
   await start(page);
   await pinTag(page, "Outdoors");
-  await control(page, "list", "sidebar-tags-list")
-    .getByRole("button", { name: "Actions for Outdoors" })
-    .click();
+  await tagRow(page, "Outdoors").click({ button: "right" });
   await page.getByTestId("edit-tag").click();
   await page.getByTestId("delete-tag").click();
   const confirmation = page.getByRole("dialog");
@@ -150,9 +144,7 @@ test("deleting a pinned tag warns first and leaves a removable unavailable short
 
 test("deleting an unpinned tag shows no pinned warning", async ({ page }) => {
   await start(page);
-  await control(page, "list", "sidebar-tags-list")
-    .getByRole("button", { name: "Actions for Projects" })
-    .click();
+  await tagRow(page, "Projects").click({ button: "right" });
   await page.getByTestId("edit-tag").click();
   await page.getByTestId("delete-tag").click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -163,9 +155,7 @@ test("a read-only library does not offer tag shortcut changes", async ({
   page,
 }) => {
   await start(page, "read-only");
-  await control(page, "list", "sidebar-tags-list")
-    .getByRole("button", { name: "Actions for Outdoors" })
-    .click();
+  await tagRow(page, "Outdoors").click({ button: "right" });
   await expect(page.getByTestId("tag-shortcut")).toHaveAttribute(
     "aria-disabled",
     "true"

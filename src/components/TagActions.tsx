@@ -1,21 +1,54 @@
-import { MoreVert } from "@mui/icons-material";
 import { Dialog, Menu, MenuItem, useMediaQuery } from "@mui/material";
-import { IconButton } from "./controls/IconButton";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Tag } from "../domain";
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import { useTags } from "../providers/TagsContext";
 import ShortcutForm from "./dialogs/ShortcutForm";
 import { useShortcutLabel } from "./dialogs/useShortcutLabel";
 import { EditTagDialogs } from "./EditTagDialogs";
-import css from "./TagActions.module.css";
+import {
+  useRowContextMenu,
+  type RowContextMenu,
+} from "./sidebar/useRowContextMenu";
 
-export function TagActions({ tag }: { tag: Tag }) {
+/** A Tag's row with its context menu. */
+export function TagContextMenu({
+  tag,
+  children,
+}: {
+  tag: Tag;
+  children: ReactNode;
+}) {
+  const rowMenu = useRowContextMenu();
+  return (
+    <>
+      <div {...rowMenu.bind(undefined)}>{children}</div>
+      <TagActions tag={tag} rowMenu={rowMenu} />
+    </>
+  );
+}
+
+/**
+ * A Tag's context menu and its dialogs. The menu opens from the context menu
+ * of the Tag's row, which `rowMenu` manages.
+ */
+export function TagActions({
+  tag,
+  rowMenu,
+}: {
+  tag: Tag;
+  rowMenu: Pick<RowContextMenu<unknown>, "opened" | "close" | "menuProps">;
+}) {
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const readOnly = useLibraryReadOnly();
   const { renaming = [], deleting = [], merging = [] } = useTags();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const rowFocus = useRef<HTMLElement | null>(null);
+  /** Closes the menu, remembering where focus returns after a dialog. */
+  const closeMenu = () => {
+    rowFocus.current = rowMenu.opened?.focus ?? null;
+    rowMenu.close();
+  };
+  const returnFocus = () => rowFocus.current?.focus();
   const [editOpen, setEditOpen] = useState(false);
   const [shortcutDialog, setShortcutDialog] = useState(false);
   const shortcutLabel = useShortcutLabel(tag.name, {
@@ -29,38 +62,16 @@ export function TagActions({ tag }: { tag: Tag }) {
   const busy = renaming.includes(tag.id) || isDeleting || isMerging;
   return (
     <>
-      <IconButton
-        title={`Actions for ${tag.name}`}
-        ref={trigger}
-        size="small"
-        className={css.Trigger}
-        data-tag-action
-        data-row-action
-        aria-label={`Actions for ${tag.name}`}
-        aria-haspopup="menu"
-        aria-expanded={!!anchor}
-        onMouseDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          setAnchor(event.currentTarget);
-        }}
-      >
-        <MoreVert fontSize="small" />
-      </IconButton>
-
       <Menu
         transitionDuration={animate ? "auto" : 0}
-        anchorEl={anchor}
-        open={!!anchor}
-        onClose={() => setAnchor(null)}
+        {...rowMenu.menuProps}
         onClick={(event) => event.stopPropagation()}
       >
         <MenuItem
           data-testid="edit-tag"
           disabled={readOnly || busy}
           onClick={() => {
-            setAnchor(null);
+            closeMenu();
             setEditOpen(true);
           }}
         >
@@ -76,7 +87,7 @@ export function TagActions({ tag }: { tag: Tag }) {
           data-testid="tag-shortcut"
           disabled={readOnly || isDeleting || isMerging}
           onClick={() => {
-            setAnchor(null);
+            closeMenu();
             setShortcutDialog(true);
           }}
         >
@@ -88,7 +99,7 @@ export function TagActions({ tag }: { tag: Tag }) {
         open={shortcutDialog}
         onClose={() => setShortcutDialog(false)}
         disableRestoreFocus
-        slotProps={{ transition: { onExited: () => trigger.current?.focus() } }}
+        slotProps={{ transition: { onExited: () => returnFocus() } }}
         onClick={(event) => event.stopPropagation()}
         aria-labelledby={`shortcut-${tag.id}`}
       >
@@ -103,7 +114,7 @@ export function TagActions({ tag }: { tag: Tag }) {
         tag={tag}
         open={editOpen}
         onClose={() => setEditOpen(false)}
-        onExited={() => trigger.current?.focus()}
+        onExited={() => returnFocus()}
       />
     </>
   );
