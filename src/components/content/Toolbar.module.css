@@ -101,12 +101,22 @@
   }
 }
 
+/* The icon is a block, centered in its tile, so no line box offsets it from the
+   capsule's center line. */
 .Favicon {
+  align-items: center;
   background-color: white;
   border-radius: 0.25rem;
+  display: flex;
   height: 1.25rem;
-  padding: 0.0625rem 0 0 0;
+  justify-content: center;
   width: 1.25rem;
+
+  & > img {
+    display: block;
+    height: 1rem;
+    width: 1rem;
+  }
 }
 
 .BookmarkButton:global(.Mui-focusVisible) {

@@ -457,15 +457,7 @@ export function Toolbar({
             >
               {displayFavicon ? (
                 <div className={css.Favicon}>
-                  <img
-                    src={displayFavicon}
-                    alt="Show original site"
-                    style={{
-                      width: "1rem",
-                      height: "1rem",
-                      margin: "0 0.125rem",
-                    }}
-                  />
+                  <img src={displayFavicon} alt="Show original site" />
                 </div>
               ) : (
                 <Language fontSize="small" />
