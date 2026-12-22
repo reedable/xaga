@@ -30,7 +30,7 @@ independent results within the current list. Name the specific Xaga object the
 action changes.
 
 Capitalization follows the shared
-[writing style](https://github.com/reedable/reedable/blob/main/docs/writing/writing-style.md#ui-copy):
+[writing style](https://github.com/reedable/reedable/blob/main/docs/writing/writing-style.md#capitalization):
 title style for the visible text of buttons and menu items, sentence case for
 tooltips and other labels. “library” is a common noun in Xaga labels, so it is
 lowercase except at the start of a label or sentence: **Refresh library**,
