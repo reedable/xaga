@@ -59,7 +59,7 @@ npm run test:browser -- --grep "Topic matches"
 npm run test:browser -- --repeat-each=2
 ```
 
-The suite runs Chromium with one worker on CI and two locally, with no automatic retries. Update the
+The suite runs Chromium with two workers locally. CI splits it into four shards of one worker each, with no automatic retries. Update the
 installed browser with `npx playwright install chromium` after upgrading the
 locked Playwright dependency. `npm run typecheck` includes the browser tests and
 runner configuration.
@@ -250,17 +250,19 @@ implemented. Native WebKit rendering and focus require separate checks.
 ## Failures and CI
 
 The shared **Browser tests** job runs for pull request verification,
-**Release Candidate**, and **Release**. It runs after **Source checks** and
-**Rust and headless checks** pass. After checkout
-and dependency installation, it installs Chromium and runs
-`npm run test:browser -- --max-failures=1` with a 30-minute limit, so it stops
-after the first failed case.
+**Release Candidate**, and **Release**. It runs on Linux after **Source checks** pass, in parallel with
+**Script and UI unit tests**. A four-way matrix (**Browser tests (1/4)** through
+**(4/4)**) splits the suite with Playwright's `--shard`, so each shard has its
+own runner. After checkout and dependency installation, each shard installs
+Chromium and runs
+`npm run test:browser -- --max-failures=1 --shard=<n>/4` with a 30-minute limit,
+so it stops after its first failed case. Other shards keep running.
 
-Use **Re-run failed jobs** to retry **Browser tests** in the original Xaga run.
-A failed browser job blocks PR verification and release packaging. The job
-uploads `playwright-report/`
-and `test-results/` as the `browser-integration-<attempt>` artifact, retained for
-14 days, including when browser tests fail.
+Use **Re-run failed jobs** to retry the failed shards in the original Xaga run.
+A failed browser shard blocks PR verification and release packaging. Each shard
+uploads `playwright-report/` and `test-results/` as the
+`browser-integration-<attempt>-shard-<n>` artifact, retained for 14 days,
+including when browser tests fail.
 
 For a failed browser test, `test-results/` contains screenshots, a trace, browser
 console/error/request diagnostics in `browser-log.json`, and Playwright's error
