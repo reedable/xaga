@@ -151,7 +151,7 @@ Sidebar tags sort alphanumerically by their current display names, ignoring case
 and ordering numbers naturally (Tag 2 before Tag 10). Sorting changes the display order, not the order saved in the registry.
 
 The header menu remains open while toggling Tags, applying each choice
-immediately. Choosing another collection closes it and leaves Tags browsing.
+immediately. Choosing anything other than a tag closes it and leaves Tags browsing.
 Sidebar rows expose their selected state through `aria-current` and keyboard
 activation; the header uses MUI's keyboard-operable multi-select options.
 Browsing is available read-only.

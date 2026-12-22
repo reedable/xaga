@@ -11,8 +11,8 @@ normalization used for Site identity.
 
 ## Collections and identity
 
-`Collection` is the shared browsing type for Feed, Topic, and Site. Its members
-may be saved explicitly or calculated from other data. `ManagedCollection`
+`Collection` is the shared browsing type for Feed, Topic, Site, and Tag. Its
+members may be saved explicitly or calculated from other data. `ManagedCollection`
 describes Feed and Topic: each has its own saved record, ID, and lifecycle,
 independent of its current members. “Managed” does not mean every member is
 selected manually.
@@ -26,13 +26,13 @@ creation timestamps or loaded member lists to make Site satisfy a common type.
 In `src/domain.ts`, Entity exposes identity and title. ManagedEntity adds an
 independent managed lifecycle, including creation time and optional descriptive
 metadata. Countable supplies summary counts without requiring a managed record.
-Collection combines Entity and Countable with the Feed/Topic/Site kind.
+Collection combines Entity and Countable with the Feed/Topic/Site/Tag kind.
 `ManagedCollection<T>` combines Collection and ManagedEntity and adds
 typed member references for Feed and Topic. Loaded references may differ from
 authoritative counts. Guards require the appropriate kind and structural shape;
 an article carrying shortcut sorting counts does not become a Collection.
 
-Selecting a collection opens the corresponding Feed, Topic, or Site list and
+Selecting a collection opens the corresponding Feed, Topic, Site, or Tags list and
 retains the active filter. Managed editing remains specific to Feed and Topic; Site
 Settings controls its pin. Built-in filter shortcuts and article reading scopes
 use their own navigation operations. Rust represents managed membership through
@@ -108,7 +108,7 @@ Pinning makes an article, collection or Tag available through Shortcuts. Library
 stores typed references centrally, rather than writing pin state into the target’s files. References contain an entity type and stable ID; Site references store
 the normalized hostname, mapped to UI Site identity. Tag references store the
 stable tag ID. Titles and counts are resolved rather than copied into storage.
-Tag is not a `Collection`, so a Tag shortcut opens Tags browsing for that tag.
+A Tag shortcut opens Tags browsing for that tag.
 See [Tag shortcuts](pins.md#tag-shortcuts-025).
 
 The root `pins` sequence contains target nodes. Group nodes extend the tree with
@@ -298,7 +298,7 @@ is required. The shared Inspector handles Articles and Annotations; its
 presentation is specified in [Inspector](../interface/article_inspector.md). Annotation
 assignment targets both the parent Entry ID and the Annotation ID.
 
-A Tags sidebar list selects one tag at a time, as the Collection lists do. Tags
+A Tags sidebar list selects one tag at a time, as the other Collection lists do. Tags
 browsing, which the selectable header also offers with several tags, lists
 articles and annotations directly carrying every selected tag. No selection behaves as All items under the existing
 text and Unread/Saved/All filters. Saved includes annotations and color-marked
