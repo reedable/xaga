@@ -104,7 +104,7 @@ to a bookmark, annotation, tag assignment or tag definition, or to Trash.
 
 ## Pins and Shortcuts
 
-Pinning makes an article, collection or Tag available through Shortcuts. Library-scoped YAML
+Pinning makes an article or collection available through Shortcuts. Library-scoped YAML
 stores typed references centrally, rather than writing pin state into the target’s files. References contain an entity type and stable ID; Site references store
 the normalized hostname, mapped to UI Site identity. Tag references store the
 stable tag ID. Titles and counts are resolved rather than copied into storage.
