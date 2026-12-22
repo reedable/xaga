@@ -137,6 +137,12 @@ export class MockPlatform implements Platform {
       this.article("water").content = "你好世界。".repeat(201);
       this.article("wood").content = "![Workshop](../images/capture/wood.png)";
     }
+    if (this.scenario === "reader-long-title") {
+      this.view = "reader";
+      this.article("garden").title =
+        "The Brooklyn Bridge Should Have Been Impossible in 1870: The Extraordinary Engineering Feat That Changed New York";
+      this.article("garden").content = "<p>Short article body.</p>";
+    }
     if (this.scenario === "feed-article-view") {
       this.view = "reader";
       const first = this.data.feeds[0];

@@ -187,10 +187,14 @@ export function buildEntryHtml(
       body>header {
         display: contents;
       }
-      body>header>.xaga-reader-heading {
+      /* The spacer takes the heading's width, so the title wraps to the same
+         lines in both and the spacer reserves the heading's full height. */
+      body>header>.xaga-reader-heading,
+      body>header>h1[aria-hidden] {
         max-width: calc(var(--article-width-max) + var(--article-padding-inline));
         margin: 0 auto;
-
+      }
+      body>header>.xaga-reader-heading {
         @media (prefers-reduced-motion: no-preference) {
           position: sticky;
           top: 0;
@@ -201,6 +205,16 @@ export function buildEntryHtml(
         line-height: max(round(up, 1em / 1rlh, 1px), 1em);
         max-height: round(up, 20vh, 1lh);
         overflow-y: hidden;
+      }
+      /* The progress rule takes height below the heading; the spacer reserves it. */
+      @media (prefers-reduced-motion: no-preference) {
+        body>header>.xaga-reader-heading>h1::after,
+        body>header>h1[aria-hidden]::after {
+          border-top: 2px solid transparent;
+          content: '';
+          display: block;
+          height: 3px;
+        }
       }
       body>header>.xaga-reader-heading>h1 {
         /*background-color: var(--lliw-semanticColor__background-color--primary);*/
@@ -224,10 +238,7 @@ export function buildEntryHtml(
             animation-name: header__h1-after--width;
             animation-timeline: scroll(nearest);
             animation-fill-mode: both;
-            border-top: 2px solid var(--lliw-semanticColor__color--link);
-            content: '';
-            display: block;
-            height: 3px;
+            border-top-color: var(--lliw-semanticColor__color--link);
           }
         }
       }
