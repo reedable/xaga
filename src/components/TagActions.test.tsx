@@ -30,7 +30,7 @@ vi.mock("../hooks/useErrorSink", () => ({ useErrorSink: () => sink }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let root: ReturnType<typeof createRoot>;
 let container: HTMLDivElement;
-const tag = { id: "tag-a", name: "Research" };
+const tag = { id: "tag-a", title: "Research", __kind: "tag" as const };
 const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find(
     (item) => item.getAttribute("data-testid") === text
@@ -246,7 +246,7 @@ it("refuses deletion once the library becomes read-only", async () => {
 
 async function collision() {
   mocks.readTagStatus.mockResolvedValue({
-    tags: [tag, { id: "tag-b", name: "Work" }],
+    tags: [tag, { id: "tag-b", title: "Work", __kind: "tag" as const }],
     renaming: [],
     deleting: [],
     merging: [],

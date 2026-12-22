@@ -86,14 +86,18 @@ export default function TagTextFilter({
       )}
       value={tagIds.map(
         (id) =>
-          tags.find((tag) => tag.id === id) ?? { id, name: "Unavailable tag" }
+          tags.find((tag) => tag.id === id) ?? {
+            id,
+            title: "Unavailable tag",
+            __kind: "tag" as const,
+          }
       )}
-      getOptionLabel={(tag) => tag.name}
+      getOptionLabel={(tag) => tag.title}
       isOptionEqualToValue={(a, b) => a.id === b.id}
       filterSelectedOptions
       filterOptions={(options, { inputValue }) =>
         options.filter((tag) =>
-          tagNameComparison(tag.name).includes(tagNameComparison(inputValue))
+          tagNameComparison(tag.title).includes(tagNameComparison(inputValue))
         )
       }
       clearOnBlur={false}
@@ -112,7 +116,7 @@ export default function TagTextFilter({
             <Chip
               key={key}
               {...props}
-              label={tag.name}
+              label={tag.title}
               size="small"
               onKeyDown={(event) => {
                 if (event.key === "Backspace" || event.key === "Delete")

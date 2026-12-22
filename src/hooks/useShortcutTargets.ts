@@ -69,7 +69,7 @@ export function useShortcutTargets() {
               {
                 __kind: "tag" as const,
                 id: pin.id,
-                title: tag.name,
+                title: tag.title,
                 entryCount: 0,
                 ...findCounts(tagCounts, tag.id),
                 matchCount: matches && (matches.tags.get(tag.id) ?? 0),

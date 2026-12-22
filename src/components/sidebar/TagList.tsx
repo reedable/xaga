@@ -41,10 +41,14 @@ export default function TagList({
       ...tags,
       ...selected
         .filter((id) => !definitions.some((tag) => tag.id === id))
-        .map((id) => ({ id, name: "Unavailable tag" })),
+        .map((id) => ({
+          id,
+          title: "Unavailable tag",
+          __kind: "tag" as const,
+        })),
     ].map((tag) => ({
       tag,
-      title: tag.name,
+      title: tag.title,
       entryCount: 0,
       ...findCounts(tagCounts, tag.id),
       matchCount: matchCounts && (matchCounts.get(tag.id) ?? 0),

@@ -351,7 +351,7 @@ export function EntityListHeader({
                       variant="body2"
                       sx={{ flexGrow: 1 }}
                     >
-                      {tag.name}
+                      {tag.title}
                       {deleting.includes(tag.id)
                         ? " — Deleting…"
                         : merging.some((merge) => merge.survivorId === tag.id)

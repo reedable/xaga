@@ -162,7 +162,7 @@ export function Sidebar({
     () =>
       countedTags.filter((tag) =>
         matchesFilter({
-          title: tag.name,
+          title: tag.title,
           matchCount: tag.matchCount,
           ...findCounts(tagCounts, tag.id),
         })

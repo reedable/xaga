@@ -51,7 +51,7 @@ export function TagActions({
   const returnFocus = () => rowFocus.current?.focus();
   const [editOpen, setEditOpen] = useState(false);
   const [shortcutDialog, setShortcutDialog] = useState(false);
-  const shortcutLabel = useShortcutLabel(tag.name, {
+  const shortcutLabel = useShortcutLabel(tag.title, {
     type: "tag",
     id: tag.id,
   });
@@ -76,12 +76,12 @@ export function TagActions({
           }}
         >
           {isMerging
-            ? `Merging “${tag.name}”…`
+            ? `Merging “${tag.title}”…`
             : renaming.includes(tag.id)
-              ? `Renaming “${tag.name}”…`
+              ? `Renaming “${tag.title}”…`
               : isDeleting
-                ? `Deleting “${tag.name}”…`
-                : `Edit “${tag.name}”`}
+                ? `Deleting “${tag.title}”…`
+                : `Edit “${tag.title}”`}
         </MenuItem>
         <MenuItem
           data-testid="tag-shortcut"
@@ -104,7 +104,7 @@ export function TagActions({
         aria-labelledby={`shortcut-${tag.id}`}
       >
         <ShortcutForm
-          name={tag.name}
+          name={tag.title}
           target={{ type: "tag", id: tag.id }}
           titleId={`shortcut-${tag.id}`}
           onClose={() => setShortcutDialog(false)}

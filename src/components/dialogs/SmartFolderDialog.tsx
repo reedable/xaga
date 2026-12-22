@@ -395,7 +395,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
               "Any Tag",
               sortTagsByName(tags).map((tag) => ({
                 id: tag.id,
-                title: tag.name,
+                title: tag.title,
               })),
               (id) =>
                 tagsContext?.hasLoaded

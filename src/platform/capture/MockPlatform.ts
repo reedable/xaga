@@ -1662,7 +1662,11 @@ export class MockPlatform implements Platform {
     merging: [],
   });
   createTag: Platform["createTag"] = async (name) => {
-    const tag = { id: `capture-tag-${++this.sequence}`, name };
+    const tag = {
+      id: `capture-tag-${++this.sequence}`,
+      title: name,
+      __kind: "tag" as const,
+    };
     this.data.tags.push(tag);
     this.emit("onTagCreated", tag);
     return structuredClone(tag);
@@ -1764,7 +1768,7 @@ export class MockPlatform implements Platform {
       this.data.tags.some(
         (other) =>
           other.id !== id &&
-          tagNameComparison(other.name) === tagNameComparison(name)
+          tagNameComparison(other.title) === tagNameComparison(name)
       )
     )
       throw {
@@ -1772,7 +1776,7 @@ export class MockPlatform implements Platform {
         message: "A tag with this name already exists.",
         detail: "",
       };
-    tag.name = name;
+    tag.title = name;
     const snapshot = await this.readTagStatus(new AbortController().signal);
     this.emit("onTagsChanged", snapshot);
     return snapshot;
@@ -2247,7 +2251,7 @@ export class MockPlatform implements Platform {
           sourceId,
           destinationId,
           survivorId: destinationId,
-          destinationName: destination.name,
+          destinationName: destination.title,
         },
       ],
     });

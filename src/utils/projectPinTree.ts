@@ -25,7 +25,7 @@ export type TagShortcut = Countable &
     title: string;
   };
 export type ShortcutTarget =
-  | Collection
+  | (Collection & Countable)
   | (Entry & Countable)
   | SmartFolderShortcut
   | TagShortcut

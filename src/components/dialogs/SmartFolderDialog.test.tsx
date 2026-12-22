@@ -81,8 +81,8 @@ const topics = [
   { id: "topic-b", title: "fixture-beta" },
 ] as never[];
 const tags = [
-  { id: "tag-a", name: "fixture-red-tag" },
-  { id: "tag-b", name: "fixture-blue-tag" },
+  { id: "tag-a", title: "fixture-red-tag", __kind: "tag" as const },
+  { id: "tag-b", title: "fixture-blue-tag", __kind: "tag" as const },
 ];
 
 async function open(criteria: Partial<SmartFolderCriteria> = {}) {

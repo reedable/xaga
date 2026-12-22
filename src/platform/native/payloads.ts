@@ -424,10 +424,12 @@ export const entryTagChangeSchema = z.object({
 export const annotationTagChangeSchema = entryTagChangeSchema.extend({
   annotationId: z.string(),
 });
-export const tagSchema = z.object({
-  id: z.uuid({ version: "v4" }),
-  name: z.string().min(1),
-});
+export const tagSchema = z
+  .object({
+    id: z.uuid({ version: "v4" }),
+    name: z.string().min(1),
+  })
+  .transform(({ id, name }) => ({ id, title: name, __kind: "tag" as const }));
 export const tagSnapshotSchema = z.object({
   tags: z.array(tagSchema),
   renaming: z.array(z.uuid({ version: "v4" })),

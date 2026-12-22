@@ -26,7 +26,8 @@ creation timestamps or loaded member lists to make Site satisfy a common type.
 In `src/domain.ts`, Entity exposes identity and title. ManagedEntity adds an
 independent managed lifecycle, including creation time and optional descriptive
 metadata. Countable supplies summary counts without requiring a managed record.
-Collection combines Entity and Countable with the Feed/Topic/Site/Tag kind.
+Collection combines Entity with the Feed/Topic/Site/Tag kind. Feed, Topic, and
+Site add Countable; a Tag’s counts come from the tag counts.
 `ManagedCollection<T>` combines Collection and ManagedEntity and adds
 typed member references for Feed and Topic. Loaded references may differ from
 authoritative counts. Guards require the appropriate kind and structural shape;

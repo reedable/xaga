@@ -80,8 +80,8 @@ const mocks = vi.hoisted(() => {
     embeddingState: "unavailable",
     tagContext: {
       tags: [
-        { id: "tag-a", name: "Research" },
-        { id: "tag-b", name: "Work" },
+        { id: "tag-a", title: "Research", __kind: "tag" as const },
+        { id: "tag-b", title: "Work", __kind: "tag" as const },
       ],
       merging: [] as TagMerge[],
       hasLoaded: true,
@@ -227,12 +227,12 @@ vi.mock("../EditTagDialogs", () => ({
     open,
     onClose,
   }: {
-    tag: { name: string };
+    tag: { title: string };
     open: boolean;
     onClose: () => void;
   }) =>
     open ? (
-      <div role="dialog" aria-label={`Edit ${tag.name}`}>
+      <div role="dialog" aria-label={`Edit ${tag.title}`}>
         <button data-testid="close-tag-dialog" onClick={onClose} />
       </div>
     ) : null,
@@ -337,8 +337,8 @@ beforeEach(() => {
     ],
   };
   mocks.tagContext.tags = [
-    { id: "tag-a", name: "Research" },
-    { id: "tag-b", name: "Work" },
+    { id: "tag-a", title: "Research", __kind: "tag" as const },
+    { id: "tag-b", title: "Work", __kind: "tag" as const },
   ];
   mocks.tagContext.merging = [];
   mocks.tagEntries.mockResolvedValue([article]);
@@ -768,7 +768,9 @@ it("shares the tag set with the hidden-sidebar header and immediately intersects
 
 it("updates renamed or missing labels without reloading the active list", async () => {
   await render({ tagIds: ["tag-a"], filter: "all" });
-  mocks.tagContext.tags = [{ id: "tag-a", name: "Renamed" }];
+  mocks.tagContext.tags = [
+    { id: "tag-a", title: "Renamed", __kind: "tag" as const },
+  ];
   await act(async () => route.selectEntity(article));
   expect(container.textContent).toContain("Renamed");
   expect(mocks.tagEntries).toHaveBeenCalledOnce();
