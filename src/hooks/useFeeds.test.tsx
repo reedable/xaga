@@ -48,6 +48,7 @@ beforeEach(async () => {
     loadingFeedIds: new Set(),
     refreshing: false,
     refreshingRef: { current: false },
+    refreshAbortRef: { current: controller },
     feeds: [],
     pinnedFeedIds: [],
     setError: vi.fn(),

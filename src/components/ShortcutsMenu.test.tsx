@@ -111,6 +111,7 @@ async function render() {
                 loadingFeedIds: new Set(),
                 refreshing: false,
                 refreshingRef: { current: false },
+                refreshAbortRef: { current: new AbortController() },
                 setError: vi.fn(),
                 setLoading: vi.fn(),
                 setLoadingSet: vi.fn(),

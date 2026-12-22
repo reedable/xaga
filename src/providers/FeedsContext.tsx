@@ -2,6 +2,7 @@ import {
   createContext,
   type Dispatch,
   type MutableRefObject,
+  type RefObject,
   type SetStateAction,
 } from "react";
 import type { Feed } from "../types";
@@ -14,6 +15,11 @@ export type FeedsContextType = {
   refreshing: boolean;
   /** Whether a refresh is in flight, readable before the next render. */
   refreshingRef: MutableRefObject<boolean>;
+  /**
+   * Aborts when the app's feeds close, not when a button's component unmounts:
+   * a refresh outlives the Sidebar or List View button that started it.
+   */
+  refreshAbortRef: RefObject<AbortController>;
   feeds: Feed[];
   hasLoaded?: boolean;
   /** Derived from `feeds` (those with `isPinned`); the shared library pin store owns membership. */
