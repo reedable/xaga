@@ -73,7 +73,7 @@ You can change the setting with or without the search model installed.
 
 With indexing off, you can browse saved articles in **All items**, Feeds, **Trash**,
 and **History** when enabled. You can also use the list's text **Filter**. Xaga reads saved files directly, which can take
-longer. Text Search, Topics, Sites, Tags, Shortcuts, the Inspector, and unread
+longer. Text Search, Topics, Sites, Tags, Favorites, the Inspector, and unread
 counts are unavailable. If your current view is unavailable, Xaga opens
 **All items**. Ordinary library changes still save. Xaga keeps the saved data and
 reconciles its index from the library when you turn indexing back on.
@@ -83,8 +83,8 @@ reconciles its index from the library when you turn indexing back on.
 1. Click **Add feed**, the **+** beside **Feeds** in the sidebar.
 2. Enter the feed's address in **URL**. Use the RSS or Atom feed address supplied
    by the website.
-3. Optionally enter **Name (optional)**. To keep a shortcut, choose **Top level**
-   or a folder in **Shortcut destination**.
+3. Optionally enter **Name (optional)**. To keep a favorite, choose **Top level**
+   or a folder in **Favorite destination**.
 4. Click **Add**, then select the feed to browse its articles.
 
 If feeds fail to refresh, a notification shows the number of failures. Choose
@@ -162,8 +162,8 @@ In **Settings → General**, turn on **Record reading history** for the open
 library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
 **Last 30 days**, **YTD**, and prior years with visits. Opening an article from
 one of these Collections keeps its previous visit time. With document indexing
-on, open a Collection's three-dot menu and choose **Add to Shortcuts** to keep it
-in Shortcuts. To remove it, choose **Move in Shortcuts**, then **No shortcut**.
+on, open a Collection's three-dot menu and choose **Add to Favorites** to keep it
+in Favorites. To remove it, choose **Move in Favorites**, then **No favorite**.
 
 Back and Forward resume from your saved position after you reopen the library.
 
@@ -174,7 +174,7 @@ the main window where it is. A command is dimmed when the focused window can't
 move that way, including when Settings has focus.
 
 Turn off **Record reading history** to pause recording and hide the History
-Collections and shortcuts. Turn it back on to use the retained history again.
+Collections and favorites. Turn it back on to use the retained history again.
 
 Use **Settings → General → Clear History** to remove the library’s saved visits
 and Back/Forward history while keeping the current view open. **History → Clear
@@ -204,7 +204,7 @@ the article list from `20rem` to `30rem`. To resize with the keyboard, Tab to th
 edge, then use **←** and **→**. **Home** selects the minimum width and **End**
 selects the maximum.
 
-Choose **Show Search** in the reading pane toolbar to search your library. When
+Choose **Search library…** in the reading pane toolbar to open search and search your library. When
 there is room beside the article, Search appears inline. With less room, Search
 opens in a drawer on the right. Resizing the window or columns preserves your
 query, results, and open article. Press **Escape**, use the Search clear button,
@@ -230,7 +230,7 @@ bookmark, click **Remove marking**, then **Remove**. The article or PDF and its
 comment stay in your library. For a PDF open in your default viewer, use the
 toolbar in Xaga. Some legacy PDFs open without these controls.
 
-To add a whole-article comment, type in **Comment** in the same pop-up. You can
+To add a whole-article comment, type in the comment field (**Add a comment…**) in the same pop-up. You can
 do this before choosing a bookmark color. Xaga saves when you leave the field or
 close the pop-up. Clear the field to remove the comment, or press Esc while
 editing to restore its opening value. In a read-only library, you can view
@@ -310,14 +310,14 @@ With tags selected, **Unread** shows unread articles with those tags.
 to return to All items with the same choice.
 Deleting a tag removes its assignments from articles and annotations while
 retaining that content; removing one chip assignment only affects its target.
-If the tag has a shortcut, the confirmation says so, and the shortcut stays as
-**Shortcut unavailable** until you choose **Remove shortcut**. Merging two tags
-keeps one shortcut, for the remaining tag.
+If the tag has a favorite, the confirmation says so, and the favorite stays as
+**Favorite unavailable** until you choose **Remove favorite**. Merging two tags
+keeps one favorite, for the remaining tag.
 
 ## Use the sidebar in a short window
 
 When your window is too short for the section headers and their contents, a
-**Collection list** dropdown appears below **Trash**. Choose Shortcuts,
+**Collection list** dropdown appears below **Trash**. Choose Favorites,
 Topics, Feeds, Sites, Tags, or History from the lists available in your library.
 The list scrolls while All items, Trash, and the selector stay visible. When
 the selected list has a creation button, it appears beside the selector. Section
@@ -331,7 +331,7 @@ totals are hidden in this layout.
 Making the window taller restores the expandable section headers and keeps your
 chosen section open. Changing the displayed sidebar list does not change the
 article you are reading. If you had collapsed every section before shortening
-the window, the dropdown initially shows Shortcuts with indexing on and Feeds
+the window, the dropdown initially shows Favorites with indexing on and Feeds
 with indexing off. Making the window taller restores the collapsed state
 unless you choose another list.
 
@@ -343,32 +343,34 @@ show. Your choice applies to the sidebar and to the open list together:
 
 | Choice     | Sidebar collections                                              | Open list                                                                     |
 | ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| **All**    | Every collection, by name, without counts                        | Every item                                                                    |
+| **All**    | Every collection, by name, with its article count                | Every item                                                                    |
 | **Unread** | Those with unread articles, most unread first, with their counts | Articles you have not read                                                    |
 | **Saved**  | Those with saved items, most saved first, with their counts      | Articles and PDFs you tagged, bookmarked, or annotated, and their annotations |
 
 Under **All**, **All items** shows how many articles your library holds, read and
 unread, without annotations or items in Trash. It shows 0 for an empty library, and
-it updates when you move an article to Trash or restore it. Other collections show
-no count under **All**.
+it updates when you move an article to Trash or restore it. Every other collection
+shows how many articles it holds, and a folder of favorites shows the total for the
+favorites inside it. Counts of a thousand or more use your system's thousands
+separator, such as 6,191. A collection with no articles shows no count.
 
 Xaga starts with **All**. With **Keep main window state between launches** on, it
 starts with your last choice when it restores your last view. On macOS, the
 **View** menu has the same three choices beside **Show Sidebar**. Use them to
 change the filter while the sidebar is hidden.
 
-The choice covers Shortcuts, Topics, Feeds, Sites, Tags, and History. Collections
+The choice covers Favorites, Topics, Feeds, Sites, Tags, and History. Collections
 with the same count are listed by name, and History keeps its order. Under
-**Shortcuts** and inside each folder, shortcuts are listed before folders, so
-opening a folder does not push them out of view. A shortcut
-folder shows the total for the shortcuts inside it, and is hidden when none of them
-match. **All items**, **Trash**, and article shortcuts always stay available. If a
+**Favorites** and inside each folder, favorites are listed before folders, so
+opening a folder does not push them out of view. A favorite
+folder shows the total for the favorites inside it, and is hidden when none of them
+match. **All items**, **Trash**, and article favorites always stay available. If a
 collection stops matching while you have it open, its list and the reading pane stay
 open. Selecting another collection keeps your choice.
 
 While a choice other than **All**, or [**Filter library**](#filter-the-library-by-tag-or-words), is active, each section header shows
-how many of its collections match, such as **Shortcuts (4 of 81)**. Shortcuts
-counts the shortcuts, including those in folders, and not the folders.
+how many of its collections match, such as **Favorites (4 of 81)**. Favorites
+counts the favorites, including those in folders, and not the folders.
 
 The panel stays open while you browse. Click the button again, or press Escape in
 the panel, to hide it. Hiding it keeps your choice and **Filter library**, and a dot on the
@@ -406,7 +408,7 @@ can show 0 and open an empty list. Tags do not match names, and **All**,
 
 Remove a tag with its remove control, or press Backspace in the empty box. The
 filter stays set while you browse, and the dot on the filter button shows that
-it is on. **Trash** and article shortcuts are not filtered. With **Index
+it is on. **Trash** and article favorites are not filtered. With **Index
 documents** off, words still filter the open list, but tags are unavailable and
 the sidebar shows no numbers.
 
@@ -414,29 +416,29 @@ The list you have open does not lose items while you work on them. For example,
 if you remove the tag from an article, it stays in the list until you open
 another list, change the filter, or refresh.
 
-## Keep a shortcut
+## Keep a favorite
 
-For an open article, choose **Share → Add to Shortcuts**, select **Top level**
-or a folder in **Shortcut destination**, and click **Add**. The shortcut
-appears under **Shortcuts** in the sidebar.
+For an open article, choose **Share → Add to Favorites**, select **Top level**
+or a folder in **Favorite destination**, and click **Add**. The favorite
+appears under **Favorites** in the sidebar.
 
-The three-dot menu of a feed, Topic, or site under **Shortcuts** can also edit
+The three-dot menu of a feed, Topic, or site under **Favorites** can also edit
 it. Each row under **Topics**, **Feeds**, and **Sites** has a three-dot menu, shown
 when you point at the row or Tab to it, with **Edit** and **Add “name” to
-Shortcuts**, or **Move “name” in Shortcuts** once it has one. Use the same dropdown when adding or editing a feed or Topic, or opening
+Favorites**, or **Move “name” in Favorites** once it has one. Use the same dropdown when adding or editing a feed or Topic, or opening
 **Site Settings**. For a tag, open its actions menu
-in **Tags** and choose **Add “name” to Shortcuts** or **Move “name” in
-Shortcuts**. To rename or delete the tag, choose **Edit “name”**. Opening a tag shortcut selects only
+in **Tags** and choose **Add “name” to Favorites** or **Move “name” in
+Favorites**. To rename or delete the tag, choose **Edit “name”**. Opening a tag favorite selects only
 that tag. In a read-only library you can open a tag
-shortcut but not change it. The edit form shows the current
-shortcut location. Choose another location and save to move the shortcut, or
-choose **No shortcut** and save to remove it. **Cancel** leaves Shortcuts as
+favorite but not change it. The edit form shows the current
+favorite location. Choose another location and save to move the favorite, or
+choose **No favorite** and save to remove it. **Cancel** leaves Favorites as
 they were when you opened the form.
 
-Choose **Share → Remove from Shortcuts** to unpin an article. Removing a shortcut
+Choose **Share → Remove from Favorites** to unpin an article. Removing a favorite
 keeps its destination and your current reading context.
 
-To organize shortcuts, click the **+** beside **Shortcuts** and choose
+To organize favorites, click the **+** beside **Favorites** and choose
 **Folder**. Folders can share a title in different locations. For example, you
 can have a **Research** folder under both **Work** and **Personal**. If creating,
 renaming, moving, or removing a folder would cause a path conflict, Xaga shows
@@ -444,24 +446,24 @@ the conflicting path and keeps the folders in place. You can revise the title or
 choose a different destination. If your library already contains duplicate folder
 paths, you can rename or move a folder to resolve them.
 
-As you scroll through grouped shortcuts, their containing folder headings stay
+As you scroll through grouped favorites, their containing folder headings stay
 visible at the top of the list. Up to the outermost five folder levels stay
 visible; deeper headings scroll with their contents. You can still expand folders
 and use their actions while their headings stay in place.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/shortcut-groups-dark.png">
-  <img src="images/user-guide/shortcut-groups.png" alt="Shortcuts scrolled through Sources, with Research and the shortened Background folder heading still visible above it.">
+  <img src="images/user-guide/shortcut-groups.png" alt="Favorites scrolled through Sources, with Research and the shortened Background folder heading still visible above it.">
 </picture>
 
 In a very short window, the headings can occupy the available list space. Make
-the window taller to see the shortcuts beneath them.
+the window taller to see the favorites beneath them.
 
 ## Save criteria as a Smart Folder
 
 A Smart Folder lists the articles and annotations that match criteria you choose.
 
-1. Click the **+** beside **Shortcuts** and choose **Smart Folder**.
+1. Click the **+** beside **Favorites** and choose **Smart Folder**.
 2. Enter a **Name**, which is required. Every criterion is optional: choose any
    of Topics, Tags, read status, and colors. A criterion
    left empty or on **Any** does not restrict the results, and a result must match
@@ -476,7 +478,7 @@ A Smart Folder lists the articles and annotations that match criteria you choose
    - A saved Topic or Tag that no longer exists appears as an unavailable chip.
      Remove the chip to use the folder.
    - Choose **Any**, **Unread**, or **Read** for read status.
-3. Click **Create Smart Folder**, then select it under **Shortcuts**.
+3. Click **Create Smart Folder**, then select it under **Favorites**.
 
 The folder follows your **All**, **Unread**, or **Saved** choice, as other
 collections do, and shows the matching count beside its name. The list stays as it is while you read; use **Refresh** to update it.

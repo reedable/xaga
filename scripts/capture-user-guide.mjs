@@ -91,7 +91,7 @@ try {
       page.getByRole("listitem").filter({
         has: page.getByRole("button", { name: "All items", exact: true }),
       })
-    ).toHaveText("All items");
+    ).toContainText("All items");
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await capture("reading");
 
