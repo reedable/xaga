@@ -37,5 +37,10 @@ module.
   `1.75rem`, with `0.8125rem` text from regular up.
 - `IconButton` is square at `1.5rem` (`small`), `1.75rem` (`medium`), and
   `2rem` (`large`). Toolbar buttons use `large`.
+- A `Button` behaves as a macOS push button. It has a raised bezel and no
+  ripple, hover change, or bold text. It darkens while pressed and shows a
+  translucent accent ring when the keyboard focuses it. The `contained` variant
+  is the default button and takes the accent fill; use it for the one action
+  that Return triggers. A disabled button is dimmed.
 - The sidebar section header is a `ToggleButton` styled as a list row; it keeps
   its own size.
