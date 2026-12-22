@@ -38,7 +38,7 @@ Feed or Topic fields and numeric summary counts; `isCollection` accepts a
 managed collection, a Site, or a Tag. An Entry or built-in shortcut does not become a
 collection merely because it has counts.
 
-The platform adapter supplies Entry, Feed, Topic, Annotation, and Site kinds from
+The platform adapter supplies Entry, Feed, Topic, Annotation, Site, and Tag kinds from
 validated native payloads. See
 [Collections and identity](../library/organization_model.md#collections-and-identity) for
 the type hierarchy.
