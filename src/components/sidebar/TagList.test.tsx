@@ -27,8 +27,8 @@ function Host() {
     router = current;
   }, [current]);
   const tags = [
-    { id: "a", name: "Research" },
-    { id: "b", name: "Work" },
+    { id: "a", title: "Research", __kind: "tag" as const },
+    { id: "b", title: "Work", __kind: "tag" as const },
   ];
   return (
     <TagsContext.Provider value={{ tags, hasLoaded: true, unreadCount: 3 }}>

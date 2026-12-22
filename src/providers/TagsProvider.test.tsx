@@ -41,7 +41,7 @@ function Host() {
   }, [route]);
   return (
     <div>
-      {tags.tags.map((tag) => tag.name).join(",")}:
+      {tags.tags.map((tag) => tag.title).join(",")}:
       {tags.unreadCount ?? "loading"}
     </div>
   );
@@ -52,7 +52,7 @@ afterEach(async () => {
 });
 it("reads definitions from the registry and discards old intersection counts after navigation", async () => {
   mocks.readTagStatus.mockResolvedValue({
-    tags: [{ id: "a", name: "Research" }],
+    tags: [{ id: "a", title: "Research", __kind: "tag" as const }],
     renaming: [],
     deleting: [],
     merging: [],
@@ -87,7 +87,7 @@ it("reads definitions from the registry and discards old intersection counts aft
   await act(async () => oldCount(100));
   expect(container.textContent).toBe("Research:2");
   mocks.readTagStatus.mockResolvedValue({
-    tags: [{ id: "a", name: "Renamed" }],
+    tags: [{ id: "a", title: "Renamed", __kind: "tag" as const }],
     renaming: [],
     deleting: [],
     merging: [],
@@ -97,7 +97,7 @@ it("reads definitions from the registry and discards old intersection counts aft
   expect(container.textContent).toBe("Renamed:2");
   await act(async () =>
     mocks.callbacks.changed({
-      tags: [{ id: "a", name: "Renamed" }],
+      tags: [{ id: "a", title: "Renamed", __kind: "tag" as const }],
       renaming: ["a"],
       deleting: [],
       merging: [],
@@ -108,7 +108,7 @@ it("reads definitions from the registry and discards old intersection counts aft
 
 it("retains deletion selection updates even when completion arrives before rendering", async () => {
   mocks.readTagStatus.mockResolvedValue({
-    tags: [{ id: "a", name: "Research" }],
+    tags: [{ id: "a", title: "Research", __kind: "tag" as const }],
     renaming: [],
     deleting: [],
     merging: [],
@@ -132,7 +132,7 @@ it("retains deletion selection updates even when completion arrives before rende
   );
   await act(async () => {
     mocks.callbacks.changed({
-      tags: [{ id: "a", name: "Research" }],
+      tags: [{ id: "a", title: "Research", __kind: "tag" as const }],
       renaming: [],
       deleting: ["a"],
       merging: [],
@@ -151,8 +151,8 @@ it("retains deletion selection updates even when completion arrives before rende
 it("preserves the reader and redirects both selected participants through successive merges", async () => {
   mocks.readTagStatus.mockResolvedValue({
     tags: [
-      { id: "a", name: "Research" },
-      { id: "b", name: "Work" },
+      { id: "a", title: "Research", __kind: "tag" as const },
+      { id: "b", title: "Work", __kind: "tag" as const },
     ],
     renaming: [],
     deleting: [],
@@ -177,7 +177,7 @@ it("preserves the reader and redirects both selected participants through succes
   );
   await act(async () => {
     mocks.callbacks.changed({
-      tags: [{ id: "a", name: "Work" }],
+      tags: [{ id: "a", title: "Work", __kind: "tag" as const }],
       renaming: [],
       deleting: [],
       merging: [
@@ -190,7 +190,7 @@ it("preserves the reader and redirects both selected participants through succes
       ],
     });
     mocks.callbacks.changed({
-      tags: [{ id: "a", name: "Work" }],
+      tags: [{ id: "a", title: "Work", __kind: "tag" as const }],
       renaming: [],
       deleting: [],
       merging: [],
@@ -201,7 +201,7 @@ it("preserves the reader and redirects both selected participants through succes
   expect(router.state.tagSelectionRevision).toBeDefined();
   await act(async () =>
     mocks.callbacks.changed({
-      tags: [{ id: "c", name: "Projects" }],
+      tags: [{ id: "c", title: "Projects", __kind: "tag" as const }],
       renaming: [],
       deleting: [],
       merging: [

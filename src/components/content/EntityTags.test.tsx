@@ -30,8 +30,8 @@ vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => mocks.readOnly,
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-const research = { id: "research", name: "Research" };
-const work = { id: "work", name: "Work" };
+const research = { id: "research", title: "Research", __kind: "tag" as const };
+const work = { id: "work", title: "Work", __kind: "tag" as const };
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let changeListener: (change: EntryTagChange) => void;
@@ -68,7 +68,11 @@ beforeEach(() => {
     tagId,
     assigned,
   }));
-  mocks.createTag.mockResolvedValue({ id: "new", name: "New" });
+  mocks.createTag.mockResolvedValue({
+    id: "new",
+    title: "New",
+    __kind: "tag" as const,
+  });
   cleanup = vi.fn();
   mocks.onTagsChanged.mockImplementation(async (listener) => {
     statusListener = listener;
@@ -160,7 +164,7 @@ it("shows selection read-only and receives changes from another Inspector", asyn
   expect(chip("Work").getAttribute("aria-pressed")).toBe("false");
   await act(async () => {
     changeListener({ entryId: "article", tagId: "work", assigned: true });
-    createdListener({ id: "third", name: "Third" });
+    createdListener({ id: "third", title: "Third", __kind: "tag" as const });
   });
   expect(chip("Work").getAttribute("aria-pressed")).toBe("true");
   expect(chip("Third")).toBeTruthy();
@@ -200,8 +204,8 @@ it("preserves a committed event that arrives during initial loading", async () =
 it("matches registry lowercase semantics without equating distinct spellings", async () => {
   mocks.readTagStatus.mockResolvedValue({
     tags: [
-      { id: "german", name: "straße" },
-      { id: "greek", name: "ΟΣ" },
+      { id: "german", title: "straße", __kind: "tag" as const },
+      { id: "greek", title: "ΟΣ", __kind: "tag" as const },
     ],
     renaming: [],
     deleting: [],
@@ -227,7 +231,7 @@ it("retains a committed rename over an older definition load", async () => {
   await render();
   await act(async () => {
     statusListener({
-      tags: [{ ...research, name: "Renamed" }],
+      tags: [{ ...research, title: "Renamed" }],
       renaming: [research.id],
       deleting: [],
       merging: [],
@@ -284,7 +288,7 @@ it("redirects merged assignments and reconciles late losing-ID events from curre
           sourceId: research.id,
           destinationId: work.id,
           survivorId: work.id,
-          destinationName: work.name,
+          destinationName: work.title,
         },
       ],
     })
@@ -431,7 +435,9 @@ it("finishes creation and assignment to the original annotation after inspection
       .click()
   );
   await act(async () => root.unmount());
-  await act(async () => finish({ id: "new", name: "New" }));
+  await act(async () =>
+    finish({ id: "new", title: "New", __kind: "tag" as const })
+  );
   expect(mocks.setAnnotationTag).toHaveBeenCalledWith(
     "popup-parent",
     "popup-annotation",
@@ -444,12 +450,12 @@ it("finishes creation and assignment to the original annotation after inspection
 it("groups chips by symbol, digit, and other with separators between groups and no check icon", async () => {
   mocks.readTagStatus.mockResolvedValue({
     tags: [
-      { id: "b", name: "beta" },
-      { id: "a1", name: "Alpha" },
-      { id: "a2", name: "alpine" },
-      { id: "s", name: "#hash" },
-      { id: "d", name: "2nd" },
-      { id: "d2", name: "10th" },
+      { id: "b", title: "beta", __kind: "tag" as const },
+      { id: "a1", title: "Alpha", __kind: "tag" as const },
+      { id: "a2", title: "alpine", __kind: "tag" as const },
+      { id: "s", title: "#hash", __kind: "tag" as const },
+      { id: "d", title: "2nd", __kind: "tag" as const },
+      { id: "d2", title: "10th", __kind: "tag" as const },
     ],
     renaming: [],
     deleting: [],

@@ -35,25 +35,33 @@ it("groups symbols by symbol, then all digit-first tags, then all other tags", (
     "𝒜",
   ];
   const groups = groupTagsByFirstCharacter(
-    names.map((name) => ({ id: name, name }))
+    names.map((name) => ({ id: name, title: name, __kind: "tag" as const }))
   );
   const keys = groups.map(({ key }) => key);
   const symbolKeys = ["#", "_", "😀"];
   expect(keys.slice(0, symbolKeys.length).sort()).toEqual(symbolKeys.sort());
   expect(keys).toHaveLength(symbolKeys.length + 2);
   const [digits, others] = groups.slice(symbolKeys.length);
-  expect(digits!.tags.map(({ name }) => name)).toEqual(
+  expect(digits!.tags.map(({ title }) => title)).toEqual(
     sortTagsByName(
-      ["2nd", "10th", "٣"].map((name) => ({ id: name, name }))
-    ).map(({ name }) => name)
+      ["2nd", "10th", "٣"].map((name) => ({
+        id: name,
+        title: name,
+        __kind: "tag" as const,
+      }))
+    ).map(({ title }) => title)
   );
-  expect(others!.tags.map(({ name }) => name)).toEqual(
+  expect(others!.tags.map(({ title }) => title)).toEqual(
     sortTagsByName(
-      ["beta", "Alpha", "alpine", "𝒜"].map((name) => ({ id: name, name }))
-    ).map(({ name }) => name)
+      ["beta", "Alpha", "alpine", "𝒜"].map((name) => ({
+        id: name,
+        title: name,
+        __kind: "tag" as const,
+      }))
+    ).map(({ title }) => title)
   );
   const byKey = new Map(
-    groups.map(({ key, tags }) => [key, tags.map(({ name }) => name)])
+    groups.map(({ key, tags }) => [key, tags.map(({ title }) => title)])
   );
   expect(byKey.get("#")).toEqual(["#a", "#b"]);
   expect(byKey.get("_")).toEqual(["_x"]);
@@ -64,7 +72,9 @@ it("groups symbols by symbol, then all digit-first tags, then all other tags", (
 
 it("omits the digit and other groups when no tag belongs to them", () => {
   expect(
-    groupTagsByFirstCharacter([{ id: "1", name: "#x" }]).map(({ key }) => key)
+    groupTagsByFirstCharacter([
+      { id: "1", title: "#x", __kind: "tag" as const },
+    ]).map(({ key }) => key)
   ).toEqual(["#"]);
   expect(groupTagsByFirstCharacter([])).toEqual([]);
 });
@@ -73,23 +83,23 @@ it("does not normalize names when grouping", () => {
   const composed = "\u00e9clair";
   const decomposed = "e\u0301clair";
   const [group] = groupTagsByFirstCharacter([
-    { id: "1", name: composed },
-    { id: "2", name: decomposed },
+    { id: "1", title: composed, __kind: "tag" as const },
+    { id: "2", title: decomposed, __kind: "tag" as const },
   ]);
-  expect(new Set(group!.tags.map(({ name }) => name))).toEqual(
+  expect(new Set(group!.tags.map(({ title }) => title))).toEqual(
     new Set([composed, decomposed])
   );
 });
 
 it("sorts tags by name without reordering the input", () => {
   const tags = [
-    { id: "1", name: "banana" },
-    { id: "2", name: "Apple" },
-    { id: "3", name: "apricot" },
+    { id: "1", title: "banana", __kind: "tag" as const },
+    { id: "2", title: "Apple", __kind: "tag" as const },
+    { id: "3", title: "apricot", __kind: "tag" as const },
   ];
   const sorted = sortTagsByName(tags);
-  expect(sorted.map(({ name }) => name)).toEqual(
-    [...tags.map(({ name }) => name)].sort((a, b) => a.localeCompare(b))
+  expect(sorted.map(({ title }) => title)).toEqual(
+    [...tags.map(({ title }) => title)].sort((a, b) => a.localeCompare(b))
   );
   expect(sorted).not.toBe(tags);
   expect(tags.map(({ id }) => id)).toEqual(["1", "2", "3"]);

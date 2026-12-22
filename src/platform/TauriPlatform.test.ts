@@ -407,13 +407,16 @@ it("carries Site pin hostnames through discovery and generic mutation commands",
 it("creates and reads tag identities through the native boundary", async () => {
   const platform = new TauriPlatform();
   const tag = { id: "46fa4a27-1ddf-448a-a5e6-95691a29c602", name: "Research" };
+  const domainTag = { id: tag.id, title: tag.name, __kind: "tag" };
   invokeMock.mockResolvedValueOnce(tag);
-  expect(await platform.createTag(" RESEARCH ")).toEqual(tag);
+  expect(await platform.createTag(" RESEARCH ")).toEqual(domainTag);
   expect(invokeMock).toHaveBeenLastCalledWith("create_tag", {
     name: " RESEARCH ",
   });
   invokeMock.mockResolvedValueOnce([tag]);
-  expect(await platform.listTags(new AbortController().signal)).toEqual([tag]);
+  expect(await platform.listTags(new AbortController().signal)).toEqual([
+    domainTag,
+  ]);
   expect(invokeMock).toHaveBeenLastCalledWith("list_tags");
   invokeMock.mockResolvedValueOnce([{ ...tag, id: "research" }]);
   await expect(
@@ -436,7 +439,11 @@ it("delivers committed tag creation payloads and retains listener cleanup", asyn
     .mock.calls.findLast(([name]) => name === "tag:created")![1];
   const tag = { id: "46fa4a27-1ddf-448a-a5e6-95691a29c602", name: "Research" };
   handler({ event: "tag:created", id: 0, payload: tag });
-  expect(listener).toHaveBeenCalledWith(tag);
+  expect(listener).toHaveBeenCalledWith({
+    id: tag.id,
+    title: tag.name,
+    __kind: "tag",
+  });
   expect(result).toBe(cleanup);
 });
 
@@ -513,14 +520,18 @@ it("carries tag rename status and typed definition notifications", async () => {
     merging: [],
   };
   invokeMock.mockResolvedValueOnce(snapshot);
-  expect(await platform.renameTag(id, "Changed")).toEqual(snapshot);
+  const domainSnapshot = {
+    ...snapshot,
+    tags: [{ id, title: "Changed", __kind: "tag" }],
+  };
+  expect(await platform.renameTag(id, "Changed")).toEqual(domainSnapshot);
   expect(invokeMock).toHaveBeenLastCalledWith("rename_tag", {
     id,
     name: "Changed",
   });
   invokeMock.mockResolvedValueOnce(snapshot);
   expect(await platform.readTagStatus(new AbortController().signal)).toEqual(
-    snapshot
+    domainSnapshot
   );
   invokeMock.mockResolvedValueOnce({
     ...snapshot,
@@ -528,7 +539,7 @@ it("carries tag rename status and typed definition notifications", async () => {
     merging: [],
   });
   expect(await platform.deleteTag(id, [])).toEqual({
-    ...snapshot,
+    ...domainSnapshot,
     deleting: [id],
     merging: [],
   });
@@ -543,7 +554,7 @@ it("carries tag rename status and typed definition notifications", async () => {
     .mocked(listen)
     .mock.calls.findLast(([name]) => name === "tags:changed")![1];
   handler({ event: "tags:changed", id: 0, payload: snapshot });
-  expect(callback).toHaveBeenCalledWith(snapshot);
+  expect(callback).toHaveBeenCalledWith(domainSnapshot);
 });
 
 it("sends explicit merge intent and validates the surviving identity snapshot", async () => {
@@ -568,7 +579,16 @@ it("sends explicit merge intent and validates the surviving identity snapshot", 
       "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       []
     )
-  ).resolves.toEqual(snapshot);
+  ).resolves.toEqual({
+    ...snapshot,
+    tags: [
+      {
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        title: "Work",
+        __kind: "tag",
+      },
+    ],
+  });
   expect(invokeMock).toHaveBeenLastCalledWith("merge_tags", {
     sourceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     destinationId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",

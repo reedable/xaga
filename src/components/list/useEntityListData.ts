@@ -139,7 +139,11 @@ export function useEntityListData({
       ...tags,
       ...(tagIds ?? [])
         .filter((id) => !tags.some((tag) => tag.id === id))
-        .map((id) => ({ id, name: "Unavailable tag" })),
+        .map((id) => ({
+          id,
+          title: "Unavailable tag",
+          __kind: "tag" as const,
+        })),
     ],
     [tags, tagIds]
   );
@@ -152,7 +156,7 @@ export function useEntityListData({
         withMatchCounts(tagOptions, libraryMatches?.tags).map((tag) => ({
           ...tag,
           ...findCounts(tagCounts, tag.id),
-          title: tag.name,
+          title: tag.title,
         })),
         countKind
       ),
@@ -224,7 +228,7 @@ export function useEntityListData({
           ? tagIds
               .map(
                 (id) =>
-                  tagOptions.find((tag) => tag.id === id)?.name ??
+                  tagOptions.find((tag) => tag.id === id)?.title ??
                   "Unavailable tag"
               )
               .join(" + ")

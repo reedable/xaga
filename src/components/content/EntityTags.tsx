@@ -233,12 +233,12 @@ export function EntityTags({
   const comparison = tagNameComparison(query);
 
   const groups = groupTagsByFirstCharacter(
-    tags.filter((tag) => tagNameComparison(tag.name).includes(comparison))
+    tags.filter((tag) => tagNameComparison(tag.title).includes(comparison))
   );
 
   const canCreate =
     comparison &&
-    !tags.some((tag) => tagNameComparison(tag.name) === comparison);
+    !tags.some((tag) => tagNameComparison(tag.title) === comparison);
 
   if (failed)
     return (
@@ -280,7 +280,7 @@ export function EntityTags({
             {group.tags.map((tag) => (
               <Chip
                 key={tag.id}
-                label={tag.name}
+                label={tag.title}
                 component="button"
                 type="button"
                 clickable

@@ -5,7 +5,9 @@ import {
   isManagedCollection,
   isManagedEntity,
   isSite,
+  isTag,
   type Feed,
+  type Tag,
   type Topic,
 } from "./domain";
 import { ALL_ENTITIES } from "./Shortcuts";
@@ -33,6 +35,14 @@ it("recognizes Feed and Topic as managed collections even when loaded members di
     expect(isManagedCollection(value)).toBe(true);
     expect(isSite(value)).toBe(false);
   }
+});
+
+it("recognizes a Tag as a Collection", () => {
+  const tag: Tag = { id: "t1", title: "Projects", __kind: "tag" };
+  expect(isCollection(tag)).toBe(true);
+  expect(isTag(tag)).toBe(true);
+  expect(isManagedCollection(tag)).toBe(false);
+  expect(isSite(tag)).toBe(false);
 });
 
 it("recognizes a Site without fabricated timestamps or loaded membership", () => {

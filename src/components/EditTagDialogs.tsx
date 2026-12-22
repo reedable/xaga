@@ -52,7 +52,7 @@ export function EditTagDialogs({
   const target = { type: "tag", id: tag.id } as const;
   const shortcut = useShortcutSelection(target);
   const [mergeTarget, setMergeTarget] = useState<Tag | null>(null);
-  const [name, setName] = useState(tag.name);
+  const [name, setName] = useState(tag.title);
   const [phase, setPhase] = useState<"edit" | "delete">("edit");
   const [wasOpen, setWasOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -121,7 +121,7 @@ export function EditTagDialogs({
           const target = snapshot.tags.find(
             (item) =>
               item.id !== tag.id &&
-              tagNameComparison(item.name) === tagNameComparison(name)
+              tagNameComparison(item.title) === tagNameComparison(name)
           );
           if (target) {
             setMergeTarget(target);
@@ -199,7 +199,7 @@ export function EditTagDialogs({
     setWasOpen(open);
     if (open) {
       setPhase("edit");
-      setName(tag.name);
+      setName(tag.title);
       setError("");
       setMergeTarget(null);
       shortcut.reset();
@@ -220,18 +220,18 @@ export function EditTagDialogs({
         <DialogTitle id={`delete-${tag.id}`}>Delete tag</DialogTitle>
         <DialogContent>
           <DialogContentText id={`delete-description-${tag.id}`}>
-            Delete “{tag.name}” and its article and annotation assignments?
+            Delete “{tag.title}” and its article and annotation assignments?
             Articles and annotations will remain intact.
           </DialogContentText>
           {pinned && (
             <DialogContentText sx={{ mt: 2 }} data-testid="pinned-warning">
-              “{tag.name}” is pinned to Favorites. Its favorite will stay as
+              “{tag.title}” is pinned to Favorites. Its favorite will stay as
               “Favorite unavailable” until you remove it.
             </DialogContentText>
           )}
           <SmartFolderImpact
             folders={impact?.folders ?? []}
-            retirement={{ kind: "delete", tagId: tag.id, tagName: tag.name }}
+            retirement={{ kind: "delete", tagId: tag.id, tagName: tag.title }}
           />
         </DialogContent>
         <DialogActions>
@@ -286,8 +286,8 @@ export function EditTagDialogs({
             {destination ? (
               <>
                 <DialogContentText>
-                  Combine “{tag.name}” and “{destination.name}” into a single
-                  tag named <strong>“{destination.name}”</strong>.
+                  Combine “{tag.title}” and “{destination.title}” into a single
+                  tag named <strong>“{destination.title}”</strong>.
                 </DialogContentText>
                 <DialogContentText sx={{ mt: 2 }}>
                   This cannot be undone.
@@ -300,7 +300,7 @@ export function EditTagDialogs({
                     impact && {
                       kind: "merge",
                       tagId: impact.losingId,
-                      survivorName: destination.name,
+                      survivorName: destination.title,
                     }
                   }
                 />

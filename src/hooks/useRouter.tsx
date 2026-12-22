@@ -137,7 +137,9 @@ export default function useRouter() {
           ? { feedId: collection.id }
           : collection.__kind === "topic"
             ? { topicId: collection.id }
-            : { siteHostname: collection.id }),
+            : collection.__kind === "tag"
+              ? { tagIds: [collection.id] }
+              : { siteHostname: collection.id }),
       };
       if (isSameNavigation(state, next)) return;
       return selectCollectionState(next);
