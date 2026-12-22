@@ -6,7 +6,7 @@ import { useState } from "react";
 import { COLOR_NAMES } from "../../colors";
 import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";
-import { TrashIcon } from "../collectionIcons";
+import { TrashSymbol } from "../TrashSymbol";
 import css from "./AnnotationTooltip.module.css";
 
 /** Shared palette for passage highlights and whole-article markings. */
@@ -38,7 +38,7 @@ export function ColorSwatches({
             disabled={disabled || (color === null && !allowRemove)}
             onClick={() => (pendingRemove ? remove() : setPendingRemove(true))}
           >
-            <TrashIcon fontSize="small" />
+            <TrashSymbol />
           </IconButton>
         </span>
 
