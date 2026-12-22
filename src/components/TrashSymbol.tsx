@@ -5,7 +5,7 @@ import { SvgIcon, type SvgIconProps } from "@mui/material";
  *  icon box. */
 export function TrashSymbol(props: SvgIconProps) {
   return (
-    <SvgIcon viewBox="69 52 310 310" {...props}>
+    <SvgIcon viewBox="73.5 63.5 300 300" {...props}>
       <g
         fill="none"
         stroke="currentColor"
@@ -13,10 +13,10 @@ export function TrashSymbol(props: SvgIconProps) {
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <path d="M172 125V92a24 24 0 0 1 24-24h52a24 24 0 0 1 24 24v33" />
+        <path d="M174 125V89.5a16 16 0 0 1 16-16h67a16 16 0 0 1 16 16V125" />
         <path d="M104 125h239" />
-        <path d="M137 125l4 198a24 24 0 0 0 24 24h127a24 24 0 0 0 24-24l4-198" />
-        <path d="M188 160v150M228 160v150M268 160v150" />
+        <path d="M134 125V333a20 20 0 0 0 20 20h139a20 20 0 0 0 20-20V125" />
+        <path d="M181.500 160v158M223.500 160v158M265.500 160v158" />
       </g>
     </SvgIcon>
   );
