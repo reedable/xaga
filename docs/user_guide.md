@@ -197,7 +197,7 @@ deletion of the articles and their annotations.
 
 ## Adjust the columns and Search
 
-Select **Show Sidebar**, beside Refresh, to hide or show the sidebar. It does the
+Select **Show Sidebar**, the last button in the group after Refresh and Filter, to hide or show the sidebar. It does the
 same as **Show Sidebar** in the **View** menu on macOS. With the sidebar hidden,
 the same button group appears above the article list, with the collection's
 **Edit** button when it has one.

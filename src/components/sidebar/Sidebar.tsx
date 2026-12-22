@@ -295,17 +295,6 @@ export function Sidebar({
           </Button>
         ) : null}
         <ToolbarCapsule className={css.ButtonGroup}>
-          <SidebarFilterControl
-            ref={filterTriggerRef}
-            className={css.ToolbarButton}
-            open={filterPanelOpen}
-            panelId={filterPanelId}
-            onToggle={() => {
-              focusFilterInput.current = !filterPanelOpen;
-              onFilterPanelOpenChange(!filterPanelOpen);
-            }}
-          />
-
           <span
             title={
               isLibraryReadOnly
@@ -327,6 +316,17 @@ export function Sidebar({
               <Refresh fontSize="small" />
             </IconButton>
           </span>
+
+          <SidebarFilterControl
+            ref={filterTriggerRef}
+            className={css.ToolbarButton}
+            open={filterPanelOpen}
+            panelId={filterPanelId}
+            onToggle={() => {
+              focusFilterInput.current = !filterPanelOpen;
+              onFilterPanelOpenChange(!filterPanelOpen);
+            }}
+          />
 
           <SidebarToggle className={css.ToolbarButton} />
         </ToolbarCapsule>
