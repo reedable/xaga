@@ -192,8 +192,9 @@ items, **Topics** shows similar Topics, and **Tags** shows the assigned tags wit
 Choose **Trash** in the sidebar to browse articles you've moved there. Open
 one and choose **Restore**, beside **In Trash** to the right of the article view
 menu, to return it to your library.
-Choose **Empty Trash** and review the count before confirming permanent
-deletion of the articles and their annotations.
+Choose **Empty Trash** in the footer of the list, where **Mark all read** appears
+in other lists, and review the count before confirming permanent deletion of
+the articles and their annotations.
 
 ## Adjust the columns and Search
 
