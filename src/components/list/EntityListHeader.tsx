@@ -243,7 +243,7 @@ export function EntityListHeader({
                 ...{ "data-testid": "collection-selector" },
               }}
               inputProps={{
-                "aria-label": "Browse collections and tags",
+                "aria-label": "Browse collections",
               }}
               onChange={handleCollectionChange}
             >

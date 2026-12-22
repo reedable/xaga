@@ -153,7 +153,7 @@ keep their usual presentation. Screen readers announce each date heading in
 reading order, and keyboard focus moves between items only.
 
 Use **↑** and **↓** while an article in the list has keyboard focus to move
-between articles, including across date headings. In a narrow window, use **Browse collections and tags** above
+between articles, including across date headings. In a narrow window, use **Browse collections** above
 the list to navigate when the sidebar is hidden.
 
 ## Revisit articles with History
@@ -299,7 +299,7 @@ Tags give articles, stored PDFs, and annotations labels you choose:
    tag, type its name in **Find or create a tag**, then click **Create “name”**.
 3. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
    annotations. The sidebar selects one tag at a time, like the other collections. To
-   browse several tags together, select them in **Browse collections and tags**
+   browse several tags together, select them in **Browse collections**
    when the sidebar is hidden. Each result must have every selected tag itself;
    tags on an article and its annotations are not combined. Selecting an
    annotation opens its passage.
