@@ -61,12 +61,19 @@
   white-space: nowrap;
 }
 
-/* A rule separates the view choice from the actions that follow it. */
+/* The macOS regular pop-up button: 1.5rem including the capsule's outline. */
 .AddressBar .ArticleView {
   font-size: 0.8125rem;
-  border-inline-end: var(--border);
-  margin-inline-end: 0.25rem;
-  padding-inline-end: 0.25rem;
+
+  :global(.MuiInputBase-root) {
+    height: 1.5rem;
+  }
+
+  :global(.MuiInputBase-input.MuiSelect-select) {
+    line-height: 1.25rem;
+    min-height: 0;
+    padding-block: 0;
+  }
 }
 
 .ArticleView .ArticleViewIcon {
