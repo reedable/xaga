@@ -568,7 +568,7 @@ it("lists History after Tags, and after Feeds when indexing is off", async () =>
   expect(await render(false)).toEqual(["feeds", "history"]);
 });
 
-it("puts the Sidebar toggle after Refresh in the button group and hides the Sidebar", async () => {
+it("orders the button group Refresh, Filter, Sidebar toggle and hides the Sidebar", async () => {
   appearance.showSidebar = true;
   appearance.setShowSidebar.mockClear();
   await renderSidebar();
@@ -579,7 +579,11 @@ it("puts the Sidebar toggle after Refresh in the button group and hides the Side
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
   expect(toggle.title).toBe("Show Sidebar");
   expect(toggle.parentElement).toBe(refresh.closest("span")!.parentElement);
-  expect(refresh.closest("span")!.nextElementSibling).toBe(toggle);
+  const filter = container.querySelector(
+    '[data-testid="sidebar-filter-trigger"]'
+  )!;
+  expect(refresh.closest("span")!.nextElementSibling).toBe(filter);
+  expect(filter.nextElementSibling).toBe(toggle);
   await act(async () => toggle.click());
   expect(appearance.setShowSidebar).toHaveBeenCalledWith(false);
 });
