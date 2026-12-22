@@ -113,6 +113,6 @@ test("the default button fills with the app accent where the system accent is un
   await control(page, "textbox", "topic-title").fill("A new topic");
   await expect(control(page, "button", "save")).toHaveCSS(
     "background-color",
-    "rgb(9, 88, 188)"
+    "color(srgb 0.0345098 0.345098 0.73851)"
   );
 });

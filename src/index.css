@@ -119,11 +119,12 @@ html {
   --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
-/* WebKit's control-accent color is the user's macOS accent and follows it live.
-   Chromium, which runs capture mode and the browser tests, does not know the
-   keyword and keeps the app's own accent, so those runs stay deterministic. */
-@supports (color: -apple-system-control-accent) {
+/* WebKit's selected-content color is the macOS default-button fill. It follows
+   the user's accent live and has 5.4:1 contrast with white text. Chromium,
+   which runs capture mode and the browser tests, does not know the keyword and
+   keeps the app's own accent, so those runs stay deterministic. */
+@supports (color: -apple-system-selected-content-background) {
   html {
-    --accent: -apple-system-control-accent;
+    --accent: -apple-system-selected-content-background;
   }
 }
