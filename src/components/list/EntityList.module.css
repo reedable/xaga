@@ -166,11 +166,11 @@
 
       .ListItemButton {
         align-items: flex-start;
-        border-radius: 0.75rem;
+        border-radius: var(--radius-row);
 
         /* Keep a row that receives focus clear of the pinned date heading. */
         scroll-margin-top: 2rem;
-        padding: 0.75rem;
+        padding: 0.5rem 0.75rem;
 
         &:hover {
           background-color: var(--fill-hover);
