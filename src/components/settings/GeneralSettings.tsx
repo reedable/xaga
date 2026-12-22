@@ -2,7 +2,6 @@ import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { SettingsControlLabel } from "./SettingsControlLabel";
 import {
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
@@ -14,6 +13,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import { useEffect, useId, useState } from "react";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";

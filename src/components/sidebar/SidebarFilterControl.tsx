@@ -1,5 +1,6 @@
 import { FilterList } from "@mui/icons-material";
-import { Badge, IconButton } from "@mui/material";
+import { Badge } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import type { Ref } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { isLibraryFilterSet } from "../../libraryFilter";

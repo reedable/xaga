@@ -1,11 +1,8 @@
 import { Delete } from "@mui/icons-material";
-import {
-  Button,
-  ButtonBase,
-  Collapse,
-  IconButton,
-  useMediaQuery,
-} from "@mui/material";
+import { Collapse, useMediaQuery } from "@mui/material";
+import { Button } from "../controls/Button";
+import { IconButton } from "../controls/IconButton";
+import { SwatchButton } from "../controls/SwatchButton";
 import { useState } from "react";
 import { COLOR_NAMES } from "../../colors";
 import colorCss from "../../colors.module.css";
@@ -36,7 +33,6 @@ export function ColorSwatches({
         <span title="Remove marking">
           <IconButton
             data-testid="remove-marking"
-            disableRipple
             className={css.RemoveButton}
             aria-label="Remove marking"
             disabled={disabled || (color === null && !allowRemove)}
@@ -54,6 +50,7 @@ export function ColorSwatches({
         >
           <Button
             data-testid="confirm-remove"
+            color="error"
             disableRipple
             sx={{ transition: "none" }}
             disabled={disabled || !pendingRemove}
@@ -66,9 +63,8 @@ export function ColorSwatches({
       </div>
       {COLOR_NAMES.map((name) => (
         <div key={name} className={css.SwatchTarget}>
-          <ButtonBase
+          <SwatchButton
             title={name}
-            disableRipple
             className={css.SwatchButton}
             data-color={name}
             aria-label={name}
@@ -86,7 +82,7 @@ export function ColorSwatches({
                 name === color && css.Selected
               )}
             />
-          </ButtonBase>
+          </SwatchButton>
         </div>
       ))}
     </div>

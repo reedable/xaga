@@ -71,7 +71,6 @@
 
 /* The button is the focus and click target; the span inside it shows the color. */
 .SwatchButton {
-  border-radius: 50%;
   height: 2rem;
   width: 2rem;
 }
@@ -87,15 +86,6 @@
 .SwatchButton[aria-pressed="true"] .Swatch {
   outline: 0.125rem solid currentColor;
   outline-offset: 0.125rem;
-}
-
-.SwatchButton:global(.Mui-focusVisible) {
-  outline: 0.125rem solid currentColor;
-  outline-offset: 0.0625rem;
-}
-
-.SwatchButton:global(.Mui-disabled) {
-  opacity: 0.5;
 }
 
 .Actions {

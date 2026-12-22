@@ -1,9 +1,5 @@
-import {
-  Button,
-  ListItemButton,
-  ListItemText,
-  Typography,
-} from "@mui/material";
+import { ListItemButton, ListItemText, Typography } from "@mui/material";
+import { Button } from "../controls/Button";
 import {
   GroupedVirtuoso,
   Virtuoso,

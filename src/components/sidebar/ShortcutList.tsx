@@ -1,4 +1,5 @@
-import { IconButton, Menu, MenuItem, useMediaQuery } from "@mui/material";
+import { Menu, MenuItem, useMediaQuery } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import { useState } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import ShortcutTree from "./ShortcutTree";

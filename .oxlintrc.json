@@ -187,6 +187,7 @@
           }
         ],
         "local/icon-button-needs-tooltip": "error",
+        "local/shared-button-controls": "error",
         "react-hooks-js/static-components": "error",
         "react-hooks-js/use-memo": "error",
         "react-hooks-js/preserve-manual-memoization": "error",

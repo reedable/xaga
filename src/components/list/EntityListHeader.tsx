@@ -4,13 +4,13 @@ import { type ShortcutNode } from "../../utils/projectPinTree";
 import { Refresh, SettingsOutlined } from "@mui/icons-material";
 import {
   Checkbox,
-  IconButton,
   ListItemIcon,
   ListSubheader,
   MenuItem,
   Typography,
   type SelectChangeEvent,
 } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import { isEntry, isTopic, type TopicSort } from "../../types";
 import cx from "../../utils/cx";

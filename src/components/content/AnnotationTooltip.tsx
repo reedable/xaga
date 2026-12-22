@@ -1,7 +1,8 @@
 import type { useCommentEditor } from "./useCommentEditor";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { InfoOutlined } from "@mui/icons-material";
-import { ClickAwayListener, Paper, TextField, IconButton } from "@mui/material";
+import { ClickAwayListener, Paper, TextField } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import { useEffect } from "react";
 import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";

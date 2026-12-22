@@ -1,6 +1,5 @@
 import { useId } from "react";
 import {
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
@@ -11,6 +10,7 @@ import {
   ListItemButton,
   ListItemText,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import type { Topic } from "../../types";
 
 export default function SimilarTopicsDialog({

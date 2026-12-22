@@ -104,10 +104,6 @@
 }
 
 .Remove .RemoveButton {
-  border-radius: 0.5rem;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
   transition: none;
 
   svg {
@@ -119,17 +115,10 @@
 .RemovePending .Remove .RemoveButton {
   background-color: var(--fill-control-track);
   border: 0.0625rem solid var(--control-border);
-  height: 1.75rem;
-  width: 1.75rem;
 }
 
 .Remove :global(.MuiButton-root) {
-  border: 0.0625rem solid var(--control-border);
-  border-radius: 0.5rem;
-  color: var(--destructive);
-  height: 1.75rem;
   margin-inline-start: 0.5rem;
-  padding-inline: 0.75rem;
 }
 
 .SwatchTarget :global(.Mui-focusVisible) {

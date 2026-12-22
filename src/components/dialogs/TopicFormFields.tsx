@@ -1,6 +1,7 @@
 /* oxlint-disable react/only-export-components -- the form hook and fields are one shared unit */
 import { Add, Remove } from "@mui/icons-material";
-import { Box, IconButton, TextField, Typography } from "@mui/material";
+import { Box, TextField, Typography } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import { useCallback, useState } from "react";
 import ShortcutDestination, {
   useShortcutSelection,

@@ -1,9 +1,9 @@
 import {
-  IconButton,
   SvgIcon,
   type IconButtonProps,
   type SvgIconProps,
 } from "@mui/material";
+import { IconButton } from "./controls/IconButton";
 import type { ComponentProps } from "react";
 import cx from "../utils/cx";
 import css from "./ToolbarControls.module.css";

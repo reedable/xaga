@@ -1,11 +1,6 @@
 import { Clear } from "@mui/icons-material";
-import {
-  Autocomplete,
-  Chip,
-  IconButton,
-  InputAdornment,
-  TextField,
-} from "@mui/material";
+import { Autocomplete, Chip, InputAdornment, TextField } from "@mui/material";
+import { IconButton } from "./controls/IconButton";
 import type { Ref } from "react";
 import type { Tag } from "../domain";
 import { sortTagsByName, tagNameComparison } from "../utils/tags";

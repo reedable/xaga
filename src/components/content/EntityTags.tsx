@@ -1,4 +1,5 @@
-import { Box, Button, Chip, TextField, Typography } from "@mui/material";
+import { Box, Chip, TextField, Typography } from "@mui/material";
+import { Button } from "../controls/Button";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { EntryTagChange, Tag, TagMerge } from "../../domain";
 import { usePlatform } from "../../platform/Platform";

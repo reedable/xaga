@@ -3,8 +3,6 @@ import {
   Alert,
   Autocomplete,
   Box,
-  Button,
-  ButtonBase,
   Chip,
   Dialog,
   DialogActions,
@@ -12,11 +10,13 @@ import {
   DialogContentText,
   DialogTitle,
   Divider,
-  IconButton,
   TextField,
   Typography,
   useMediaQuery,
 } from "@mui/material";
+import { Button } from "../controls/Button";
+import { SwatchButton } from "../controls/SwatchButton";
+import { IconButton } from "../controls/IconButton";
 import { useContext, useState } from "react";
 import { COLOR_NAMES } from "../../colors";
 import colorCss from "../../colors.module.css";
@@ -409,11 +409,10 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
               {COLOR_NAMES.map((color) => {
                 const chosen = criteria.colors.includes(color);
                 return (
-                  <ButtonBase
+                  <SwatchButton
                     key={color}
                     aria-label={colorTitle(color)}
                     aria-pressed={chosen}
-                    disableRipple
                     data-color={color}
                     disabled={disabled}
                     className={css.SwatchButton}
@@ -426,7 +425,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
                     }
                   >
                     <span className={`${css.Swatch} ${colorCss[color]}`} />
-                  </ButtonBase>
+                  </SwatchButton>
                 );
               })}
             </div>

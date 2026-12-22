@@ -1,5 +1,6 @@
 import { ArrowDownward, ArrowUpward, Close } from "@mui/icons-material";
-import { IconButton, InputBase, Paper, Typography } from "@mui/material";
+import { InputBase, Paper, Typography } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import { useEffect, useRef } from "react";
 import cx from "../../utils/cx";
 import css from "./FindBar.module.css";

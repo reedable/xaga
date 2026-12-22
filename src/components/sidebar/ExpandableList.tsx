@@ -1,5 +1,6 @@
 import { ChevronRight } from "@mui/icons-material";
-import { Collapse, List, ToggleButton, Typography } from "@mui/material";
+import { Collapse, List, Typography } from "@mui/material";
+import { ToggleButton } from "../controls/ToggleButton";
 import {
   Children,
   isValidElement,

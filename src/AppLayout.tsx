@@ -6,8 +6,6 @@ import { ReadingPaneContext } from "./providers/ReadingPaneContext";
 import { getLayoutWidth } from "./utils/layoutWidth";
 import {
   Modal,
-  IconButton,
-  Button,
   Collapse,
   useMediaQuery,
   Dialog,
@@ -16,6 +14,8 @@ import {
   DialogContentText,
   DialogTitle,
 } from "@mui/material";
+import { IconButton } from "./components/controls/IconButton";
+import { Button } from "./components/controls/Button";
 import {
   useCallback,
   useEffect,

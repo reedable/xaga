@@ -6,12 +6,12 @@ import {
 } from "@mui/icons-material";
 import {
   FormControlLabel,
-  IconButton,
   MenuItem,
   Radio,
   RadioGroup,
   Typography,
 } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import type { ReactNode } from "react";
 import { useAppearance } from "../../hooks/useAppearance";
 import {

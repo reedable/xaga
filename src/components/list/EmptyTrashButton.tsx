@@ -1,10 +1,10 @@
 import {
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import { useState } from "react";
 import { announceTrashEmptied } from "../../events/trash";
 import { useErrorSink } from "../../hooks/useErrorSink";

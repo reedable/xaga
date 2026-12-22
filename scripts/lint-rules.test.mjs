@@ -239,3 +239,49 @@ for (const [name, filename, source, count] of [
     assert.equal(diagnostics.length, count, JSON.stringify(diagnostics));
   });
 }
+
+for (const [name, source, path, expected] of [
+  [
+    "Button from MUI",
+    'import { Button } from "@mui/material";\nexport const a = Button;',
+    "src/components/Example.tsx",
+    1,
+  ],
+  [
+    "IconButton among other MUI imports",
+    'import { Dialog, IconButton } from "@mui/material";\nexport const a = [Dialog, IconButton];',
+    "src/components/Example.tsx",
+    1,
+  ],
+  [
+    "ButtonBase from a MUI path",
+    'import ButtonBase from "@mui/material/ButtonBase";\nexport const a = ButtonBase;',
+    "src/components/Example.tsx",
+    1,
+  ],
+  [
+    "Button from the shared module",
+    'import { Button } from "./controls/Button";\nexport const a = Button;',
+    "src/components/Example.tsx",
+    0,
+  ],
+  [
+    "other MUI components",
+    'import { Dialog } from "@mui/material";\nexport const a = Dialog;',
+    "src/components/Example.tsx",
+    0,
+  ],
+  [
+    "the shared module itself",
+    'import { Button as MuiButton } from "@mui/material";\nexport const a = MuiButton;',
+    "src/components/controls/Button.tsx",
+    0,
+  ],
+]) {
+  test(`shared button rule: ${name}`, () => {
+    const diagnostics = lint(source, path).filter((d) =>
+      /shared-button-controls/.test(d.code)
+    );
+    assert.equal(diagnostics.length, expected, JSON.stringify(diagnostics));
+  });
+}

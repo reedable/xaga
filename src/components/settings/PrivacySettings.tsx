@@ -4,12 +4,12 @@ import {
   Alert,
   FormControlLabel,
   Switch,
-  Button,
   Chip,
-  IconButton,
   TextField,
   Typography,
 } from "@mui/material";
+import { Button } from "../controls/Button";
+import { IconButton } from "../controls/IconButton";
 import { useEffect, useId, useState } from "react";
 import { useSettings } from "../../hooks/useSettings";
 import { useErrorSink } from "../../hooks/useErrorSink";

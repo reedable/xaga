@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Alert,
-  Button,
-  ButtonBase,
   Dialog,
   DialogActions,
   DialogContent,
@@ -11,6 +9,7 @@ import {
   DialogTitle,
   useMediaQuery,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import {
   usePlatform,
   type LibraryStatus,
@@ -207,8 +206,11 @@ export default function LibraryUpgradeControl({
     <>
       {badgeContainer &&
         createPortal(
-          <ButtonBase
+          <Button
             data-testid="library-options-trigger"
+            size="small"
+            variant="contained"
+            color="error"
             className={css.ReadOnlyBadge}
             data-read-only-cause={cause}
             aria-haspopup="dialog"
@@ -231,7 +233,7 @@ export default function LibraryUpgradeControl({
             }}
           >
             Read-only
-          </ButtonBase>,
+          </Button>,
           badgeContainer
         )}
       <Dialog
