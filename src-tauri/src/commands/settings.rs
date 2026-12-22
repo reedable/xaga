@@ -36,6 +36,33 @@ pub async fn get_theme(state: State<'_, AppState>) -> Result<String, AppError> {
     Ok(state.theme.read().unwrap().clone())
 }
 
+/// The user's system accent color as `#rrggbb`, or `None` where the platform
+/// has none. WebKit does not expose the accent to web content (every CSS system
+/// color resolves to the default blue), so the interface asks for it here.
+#[tauri::command]
+pub(crate) fn get_system_accent() -> Option<String> {
+    system_accent()
+}
+
+#[cfg(target_os = "macos")]
+fn system_accent() -> Option<String> {
+    use objc2_app_kit::{NSColor, NSColorSpace};
+    let color =
+        NSColor::controlAccentColor().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())?;
+    let byte = |component: f64| (component.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Some(format!(
+        "#{:02x}{:02x}{:02x}",
+        byte(color.redComponent()),
+        byte(color.greenComponent()),
+        byte(color.blueComponent())
+    ))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_accent() -> Option<String> {
+    None
+}
+
 #[tauri::command]
 pub async fn set_theme(
     theme: String,

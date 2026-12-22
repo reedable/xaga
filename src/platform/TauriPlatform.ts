@@ -1414,6 +1414,12 @@ export class TauriPlatform implements Platform {
     return invoker<string>(name);
   }
 
+  async getSystemAccent(): Promise<string | null> {
+    const name = "get_system_accent";
+    const invoker = decorate(invoke).with(logged, { logger, name });
+    return invoker<string | null>(name);
+  }
+
   async setTheme(theme: string): Promise<void> {
     const name = "set_theme";
     const invoker = decorate(invoke).with(logged, { logger, name });

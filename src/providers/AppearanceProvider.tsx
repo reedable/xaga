@@ -128,6 +128,31 @@ export function AppearanceProvider({
       .catch(pushError);
   }, [platform, pushError, refreshVersion]);
 
+  // The system accent replaces the app's own accent. Read it again when the
+  // window regains focus, which is when the user returns from System Settings,
+  // and when the appearance changes, because the accent differs between them.
+  useEffect(() => {
+    const root = document.documentElement;
+    let active = true;
+    const apply = () => {
+      platform
+        .getSystemAccent()
+        .then((accent) => {
+          if (!active) return;
+          if (accent) root.style.setProperty("--accent", accent);
+          else root.style.removeProperty("--accent");
+        })
+        .catch(pushError);
+    };
+    apply();
+    window.addEventListener("focus", apply);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", apply);
+      root.style.removeProperty("--accent");
+    };
+  }, [platform, pushError, themeMode]);
+
   // Load persisted show_sidebar on startup.
   useEffect(() => {
     platform.getShowSidebar().then(setShowSidebarState).catch(pushError);
