@@ -43,11 +43,18 @@
     padding: var(--toolbar-inset-top) 0 0.125rem 0;
 
     .HeadingWrapper {
-      align-items: center;
+      /* The heading and the selector stack while one collapses over the other. */
       display: flex;
+      flex-direction: column;
       min-height: 2rem;
       padding: 0 0.75rem 0 1.25rem;
       width: 100%;
+
+      .HeadingRow {
+        align-items: center;
+        display: flex;
+        min-height: 2rem;
+      }
 
       /* Keep interactive controls above the overlapping titlebar drag surface. */
       .EditButton,

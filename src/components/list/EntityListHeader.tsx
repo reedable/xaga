@@ -4,12 +4,14 @@ import { type ShortcutNode } from "../../utils/projectPinTree";
 import { Refresh, SettingsOutlined } from "@mui/icons-material";
 import {
   Checkbox,
+  Collapse,
   ListItemIcon,
   ListSubheader,
   MenuItem,
   Typography,
   type SelectChangeEvent,
 } from "@mui/material";
+import { useLayoutMotion } from "../../hooks/useLayoutMotion";
 import { IconButton } from "../controls/IconButton";
 import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import { isEntry, isTopic, type TopicSort } from "../../types";
@@ -59,6 +61,9 @@ export function EntityListHeader({
   handleCollectionChange,
 }: HeaderProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
+  // The heading and the selector differ in height. One collapses as the other
+  // expands, so the header changes height instead of jumping.
+  const collapse = { ...useLayoutMotion(), unmountOnExit: true };
   const {
     selectedScope,
     tagIds,
@@ -140,8 +145,8 @@ export function EntityListHeader({
       data-testid="entity-list-header"
     >
       <div className={cx(css.HeadingWrapper)}>
-        {!isSelectableHeader && (
-          <>
+        <Collapse {...collapse} in={!isSelectableHeader}>
+          <div className={css.HeadingRow} inert={isSelectableHeader}>
             <Typography
               data-testid="all-items"
               className={css.Heading}
@@ -163,11 +168,11 @@ export function EntityListHeader({
                 <SettingsOutlined fontSize="small" />
               </ToolbarCircleButton>
             )}
-          </>
-        )}
+          </div>
+        </Collapse>
 
-        {isSelectableHeader && (
-          <div className={css.HeadingControl}>
+        <Collapse {...collapse} in={isSelectableHeader}>
+          <div className={css.HeadingControl} inert={!isSelectableHeader}>
             <ToolbarCapsule className={css.ButtonGroup}>
               {handleEdit && (
                 <IconButton
@@ -390,7 +395,7 @@ export function EntityListHeader({
             </Dropdown>
             {indexing && <MissingShortcutsButton targets={missingPins} />}
           </div>
-        )}
+        </Collapse>
       </div>
 
       {(isTopic(selectedScope) || data.topicId) && (
