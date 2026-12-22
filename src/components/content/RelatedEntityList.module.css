@@ -31,7 +31,8 @@
   }
 }
 
-.Secondary {
+/* Nested under the list so it outranks MUI's own secondary text size. */
+.RelatedEntityList .Secondary {
   align-items: center;
   display: flex;
   font-size: 0.75rem;
