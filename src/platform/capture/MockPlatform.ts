@@ -1778,6 +1778,8 @@ export class MockPlatform implements Platform {
     return snapshot;
   };
   getTheme: Platform["getTheme"] = async () => this.theme;
+  // Capture mode keeps the app's own accent so screenshots stay deterministic.
+  getSystemAccent: Platform["getSystemAccent"] = async () => null;
   setTheme: Platform["setTheme"] = async (theme) => {
     this.theme = theme;
     if (this.scenario === "sidebar-height") {

@@ -103,8 +103,10 @@ html {
   --radius-popover: 0.75rem;
   /* The one accent. Every accent-colored surface in the interface and in the
      MUI theme derives from --accent, so the app's accent changes in one place.
-     --accent-default is the app's own accent for the current appearance; the
-     @supports block below replaces it with the user's system accent. */
+     --accent-default is the app's own accent for the current appearance.
+     AppearanceProvider replaces it with the user's system accent, which the
+     host reads natively because WebKit gives web content only the default
+     blue for every CSS system color. */
   --accent: var(--accent-default);
   --accent-fill: var(--accent);
   --tint-accent: color-mix(
@@ -117,14 +119,4 @@ html {
   --control-accent: color-mix(in srgb, var(--accent) 88%, #000);
   /* The keyboard focus ring: a translucent accent. */
   --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
-}
-
-/* WebKit's selected-content color is the macOS default-button fill. It follows
-   the user's accent live and has 5.4:1 contrast with white text. Chromium,
-   which runs capture mode and the browser tests, does not know the keyword and
-   keeps the app's own accent, so those runs stay deterministic. */
-@supports (color: -apple-system-selected-content-background) {
-  html {
-    --accent: -apple-system-selected-content-background;
-  }
 }

@@ -430,6 +430,11 @@ export interface Platform {
   // Theme
   getTheme(): Promise<string>;
   setTheme(theme: string): Promise<void>;
+  /**
+   * The user's system accent as `#rrggbb`, or null where the platform has none.
+   * WebKit does not expose the accent to web content, so the host supplies it.
+   */
+  getSystemAccent(): Promise<string | null>;
 
   // Settings
   getFetchSettings(): Promise<FetchSettings>;

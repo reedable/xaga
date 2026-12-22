@@ -48,6 +48,7 @@ quick-xml = "0.37"
 [target.'cfg(target_os = "macos")'.dependencies]
 wry = { version = "=0.57.0", default-features = false }
 objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSColor", "NSColorSpace"] }
 block2 = "0.6"
 dispatch2 = "0.3"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSObject", "NSString", "NSUUID", "NSURL", "NSURLRequest", "NSURLResponse", "NSProgress", "NSData"] }

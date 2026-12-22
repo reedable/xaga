@@ -18,6 +18,7 @@ it("lets the console follow saved theme changes without subscribing to menu writ
   const save = vi.fn();
   const platform = {
     getTheme: async () => "light",
+    getSystemAccent: async () => null,
     getShowSidebar: async () => true,
     getHtmlReaderView: async () => "summary",
     getHtmlReaderPrefs: async () => ({
