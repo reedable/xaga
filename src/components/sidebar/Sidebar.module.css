@@ -44,7 +44,7 @@
     width: 100%;
   }
 
-  /* The filter and refresh controls share one ToolbarCapsule. */
+  /* The filter, refresh and Sidebar controls share one ToolbarCapsule. */
   .ButtonGroup {
     /* Sit above the window title bar's drag surface. */
     z-index: 10;

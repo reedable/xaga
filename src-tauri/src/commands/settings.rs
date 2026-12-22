@@ -3,8 +3,8 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::error::AppError;
 use crate::{
-    AppState, SettingsOutcome, stale_view_error, update_settings, update_theme_checkmarks,
-    update_view_checkmarks,
+    AppState, SettingsOutcome, stale_view_error, update_settings, update_show_sidebar_checkmark,
+    update_theme_checkmarks, update_view_checkmarks,
 };
 
 #[derive(Serialize)]
@@ -264,11 +264,16 @@ pub async fn set_allowed_domains(
 }
 
 #[tauri::command]
-pub async fn set_show_sidebar(value: bool, state: State<'_, AppState>) -> Result<(), AppError> {
+pub async fn set_show_sidebar(
+    value: bool,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
     match update_settings(&state, |s| s.show_sidebar = Some(value))? {
         SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
         SettingsOutcome::Written(_) => {
             *state.show_sidebar.write().unwrap() = value;
+            update_show_sidebar_checkmark(&app, value);
             Ok(())
         }
     }

@@ -340,6 +340,11 @@ list. Component checks cover the control's absence with indexing on and off and 
 an article's list, and superseded collection queries. Browser tests do not
 establish native IPC or LanceDB query correctness.
 
+`e2e/sidebar-toggle.spec.ts` checks the Sidebar toggle in both button groups:
+its position after Refresh, the pressed state, keyboard operation with focus
+handed to the other toggle, the View menu event path, and the collection Edit
+button beside it. Browser tests do not verify the native menu checkmark.
+
 `e2e/trash.spec.ts` checks that the inline Inspector shows Related and read-only
 tag assignments in Trash and that the narrow layout offers no Article Inspector
 drawer for the trashed article.

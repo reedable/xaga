@@ -53,6 +53,12 @@ Keyboard changes apply immediately. Width changes do not update React state or
 rerender the app tree; each column's CSS property controls its own flex width.
 Refs retain widths when Sidebar temporarily unmounts. Sidebar visibility follows
 the Show Sidebar preference; window width does not automatically hide it.
+The **Show Sidebar** toggle follows Refresh in the Sidebar's button group. With
+the Sidebar hidden, the List View header shows its own button group: the
+collection Edit button when the collection has one, Refresh, and the toggle,
+without Filter. The toggle and the View menu item write the same preference, and
+`set_show_sidebar` updates the menu checkmark. Only one toggle is mounted at a
+time, so a keyboard press hands focus to the toggle that mounts next.
 Existing height-dependent Sidebar rendering and the hidden-Sidebar collection
 selector are retained.
 
