@@ -109,7 +109,8 @@ export function Sidebar({
   } = useShortcutTargets();
   const { topics } = useTopics(abortControllerRef);
 
-  const { loading, feeds, refreshAllFeeds } = useFeeds(abortControllerRef);
+  const { loading, refreshing, feeds, refreshAllFeeds } =
+    useFeeds(abortControllerRef);
   const { selectShortcutTarget, state } = useRouter();
   const counts = useAllEntitiesCounts();
   const matches = useLibraryMatches();
@@ -258,16 +259,9 @@ export function Sidebar({
     [setExpandedList]
   );
 
-  const [spin, setSpin] = useState(false);
-
   const handleRefreshAllFeeds = async () => {
-    if (spin || loading) return;
-    setSpin(true);
-    try {
-      await refreshAllFeeds();
-    } finally {
-      setSpin(false);
-    }
+    if (refreshing || loading) return;
+    await refreshAllFeeds();
   };
 
   return (
@@ -299,7 +293,7 @@ export function Sidebar({
             title={
               isLibraryReadOnly
                 ? "This library is read-only"
-                : spin || loading
+                : refreshing || loading
                   ? "Refresh in progress…"
                   : "Refresh"
             }
@@ -307,10 +301,10 @@ export function Sidebar({
           >
             <IconButton
               data-testid="refresh"
-              className={cx(css.ToolbarButton, spin && css.Loading)}
+              className={cx(css.ToolbarButton, refreshing && css.Loading)}
               size="large"
               aria-label="Refresh"
-              disabled={isLibraryReadOnly || spin || loading}
+              disabled={isLibraryReadOnly || refreshing || loading}
               onClick={() => handleRefreshAllFeeds()}
             >
               <Refresh fontSize="small" />
