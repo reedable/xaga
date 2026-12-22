@@ -1,4 +1,3 @@
-import { DeleteOutlined } from "@mui/icons-material";
 import {
   Button,
   ButtonBase,
@@ -11,6 +10,7 @@ import { useState } from "react";
 import { COLOR_NAMES } from "../../colors";
 import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";
+import { TrashSymbol } from "../TrashSymbol";
 import css from "./AnnotationTooltip.module.css";
 
 /** Shared palette for passage highlights and whole-article markings. */
@@ -49,7 +49,7 @@ export function ColorSwatches({
                 pendingRemove ? remove() : setPendingRemove(true)
               }
             >
-              <DeleteOutlined fontSize="small" />
+              <TrashSymbol />
             </IconButton>
           </span>
         </Tooltip>
