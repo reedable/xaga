@@ -1,11 +1,5 @@
-import { createTheme, type Theme } from "@mui/material";
+import { createTheme, type Theme, type ThemeOptions } from "@mui/material";
 import type { ThemeMode } from "../providers/AppearanceContext";
-
-/** The macOS system accent for each appearance. Text on it stays legible. */
-const accent: Record<ThemeMode, string> = {
-  light: "#0a64d6",
-  dark: "#0a84ff",
-};
 
 const surface: Record<ThemeMode, { content: string; raised: string }> = {
   light: { content: "#ffffff", raised: "#ffffff" },
@@ -48,10 +42,14 @@ const iconButtonSize = {
  * modules share one palette.
  */
 export function createAppTheme(mode: ThemeMode): Theme {
-  return createTheme({
+  // MUI reads `colorSpace` at runtime but does not declare it on ThemeOptions.
+  const options: ThemeOptions & { colorSpace: string } = {
+    // The accent is a CSS variable, so the theme derives its tints and contrast
+    // text with CSS color functions instead of parsing a color value.
+    colorSpace: "oklch",
     palette: {
       mode,
-      primary: { main: accent[mode] },
+      primary: { main: "var(--accent)" },
       background: {
         default: surface[mode].content,
         paper: surface[mode].raised,
@@ -131,8 +129,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
               transition: "none",
               "&:active": { filter: "brightness(0.9)" },
               "&.Mui-focusVisible": {
-                // The system's keyboard focus ring color: a translucent accent.
-                outline: "0.1875rem solid -webkit-focus-ring-color",
+                outline: "0.1875rem solid var(--focus-ring)",
                 outlineOffset: 0,
               },
               "&.Mui-disabled": { opacity: 0.5 },
@@ -225,5 +222,6 @@ export function createAppTheme(mode: ThemeMode): Theme {
         },
       },
     },
-  });
+  };
+  return createTheme(options);
 }
