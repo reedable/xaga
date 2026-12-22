@@ -53,6 +53,8 @@ export function useShortcutSelection(target?: PinTarget) {
   const reset = useCallback(() => setEdit(undefined), []);
   return {
     value: edit?.value ?? current,
+    /** Whether the collection is in Favorites now, before any edit. */
+    favorited: current !== noShortcut,
     change(value: string) {
       setEdit((previous) => ({ initial: previous?.initial ?? current, value }));
     },

@@ -70,8 +70,9 @@ Edit button. Each Edit dialog offers a **Favorite destination**:
 - Feed, Topic, Site, and Tag: **No favorite** removes the favorite and a folder
   moves it. Feed and Topic also offer Delete, and a Tag offers rename, merge, and
   Delete with the confirmations of its row menu (`EditTagDialogs.tsx`).
-- History Collection: a name and a Favorite destination, the shape of the Site
-  dialog (`EditShortcutDialog.tsx`).
+- History Collection: a name, a Favorite destination, and **Remove from
+  Favorites** while it is a favorite, the shape of the Site dialog
+  (`EditShortcutDialog.tsx`).
 - Smart Folder: its criteria (read-only in a read-only library), a destination
   that moves it within Favorites, and Delete, which removes the definition with
   its shortcut. It has no **No favorite**, because it exists only in Favorites.

@@ -191,3 +191,34 @@ test("a History Collection's Edit button adds and removes its favorite with the 
   await setSidebarVisible(page, true);
   await expect(favorite()).toHaveCount(0);
 });
+
+test("a History Collection's favorite is removed from the keyboard", async ({
+  page,
+}) => {
+  await start(page);
+  const settings = await page.context().newPage();
+  await settings.goto("/?window=settings");
+  await waitForCaptureReady(settings);
+  await control(settings, "switch", "reading-history").check();
+  await control(page, "button", "sidebar-history-toggle").click();
+  await control(page, "button", "history:today").click();
+  await control(page, "button", "edit-collection").focus();
+  await page.keyboard.press("Enter");
+  await destination(page).selectOption("root");
+  await control(page.getByRole("dialog"), "button", "save").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await control(page, "button", "edit-collection").focus();
+  await page.keyboard.press("Enter");
+  const remove = control(page.getByRole("dialog"), "button", "remove-favorite");
+  await expect(remove).toBeVisible();
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await control(page, "button", "edit-collection").focus();
+  await page.keyboard.press("Enter");
+  await expect(destination(page)).toHaveValue("none");
+  await expect(
+    control(page.getByRole("dialog"), "button", "remove-favorite")
+  ).toHaveCount(0);
+});
