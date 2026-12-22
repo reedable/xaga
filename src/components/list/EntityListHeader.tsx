@@ -1,7 +1,7 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
-import { Refresh, Settings } from "@mui/icons-material";
+import { Refresh, SettingsOutlined } from "@mui/icons-material";
 import {
   Checkbox,
   IconButton,
@@ -30,7 +30,11 @@ import {
   shortcutIcon,
 } from "../collectionIcons";
 import Dropdown from "../Dropdown";
-import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
+import {
+  ToolbarCapsule,
+  ToolbarCircleButton,
+  ToolbarDivider,
+} from "../ToolbarControls";
 import css from "./EntityList.module.css";
 
 import type { useEntityListData } from "./useEntityListData";
@@ -160,7 +164,7 @@ export function EntityListHeader({
                 data-testid="edit-collection"
                 onClick={handleEdit}
               >
-                <Settings sx={{ fontSize: "1rem" }} />
+                <SettingsOutlined fontSize="small" />
               </ToolbarCircleButton>
             )}
           </>
@@ -170,16 +174,19 @@ export function EntityListHeader({
           <div className={css.HeadingControl}>
             <ToolbarCapsule className={css.ButtonGroup}>
               {handleEdit && (
-                <IconButton
-                  title="Edit"
-                  aria-label="Edit"
-                  className={css.EditButton}
-                  data-testid="edit-collection"
-                  size="small"
-                  onClick={handleEdit}
-                >
-                  <Settings sx={{ fontSize: "1rem" }} />
-                </IconButton>
+                <>
+                  <IconButton
+                    title="Edit"
+                    aria-label="Edit"
+                    className={css.EditButton}
+                    data-testid="edit-collection"
+                    size="small"
+                    onClick={handleEdit}
+                  >
+                    <SettingsOutlined fontSize="small" />
+                  </IconButton>
+                  <ToolbarDivider />
+                </>
               )}
 
               <span
@@ -209,6 +216,8 @@ export function EntityListHeader({
                   <Refresh fontSize="small" />
                 </IconButton>
               </span>
+
+              <ToolbarDivider />
 
               <SidebarToggle className={css.ToggleButton} />
             </ToolbarCapsule>
