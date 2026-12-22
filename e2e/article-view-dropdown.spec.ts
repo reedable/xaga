@@ -27,3 +27,18 @@ for (const width of [1400, 520]) {
     expect(refreshBox!.height).toBeGreaterThan(box.height);
   });
 }
+
+test("article view menu options do not wrap", async ({ page }) => {
+  await page.goto("/?scenario=feed-article-view");
+  await openArticle(page, "A garden for every season");
+  await page.getByTestId("article-view").getByRole("combobox").click();
+  for (const option of await page.getByRole("option").all()) {
+    const lines = await option.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return (
+        element.getBoundingClientRect().height / parseFloat(style.lineHeight)
+      );
+    });
+    expect(lines).toBeLessThan(1.2);
+  }
+});
