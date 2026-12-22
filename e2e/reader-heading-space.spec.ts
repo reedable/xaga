@@ -44,3 +44,13 @@ test("Reader reserves the full height of a wrapped title so nothing overlaps it"
     geometry.headingBottom - 0.5
   );
 });
+
+// A frame's title attribute is shown by WebKit as a native tooltip that hovers
+// over the article. The frame's accessible name comes from aria-label instead.
+test("the reader frame is named without a hover tooltip", async ({ page }) => {
+  await page.goto("/?scenario=reader-long-title");
+  await openArticle(page, title);
+  const frame = page.getByTestId("entry-reader");
+  await expect(frame).toHaveAttribute("aria-label", "Entry reader");
+  await expect(frame).not.toHaveAttribute("title");
+});
