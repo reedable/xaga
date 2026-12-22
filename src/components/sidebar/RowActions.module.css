@@ -10,10 +10,7 @@
 .Row .Actions button[data-row-action] {
   opacity: 0;
   position: absolute;
-  /* The selected pill ends 0.5rem past the actions' container, so -0.5rem would
-     put the circle flush with the pill's end. Pull it in to match its inset
-     above and below. */
-  right: -0.1875rem;
+  right: -0.5rem;
 }
 
 .Row:hover .Actions,
