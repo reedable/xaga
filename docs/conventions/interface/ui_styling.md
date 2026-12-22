@@ -46,5 +46,8 @@ module.
   translucent accent ring when the keyboard focuses it. The `contained` variant
   is the default button and takes the accent fill; use it for the one action
   that Return triggers. A disabled button is dimmed.
+- A button whose action permanently deletes data uses `color="error"`. The theme
+  takes `error` from the `--destructive` color in `src/index.css`, so every
+  destructive control shares one red in light and dark appearance.
 - The sidebar section header is a `ToggleButton` styled as a list row; it keeps
   its own size.
