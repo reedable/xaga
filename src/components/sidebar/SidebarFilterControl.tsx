@@ -25,9 +25,7 @@ export default function SidebarFilterControl({
   const { filter, libraryFilter } = useCollectionFilter();
   const active = filter !== "all" || isLibraryFilterSet(libraryFilter);
 
-  const label = active
-    ? "Filter collections and items (filter active)"
-    : "Filter collections and items";
+  const label = active ? "Library Filter… (filter active)" : "Library Filter…";
 
   return (
     <IconButton

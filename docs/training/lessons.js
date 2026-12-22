@@ -626,7 +626,7 @@ const TRAINING = {
         objective:
           "Explain what happens to external body edits, annotations, and tags when you refresh an article.",
         paragraphs: [
-          "You can edit a saved article’s Markdown file in a text editor outside Xaga. If you then choose “Refresh” in the article toolbar, Xaga replaces the body with a new copy from the website. Your body edits are lost, including added text, changed links, and inserted images.",
+          "You can edit a saved article’s Markdown file in a text editor outside Xaga. If you then choose “Reload this page” in the article toolbar, Xaga replaces the body with a new copy from the website. Your body edits are lost, including added text, changed links, and inserted images.",
           "Annotations and tags you add in Xaga are preserved. To retain external body edits too, keep a separate copy before refreshing; Xaga does not merge them into the new body.",
           "This is article refresh. Feed refresh checks subscriptions for articles.",
         ],
@@ -635,18 +635,18 @@ const TRAINING = {
         questions: [
           {
             prompt:
-              "You edit an article’s Markdown body outside Xaga and add an annotation and tag in Xaga. After a successful article “Refresh”, what remains?",
+              "You edit an article’s Markdown body outside Xaga and add an annotation and tag in Xaga. After a successful article “Reload this page”, what remains?",
             answers: [
               {
                 text: "The annotation and tag remain; the external body edits are lost.",
                 feedback:
-                  "Refresh replaces the body without merging external edits. Annotations and tags are preserved.",
+                  "Reload this page replaces the body without merging external edits. Annotations and tags are preserved.",
                 correct: true,
               },
               {
                 text: "The annotation, tag, and external body edits all remain.",
                 feedback:
-                  "Refresh preserves annotations and tags, but replaces the body, losing external edits.",
+                  "Reload this page preserves annotations and tags, but replaces the body, losing external edits.",
                 correct: false,
               },
               {
@@ -662,15 +662,15 @@ const TRAINING = {
               "You edited an article’s body outside Xaga. You want to refresh it from the website and keep your edits for later. What should you do?",
             answers: [
               {
-                text: "Keep a separate copy of your edits, then use the article’s “Refresh”.",
+                text: "Keep a separate copy of your edits, then use the article’s “Reload this page”.",
                 feedback:
                   "The separate copy retains your edits when refresh replaces the body.",
                 correct: true,
               },
               {
-                text: "Use the article’s “Refresh” and rely on Xaga to merge your edits.",
+                text: "Use the article’s “Reload this page” and rely on Xaga to merge your edits.",
                 feedback:
-                  "Refresh replaces the body; it does not merge external edits.",
+                  "Reload this page replaces the body; it does not merge external edits.",
                 correct: false,
               },
               {
@@ -703,7 +703,7 @@ const TRAINING = {
           "Xaga’s secure-default rule is to start with secure settings. If a website needs a less secure option to work, the user must control that choice and understand its consequences. A loading failure must not silently relax the settings.",
           "In Settings → Privacy, Send referring URLs for feed redirects and Allow compressed feed transfers are off by default. The first discloses the previous feed URL to redirect destinations; the second advertises gzip support in exchange for potentially smaller transfers. Both apply to the next feed add, refresh, or import, not article-loader headers. Keep website sessions retains cookies and site data for listed websites when a new loader window opens.",
           "Summary shows saved content and is the default until you choose Reader. Reader can load the publisher page when Xaga has no saved article body. In Settings → Privacy, Load remote images lets WebKit request images, which can reveal visits to image hosts. Save article images for offline viewing needs both image switches on and can make additional requests for missing images and site icons. Xaga displays images already in your library without requesting them again. If you enable publisher JavaScript, scripts can still request image data with remote images off. On macOS, Allow IndexedDB is off by default. Turning it on lets scripts store data for a site in new loaders. If you keep the website session, saved identifiers can link visits. Storing a WebCrypto key can produce a macOS keychain prompt.",
-          "Settings → Security exposes Allow unencrypted HTTP, Allow HTTPS connections on other ports, and Maximum feed redirects. Read each consequence before changing it: HTTP permits traffic that can be read or changed in transit, extra CONNECT ports broaden reachable services, and additional feed redirects follow more website-selected destinations. Proxy controls apply to new proxy requests or tunnels, while the redirect cap applies to the next feed operation. These controls do not establish complete WebKit isolation. General groups size limits and timeouts; Appearance’s Reading subsection chooses the global Default article view. A Feed can set its own default for articles opened from it. The selector to the left of Refresh in the article toolbar changes the current article’s presentation.",
+          "Settings → Security exposes Allow unencrypted HTTP, Allow HTTPS connections on other ports, and Maximum feed redirects. Read each consequence before changing it: HTTP permits traffic that can be read or changed in transit, extra CONNECT ports broaden reachable services, and additional feed redirects follow more website-selected destinations. Proxy controls apply to new proxy requests or tunnels, while the redirect cap applies to the next feed operation. These controls do not establish complete WebKit isolation. General groups size limits and timeouts; Appearance’s Reading subsection chooses the global Default article view. A Feed can set its own default for articles opened from it. The selector to the left of Reload this page in the article toolbar changes the current article’s presentation.",
           "Faster loading can come at a privacy cost. A website can recognize later requests if Xaga keeps cookies, connections, or other values the website supplied. One example is an ETag: a server-provided cache value that Xaga’s HTTP client sends back to check whether content changed. A unique ETag can identify that client and help the website link the user’s visits.",
           "Xaga limits retained state by creating HTTP clients for fetching feeds for each command and limiting the lifetime of article-loading webviews, its embedded browser windows. Reusing these resources needs a privacy review. Security claims also need evidence: native tests show cases where WebKit reaches loopback addresses on the user’s machine without using the configured proxy. The proxy therefore does not establish complete network isolation.",
         ],

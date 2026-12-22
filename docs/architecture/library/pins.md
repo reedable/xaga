@@ -194,8 +194,8 @@ version mismatch selects read-only mode.
 
 One choice of **Unread**, **Saved**, or **All** decides which collections the
 sidebar shows, the count beside each, their order, and which items the ListView
-lists. The choices are mutually exclusive. The sidebar toolbar's **Filter
-collections and items** button, immediately left of Refresh, shows and hides a
+lists. The choices are mutually exclusive. The sidebar toolbar's **Library
+Filter…** button, immediately right of **Refresh Library**, shows and hides a
 panel above All items with the three choices as a segmented radio group and the
 [**Filter library**](#library-filter) input. The choice and the filter apply
 immediately. A dot on the button and its accessible name indicate a choice other
@@ -301,7 +301,7 @@ without another query.
 Until recovery has recorded the Feeds of every matching article, the Feed files
 are read instead; see [Feed membership in the
 index](library_layout.md#data-ownership-and-derived-indexes). The ListView keeps the rows with the returned IDs, so a number and
-its list agree. History pages are matched by `list_history_entries`, which
+its list agree. History Collections are matched by `list_history_entries`, which
 checks words in Rust. The cost grows with the matching items; see [library
 filter measurements](../runtime/design_scale.md#library-filter).
 

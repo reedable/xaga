@@ -609,7 +609,7 @@ it("orders the button group Refresh, Filter, Sidebar toggle and hides the Sideba
   )!;
   const refresh = container.querySelector('[data-testid="refresh"]')!;
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
-  expect(toggle.title).toBe("Show Sidebar");
+  expect(toggle.title).toBe("Sidebar…");
   expect(toggle.parentElement).toBe(refresh.closest("span")!.parentElement);
   const filter = container.querySelector(
     '[data-testid="sidebar-filter-trigger"]'

@@ -340,7 +340,7 @@ Tauri’s command handlers and a real PDF companion to check persistence and
 read-only access.
 
 `e2e/list-view-header.spec.ts` checks that the ListView header has no
-**Filter items** input and that keyboard focus moves from Refresh to the
+**Filter items** input and that keyboard focus moves from **Refresh Library** to the
 collection selector. It also checks that **Filter library** still narrows the
 list. Component checks cover the control's absence with indexing on and off and in
 an article's list, and superseded collection queries. Browser tests do not

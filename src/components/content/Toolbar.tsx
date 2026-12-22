@@ -559,10 +559,10 @@ export function Toolbar({
                           ? "This library is read-only"
                           : reloading
                             ? "Reload in progress..."
-                            : "Refresh"
+                            : "Reload this page"
                       }
                       aria-label={
-                        reloading ? "Reload in progress..." : "Refresh"
+                        reloading ? "Reload in progress..." : "Reload this page"
                       }
                     >
                       <Refresh
