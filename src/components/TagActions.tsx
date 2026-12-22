@@ -1,17 +1,17 @@
 import { MoreVert } from "@mui/icons-material";
 import {
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
-  IconButton,
   Menu,
   MenuItem,
   TextField,
   useMediaQuery,
 } from "@mui/material";
+import { Button } from "./controls/Button";
+import { IconButton } from "./controls/IconButton";
 import { useContext, useRef, useState } from "react";
 import type { Tag } from "../domain";
 import { usePlatform } from "../platform/Platform";

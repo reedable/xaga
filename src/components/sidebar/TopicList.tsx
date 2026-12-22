@@ -1,5 +1,5 @@
 import { TopicIcon } from "../collectionIcons";
-import { IconButton } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import { useCallback, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";

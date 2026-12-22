@@ -2,7 +2,6 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import {
   Alert,
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
@@ -10,6 +9,7 @@ import {
   MenuItem,
   TextField,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import {
   useCallback,
   useEffect,

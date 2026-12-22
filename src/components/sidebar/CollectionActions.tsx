@@ -1,11 +1,6 @@
 import { MoreVert } from "@mui/icons-material";
-import {
-  Dialog,
-  IconButton,
-  Menu,
-  MenuItem,
-  useMediaQuery,
-} from "@mui/material";
+import { Dialog, Menu, MenuItem, useMediaQuery } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";

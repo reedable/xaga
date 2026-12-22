@@ -1,7 +1,6 @@
 import { onArticleMoved } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
 import {
-  Button,
   Collapse,
   Dialog,
   DialogActions,
@@ -10,6 +9,7 @@ import {
   DialogTitle,
   LinearProgress,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import {
   forwardRef,
   useCallback,

@@ -17,13 +17,13 @@ import { pinKey } from "../../pins";
 import { shortcutReference } from "../../utils/projectPinTree";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import {
-  Button,
   Collapse,
   LinearProgress,
   Typography,
   type SelectChangeEvent,
   Alert,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import {
   useCallback,
   useEffect,

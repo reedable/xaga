@@ -1,12 +1,7 @@
 import { LinkOff } from "@mui/icons-material";
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogTitle,
-  IconButton,
-  List,
-} from "@mui/material";
+import { Dialog, DialogActions, DialogTitle, List } from "@mui/material";
+import { Button } from "../controls/Button";
+import { IconButton } from "../controls/IconButton";
 import { useState } from "react";
 import { pinKey, type PinTarget } from "../../pins";
 import MissingShortcut from "./MissingShortcut";

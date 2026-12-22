@@ -1,4 +1,5 @@
-import { Button, Typography } from "@mui/material";
+import { Typography } from "@mui/material";
+import { Button } from "./controls/Button";
 import { useEffect, useRef, useState } from "react";
 import { usePlatform } from "../platform/Platform";
 import type { ErrorConsoleSnapshot } from "../errorConsole";

@@ -1,4 +1,5 @@
-import { IconButton, SvgIcon, type SvgIconProps } from "@mui/material";
+import { SvgIcon, type SvgIconProps } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import { useEffect, useRef } from "react";
 import { useAppearance } from "../../hooks/useAppearance";
 import cx from "../../utils/cx";

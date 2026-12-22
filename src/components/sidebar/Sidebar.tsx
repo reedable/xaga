@@ -6,7 +6,9 @@ import SidebarToggle from "./SidebarToggle";
 import { NameHighlightContext } from "./NameHighlightContext";
 import { Refresh } from "@mui/icons-material";
 import { AllItemsIcon, TrashIcon } from "../collectionIcons";
-import { ButtonBase, IconButton, List, MenuItem } from "@mui/material";
+import { List, MenuItem } from "@mui/material";
+import { Button } from "../controls/Button";
+import { IconButton } from "../controls/IconButton";
 import {
   useCallback,
   useId,
@@ -282,18 +284,15 @@ export function Sidebar({
             Updating…
           </span>
         ) : startupListStatus?.kind === "update" ? (
-          <ButtonBase
+          <Button
             key="update"
-            className={cx(
-              css.StartupBadge,
-              css.StartupUpdate,
-              css.ToolbarButton
-            )}
+            size="small"
+            className={cx(css.StartupUpdate, css.ToolbarButton)}
             aria-label="Show updated list"
             onClick={startupListStatus.apply}
           >
             Update
-          </ButtonBase>
+          </Button>
         ) : null}
         <ToolbarCapsule className={css.ButtonGroup}>
           <SidebarFilterControl

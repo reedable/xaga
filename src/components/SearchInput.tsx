@@ -1,12 +1,12 @@
 import { Clear, Search as SearchIcon } from "@mui/icons-material";
 import {
   CircularProgress,
-  IconButton,
   InputAdornment,
   Menu,
   MenuItem,
   TextField,
 } from "@mui/material";
+import { IconButton } from "./controls/IconButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useRouter from "../hooks/useRouter";
 import cx from "../utils/cx";

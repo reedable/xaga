@@ -1,12 +1,12 @@
 import {
   Alert,
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   TextField,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import ShortcutDestination, {
   useShortcutSelection,

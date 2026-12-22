@@ -1,7 +1,8 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { getLayoutWidth } from "../../utils/layoutWidth";
 import { Close } from "@mui/icons-material";
-import { Drawer, IconButton, Typography, useMediaQuery } from "@mui/material";
+import { Drawer, Typography, useMediaQuery } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import {
   useCallback,
   useContext,

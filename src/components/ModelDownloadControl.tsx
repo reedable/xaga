@@ -1,7 +1,6 @@
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import {
   Alert,
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
@@ -10,6 +9,7 @@ import {
   LinearProgress,
   Snackbar,
 } from "@mui/material";
+import { Button } from "./controls/Button";
 import { useContext, useEffect, useId, useState } from "react";
 import { type EmbeddingStartupState, usePlatform } from "../platform/Platform";
 

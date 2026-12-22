@@ -27,7 +27,11 @@ outside this rule.
 
 ## Buttons
 
-`src/theme/appTheme.ts` defines button size and shape for every MUI `Button`,
+Every button comes from `src/components/controls`: `Button`, `IconButton`,
+`ToggleButton` and `ToggleButtonGroup`, and `SwatchButton` for round color
+swatches. The `local/shared-button-controls` lint rule rejects importing MUI's
+button components anywhere else, so a fix to a button reaches all of them.
+`src/theme/appTheme.ts` defines button size and shape for every `Button`,
 `ToggleButton`, and `IconButton`. Choose a size with the `size` prop; do not
 restate a button's height, width, padding, or font size in a component or CSS
 module.

@@ -1,11 +1,11 @@
 import {
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import { useContext, useId, useState } from "react";
 import type { PinTarget } from "../../pins";
 import { usePins } from "../../providers/PinsContext";
