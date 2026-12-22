@@ -179,20 +179,7 @@
   outline: 0.125rem solid currentColor;
 }
 
-/* The button shows the open popover, or the saved color, as a tinted circle. */
-.BookmarkButton[aria-expanded="true"] {
-  --tint: var(--tint-accent);
-  background-image: radial-gradient(
-    closest-side,
-    var(--tint) 85%,
-    color-mix(in srgb, var(--tint) 25%, transparent)
-  );
-
-  svg {
-    color: var(--accent);
-  }
-}
-
+/* A saved color shows as a tinted circle. */
 .BookmarkButton[data-bookmark-color] {
   --tint: color-mix(in srgb, var(--color-icon) 18%, var(--surface-chrome));
   background-image: radial-gradient(
@@ -200,6 +187,21 @@
     var(--tint) 85%,
     color-mix(in srgb, var(--tint) 25%, transparent)
   );
+}
+
+/* While its popover is open, the button is a solid accent circle with a white
+   icon, as the sidebar filter button is. This wins over a saved color's tint. */
+.BookmarkButton[aria-expanded="true"] {
+  background-color: var(--accent-fill);
+  background-image: none;
+
+  &:hover {
+    background-color: var(--accent-fill);
+  }
+
+  svg {
+    color: #fff;
+  }
 }
 
 .BookmarkPopover {
