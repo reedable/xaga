@@ -317,6 +317,7 @@ async fn evaluation_resolves_names_and_reports_unavailable_criteria() {
     .await;
     let found = evaluate_saved(dir, "folder", true, &db).await.unwrap();
     assert_eq!((found.unread_count, found.saved_count), (1, 2));
+    assert!(found.entry_count >= found.unread_count);
     assert_eq!(
         found
             .entities

@@ -1,13 +1,7 @@
 import { LinkOff } from "@mui/icons-material";
-import {
-  Button,
-  Dialog,
-  DialogActions,
-  DialogTitle,
-  IconButton,
-  List,
-  Tooltip,
-} from "@mui/material";
+import { Dialog, DialogActions, DialogTitle, List } from "@mui/material";
+import { Button } from "../controls/Button";
+import { IconButton } from "../controls/IconButton";
 import { useState } from "react";
 import { pinKey, type PinTarget } from "../../pins";
 import MissingShortcut from "./MissingShortcut";
@@ -21,22 +15,22 @@ export default function MissingShortcutsButton({
   if (!targets.length) return null;
   return (
     <>
-      <Tooltip title="Unavailable shortcuts">
-        <IconButton
-          aria-label={`Unavailable shortcuts (${targets.length})`}
-          onClick={() => setOpen(true)}
-          size="small"
-        >
-          <LinkOff fontSize="small" />
-        </IconButton>
-      </Tooltip>
+      <IconButton
+        title="Unavailable favorites"
+        aria-label={`Unavailable favorites (${targets.length})`}
+        onClick={() => setOpen(true)}
+        size="small"
+      >
+        <LinkOff fontSize="small" />
+      </IconButton>
+
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
         aria-labelledby="missing-shortcuts-title"
       >
         <DialogTitle id="missing-shortcuts-title">
-          Unavailable shortcuts
+          Unavailable favorites
         </DialogTitle>
         <List>
           {targets.map((target) => (

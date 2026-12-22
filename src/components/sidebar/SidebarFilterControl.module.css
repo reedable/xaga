@@ -1,9 +1,21 @@
 .Trigger {
-  border: 0.0625rem solid transparent;
-  border-radius: 0.25rem;
+  border-radius: 50%;
 
+  /* As in Mail, an open panel fills the circle with the accent color and a white
+     icon. The active-filter dot is hidden while the panel is open. */
   &.Open {
-    background-color: var(--lightest-gray);
-    border-color: var(--text-secondary);
+    background-color: var(--accent-fill);
+    /* The fill sits inside the capsule's outline, as in Mail, so the capsule
+       reads as larger than the button. The button keeps its full hit area. */
+    background-clip: padding-box;
+    border: 0.125rem solid transparent;
+
+    &:hover {
+      background-color: var(--accent-fill);
+    }
+
+    svg {
+      color: #fff;
+    }
   }
 }

@@ -23,6 +23,7 @@ export type SmartFolderEdit =
   | { action: "delete"; id: string };
 
 export type SmartFolderEvaluation = {
+  entryCount: number;
   unreadCount: number;
   savedCount: number;
   entities: ListEntity[];

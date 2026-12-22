@@ -1,4 +1,5 @@
-import { Button, Dialog } from "@mui/material";
+import { Dialog } from "@mui/material";
+import { Button } from "./components/controls/Button";
 import ErrorConsole from "./components/ErrorConsole";
 import LibraryUpgradeControl from "./components/sidebar/LibraryUpgradeControl";
 import { CollectionFilterProvider } from "./providers/CollectionFilterProvider";

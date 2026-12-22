@@ -70,9 +70,9 @@ become filesystem path components. Equivalent Site references cannot occur twice
 Site pin changes use the same writer lane and `pin:changed` event as other pins;
 there is no Site entity row or cache pin column to update.
 
-Site Settings shows a read-only hostname and a **Shortcut destination** dropdown.
+Site Settings shows a read-only hostname and a **Favorite destination** dropdown.
 The dropdown shows the current location from the shared pin store, or
-**No shortcut** for an unpinned Site. Saving a different choice adds, moves, or
+**No favorite** for an unpinned Site. Saving a different choice adds, moves, or
 removes the shortcut. In a read-only library, users can navigate pinned Sites and
 inspect Settings. Shortcut editing is disabled.
 Pinned Sites use current derived total/unread counts and existing Site navigation.
@@ -151,12 +151,12 @@ and unknown fields, as for other targets. A Tag pin changes through `set_pin`,
 the same writer lane and `pin:changed` event as other pins. No cache column
 mirrors it, and tag assignments and definitions are unchanged.
 
-The tag's actions menu offers **Add “name” to Shortcuts**, or **Move “name” in
-Shortcuts** when the tag already has a pin. Either opens the
-**Shortcut destination** dropdown. It shows the current location from the shared
-pin store, or **No shortcut**, and saving a different choice adds, moves, or
+The tag's context menu offers **Add “name” to Favorites**, or **Move “name” in
+Favorites** when the tag already has a pin. Either opens the
+**Favorite destination** dropdown. It shows the current location from the shared
+pin store, or **No favorite**, and saving a different choice adds, moves, or
 removes the pin. In a read-only library the menu item is disabled, and a pinned
-tag can still be opened. The tag actions menu is one component, so the sidebar
+tag can still be opened. The tag context menu is one component, so the sidebar
 and the selectable header offer the same choice.
 
 Opening the shortcut selects only that tag. A Tag shortcut carries the Tag's unread
@@ -194,8 +194,8 @@ version mismatch selects read-only mode.
 
 One choice of **Unread**, **Saved**, or **All** decides which collections the
 sidebar shows, the count beside each, their order, and which items the ListView
-lists. The choices are mutually exclusive. The sidebar toolbar's **Filter
-collections and items** button, immediately left of Refresh, shows and hides a
+lists. The choices are mutually exclusive. The sidebar toolbar's **Library
+filter…** button, immediately right of **Refresh library**, shows and hides a
 panel above All items with the three choices as a segmented radio group and the
 [**Filter library**](#library-filter) input. The choice and the filter apply
 immediately. A dot on the button and its accessible name indicate a choice other
@@ -301,7 +301,7 @@ without another query.
 Until recovery has recorded the Feeds of every matching article, the Feed files
 are read instead; see [Feed membership in the
 index](library_layout.md#data-ownership-and-derived-indexes). The ListView keeps the rows with the returned IDs, so a number and
-its list agree. History pages are matched by `list_history_entries`, which
+its list agree. History Collections are matched by `list_history_entries`, which
 checks words in Rust. The cost grows with the matching items; see [library
 filter measurements](../runtime/design_scale.md#library-filter).
 
@@ -422,17 +422,17 @@ from this same tree; groups have no entity or cache rows.
 
 The interface calls a group a folder. In Shortcuts, the header plus button
 offers **Folder**, which opens a title dialog at root, and **Smart Folder**.
-Each group has a three-dot actions menu with **Add folder**, **Rename folder**,
-**Move to…**, and **Remove folder**. The menu button appears when the cursor is
-over the row or the button has visible keyboard focus, and stays visible while
-its menu is open. Focus on another control in the row does not show it. During
-those states, the row’s unread count is visually hidden with its layout space
-and screen-reader text preserved. Move to… offers the root and eligible groups
+Each group has a context menu with **Add folder**, **Rename folder**,
+**Move to…**, and **Remove folder**. A secondary click, Control-click, or the
+Menu key or Shift+F10 on the focused row opens it at the pointer or the row, and
+closing it returns focus to the row. The row has no actions button, and its
+unread count stays visible. Move to… offers the root and eligible groups
 as a keyboard alternative to drag and drop. Moving by drop into a collapsed
-group expands it. Individual shortcuts use the same three-dot menu with **Move
-to…** and **Remove shortcut**, including the same count visibility and keyboard
-behavior. Feed, Topic, and Site shortcuts add **Edit**, which opens that item's
-form. Removing a shortcut only unpins its target. Organization preserves the
+group expands it. Individual shortcuts use the same menu with **Move
+to…** and **Remove favorite**. Feed, Topic, and Site shortcuts add **Edit Feed**, **Edit Topic**, or **Edit
+Site**, which opens that item's form, and a Smart Folder adds **Edit Smart
+Folder**, or **View criteria** in a read-only library. Removing a shortcut only
+unpins its target. Organization preserves the
 open list and reading pane; read-only libraries can navigate and expand but
 cannot change the tree.
 

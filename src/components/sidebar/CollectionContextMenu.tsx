@@ -1,70 +1,50 @@
-import { MoreVert } from "@mui/icons-material";
-import {
-  Dialog,
-  IconButton,
-  Menu,
-  MenuItem,
-  Tooltip,
-  useMediaQuery,
-} from "@mui/material";
-import { useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { Dialog, Menu, MenuItem, useMediaQuery } from "@mui/material";
+import { useId, useState, type ReactNode } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import type { PinTarget } from "../../pins";
 import ShortcutForm from "../dialogs/ShortcutForm";
 import { useShortcutLabel } from "../dialogs/useShortcutLabel";
+import { useRowContextMenu } from "./useRowContextMenu";
 
-/** The actions menu of a Topic, Feed, Site, or History row. */
-export default function CollectionActions({
+/**
+ * A Topic, Feed, Site, or History row and its context menu. The menu is a
+ * convenience: the Edit button remains the source of every collection action,
+ * and no item deletes the collection.
+ */
+export default function CollectionContextMenu({
   name,
   target,
   onEdit,
+  enabled = true,
+  children,
 }: {
   name: string;
   target: PinTarget;
   /** Absent for a row with nothing to edit. */
   onEdit?: () => void;
+  /** False for a row that offers no menu. */
+  enabled?: boolean;
+  children: ReactNode;
 }) {
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const readOnly = useLibraryReadOnly();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { bind, opened, close, menuProps } = useRowContextMenu();
   const [shortcutDialog, setShortcutDialog] = useState(false);
+  const [dialogFocus, setDialogFocus] = useState<HTMLElement | null>(null);
   const titleId = useId();
   const shortcutLabel = useShortcutLabel(name, target);
 
   return (
     <>
-      <Tooltip
-        title={`Actions for ${name}`}
-        slotProps={{ transition: { timeout: animate ? undefined : 0 } }}
-      >
-        <IconButton
-          ref={trigger}
-          size="small"
-          data-row-action
-          data-testid="collection-actions"
-          aria-label={`Actions for ${name}`}
-          aria-haspopup="menu"
-          aria-expanded={!!anchor}
-          onClick={(event) => setAnchor(event.currentTarget)}
-        >
-          <MoreVert fontSize="small" />
-        </IconButton>
-      </Tooltip>
-      <Menu
-        transitionDuration={animate ? "auto" : 0}
-        anchorEl={anchor}
-        open={!!anchor}
-        onClose={() => setAnchor(null)}
-      >
+      <div {...bind(undefined, !enabled)}>{children}</div>
+
+      <Menu {...menuProps} transitionDuration={animate ? "auto" : 0}>
         {onEdit && (
           <MenuItem
             data-testid="edit-row-collection"
             onClick={() => {
               // The dialog returns focus to whatever holds it as it opens.
-              flushSync(() => setAnchor(null));
-              trigger.current?.focus();
+              close();
               onEdit();
             }}
           >
@@ -75,7 +55,8 @@ export default function CollectionActions({
           data-testid="collection-shortcut"
           disabled={readOnly}
           onClick={() => {
-            setAnchor(null);
+            setDialogFocus(opened?.focus ?? null);
+            close();
             setShortcutDialog(true);
           }}
         >
@@ -87,7 +68,7 @@ export default function CollectionActions({
         open={shortcutDialog}
         onClose={() => setShortcutDialog(false)}
         disableRestoreFocus
-        slotProps={{ transition: { onExited: () => trigger.current?.focus() } }}
+        slotProps={{ transition: { onExited: () => dialogFocus?.focus() } }}
         aria-labelledby={titleId}
       >
         <ShortcutForm

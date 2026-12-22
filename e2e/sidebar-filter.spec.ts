@@ -47,13 +47,9 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
   const refreshBox = (await refresh.boundingBox())!;
   expect(triggerBox.y).toBe(refreshBox.y);
   expect(triggerBox.height).toBe(refreshBox.height);
-  const backBox = (await control(page, "button", "back").boundingBox())!;
-  const forwardBox = (await control(page, "button", "forward").boundingBox())!;
-  expect(refreshBox.x - (triggerBox.x + triggerBox.width)).toBe(
-    forwardBox.x - (backBox.x + backBox.width)
-  );
-  await trigger.hover();
-  await expect(page.getByRole("tooltip")).toBeVisible();
+  // Refresh comes first, then the filter, and the buttons of the capsule touch.
+  expect(triggerBox.x - (refreshBox.x + refreshBox.width)).toBe(0);
+  await expect(trigger).toHaveAttribute("title", /Library filter/);
 
   await control(page, "button", "add-feed").click();
   const dialog = page.getByRole("dialog").filter({ hasText: "Add Feed" });
@@ -67,11 +63,12 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
     .getByRole("button")
     .filter({ hasText: /^(Field notes|A workshop)$/ });
 
-  // All is the default: every item, every collection by name, and no
-  // collection counts. Only All items shows the library's article count.
+  // All is the default: every item, every collection by name with its article
+  // count, and All items with the library's article count.
   await expectFilter(page, "all");
   await expect(feeds).toHaveText(["A workshop", "Field notes"]);
-  await expect(page.locator("[data-collection-count]")).toHaveCount(1);
+  for (const feed of await feeds.all())
+    await expect(rowOf(feed).locator("[data-collection-count]")).toHaveCount(1);
   await expect(
     rowOf(control(page, "button", "all-items")).locator(
       "[data-collection-count]"

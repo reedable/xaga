@@ -1,13 +1,12 @@
 import { Clear, Search as SearchIcon } from "@mui/icons-material";
 import {
   CircularProgress,
-  IconButton,
   InputAdornment,
   Menu,
   MenuItem,
   TextField,
-  Tooltip,
 } from "@mui/material";
+import { IconButton } from "./controls/IconButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useRouter from "../hooks/useRouter";
 import cx from "../utils/cx";
@@ -102,14 +101,14 @@ export function SearchInput({
         autoFocus
         className={css.TextField}
         size="small"
-        placeholder="Search…"
+        placeholder="Search library"
         value={inputValue}
         disabled={disabled}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         autoComplete="off"
         slotProps={{
-          htmlInput: { "aria-label": "Search", name: "search-query" },
+          htmlInput: { "aria-label": "Search library", name: "search-query" },
           input: {
             autoComplete: "off",
             autoCorrect: "off",
@@ -120,31 +119,29 @@ export function SearchInput({
                 {isPending ? (
                   <CircularProgress size={14} />
                 ) : (
-                  <Tooltip title="Search menu">
-                    <IconButton
-                      size="small"
-                      edge="start"
-                      onClick={handleMenuOpen}
-                      aria-label="Search menu"
-                    >
-                      <SearchIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
+                  <IconButton
+                    title="Search menu"
+                    size="small"
+                    edge="start"
+                    onClick={handleMenuOpen}
+                    aria-label="Search menu"
+                  >
+                    <SearchIcon fontSize="small" />
+                  </IconButton>
                 )}
               </InputAdornment>
             ),
             endAdornment: (
               <InputAdornment position="end">
-                <Tooltip title="Clear Search">
-                  <IconButton
-                    size="small"
-                    onClick={handleClear}
-                    edge="end"
-                    aria-label="Clear"
-                  >
-                    <Clear fontSize="small" />
-                  </IconButton>
-                </Tooltip>
+                <IconButton
+                  title="Clear Search"
+                  size="small"
+                  onClick={handleClear}
+                  edge="end"
+                  aria-label="Clear"
+                >
+                  <Clear fontSize="small" />
+                </IconButton>
               </InputAdornment>
             ),
           },

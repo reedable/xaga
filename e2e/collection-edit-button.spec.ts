@@ -1,0 +1,224 @@
+import {
+  control,
+  expect,
+  setSidebarVisible,
+  startCapture,
+  test,
+  waitForCaptureReady,
+} from "./fixtures";
+import type { Page } from "@playwright/test";
+
+const tagRow = (page: Page, name: string) =>
+  control(page, "list", "sidebar-tags-list")
+    .getByTestId("tag-row")
+    .filter({ hasText: name });
+const shortcuts = (page: Page) =>
+  control(page, "list", "sidebar-shortcuts-list");
+const destination = (page: Page) =>
+  control(page.getByRole("dialog"), "combobox", "shortcut-location");
+const group = (page: Page, id: string) =>
+  page.locator(`[data-shortcut-group="${id}"]`);
+
+async function start(page: Page) {
+  await startCapture(page, "light", "shortcut-destination");
+}
+
+/** Select a Tag in the Sidebar, then hide it so only the Edit button remains. */
+async function editTagWithoutSidebar(page: Page, name: string) {
+  await control(page, "button", "sidebar-tags-toggle").click();
+  await tagRow(page, name).click();
+  await setSidebarVisible(page, false);
+  await control(page, "button", "edit-collection").click();
+}
+
+test("a Tag list's Edit button renames a Tag with the Sidebar hidden", async ({
+  page,
+}) => {
+  await start(page);
+  await editTagWithoutSidebar(page, "Projects");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Tag name").fill("Plans");
+  await control(dialog, "button", "rename").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(control(page, "button", "edit-collection")).toBeFocused();
+  await setSidebarVisible(page, true);
+  await expect(tagRow(page, "Plans")).toBeVisible();
+  await expect(tagRow(page, "Projects")).toHaveCount(0);
+});
+
+test("a Tag list's Edit button merges a Tag into the one its new name collides with", async ({
+  page,
+}) => {
+  await start(page);
+  await editTagWithoutSidebar(page, "Projects");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Tag name").fill("Outdoors");
+  await control(dialog, "button", "rename").click();
+  await expect(dialog).toContainText("Merge tags");
+  await control(dialog, "button", "merge").click();
+  await expect(dialog).toHaveCount(0);
+  await setSidebarVisible(page, true);
+  await expect(tagRow(page, "Outdoors")).toBeVisible();
+  await expect(tagRow(page, "Projects")).toHaveCount(0);
+});
+
+test("a Tag list's Edit button deletes a Tag after confirmation", async ({
+  page,
+}) => {
+  await start(page);
+  await editTagWithoutSidebar(page, "Projects");
+  await control(page.getByRole("dialog"), "button", "delete-tag").click();
+  const confirmation = page.getByRole("dialog");
+  await expect(confirmation).toContainText("Delete tag");
+  await control(confirmation, "button", "cancel").click();
+  await expect(confirmation).toHaveCount(0);
+  await control(page, "button", "edit-collection").click();
+  await control(page.getByRole("dialog"), "button", "delete-tag").click();
+  await control(page.getByRole("dialog"), "button", "delete").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await setSidebarVisible(page, true);
+  await expect(tagRow(page, "Projects")).toHaveCount(0);
+  await expect(tagRow(page, "Outdoors")).toBeVisible();
+});
+
+test("a Tag list's Edit button sets and removes the Tag's favorite", async ({
+  page,
+}) => {
+  await start(page);
+  await editTagWithoutSidebar(page, "Outdoors");
+  await expect(destination(page)).toHaveValue("none");
+  await destination(page).selectOption("group:notes-one");
+  await control(page.getByRole("dialog"), "button", "rename").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await setSidebarVisible(page, true);
+  await expect(
+    group(page, "notes-one").getByRole("button", {
+      name: "Outdoors",
+      exact: true,
+      includeHidden: true,
+    })
+  ).toHaveCount(1);
+  await setSidebarVisible(page, false);
+  await control(page, "button", "edit-collection").click();
+  await expect(destination(page)).toHaveValue("group:notes-one");
+  await destination(page).selectOption("none");
+  await control(page.getByRole("dialog"), "button", "rename").click();
+  await setSidebarVisible(page, true);
+  await expect(
+    group(page, "notes-one").getByRole("button", {
+      name: "Outdoors",
+      exact: true,
+      includeHidden: true,
+    })
+  ).toHaveCount(0);
+});
+
+test("a Smart Folder's Edit button moves it within Favorites and deletes it with the Sidebar hidden", async ({
+  page,
+}) => {
+  await start(page);
+  await control(page, "button", "add-shortcut-group").click();
+  await page.getByTestId("create-smart-folder").click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .locator('input[name="smart-folder-name"]')
+    .fill("Fixture folder");
+  await control(dialog, "button", "save").click();
+  await expect(dialog).toBeHidden();
+  const folder = shortcuts(page).getByTestId("smart-folder");
+  await folder.click();
+  await setSidebarVisible(page, false);
+
+  await control(page, "button", "edit-collection").click();
+  // A Smart Folder exists only in Favorites, so there is no "No favorite".
+  await expect(destination(page)).toHaveValue("root");
+  await expect(destination(page).locator('option[value="none"]')).toHaveCount(
+    0
+  );
+  await destination(page).selectOption("group:notes-one");
+  await control(page.getByRole("dialog"), "button", "save").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await setSidebarVisible(page, true);
+  await expect(
+    group(page, "notes-one").getByTestId("smart-folder")
+  ).toHaveCount(1);
+
+  await setSidebarVisible(page, false);
+  await control(page, "button", "edit-collection").click();
+  await expect(destination(page)).toHaveValue("group:notes-one");
+  await control(page.getByRole("dialog"), "button", "delete").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await setSidebarVisible(page, true);
+  await expect(shortcuts(page).getByTestId("smart-folder")).toHaveCount(0);
+  await expect(control(page, "button", "all-items")).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+});
+
+test("a History Collection's Edit button adds and removes its favorite with the Sidebar hidden", async ({
+  page,
+}) => {
+  await start(page);
+  const settings = await page.context().newPage();
+  await settings.goto("/?window=settings");
+  await waitForCaptureReady(settings);
+  await control(settings, "switch", "reading-history").check();
+  await control(page, "button", "sidebar-history-toggle").click();
+  await control(page, "button", "history:today").click();
+  await setSidebarVisible(page, false);
+
+  const favorite = () =>
+    group(page, "notes-one").getByRole("button", {
+      name: "Today",
+      exact: true,
+      includeHidden: true,
+    });
+  await control(page, "button", "edit-collection").click();
+  await expect(destination(page)).toHaveValue("none");
+  await destination(page).selectOption("group:notes-one");
+  await control(page.getByRole("dialog"), "button", "save").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await setSidebarVisible(page, true);
+  await expect(favorite()).toHaveCount(1);
+
+  await setSidebarVisible(page, false);
+  await control(page, "button", "edit-collection").click();
+  await expect(destination(page)).toHaveValue("group:notes-one");
+  await destination(page).selectOption("none");
+  await control(page.getByRole("dialog"), "button", "save").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await setSidebarVisible(page, true);
+  await expect(favorite()).toHaveCount(0);
+});
+
+test("a History Collection's favorite is removed from the keyboard", async ({
+  page,
+}) => {
+  await start(page);
+  const settings = await page.context().newPage();
+  await settings.goto("/?window=settings");
+  await waitForCaptureReady(settings);
+  await control(settings, "switch", "reading-history").check();
+  await control(page, "button", "sidebar-history-toggle").click();
+  await control(page, "button", "history:today").click();
+  await control(page, "button", "edit-collection").focus();
+  await page.keyboard.press("Enter");
+  await destination(page).selectOption("root");
+  await control(page.getByRole("dialog"), "button", "save").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await control(page, "button", "edit-collection").focus();
+  await page.keyboard.press("Enter");
+  const remove = control(page.getByRole("dialog"), "button", "remove-favorite");
+  await expect(remove).toBeVisible();
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await control(page, "button", "edit-collection").focus();
+  await page.keyboard.press("Enter");
+  await expect(destination(page)).toHaveValue("none");
+  await expect(
+    control(page.getByRole("dialog"), "button", "remove-favorite")
+  ).toHaveCount(0);
+});

@@ -1,7 +1,5 @@
 import type {
-  HistoryPage,
   HistoryPeriod,
-  HistoryPosition,
   HistoryNavigationEdit,
   HistoryNavigationPosition,
   SavedHistoryDestination,
@@ -229,11 +227,10 @@ export interface Platform {
     signal: AbortSignal,
     period: HistoryPeriod,
     asOf: string,
-    after: HistoryPosition | null,
     filter: CollectionFilter,
     text: string,
     libraryFilter?: LibraryFilter
-  ): Promise<HistoryPage>;
+  ): Promise<Entry[]>;
   /** The items a library filter matches, and how many each Collection lists. */
   matchLibrary(
     signal: AbortSignal,
@@ -430,6 +427,11 @@ export interface Platform {
   // Theme
   getTheme(): Promise<string>;
   setTheme(theme: string): Promise<void>;
+  /**
+   * The user's system accent as `#rrggbb`, or null where the platform has none.
+   * WebKit does not expose the accent to web content, so the host supplies it.
+   */
+  getSystemAccent(): Promise<string | null>;
 
   // Settings
   getFetchSettings(): Promise<FetchSettings>;

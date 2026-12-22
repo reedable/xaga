@@ -29,6 +29,8 @@
 }
 
 .InspectorPanel {
+  background-color: var(--surface-inspector);
+  border-inline-start: var(--border);
   overflow: hidden;
   width: var(--inspector-width);
   flex-shrink: 0;

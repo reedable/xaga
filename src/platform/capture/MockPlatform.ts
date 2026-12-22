@@ -23,6 +23,7 @@ import {
   captureImages,
 } from "./fixtures";
 import { EMPTY_CRITERIA, type SmartFolder } from "../../smartFolders";
+import { tagNameComparison } from "../../utils/tags";
 
 type EventName = {
   [K in keyof Platform]: K extends `on${string}` ? K : never;
@@ -30,6 +31,9 @@ type EventName = {
 type EventValue<K extends EventName> = Parameters<
   Parameters<Platform[K]>[0]
 >[0];
+
+/** A recorded visit to an article. */
+type HistoryVisit = { entryId: string; visitedAt: string };
 
 export class MockPlatform implements Platform {
   private errorConsole: import("../../errorConsole").ErrorConsoleSnapshot = {
@@ -136,6 +140,16 @@ export class MockPlatform implements Platform {
         `<p>Short <strong>article</strong>.</p><p style="display: none">${"hidden ".repeat(401)}</p>`;
       this.article("water").content = "你好世界。".repeat(201);
       this.article("wood").content = "![Workshop](../images/capture/wood.png)";
+    }
+    if (this.scenario === "reader-long-title") {
+      this.view = "reader";
+      this.article("garden").title =
+        "The Brooklyn Bridge Should Have Been Impossible in 1870: The Extraordinary Engineering Feat That Changed New York";
+      this.article("garden").content = "<p>Short article body.</p>";
+    }
+    if (this.scenario === "favicon-placement") {
+      this.view = "reader";
+      this.article("garden").favicon = "../images/capture/garden.png";
     }
     if (this.scenario === "feed-article-view") {
       this.view = "reader";
@@ -549,10 +563,9 @@ export class MockPlatform implements Platform {
       }
     );
   };
-  private historyVisits: import("../../readingHistory").HistoryPosition[] =
-    JSON.parse(
-      globalThis.localStorage?.getItem("capture-history-visits") ?? "[]"
-    );
+  private historyVisits: HistoryVisit[] = JSON.parse(
+    globalThis.localStorage?.getItem("capture-history-visits") ?? "[]"
+  );
   private historyPosition: import("../../readingHistory").HistoryNavigationPosition =
     JSON.parse(
       globalThis.localStorage?.getItem("capture-history-position") ??
@@ -687,16 +700,10 @@ export class MockPlatform implements Platform {
       start = new Date(period.year, 0, 1);
       end = new Date(new Date(period.year + 1, 0, 1).valueOf() - 1);
     }
-    const compare = (
-      left: import("../../readingHistory").HistoryPosition,
-      right: import("../../readingHistory").HistoryPosition
-    ) =>
+    const compare = (left: HistoryVisit, right: HistoryVisit) =>
       right.visitedAt.localeCompare(left.visitedAt) ||
       right.entryId.localeCompare(left.entryId);
-    const latest = new Map<
-      string,
-      import("../../readingHistory").HistoryPosition
-    >();
+    const latest = new Map<string, HistoryVisit>();
     for (const visit of this.historyVisits) {
       const timestamp = new Date(visit.visitedAt);
       if (timestamp < start || timestamp > end) continue;
@@ -721,6 +728,7 @@ export class MockPlatform implements Platform {
         this.project(article)
       );
       return {
+        entryCount: articles.length,
         unreadCount: this.filter(articles, "unread").length,
         savedCount: this.filter(articles, "saved").length,
       };
@@ -817,7 +825,6 @@ export class MockPlatform implements Platform {
     signal,
     period,
     asOf,
-    after,
     filter,
     text,
     libraryFilter
@@ -827,21 +834,16 @@ export class MockPlatform implements Platform {
       libraryFilter &&
       new Set((await this.libraryItems(libraryFilter)).map(({ id }) => id));
     const lower = text.toLowerCase();
-    const { rows: visited, compare } = this.historyRows(period, asOf);
+    const { rows: visited } = this.historyRows(period, asOf);
     const rows = visited.filter(
-      ({ visit, article }) =>
-        (!after || compare(visit, after) > 0) &&
+      ({ article }) =>
         (!among || among.has(article.id)) &&
         this.filter([this.project(article)], filter).length > 0 &&
         [article.title, article.url, article.summary].some((value) =>
           value?.toLowerCase().includes(lower)
         )
     );
-    const page = rows.slice(0, 128);
-    return {
-      entries: page.map(({ article }) => this.project(article)),
-      next: rows.length > page.length ? page.at(-1)!.visit : null,
-    };
+    return rows.map(({ article }) => this.project(article));
   };
 
   private applyDocumentIndexing(enabled: boolean) {
@@ -1577,6 +1579,7 @@ export class MockPlatform implements Platform {
       ),
     ];
     return structuredClone({
+      entryCount: entities.filter((entity) => "isUnread" in entity).length,
       unreadCount: entities.filter(
         (entity) => "isUnread" in entity && entity.isUnread
       ).length,
@@ -1602,7 +1605,7 @@ export class MockPlatform implements Platform {
       this.refuseNextShortcut = false;
       throw {
         code: "pins:invalid-store",
-        message: "Could not save Shortcuts.",
+        message: "Could not save Favorites.",
         detail: "Capture fixture",
       };
     }
@@ -1616,7 +1619,7 @@ export class MockPlatform implements Platform {
       throw {
         code: "pins:destination-unavailable",
         message:
-          "This shortcut folder is no longer available. Choose another location.",
+          "This favorite folder is no longer available. Choose another location.",
       };
     }
     const siblings =
@@ -1649,7 +1652,11 @@ export class MockPlatform implements Platform {
     merging: [],
   });
   createTag: Platform["createTag"] = async (name) => {
-    const tag = { id: `capture-tag-${++this.sequence}`, name };
+    const tag = {
+      id: `capture-tag-${++this.sequence}`,
+      title: name,
+      __kind: "tag" as const,
+    };
     this.data.tags.push(tag);
     this.emit("onTagCreated", tag);
     return structuredClone(tag);
@@ -1732,8 +1739,13 @@ export class MockPlatform implements Platform {
       entities.filter((entity) =>
         this.data.assignments[entity.id]?.includes(id)
       ).length;
+    const all = await this.listAllEntities(signal, "all");
     return this.data.tags.map(({ id }) => ({
       id,
+      entryCount: all.filter(
+        (entity) =>
+          "isUnread" in entity && this.data.assignments[entity.id]?.includes(id)
+      ).length,
       unreadCount: count(unread, id),
       savedCount: count(saved, id),
     }));
@@ -1741,7 +1753,20 @@ export class MockPlatform implements Platform {
   renameTag: Platform["renameTag"] = async (id, name) => {
     const tag = this.data.tags.find((t) => t.id === id);
     if (!tag) return this.unsupported("Unknown tag");
-    tag.name = name;
+    // Mirrors the native rename, which refuses a name another tag has.
+    if (
+      this.data.tags.some(
+        (other) =>
+          other.id !== id &&
+          tagNameComparison(other.title) === tagNameComparison(name)
+      )
+    )
+      throw {
+        code: "tags:collision",
+        message: "A tag with this name already exists.",
+        detail: "",
+      };
+    tag.title = name;
     const snapshot = await this.readTagStatus(new AbortController().signal);
     this.emit("onTagsChanged", snapshot);
     return snapshot;
@@ -1761,6 +1786,8 @@ export class MockPlatform implements Platform {
     return snapshot;
   };
   getTheme: Platform["getTheme"] = async () => this.theme;
+  // Capture mode keeps the app's own accent so screenshots stay deterministic.
+  getSystemAccent: Platform["getSystemAccent"] = async () => null;
   setTheme: Platform["setTheme"] = async (theme) => {
     this.theme = theme;
     if (this.scenario === "sidebar-height") {
@@ -1907,8 +1934,23 @@ export class MockPlatform implements Platform {
     this.unsupported("Opening external links");
   setLibrary: Platform["setLibrary"] = async () =>
     this.unsupported("Library selection");
-  refreshAllFeeds: Platform["refreshAllFeeds"] = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+  refreshAllFeeds: Platform["refreshAllFeeds"] = async (signal) => {
+    // The slow scenario holds a refresh open long enough to inspect it. As with
+    // the Tauri platform, aborting the signal rejects the request.
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        resolve,
+        this.scenario === "refresh-slow" ? 3000 : 100
+      );
+      signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(timer);
+          reject(signal.reason);
+        },
+        { once: true }
+      );
+    });
     this.refreshAttempts += 1;
     if (this.scenario === "refresh-refused")
       throw {
@@ -2199,7 +2241,7 @@ export class MockPlatform implements Platform {
           sourceId,
           destinationId,
           survivorId: destinationId,
-          destinationName: destination.name,
+          destinationName: destination.title,
         },
       ],
     });
@@ -2213,7 +2255,7 @@ export class MockPlatform implements Platform {
     this.subscribe("onTagCreated", callback);
   organizePins: Platform["organizePins"] = async (edit) => {
     const invalid = (): never => {
-      throw { code: "app:error", message: "Invalid shortcut group edit." };
+      throw { code: "app:error", message: "Invalid favorite group edit." };
     };
     if (await this.isLibraryReadOnly()) invalid();
     const pins = structuredClone(this.pins);
@@ -2291,7 +2333,7 @@ export class MockPlatform implements Platform {
             .join(" / ");
           throw {
             code: "pins:duplicate-group-path",
-            message: `A shortcut folder already uses the path ${displayPath}.`,
+            message: `A favorite folder already uses the path ${displayPath}.`,
             detail: "duplicate shortcut group path",
           };
         }

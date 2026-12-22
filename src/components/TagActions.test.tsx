@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PinsContext } from "../providers/PinsContext";
 import type { PinNode, PinTarget } from "../pins";
 import { EMPTY_CRITERIA } from "../smartFolders";
-import { TagActions } from "./TagActions";
+import { TagContextMenu } from "./TagActions";
 
 const mocks = vi.hoisted(() => ({
   readTagStatus: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock("../hooks/useErrorSink", () => ({ useErrorSink: () => sink }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let root: ReturnType<typeof createRoot>;
 let container: HTMLDivElement;
-const tag = { id: "tag-a", name: "Research" };
+const tag = { id: "tag-a", title: "Research", __kind: "tag" as const };
 const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find(
     (item) => item.getAttribute("data-testid") === text
@@ -71,11 +71,33 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
 });
-async function menu() {
-  await act(async () => root.render(<TagActions tag={tag} />));
+const noPins = {
+  pins: [],
+  tree: [],
+  setPin: vi.fn(),
+  organizePins: vi.fn(),
+};
+/** A secondary click on the Tag's row. */
+async function openMenu() {
   await act(async () =>
-    container.querySelector<HTMLButtonElement>("button")!.click()
+    container
+      .querySelector("button")!
+      .dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true })
+      )
   );
+}
+const renderActions = () =>
+  root.render(
+    <PinsContext.Provider value={noPins}>
+      <TagContextMenu tag={tag}>
+        <button type="button">Row</button>
+      </TagContextMenu>
+    </PinsContext.Provider>
+  );
+async function menu() {
+  await act(async () => renderActions());
+  await openMenu();
 }
 async function dialog() {
   await menu();
@@ -136,12 +158,10 @@ it("refuses another rename while transitioning and in read-only mode", async () 
   const item = document.querySelector('[role="menuitem"]')!;
   expect(item.getAttribute("data-testid")).toBe("edit-tag");
   expect(item.getAttribute("aria-disabled")).toBe("true");
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>("button")!.click()
-  );
+  await openMenu();
   mocks.renaming = [];
   mocks.readOnly = true;
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   expect(
     document.querySelector('[role="menuitem"]')?.getAttribute("aria-disabled")
   ).toBe("true");
@@ -154,7 +174,7 @@ it("enables another rename as soon as indexed work completes", async () => {
     document.querySelector('[role="menuitem"]')?.getAttribute("aria-disabled")
   ).toBe("true");
   mocks.renaming = [];
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   const item = document.querySelector('[role="menuitem"]')!;
   expect(item.getAttribute("data-testid")).toBe("edit-tag");
   expect(item.getAttribute("aria-disabled")).not.toBe("true");
@@ -219,14 +239,14 @@ it("disables conflicting actions while deleting", async () => {
 it("refuses deletion once the library becomes read-only", async () => {
   await dialog();
   mocks.readOnly = true;
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   expect((button("delete-tag") as HTMLButtonElement).disabled).toBe(true);
   expect(mocks.deleteTag).not.toHaveBeenCalled();
 });
 
 async function collision() {
   mocks.readTagStatus.mockResolvedValue({
-    tags: [tag, { id: "tag-b", name: "Work" }],
+    tags: [tag, { id: "tag-b", title: "Work", __kind: "tag" as const }],
     renaming: [],
     deleting: [],
     merging: [],
@@ -264,10 +284,10 @@ it("cancels a proposed merge without mutation", async () => {
 it("waits for a destination transition and keeps a racing busy response inline", async () => {
   await collision();
   mocks.renaming = ["tag-b"];
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   expect(button("merge").disabled).toBe(true);
   mocks.renaming = [];
-  await act(async () => root.render(<TagActions tag={tag} />));
+  await act(async () => renderActions());
   mocks.mergeTags.mockRejectedValueOnce({
     code: "tags:busy",
     message: "fixture-busy",
@@ -325,13 +345,13 @@ async function openWithPins(pins: PinNode[], testId: string) {
           organizePins: vi.fn(),
         }}
       >
-        <TagActions tag={tag} />
+        <TagContextMenu tag={tag}>
+          <button type="button">Row</button>
+        </TagContextMenu>
       </PinsContext.Provider>
     )
   );
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>("button")!.click()
-  );
+  await openMenu();
   await act(async () =>
     document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.click()
   );
@@ -350,11 +370,11 @@ async function choose(value: string) {
 }
 it("pins the tag at the chosen destination from its actions menu", async () => {
   await openWithPins([], "tag-shortcut");
-  expect(document.body.textContent).toContain("Add “Research” to Shortcuts");
+  expect(document.body.textContent).toContain("Add “Research” to Favorites");
   const select = document.querySelector<HTMLSelectElement>(
     '[data-testid="shortcut-location"]'
   )!;
-  // A tag with no pin starts at No shortcut, and saving that changes nothing.
+  // A tag with no pin starts at No favorite, and saving that changes nothing.
   expect(select.value).toBe("none");
   await choose("root");
   await act(async () => button("save-shortcut").click());
@@ -364,9 +384,9 @@ it("pins the tag at the chosen destination from its actions menu", async () => {
   });
   expect(mocks.pushError).not.toHaveBeenCalled();
 });
-it("removes the pin when No shortcut is chosen", async () => {
+it("removes the pin when No favorite is chosen", async () => {
   await openWithPins([pinTarget], "tag-shortcut");
-  expect(document.body.textContent).toContain("Move “Research” in Shortcuts");
+  expect(document.body.textContent).toContain("Move “Research” in Favorites");
   expect(
     document.querySelector<HTMLSelectElement>(
       '[data-testid="shortcut-location"]'
@@ -403,4 +423,21 @@ it("shows no pinned warning for a tag that is not pinned", async () => {
   await act(async () => button("delete-tag").click());
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   expect(document.querySelector('[data-testid="pinned-warning"]')).toBeNull();
+});
+it("saves the Favorite destination chosen in the Edit dialog with the name", async () => {
+  await openWithPins([], "edit-tag");
+  await choose("root");
+  await act(async () => button("rename").click());
+  expect(setPin).toHaveBeenCalledWith(pinTarget, true, {
+    parent: null,
+    moveExisting: true,
+  });
+  expect(mocks.renameTag).toHaveBeenCalledWith("tag-a", "Research");
+  expect(mocks.pushError).not.toHaveBeenCalled();
+});
+it("removes the favorite from the Edit dialog when No favorite is chosen", async () => {
+  await openWithPins([pinTarget], "edit-tag");
+  await choose("none");
+  await act(async () => button("rename").click());
+  expect(setPin).toHaveBeenCalledWith(pinTarget, false);
 });

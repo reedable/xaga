@@ -20,12 +20,26 @@
   }
 }
 
+/* Collapse animates the Sidebar's width, as it does for inline Search. The
+   Sidebar is in the row, so the other columns follow it. */
+.SidebarCollapse {
+  flex-shrink: 0;
+}
+
+/* Collapse puts two wrappers around the column. They pass the row's height down
+   so the Sidebar fills it, as it did when it was a flex item. */
+.SidebarCollapseFill {
+  height: 100%;
+}
+
 .SidebarColumn {
   --sidebar-width: var(--sidebar-width-default);
+  height: 100%;
   position: relative;
   flex: 0 0 var(--sidebar-width);
   width: var(--sidebar-width);
   min-width: 0;
+  background-color: var(--surface-sidebar);
 }
 
 .ListColumn {
@@ -54,7 +68,7 @@
   top: 0;
   bottom: 0;
   z-index: 1;
-  background-color: var(--lliw-semanticColor__background-color--primary);
+  background-color: var(--surface-content);
 }
 
 /* The modal host never moves. Only its positioning and visibility change. */

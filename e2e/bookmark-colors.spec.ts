@@ -54,8 +54,8 @@ for (const theme of ["light", "dark"] as const) {
           };
         });
         expect(border.width).toBe(0.25);
-        expect(border.top).toBe(0);
-        expect(border.bottom).toBe(0);
+        expect(border.top).toBe(0.5);
+        expect(border.bottom).toBe(0.5);
         // Resolve the shared palette value through the browser rather than copying its colors.
         const paletteColor = await row.evaluate((node) => {
           const probe = document.createElement("span");

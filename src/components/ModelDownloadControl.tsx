@@ -1,7 +1,6 @@
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import {
   Alert,
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
@@ -10,6 +9,7 @@ import {
   LinearProgress,
   Snackbar,
 } from "@mui/material";
+import { Button } from "./controls/Button";
 import { useContext, useEffect, useId, useState } from "react";
 import { type EmbeddingStartupState, usePlatform } from "../platform/Platform";
 
@@ -228,7 +228,7 @@ export function ModelDownloadControl({
             faster.{" "}
             {readOnly
               ? "You can decline this download and keep the saved library preference."
-              : "If you turn indexing off for this library, browsing reads saved files and can take longer. Text Search, Topics, Sites, Tags, Shortcuts, and the Inspector are unavailable."}
+              : "If you turn indexing off for this library, browsing reads saved files and can take longer. Text Search, Topics, Sites, Tags, Favorites, and the Inspector are unavailable."}
           </DialogContentText>
           {actionFailed && (
             <Alert severity="error">

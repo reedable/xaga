@@ -1,18 +1,15 @@
-import { Feed as FeedIcon } from "@mui/icons-material";
-import { IconButton, Tooltip } from "@mui/material";
+import { TopicIcon } from "../collectionIcons";
+import { IconButton } from "../controls/IconButton";
 import { useCallback, useMemo } from "react";
-import useAbortController from "../../hooks/useAbortController";
-import { useFeeds } from "../../hooks/useFeeds";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
 import { type Topic } from "../../types";
 import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
-import CollectionActions from "./CollectionActions";
-import RowActions from "./RowActions";
+import CollectionContextMenu from "./CollectionContextMenu";
+import RowCount from "./RowCount";
 import HeaderAddIcon from "./HeaderAddIcon";
-import rowCss from "./RowActions.module.css";
 
 type TopicListProps = {
   isExpanded?: boolean;
@@ -36,8 +33,6 @@ export default function TopicList({
 }: TopicListProps) {
   const { selectTopic, state } = useRouter();
   const { topicId } = state;
-  const [, abortControllerRef] = useAbortController();
-  const { loadingFeedIds } = useFeeds(abortControllerRef);
   const { countKind } = useCollectionFilter();
   const sortedTopics = useMemo(
     () => sortCollections(topics, countKind),
@@ -58,42 +53,35 @@ export default function TopicList({
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
       renderHeaderAction={() => (
-        <Tooltip title="Add topic">
-          {/* span keeps the Tooltip working when the button is disabled */}
-          <span>
-            <IconButton
-              data-testid="add-topic"
-              size="small"
-              disabled={addDisabled}
-              onClick={onAddTopic}
-              aria-label="Add topic"
-            >
-              <HeaderAddIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <span title="Add topic">
+          <IconButton
+            data-testid="add-topic"
+            size="small"
+            disabled={addDisabled}
+            onClick={onAddTopic}
+            aria-label="Add topic"
+          >
+            <HeaderAddIcon />
+          </IconButton>
+        </span>
       )}
     >
       {sortedTopics.map((topic) => (
-        <div key={topic.id} className={rowCss.Row}>
+        <CollectionContextMenu
+          key={topic.id}
+          name={topic.title}
+          target={{ type: "topic", id: topic.id }}
+          onEdit={() => onEditTopic(topic)}
+        >
           <SidebarEntity
             component="div"
             collection={topic}
-            icon={FeedIcon}
-            loading={loadingFeedIds.size > 0}
+            icon={TopicIcon}
             selected={topicId === topic.id}
             onSelectCollection={handleSelectTopic}
-            renderSecondaryAction={() => (
-              <RowActions collection={topic}>
-                <CollectionActions
-                  name={topic.title}
-                  target={{ type: "topic", id: topic.id }}
-                  onEdit={() => onEditTopic(topic)}
-                />
-              </RowActions>
-            )}
+            renderSecondaryAction={() => <RowCount collection={topic} />}
           />
-        </div>
+        </CollectionContextMenu>
       ))}
     </ExpandableList>
   );

@@ -195,6 +195,12 @@ menu events and failed menu updates. Projection tests cover nested groups and co
 updates. The native `collection_filter_menu` test verifies macOS menu construction,
 checkmark updates, enabled commands, and Cocoa action dispatch.
 
+`e2e/collection-edit-button.spec.ts` hides the Sidebar and uses the Edit button to
+rename, merge, delete, and set the Favorite destination of a Tag, to move and
+delete a Smart Folder, and to add and remove a History Collection in Favorites.
+The capture platform's `renameTag` refuses a name another Tag has, as the native
+rename does.
+
 `e2e/library-filter.spec.ts` sets the library filter to a tag and to a word, and
 checks the Collections that remain, their numbers, the list each opens, and
 removing a tag from the keyboard.
@@ -336,11 +342,16 @@ Tauri’s command handlers and a real PDF companion to check persistence and
 read-only access.
 
 `e2e/list-view-header.spec.ts` checks that the ListView header has no
-**Filter items** input and that keyboard focus moves from Refresh to the
+**Filter items** input and that keyboard focus moves from **Refresh library** to the
 collection selector. It also checks that **Filter library** still narrows the
 list. Component checks cover the control's absence with indexing on and off and in
 an article's list, and superseded collection queries. Browser tests do not
 establish native IPC or LanceDB query correctness.
+
+`e2e/sidebar-toggle.spec.ts` checks the Sidebar toggle in both button groups:
+its position after Refresh, the pressed state, keyboard operation with focus
+handed to the other toggle, the View menu event path, and the collection Edit
+button beside it. Browser tests do not verify the native menu checkmark.
 
 `e2e/trash.spec.ts` checks that the inline Inspector shows Related and read-only
 tag assignments in Trash and that the narrow layout offers no Article Inspector

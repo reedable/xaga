@@ -1,7 +1,33 @@
+const library = vi.hoisted(() => ({
+  readOnly: false,
+  folderIds: [] as string[],
+}));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
-  useLibraryReadOnly: () => false,
+  useLibraryReadOnly: () => library.readOnly,
+}));
+vi.mock("../../providers/SmartFoldersContext", () => ({
+  useSmartFolders: () => ({
+    folders: library.folderIds.map((id) => ({
+      id,
+      name: "Fixture folder",
+      criteria: EMPTY_CRITERIA,
+    })),
+    hasLoaded: true,
+    status: new Map(),
+    editing: undefined,
+    setEditing: vi.fn(),
+    editSmartFolder: vi.fn(),
+  }),
+}));
+const appearance = vi.hoisted(() => ({
+  showSidebar: true,
+  setShowSidebar: vi.fn(),
+}));
+vi.mock("../../hooks/useAppearance", () => ({
+  useAppearance: () => appearance,
 }));
 import type { CollectionFilter } from "../../collectionFilter";
+import { EMPTY_CRITERIA } from "../../smartFolders";
 import type { TagMerge } from "../../domain";
 import type { ShortcutNode } from "../../utils/projectPinTree";
 import {
@@ -54,8 +80,8 @@ const mocks = vi.hoisted(() => {
     embeddingState: "unavailable",
     tagContext: {
       tags: [
-        { id: "tag-a", name: "Research" },
-        { id: "tag-b", name: "Work" },
+        { id: "tag-a", title: "Research", __kind: "tag" as const },
+        { id: "tag-b", title: "Work", __kind: "tag" as const },
       ],
       merging: [] as TagMerge[],
       hasLoaded: true,
@@ -195,11 +221,23 @@ vi.mock("react-virtuoso", () => ({
     );
   }),
 }));
-vi.mock("../TagActions", () => ({
-  TagActions: ({ tag }: { tag: { name: string } }) => (
-    <button data-tag-action aria-label={`Actions for ${tag.name}`} />
-  ),
+vi.mock("../EditTagDialogs", () => ({
+  EditTagDialogs: ({
+    tag,
+    open,
+    onClose,
+  }: {
+    tag: { title: string };
+    open: boolean;
+    onClose: () => void;
+  }) =>
+    open ? (
+      <div role="dialog" aria-label={`Edit ${tag.title}`}>
+        <button data-testid="close-tag-dialog" onClick={onClose} />
+      </div>
+    ) : null,
 }));
+vi.mock("../TagActions", () => ({ TagActions: () => null }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let route: ReturnType<typeof useRouter>;
 function Observe() {
@@ -299,8 +337,8 @@ beforeEach(() => {
     ],
   };
   mocks.tagContext.tags = [
-    { id: "tag-a", name: "Research" },
-    { id: "tag-b", name: "Work" },
+    { id: "tag-a", title: "Research", __kind: "tag" as const },
+    { id: "tag-b", title: "Work", __kind: "tag" as const },
   ];
   mocks.tagContext.merging = [];
   mocks.tagEntries.mockResolvedValue([article]);
@@ -540,7 +578,6 @@ it("keeps an empty Site selected when unpinned and opens its Settings", async ()
     container.querySelector<HTMLButtonElement>(
       'button[data-testid="edit-collection"]'
     );
-  // MUI Tooltip supplies the accessible name on its child button.
   expect(settings).not.toBeNull();
   await act(async () => settings!.click());
   expect(mocks.editSite).toHaveBeenCalledWith(site);
@@ -731,7 +768,9 @@ it("shares the tag set with the hidden-sidebar header and immediately intersects
 
 it("updates renamed or missing labels without reloading the active list", async () => {
   await render({ tagIds: ["tag-a"], filter: "all" });
-  mocks.tagContext.tags = [{ id: "tag-a", name: "Renamed" }];
+  mocks.tagContext.tags = [
+    { id: "tag-a", title: "Renamed", __kind: "tag" as const },
+  ];
   await act(async () => route.selectEntity(article));
   expect(container.textContent).toContain("Renamed");
   expect(mocks.tagEntries).toHaveBeenCalledOnce();
@@ -762,7 +801,7 @@ it("ignores a superseded tag query", async () => {
   expect(mocks.tagEntries).toHaveBeenCalledTimes(2);
 });
 
-it("provides Tab access to tag actions inside the responsive selector without selecting the tag", async () => {
+it("opens a tag's context menu inside the responsive selector without selecting the tag or adding an actions button", async () => {
   await render({ tagIds: ["tag-a"], filter: "all" }, true);
   const combo = container.querySelector<HTMLElement>('[role="combobox"]')!;
   await act(async () =>
@@ -773,19 +812,15 @@ it("provides Tab access to tag actions inside the responsive selector without se
   const option = [
     ...document.querySelectorAll<HTMLElement>('[role="option"]'),
   ].find((entity) => entity.textContent === "Research")!;
-  await act(async () => {
-    option.focus();
-    option.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Tab",
-        bubbles: true,
-        cancelable: true,
-      })
-    );
+  const event = new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
   });
-  expect(document.activeElement).toBe(
-    option.closest("li")?.querySelector("[data-tag-action]")
-  );
+  await act(async () => {
+    option.dispatchEvent(event);
+  });
+  expect(event.defaultPrevented).toBe(true);
+  expect(document.querySelector("[data-tag-action]")).toBeNull();
   expect(route.state.tagIds).toEqual(["tag-a"]);
 });
 
@@ -1368,4 +1403,80 @@ it("groups a date-ordered list under headings outside the row sequence", async (
   ]);
   expect(rows().every((row) => row.tabIndex <= 0)).toBe(true);
   expect(container.querySelector("h3")?.hasAttribute("tabindex")).toBe(false);
+});
+
+it("shows the Sidebar toggle in the hidden-Sidebar header and shows the Sidebar", async () => {
+  appearance.showSidebar = false;
+  appearance.setShowSidebar.mockClear();
+  await render({ shortcutId: ALL_ENTITIES.id }, true);
+  const toggle = container.querySelector<HTMLButtonElement>(
+    '[data-testid="sidebar-toggle"]'
+  )!;
+  const refresh = container.querySelector(
+    '[data-testid="refresh-collection"]'
+  )!;
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(toggle.closest("div")).toBe(refresh.closest("div"));
+  expect(
+    container.querySelector('[data-testid="sidebar-filter-trigger"]')
+  ).toBeNull();
+  await act(async () => toggle.click());
+  expect(appearance.setShowSidebar).toHaveBeenCalledWith(true);
+  appearance.showSidebar = true;
+});
+
+it("keeps the collection Edit button in the hidden-Sidebar button group", async () => {
+  const site = emptySite("edit.example");
+  mocks.sites.pinnedSites = [site];
+  mocks.sites.listSiteEntries.mockResolvedValue([]);
+  await render({ siteHostname: site.id }, true);
+  const edit = container.querySelector<HTMLButtonElement>(
+    '[data-testid="edit-collection"]'
+  )!;
+  const refresh = container.querySelector(
+    '[data-testid="refresh-collection"]'
+  )!;
+  expect(edit.closest("div")).toBe(refresh.closest("div"));
+  await act(async () => edit.click());
+  expect(mocks.editSite).toHaveBeenCalledWith(site);
+});
+
+it("offers an Edit button in a Tag list that opens the Tag's editor", async () => {
+  await render({ tagIds: ["tag-a"], filter: "all" }, true);
+  const edit = container.querySelector<HTMLButtonElement>(
+    '[data-testid="edit-collection"]'
+  )!;
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  await act(async () => edit.click());
+  expect(
+    document.querySelector('[role="dialog"]')?.getAttribute("aria-label")
+  ).toBe("Edit Research");
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="close-tag-dialog"]')!
+      .click()
+  );
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("offers no Edit button when several Tags or none are selected", async () => {
+  await render({ tagIds: ["tag-a", "tag-b"], filter: "all" }, true);
+  expect(container.querySelector('[data-testid="edit-collection"]')).toBeNull();
+  await act(async () => route.selectTags([]));
+  expect(container.querySelector('[data-testid="edit-collection"]')).toBeNull();
+});
+
+it("names a Smart Folder's Edit button View criteria only in a read-only library", async () => {
+  library.folderIds = ["folder"];
+  const label = () =>
+    container
+      .querySelector('[data-testid="edit-collection"]')
+      ?.getAttribute("aria-label");
+  await render({ smartFolderId: "folder" }, true);
+  expect(label()).toBe("Edit");
+  library.readOnly = true;
+  await render({ smartFolderId: "folder" }, true);
+  expect(label()).toBe("View criteria");
+  library.readOnly = false;
+  library.folderIds = [];
 });

@@ -13,7 +13,7 @@
         position: sticky;
         top: var(--shortcut-heading-offset, 0);
         z-index: calc(5 - var(--shortcut-heading-depth));
-        background-color: var(--lliw-semanticColor__background-color--primary);
+        background-color: var(--surface-sidebar);
       }
 
       .TargetRow {
@@ -23,6 +23,9 @@
 
       .GroupButton {
         min-width: 0;
+        /* The button is already inset by the row margin; a leaf's count sits 1rem
+           from the list item edge, so a group's count must end at the same x. */
+        padding-right: 0.5rem;
 
         > svg,
         .NodeCount {
@@ -41,49 +44,12 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-
-      > .NodeActions {
-        position: absolute;
-        right: 0;
-        display: flex;
-        opacity: 0;
-
-        .NodeActionButton {
-          margin: 0 0.5rem 0 0;
-        }
-      }
-
-      /* Focus elsewhere in the row (such as the group button) does not show actions. */
-      &:hover,
-      &:has(> .NodeActions .NodeActionButton:focus-visible),
-      &[data-actions-open="true"] {
-        > .NodeActions {
-          opacity: 1;
-
-          svg {
-            background-color: var(
-              --lliw-semanticColor__background-color--primary
-            );
-            border-radius: 1rem;
-            outline: 0.125rem solid
-              var(--lliw-semanticColor__background-color--primary);
-          }
-        }
-
-        /* Retain the count's layout space and screen-reader text while actions show. */
-        .NodeCount {
-          opacity: 0;
-        }
-      }
     }
 
     .GroupChildrenContainer {
       padding-left: calc(1.5rem - 0.5px);
 
       .GroupChildren {
-        border-left: 1px solid
-          var(--lliw-semanticColor__background-color--tertiary);
-
         > .Empty {
           display: block;
           padding: 0.5rem 1rem;

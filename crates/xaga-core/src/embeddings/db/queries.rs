@@ -629,14 +629,13 @@ impl EmbeddingsDb {
     pub(crate) async fn count_matching(
         &self,
         criteria: &EntityCriteria,
-    ) -> Result<(usize, usize), EmbeddingsError> {
+    ) -> Result<(usize, usize, usize), EmbeddingsError> {
         let matching = self.criteria_filter(criteria)?;
-        let unread = matching
-            .clone()
-            .and(filter::kind(Kind::Entry))
-            .and(filter::is_unread(true));
+        let entries = matching.clone().and(filter::kind(Kind::Entry));
+        let unread = entries.clone().and(filter::is_unread(true));
         let saved = matching.and(self.saved(None));
         Ok(tokio::try_join!(
+            rows::count(&self.table, Some(self.visible(entries, None))),
             rows::count(&self.table, Some(self.visible(unread, None))),
             rows::count(&self.table, Some(self.visible(saved, None))),
         )?)
@@ -710,19 +709,22 @@ impl EmbeddingsDb {
                     .flatten()
                     .map(|id| merged.get(id).map_or(id, String::as_str))
                     .collect();
-                let is_unread = unread.value(row) && kinds.value(row) == Kind::Entry.as_str();
+                let is_entry = kinds.value(row) == Kind::Entry.as_str();
+                let is_unread = unread.value(row) && is_entry;
                 for id in ids {
                     if !counts.contains_key(id) {
                         counts.insert(
                             id.to_owned(),
                             TagCounts {
                                 id: id.to_owned(),
+                                entry_count: 0,
                                 unread_count: 0,
                                 saved_count: 0,
                             },
                         );
                     }
                     let count = counts.get_mut(id).expect("inserted above");
+                    count.entry_count += usize::from(is_entry);
                     count.unread_count += usize::from(is_unread);
                     count.saved_count += 1;
                 }

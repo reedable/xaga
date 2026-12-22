@@ -8,6 +8,9 @@ import { useEntityListData } from "./useEntityListData";
 import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
 import { EmptyTrashButton } from "./EmptyTrashButton";
 import { EntityListHeader } from "./EntityListHeader";
+import { EditTagDialogs } from "../EditTagDialogs";
+import EditHistoryDialog from "../dialogs/EditHistoryDialog";
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { EntityListRow } from "./EntityListRow";
 import { DateHeading } from "./DateHeading";
 import { groupByLocalDay, isDateOrdered } from "./dateGroups";
@@ -17,14 +20,13 @@ import { pinKey } from "../../pins";
 import { shortcutReference } from "../../utils/projectPinTree";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import {
-  Button,
   Collapse,
   LinearProgress,
-  Tooltip,
   Typography,
   type SelectChangeEvent,
   Alert,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import {
   useCallback,
   useEffect,
@@ -265,6 +267,7 @@ export function EntityList({
   );
   const {
     tagIds,
+    tags,
     pinnedEntries,
     shortcutTargets,
     articleScopeId,
@@ -286,10 +289,6 @@ export function EntityList({
     handleMarkEntriesRead,
     historyPeriod,
     historyOptions,
-    nextHistoryPage,
-    onFirstHistoryPage,
-    goToFirstHistoryPage,
-    goToNextHistoryPage,
   } = data;
 
   // Virtuoso only renders on-screen rows, so moving the selection off-screen
@@ -300,8 +299,19 @@ export function EntityList({
   const itemRefs = useRef(new Map<string, HTMLDivElement>());
 
   const { setEditing } = smartFolders;
+  const indexing = useEmbeddingStartupState() !== "disabled";
+  const [editingCollection, setEditingCollection] = useState<
+    "tag" | "history"
+  >();
+  // A selection of several Tags has no single Tag to edit.
+  const editedTag =
+    indexing && tagIds?.length === 1
+      ? tags.find((tag) => tag.id === tagIds[0])
+      : undefined;
   const handleEdit = useMemo(() => {
     if (smartFolder) return () => setEditing(smartFolder);
+    if (editedTag) return () => setEditingCollection("tag");
+    if (indexing && historyPeriod) return () => setEditingCollection("history");
     if (isSite(selectedScope)) return () => onEditSite?.(selectedScope);
     if (!isManagedCollection(selectedScope)) return undefined;
     if (isFeed(selectedScope)) return () => onEditFeed(selectedScope);
@@ -310,6 +320,9 @@ export function EntityList({
   }, [
     smartFolder,
     setEditing,
+    editedTag,
+    indexing,
+    historyPeriod,
     selectedScope,
     onEditFeed,
     onEditTopic,
@@ -572,11 +585,31 @@ export function EntityList({
         readOnly={readOnly}
         isSelectableHeader={isSelectableHeader}
         handleEdit={handleEdit}
+        editLabel={smartFolder && readOnly ? "View criteria" : "Edit"}
         headerOpen={headerOpen}
         setHeaderOpen={setHeaderOpen}
         headerValues={headerValues}
         handleCollectionChange={handleCollectionChange}
       />
+      {editedTag && (
+        <EditTagDialogs
+          tag={editedTag}
+          open={editingCollection === "tag"}
+          onClose={() => setEditingCollection(undefined)}
+          onExited={() =>
+            headerRef.current
+              ?.querySelector<HTMLElement>('[data-testid="edit-collection"]')
+              ?.focus()
+          }
+        />
+      )}
+      {indexing && historyPeriod && (
+        <EditHistoryDialog
+          period={editingCollection === "history" ? historyPeriod : null}
+          title={selectedScope.title}
+          onClose={() => setEditingCollection(undefined)}
+        />
+      )}
 
       {showingStartupView &&
         (savedView ? (
@@ -607,10 +640,6 @@ export function EntityList({
             Initializing list…
           </div>
         ))}
-
-      {!showingStartupView && selectedScope.id === TRASH.id && (
-        <EmptyTrashButton readOnly={readOnly} onDeleted={clearDeletedArticle} />
-      )}
 
       <div>
         <Collapse in={!showingStartupView && loading}>
@@ -674,31 +703,6 @@ export function EntityList({
         )}
 
       {!showingStartupView &&
-        historyPeriod &&
-        (nextHistoryPage || !onFirstHistoryPage) && (
-          <div>
-            {!onFirstHistoryPage && (
-              <Button
-                size="small"
-                onClick={() => void goToFirstHistoryPage()}
-                disabled={loading}
-              >
-                First page
-              </Button>
-            )}
-            {nextHistoryPage && (
-              <Button
-                size="small"
-                onClick={() => void goToNextHistoryPage()}
-                disabled={loading}
-              >
-                Next page
-              </Button>
-            )}
-          </div>
-        )}
-
-      {!showingStartupView &&
         !folderUnavailable &&
         displayEntities.length > 0 &&
         (dateGroups ? (
@@ -737,19 +741,24 @@ export function EntityList({
       )}
 
       {!showingStartupView && !articleScopeId && (
-        <div className={css.Toolbar}>
-          {/* The label says what the button does; the tooltip only explains why it is disabled. */}
-          <Tooltip title={readOnly ? "This library is read-only" : ""}>
-            <span>
+        <div data-testid="list-footer" className={css.Toolbar}>
+          {selectedScope.id === TRASH.id ? (
+            <EmptyTrashButton
+              readOnly={readOnly}
+              onDeleted={clearDeletedArticle}
+            />
+          ) : (
+            /* The label says what the button does; the tooltip only explains why it is disabled. */
+            <span title={readOnly ? "This library is read-only" : undefined}>
               <Button
                 data-testid="mark-all-read"
-                disabled={readOnly || selectedScope.id === TRASH.id}
+                disabled={readOnly}
                 onClick={handleMarkEntriesRead}
               >
                 Mark all read
               </Button>
             </span>
-          </Tooltip>
+          )}
         </div>
       )}
     </div>

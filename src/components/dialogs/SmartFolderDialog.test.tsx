@@ -11,7 +11,13 @@ import {
 } from "../../smartFolders";
 import SmartFolderDialog from "./SmartFolderDialog";
 
-const state = vi.hoisted(() => ({ readOnly: true }));
+const state = vi.hoisted(() => ({
+  readOnly: true,
+  tree: [] as import("../../pins").PinNode[],
+  setPin: vi.fn().mockResolvedValue(undefined),
+  organizePins: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../providers/PinsContext", () => ({ usePins: () => state }));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => state.readOnly,
 }));
@@ -22,6 +28,8 @@ vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 afterEach(() => {
   state.readOnly = true;
+  state.tree = [];
+  vi.clearAllMocks();
   document.body.replaceChildren();
 });
 
@@ -73,13 +81,14 @@ const topics = [
   { id: "topic-b", title: "fixture-beta" },
 ] as never[];
 const tags = [
-  { id: "tag-a", name: "fixture-red-tag" },
-  { id: "tag-b", name: "fixture-blue-tag" },
+  { id: "tag-a", title: "fixture-red-tag", __kind: "tag" as const },
+  { id: "tag-b", title: "fixture-blue-tag", __kind: "tag" as const },
 ];
 
 async function open(criteria: Partial<SmartFolderCriteria> = {}) {
   state.readOnly = false;
   const editSmartFolder = vi.fn().mockResolvedValue(undefined);
+  const setEditing = vi.fn();
   const folder: SmartFolder = {
     id: "folder",
     name: "fixture-name",
@@ -106,7 +115,7 @@ async function open(criteria: Partial<SmartFolderCriteria> = {}) {
               hasLoaded: true,
               status: new Map(),
               editing: folder,
-              setEditing: vi.fn(),
+              setEditing,
               editSmartFolder,
             }}
           >
@@ -116,7 +125,7 @@ async function open(criteria: Partial<SmartFolderCriteria> = {}) {
       </TopicsContext>
     )
   );
-  return { editSmartFolder, root };
+  return { editSmartFolder, setEditing, root };
 }
 
 const field = (name: string) =>
@@ -308,4 +317,98 @@ it("toggles colors with pressed swatch buttons", async () => {
   expect(pressedColors()).toEqual(["Blue"]);
   expect((await save(editSmartFolder)).colors).toEqual(["blue"]);
   await act(async () => root.unmount());
+});
+
+const destination = () =>
+  document.querySelector<HTMLSelectElement>(
+    '[data-testid="shortcut-location"]'
+  )!;
+
+it("moves the folder within Favorites from the Favorite destination, without offering No favorite", async () => {
+  state.tree = [
+    { type: "smart-folder", id: "folder" },
+    { type: "group", id: "reading", title: "Reading", children: [] },
+  ];
+  const { editSmartFolder, setEditing, root } = await open();
+  expect(destination().value).toBe("root");
+  expect([...destination().options].map((option) => option.value)).toEqual([
+    "root",
+    "group:reading",
+  ]);
+  await act(async () => {
+    destination().value = "group:reading";
+    destination().dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await save(editSmartFolder);
+  expect(state.organizePins).toHaveBeenCalledWith({
+    action: "move",
+    node: { type: "smart-folder", id: "folder" },
+    parent: "reading",
+  });
+  expect(state.setPin).not.toHaveBeenCalled();
+  expect(setEditing).toHaveBeenCalledWith(undefined);
+  await act(async () => root.unmount());
+});
+
+it("does not move the folder when its destination is unchanged", async () => {
+  state.tree = [{ type: "smart-folder", id: "folder" }];
+  const { editSmartFolder, root } = await open();
+  await save(editSmartFolder);
+  expect(state.organizePins).not.toHaveBeenCalled();
+  await act(async () => root.unmount());
+});
+
+it("deletes the folder through its shortcut and closes", async () => {
+  state.tree = [{ type: "smart-folder", id: "folder" }];
+  const { setEditing, root } = await open();
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[data-testid="delete"]')!.click()
+  );
+  expect(state.setPin).toHaveBeenCalledWith(
+    { type: "smart-folder", id: "folder" },
+    false
+  );
+  expect(setEditing).toHaveBeenCalledWith(undefined);
+  await act(async () => root.unmount());
+});
+
+it("keeps Delete and the Favorite destination disabled in a read-only library", async () => {
+  state.tree = [{ type: "smart-folder", id: "folder" }];
+  const { root } = await open();
+  await act(async () => root.unmount());
+  state.readOnly = true;
+  const folder = {
+    id: "folder",
+    name: "fixture-name",
+    criteria: EMPTY_CRITERIA,
+  };
+  const view = createRoot(
+    document.body.appendChild(document.createElement("div"))
+  );
+  await act(async () =>
+    view.render(
+      <SmartFoldersContext
+        value={{
+          folders: [folder],
+          hasLoaded: true,
+          status: new Map(),
+          editing: folder,
+          setEditing: vi.fn(),
+          editSmartFolder: vi.fn(),
+        }}
+      >
+        <SmartFolderDialog />
+      </SmartFoldersContext>
+    )
+  );
+  expect(
+    document.querySelector<HTMLButtonElement>('[data-testid="delete"]')!
+      .disabled
+  ).toBe(true);
+  expect(destination().disabled).toBe(true);
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[data-testid="delete"]')!.click()
+  );
+  expect(state.setPin).not.toHaveBeenCalled();
+  await act(async () => view.unmount());
 });

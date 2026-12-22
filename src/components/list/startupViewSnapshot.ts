@@ -50,7 +50,6 @@ const snapshot = z
       .object({ tagIds: z.array(id), text: z.string() })
       .optional(),
     topicSort: z.custom<TopicSort>(isTopicSort).optional(),
-    historyAfter: z.object({ entryId: id, visitedAt: z.string() }).optional(),
     selection: z
       .object({ articleId: id, annotationId: id.optional() })
       .optional(),

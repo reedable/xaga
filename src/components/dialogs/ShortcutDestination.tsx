@@ -1,8 +1,8 @@
 /* oxlint-disable react/only-export-components -- shared destination control and its selection helpers */
-import { TextField } from "@mui/material";
 import { useCallback, useState } from "react";
 import { errorMessage, isAppError, type AppError } from "../../platform/errors";
 import { usePins } from "../../providers/PinsContext";
+import Dropdown from "../Dropdown";
 import {
   listShortcutDestinations,
   pinKey,
@@ -41,18 +41,20 @@ export function shortcutSaveError(
 ): AppError {
   return {
     code: "app:error",
-    message: `The ${entity} was saved. Its shortcut could not be saved. ${errorMessage(error)}`,
+    message: `The ${entity} was saved. Its favorite could not be saved. ${errorMessage(error)}`,
     detail: isAppError(error) ? error.detail : "",
   };
 }
 
 export function useShortcutSelection(target?: PinTarget) {
-  const { tree, setPin } = usePins();
+  const { tree, setPin, organizePins } = usePins();
   const current = target ? shortcutLocation(tree, target) : noShortcut;
   const [edit, setEdit] = useState<{ initial: string; value: string }>();
   const reset = useCallback(() => setEdit(undefined), []);
   return {
     value: edit?.value ?? current,
+    /** Whether the collection is in Favorites now, before any edit. */
+    favorited: current !== noShortcut,
     change(value: string) {
       setEdit((previous) => ({ initial: previous?.initial ?? current, value }));
     },
@@ -60,6 +62,13 @@ export function useShortcutSelection(target?: PinTarget) {
     async save(savedTarget: PinTarget) {
       if (!edit || edit.value === edit.initial) return;
       if (edit.value === noShortcut) await setPin(savedTarget, false);
+      else if (savedTarget.type === "smart-folder")
+        // A Smart Folder exists only in Favorites, so it moves and is never added.
+        await organizePins({
+          action: "move",
+          node: savedTarget,
+          parent: shortcutPlacement(edit.value, true).parent,
+        });
       else await setPin(savedTarget, true, shortcutPlacement(edit.value, true));
     },
   };
@@ -81,23 +90,16 @@ export default function ShortcutDestination({
   const { tree } = usePins();
   const groups = listShortcutDestinations(tree);
   return (
-    <TextField
-      select
-      label="Shortcut destination"
+    <Dropdown
+      native
+      label="Favorite destination"
       autoFocus={autoFocus}
-      fullWidth
       value={value}
       onChange={(event) => onChange(event.target.value)}
       disabled={disabled}
-      slotProps={{
-        select: {
-          native: true,
-          inputProps: { "data-testid": "shortcut-location" },
-        },
-        inputLabel: { shrink: true },
-      }}
+      inputProps={{ "data-testid": "shortcut-location" }}
     >
-      {allowNone && <option value={noShortcut}>No shortcut</option>}
+      {allowNone && <option value={noShortcut}>No favorite</option>}
       <option value={topLevel}>Top level</option>
       {value.startsWith("group:") &&
         !groups.some(({ id }) => `group:${id}` === value) && (
@@ -110,6 +112,6 @@ export default function ShortcutDestination({
           {title}
         </option>
       ))}
-    </TextField>
+    </Dropdown>
   );
 }

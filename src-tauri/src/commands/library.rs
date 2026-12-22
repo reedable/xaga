@@ -133,12 +133,11 @@ pub(crate) async fn list_history_years(state: State<'_, AppState>) -> Result<Vec
 pub(crate) async fn list_history_entries(
     period: xaga_core::library::reading_history::HistoryPeriod,
     as_of: String,
-    after: Option<xaga_core::library::reading_history::HistoryPosition>,
     entity_filter: Option<String>,
     text: String,
     library_filter: Option<xaga_core::query::library_filter::LibraryFilter>,
     state: State<'_, AppState>,
-) -> Result<xaga_core::library::reading_history::HistoryPage, AppError> {
+) -> Result<Vec<xaga_core::types::Entry>, AppError> {
     let filter = super::parse_entity_filter(entity_filter)?;
     let library = state.library_path();
     let among = match library_filter {
@@ -162,11 +161,9 @@ pub(crate) async fn list_history_entries(
         }
         None => None,
     };
-    xaga_core::library::reading_history::list_entries(
-        &library, period, &as_of, after, filter, text, among,
-    )
-    .await
-    .map_err(|_| AppError::Message("Cannot read this History Collection.".into()))
+    xaga_core::library::reading_history::list_entries(&library, period, &as_of, filter, text, among)
+        .await
+        .map_err(|_| AppError::Message("Cannot read this History Collection.".into()))
 }
 
 /// The unread and Saved counts of each requested period, in the order requested.

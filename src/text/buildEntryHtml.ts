@@ -179,12 +179,22 @@ export function buildEntryHtml(
       }
       body{
         margin:0 0 4.5rem 0;
-        padding: 0 var(--article-padding-inline);
+        padding: var(--article-padding-block-start) var(--article-padding-inline) 0;
       }
+      /* The header holds the heading, byline, and reading time. It makes no box
+         of its own, so the sticky heading inside it is positioned against the
+         whole document and keeps its place for the full length of the article. */
       body>header {
+        display: contents;
+      }
+      /* The spacer takes the heading's width, so the title wraps to the same
+         lines in both and the spacer reserves the heading's full height. */
+      body>header>.xaga-reader-heading,
+      body>header>h1[aria-hidden] {
         max-width: calc(var(--article-width-max) + var(--article-padding-inline));
         margin: 0 auto;
-
+      }
+      body>header>.xaga-reader-heading {
         @media (prefers-reduced-motion: no-preference) {
           position: sticky;
           top: 0;
@@ -192,12 +202,21 @@ export function buildEntryHtml(
       }
       .xaga-reader-title {
         display: block;
-        /* hanging-punctuation: first; --> FIXME This gets clipped by h1 */
         line-height: max(round(up, 1em / 1rlh, 1px), 1em);
         max-height: round(up, 20vh, 1lh);
         overflow-y: hidden;
       }
-      body>header>h1:not([aria-hidden]) {
+      /* The progress rule takes height below the heading; the spacer reserves it. */
+      @media (prefers-reduced-motion: no-preference) {
+        body>header>.xaga-reader-heading>h1::after,
+        body>header>h1[aria-hidden]::after {
+          border-top: 2px solid transparent;
+          content: '';
+          display: block;
+          height: 3px;
+        }
+      }
+      body>header>.xaga-reader-heading>h1 {
         /*background-color: var(--lliw-semanticColor__background-color--primary);*/
         display: block;
         width: 100%;
@@ -219,15 +238,12 @@ export function buildEntryHtml(
             animation-name: header__h1-after--width;
             animation-timeline: scroll(nearest);
             animation-fill-mode: both;
-            border-top: 2px solid var(--lliw-semanticColor__color--link);
-            content: '';
-            display: block;
-            height: 3px;
+            border-top-color: var(--lliw-semanticColor__color--link);
           }
         }
       }
       /* header spacer is hidden from AT */
-      body>h1[aria-hidden] {
+      body>header>h1[aria-hidden] {
         display: none;
 
         @media (prefers-reduced-motion: no-preference) {
@@ -239,9 +255,19 @@ export function buildEntryHtml(
           z-index: -1;
         }
       }
-      article, body > .xaga-reading-time, body > .xaga-reader-byline {
+      article, body > header > .xaga-reading-time, body > header > .xaga-reader-byline {
         max-width: var(--article-width-max);
         margin: 1rlh auto;
+      }
+      /* The byline and reading time belong to the heading, so they sit directly
+         under it and against each other. Margins stay whole lines (rlh), which
+         keeps the article body on the reader's vertical rhythm. */
+      body > header > .xaga-reader-byline,
+      body > header > .xaga-reading-time {
+        margin-top: 0;
+      }
+      body > header > .xaga-reader-byline:has(+ .xaga-reading-time) {
+        margin-bottom: 0;
       }
       img {
         max-width: 100%;
@@ -303,11 +329,13 @@ export function buildEntryHtml(
   </head>
   <body>
     <header>
-      <h1><span class="xaga-reader-title">${escapeText(title)}</span></h1>
+      <div class="xaga-reader-heading">
+        <h1><span class="xaga-reader-title">${escapeText(title)}</span></h1>
+      </div>
+      <!-- h1 spacer to keep the scroll position stable -->
+      <h1 aria-hidden="true"><span class="xaga-reader-title">${escapeText(title)}</span></h1>
+      ${bylineHtml(byline)}
     </header>
-    <!-- h1 spacer to keep the scroll position stable -->
-    <h1 aria-hidden="true"><span class="xaga-reader-title">${escapeText(title)}</span></h1>
-    ${bylineHtml(byline)}
     <article${showReadingTime ? ' data-xaga-reading-time=""' : ""}>${bodyHtml}</article>
     <script type="application/json" id="__xaga_annotations__">${annotationsJson}</script><script>
     document.addEventListener('error', function(event) {
@@ -345,7 +373,7 @@ export function buildEntryHtml(
         time.dateTime = 'PT' + minutes + 'M';
         time.textContent = 'Reading time: ' + minutes + (minutes === 1 ? ' minute' : ' minutes');
         readingTime.append(time);
-        __ARTICLE__.before(readingTime);
+        document.querySelector('body > header').append(readingTime);
       }
     }
 

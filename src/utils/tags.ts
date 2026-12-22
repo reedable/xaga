@@ -57,7 +57,7 @@ const compareNames = (a: string, b: string) => a.localeCompare(b);
 // Returns a new list of the tags sorted by name with `localeCompare`. The input
 // order, which is the registry's saved order, is unchanged.
 export function sortTagsByName(tags: Tag[]): Tag[] {
-  return [...tags].sort((a, b) => compareNames(a.name, b.name));
+  return [...tags].sort((a, b) => compareNames(a.title, b.title));
 }
 
 // Groups tags for the Inspector in this order: one group per first character
@@ -71,7 +71,7 @@ export function groupTagsByFirstCharacter(tags: Tag[]): TagGroup[] {
   const digits: Tag[] = [];
   const others: Tag[] = [];
   for (const tag of sortTagsByName(tags)) {
-    const codePoint = tag.name.codePointAt(0);
+    const codePoint = tag.title.codePointAt(0);
     const first =
       codePoint === undefined ? "" : String.fromCodePoint(codePoint);
     if (/^\p{Nd}/u.test(first)) digits.push(tag);

@@ -4,7 +4,6 @@ import {
   historyPeriodId,
   standardHistoryPeriods,
   type HistoryPeriod,
-  type HistoryPosition,
 } from "../../readingHistory";
 import {
   useLibraryMatches,
@@ -139,7 +138,11 @@ export function useEntityListData({
       ...tags,
       ...(tagIds ?? [])
         .filter((id) => !tags.some((tag) => tag.id === id))
-        .map((id) => ({ id, name: "Unavailable tag" })),
+        .map((id) => ({
+          id,
+          title: "Unavailable tag",
+          __kind: "tag" as const,
+        })),
     ],
     [tags, tagIds]
   );
@@ -152,7 +155,7 @@ export function useEntityListData({
         withMatchCounts(tagOptions, libraryMatches?.tags).map((tag) => ({
           ...tag,
           ...findCounts(tagCounts, tag.id),
-          title: tag.name,
+          title: tag.title,
         })),
         countKind
       ),
@@ -198,6 +201,7 @@ export function useEntityListData({
   const {
     feeds,
     loading: loadingFeeds,
+    refreshing: refreshSpin,
     refreshAllFeeds,
   } = useFeeds(abortControllerRef);
 
@@ -213,7 +217,6 @@ export function useEntityListData({
   );
   const missingPins = useMissingPins(pinnedEntries, feeds, topics);
   const [loading, setLoading] = useState(false);
-  const [refreshSpin, setRefreshSpin] = useState(false);
 
   const selectedScope = useMemo(
     () =>
@@ -224,7 +227,7 @@ export function useEntityListData({
           ? tagIds
               .map(
                 (id) =>
-                  tagOptions.find((tag) => tag.id === id)?.name ??
+                  tagOptions.find((tag) => tag.id === id)?.title ??
                   "Unavailable tag"
               )
               .join(" + ")
@@ -297,7 +300,6 @@ export function useEntityListData({
     ((feedId && feedsLoaded && !isFeed(selectedScope)) ||
       (topicId && topicsLoaded && !isTopic(selectedScope)))
   );
-  const pendingHistoryPage = useRef<HistoryPosition | undefined>(undefined);
   const { listEntries, listAllEntities, markEntriesRead } =
     useEntries(abortControllerRef);
 
@@ -316,14 +318,8 @@ export function useEntityListData({
     platform: typeof platform;
     collection: StartupCollection;
     entities?: ManagedEntity[];
-    historyAfter?: HistoryPosition;
-    nextHistoryPage?: HistoryPosition | null;
   }>();
   const [entities, setEntities] = useState<ManagedEntity[]>([]);
-  const [nextHistoryPage, setNextHistoryPage] =
-    useState<HistoryPosition | null>(null);
-  const [onFirstHistoryPage, setOnFirstHistoryPage] = useState(true);
-  const historyQueryAt = useRef<string | null>(null);
   // Without the index, words filter the listed rows and Tags are unavailable.
   const libraryText = libraryFiltering ? "" : libraryFilter.text.trim();
   const historyLibraryKey =
@@ -337,7 +333,6 @@ export function useEntityListData({
   const [appliedStartupView, setAppliedStartupView] = useState<StartupView>();
   if (startupView && startupView !== appliedStartupView) {
     setAppliedStartupView(startupView);
-    pendingHistoryPage.current = startupView.historyAfter;
   }
   // Tie accepted rows to the inputs that established their membership.
   const resultKey = JSON.stringify([
@@ -363,7 +358,7 @@ export function useEntityListData({
 
   // The library filter applies to Collections, not Trash or an article's items.
   const libraryScoped = !articleScopeId && state.shortcutId !== TRASH.id;
-  // History pages arrive already matched, so their rows need no second pass.
+  // History rows arrive already matched, so they need no second pass.
   const libraryPending =
     libraryScoped &&
     !historyPeriod &&
@@ -486,11 +481,7 @@ export function useEntityListData({
   });
 
   const requestEntities = useCallback(
-    async (
-      selectedList: ManagedEntity | Site,
-      conflict = false,
-      after: HistoryPosition | null = null
-    ) => {
+    async (selectedList: ManagedEntity | Site, conflict = false) => {
       const shown = newFeedRef.current;
       if (
         shown &&
@@ -525,21 +516,16 @@ export function useEntityListData({
 
       try {
         if (historyPeriod) {
-          after ??= startupView ? (pendingHistoryPage.current ?? null) : null;
-          pendingHistoryPage.current = undefined;
-          if (!after || !historyQueryAt.current)
-            historyQueryAt.current = new Date().toISOString();
-          const page = await platform.listHistoryEntries(
+          const historyEntries = await platform.listHistoryEntries(
             signal,
             historyPeriod,
-            historyQueryAt.current,
-            after,
+            new Date().toISOString(),
             filter,
             libraryText && historyPeriod ? libraryText : "",
             libraryFiltering ? libraryFilter : undefined
           );
           if (!signal.aborted && request === listRequestRef.current) {
-            setEntities(page.entries);
+            setEntities(historyEntries);
             setSnapshotResult({
               key: resultKey,
               platform,
@@ -547,12 +533,8 @@ export function useEntityListData({
                 kind: "history",
                 id: historyPeriodId(historyPeriod),
               },
-              historyAfter: after ?? undefined,
-              entities: startupView ? page.entries : undefined,
-              nextHistoryPage: page.next,
+              entities: startupView ? historyEntries : undefined,
             });
-            setNextHistoryPage(page.next);
-            setOnFirstHistoryPage(!after);
           }
         } else if (selectedList.id === TRASH.id) {
           commit(await platform.listTrashedEntries(signal), {
@@ -692,8 +674,6 @@ export function useEntityListData({
   useEffect(() => {
     if (!historyPeriod) return;
     const subscription = platform.onReadingHistoryCleared(() => {
-      setNextHistoryPage(null);
-      setOnFirstHistoryPage(true);
       void requestEntities(selectedScope);
     });
     return () => {
@@ -714,12 +694,7 @@ export function useEntityListData({
       return;
     }
     if (readOnly || refreshSpin || loadingFeeds) return;
-    setRefreshSpin(true);
-    try {
-      await refreshAllFeeds();
-    } finally {
-      setRefreshSpin(false);
-    }
+    await refreshAllFeeds();
   }, [
     historyPeriod,
     tagIds,
@@ -916,12 +891,8 @@ export function useEntityListData({
 
   const retryStartupList = useCallback(() => {
     abort();
-    void requestEntities(
-      selectedScopeRef.current,
-      false,
-      startupView?.historyAfter ?? null
-    );
-  }, [abort, requestEntities, startupView]);
+    void requestEntities(selectedScopeRef.current);
+  }, [abort, requestEntities]);
 
   const applyStartupResult = useCallback(
     (result: NonNullable<typeof snapshotResult>) => {
@@ -936,10 +907,6 @@ export function useEntityListData({
       setLoading(false);
       setEntities(result.entities);
       setSnapshotResult({ ...result, entities: undefined });
-      if (result.collection.kind === "history") {
-        setNextHistoryPage(result.nextHistoryPage ?? null);
-        setOnFirstHistoryPage(!result.historyAfter);
-      }
       return true;
     },
     [abort, platform, resultKey]
@@ -965,12 +932,7 @@ export function useEntityListData({
     },
     tagIds,
     historyPeriod,
-    nextHistoryPage,
     historyOptions,
-    onFirstHistoryPage,
-    goToFirstHistoryPage: () => requestEntities(selectedScope),
-    goToNextHistoryPage: () =>
-      nextHistoryPage && requestEntities(selectedScope, false, nextHistoryPage),
     filter,
     tags,
     renaming,

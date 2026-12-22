@@ -1,8 +1,7 @@
 .CollectionCount {
-  background-color: var(--background-color);
-  border-radius: 4px;
+  color: var(--text-secondary);
   display: inline-block;
-  font-size: 0.75rem;
-  padding: 0.125rem 0.25rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
   user-select: none;
 }

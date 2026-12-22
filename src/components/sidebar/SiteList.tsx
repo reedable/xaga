@@ -1,4 +1,4 @@
-import { Language } from "@mui/icons-material";
+import { SiteIcon } from "../collectionIcons";
 import { useCallback, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
@@ -7,9 +7,8 @@ import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import css from "./SiteList.module.css";
 import SidebarEntity from "./SidebarEntity";
-import CollectionActions from "./CollectionActions";
-import RowActions from "./RowActions";
-import rowCss from "./RowActions.module.css";
+import CollectionContextMenu from "./CollectionContextMenu";
+import RowCount from "./RowCount";
 
 type SiteListProps = {
   isExpanded?: boolean;
@@ -49,24 +48,21 @@ export default function SiteList({
       onClickHeader={onClickHeader}
     >
       {sortedSites.map((site) => (
-        <div key={site.id} className={rowCss.Row}>
+        <CollectionContextMenu
+          key={site.id}
+          name={site.title}
+          target={{ type: "site", hostname: site.id }}
+          onEdit={() => onEditSite(site)}
+        >
           <SidebarEntity
             component="div"
             collection={site}
-            icon={Language}
+            icon={SiteIcon}
             selected={siteHostname === site.id}
             onSelectCollection={handleSelectSite}
-            renderSecondaryAction={() => (
-              <RowActions collection={site}>
-                <CollectionActions
-                  name={site.title}
-                  target={{ type: "site", hostname: site.id }}
-                  onEdit={() => onEditSite(site)}
-                />
-              </RowActions>
-            )}
+            renderSecondaryAction={() => <RowCount collection={site} />}
           />
-        </div>
+        </CollectionContextMenu>
       ))}
     </ExpandableList>
   );

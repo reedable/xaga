@@ -359,11 +359,12 @@ it("keeps Share visible and opens its ordered browser and QR actions", async () 
   expect(items.map((item) => item.getAttribute("data-testid"))).toEqual([
     "open-browser",
     "show-qr",
-    "move-article-to-trash",
     "pin-toggle",
     "toggle-read",
+    "move-article-to-trash",
   ]);
   expect(items[1].nextElementSibling?.tagName).toBe("HR");
+  expect(items[3].nextElementSibling?.tagName).toBe("HR");
   await act(async () => items[0].click());
   expect(mocks.platform.openUrl).toHaveBeenCalledWith("https://example.org");
   await act(async () => share.click());

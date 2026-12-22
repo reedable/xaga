@@ -6,6 +6,6 @@ import { PinsContext } from "../../providers/PinsContext";
 export function useShortcutLabel(name: string, target: PinTarget): string {
   const pins = useContext(PinsContext)?.pins;
   return pins?.some((pin) => pinKey(pin) === pinKey(target))
-    ? `Move “${name}” in Shortcuts`
-    : `Add “${name}” to Shortcuts`;
+    ? `Move “${name}” in Favorites`
+    : `Add “${name}” to Favorites`;
 }

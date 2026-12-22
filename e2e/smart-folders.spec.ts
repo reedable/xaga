@@ -44,11 +44,7 @@ async function chooseReadStatus(page: Page, value: string) {
 }
 
 async function folderAction(page: Page, action: string) {
-  const row = folderShortcut(page).locator(
-    "xpath=ancestor::*[.//*[@data-testid='shortcut-actions']][1]"
-  );
-  await row.hover();
-  await row.getByTestId("shortcut-actions").click();
+  await folderShortcut(page).click({ button: "right" });
   await page.getByTestId(action).click();
 }
 
@@ -165,7 +161,7 @@ test("deleting a referenced Tag removes it from the folder's criteria", async ({
 
   await control(page, "button", "sidebar-tags-toggle").click();
   const tags = control(page, "list", "sidebar-tags-list");
-  await tags.locator("[data-tag-action]").first().click();
+  await tags.getByTestId("tag-row").first().click({ button: "right" });
   await page.getByTestId("edit-tag").click();
   await page.getByTestId("delete-tag").click();
   const confirmation = page.getByRole("dialog");

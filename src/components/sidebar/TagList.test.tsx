@@ -14,7 +14,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../hooks/useCollectionFilter", () => ({
   useCollectionFilter: () => ({ countKind: mocks.countKind }),
 }));
-vi.mock("../TagActions", () => ({ TagActions: () => null }));
+vi.mock("../TagActions", () => ({
+  TagContextMenu: ({ children }: { children?: React.ReactNode }) => children,
+}));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let root: ReturnType<typeof createRoot>;
 let container: HTMLDivElement;
@@ -25,16 +27,16 @@ function Host() {
     router = current;
   }, [current]);
   const tags = [
-    { id: "a", name: "Research" },
-    { id: "b", name: "Work" },
+    { id: "a", title: "Research", __kind: "tag" as const },
+    { id: "b", title: "Work", __kind: "tag" as const },
   ];
   return (
     <TagsContext.Provider value={{ tags, hasLoaded: true, unreadCount: 3 }}>
       <TagCountsContext.Provider
         value={
           new Map([
-            ["a", { unreadCount: 1, savedCount: 5 }],
-            ["b", { unreadCount: 2, savedCount: 4 }],
+            ["a", { entryCount: 6, unreadCount: 1, savedCount: 5 }],
+            ["b", { entryCount: 5, unreadCount: 2, savedCount: 4 }],
           ])
         }
       >

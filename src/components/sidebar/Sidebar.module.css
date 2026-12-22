@@ -17,13 +17,18 @@
   white-space: nowrap;
 }
 
-.StartupUpdate:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+.StartupUpdate {
+  align-self: center;
 }
 
 .Sidebar {
   --width: var(--sidebar-width, var(--sidebar-width-default));
+  /* Where a section's plus button sits from the right edge, in the header and
+     in the short form factor's selector row alike. The plus glyph's right edge
+     lines up with the counts below, which end 1rem from the edge. The small
+     IconButton adds 0.3125rem of padding, and the 1rem Add glyph has 0.2083rem
+     of its own inset. */
+  --header-action-inset: calc(1rem - 0.3125rem - 0.2083rem);
 
   box-sizing: border-box;
   display: flex;
@@ -37,9 +42,17 @@
   .Buttons {
     align-items: center;
     display: inline-flex;
+    gap: 0.5rem;
     justify-content: flex-end;
-    padding: 0.25rem 0.5rem 0 0;
+    /* The right inset keeps Refresh centered over the section header + icons. */
+    padding: var(--toolbar-inset-top) 0.6875rem 0.625rem 0;
     width: 100%;
+  }
+
+  /* The refresh, filter and Sidebar controls share one ToolbarCapsule. */
+  .ButtonGroup {
+    /* Sit above the window title bar's drag surface. */
+    z-index: 10;
   }
 
   .ToolbarButton {
@@ -58,46 +71,22 @@
   }
 
   .ReadOnlyBadge {
-    display: inline-flex;
-    align-items: center;
+    align-self: center;
+    margin: 0 0.5rem;
     position: relative;
     z-index: 10;
-    align-self: center;
-    background-color: red;
-    border-radius: 0.75rem;
-    color: white;
-    font: inherit;
-    font-size: 0.6875rem;
-    margin: 0 0.5rem;
-    padding: 0 0.5rem 0.125rem 0.5rem;
-    min-height: 1.25rem;
-
-    &:is(button):hover {
-      background-color: #c90000;
-    }
-
-    &:focus-visible {
-      outline: 0.125rem solid #1976d2;
-      outline-offset: 0.125rem;
-    }
-
-    white-space: nowrap;
   }
 
   .CompactHeader {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.5rem 0.75rem;
+    padding: 0.5rem var(--header-action-inset) 0.5rem 0.75rem;
     flex-shrink: 0;
 
     > :first-child {
       flex: 1;
       min-width: 0;
-    }
-
-    .ListSelector :global(.MuiInputBase-root.MuiInput-root) {
-      font-size: 0.8125rem;
     }
   }
 
@@ -118,7 +107,36 @@
 
   .AllItems {
     flex-shrink: 0;
-    /* margin-bottom: 0.5rem; */
+    padding: 0.25rem 0 0.5rem;
+  }
+
+  /* Rows are inset, rounded tiles: a fill marks hover and selection. */
+  :global(.MuiListItemButton-root) {
+    border-radius: var(--radius-row);
+    margin: 0 0.5rem;
+    min-height: 1.875rem;
+    padding-block: 0.25rem;
+    /* With the margin, icons start 0.75rem in, level with the section chevrons. */
+    padding-inline: 0.25rem;
+    width: auto;
+
+    &:hover {
+      background-color: var(--fill-hover);
+    }
+
+    &:global(.Mui-selected),
+    &:global(.Mui-selected):hover {
+      background-color: var(--fill-sidebar-selected);
+    }
+
+    /* As in Finder, the selected row is also bold, so selection never relies on
+       color alone. The count is a sibling of the button, not inside it. */
+    &:global(.Mui-selected) :global(.MuiListItemText-primary),
+    &:global(.Mui-selected)
+      ~ :global(.MuiListItemSecondaryAction-root)
+      [data-collection-count] {
+      font-weight: 600;
+    }
   }
 }
 

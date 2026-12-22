@@ -27,32 +27,57 @@
     flex: 1;
     align-items: center;
     justify-content: center;
+
+    > div {
+      color: var(--text-secondary);
+      font-size: 1.0625rem;
+      font-weight: 600;
+    }
   }
 
   .Header {
     align-items: flex-start;
     display: flex;
     flex-direction: column;
-    padding: 0.25rem 0 0 0;
+    /* The same height as the Sidebar and reading pane toolbars. */
+    padding: var(--toolbar-inset-top) 0 0.625rem 0;
 
     .HeadingWrapper {
-      align-items: center;
+      /* The heading and the selector stack while one collapses over the other. */
       display: flex;
-      padding: 0 0.25rem 0 1rem;
+      flex-direction: column;
+      min-height: 2rem;
+      padding: 0 0.75rem 0 1.25rem;
       width: 100%;
+
+      .HeadingRow {
+        align-items: center;
+        display: flex;
+        min-height: 2rem;
+      }
 
       /* Keep interactive controls above the overlapping titlebar drag surface. */
       .EditButton,
-      .RefreshControl {
+      .RefreshControl,
+      .ToggleButton {
         position: relative;
         z-index: 10;
       }
 
       /* With Sidebar */
       .Heading {
+        color: inherit;
         flex-grow: 1;
+        font-size: 1.0625rem;
+        font-weight: 700;
+        letter-spacing: normal;
         line-height: 1.5;
-        margin: 0.5em 0;
+        margin: 0;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-transform: none;
+        white-space: nowrap;
       }
 
       /* No Sidebar */
@@ -61,28 +86,20 @@
         flex-direction: column;
         width: 100%;
 
-        .RefreshControl {
+        /* Edit, Refresh and the Sidebar toggle share one ToolbarCapsule, over
+           the titlebar's drag surface. */
+        .ButtonGroup {
           align-self: flex-end;
-        }
-
-        .RefreshButton {
-          margin-right: 0.25rem;
-        }
-
-        & > div {
-          margin-left: -0.75rem;
-          margin-right: -0.125rem;
+          margin: 0 0.25rem 0 0;
+          z-index: 10;
         }
       }
 
       .CollectionSelect {
         flex-grow: 1;
-        font-size: 0.8125em;
-        margin: 0.25rem 0;
-
-        fieldset {
-          border: none;
-        }
+        /* The list's content edges: the wrapper's 1.25rem left padding and
+           0.75rem right padding plus this margin, as for the sort and rows. */
+        margin: 0.5rem 0.5rem 0.25rem 0;
       }
 
       .RefreshButton {
@@ -109,10 +126,13 @@
       }
     }
 
+    /* The sort control fits its label; Dropdown owns its look. */
     .SortSelect {
-      font-size: 0.8125em;
-      margin: 1em 1rem 0;
-      width: calc(100% - 2rem);
+      margin: 0.75rem 1.25rem 0;
+
+      :global(.MuiFormControl-root) {
+        width: auto;
+      }
     }
   }
 
@@ -122,36 +142,79 @@
     /* Pinned by GroupedVirtuoso; it must cover the rows that scroll beneath. */
     .DateHeading {
       background: var(--background-color, Canvas);
-      border-bottom: var(--border);
-      font-size: 0.8125em;
+      color: var(--text-secondary);
+      font-size: 0.8125rem;
       font-weight: 600;
       line-height: 2rem;
       margin: 0;
-      padding: 0 1rem;
+      padding: 0 1.25rem;
+      position: relative;
+
+      /* The same inset rule that separates the rows. */
+      &::after {
+        border-bottom: var(--border);
+        bottom: 0;
+        content: "";
+        left: 1.25rem;
+        pointer-events: none;
+        position: absolute;
+        right: 1.25rem;
+      }
     }
 
+    /* Each row is an inset tile; a short rule separates it from the next. */
     .ListEntity {
-      border-bottom: var(--border);
+      padding: 0 0.5rem;
+      position: relative;
+
+      &::after {
+        border-bottom: var(--border);
+        bottom: 0;
+        content: "";
+        left: 1.25rem;
+        pointer-events: none;
+        position: absolute;
+        right: 1.25rem;
+      }
 
       .ListItemButton {
         align-items: flex-start;
+        border-radius: var(--radius-row);
 
         /* Keep a row that receives focus clear of the pinned date heading. */
         scroll-margin-top: 2rem;
-        padding: 0.75rem 1rem;
+        padding: 0.5rem 0.75rem;
 
+        &:hover {
+          background-color: var(--fill-hover);
+        }
+
+        &:global(.Mui-selected),
+        &:global(.Mui-selected):hover {
+          background-color: var(--fill-list-selected);
+        }
+
+        /* As in Finder, the selected article's title is also bold, so selection
+           never relies on color alone. The date and source stay regular. */
+        &:global(.Mui-selected) .Primary {
+          font-weight: 600;
+        }
+
+        /* Bookmarked and plain rows share one inset, so a title never moves
+           when its bar appears. */
         &.ArticleItem {
-          padding-left: 1.25rem;
+          padding-left: 1rem;
         }
 
         &.Bookmarked::before {
-          content: "";
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
           border-left: 0.25rem solid var(--color-icon);
+          border-radius: 0.125rem;
+          bottom: 0.5rem;
+          content: "";
+          left: 0.25rem;
           pointer-events: none;
+          position: absolute;
+          top: 0.5rem;
         }
 
         .Primary {
@@ -198,10 +261,16 @@
     }
   }
 
+  /* The same 2.5rem as a Sidebar section header, border included, so the two
+     top lines meet. */
   .Toolbar {
+    align-items: center;
+    border-top: var(--border);
     display: flex;
+    flex-shrink: 0;
+    height: 2.5rem;
     justify-content: space-between;
-    padding: 0.5em 0.5em;
+    padding-inline: 0.75rem;
   }
 }
 

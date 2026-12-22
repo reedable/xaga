@@ -37,6 +37,8 @@ test("the ListView header has no Filter items input in any collection", async ({
   await expect(page.getByTestId("filter-items")).toHaveCount(0);
   await control(page, "button", "refresh-collection").focus();
   await page.keyboard.press("Tab");
+  await expect(control(page, "button", "sidebar-toggle")).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(control(page, "combobox", "collection-selector")).toBeFocused();
 });
 

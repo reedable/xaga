@@ -1,21 +1,5 @@
-import {
-  ErrorOutlined as UnavailableIcon,
-  SavedSearch as SmartIcon,
-  Feed as FeedIcon,
-  FolderOutlined,
-  History,
-  Newspaper,
-  Language,
-  LocalOffer as TagIcon,
-  RssFeed,
-} from "@mui/icons-material";
-import {
-  IconButton,
-  Menu,
-  MenuItem,
-  Tooltip,
-  useMediaQuery,
-} from "@mui/material";
+import { Menu, MenuItem, useMediaQuery } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import { useState } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import ShortcutTree from "./ShortcutTree";
@@ -27,8 +11,6 @@ import {
   type ShortcutNode,
   type ShortcutTarget,
 } from "../../utils/projectPinTree";
-import useAbortController from "../../hooks/useAbortController";
-import { useFeeds } from "../../hooks/useFeeds";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
@@ -41,6 +23,7 @@ import {
   type Site,
   type Topic,
 } from "../../types";
+import { shortcutIcon } from "../collectionIcons";
 import ExpandableList from "./ExpandableList";
 import css from "./ShortcutList.module.css";
 import HeaderAddIcon from "./HeaderAddIcon";
@@ -87,8 +70,6 @@ export default function ShortcutList({
     smartFolderId,
     tagIds,
   } = state;
-  const [, abortControllerRef] = useAbortController();
-  const { loadingFeedIds } = useFeeds(abortControllerRef);
   const { countKind } = useCollectionFilter();
   const nodes =
     hierarchy ??
@@ -126,27 +107,25 @@ export default function ShortcutList({
         filtering ? filterPinTree(nodes, filter, countKind) : nodes
       )}
       total={filtering ? countShortcuts(nodes) : undefined}
-      label="Shortcuts"
+      label="Favorites"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
       renderHeaderAction={() => (
-        <Tooltip title="Add folder">
-          <span>
-            <IconButton
-              data-testid="add-shortcut-group"
-              aria-label="Add folder or Smart Folder"
-              aria-haspopup="menu"
-              size="small"
-              disabled={readOnly}
-              onClick={(event) => {
-                event.stopPropagation();
-                setCreateMenu(event.currentTarget);
-              }}
-            >
-              <HeaderAddIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <span title="Add folder">
+          <IconButton
+            data-testid="add-shortcut-group"
+            aria-label="Add folder or Smart Folder"
+            aria-haspopup="menu"
+            size="small"
+            disabled={readOnly}
+            onClick={(event) => {
+              event.stopPropagation();
+              setCreateMenu(event.currentTarget);
+            }}
+          >
+            <HeaderAddIcon />
+          </IconButton>
+        </span>
       )}
     >
       <Menu
@@ -189,7 +168,7 @@ export default function ShortcutList({
                 collection={shortcut}
                 key={`smart-folder:${shortcut.id}`}
                 testId="smart-folder"
-                icon={shortcut.unavailable ? UnavailableIcon : SmartIcon}
+                icon={shortcutIcon(shortcut)}
                 selected={smartFolderId === shortcut.id}
                 onSelectCollection={selectShortcutTarget}
                 renderSecondaryAction={
@@ -216,26 +195,7 @@ export default function ShortcutList({
                   : undefined
               }
               key={`${isEntry(shortcut) ? "entry" : isFeed(shortcut) ? "feed" : isSite(shortcut) ? "site" : shortcut.__kind === "tag" ? "tag" : "topic"}:${shortcut.id}`}
-              icon={
-                shortcut.__kind === "history"
-                  ? History
-                  : shortcut.__kind === "tag"
-                    ? TagIcon
-                    : isSite(shortcut)
-                      ? Language
-                      : isFeed(shortcut)
-                        ? RssFeed
-                        : isTopic(shortcut)
-                          ? FeedIcon
-                          : isEntry(shortcut)
-                            ? Newspaper
-                            : FolderOutlined
-              }
-              loading={
-                isFeed(shortcut)
-                  ? loadingFeedIds.has(shortcut.id)
-                  : loadingFeedIds.size > 0
-              }
+              icon={shortcutIcon(shortcut)}
               selected={
                 shortcut.__kind === "history"
                   ? JSON.stringify(shortcut.historyPeriod) ===

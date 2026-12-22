@@ -58,7 +58,7 @@ const pins: PinNode[] = [
 it("sorts each container by recursive counts, counting collections separately and articles as zero", () => {
   const result = projectPinTree(pins, targets, "unread", () => false);
   expect(result.map((node) => [node.title, node.unreadCount])).toEqual([
-    ["Shortcut unavailable", 0],
+    ["Favorite unavailable", 0],
     ["Research", 8],
     ["Empty", 0],
   ]);
@@ -107,7 +107,7 @@ it("preserves unavailable references and loading state within their group", () =
   );
   expect(tree[0].children?.[0]).toMatchObject({
     pending: true,
-    title: "Loading shortcut…",
+    title: "Loading favorite…",
     reference: { type: "topic", id: "missing" },
   });
 });
@@ -156,8 +156,8 @@ it("keeps article shortcuts, shortcuts with unread items, and whatever the text 
 it("keeps shortcuts with Saved items, the groups that hold them, and article shortcuts", () => {
   const counts = { entryCount: 0, unreadCount: 0 };
   const historyCounts = new Map([
-    ["today", { unreadCount: 2, savedCount: 0 }],
-    ["yearToDate", { unreadCount: 2, savedCount: 1 }],
+    ["today", { entryCount: 3, unreadCount: 2, savedCount: 0 }],
+    ["yearToDate", { entryCount: 4, unreadCount: 2, savedCount: 1 }],
   ]);
   const tree = projectPinTree(
     [
@@ -263,7 +263,7 @@ it("lists folders after shortcuts at every level, whatever their totals", () => 
     expect(
       titles(projectPinTree(tree, targets, countKind, () => false))
     ).toEqual([
-      "Shortcut unavailable",
+      "Favorite unavailable",
       ["Alpha", ["Topic", ["Beta", expect.any(Array)]]],
     ]);
 });

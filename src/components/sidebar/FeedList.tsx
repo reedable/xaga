@@ -1,18 +1,15 @@
-import { RssFeed } from "@mui/icons-material";
-import { IconButton, Tooltip } from "@mui/material";
+import { FeedIcon } from "../collectionIcons";
+import { IconButton } from "../controls/IconButton";
 import { useCallback, useMemo } from "react";
-import useAbortController from "../../hooks/useAbortController";
-import { useFeeds } from "../../hooks/useFeeds";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
 import { type Feed } from "../../types";
 import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
-import CollectionActions from "./CollectionActions";
-import RowActions from "./RowActions";
+import CollectionContextMenu from "./CollectionContextMenu";
+import RowCount from "./RowCount";
 import HeaderAddIcon from "./HeaderAddIcon";
-import rowCss from "./RowActions.module.css";
 
 type FeedListProps = {
   isExpanded?: boolean;
@@ -36,8 +33,6 @@ export default function FeedList({
 }: FeedListProps) {
   const { selectFeed, state } = useRouter();
   const { feedId } = state;
-  const [, abortControllerRef] = useAbortController();
-  const { loadingFeedIds } = useFeeds(abortControllerRef);
   const { countKind } = useCollectionFilter();
   const sortedFeeds = useMemo(
     () => sortCollections(feeds, countKind),
@@ -58,42 +53,35 @@ export default function FeedList({
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
       renderHeaderAction={() => (
-        <Tooltip title="Add feed">
-          {/* span keeps the Tooltip working when the button is disabled */}
-          <span>
-            <IconButton
-              data-testid="add-feed"
-              size="small"
-              disabled={addDisabled}
-              onClick={onAddFeed}
-              aria-label="Add feed"
-            >
-              <HeaderAddIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <span title="Add feed">
+          <IconButton
+            data-testid="add-feed"
+            size="small"
+            disabled={addDisabled}
+            onClick={onAddFeed}
+            aria-label="Add feed"
+          >
+            <HeaderAddIcon />
+          </IconButton>
+        </span>
       )}
     >
       {sortedFeeds.map((feed) => (
-        <div key={feed.id} className={rowCss.Row}>
+        <CollectionContextMenu
+          key={feed.id}
+          name={feed.title}
+          target={{ type: "feed", id: feed.id }}
+          onEdit={() => onEditFeed(feed)}
+        >
           <SidebarEntity
             component="div"
             collection={feed}
-            icon={RssFeed}
-            loading={loadingFeedIds.has(feed.id)}
+            icon={FeedIcon}
             selected={feedId === feed.id}
             onSelectCollection={handleSelectFeed}
-            renderSecondaryAction={() => (
-              <RowActions collection={feed}>
-                <CollectionActions
-                  name={feed.title}
-                  target={{ type: "feed", id: feed.id }}
-                  onEdit={() => onEditFeed(feed)}
-                />
-              </RowActions>
-            )}
+            renderSecondaryAction={() => <RowCount collection={feed} />}
           />
-        </div>
+        </CollectionContextMenu>
       ))}
     </ExpandableList>
   );

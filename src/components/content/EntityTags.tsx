@@ -1,4 +1,5 @@
-import { Box, Button, Chip, TextField, Typography } from "@mui/material";
+import { Box, Chip, TextField, Typography } from "@mui/material";
+import { Button } from "../controls/Button";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { EntryTagChange, Tag, TagMerge } from "../../domain";
 import { usePlatform } from "../../platform/Platform";
@@ -11,6 +12,7 @@ import {
   retainTagMerges,
 } from "../../utils/tags";
 import cx from "../../utils/cx";
+import capsule from "../CapsuleField.module.css";
 import css from "./EntityTags.module.css";
 
 function applyChange(ids: Set<string>, change: EntryTagChange) {
@@ -231,12 +233,12 @@ export function EntityTags({
   const comparison = tagNameComparison(query);
 
   const groups = groupTagsByFirstCharacter(
-    tags.filter((tag) => tagNameComparison(tag.name).includes(comparison))
+    tags.filter((tag) => tagNameComparison(tag.title).includes(comparison))
   );
 
   const canCreate =
     comparison &&
-    !tags.some((tag) => tagNameComparison(tag.name) === comparison);
+    !tags.some((tag) => tagNameComparison(tag.title) === comparison);
 
   if (failed)
     return (
@@ -256,7 +258,7 @@ export function EntityTags({
     <Box className={css.EntityTags} aria-busy={busy}>
       <TextField
         data-testid="tag-search"
-        className={css.FilterInput}
+        className={cx(capsule.CapsuleField, css.FilterInput)}
         placeholder="Find or create a tag"
         size="small"
         value={query}
@@ -278,7 +280,7 @@ export function EntityTags({
             {group.tags.map((tag) => (
               <Chip
                 key={tag.id}
-                label={tag.name}
+                label={tag.title}
                 component="button"
                 type="button"
                 clickable

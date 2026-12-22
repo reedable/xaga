@@ -16,6 +16,7 @@ import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
 import { usePlatform } from "../platform/Platform";
 import type { ExportOutcome, Feed, ImportOutcome } from "../types";
+import useAbortController from "../hooks/useAbortController";
 import { debounced } from "../utils/Decorator";
 import sortByTitle from "../utils/sortByTitle";
 import FeedsContext, { type FeedsContextType } from "./FeedsContext";
@@ -29,6 +30,9 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
   const [loadingSet, setLoadingSet] = useState<Set<string>>(new Set());
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshingRef = useRef(false);
+  const [, refreshAbortRef] = useAbortController();
   const [rawFeeds, setRawFeeds] = useState<Feed[] | undefined>();
   const setFeeds = useCallback((update: SetStateAction<Feed[]>) => {
     setRawFeeds((previous) =>
@@ -152,12 +156,16 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
       error,
       loading,
       loadingFeedIds: loadingSet,
+      refreshing,
+      refreshingRef,
+      refreshAbortRef,
       feeds,
       hasLoaded: rawFeeds !== undefined,
       pinnedFeedIds,
       setError,
       setLoading,
       setLoadingSet,
+      setRefreshing,
       setFeeds,
       setFeedPinned,
     }),
@@ -165,9 +173,11 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
       error,
       loading,
       loadingSet,
+      refreshing,
       feeds,
       rawFeeds,
       pinnedFeedIds,
+      refreshAbortRef,
       setFeeds,
       setFeedPinned,
     ]

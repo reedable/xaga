@@ -121,9 +121,10 @@ function expectReaderTitle(title: string) {
     mocks.html,
     "text/html"
   );
-  expect(readerDocument.querySelector("body > header > h1")?.textContent).toBe(
-    title
-  );
+  expect(
+    readerDocument.querySelector("body > header > .xaga-reader-heading > h1")
+      ?.textContent
+  ).toBe(title);
 }
 
 it("presents unavailable summary image text consistently across view switches", async () => {
@@ -363,7 +364,7 @@ function bylineText() {
   return (
     new DOMParser()
       .parseFromString(mocks.html, "text/html")
-      .querySelector("body > .xaga-reader-byline")?.textContent ?? null
+      .querySelector("body > header > .xaga-reader-byline")?.textContent ?? null
   );
 }
 
@@ -411,7 +412,9 @@ it("renders author markup as text", async () => {
     mocks.html,
     "text/html"
   );
-  const byline = readerDocument.querySelector("body > .xaga-reader-byline");
+  const byline = readerDocument.querySelector(
+    "body > header > .xaga-reader-byline"
+  );
   expect(byline?.children).toHaveLength(0);
   expect(byline?.textContent).toBe(
     "By <img src=x onerror=alert(1)><script>alert(2)</script>"

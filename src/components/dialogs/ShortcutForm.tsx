@@ -1,10 +1,5 @@
-import {
-  Box,
-  Button,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { Box, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { Button } from "../controls/Button";
 import { useState } from "react";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";

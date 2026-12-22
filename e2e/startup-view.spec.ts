@@ -162,13 +162,20 @@ test("applies the update at the current saved scroll anchor", async ({
   });
   const saved = page.getByTestId("saved-entity-list-scroller");
   const live = page.getByTestId("entity-list-scroller");
-  const firstVisibleTitle = (scroller: typeof saved) =>
-    scroller.evaluate((node) => {
+  // The anchor is the top-most row the list renders, which may sit partly
+  // behind the pinned date heading. The live list restores it directly below
+  // the heading, so it is the first row clear of the heading.
+  const firstVisibleTitle = (scroller: typeof saved, clearOfHeading = false) =>
+    scroller.evaluate((node, clear) => {
       const viewport = node.getBoundingClientRect();
+      const top = clear
+        ? (node.querySelector("h3")?.getBoundingClientRect().bottom ??
+          viewport.top)
+        : viewport.top;
       return [...node.querySelectorAll(".MuiListItemButton-root")]
-        .find((row) => row.getBoundingClientRect().bottom > viewport.top + 1)
+        .find((row) => row.getBoundingClientRect().bottom > top + 1)
         ?.querySelector(".MuiListItemText-primary")?.textContent;
-    });
+    }, clearOfHeading);
   await expect(saved).toBeVisible();
   await expect.poll(() => firstVisibleTitle(saved)).toBe("Previous title");
   // The virtual list first renders one row to measure it, before it can scroll.
@@ -185,5 +192,5 @@ test("applies the update at the current saved scroll anchor", async ({
   await expect(update).toBeVisible();
   await expect.poll(() => firstVisibleTitle(saved)).toBe(anchor);
   await update.click();
-  await expect.poll(() => firstVisibleTitle(live)).toBe(anchor);
+  await expect.poll(() => firstVisibleTitle(live, true)).toBe(anchor);
 });

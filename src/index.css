@@ -12,11 +12,16 @@ body,
   /* px, not rem: the macOS window controls do not scale. */
   --titlebar-height: 24px;
   --titlebar-gap: 14px;
+  /* Where the traffic lights' centers sit below the window top; see
+     trafficLightPosition in tauri.conf.json. Like Finder, the 2rem toolbar
+     controls center on them, so a toolbar row starts half a control above. */
+  --traffic-light-center: 26px;
+  --toolbar-inset-top: calc(var(--traffic-light-center) - 1rem);
 }
 
 /* See App.tsx for data-theme attribute */
 html {
-  --background-color: var(--lliw-semanticColor__background-color--primary);
+  --background-color: var(--surface-content);
 
   body {
     background-color: var(--background-color);
@@ -25,24 +30,93 @@ html {
     padding: 0;
   }
 
+  /* Surface, fill, and control tokens follow the macOS appearance model:
+     a tinted sidebar, a content surface, raised controls, and translucent
+     separators. Keep the values in step with theme.rs, which pre-paints the
+     window. */
   &[data-theme="light"] {
-    /* --background-color: #ffffff; */
     --white: #ffffff;
     --lightest-gray: #ededed;
     --light-gray: #cccccc;
     --dark-gray: #333333;
     --text-secondary: rgba(0, 0, 0, 0.6);
+
+    --surface-content: #ffffff;
+    --surface-sidebar: #f0f0f3;
+    --surface-inspector: #fafafb;
+    --surface-raised: #ffffff;
+    --fill-list-selected: #e3e5eb;
+    --fill-sidebar-selected: #dcdce3;
+    --fill-control-track: #e1e1e5;
+    --fill-control-active: #ffffff;
+    --fill-hover: rgba(0, 0, 0, 0.05);
+    --fill-skeleton: #ececef;
+    --surface-chrome: #ffffff;
+    --accent-default: #0a64d6;
+    --tint-accent-mix: 15%;
+    --tint-bookmark: #fcf1d0;
+    --separator: rgba(0, 0, 0, 0.1);
+    --control-border: rgba(0, 0, 0, 0.14);
+    --control-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.08);
+    --destructive: #d70015;
+    --popover-shadow:
+      0 0.5rem 2rem rgba(0, 0, 0, 0.16), 0 0 0 0.0625rem rgba(0, 0, 0, 0.06);
   }
 
   &[data-theme="dark"] {
-    /* --background-color: #121212; */
     --white: #000000;
     --lightest-gray: #121212;
     --light-gray: #333333;
     --dark-gray: #cccccc;
     --text-secondary: rgba(255, 255, 255, 0.7);
+
+    --surface-content: #1e1e20;
+    --surface-sidebar: #262628;
+    --surface-inspector: #232325;
+    --surface-raised: #2c2c2e;
+    --fill-list-selected: #3a3c42;
+    --fill-sidebar-selected: #3e3e42;
+    --fill-control-track: #3a3a3c;
+    --fill-control-active: #636366;
+    --fill-hover: rgba(255, 255, 255, 0.08);
+    --fill-skeleton: #3a3a3c;
+    --surface-chrome: #3c3c40;
+    --accent-default: #0a84ff;
+    --tint-accent-mix: 35%;
+    --tint-bookmark: #5c5133;
+    --separator: rgba(255, 255, 255, 0.1);
+    --control-border: rgba(255, 255, 255, 0.16);
+    --control-shadow: none;
+    --destructive: #ff453a;
+    --popover-shadow:
+      0 0.5rem 2rem rgba(0, 0, 0, 0.5),
+      0 0 0 0.0625rem rgba(255, 255, 255, 0.08);
   }
 
-  --border-color: var(--light-gray);
-  --border: 1px solid var(--border-color);
+  --border-color: var(--separator);
+  --border: 0.0625rem solid var(--border-color);
+  /* Fully rounded ends for controls of any height: any value at least half the
+     tallest control works, because browsers clamp a radius to half the height.
+     Fixed-height capsules use their exact half-height instead. */
+  --radius-capsule: 62.5rem;
+  --radius-row: 0.5rem;
+  --radius-popover: 0.75rem;
+  /* The one accent. Every accent-colored surface in the interface and in the
+     MUI theme derives from --accent, so the app's accent changes in one place.
+     --accent-default is the app's own accent for the current appearance.
+     AppearanceProvider replaces it with the user's system accent, which the
+     host reads natively because WebKit gives web content only the default
+     blue for every CSS system color. */
+  --accent: var(--accent-default);
+  --accent-fill: var(--accent);
+  --tint-accent: color-mix(
+    in srgb,
+    var(--accent) var(--tint-accent-mix),
+    var(--surface-content)
+  );
+  /* The fill of a default button: the accent, darkened so white text on it
+     keeps contrast whichever accent the user picks. */
+  --control-accent: color-mix(in srgb, var(--accent) 88%, #000);
+  /* The keyboard focus ring: a translucent accent. */
+  --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
 }

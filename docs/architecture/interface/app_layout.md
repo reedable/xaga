@@ -53,8 +53,22 @@ Keyboard changes apply immediately. Width changes do not update React state or
 rerender the app tree; each column's CSS property controls its own flex width.
 Refs retain widths when Sidebar temporarily unmounts. Sidebar visibility follows
 the Show Sidebar preference; window width does not automatically hide it.
+The Sidebar's button group runs **Refresh library**, **Library filter…**, then the **Sidebar…** toggle. With
+the Sidebar hidden, the List View header shows its own button group: the
+collection Edit button when the collection has one, **Refresh library**, and the toggle,
+without **Library filter…**. The toggle and the View menu item write the same preference, and
+`set_show_sidebar` updates the menu checkmark. Only one toggle is mounted at a
+time, so a keyboard press hands focus to the toggle that mounts next.
 Existing height-dependent Sidebar rendering and the hidden-Sidebar collection
-selector are retained.
+selector are retained. The selector is a multiple-choice
+[`Dropdown`](../../conventions/interface/ui_styling.md#dropdowns).
+
+Feed, Topic, Site, Tag, History, and Favorites rows in the Sidebar have no actions
+button. A secondary click, Control-click, or the Menu key or Shift+F10 on the
+focused row opens a context menu (`useRowContextMenu`) at the pointer or the row,
+without selecting the row. Escape or an outside click closes it and returns focus
+to the row. The menu is a convenience that offers no action that deletes a
+collection; the Edit button remains the source of every collection action.
 
 The remaining `ReadingSpace` container has a zero minimum width so flex content
 cannot impose its intrinsic width on the surrounding columns. Its inner width,

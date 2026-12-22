@@ -1,0 +1,114 @@
+/* The app's dropdown: the capsule of CapsuleField on a raised surface. Callers
+   place and size it; they do not restyle it. */
+.Dropdown {
+  font-size: 0.9375rem;
+
+  :global(.MuiInputBase-root) {
+    background-color: var(--surface-raised);
+    font-size: inherit;
+    padding-inline: 0;
+  }
+
+  /* The field fills the capsule, so its focus ring follows the capsule's edge.
+     The right padding leaves room for the chevrons. */
+  :global(.MuiInputBase-input.MuiSelect-select),
+  :global(.MuiInputBase-input.MuiNativeSelect-select) {
+    border-radius: var(--radius-capsule);
+    padding-inline: 0.75rem 2rem;
+
+    &:focus-visible {
+      outline: 0.125rem solid currentColor;
+      outline-offset: 0;
+    }
+  }
+
+  /* The chevrons stay put when the menu opens, as in a macOS pop-up button. */
+  :global(.MuiSelect-icon) {
+    font-size: 1.25rem;
+    right: 0.375rem;
+    transform: none;
+  }
+}
+
+/* The regular control size: 1.5rem with the border, as a Button. */
+.Compact {
+  font-size: 0.8125rem;
+
+  :global(.MuiInputBase-input.MuiSelect-select),
+  :global(.MuiInputBase-input.MuiNativeSelect-select) {
+    box-sizing: border-box;
+    height: 1.375rem;
+    line-height: 1.375rem;
+    min-height: 0;
+    padding-block: 0;
+  }
+
+  :global(.MuiSelect-icon) {
+    font-size: 1rem;
+  }
+}
+
+.Label {
+  color: var(--text-secondary, inherit);
+  display: block;
+  font-size: 0.75rem;
+  margin-block-end: 0.25rem;
+  position: static;
+  transform: none;
+}
+
+/* The menu is portaled, so it carries its own class. A list subheader is a
+   section; one marked data-folder is a group within a section. Items under
+   either are indented by their caller. */
+.Menu {
+  /* MUI sets the menu's minimum width to the field's. A zero width makes that
+     the width, so a long label wraps instead of stretching the menu. */
+  :global(.MuiPaper-root) {
+    width: 0;
+  }
+
+  &.FitMenu :global(.MuiPaper-root) {
+    width: max-content;
+  }
+
+  :global(.MuiMenuItem-root) {
+    gap: 0.5rem;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  /* An option's leading icon, as in a Sidebar row. */
+  :global(.MuiListItemIcon-root.MuiListItemIcon-root) {
+    color: var(--text-secondary);
+    min-width: 1.25rem;
+
+    svg {
+      font-size: 1rem;
+    }
+  }
+
+  :global(.MuiListSubheader-root) {
+    border-top: 0.0625rem solid var(--control-border);
+    color: var(--text-secondary);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    line-height: 2rem;
+    margin-top: 0.25rem;
+    text-transform: uppercase;
+  }
+
+  :global(.MuiListSubheader-root:first-child) {
+    border-top: 0;
+    margin-top: 0;
+  }
+
+  :global(.MuiListSubheader-root[data-folder]) {
+    border-top: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    margin-top: 0;
+    text-transform: none;
+  }
+}

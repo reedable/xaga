@@ -1,4 +1,4 @@
-lliwio-css 0.0.5
+lliwio-css 0.0.6
 
 Copyright (c) 2026 Reedable. All rights reserved.
 

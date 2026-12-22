@@ -543,7 +543,7 @@ export function HtmlReader({
         sandbox="allow-scripts"
         allow="autoplay 'none'"
         data-testid="entry-reader"
-        title="Entry reader"
+        aria-label="Entry reader"
         style={{ colorScheme: themeMode }}
       />
 

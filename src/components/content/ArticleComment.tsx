@@ -72,14 +72,17 @@ export function ArticleComment({
     <TextField
       {...editor.field}
       name="article-comment"
-      label="Comment"
+      placeholder="Add a comment…"
       multiline
       minRows={1}
       maxRows={6}
       size="small"
       variant="standard"
       fullWidth
-      slotProps={{ input: { readOnly } }}
+      slotProps={{
+        input: { readOnly },
+        htmlInput: { "aria-label": "Comment" },
+      }}
     />
   );
 }

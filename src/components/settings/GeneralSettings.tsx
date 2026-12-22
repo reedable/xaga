@@ -2,7 +2,6 @@ import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { SettingsControlLabel } from "./SettingsControlLabel";
 import {
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
@@ -14,6 +13,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import { useEffect, useId, useState } from "react";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
@@ -309,7 +309,7 @@ function DocumentIndexingSetting() {
       <Typography id={helpId} variant="body2" color="text.secondary">
         Indexing uses computation and makes browsing faster. With indexing off,
         Xaga reads saved files, which can take longer. Text Search, Topics,
-        Sites, Tags, Shortcuts, and the Inspector are unavailable.
+        Sites, Tags, Favorites, and the Inspector are unavailable.
       </Typography>
     </>
   );

@@ -53,7 +53,6 @@ vi.mock("@mui/material", () => ({
   IconButton: ({ children }: { children: React.ReactNode }) => (
     <button>{children}</button>
   ),
-  Tooltip: ({ children }: { children: React.ReactNode }) => children,
   Typography: ({
     children,
     role,

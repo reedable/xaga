@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   collectionFilter: {
     filter: "all",
     countKind: null,
+    countAll: true,
     setFilter: vi.fn(),
     libraryFilter: { tagIds: [], text: "" },
     libraryFiltering: false,
@@ -120,6 +121,13 @@ vi.mock("../../hooks/useEmbeddingStartupState", () => ({
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => mocks.readOnly,
 }));
+const appearance = vi.hoisted(() => ({
+  showSidebar: true,
+  setShowSidebar: vi.fn(),
+}));
+vi.mock("../../hooks/useAppearance", () => ({
+  useAppearance: () => appearance,
+}));
 vi.mock("../../hooks/useSidebar", () => ({
   useSidebar: () => ({ expandedList: null, setExpandedList: vi.fn() }),
 }));
@@ -214,6 +222,7 @@ function selectFilter(filter: CollectionFilter, text = "") {
   mocks.collectionFilter = {
     filter,
     countKind: libraryFiltering ? "match" : filter === "all" ? null : filter,
+    countAll: filter === "all" && !libraryFiltering,
     setFilter: vi.fn(),
     libraryFilter: { tagIds: [], text },
     libraryFiltering,
@@ -323,7 +332,7 @@ it("keeps All items and every section available with zero matches", async () => 
 
 vi.mock("../../hooks/useMissingPins", () => ({ useMissingPins: () => [] }));
 
-it("preserves All items selection and feed-loading feedback", async () => {
+it("preserves All items selection and shows no per-row progress while feeds load", async () => {
   const { ALL_ENTITIES } = await import("../../Shortcuts");
   mocks.state = { shortcutId: ALL_ENTITIES.id };
   mocks.loadingFeedIds = new Set(["feed-alpha"]);
@@ -344,7 +353,7 @@ it("preserves All items selection and feed-loading feedback", async () => {
   expect(
     item.querySelector('[role="button"]')!.classList.contains("Mui-selected")
   ).toBe(true);
-  expect(item.querySelector('[role="progressbar"]')).not.toBeNull();
+  expect(item.querySelector('[role="progressbar"]')).toBeNull();
   mocks.state = { shortcutId: ALL_ENTITIES.id, articleScopeId: "article" };
   mocks.loadingFeedIds = new Set();
   await act(async () => render());
@@ -427,6 +436,38 @@ it.each([
         .querySelector('[data-testid="sidebar-filter-trigger"] .MuiBadge-badge')
         ?.classList.contains("MuiBadge-invisible")
     ).toBe(filter === "all" && !text);
+  }
+);
+
+it.each([
+  { panelOpen: false, dotHidden: false },
+  { panelOpen: true, dotHidden: true },
+])(
+  "hides the active-filter dot only while the panel is open (panelOpen=$panelOpen)",
+  async ({ panelOpen, dotHidden }) => {
+    selectFilter("unread", "");
+    await act(async () =>
+      root.render(
+        <Sidebar
+          onAddFeed={vi.fn()}
+          onAddTopic={vi.fn()}
+          onEditFeed={vi.fn()}
+          onEditTopic={vi.fn()}
+          onEditSite={vi.fn()}
+          filterPanelOpen={panelOpen}
+          onFilterPanelOpenChange={vi.fn()}
+        />
+      )
+    );
+    const trigger = container.querySelector(
+      '[data-testid="sidebar-filter-trigger"]'
+    )!;
+    expect(
+      trigger
+        .querySelector(".MuiBadge-badge")
+        ?.classList.contains("MuiBadge-invisible")
+    ).toBe(dotHidden);
+    expect(trigger.getAttribute("aria-label")).toContain("filter active");
   }
 );
 
@@ -557,4 +598,24 @@ it("lists History after Tags, and after Feeds when indexing is off", async () =>
     "history",
   ]);
   expect(await render(false)).toEqual(["feeds", "history"]);
+});
+
+it("orders the button group Refresh, Filter, Sidebar toggle and hides the Sidebar", async () => {
+  appearance.showSidebar = true;
+  appearance.setShowSidebar.mockClear();
+  await renderSidebar();
+  const toggle = container.querySelector<HTMLButtonElement>(
+    '[data-testid="sidebar-toggle"]'
+  )!;
+  const refresh = container.querySelector('[data-testid="refresh"]')!;
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(toggle.title).toBe("Sidebar…");
+  expect(toggle.parentElement).toBe(refresh.closest("span")!.parentElement);
+  const filter = container.querySelector(
+    '[data-testid="sidebar-filter-trigger"]'
+  )!;
+  expect(refresh.closest("span")!.nextElementSibling).toBe(filter);
+  expect(filter.nextElementSibling).toBe(toggle);
+  await act(async () => toggle.click());
+  expect(appearance.setShowSidebar).toHaveBeenCalledWith(false);
 });

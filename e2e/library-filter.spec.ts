@@ -55,7 +55,8 @@ test("a tag narrows the Sidebar to the Collections that hold it", async ({
     "data-collection-count",
     "2"
   );
-  await expect(countOf(making)).toHaveCount(0);
+  // Collections show their article counts under All.
+  await expect(countOf(making)).toHaveCount(1);
   await expect(listRows(page)).not.toHaveCount(2);
 });
 

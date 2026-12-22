@@ -1,4 +1,4 @@
-import { createTheme, CssBaseline, ThemeProvider } from "@mui/material";
+import { CssBaseline, ThemeProvider } from "@mui/material";
 import {
   useCallback,
   useEffect,
@@ -10,6 +10,7 @@ import { useSettings } from "../hooks/useSettings";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { usePlatform } from "../platform/Platform";
 import type { HtmlReaderView } from "../types";
+import { createAppTheme } from "../theme/appTheme";
 import type { FontFamily } from "../utils/FontFamily";
 import AppearanceContext, {
   HTML_READER_FONT_SIZE_DEFAULT,
@@ -57,9 +58,7 @@ export function AppearanceProvider({
   const themeMode: ThemeMode =
     themeSetting === "auto" ? (systemDark ? "dark" : "light") : themeSetting;
 
-  const muiTheme = createTheme({
-    palette: { mode: themeMode },
-  });
+  const muiTheme = useMemo(() => createAppTheme(themeMode), [themeMode]);
 
   const changeThemeSetting = useCallback(
     (t: ThemeSetting) => {
@@ -129,6 +128,31 @@ export function AppearanceProvider({
       .catch(pushError);
   }, [platform, pushError, refreshVersion]);
 
+  // The system accent replaces the app's own accent. Read it again when the
+  // window regains focus, which is when the user returns from System Settings,
+  // and when the appearance changes, because the accent differs between them.
+  useEffect(() => {
+    const root = document.documentElement;
+    let active = true;
+    const apply = () => {
+      platform
+        .getSystemAccent()
+        .then((accent) => {
+          if (!active) return;
+          if (accent) root.style.setProperty("--accent", accent);
+          else root.style.removeProperty("--accent");
+        })
+        .catch(pushError);
+    };
+    apply();
+    window.addEventListener("focus", apply);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", apply);
+      root.style.removeProperty("--accent");
+    };
+  }, [platform, pushError, themeMode]);
+
   // Load persisted show_sidebar on startup.
   useEffect(() => {
     platform.getShowSidebar().then(setShowSidebarState).catch(pushError);
@@ -160,7 +184,7 @@ export function AppearanceProvider({
     document.documentElement.setAttribute("data-theme", themeMode);
     document.documentElement.style.colorScheme = themeMode;
     document.documentElement.style.backgroundColor =
-      themeMode === "dark" ? "#121212" : "#ffffff";
+      themeMode === "dark" ? "#1e1e20" : "#ffffff";
   }, [themeMode]);
 
   // Track system color-scheme changes so Auto mode reacts in real time.

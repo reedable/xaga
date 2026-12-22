@@ -39,16 +39,18 @@ export function CollectionFilterProvider({
     : counted && filter !== "all"
       ? filter
       : null;
+  const countAll = counted && filter === "all" && !libraryFiltering;
   const value = useMemo(
     () => ({
       filter,
       setFilter,
       countKind,
+      countAll,
       libraryFilter,
       setLibraryFilter,
       libraryFiltering,
     }),
-    [filter, countKind, libraryFilter, libraryFiltering]
+    [filter, countKind, countAll, libraryFilter, libraryFiltering]
   );
   return (
     <CollectionFilterContext.Provider value={value}>

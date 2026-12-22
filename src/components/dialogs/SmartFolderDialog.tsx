@@ -3,8 +3,6 @@ import {
   Alert,
   Autocomplete,
   Box,
-  Button,
-  ButtonBase,
   Chip,
   Dialog,
   DialogActions,
@@ -12,17 +10,19 @@ import {
   DialogContentText,
   DialogTitle,
   Divider,
-  IconButton,
   TextField,
-  Tooltip,
   Typography,
   useMediaQuery,
 } from "@mui/material";
+import { Button } from "../controls/Button";
+import { SwatchButton } from "../controls/SwatchButton";
+import { IconButton } from "../controls/IconButton";
 import { useContext, useState } from "react";
 import { COLOR_NAMES } from "../../colors";
 import colorCss from "../../colors.module.css";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
+import { usePins } from "../../providers/PinsContext";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { TagsContext } from "../../providers/TagsContext";
 import TopicsContext from "../../providers/TopicsContext";
@@ -34,6 +34,9 @@ import {
   type SmartFolderMatch,
 } from "../../smartFolders";
 import { sortTagsByName, tagNameComparison } from "../../utils/tags";
+import ShortcutDestination, {
+  useShortcutSelection,
+} from "./ShortcutDestination";
 import css from "./SmartFolderDialog.module.css";
 
 export default function SmartFolderDialog() {
@@ -144,6 +147,11 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   });
   const [busy, setBusy] = useState(false);
   const disabled = busy || readOnly;
+  const { setPin } = usePins();
+  const target = folder
+    ? ({ type: "smart-folder", id: folder.id } as const)
+    : undefined;
+  const shortcut = useShortcutSelection(target);
 
   const topicIds = new Set(topics.map((topic) => topic.id));
   const tagIds = new Set(tags.map((tag) => tag.id));
@@ -175,6 +183,21 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
           criteria,
         },
       });
+      if (target) await shortcut.save(target);
+      setEditing(undefined);
+    } catch (error) {
+      pushError(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Removing the shortcut removes the folder's definition with it.
+  const remove = async () => {
+    if (disabled || !target) return;
+    setBusy(true);
+    try {
+      await setPin(target, false);
       setEditing(undefined);
     } catch (error) {
       pushError(error);
@@ -294,19 +317,18 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
       <form onSubmit={submit} data-testid="smart-folder-form">
         <DialogTitle id="smart-folder-title" className={css.Title}>
           {folder ? "Smart Folder" : "Create Smart Folder"}
-          <Tooltip title="Close">
-            <span>
-              <IconButton
-                aria-label="Close"
-                data-testid="close"
-                onClick={close}
-                disabled={busy}
-                size="small"
-              >
-                <Close fontSize="small" />
-              </IconButton>
-            </span>
-          </Tooltip>
+
+          <span title="Close">
+            <IconButton
+              aria-label="Close"
+              data-testid="close"
+              onClick={close}
+              disabled={busy}
+              size="small"
+            >
+              <Close fontSize="small" />
+            </IconButton>
+          </span>
         </DialogTitle>
         <DialogContent>
           <DialogContentText id="smart-folder-help" variant="body2">
@@ -373,7 +395,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
               "Any Tag",
               sortTagsByName(tags).map((tag) => ({
                 id: tag.id,
-                title: tag.name,
+                title: tag.title,
               })),
               (id) =>
                 tagsContext?.hasLoaded
@@ -411,11 +433,10 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
               {COLOR_NAMES.map((color) => {
                 const chosen = criteria.colors.includes(color);
                 return (
-                  <ButtonBase
+                  <SwatchButton
                     key={color}
                     aria-label={colorTitle(color)}
                     aria-pressed={chosen}
-                    disableRipple
                     data-color={color}
                     disabled={disabled}
                     className={css.SwatchButton}
@@ -428,14 +449,36 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
                     }
                   >
                     <span className={`${css.Swatch} ${colorCss[color]}`} />
-                  </ButtonBase>
+                  </SwatchButton>
                 );
               })}
             </div>
           </Row>
+          {target && (
+            <>
+              <Divider sx={{ mt: 2.5, mb: 2 }} />
+              <ShortcutDestination
+                allowNone={false}
+                value={shortcut.value}
+                onChange={shortcut.change}
+                disabled={disabled}
+              />
+            </>
+          )}
         </DialogContent>
         <Divider />
         <DialogActions className={css.Actions}>
+          {target && (
+            <Button
+              data-testid="delete"
+              color="error"
+              sx={{ mr: "auto" }}
+              disabled={disabled}
+              onClick={() => void remove()}
+            >
+              Delete
+            </Button>
+          )}
           <Button
             variant="outlined"
             data-testid="cancel"

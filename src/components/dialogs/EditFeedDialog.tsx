@@ -2,7 +2,6 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import {
   Alert,
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
@@ -10,6 +9,7 @@ import {
   MenuItem,
   TextField,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import {
   useCallback,
   useEffect,
@@ -24,6 +24,7 @@ import ShortcutDestination, {
 } from "./ShortcutDestination";
 import { errorMessage } from "../../platform/errors";
 import type { AddedFeed, Entry, Feed } from "../../types";
+import Dropdown from "../Dropdown";
 
 type EditFeedDialogProps = {
   open: boolean;
@@ -264,16 +265,12 @@ export default function EditFeedDialog({
             onChange={shortcut.change}
             disabled={busy || readOnly}
           />
-          <TextField
-            select
+          <Dropdown
             name="feed-article-view"
             data-testid="feed-article-view"
             label="Default article view"
             value={articleView ?? ""}
-            slotProps={{
-              select: { displayEmpty: true },
-              inputLabel: { shrink: true },
-            }}
+            displayEmpty
             onChange={(event) => {
               const value = event.target.value;
               setArticleView(
@@ -285,7 +282,7 @@ export default function EditFeedDialog({
             <MenuItem value="">Use global default</MenuItem>
             <MenuItem value="summary">Summary</MenuItem>
             <MenuItem value="reader">Reader</MenuItem>
-          </TextField>
+          </Dropdown>
         </DialogContent>
 
         <DialogActions>

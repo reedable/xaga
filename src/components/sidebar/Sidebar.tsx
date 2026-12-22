@@ -2,16 +2,13 @@ import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
 import SidebarFilterControl from "./SidebarFilterControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
+import SidebarToggle from "./SidebarToggle";
 import { NameHighlightContext } from "./NameHighlightContext";
-import { DeleteOutlined, Newspaper, Refresh } from "@mui/icons-material";
-import {
-  ButtonBase,
-  IconButton,
-  List,
-  MenuItem,
-  TextField,
-  Tooltip,
-} from "@mui/material";
+import { Refresh } from "@mui/icons-material";
+import { AllItemsIcon, TrashIcon } from "../collectionIcons";
+import { List, MenuItem } from "@mui/material";
+import { Button } from "../controls/Button";
+import { IconButton } from "../controls/IconButton";
 import {
   useCallback,
   useId,
@@ -46,6 +43,8 @@ import { useTopics } from "../../hooks/useTopics";
 import { useSites } from "../../hooks/useSites";
 import { useShortcutTargets } from "../../hooks/useShortcutTargets";
 import cx from "../../utils/cx";
+import Dropdown from "../Dropdown";
+import { ToolbarCapsule } from "../ToolbarControls";
 import FeedList from "./FeedList";
 import ShortcutList from "./ShortcutList";
 import css from "./Sidebar.module.css";
@@ -110,7 +109,7 @@ export function Sidebar({
   } = useShortcutTargets();
   const { topics } = useTopics(abortControllerRef);
 
-  const { loading, loadingFeedIds, feeds, refreshAllFeeds } =
+  const { loading, refreshing, feeds, refreshAllFeeds } =
     useFeeds(abortControllerRef);
   const { selectShortcutTarget, state } = useRouter();
   const counts = useAllEntitiesCounts();
@@ -163,7 +162,7 @@ export function Sidebar({
     () =>
       countedTags.filter((tag) =>
         matchesFilter({
-          title: tag.name,
+          title: tag.title,
           matchCount: tag.matchCount,
           ...findCounts(tagCounts, tag.id),
         })
@@ -237,23 +236,20 @@ export function Sidebar({
   }, [compact, expandedList]);
 
   const listSelector = (
-    <TextField
-      className={css.ListSelector}
-      select
-      size="small"
+    <Dropdown<ListType>
+      fullWidth
       aria-label="Collection list"
       data-testid="sidebar-list-selector"
       value={selectedList ?? defaultList}
       onChange={(event) => setExpandedList(event.target.value as ListType)}
-      slotProps={{ select: { MenuProps: { transitionDuration: 0 } } }}
-      variant="standard"
+      MenuProps={{ transitionDuration: 0 }}
     >
       {listOptions.map(({ value, label }) => (
         <MenuItem key={value} value={value} className={css.ListOption}>
           {label}
         </MenuItem>
       ))}
-    </TextField>
+    </Dropdown>
   );
 
   const handleExpandedList = useCallback(
@@ -263,16 +259,9 @@ export function Sidebar({
     [setExpandedList]
   );
 
-  const [spin, setSpin] = useState(false);
-
   const handleRefreshAllFeeds = async () => {
-    if (spin || loading) return;
-    setSpin(true);
-    try {
-      await refreshAllFeeds();
-    } finally {
-      setSpin(false);
-    }
+    if (refreshing || loading) return;
+    await refreshAllFeeds();
   };
 
   return (
@@ -289,52 +278,52 @@ export function Sidebar({
             Updating…
           </span>
         ) : startupListStatus?.kind === "update" ? (
-          <ButtonBase
+          <Button
             key="update"
-            className={cx(
-              css.StartupBadge,
-              css.StartupUpdate,
-              css.ToolbarButton
-            )}
+            size="small"
+            className={cx(css.StartupUpdate, css.ToolbarButton)}
             aria-label="Show updated list"
             onClick={startupListStatus.apply}
           >
             Update
-          </ButtonBase>
+          </Button>
         ) : null}
-        <SidebarFilterControl
-          ref={filterTriggerRef}
-          className={css.ToolbarButton}
-          open={filterPanelOpen}
-          panelId={filterPanelId}
-          onToggle={() => {
-            focusFilterInput.current = !filterPanelOpen;
-            onFilterPanelOpenChange(!filterPanelOpen);
-          }}
-        />
-        <Tooltip
-          title={
-            isLibraryReadOnly
-              ? "This library is read-only"
-              : spin || loading
-                ? "Refresh in progress…"
-                : "Refresh"
-          }
-        >
-          {/* span keeps the Tooltip working when the button is disabled */}
-          <span className={css.RefreshWrap}>
+        <ToolbarCapsule className={css.ButtonGroup}>
+          <span
+            title={
+              isLibraryReadOnly
+                ? "This library is read-only"
+                : refreshing || loading
+                  ? "Refresh in progress…"
+                  : "Refresh library"
+            }
+            className={css.RefreshWrap}
+          >
             <IconButton
               data-testid="refresh"
-              className={cx(css.ToolbarButton, spin && css.Loading)}
-              size="small"
-              aria-label="Refresh"
-              disabled={isLibraryReadOnly || spin || loading}
+              className={cx(css.ToolbarButton, refreshing && css.Loading)}
+              size="large"
+              aria-label="Refresh library"
+              disabled={isLibraryReadOnly || refreshing || loading}
               onClick={() => handleRefreshAllFeeds()}
             >
               <Refresh fontSize="small" />
             </IconButton>
           </span>
-        </Tooltip>
+
+          <SidebarFilterControl
+            ref={filterTriggerRef}
+            className={css.ToolbarButton}
+            open={filterPanelOpen}
+            panelId={filterPanelId}
+            onToggle={() => {
+              focusFilterInput.current = !filterPanelOpen;
+              onFilterPanelOpenChange(!filterPanelOpen);
+            }}
+          />
+
+          <SidebarToggle className={css.ToolbarButton} />
+        </ToolbarCapsule>
       </div>
 
       {filterPanelOpen && (
@@ -351,9 +340,8 @@ export function Sidebar({
       <List dense disablePadding className={css.AllItems}>
         <SidebarEntity
           testId="all-items"
-          icon={Newspaper}
+          icon={AllItemsIcon}
           collection={allEntities}
-          loading={loadingFeedIds.size > 0}
           selected={
             !state.articleScopeId && state.shortcutId === ALL_ENTITIES.id
           }
@@ -371,7 +359,7 @@ export function Sidebar({
         />
         <SidebarEntity
           testId="trash"
-          icon={DeleteOutlined}
+          icon={TrashIcon}
           collection={TRASH}
           selected={state.shortcutId === TRASH.id}
           onSelectCollection={selectShortcutTarget}

@@ -1,11 +1,11 @@
 import {
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Typography,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import { useCallback, useEffect, useState } from "react";
 import { usePlatform } from "../../platform/Platform";
 import type { ArticleDiagnostic } from "../../types";

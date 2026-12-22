@@ -17,9 +17,9 @@ function pixelDeclarations(page: Page) {
           // The title bar clears the macOS window controls, which do not scale.
           if (!/TrafficLightSpacer|TitleBar/.test(rule.selectorText))
             for (const property of rule.style) {
-              // The title bar's own sizes clear the macOS window controls.
+              // The title bar's own sizes, and where the window controls sit, are px.
               if (
-                /^((-webkit-)?(border|outline|box-shadow)|--titlebar-|--border|--.*(outline|shadow|radius))/i.test(
+                /^((-webkit-)?(border|outline|box-shadow)|--titlebar-|--traffic-light-|--border|--.*(outline|shadow|radius))/i.test(
                   property
                 )
               )
@@ -68,7 +68,10 @@ test("menus, dialogs, and settings are styled in rem", async ({ page }) => {
   await waitForCaptureReady(page);
   await page.getByTestId("sidebar-filter-trigger").click();
   await page.getByTestId("sidebar-topics-toggle").click();
-  await page.getByTestId("collection-actions").first().click();
+  await control(page, "list", "sidebar-topics-list")
+    .getByRole("button")
+    .first()
+    .click({ button: "right" });
   await page.getByTestId("edit-row-collection").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   expect(await pixelDeclarations(page)).toEqual([]);

@@ -1,4 +1,4 @@
-import { WarningAmberOutlined } from "@mui/icons-material";
+import { MissingIcon } from "../collectionIcons";
 import {
   ListItem,
   ListItemButton,
@@ -36,7 +36,7 @@ export default function MissingShortcut({ target }: { target: PinTarget }) {
   if (pending) {
     return (
       <ListItem
-        aria-label="Loading shortcut"
+        aria-label="Loading favorite"
         aria-busy="true"
         className={css.SkeletonRow}
       >
@@ -53,10 +53,10 @@ export default function MissingShortcut({ target }: { target: PinTarget }) {
           onClick={() => setOpen(true)}
         >
           <ListItemIcon className={itemCss.ListItemIcon}>
-            <WarningAmberOutlined className={itemCss.Icon} />
+            <MissingIcon className={itemCss.Icon} />
           </ListItemIcon>
           <ListItemText
-            primary="Shortcut unavailable"
+            primary="Favorite unavailable"
             slotProps={{ primary: { className: itemCss.ListItemTextPrimary } }}
           />
         </ListItemButton>

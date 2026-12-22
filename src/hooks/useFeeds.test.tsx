@@ -46,11 +46,15 @@ beforeEach(async () => {
     error: null,
     loading: false,
     loadingFeedIds: new Set(),
+    refreshing: false,
+    refreshingRef: { current: false },
+    refreshAbortRef: { current: controller },
     feeds: [],
     pinnedFeedIds: [],
     setError: vi.fn(),
     setLoading: vi.fn(),
     setLoadingSet: vi.fn(),
+    setRefreshing: vi.fn(),
     setFeeds: vi.fn(),
     setFeedPinned: vi.fn(),
   };
@@ -127,4 +131,27 @@ it("silences cancellation and clears loading", async () => {
   await act(() => hook.refreshAllFeeds());
   expect(mocks.pushError).not.toHaveBeenCalled();
   expect(context.setLoadingSet).toHaveBeenLastCalledWith(new Set());
+});
+it("shares one refresh between every Refresh button", async () => {
+  let finish: (value: { feeds: never[]; failures: never[] }) => void = () => {};
+  mocks.platform.refreshAllFeeds.mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    })
+  );
+  let first: Promise<void> = Promise.resolve();
+  await act(async () => {
+    first = hook.refreshAllFeeds();
+    await Promise.resolve();
+  });
+  expect(context.setRefreshing).toHaveBeenLastCalledWith(true);
+  // A second button pressed while the first refresh runs starts nothing.
+  await act(() => hook.refreshAllFeeds());
+  expect(mocks.platform.refreshAllFeeds).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    finish({ feeds: [], failures: [] });
+    await first;
+  });
+  expect(context.setRefreshing).toHaveBeenLastCalledWith(false);
+  expect(context.refreshingRef.current).toBe(false);
 });

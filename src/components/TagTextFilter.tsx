@@ -1,12 +1,6 @@
 import { Clear } from "@mui/icons-material";
-import {
-  Autocomplete,
-  Chip,
-  IconButton,
-  InputAdornment,
-  TextField,
-  Tooltip,
-} from "@mui/material";
+import { Autocomplete, Chip, InputAdornment, TextField } from "@mui/material";
+import { IconButton } from "./controls/IconButton";
 import type { Ref } from "react";
 import type { Tag } from "../domain";
 import { sortTagsByName, tagNameComparison } from "../utils/tags";
@@ -61,16 +55,15 @@ export default function TagTextFilter({
           input: {
             endAdornment: text ? (
               <InputAdornment position="end">
-                <Tooltip title={clearLabel}>
-                  <IconButton
-                    size="small"
-                    aria-label={clearLabel}
-                    onClick={() => onTextChange("")}
-                    edge="end"
-                  >
-                    <Clear fontSize="small" />
-                  </IconButton>
-                </Tooltip>
+                <IconButton
+                  title={clearLabel}
+                  size="small"
+                  aria-label={clearLabel}
+                  onClick={() => onTextChange("")}
+                  edge="end"
+                >
+                  <Clear fontSize="small" />
+                </IconButton>
               </InputAdornment>
             ) : null,
           },
@@ -93,14 +86,18 @@ export default function TagTextFilter({
       )}
       value={tagIds.map(
         (id) =>
-          tags.find((tag) => tag.id === id) ?? { id, name: "Unavailable tag" }
+          tags.find((tag) => tag.id === id) ?? {
+            id,
+            title: "Unavailable tag",
+            __kind: "tag" as const,
+          }
       )}
-      getOptionLabel={(tag) => tag.name}
+      getOptionLabel={(tag) => tag.title}
       isOptionEqualToValue={(a, b) => a.id === b.id}
       filterSelectedOptions
       filterOptions={(options, { inputValue }) =>
         options.filter((tag) =>
-          tagNameComparison(tag.name).includes(tagNameComparison(inputValue))
+          tagNameComparison(tag.title).includes(tagNameComparison(inputValue))
         )
       }
       clearOnBlur={false}
@@ -119,7 +116,7 @@ export default function TagTextFilter({
             <Chip
               key={key}
               {...props}
-              label={tag.name}
+              label={tag.title}
               size="small"
               onKeyDown={(event) => {
                 if (event.key === "Backspace" || event.key === "Delete")

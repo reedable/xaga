@@ -6,17 +6,15 @@ import { ReadingPaneContext } from "./providers/ReadingPaneContext";
 import { getLayoutWidth } from "./utils/layoutWidth";
 import {
   Modal,
-  IconButton,
-  Tooltip,
-  Button,
   Collapse,
-  useMediaQuery,
   Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
 } from "@mui/material";
+import { IconButton } from "./components/controls/IconButton";
+import { Button } from "./components/controls/Button";
 import {
   useCallback,
   useEffect,
@@ -50,6 +48,7 @@ import { useErrorSink } from "./hooks/useErrorSink";
 import useAbortController from "./hooks/useAbortController";
 import { useAppearance } from "./hooks/useAppearance";
 import { useFeeds } from "./hooks/useFeeds";
+import { useLayoutMotion } from "./hooks/useLayoutMotion";
 import useRouter from "./hooks/useRouter";
 import { useTopics } from "./hooks/useTopics";
 import { usePlatform } from "./platform/Platform";
@@ -68,7 +67,7 @@ export function AppLayout({
   libraryBadgeRef?: (element: HTMLSpanElement | null) => void;
 }) {
   useStartupFeedRefresh();
-  const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
+  const layoutMotion = useLayoutMotion();
   const {
     selectTopic,
     selectFeed,
@@ -293,11 +292,21 @@ export function AppLayout({
         <TitleBar className={css.TitleBar} />
 
         <div ref={appRef} className={css.App}>
-          {showSidebar && !autoHideSidebar && (
+          <Collapse
+            className={css.SidebarCollapse}
+            classes={{
+              wrapper: css.SidebarCollapseFill,
+              wrapperInner: css.SidebarCollapseFill,
+            }}
+            in={showSidebar && !autoHideSidebar}
+            orientation="horizontal"
+            {...layoutMotion}
+            unmountOnExit
+          >
             <div
               id="sidebar-column"
               className={css.SidebarColumn}
-              inert={articleModalOpen}
+              inert={articleModalOpen || !showSidebar}
             >
               <Sidebar
                 libraryBadgeRef={libraryBadgeRef}
@@ -323,7 +332,7 @@ export function AppLayout({
                 defaultProperty="--sidebar-width-default"
               />
             </div>
-          )}
+          </Collapse>
 
           <div
             id="entity-list-column"
@@ -386,15 +395,14 @@ export function AppLayout({
                 tabIndex={-1}
               >
                 <div className={css.DrawerClose} hidden={!articleDrawer}>
-                  <Tooltip title="Close article">
-                    <IconButton
-                      data-testid="close-article"
-                      aria-label="Close article"
-                      onClick={dismissArticle}
-                    >
-                      <Close />
-                    </IconButton>
-                  </Tooltip>
+                  <IconButton
+                    title="Close article"
+                    data-testid="close-article"
+                    aria-label="Close article"
+                    onClick={dismissArticle}
+                  >
+                    <Close />
+                  </IconButton>
                 </div>
                 <EntityView className={css.EntityView} />
               </div>
@@ -404,8 +412,7 @@ export function AppLayout({
                 className={css.SearchFrame}
                 in={search !== undefined}
                 orientation="horizontal"
-                timeout={animate ? 300 : 0}
-                easing="cubic-bezier(0.4, 0, 0.2, 1)"
+                {...layoutMotion}
               >
                 <SearchPanel
                   drawer={searchDrawer}

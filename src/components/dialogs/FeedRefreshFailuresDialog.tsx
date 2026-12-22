@@ -1,11 +1,11 @@
 import {
-  Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Typography,
 } from "@mui/material";
+import { Button } from "../controls/Button";
 import { useId } from "react";
 import type { FeedRefreshFailure } from "../../types";
 import css from "./FeedRefreshFailuresDialog.module.css";

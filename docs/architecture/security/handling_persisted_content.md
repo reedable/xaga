@@ -41,7 +41,9 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
   text is capped at `20vh`, rounded to a complete line; exceptionally malformed
   titles may therefore end with a hard visual cutoff, while their complete text
   remains in the document for assistive technology. The duplicate layout spacer
-  is `aria-hidden` and excluded from the reading pane's Find traversal.
+  is `aria-hidden` and excluded from the reading pane's Find traversal. It has
+  the heading's width and progress-rule height, so it wraps the title to the
+  same lines and reserves the heading's full height at any pane width.
 - **Estimated reading time is computed inside the reader document.** When
   rendering the article body, the builder enables the estimate. The iframe
   script segments the body's rendered text with `Intl.Segmenter` in word mode

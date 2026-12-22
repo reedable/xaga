@@ -51,7 +51,7 @@ export function useShortcutTargets() {
         __kind: "smart-folder" as const,
         id: folder.id,
         title: folder.name,
-        entryCount: 0,
+        entryCount: smartFolders.status.get(folder.id)?.entryCount ?? 0,
         // An unavailable folder has no items, so Unread and Saved hide it.
         unreadCount: smartFolders.status.get(folder.id)?.unreadCount ?? 0,
         savedCount: smartFolders.status.get(folder.id)?.savedCount ?? 0,
@@ -69,7 +69,7 @@ export function useShortcutTargets() {
               {
                 __kind: "tag" as const,
                 id: pin.id,
-                title: tag.name,
+                title: tag.title,
                 entryCount: 0,
                 ...findCounts(tagCounts, tag.id),
                 matchCount: matches && (matches.tags.get(tag.id) ?? 0),

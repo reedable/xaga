@@ -1,7 +1,5 @@
 import type {
-  HistoryPage,
   HistoryPeriod,
-  HistoryPosition,
   HistoryNavigationEdit,
   HistoryNavigationPosition,
   SavedHistoryDestination,
@@ -435,30 +433,21 @@ export class TauriPlatform implements Platform {
     signal: AbortSignal,
     period: HistoryPeriod,
     asOf: string,
-    after: HistoryPosition | null,
     filter: CollectionFilter,
     text: string,
     libraryFilter?: LibraryFilter
-  ): Promise<HistoryPage> {
+  ): Promise<Entry[]> {
     const result = await decorate(nativeInvoke).with(abortable, { signal })(
       "list_history_entries",
       {
         period,
         asOf,
-        after,
         entityFilter: filter,
         text,
         ...(libraryFilter && { libraryFilter }),
       }
     );
-    return z
-      .object({
-        entries: EntriesSchema,
-        next: z
-          .object({ entryId: z.string(), visitedAt: z.string() })
-          .nullable(),
-      })
-      .parse(result);
+    return EntriesSchema.parse(result);
   }
 
   async requestModelDownload(): Promise<void> {
@@ -1412,6 +1401,12 @@ export class TauriPlatform implements Platform {
     const name = "get_theme";
     const invoker = decorate(invoke).with(logged, { logger, name });
     return invoker<string>(name);
+  }
+
+  async getSystemAccent(): Promise<string | null> {
+    const name = "get_system_accent";
+    const invoker = decorate(invoke).with(logged, { logger, name });
+    return invoker<string | null>(name);
   }
 
   async setTheme(theme: string): Promise<void> {

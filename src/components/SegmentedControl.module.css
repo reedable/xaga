@@ -1,0 +1,66 @@
+/* A segmented control: a recessed track with a raised active segment. */
+.Segments {
+  background-color: var(--fill-control-track);
+  border-radius: var(--radius-capsule);
+  display: flex;
+  padding: 0.125rem;
+  position: relative;
+
+  /* The active segment's thumb slides to the chosen segment. */
+  &::before {
+    background-color: var(--fill-control-active);
+    border-radius: var(--radius-capsule);
+    box-shadow: var(--control-shadow);
+    content: "";
+    inset: 0.125rem auto 0.125rem 0.125rem;
+    position: absolute;
+    transform: translateX(calc(var(--segment-index, 0) * 100%));
+    width: calc((100% - 0.25rem) / var(--segment-count, 3));
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 0.2s ease;
+    }
+  }
+}
+
+.Segment {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+
+  /* The transparent radio covers its segment, so a click anywhere chooses it. */
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    /* Above the label text, which is positioned to sit over the thumb. */
+    z-index: 1;
+  }
+
+  span {
+    display: block;
+    border-radius: var(--radius-capsule);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    padding: 0.25rem 0.5rem;
+  }
+
+  span {
+    position: relative;
+  }
+
+  input:checked + span {
+    color: inherit;
+  }
+
+  input:focus-visible + span {
+    outline: 0.125rem solid var(--accent);
+    outline-offset: 0.0625rem;
+  }
+}

@@ -1,6 +1,4 @@
 import {
-  ArrowBack,
-  ArrowForward,
   ArticleOutlined,
   Bookmark,
   Circle,
@@ -19,21 +17,19 @@ import {
 } from "@mui/icons-material";
 import {
   Alert,
-  Button,
   Collapse,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
-  IconButton,
   LinearProgress,
   Menu,
   MenuItem,
   Popover,
-  TextField,
-  Tooltip,
 } from "@mui/material";
+import { Button } from "../controls/Button";
+import { IconButton } from "../controls/IconButton";
 import {
   useCallback,
   useEffect,
@@ -65,9 +61,18 @@ import { isArticle, type Entry, type HtmlReaderView } from "../../types";
 import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
 import { AddressBar } from "../AddressBar";
+import {
+  BackChevron,
+  ForwardChevron,
+  ToolbarCapsule,
+  ToolbarCircleButton,
+  ToolbarDivider,
+} from "../ToolbarControls";
 import { ArticleComment } from "./ArticleComment";
 import { ColorSwatches } from "./ColorSwatches";
+import cx from "../../utils/cx";
 import css from "./Toolbar.module.css";
+import Dropdown from "../Dropdown";
 
 interface ToolbarProps {
   reload: (() => void) | null;
@@ -413,58 +418,51 @@ export function Toolbar({
 
   return (
     <div className={css.Toolbar}>
-      <Tooltip title="Back">
+      <ToolbarCapsule className={css.History}>
         <IconButton
+          title="Back"
           data-testid="back"
-          size="small"
+          size="large"
           onClick={back}
           disabled={!canGoBack}
           aria-label="Back"
         >
-          <ArrowBack fontSize="small" />
+          <BackChevron fontSize="small" />
         </IconButton>
-      </Tooltip>
 
-      <Tooltip title="Forward">
+        <ToolbarDivider />
+
         <IconButton
+          title="Forward"
           data-testid="forward"
-          size="small"
+          size="large"
           onClick={forward}
           disabled={!canGoForward}
           aria-label="Forward"
         >
-          <ArrowForward fontSize="small" />
+          <ForwardChevron fontSize="small" />
         </IconButton>
-      </Tooltip>
+      </ToolbarCapsule>
 
       <div className={css.AddressBarContainer}>
         <div>
-          <div className={css.AddressBar}>
-            <Tooltip title="Show Original Site">
-              <IconButton
-                data-testid="original-site"
-                size="small"
-                onClick={handleShowOriginalSite}
-                disabled={!url || inTrash}
-                aria-label="Show Original Site"
-              >
-                {displayFavicon ? (
-                  <div className={css.Favicon}>
-                    <img
-                      src={displayFavicon}
-                      alt="Show original site"
-                      style={{
-                        width: "1rem",
-                        height: "1rem",
-                        margin: "0 0.125rem",
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <Language fontSize="small" />
-                )}
-              </IconButton>
-            </Tooltip>
+          <ToolbarCapsule className={css.AddressBar}>
+            <IconButton
+              title="Show Original Site"
+              data-testid="original-site"
+              size="large"
+              onClick={handleShowOriginalSite}
+              disabled={!url || inTrash}
+              aria-label="Show Original Site"
+            >
+              {displayFavicon ? (
+                <div className={css.Favicon}>
+                  <img src={displayFavicon} alt="Show original site" />
+                </div>
+              ) : (
+                <Language fontSize="small" />
+              )}
+            </IconButton>
 
             <AddressBar url={url ?? null} onNavigate={handleNavigate} />
 
@@ -497,34 +495,27 @@ export function Toolbar({
 
             <div className={css.ReloadAndView}>
               {articleView && (
-                <TextField
-                  select
-                  size="small"
-                  variant="standard"
+                <Dropdown
                   className={css.ArticleView}
                   name="article-view"
                   data-testid="article-view"
                   value={articleView.value}
-                  slotProps={{
-                    input: { disableUnderline: true },
-                    select: {
-                      SelectDisplayProps: {
-                        "aria-label": `Article view, ${articleViewLabel}`,
-                      },
-                      renderValue: (value) => (
-                        <>
-                          {value === "reader" ? (
-                            <ArticleOutlined className={css.ArticleViewIcon} />
-                          ) : (
-                            <ShortText className={css.ArticleViewIcon} />
-                          )}
-                          <span className={css.ArticleViewLabel}>
-                            {articleViewLabel}
-                          </span>
-                        </>
-                      ),
-                    },
+                  MenuProps={{ className: css.ArticleViewMenu }}
+                  SelectDisplayProps={{
+                    "aria-label": `Article view, ${articleViewLabel}`,
                   }}
+                  renderValue={(value) => (
+                    <>
+                      {value === "reader" ? (
+                        <ArticleOutlined className={css.ArticleViewIcon} />
+                      ) : (
+                        <ShortText className={css.ArticleViewIcon} />
+                      )}
+                      <span className={css.ArticleViewLabel}>
+                        {articleViewLabel}
+                      </span>
+                    </>
+                  )}
                   onChange={(event) => {
                     const view = event.target.value;
                     if (view === "summary" || view === "reader") {
@@ -534,7 +525,7 @@ export function Toolbar({
                 >
                   <MenuItem value="summary">Summary</MenuItem>
                   <MenuItem value="reader">Reader</MenuItem>
-                </TextField>
+                </Dropdown>
               )}
               {inTrash && entry && (
                 <>
@@ -542,7 +533,8 @@ export function Toolbar({
                     In Trash
                   </span>
                   <Button
-                    size="small"
+                    variant="contained"
+                    className={css.Restore}
                     ref={restoreButtonRef}
                     data-testid="restore-article"
                     disabled={libraryReadOnly || movingArticle}
@@ -554,35 +546,33 @@ export function Toolbar({
               )}
               {!inTrash && (
                 <>
-                  <Tooltip
-                    title={
-                      isLibraryReadOnly
-                        ? "This library is read-only"
-                        : reloading
-                          ? "Reload in progress..."
-                          : "Refresh"
-                    }
-                  >
-                    <span>
-                      <IconButton
-                        data-testid="refresh"
-                        size="small"
-                        onClick={reloading ? undefined : (reload ?? undefined)}
-                        disabled={!reload || isLibraryReadOnly}
-                        title={reloading ? "Reload in progress..." : "Refresh"}
-                        aria-label={
-                          reloading ? "Reload in progress..." : "Refresh"
+                  {/* The native macOS tooltip is the only one. A MUI Tooltip here
+                      would stack a second one on top of it. */}
+                  <span>
+                    <IconButton
+                      data-testid="refresh"
+                      size="large"
+                      onClick={reloading ? undefined : (reload ?? undefined)}
+                      disabled={!reload || isLibraryReadOnly}
+                      title={
+                        isLibraryReadOnly
+                          ? "This library is read-only"
+                          : reloading
+                            ? "Reload in progress..."
+                            : "Reload this page"
+                      }
+                      aria-label={
+                        reloading ? "Reload in progress..." : "Reload this page"
+                      }
+                    >
+                      <Refresh
+                        fontSize="small"
+                        className={
+                          reloading ? css.ReloadIconBusy : css.ReloadIcon
                         }
-                      >
-                        <Refresh
-                          fontSize="small"
-                          className={
-                            reloading ? css.ReloadIconBusy : css.ReloadIcon
-                          }
-                        />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
+                      />
+                    </IconButton>
+                  </span>
                   <span role="status" className={css.ScreenReaderOnly}>
                     {reloading ? "Reload in progress..." : ""}
                   </span>
@@ -592,23 +582,21 @@ export function Toolbar({
 
             {!inTrash && (
               <>
-                <Tooltip title="Share">
-                  <IconButton
-                    data-testid="share"
-                    ref={shareButtonRef}
-                    size="small"
-                    onClick={(event) => setShareAnchor(event.currentTarget)}
-                    disabled={!url}
-                    aria-label="Share"
-                    aria-haspopup="menu"
-                    aria-expanded={!!shareAnchor}
-                    aria-controls={
-                      shareAnchor ? "toolbar-share-menu" : undefined
-                    }
-                  >
-                    <IosShare fontSize="small" />
-                  </IconButton>
-                </Tooltip>
+                <IconButton
+                  title="Share"
+                  data-testid="share"
+                  ref={shareButtonRef}
+                  size="large"
+                  onClick={(event) => setShareAnchor(event.currentTarget)}
+                  disabled={!url}
+                  aria-label="Share"
+                  aria-haspopup="menu"
+                  aria-expanded={!!shareAnchor}
+                  aria-controls={shareAnchor ? "toolbar-share-menu" : undefined}
+                >
+                  <IosShare fontSize="small" />
+                </IconButton>
+
                 <Menu
                   id="toolbar-share-menu"
                   anchorEl={shareAnchor}
@@ -629,21 +617,6 @@ export function Toolbar({
                     Show QR code
                   </MenuItem>
                   <Divider />
-                  {entry && !inTrash && (
-                    <MenuItem
-                      data-testid="move-article-to-trash"
-                      disabled={libraryReadOnly || movingArticle}
-                      onClick={async () => {
-                        setShareAnchor(null);
-                        focusRestoreAfterMove.current = true;
-                        const moved = await changeTrashLocation(entry.id, true);
-                        if (!moved) focusRestoreAfterMove.current = false;
-                      }}
-                    >
-                      <DeleteOutlined fontSize="small" sx={{ mr: 1 }} />
-                      Move to Trash
-                    </MenuItem>
-                  )}
                   {embeddingStartupState !== "disabled" && (
                     <MenuItem
                       data-testid="pin-toggle"
@@ -668,8 +641,8 @@ export function Toolbar({
                         <PushPinOutlined fontSize="small" sx={{ mr: 1 }} />
                       )}
                       {entry?.isPinned
-                        ? "Remove from Shortcuts"
-                        : "Add to Shortcuts"}
+                        ? "Remove from Favorites"
+                        : "Add to Favorites"}
                     </MenuItem>
                   )}
                   <MenuItem
@@ -692,41 +665,50 @@ export function Toolbar({
                     )}
                     {entry?.isUnread ? "Mark as read" : "Mark as unread"}
                   </MenuItem>
+                  {entry && !inTrash && <Divider />}
+                  {entry && !inTrash && (
+                    <MenuItem
+                      data-testid="move-article-to-trash"
+                      disabled={libraryReadOnly || movingArticle}
+                      onClick={async () => {
+                        setShareAnchor(null);
+                        focusRestoreAfterMove.current = true;
+                        const moved = await changeTrashLocation(entry.id, true);
+                        if (!moved) focusRestoreAfterMove.current = false;
+                      }}
+                    >
+                      <DeleteOutlined fontSize="small" sx={{ mr: 1 }} />
+                      Move to Trash
+                    </MenuItem>
+                  )}
                 </Menu>
 
-                <Tooltip title="Article comment and bookmark">
-                  <span>
-                    <IconButton
-                      data-testid="bookmark-toggle"
-                      size="small"
-                      onClick={(event) => {
-                        if (!entry) return;
-                        event.currentTarget.focus({ preventScroll: true });
-                        setBookmarkAnchor({
-                          button: event.currentTarget,
-                          entryId: entry.id,
-                        });
-                      }}
-                      disabled={!entry}
-                      aria-label="Article comment and bookmark"
-                      aria-haspopup="dialog"
-                      aria-expanded={!!bookmarkAnchor}
-                      className={css.BookmarkButton}
-                    >
-                      <Bookmark
-                        fontSize="small"
-                        className={
-                          entry?.color ? colorCss[entry.color] : undefined
-                        }
-                        style={
-                          entry?.color
-                            ? { color: "var(--color-icon)" }
-                            : undefined
-                        }
-                      />
-                    </IconButton>
-                  </span>
-                </Tooltip>
+                <span title="Article comment and bookmark">
+                  <IconButton
+                    data-testid="bookmark-toggle"
+                    size="large"
+                    onClick={(event) => {
+                      if (!entry) return;
+                      event.currentTarget.focus({ preventScroll: true });
+                      setBookmarkAnchor({
+                        button: event.currentTarget,
+                        entryId: entry.id,
+                      });
+                    }}
+                    disabled={!entry}
+                    aria-label="Article comment and bookmark"
+                    aria-haspopup="dialog"
+                    aria-expanded={!!bookmarkAnchor}
+                    className={cx(
+                      css.BookmarkButton,
+                      entry?.color && colorCss[entry.color]
+                    )}
+                    data-bookmark-color={entry?.color ?? undefined}
+                  >
+                    <Bookmark fontSize="small" />
+                  </IconButton>
+                </span>
+
                 <Popover
                   transitionDuration={0}
                   open={
@@ -763,21 +745,20 @@ export function Toolbar({
             )}
 
             {onOpenInspector && !inTrash && (
-              <Tooltip title="Show article details">
-                <IconButton
-                  data-testid="article-details"
-                  size="small"
-                  ref={inspectorOpener}
-                  aria-label="Show article details"
-                  aria-haspopup="dialog"
-                  aria-expanded={!!inspectorOpen}
-                  onClick={onOpenInspector}
-                >
-                  <InfoOutlined fontSize="small" />
-                </IconButton>
-              </Tooltip>
+              <IconButton
+                title="Show article details"
+                data-testid="article-details"
+                size="large"
+                ref={inspectorOpener}
+                aria-label="Show article details"
+                aria-haspopup="dialog"
+                aria-expanded={!!inspectorOpen}
+                onClick={onOpenInspector}
+              >
+                <InfoOutlined fontSize="small" />
+              </IconButton>
             )}
-          </div>
+          </ToolbarCapsule>
 
           <Dialog
             open={embeddingStartupState !== "disabled" && pinDialog !== null}
@@ -800,7 +781,7 @@ export function Toolbar({
                 }}
               >
                 <DialogTitle id="article-shortcut-title">
-                  Add to Shortcuts
+                  Add to Favorites
                 </DialogTitle>
                 <DialogContent>
                   {pinError && <Alert severity="error">{pinError}</Alert>}
@@ -856,25 +837,26 @@ export function Toolbar({
 
       {embeddingStartupState !== "disabled" && (
         <Collapse in={!isSearchOpen} orientation="horizontal" timeout={0}>
-          <Tooltip
+          <span
             title={
               embeddingStartupState === "available"
-                ? "Show Search"
+                ? "Search library…"
                 : "Search unavailable"
             }
           >
-            <span>
-              <IconButton
-                data-testid="search"
-                size="small"
-                onClick={handleSearchToggle}
-                aria-label="Show Search"
-                disabled={embeddingStartupState !== "available"}
-              >
-                <Search fontSize="small" />
-              </IconButton>
+            <ToolbarCircleButton
+              data-testid="search"
+              onClick={handleSearchToggle}
+              aria-label="Search library…"
+              aria-describedby="search-opens-pane"
+              disabled={embeddingStartupState !== "available"}
+            >
+              <Search fontSize="small" />
+            </ToolbarCircleButton>
+            <span id="search-opens-pane" className={css.VisuallyHidden}>
+              Opens search pane
             </span>
-          </Tooltip>
+          </span>
         </Collapse>
       )}
     </div>

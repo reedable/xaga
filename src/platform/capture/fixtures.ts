@@ -130,8 +130,8 @@ export function createFixtures() {
     },
   ];
   const tags: Tag[] = [
-    { id: "projects", name: "Projects" },
-    { id: "outdoors", name: "Outdoors" },
+    { id: "projects", title: "Projects", __kind: "tag" },
+    { id: "outdoors", title: "Outdoors", __kind: "tag" },
   ];
   return {
     articles,

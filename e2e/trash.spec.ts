@@ -72,7 +72,12 @@ test("Trash preserves the current article while moving and restoring it", async 
     garden
   );
   await expect(restore).toBeEnabled();
-  await control(page, "button", "empty-trash").click();
+  const emptyTrash = control(page, "button", "empty-trash");
+  await expect(control(page, "button", "mark-all-read")).toHaveCount(0);
+  const rowBox = (await articleRow.boundingBox())!;
+  const emptyBox = (await emptyTrash.boundingBox())!;
+  expect(emptyBox.y).toBeGreaterThan(rowBox.y + rowBox.height);
+  await emptyTrash.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toHaveAccessibleName(/\S/);
   await expect(dialog).toContainText("1");
@@ -114,4 +119,45 @@ test("Inline Inspector shows Related and read-only tag assignments in Trash", as
   await expect(inspector).toBeHidden();
   await expect(details).toHaveCount(0);
   await expect(page.locator("[data-inspector-drawer]")).toBeHidden();
+});
+
+test("Restore is the same height as the Reader menu and takes the accent fill", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await selectFilter(page, "all");
+  await openArticle(page, garden);
+  await control(page, "button", "share").click();
+  await control(page, "menuitem", "move-article-to-trash").click();
+
+  const restore = control(page, "button", "restore-article");
+  await expect(restore).toBeVisible();
+  const height = async (locator: typeof restore) =>
+    (await locator.boundingBox())!.height;
+  const view = page.getByTestId("article-view");
+  expect(await height(restore)).toBeCloseTo(await height(view), 1);
+  expect(
+    await restore.evaluate((element) => getComputedStyle(element).fontSize)
+  ).toBe(
+    await view
+      .getByRole("combobox")
+      .evaluate((element) => getComputedStyle(element).fontSize)
+  );
+  expect(
+    await restore.evaluate(
+      (element) => getComputedStyle(element).backgroundColor
+    )
+  ).not.toBe("rgba(0, 0, 0, 0)");
+});
+
+test("the list footer is as tall as a Sidebar section header", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await selectFilter(page, "all");
+  const height = async (selector: string) =>
+    (await page.locator(selector).first().boundingBox())!.height;
+  expect(await height('[data-testid="list-footer"]')).toBe(
+    await height("[data-sidebar-section-header]")
+  );
 });

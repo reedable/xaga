@@ -424,10 +424,12 @@ export const entryTagChangeSchema = z.object({
 export const annotationTagChangeSchema = entryTagChangeSchema.extend({
   annotationId: z.string(),
 });
-export const tagSchema = z.object({
-  id: z.uuid({ version: "v4" }),
-  name: z.string().min(1),
-});
+export const tagSchema = z
+  .object({
+    id: z.uuid({ version: "v4" }),
+    name: z.string().min(1),
+  })
+  .transform(({ id, name }) => ({ id, title: name, __kind: "tag" as const }));
 export const tagSnapshotSchema = z.object({
   tags: z.array(tagSchema),
   renaming: z.array(z.uuid({ version: "v4" })),
@@ -483,6 +485,7 @@ export const CollectionFilterSchema = z.enum(COLLECTION_FILTERS);
 export const TagIdsSchema = z.array(z.uuid({ version: "v4" }));
 export const CountSchema = z.number().int().nonnegative();
 const CountsSchema = z.object({
+  entryCount: CountSchema,
   unreadCount: CountSchema,
   savedCount: CountSchema,
 });
@@ -618,6 +621,7 @@ export const SmartFolderSchema = z.object({
 });
 export const SmartFoldersSchema = z.array(SmartFolderSchema);
 export const SmartFolderEvaluationSchema = z.object({
+  entryCount: CountSchema,
   unreadCount: CountSchema,
   savedCount: CountSchema,
   entities: ListEntitiesSchema,

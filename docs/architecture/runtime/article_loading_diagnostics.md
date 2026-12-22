@@ -24,7 +24,7 @@ Every accepted notification also enters the shared [Error console](../interface/
 Console summaries outlive toast dismissal and can outlive the bounded diagnostic
 records they reference.
 
-Refresh is always visible beside Bookmark. During reload, its title and SR-only
+**Reload this page** is always visible beside Bookmark. During reload, its title and SR-only
 status report “Reload in progress...”; its icon rotates only when the motion
 preference permits it, following the [motion convention](../../conventions/interface/motion.md).
 The button remains enabled and additional activations are ignored until the

@@ -10,6 +10,8 @@ export type CollectionFilterContextValue = {
    * counts.
    */
   countKind: CountKind | null;
+  /** Whether collections show their article counts: under All, with the index open. */
+  countAll: boolean;
   libraryFilter: LibraryFilter;
   setLibraryFilter: (
     value: LibraryFilter | ((current: LibraryFilter) => LibraryFilter)

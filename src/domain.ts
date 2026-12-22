@@ -37,10 +37,11 @@ export type Reference<T extends ManagedEntity & { __kind: string }> = {
 
 // Common browsing contract for supplied or derived membership. A collection does not
 // require an independent persisted record, creation timestamp, or loaded member list.
-export type Collection = Entity &
-  Countable & {
-    readonly __kind: "feed" | "topic" | "site";
-  };
+// Feed, Topic, and Site carry their summary counts (Countable); a Tag's counts come
+// from the tag counts, which depend on the library index.
+export type Collection = Entity & {
+  readonly __kind: "feed" | "topic" | "site" | "tag";
+};
 
 // Managed collections have their own identity and lifecycle independent of their members.
 // They carry BOTH typed member references AND authoritative summary counts (Countable).
@@ -48,6 +49,7 @@ export type Collection = Entity &
 // authoritative count, so counts are real data — NOT derived from `members.length`.
 export type ManagedCollection<T extends ManagedEntity & { __kind: string }> =
   Collection &
+    Countable &
     ManagedEntity & {
       readonly __kind: "feed" | "topic";
       members: Reference<T>[];
@@ -63,7 +65,7 @@ export type EntryTagChange = {
 export type AnnotationTagChange = EntryTagChange & { annotationId: string };
 
 // Library-scoped organizational label; identity is independent of display name.
-export type Tag = { id: string; name: string };
+export type Tag = Collection & { readonly __kind: "tag" };
 export type TagMerge = {
   sourceId: string;
   destinationId: string;
@@ -109,10 +111,11 @@ export type Topic = ManagedCollection<Entry | Annotation | Note> &
   };
 
 // A Collection whose membership derives from stored article URLs, without its own record.
-export type Site = Collection & {
-  readonly __kind: "site";
-  id: string; // The normalized hostname; also used as the displayed title.
-};
+export type Site = Collection &
+  Countable & {
+    readonly __kind: "site";
+    id: string; // The normalized hostname; also used as the displayed title.
+  };
 
 // A loaded, content-bearing entry — Entry & Document; __kind stays "entry" (an Article IS an Entry).
 export type Article = Entry &
@@ -232,6 +235,10 @@ export function isSite(o: unknown): o is Site {
   );
 }
 
-export function isCollection(o: unknown): o is Feed | Topic | Site {
-  return isManagedCollection(o) || isSite(o);
+export function isTag(o: unknown): o is Tag {
+  return isEntity(o) && brandOf(o) === "tag";
+}
+
+export function isCollection(o: unknown): o is Feed | Topic | Site | Tag {
+  return isManagedCollection(o) || isSite(o) || isTag(o);
 }

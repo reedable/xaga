@@ -1,16 +1,12 @@
-import { Delete } from "@mui/icons-material";
-import {
-  Button,
-  ButtonBase,
-  Collapse,
-  IconButton,
-  Tooltip,
-  useMediaQuery,
-} from "@mui/material";
+import { Collapse, useMediaQuery } from "@mui/material";
+import { Button } from "../controls/Button";
+import { IconButton } from "../controls/IconButton";
+import { SwatchButton } from "../controls/SwatchButton";
 import { useState } from "react";
 import { COLOR_NAMES } from "../../colors";
 import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";
+import { TrashSymbol } from "../TrashSymbol";
 import css from "./AnnotationTooltip.module.css";
 
 /** Shared palette for passage highlights and whole-article markings. */
@@ -34,25 +30,18 @@ export function ColorSwatches({
   return (
     <div className={cx(css.ColorRow, pendingRemove && css.RemovePending)}>
       <div className={cx(css.SwatchTarget, css.Remove)}>
-        <Tooltip
-          title="Remove marking"
-          slotProps={{ transition: { timeout: 0 } }}
-        >
-          <span>
-            <IconButton
-              data-testid="remove-marking"
-              disableRipple
-              className={css.RemoveButton}
-              aria-label="Remove marking"
-              disabled={disabled || (color === null && !allowRemove)}
-              onClick={() =>
-                pendingRemove ? remove() : setPendingRemove(true)
-              }
-            >
-              <Delete />
-            </IconButton>
-          </span>
-        </Tooltip>
+        <span title="Remove marking">
+          <IconButton
+            data-testid="remove-marking"
+            className={css.RemoveButton}
+            aria-label="Remove marking"
+            disabled={disabled || (color === null && !allowRemove)}
+            onClick={() => (pendingRemove ? remove() : setPendingRemove(true))}
+          >
+            <TrashSymbol />
+          </IconButton>
+        </span>
+
         <Collapse
           in={pendingRemove}
           orientation="horizontal"
@@ -61,6 +50,7 @@ export function ColorSwatches({
         >
           <Button
             data-testid="confirm-remove"
+            color="error"
             disableRipple
             sx={{ transition: "none" }}
             disabled={disabled || !pendingRemove}
@@ -72,29 +62,30 @@ export function ColorSwatches({
         </Collapse>
       </div>
       {COLOR_NAMES.map((name) => (
-        <div key={name} className={css.SwatchTarget}>
-          <Tooltip title={name} slotProps={{ transition: { timeout: 0 } }}>
-            <ButtonBase
-              disableRipple
-              className={css.SwatchButton}
-              data-color={name}
-              aria-label={name}
-              aria-pressed={color === name}
-              disabled={disabled}
-              onClick={() => {
-                setPendingRemove(false);
-                onChange(name);
-              }}
-            >
-              <span
-                className={cx(
-                  css.Swatch,
-                  colorCss[name],
-                  name === color && css.Selected
-                )}
-              />
-            </ButtonBase>
-          </Tooltip>
+        <div
+          key={name}
+          className={cx(css.SwatchTarget, name === color && css.SelectedTarget)}
+        >
+          <SwatchButton
+            title={name}
+            className={css.SwatchButton}
+            data-color={name}
+            aria-label={name}
+            aria-pressed={color === name}
+            disabled={disabled}
+            onClick={() => {
+              setPendingRemove(false);
+              onChange(name);
+            }}
+          >
+            <span
+              className={cx(
+                css.Swatch,
+                colorCss[name],
+                name === color && css.Selected
+              )}
+            />
+          </SwatchButton>
         </div>
       ))}
     </div>

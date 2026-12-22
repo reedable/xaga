@@ -77,7 +77,8 @@ export async function scrollSidebarList(
   const list = page.getByTestId(`sidebar-${section}-list`);
   // Its viewport is still changing during the section's opening transition.
   await expect(
-    list.locator('xpath=ancestor::*[contains(@class, "MuiCollapse-root")]')
+    // The nearest one: the Sidebar's own width Collapse is another ancestor.
+    list.locator('xpath=ancestor::*[contains(@class, "MuiCollapse-root")][1]')
   ).toHaveClass(/MuiCollapse-entered/);
   await list.evaluate((list, edge) => {
     let viewport = list.parentElement;

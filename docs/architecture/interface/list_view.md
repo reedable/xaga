@@ -59,6 +59,32 @@ These are expected Xaga interactions to preserve when changing list loading,
 state-event handling, or navigation. They do not specify behavior for deletion
 of the underlying content.
 
+## Collection Edit button
+
+The Edit button in the ListView header is the one place that offers every action
+on the open collection, and the only one left when the Sidebar is hidden. It
+appears for a Feed, Topic, Site, and Smart Folder, and, with indexing on, for a
+History Collection and a Tag list that selects exactly one Tag. A list of several Tags, or of none, has no
+Edit button. Each Edit dialog offers a **Favorite destination**:
+
+- Feed, Topic, Site, and Tag: **No favorite** removes the favorite and a folder
+  moves it. Feed and Topic also offer Delete, and a Tag offers rename, merge, and
+  Delete with the confirmations of its row menu (`EditTagDialogs.tsx`).
+- History Collection: a name, a Favorite destination, and **Remove from
+  Favorites** while it is a favorite, the shape of the Site dialog
+  (`EditShortcutDialog.tsx`).
+- Smart Folder: its criteria (read-only in a read-only library), a destination
+  that moves it within Favorites, and Delete, which removes the definition with
+  its shortcut. It has no **No favorite**, because it exists only in Favorites.
+
+Read-only libraries disable every change.
+
+## Footer bulk actions
+
+The ListView footer holds the actions that apply to the whole list. In Trash it
+shows **Empty Trash**, styled as destructive, where other lists show **Mark all
+read**. An article-scoped list has no footer. Add later bulk actions to the footer.
+
 ## Date groups
 
 A ListView ordered newest first by effective date groups its rows by calendar
@@ -79,8 +105,10 @@ the collection, filter, or sort changes, so a filter that removes every row of a
 day removes its heading.
 
 The list renders with `GroupedVirtuoso`, which keeps virtualization and pins the
-current heading until the next group replaces it. A heading is an `h3`, so a
-screen reader finds it in reading order. It is not a focus stop: Up/Down moves
+current heading until the next group replaces it. A heading is an `h3` in the
+secondary text color, semibold at the macOS regular size (`0.8125rem`), with the
+rows' inset rule below it, so it reads quieter than the list title and the row
+titles. A screen reader finds it in reading order. It is not a focus stop: Up/Down moves
 between rows across day boundaries, and rows reserve `scroll-margin-top` for the
 pinned heading so a focused row stays visible. Selection, keyboard navigation,
 and scroll restoration continue to use row identity, which the heading does not
@@ -125,7 +153,7 @@ Sidebar tags sort alphanumerically by their current display names, ignoring case
 and ordering numbers naturally (Tag 2 before Tag 10). Sorting changes the display order, not the order saved in the registry.
 
 The header menu remains open while toggling Tags, applying each choice
-immediately. Choosing another collection closes it and leaves Tags browsing.
+immediately. Choosing anything other than a tag closes it and leaves Tags browsing.
 Sidebar rows expose their selected state through `aria-current` and keyboard
 activation; the header uses MUI's keyboard-operable multi-select options.
 Browsing is available read-only.
@@ -232,7 +260,7 @@ History is opt-in for each library. Today, YTD, and prior-year Collections use
 local calendar boundaries. Last 7 days and Last 30 days use elapsed time.
 Each result is ordered by the article’s latest qualifying visit. History
 Collections follow the collection filter, so Unread lists visited articles that were
-marked unread again. The library filter's words apply before the History page limit.
+marked unread again. The library filter's words apply to the History Collection like any other filter.
 
 Opening a History Collection or shortcut changes the browsing view. Opening an
 article from it preserves that origin on the route, including during saved

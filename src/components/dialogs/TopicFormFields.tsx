@@ -1,6 +1,7 @@
 /* oxlint-disable react/only-export-components -- the form hook and fields are one shared unit */
 import { Add, Remove } from "@mui/icons-material";
-import { Box, IconButton, TextField, Tooltip, Typography } from "@mui/material";
+import { Box, TextField, Typography } from "@mui/material";
+import { IconButton } from "../controls/IconButton";
 import { useCallback, useState } from "react";
 import ShortcutDestination, {
   useShortcutSelection,
@@ -123,16 +124,16 @@ export function TopicFormFields({
           Similarity threshold
         </Typography>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <Tooltip title="Decrease threshold">
-            <IconButton
-              size="small"
-              onClick={decrement}
-              disabled={busy || entitySaved}
-              aria-label="Decrease threshold"
-            >
-              <Remove fontSize="small" />
-            </IconButton>
-          </Tooltip>
+          <IconButton
+            title="Decrease threshold"
+            size="small"
+            onClick={decrement}
+            disabled={busy || entitySaved}
+            aria-label="Decrease threshold"
+          >
+            <Remove fontSize="small" />
+          </IconButton>
+
           <TextField
             value={form.thresholdString}
             onChange={(event) => form.setThresholdString(event.target.value)}
@@ -144,16 +145,16 @@ export function TopicFormFields({
             sx={{ width: "5rem" }}
             slotProps={{ htmlInput: { style: { textAlign: "center" } } }}
           />
-          <Tooltip title="Increase threshold">
-            <IconButton
-              size="small"
-              onClick={increment}
-              disabled={busy || entitySaved}
-              aria-label="Increase threshold"
-            >
-              <Add fontSize="small" />
-            </IconButton>
-          </Tooltip>
+
+          <IconButton
+            title="Increase threshold"
+            size="small"
+            onClick={increment}
+            disabled={busy || entitySaved}
+            aria-label="Increase threshold"
+          >
+            <Add fontSize="small" />
+          </IconButton>
         </Box>
       </Box>
     </>

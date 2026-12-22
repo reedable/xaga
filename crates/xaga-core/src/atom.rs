@@ -550,7 +550,7 @@ pub fn atom_to_xml(feed: &Atom) -> Result<Vec<u8>, String> {
 /// entries by fetching the self-link URL.
 pub(crate) fn feed_to_atom(feed: &Feed) -> Atom {
     let mut self_link = atom_persistence::Link::default();
-    self_link.set_href(xml_attr_encode(&feed.url));
+    self_link.set_href(feed.url.clone());
     self_link.set_rel("self");
 
     let mut atom = Atom::default();
@@ -631,7 +631,14 @@ pub(crate) fn self_link_url(feed: &Atom) -> Option<String> {
     feed.links()
         .iter()
         .find(|l| l.rel() == "self")
-        .map(|l| l.href().to_string())
+        .map(|l| repair_escaped_ampersands(l.href()))
+}
+
+/// Earlier versions encoded the feed address twice before saving, so a file can
+/// hold `&amp;` where the address has `&`. No feed address contains the text
+/// `&amp;`, so restoring it lets the feed be refreshed and removed by its address.
+fn repair_escaped_ampersands(url: &str) -> String {
+    url.replace("&amp;", "&")
 }
 
 /// Replace the fetch address when re-adding an existing feed under the same ID.
@@ -640,7 +647,7 @@ pub(crate) fn set_self_link_url(feed: &mut Atom, url: &str) {
     links.retain(|link| link.rel() != "self");
     let mut link = atom_persistence::Link::default();
     link.set_rel("self");
-    link.set_href(xml_attr_encode(url));
+    link.set_href(url);
     links.push(link);
     feed.set_links(links);
 }
@@ -935,17 +942,6 @@ fn incoming_title<'a>(title: &'a Option<atom_parser::model::Text>, fallback: &'a
         .unwrap_or(fallback)
 }
 
-/// Encode a URL string for use as an XML attribute value.
-/// `atom_persistence`/`quick_xml` writes href values verbatim, so bare `&` must be
-/// pre-encoded as `&amp;` here; the XML parser decodes them back when reading.
-fn xml_attr_encode(s: &str) -> String {
-    if s.contains('&') {
-        s.replace('&', "&amp;")
-    } else {
-        s.to_string()
-    }
-}
-
 /// Normalise every HTTP(S) link `href` on an entry in-place.
 /// Falls back to the raw href when `normalize_url` rejects the URL.
 /// Used as a shared helper by `to_atom_entry`.
@@ -960,7 +956,7 @@ fn normalize_entry_links(entry: &mut AtomEntry) {
             } else {
                 l.href().to_string()
             };
-            link.set_href(xml_attr_encode(&raw));
+            link.set_href(raw);
             link
         })
         .collect();
@@ -1081,6 +1077,46 @@ fn merge_entries(feed: &mut Atom, new_entries: Vec<AtomEntry>) -> Vec<AtomEntry>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feed_url_with_ampersands_reads_back_unchanged_in_memory_and_after_saving() {
+        let url = "https://www.example.com/feeds?keyword=headlines&channel=news&type=news";
+        let feed = Feed {
+            article_view: None,
+            id: "feed".into(),
+            url: url.into(),
+            title: String::new(),
+            created_at: String::new(),
+            updated_at: None,
+            summary: None,
+            is_pinned: false,
+            entry_count: 0,
+            unread_count: 0,
+            saved_count: 0,
+            members: vec![],
+            member_ids: None,
+        };
+        let atom = feed_to_atom(&feed);
+        assert_eq!(atom_to_feed("feed", &atom, 0, 0, String::new()).url, url);
+        let saved = atom_to_xml(&atom).unwrap();
+        let reopened = parse_atom(std::str::from_utf8(&saved).unwrap()).unwrap();
+        assert_eq!(
+            atom_to_feed("feed", &reopened, 0, 0, String::new()).url,
+            url
+        );
+    }
+
+    #[test]
+    fn feed_url_saved_with_doubly_encoded_ampersands_is_repaired_on_read() {
+        let saved = r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>feed</id><title>Feed</title>
+            <updated>2026-01-01T00:00:00Z</updated>
+            <link rel="self" href="https://example.com/feed?a=1&amp;amp;b=2"/></feed>"#;
+        let atom = parse_atom(saved).unwrap();
+        assert_eq!(
+            self_link_url(&atom).as_deref(),
+            Some("https://example.com/feed?a=1&b=2")
+        );
+    }
 
     #[test]
     fn feed_deletion_survives_round_trip_and_changed_upstream_id() {

@@ -4,13 +4,12 @@ import {
   Alert,
   FormControlLabel,
   Switch,
-  Button,
   Chip,
-  IconButton,
   TextField,
-  Tooltip,
   Typography,
 } from "@mui/material";
+import { Button } from "../controls/Button";
+import { IconButton } from "../controls/IconButton";
 import { useEffect, useId, useState } from "react";
 import { useSettings } from "../../hooks/useSettings";
 import { useErrorSink } from "../../hooks/useErrorSink";
@@ -180,11 +179,9 @@ export function PrivacySettings() {
                 key={domain}
                 label={domain}
                 deleteIcon={
-                  <Tooltip title={`Remove ${domain}`}>
-                    <IconButton size="small">
-                      <Close fontSize="inherit" />
-                    </IconButton>
-                  </Tooltip>
+                  <IconButton title={`Remove ${domain}`} size="small">
+                    <Close fontSize="inherit" />
+                  </IconButton>
                 }
                 onDelete={() => handleRemove(domain)}
                 variant="outlined"

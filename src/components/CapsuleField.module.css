@@ -1,0 +1,19 @@
+/* A standard-variant MUI field drawn as an outlined capsule. Apply it to the
+   field or to an element that contains it. Callers set the field's inline
+   padding, height and background. */
+.CapsuleField {
+  :global(.MuiInputBase-root) {
+    border: 0.0625rem solid var(--control-border);
+    border-radius: var(--radius-capsule);
+    font-size: 0.9375rem;
+  }
+
+  :global(.MuiInputBase-root)::before,
+  :global(.MuiInputBase-root)::after {
+    display: none;
+  }
+
+  :global(.MuiInputBase-input) {
+    padding-block: 0.3125rem;
+  }
+}
