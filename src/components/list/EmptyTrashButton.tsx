@@ -52,6 +52,7 @@ export function EmptyTrashButton({
     <>
       <Button
         data-testid="empty-trash"
+        color="error"
         disabled={readOnly || busy}
         onClick={prepare}
       >

@@ -79,6 +79,12 @@ Edit button. Each Edit dialog offers a **Favorite destination**:
 
 Read-only libraries disable every change.
 
+## Footer bulk actions
+
+The ListView footer holds the actions that apply to the whole list. In Trash it
+shows **Empty Trash**, styled as destructive, where other lists show **Mark all
+read**. A list of one article has no footer. Add later bulk actions to the footer.
+
 ## Date groups
 
 A ListView ordered newest first by effective date groups its rows by calendar

@@ -72,7 +72,12 @@ test("Trash preserves the current article while moving and restoring it", async 
     garden
   );
   await expect(restore).toBeEnabled();
-  await control(page, "button", "empty-trash").click();
+  const emptyTrash = control(page, "button", "empty-trash");
+  await expect(control(page, "button", "mark-all-read")).toHaveCount(0);
+  const rowBox = (await articleRow.boundingBox())!;
+  const emptyBox = (await emptyTrash.boundingBox())!;
+  expect(emptyBox.y).toBeGreaterThan(rowBox.y + rowBox.height);
+  await emptyTrash.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toHaveAccessibleName(/\S/);
   await expect(dialog).toContainText("1");

@@ -644,10 +644,6 @@ export function EntityList({
           </div>
         ))}
 
-      {!showingStartupView && selectedScope.id === TRASH.id && (
-        <EmptyTrashButton readOnly={readOnly} onDeleted={clearDeletedArticle} />
-      )}
-
       <div>
         <Collapse in={!showingStartupView && loading}>
           <LinearProgress
@@ -774,16 +770,23 @@ export function EntityList({
 
       {!showingStartupView && !articleScopeId && (
         <div className={css.Toolbar}>
-          {/* The label says what the button does; the tooltip only explains why it is disabled. */}
-          <span title={readOnly ? "This library is read-only" : undefined}>
-            <Button
-              data-testid="mark-all-read"
-              disabled={readOnly || selectedScope.id === TRASH.id}
-              onClick={handleMarkEntriesRead}
-            >
-              Mark all read
-            </Button>
-          </span>
+          {selectedScope.id === TRASH.id ? (
+            <EmptyTrashButton
+              readOnly={readOnly}
+              onDeleted={clearDeletedArticle}
+            />
+          ) : (
+            /* The label says what the button does; the tooltip only explains why it is disabled. */
+            <span title={readOnly ? "This library is read-only" : undefined}>
+              <Button
+                data-testid="mark-all-read"
+                disabled={readOnly}
+                onClick={handleMarkEntriesRead}
+              >
+                Mark all read
+              </Button>
+            </span>
+          )}
         </div>
       )}
     </div>
