@@ -7,7 +7,8 @@ import { isLibraryFilterSet } from "../../libraryFilter";
 import cx from "../../utils/cx";
 import css from "./SidebarFilterControl.module.css";
 
-/** Shows and hides the filter panel, and marks an active filter. */
+/** Shows and hides the filter panel. While the panel is closed, a dot marks an
+ *  active filter; the open panel shows the filter itself. */
 export default function SidebarFilterControl({
   ref,
   className,
@@ -40,7 +41,7 @@ export default function SidebarFilterControl({
       aria-expanded={open}
       onClick={onToggle}
     >
-      <Badge color="primary" variant="dot" invisible={!active}>
+      <Badge color="primary" variant="dot" invisible={!active || open}>
         <FilterList fontSize="small" />
       </Badge>
     </IconButton>
