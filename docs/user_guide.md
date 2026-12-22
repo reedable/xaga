@@ -342,7 +342,7 @@ unless you choose another list.
 
 ## Filter collections and items
 
-Click **Filter collections and items**, immediately left of **Refresh** at the top
+Click **Filter collections and items**, immediately right of **Refresh** at the top
 of the sidebar, to show the filter panel above **All items**, and choose what to
 show. Your choice applies to the sidebar and to the open list together:
 
@@ -413,7 +413,7 @@ can show 0 and open an empty list. Tags do not match names, and **All**,
 
 Remove a tag with its remove control, or press Backspace in the empty box. The
 filter stays set while you browse, and the dot on the filter button shows that
-it is on. **Trash** and article favorites are not filtered. With **Index
+it is on while the panel is closed. **Trash** and article favorites are not filtered. With **Index
 documents** off, words still filter the open list, but tags are unavailable and
 the sidebar shows no numbers.
 
