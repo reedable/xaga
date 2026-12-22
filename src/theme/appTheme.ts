@@ -25,6 +25,13 @@ const buttonSize = {
   large: { minHeight: "1.75rem", padding: "0 0.875rem", fontSize: "0.8125rem" },
 };
 
+/** A Button's border takes 0.0625rem of each side's padding. */
+const buttonPadding = {
+  small: { ...buttonSize.small, padding: "0 0.5625rem" },
+  medium: { ...buttonSize.medium, padding: "0 0.6875rem" },
+  large: { ...buttonSize.large, padding: "0 0.8125rem" },
+};
+
 /**
  * Icon button sizes: square, at the macOS regular and large control heights,
  * and the 2rem toolbar button. Small and medium icon buttons hold an icon and
@@ -56,7 +63,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
     typography: {
       fontFamily:
         'system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif',
-      button: { textTransform: "none", fontWeight: 500 },
+      button: { textTransform: "none", fontWeight: 400 },
     },
     components: {
       MuiPaper: {
@@ -103,12 +110,50 @@ export function createAppTheme(mode: ThemeMode): Theme {
           },
         },
       },
+      MuiButtonBase: {
+        // macOS buttons have no ripple.
+        defaultProps: { disableRipple: true },
+      },
       MuiButton: {
         styleOverrides: {
-          root: { borderRadius: "var(--radius-capsule)", lineHeight: 1.25 },
-          sizeSmall: buttonSize.small,
-          sizeMedium: buttonSize.medium,
-          sizeLarge: buttonSize.large,
+          // A macOS push button: a raised bezel with no hover change, a darker
+          // fill while pressed, an accent focus ring from the keyboard, and the
+          // accent fill for the default (contained) button.
+          root: ({ ownerState, theme }) => {
+            const filled = ownerState.variant === "contained";
+            const plain =
+              ownerState.color === "primary" || ownerState.color === "inherit";
+            return {
+              borderRadius: "var(--radius-capsule)",
+              lineHeight: 1.25,
+              // The border takes the place of the padding it adds, so the
+              // button keeps the macOS width.
+              border: "0.0625rem solid transparent",
+              transition: "none",
+              "&:active": { filter: "brightness(0.9)" },
+              "&.Mui-focusVisible": {
+                outline:
+                  "0.1875rem solid color-mix(in srgb, var(--accent) 50%, transparent)",
+                outlineOffset: 0,
+              },
+              "&.Mui-disabled": { opacity: 0.5 },
+              ...(filled
+                ? {
+                    boxShadow: "none",
+                    "&:hover": { boxShadow: "none" },
+                  }
+                : {
+                    backgroundColor: "var(--surface-raised)",
+                    borderColor: "var(--control-border)",
+                    boxShadow: "var(--control-shadow)",
+                    color: plain ? theme.palette.text.primary : undefined,
+                    "&:hover": { backgroundColor: "var(--surface-raised)" },
+                  }),
+            };
+          },
+          sizeSmall: buttonPadding.small,
+          sizeMedium: buttonPadding.medium,
+          sizeLarge: buttonPadding.large,
         },
       },
       MuiToggleButton: {
