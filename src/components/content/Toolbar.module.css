@@ -61,6 +61,12 @@
   white-space: nowrap;
 }
 
+/* The capsule is 2rem tall and Restore 1.5rem, which leaves 0.25rem above and
+   below; the end gets the same. */
+.Restore {
+  margin-inline-end: 0.25rem;
+}
+
 /* The macOS regular pop-up button: 1.5rem including the capsule's outline. */
 .AddressBar .ArticleView {
   font-size: 0.8125rem;
