@@ -769,7 +769,7 @@ export function EntityList({
       )}
 
       {!showingStartupView && !articleScopeId && (
-        <div className={css.Toolbar}>
+        <div data-testid="list-footer" className={css.Toolbar}>
           {selectedScope.id === TRASH.id ? (
             <EmptyTrashButton
               readOnly={readOnly}

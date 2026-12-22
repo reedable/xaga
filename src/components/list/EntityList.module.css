@@ -249,11 +249,16 @@
     }
   }
 
+  /* The same 2.5rem as a Sidebar section header, border included, so the two
+     top lines meet. */
   .Toolbar {
+    align-items: center;
     border-top: var(--border);
     display: flex;
+    flex-shrink: 0;
+    height: 2.5rem;
     justify-content: space-between;
-    padding: 0.5rem 0.75rem;
+    padding-inline: 0.75rem;
   }
 }
 

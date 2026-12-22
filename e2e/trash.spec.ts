@@ -149,3 +149,15 @@ test("Restore is the same height as the Reader menu and takes the accent fill", 
     )
   ).not.toBe("rgba(0, 0, 0, 0)");
 });
+
+test("the list footer is as tall as a Sidebar section header", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await selectFilter(page, "all");
+  const height = async (selector: string) =>
+    (await page.locator(selector).first().boundingBox())!.height;
+  expect(await height('[data-testid="list-footer"]')).toBe(
+    await height("[data-sidebar-section-header]")
+  );
+});
