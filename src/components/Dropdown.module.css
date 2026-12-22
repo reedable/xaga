@@ -67,6 +67,10 @@
     width: 0;
   }
 
+  &.FitMenu :global(.MuiPaper-root) {
+    width: max-content;
+  }
+
   :global(.MuiMenuItem-root) {
     gap: 0.5rem;
     overflow-wrap: anywhere;

@@ -17,9 +17,9 @@ function pixelDeclarations(page: Page) {
           // The title bar clears the macOS window controls, which do not scale.
           if (!/TrafficLightSpacer|TitleBar/.test(rule.selectorText))
             for (const property of rule.style) {
-              // The title bar's own sizes clear the macOS window controls.
+              // The title bar's own sizes, and where the window controls sit, are px.
               if (
-                /^((-webkit-)?(border|outline|box-shadow)|--titlebar-|--border|--.*(outline|shadow|radius))/i.test(
+                /^((-webkit-)?(border|outline|box-shadow)|--titlebar-|--traffic-light-|--border|--.*(outline|shadow|radius))/i.test(
                   property
                 )
               )

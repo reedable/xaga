@@ -31,8 +31,7 @@ try {
       }
     });
     const page = await context.newPage();
-    const reader = (page) =>
-      page.getByTitle("Entry reader", { exact: true }).contentFrame();
+    const reader = (page) => page.getByTestId("entry-reader").contentFrame();
     await mkdir(output, { recursive: true });
     async function selectFilter(filter) {
       await page.getByTestId("sidebar-filter-trigger").click();

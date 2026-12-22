@@ -116,6 +116,8 @@
     margin: 0 0.5rem;
     min-height: 1.875rem;
     padding-block: 0.25rem;
+    /* With the margin, icons start 0.75rem in, level with the section chevrons. */
+    padding-inline: 0.25rem;
     width: auto;
 
     &:hover {

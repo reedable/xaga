@@ -634,7 +634,8 @@ mod tests {
         // Every entry is listed, beyond one scan batch, newest first.
         assert_eq!(visits.len(), SCAN_BATCH + 1);
         assert!(visits.windows(2).all(|pair| pair[0] > pair[1]));
-        assert_eq!(visits.last().unwrap().entry_id, "entry1");
+        assert_eq!(visits[visits.len() - 1].entry_id, "entry0");
+        assert_eq!(visits[visits.len() - 2].entry_id, "entry1");
         fs::remove_file(library::entry_path(library, "entry1")).unwrap();
         let remaining = list_visits(library, period, None).await.unwrap();
         assert!(remaining.iter().all(|visit| visit.entry_id != "entry1"));

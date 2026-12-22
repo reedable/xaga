@@ -47,11 +47,8 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
   const refreshBox = (await refresh.boundingBox())!;
   expect(triggerBox.y).toBe(refreshBox.y);
   expect(triggerBox.height).toBe(refreshBox.height);
-  const backBox = (await control(page, "button", "back").boundingBox())!;
-  const forwardBox = (await control(page, "button", "forward").boundingBox())!;
-  expect(refreshBox.x - (triggerBox.x + triggerBox.width)).toBe(
-    forwardBox.x - (backBox.x + backBox.width)
-  );
+  // Refresh comes first, then the filter, and the buttons of the capsule touch.
+  expect(triggerBox.x - (refreshBox.x + refreshBox.width)).toBe(0);
   await expect(trigger).toHaveAttribute("title", /Library filter/);
 
   await control(page, "button", "add-feed").click();

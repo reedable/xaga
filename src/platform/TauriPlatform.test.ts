@@ -670,7 +670,7 @@ it("reads one count per History period and lists a period under the filter", asy
     platform.countHistoryEntries(signal, periods, asOf)
   ).rejects.toThrow();
 
-  invokeMock.mockResolvedValueOnce({ entries: [], next: null });
+  invokeMock.mockResolvedValueOnce([]);
   await platform.listHistoryEntries(signal, periods[0], asOf, "unread", "");
   expect(invokeMock).toHaveBeenLastCalledWith("list_history_entries", {
     period: periods[0],

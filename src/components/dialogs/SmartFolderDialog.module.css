@@ -50,17 +50,21 @@
   outline: 0.125rem solid transparent;
   outline-offset: 0.0625rem;
   padding: 0.25rem 0.75rem;
+  position: relative;
   white-space: nowrap;
 }
 
-/* Hidden from view but still a focusable, announced radio. */
+/* Transparent but still a focusable, announced radio. It covers its segment, so
+   a click anywhere in the segment chooses it. */
 .Input {
-  height: 0.0625rem;
-  margin: -0.0625rem;
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
   opacity: 0;
-  overflow: hidden;
   position: absolute;
-  width: 0.0625rem;
+  width: 100%;
+  z-index: 1;
 }
 
 .Swatches {

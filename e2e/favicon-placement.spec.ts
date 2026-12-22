@@ -9,11 +9,14 @@ async function placement(page: import("@playwright/test").Page) {
       .closest("[class*='Capsule']")!
       .getBoundingClientRect();
     const icon = button.querySelector("img, svg")!.getBoundingClientRect();
+    // In a narrow reading pane the capsule wraps onto a second row of buttons,
+    // so the icon is centered on its own row, the one the button occupies.
+    const row = button.getBoundingClientRect();
     return {
       iconCenter: icon.top + icon.height / 2,
-      capsuleCenter: capsule.top + capsule.height / 2,
+      capsuleCenter: row.top + row.height / 2,
       insideTop: icon.top - capsule.top,
-      insideBottom: capsule.bottom - icon.bottom,
+      insideBottom: row.bottom - icon.bottom,
       insideLeft: icon.left - capsule.left,
     };
   });
@@ -30,7 +33,12 @@ for (const width of [1400, 900, 520]) {
       control(page, "button", "original-site").locator("img")
     ).toBeVisible();
     for (const title of [withIcon, withoutIcon]) {
-      if (title === withoutIcon) await openArticle(page, withoutIcon);
+      if (title === withoutIcon) {
+        // Below the drawer width the open article covers the list.
+        const close = page.getByRole("button", { name: "Close article" });
+        if (await close.isVisible()) await close.click();
+        await openArticle(page, withoutIcon);
+      }
       const box = await placement(page);
       // The 0.0625rem outline is drawn over the capsule's edge.
       expect(box.iconCenter, title).toBeCloseTo(box.capsuleCenter, 1);

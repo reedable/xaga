@@ -37,6 +37,9 @@ export type DropdownProps<T> = Omit<
   /** The regular control size, `1.5rem` tall with `0.8125rem` text, as a
    *  Button. The default is the larger field used by form dropdowns. */
   compact?: boolean;
+  /** Size the menu to its longest option instead of the field's width, for a
+   *  short list under a narrow field. */
+  fitMenu?: boolean;
 };
 
 /** Every dropdown in the app: single-choice, multiple-choice (`multiple`), or
@@ -47,6 +50,7 @@ export default function Dropdown<T = unknown>({
   className,
   label,
   compact,
+  fitMenu,
   labelId,
   inputProps,
   native,
@@ -87,7 +91,7 @@ export default function Dropdown<T = unknown>({
         }
         MenuProps={{
           ...MenuProps,
-          className: cx(css.Menu, MenuProps?.className),
+          className: cx(css.Menu, fitMenu && css.FitMenu, MenuProps?.className),
         }}
         {...props}
       />

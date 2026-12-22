@@ -32,6 +32,9 @@ type EventValue<K extends EventName> = Parameters<
   Parameters<Platform[K]>[0]
 >[0];
 
+/** A recorded visit to an article. */
+type HistoryVisit = { entryId: string; visitedAt: string };
+
 export class MockPlatform implements Platform {
   private errorConsole: import("../../errorConsole").ErrorConsoleSnapshot = {
     groups: [],
@@ -560,10 +563,9 @@ export class MockPlatform implements Platform {
       }
     );
   };
-  private historyVisits: import("../../readingHistory").HistoryPosition[] =
-    JSON.parse(
-      globalThis.localStorage?.getItem("capture-history-visits") ?? "[]"
-    );
+  private historyVisits: HistoryVisit[] = JSON.parse(
+    globalThis.localStorage?.getItem("capture-history-visits") ?? "[]"
+  );
   private historyPosition: import("../../readingHistory").HistoryNavigationPosition =
     JSON.parse(
       globalThis.localStorage?.getItem("capture-history-position") ??
@@ -698,16 +700,10 @@ export class MockPlatform implements Platform {
       start = new Date(period.year, 0, 1);
       end = new Date(new Date(period.year + 1, 0, 1).valueOf() - 1);
     }
-    const compare = (
-      left: import("../../readingHistory").HistoryPosition,
-      right: import("../../readingHistory").HistoryPosition
-    ) =>
+    const compare = (left: HistoryVisit, right: HistoryVisit) =>
       right.visitedAt.localeCompare(left.visitedAt) ||
       right.entryId.localeCompare(left.entryId);
-    const latest = new Map<
-      string,
-      import("../../readingHistory").HistoryPosition
-    >();
+    const latest = new Map<string, HistoryVisit>();
     for (const visit of this.historyVisits) {
       const timestamp = new Date(visit.visitedAt);
       if (timestamp < start || timestamp > end) continue;

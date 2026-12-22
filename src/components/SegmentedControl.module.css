@@ -38,6 +38,8 @@
     margin: 0;
     opacity: 0;
     cursor: pointer;
+    /* Above the label text, which is positioned to sit over the thumb. */
+    z-index: 1;
   }
 
   span {

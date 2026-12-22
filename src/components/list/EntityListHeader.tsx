@@ -387,6 +387,7 @@ export function EntityListHeader({
         <div className={css.SortSelect}>
           <Dropdown<TopicSort>
             compact
+            fitMenu
             fullWidth
             SelectDisplayProps={{
               "aria-label": "Topic sort",

@@ -128,7 +128,7 @@
 
     /* The sort control fits its label; Dropdown owns its look. */
     .SortSelect {
-      margin: 0.75rem 1.25rem 0.5rem;
+      margin: 0.75rem 1.25rem 0;
 
       :global(.MuiFormControl-root) {
         width: auto;
