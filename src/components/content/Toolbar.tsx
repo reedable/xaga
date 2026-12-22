@@ -720,17 +720,7 @@ export function Toolbar({
                       )}
                       data-bookmark-color={entry?.color ?? undefined}
                     >
-                      <Bookmark
-                        fontSize="small"
-                        className={
-                          entry?.color ? colorCss[entry.color] : undefined
-                        }
-                        style={
-                          entry?.color
-                            ? { color: "var(--color-icon)" }
-                            : undefined
-                        }
-                      />
+                      <Bookmark fontSize="small" />
                     </IconButton>
                   </span>
                 </Tooltip>

@@ -179,28 +179,59 @@
   outline: 0.125rem solid currentColor;
 }
 
-/* A saved color shows as a tinted circle. */
+/* A bookmarked article fills the button with its color, as a toggled-on button
+   fills in Mail. The fills are the macOS system colors, brighter in dark mode. */
 .BookmarkButton[data-bookmark-color] {
-  --tint: color-mix(in srgb, var(--color-icon) 18%, var(--surface-chrome));
-  background-image: radial-gradient(
-    closest-side,
-    var(--tint) 85%,
-    color-mix(in srgb, var(--tint) 25%, transparent)
-  );
-}
-
-/* While its popover is open, the button is a solid accent circle with a white
-   icon, as the sidebar filter button is. This wins over a saved color's tint. */
-.BookmarkButton[aria-expanded="true"] {
-  background-color: var(--accent-fill);
-  background-image: none;
+  --on-fill: #fff;
+  background-color: var(--fill);
 
   &:hover {
-    background-color: var(--accent-fill);
+    background-color: var(--fill);
   }
 
   svg {
-    color: #fff;
+    color: var(--on-fill);
+  }
+
+  &[data-bookmark-color="red"] {
+    --fill: #ff3b30;
+  }
+  &[data-bookmark-color="orange"] {
+    --fill: #ff9500;
+  }
+  &[data-bookmark-color="yellow"] {
+    --fill: #ffcc00;
+    --on-fill: #1a1a1a;
+  }
+  &[data-bookmark-color="green"] {
+    --fill: #34c759;
+  }
+  &[data-bookmark-color="blue"] {
+    --fill: #007aff;
+  }
+  &[data-bookmark-color="violet"] {
+    --fill: #af52de;
+  }
+}
+
+:global([data-theme="dark"]) .BookmarkButton[data-bookmark-color] {
+  &[data-bookmark-color="red"] {
+    --fill: #ff453a;
+  }
+  &[data-bookmark-color="orange"] {
+    --fill: #ff9f0a;
+  }
+  &[data-bookmark-color="yellow"] {
+    --fill: #ffd60a;
+  }
+  &[data-bookmark-color="green"] {
+    --fill: #30d158;
+  }
+  &[data-bookmark-color="blue"] {
+    --fill: #0a84ff;
+  }
+  &[data-bookmark-color="violet"] {
+    --fill: #bf5af2;
   }
 }
 
