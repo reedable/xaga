@@ -212,7 +212,7 @@ the article list from `20rem` to `30rem`. To resize with the keyboard, Tab to th
 edge, then use **←** and **→**. **Home** selects the minimum width and **End**
 selects the maximum.
 
-Choose **Search library…** in the reading pane toolbar to open search and search your library. When
+Choose **Search Library…** in the reading pane toolbar to open search and search your library. When
 there is room beside the article, Search appears inline. With less room, Search
 opens in a drawer on the right. Resizing the window or columns preserves your
 query, results, and open article. Press **Escape**, use the Search clear button,
