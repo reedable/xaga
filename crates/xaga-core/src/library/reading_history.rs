@@ -1,8 +1,7 @@
 //! Authoritative visit timestamps. The library writer owns changes to these files.
 
 use std::{
-    cmp::Reverse,
-    collections::{BTreeSet, BinaryHeap},
+    collections::BTreeSet,
     fs::{self, ReadDir},
     io::{self, ErrorKind},
     ops::Range,
@@ -24,7 +23,8 @@ use crate::{
 pub mod navigation;
 pub(super) use navigation::finish_pending as finish_navigation;
 
-const PAGE_SIZE: usize = 128;
+/// Visit directories read per blocking task, so a large History does not hold one.
+const SCAN_BATCH: usize = 128;
 
 /// Time-based Collections supported by Reading History.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -260,20 +260,16 @@ pub(crate) fn remove_visits(
     Ok(())
 }
 
-/// Read up to one page of the latest qualifying visit per entry. The exclusive
-/// cursor applies to each entry’s latest qualifying visit, so older visits
-/// cannot make the same entry reappear on a later page.
+/// Read the latest qualifying visit of every entry, newest first. An entry's
+/// older visits do not make it appear again.
 async fn list_visits(
     library: &Path,
     period: Range<DateTime<Utc>>,
-    after: Option<&HistoryPosition>,
     filter: Option<&VisitFilter>,
-) -> io::Result<(Vec<HistoryPosition>, bool)> {
-    let candidate_limit = PAGE_SIZE + 1;
-    let mut page: BinaryHeap<Reverse<HistoryPosition>> =
-        BinaryHeap::with_capacity(candidate_limit + 1);
+) -> io::Result<Vec<HistoryPosition>> {
+    let mut positions = Vec::new();
     let Some(mut entries) = read_dir(library, &visits_dir(library))? else {
-        return Ok((Vec::new(), false));
+        return Ok(positions);
     };
     loop {
         let scan_library = library.to_owned();
@@ -281,7 +277,7 @@ async fn list_visits(
         let scanned = tokio::task::spawn_blocking(move || {
             let mut candidates = Vec::new();
             let mut exhausted = true;
-            for entry in (&mut entries).take(PAGE_SIZE) {
+            for entry in (&mut entries).take(SCAN_BATCH) {
                 exhausted = false;
                 if let Some(candidate) = latest_visit(&scan_library, entry?, &period)? {
                     candidates.push(candidate);
@@ -294,33 +290,19 @@ async fn list_visits(
         let (remaining, candidates, exhausted) = scanned;
         entries = remaining;
         for position in candidates {
-            if after.is_none_or(|cursor| &position < cursor)
-                && (page.len() < candidate_limit
-                    || page.peek().is_some_and(|Reverse(worst)| &position > worst))
+            if let Some(filter) = filter
+                && !filter.matches(library, &position.entry_id).await?
             {
-                if let Some(filter) = filter
-                    && !filter.matches(library, &position.entry_id).await?
-                {
-                    continue;
-                }
-                page.push(Reverse(position));
-                if page.len() > candidate_limit {
-                    page.pop();
-                }
+                continue;
             }
+            positions.push(position);
         }
         if exhausted {
             break;
         }
     }
-    let has_more = page.len() > PAGE_SIZE;
-    let positions = page
-        .into_sorted_vec()
-        .into_iter()
-        .take(PAGE_SIZE)
-        .map(|Reverse(visit)| visit)
-        .collect();
-    Ok((positions, has_more))
+    positions.sort_unstable_by(|a, b| b.cmp(a));
+    Ok(positions)
 }
 
 fn latest_visit(
@@ -376,23 +358,16 @@ impl VisitFilter {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoryPage {
-    entries: Vec<crate::types::Entry>,
-    next: Option<HistoryPosition>,
-}
-
-/// Fetch a bounded page of locally available article metadata.
+/// Fetch the locally available article metadata of a History Collection, newest
+/// visit first.
 pub async fn list_entries(
     library: &Path,
     period: HistoryPeriod,
     as_of: &str,
-    after: Option<HistoryPosition>,
     filter: EntityFilter,
     text: String,
     among: Option<std::collections::HashSet<String>>,
-) -> Result<HistoryPage, crate::persistence::entries::EntryError> {
+) -> Result<Vec<crate::types::Entry>, crate::persistence::entries::EntryError> {
     use crate::persistence::entries::{EntryError, read_entry_metadata};
     let as_of = as_of
         .parse()
@@ -406,14 +381,8 @@ pub async fn list_entries(
             text: text.to_lowercase(),
             among,
         });
-    let (positions, has_more) =
-        list_visits(library, bounds, after.as_ref(), filter.as_ref()).await?;
+    let positions = list_visits(library, bounds, filter.as_ref()).await?;
     let mut entries = Vec::with_capacity(positions.len());
-    let next = if has_more {
-        positions.last().cloned()
-    } else {
-        None
-    };
     for position in positions {
         match read_entry_metadata(library, &position.entry_id).await {
             Ok(entry) => entries.push(entry),
@@ -421,7 +390,7 @@ pub async fn list_entries(
             Err(error) => return Err(error),
         }
     }
-    Ok(HistoryPage { entries, next })
+    Ok(entries)
 }
 
 /// The articles, the unread, and the Saved articles a period lists under those filters.
@@ -603,20 +572,19 @@ mod tests {
             .await
             .unwrap();
         let year = year_start..next_year;
-        let (before, _) = list_visits(dir, year.clone(), None, None).await.unwrap();
+        let before = list_visits(dir, year.clone(), None).await.unwrap();
         assert_eq!(before.len(), 1);
         assert_eq!(before[0].entry_id, id);
         writer.move_article(id.clone(), true).await.unwrap();
         assert!(has_saved_history(dir).unwrap());
         assert!(
-            list_visits(dir, year.clone(), None, None)
+            list_visits(dir, year.clone(), None)
                 .await
                 .unwrap()
-                .0
                 .is_empty()
         );
         writer.move_article(id.clone(), false).await.unwrap();
-        assert_eq!(list_visits(dir, year, None, None).await.unwrap().0, before);
+        assert_eq!(list_visits(dir, year, None).await.unwrap(), before);
         writer.move_article(id.clone(), true).await.unwrap();
         writer.empty_trash(vec![id]).await.unwrap();
         assert!(!has_saved_history(dir).unwrap());
@@ -624,7 +592,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn period_pages_keep_each_entry_at_its_latest_qualifying_visit() {
+    async fn a_period_lists_each_entry_once_at_its_latest_qualifying_visit() {
         let temp = tempfile::tempdir().unwrap();
         let library = temp.path();
         let version = library::LibraryVersion::new(0, 24);
@@ -641,14 +609,13 @@ mod tests {
             .await
             .unwrap();
         assert!(
-            list_visits(library, period.clone(), None, None)
+            list_visits(library, period.clone(), None)
                 .await
                 .unwrap()
-                .0
                 .is_empty()
         );
         writer.set_reading_history(version, true).await.unwrap();
-        for index in 0..=PAGE_SIZE {
+        for index in 0..=SCAN_BATCH {
             let id = format!("entry{index}");
             fs::write(library::entry_path(library, &id), "sample").unwrap();
             let visit = first + chrono::Duration::minutes(index as i64);
@@ -663,21 +630,13 @@ mod tests {
             .await
             .unwrap();
         writer.shutdown().await;
-        let (page, has_more) = list_visits(library, period.clone(), None, None)
-            .await
-            .unwrap();
-        assert!(has_more);
-        assert_eq!(page.len(), PAGE_SIZE);
-        assert!(page.windows(2).all(|pair| pair[0] > pair[1]));
-        assert_eq!(page.last().unwrap().entry_id, "entry1");
-        let (final_page, has_more) = list_visits(library, period.clone(), page.last(), None)
-            .await
-            .unwrap();
-        assert!(!has_more);
-        assert_eq!(final_page.len(), 1);
-        assert_eq!(final_page[0].entry_id, "entry0");
+        let visits = list_visits(library, period.clone(), None).await.unwrap();
+        // Every entry is listed, beyond one scan batch, newest first.
+        assert_eq!(visits.len(), SCAN_BATCH + 1);
+        assert!(visits.windows(2).all(|pair| pair[0] > pair[1]));
+        assert_eq!(visits.last().unwrap().entry_id, "entry1");
         fs::remove_file(library::entry_path(library, "entry1")).unwrap();
-        let (remaining, _) = list_visits(library, period, None, None).await.unwrap();
+        let remaining = list_visits(library, period, None).await.unwrap();
         assert!(remaining.iter().all(|visit| visit.entry_id != "entry1"));
     }
 
@@ -769,10 +728,9 @@ mod tests {
                 (EntityFilter::Unread, count.unread_count),
                 (EntityFilter::Saved, count.saved_count),
             ] {
-                let listed =
-                    list_entries(library, period, &as_of, None, filter, String::new(), None)
-                        .await
-                        .map_or(0, |page| page.entries.len());
+                let listed = list_entries(library, period, &as_of, filter, String::new(), None)
+                    .await
+                    .map_or(0, |entries| entries.len());
                 assert_eq!(listed, count, "{period:?} {filter:?}");
             }
         }

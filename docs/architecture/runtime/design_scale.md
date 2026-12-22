@@ -550,15 +550,17 @@ membership.
 ## Reading History queries
 
 Reading History retains completed visits on disk. The History query walks
-Entry visit directories in batches of 128, keeps one candidate per Entry in
-that batch, and retains at most one result page plus a lookahead across batches.
-Unread, Saved and library-filter words can read one capped Entry document at a time before
-retaining a candidate. The bounded working set does not grow with the number of
-recorded visits. See `crates/xaga-core/src/library/reading_history.rs`.
+Entry visit directories in batches of 128, keeps one position (Entry ID and
+latest qualifying visit time) per Entry in the period, and returns every
+qualifying Entry, newest visit first. Unread, Saved and library-filter words can
+read one capped Entry document at a time before keeping a position. The
+positions held grow with the number of Entries visited in the period, and the
+command then reads each listed Entry's metadata. See
+`crates/xaga-core/src/library/reading_history.rs`.
 
-Each page still walks the visit files, and a restrictive filter can read Entry
-metadata across the visited corpus. The pagination regression covers the page
-boundary and repeat visits across years. Query latency and peak memory have
+Each query walks the visit files, and a restrictive filter can read Entry
+metadata across the visited corpus. The regression test covers more Entries than
+one batch and repeat visits across years. Query latency and peak memory have
 not been measured at the multi-million-Entry design target.
 
 ## Mark all read

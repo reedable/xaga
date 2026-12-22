@@ -10,7 +10,7 @@ export type DateGroup = {
 export const undatedLabel = "Undated";
 
 type GroupingScope = {
-  /** Reading History pages follow visit order. */
+  /** Reading History lists follow visit order. */
   history?: boolean;
   /** An article's items follow passage order. */
   article?: boolean;

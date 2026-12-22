@@ -289,10 +289,6 @@ export function EntityList({
     handleMarkEntriesRead,
     historyPeriod,
     historyOptions,
-    nextHistoryPage,
-    onFirstHistoryPage,
-    goToFirstHistoryPage,
-    goToNextHistoryPage,
   } = data;
 
   // Virtuoso only renders on-screen rows, so moving the selection off-screen
@@ -703,31 +699,6 @@ export function EntityList({
             <Typography component="div" variant="body2" color="text.disabled">
               {getEmptyMessage(articleScopeId ? "all" : filter)}
             </Typography>
-          </div>
-        )}
-
-      {!showingStartupView &&
-        historyPeriod &&
-        (nextHistoryPage || !onFirstHistoryPage) && (
-          <div>
-            {!onFirstHistoryPage && (
-              <Button
-                size="small"
-                onClick={() => void goToFirstHistoryPage()}
-                disabled={loading}
-              >
-                First page
-              </Button>
-            )}
-            {nextHistoryPage && (
-              <Button
-                size="small"
-                onClick={() => void goToNextHistoryPage()}
-                disabled={loading}
-              >
-                Next page
-              </Button>
-            )}
           </div>
         )}
 

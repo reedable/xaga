@@ -829,7 +829,6 @@ export class MockPlatform implements Platform {
     signal,
     period,
     asOf,
-    after,
     filter,
     text,
     libraryFilter
@@ -839,21 +838,16 @@ export class MockPlatform implements Platform {
       libraryFilter &&
       new Set((await this.libraryItems(libraryFilter)).map(({ id }) => id));
     const lower = text.toLowerCase();
-    const { rows: visited, compare } = this.historyRows(period, asOf);
+    const { rows: visited } = this.historyRows(period, asOf);
     const rows = visited.filter(
-      ({ visit, article }) =>
-        (!after || compare(visit, after) > 0) &&
+      ({ article }) =>
         (!among || among.has(article.id)) &&
         this.filter([this.project(article)], filter).length > 0 &&
         [article.title, article.url, article.summary].some((value) =>
           value?.toLowerCase().includes(lower)
         )
     );
-    const page = rows.slice(0, 128);
-    return {
-      entries: page.map(({ article }) => this.project(article)),
-      next: rows.length > page.length ? page.at(-1)!.visit : null,
-    };
+    return rows.map(({ article }) => this.project(article));
   };
 
   private applyDocumentIndexing(enabled: boolean) {

@@ -1,13 +1,9 @@
-import type { Entry, NavigationState, Shortcut } from "./types";
+import type { NavigationState, Shortcut } from "./types";
 import { findCounts, type Counts } from "./utils/collectionCounts";
 
 export type HistoryPeriod =
   | { type: "today" | "lastSevenDays" | "lastThirtyDays" | "yearToDate" }
   | { type: "year"; year: number };
-
-export type HistoryPosition = { entryId: string; visitedAt: string };
-
-export type HistoryPage = { entries: Entry[]; next: HistoryPosition | null };
 
 export const standardHistoryPeriods: HistoryPeriod[] = [
   { type: "today" },

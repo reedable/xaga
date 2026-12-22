@@ -63,7 +63,7 @@ export function useStartupViewSnapshot(
       const start = range?.startIndex ?? 0;
       const end = Math.min((range?.endIndex ?? -1) + 1, start + maxStartupRows);
       const rows = displayEntities.slice(start, end).map(summarizeStartupRow);
-      const { collection, historyAfter } = snapshotResult;
+      const { collection } = snapshotResult;
       void saveStartupView(path, {
         collection,
         // The filter also applies to the Sidebar, so save it for every list.
@@ -71,7 +71,6 @@ export function useStartupViewSnapshot(
         filterPanelOpen,
         libraryFilter,
         topicSort: collection.kind === "topic" ? topicSort : undefined,
-        historyAfter,
         selection: entryId ? { articleId: entryId, annotationId } : undefined,
         anchor: rows[0]?.id,
         rows,

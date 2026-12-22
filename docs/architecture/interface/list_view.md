@@ -260,7 +260,7 @@ History is opt-in for each library. Today, YTD, and prior-year Collections use
 local calendar boundaries. Last 7 days and Last 30 days use elapsed time.
 Each result is ordered by the article’s latest qualifying visit. History
 Collections follow the collection filter, so Unread lists visited articles that were
-marked unread again. The library filter's words apply before the History page limit.
+marked unread again. The library filter's words apply to the History Collection like any other filter.
 
 Opening a History Collection or shortcut changes the browsing view. Opening an
 article from it preserves that origin on the route, including during saved

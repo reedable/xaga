@@ -1,7 +1,5 @@
 import type {
-  HistoryPage,
   HistoryPeriod,
-  HistoryPosition,
   HistoryNavigationEdit,
   HistoryNavigationPosition,
   SavedHistoryDestination,
@@ -229,11 +227,10 @@ export interface Platform {
     signal: AbortSignal,
     period: HistoryPeriod,
     asOf: string,
-    after: HistoryPosition | null,
     filter: CollectionFilter,
     text: string,
     libraryFilter?: LibraryFilter
-  ): Promise<HistoryPage>;
+  ): Promise<Entry[]>;
   /** The items a library filter matches, and how many each Collection lists. */
   matchLibrary(
     signal: AbortSignal,
