@@ -33,7 +33,7 @@ export default function SidebarFilterControl({
       ref={ref}
       data-testid="sidebar-filter-trigger"
       className={cx(className, css.Trigger, open && css.Open)}
-      size="small"
+      size="large"
       aria-label={label}
       aria-controls={open ? panelId : undefined}
       aria-expanded={open}

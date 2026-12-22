@@ -139,20 +139,20 @@ export function SearchResultList({
               if (v) setTypeFilter(v);
             }}
           >
-            <ToggleButton size="small" value="entries" aria-label="Entries">
+            <ToggleButton size="medium" value="entries" aria-label="Entries">
               Entries
             </ToggleButton>
-            <ToggleButton size="small" value="topics" aria-label="Topics">
+            <ToggleButton size="medium" value="topics" aria-label="Topics">
               Topics
             </ToggleButton>
             <ToggleButton
-              size="small"
+              size="medium"
               value="annotations"
               aria-label="Annotations"
             >
               Annotations
             </ToggleButton>
-            <ToggleButton size="small" value="feeds" aria-label="Feeds">
+            <ToggleButton size="medium" value="feeds" aria-label="Feeds">
               Feeds
             </ToggleButton>
           </ToggleButtonGroup>

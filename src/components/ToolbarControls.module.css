@@ -24,11 +24,6 @@
     pointer-events: none;
     position: absolute;
   }
-
-  :global(.MuiIconButton-root) {
-    height: 2rem;
-    width: 2rem;
-  }
 }
 
 /* A single round button, standing alone. The element selector outranks MUI's
@@ -38,8 +33,6 @@ button.Circle {
   border: 0.0625rem solid var(--control-border);
   border-radius: 50%;
   box-shadow: var(--control-shadow);
-  height: 2rem;
-  width: 2rem;
 }
 
 /* Half the capsule's height, centered. */

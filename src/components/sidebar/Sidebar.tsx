@@ -319,7 +319,7 @@ export function Sidebar({
             <IconButton
               data-testid="refresh"
               className={cx(css.ToolbarButton, spin && css.Loading)}
-              size="small"
+              size="large"
               aria-label="Refresh"
               disabled={isLibraryReadOnly || spin || loading}
               onClick={() => handleRefreshAllFeeds()}

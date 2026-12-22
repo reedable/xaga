@@ -50,7 +50,7 @@ export default function SidebarToggle({ className }: { className?: string }) {
       ref={button}
       data-testid="sidebar-toggle"
       className={cx(className, css.Trigger, showSidebar && css.Open)}
-      size="small"
+      size="large"
       title="Show Sidebar"
       aria-label="Show Sidebar"
       aria-pressed={showSidebar}
