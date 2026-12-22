@@ -13,10 +13,12 @@
   user-select: none;
 }
 
-/* Reserve space for native traffic lights (macOS titleBarStyle overlay) */
+/* Reserve space for the native traffic lights (macOS titleBarStyle overlay).
+   tauri.conf.json puts them 19pt from the left edge, where Finder does; they
+   end at 79pt, so this leaves the same 3pt of clearance as before. */
 .TrafficLightSpacer {
   flex-shrink: 0;
-  width: 72px;
+  width: 82px;
 }
 
 .Title {
