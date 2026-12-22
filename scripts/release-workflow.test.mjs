@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -256,7 +257,7 @@ fi
       "target/aarch64-apple-darwin/release/bundle/macos/Xaga.app/Contents/Resources/resources/compliance",
     ]) {
       mkdirSync(join(root, destination), { recursive: true });
-      execFileSync("cp", ["-R", material + "/", join(root, destination)]);
+      cpSync(material, join(root, destination), { recursive: true });
     }
     write(
       "target/aarch64-apple-darwin/release/bundle/dmg/Xaga.dmg",
