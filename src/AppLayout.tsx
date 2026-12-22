@@ -294,6 +294,10 @@ export function AppLayout({
         <div ref={appRef} className={css.App}>
           <Collapse
             className={css.SidebarCollapse}
+            classes={{
+              wrapper: css.SidebarCollapseFill,
+              wrapperInner: css.SidebarCollapseFill,
+            }}
             in={showSidebar && !autoHideSidebar}
             orientation="horizontal"
             timeout={animate ? 300 : 0}
