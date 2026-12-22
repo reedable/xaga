@@ -25,3 +25,12 @@ for (const rootSize of [16, 20]) {
     expect(metrics.fontSize).toBeCloseTo(0.8125 * rootSize, 1);
   });
 }
+
+test("toolbar icon buttons are 2rem squares from the theme", async ({
+  page,
+}) => {
+  await startCapture(page);
+  const box = await control(page, "button", "refresh").first().boundingBox();
+  expect(box?.width).toBeCloseTo(32, 1);
+  expect(box?.height).toBeCloseTo(32, 1);
+});

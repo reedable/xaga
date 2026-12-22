@@ -26,6 +26,17 @@ const buttonSize = {
 };
 
 /**
+ * Icon button sizes: square, at the macOS regular and large control heights,
+ * and the 2rem toolbar button. Small and medium icon buttons hold an icon and
+ * no text; large holds a toolbar icon.
+ */
+const iconButtonSize = {
+  small: { height: "1.5rem", width: "1.5rem", padding: 0 },
+  medium: { height: "1.75rem", width: "1.75rem", padding: 0 },
+  large: { height: "2rem", width: "2rem", padding: 0 },
+};
+
+/**
  * The MUI theme for the interface chrome. Surface, fill, and separator colors
  * come from the CSS custom properties in index.css, so components and CSS
  * modules share one palette.
@@ -98,6 +109,21 @@ export function createAppTheme(mode: ThemeMode): Theme {
           sizeSmall: buttonSize.small,
           sizeMedium: buttonSize.medium,
           sizeLarge: buttonSize.large,
+        },
+      },
+      MuiToggleButton: {
+        styleOverrides: {
+          root: { borderRadius: "var(--radius-capsule)", lineHeight: 1.25 },
+          sizeSmall: buttonSize.small,
+          sizeMedium: buttonSize.medium,
+          sizeLarge: buttonSize.large,
+        },
+      },
+      MuiIconButton: {
+        styleOverrides: {
+          sizeSmall: iconButtonSize.small,
+          sizeMedium: iconButtonSize.medium,
+          sizeLarge: iconButtonSize.large,
         },
       },
       MuiTabs: {

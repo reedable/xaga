@@ -422,7 +422,7 @@ export function Toolbar({
         <IconButton
           title="Back"
           data-testid="back"
-          size="small"
+          size="large"
           onClick={back}
           disabled={!canGoBack}
           aria-label="Back"
@@ -435,7 +435,7 @@ export function Toolbar({
         <IconButton
           title="Forward"
           data-testid="forward"
-          size="small"
+          size="large"
           onClick={forward}
           disabled={!canGoForward}
           aria-label="Forward"
@@ -450,7 +450,7 @@ export function Toolbar({
             <IconButton
               title="Show Original Site"
               data-testid="original-site"
-              size="small"
+              size="large"
               onClick={handleShowOriginalSite}
               disabled={!url || inTrash}
               aria-label="Show Original Site"
@@ -557,7 +557,7 @@ export function Toolbar({
                   <span>
                     <IconButton
                       data-testid="refresh"
-                      size="small"
+                      size="large"
                       onClick={reloading ? undefined : (reload ?? undefined)}
                       disabled={!reload || isLibraryReadOnly}
                       title={
@@ -592,7 +592,7 @@ export function Toolbar({
                   title="Share"
                   data-testid="share"
                   ref={shareButtonRef}
-                  size="small"
+                  size="large"
                   onClick={(event) => setShareAnchor(event.currentTarget)}
                   disabled={!url}
                   aria-label="Share"
@@ -692,7 +692,7 @@ export function Toolbar({
                 <span title="Article comment and bookmark">
                   <IconButton
                     data-testid="bookmark-toggle"
-                    size="small"
+                    size="large"
                     onClick={(event) => {
                       if (!entry) return;
                       event.currentTarget.focus({ preventScroll: true });
@@ -754,7 +754,7 @@ export function Toolbar({
               <IconButton
                 title="Show article details"
                 data-testid="article-details"
-                size="small"
+                size="large"
                 ref={inspectorOpener}
                 aria-label="Show article details"
                 aria-haspopup="dialog"

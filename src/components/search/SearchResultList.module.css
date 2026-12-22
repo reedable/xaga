@@ -33,11 +33,6 @@
 
       button {
         border: var(--border);
-        border-radius: 1.5em;
-        font-size: 0.8125em;
-        line-height: 1.5;
-        padding: 0.125rem 0.5rem;
-        text-transform: none;
       }
     }
   }

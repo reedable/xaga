@@ -22,7 +22,7 @@ export function ToolbarCircleButton({
 }: IconButtonProps) {
   return (
     <IconButton
-      size="small"
+      size="large"
       {...props}
       title={title}
       className={cx(css.Circle, className)}

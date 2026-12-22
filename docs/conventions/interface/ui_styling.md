@@ -27,10 +27,15 @@ outside this rule.
 
 ## Buttons
 
-`src/theme/appTheme.ts` defines button size and shape for every MUI `Button`.
-Its `small`, `medium`, and `large` sizes match the macOS 27 push-button
-control sizes small, regular, and large: heights of `1.25rem`, `1.5rem`, and
-`1.75rem`, with `0.8125rem` text from regular up. Choose a size with the
-`size` prop. Do not restate a button's height, padding, or font size in a
-component or CSS module. `IconButton` and `ToggleButton` are outside this
-theme entry; their toolbar styling lives in `ToolbarControls`.
+`src/theme/appTheme.ts` defines button size and shape for every MUI `Button`,
+`ToggleButton`, and `IconButton`. Choose a size with the `size` prop; do not
+restate a button's height, width, padding, or font size in a component or CSS
+module.
+
+- `Button` and `ToggleButton` text sizes match the macOS 27 push-button control
+  sizes small, regular, and large: heights of `1.25rem`, `1.5rem`, and
+  `1.75rem`, with `0.8125rem` text from regular up.
+- `IconButton` is square at `1.5rem` (`small`), `1.75rem` (`medium`), and
+  `2rem` (`large`). Toolbar buttons use `large`.
+- The sidebar section header is a `ToggleButton` styled as a list row; it keeps
+  its own size.
