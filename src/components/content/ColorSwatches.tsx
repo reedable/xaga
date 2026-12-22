@@ -1,4 +1,4 @@
-import { Delete } from "@mui/icons-material";
+import { DeleteOutlined } from "@mui/icons-material";
 import {
   Button,
   ButtonBase,
@@ -49,7 +49,7 @@ export function ColorSwatches({
                 pendingRemove ? remove() : setPendingRemove(true)
               }
             >
-              <Delete />
+              <DeleteOutlined fontSize="small" />
             </IconButton>
           </span>
         </Tooltip>
