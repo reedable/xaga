@@ -25,6 +25,7 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
     loadingFeedIds,
     refreshing,
     refreshingRef,
+    refreshAbortRef,
     feeds,
     pinnedFeedIds,
     setError,
@@ -46,7 +47,7 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
       if (refreshingRef.current) return;
       refreshingRef.current = true;
       setRefreshing(true);
-      const signal = abortControllerRef.current.signal;
+      const signal = refreshAbortRef.current.signal;
       const cb = decorate(callback).with(debounced, { wait: 400 });
       setError(null);
       try {
@@ -81,8 +82,8 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
       }
     },
     [
-      abortControllerRef,
       platform,
+      refreshAbortRef,
       refreshingRef,
       setError,
       setLoadingSet,

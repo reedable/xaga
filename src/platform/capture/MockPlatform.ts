@@ -1926,11 +1926,23 @@ export class MockPlatform implements Platform {
     this.unsupported("Opening external links");
   setLibrary: Platform["setLibrary"] = async () =>
     this.unsupported("Library selection");
-  refreshAllFeeds: Platform["refreshAllFeeds"] = async () => {
-    // The slow scenario holds a refresh open long enough to inspect it.
-    await new Promise((resolve) =>
-      setTimeout(resolve, this.scenario === "refresh-slow" ? 3000 : 100)
-    );
+  refreshAllFeeds: Platform["refreshAllFeeds"] = async (signal) => {
+    // The slow scenario holds a refresh open long enough to inspect it. As with
+    // the Tauri platform, aborting the signal rejects the request.
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        resolve,
+        this.scenario === "refresh-slow" ? 3000 : 100
+      );
+      signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(timer);
+          reject(signal.reason);
+        },
+        { once: true }
+      );
+    });
     this.refreshAttempts += 1;
     if (this.scenario === "refresh-refused")
       throw {
