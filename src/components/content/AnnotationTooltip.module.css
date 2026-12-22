@@ -38,14 +38,14 @@
   outline-offset: 2px;
 }
 
-/* Swatches sit 1.25rem apart, center to center. */
+/* Swatches sit 1.75rem apart, center to center. */
 .SwatchTarget {
   align-items: center;
   display: flex;
   flex-shrink: 0;
   height: 1.5rem;
   justify-content: center;
-  width: 1.25rem;
+  width: 1.75rem;
 }
 
 .SwatchTarget .SwatchButton {
@@ -73,7 +73,7 @@
 }
 
 .RemovePending .SwatchTarget {
-  margin: 0 -0.5625rem 0 0;
+  margin: 0 -1.0625rem 0 0;
 }
 
 .RemovePending .SwatchTarget:first-of-type {
