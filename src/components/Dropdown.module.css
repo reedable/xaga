@@ -43,6 +43,17 @@
    section; one marked data-folder is a group within a section. Items under
    either are indented by their caller. */
 .Menu {
+  /* MUI sets the menu's minimum width to the field's. A zero width makes that
+     the width, so a long label wraps instead of stretching the menu. */
+  :global(.MuiPaper-root) {
+    width: 0;
+  }
+
+  :global(.MuiMenuItem-root) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
   :global(.MuiListSubheader-root) {
     border-top: 0.0625rem solid var(--control-border);
     color: var(--text-secondary);
