@@ -330,13 +330,14 @@ last on macOS Apple Silicon, only after both Linux jobs pass:
 
 - **Source checks** runs lint, repository formatting, TypeScript, reader CSP,
   and Rust formatting.
-- **Browser tests** runs the Playwright suite and uploads its diagnostics.
+- **Browser tests** runs the Playwright suite in four parallel shards and
+  uploads each shard's diagnostics.
 - **Script and UI unit tests** runs the script tests and the Vitest suite.
 - **Rust checks** runs all-target workspace compilation and the Rust tests with
   Rust compiler and documentation warnings treated as errors.
 
 The required **Verification** result succeeds only when all four jobs pass.
-Browser tests run as a single suite. Native WebKit and bundled macOS smoke
+Browser tests are sharded across four runners. Native WebKit and bundled macOS smoke
 checks remain separate desktop verification.
 
 PR verification, Release Candidate, and Release call the

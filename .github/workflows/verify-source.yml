@@ -43,8 +43,12 @@ jobs:
 
   browser:
     needs: source
-    name: Browser tests
+    name: Browser tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out workflow source
         uses: actions/checkout@v7
@@ -74,13 +78,13 @@ jobs:
 
       - name: Run browser tests
         timeout-minutes: 30
-        run: npm run test:browser -- --max-failures=1
+        run: npm run test:browser -- --max-failures=1 --shard=${{ matrix.shard }}/4
 
       - name: Upload browser report and failure diagnostics
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: browser-integration-${{ github.run_attempt }}
+          name: browser-integration-${{ github.run_attempt }}-shard-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/

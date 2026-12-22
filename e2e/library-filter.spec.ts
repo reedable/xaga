@@ -5,6 +5,7 @@ import {
   openFilterPanel,
   startCapture,
   test,
+  chooseLibraryTag,
 } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
 
@@ -27,10 +28,7 @@ test("a tag narrows the Sidebar to the Collections that hold it", async ({
 }, testInfo) => {
   await startCapture(page);
   await openFilterPanel(page);
-  const library = control(page, "combobox", "filter-library");
-  await library.fill("proj");
-  await library.press("ArrowDown");
-  await library.press("Enter");
+  const library = await chooseLibraryTag(page, "proj", "Projects");
 
   const allItems = control(page, "button", "all-items");
   await expect(countOf(allItems)).toHaveAttribute("data-collection-count", "2");
@@ -66,10 +64,7 @@ test("removing the tag from an article keeps it in the open list", async ({
 }) => {
   await startCapture(page);
   await openFilterPanel(page);
-  const library = control(page, "combobox", "filter-library");
-  await library.fill("proj");
-  await library.press("ArrowDown");
-  await library.press("Enter");
+  await chooseLibraryTag(page, "proj", "Projects");
   const allItems = control(page, "button", "all-items");
   await allItems.click();
   await expect(listRows(page)).toHaveCount(2);
