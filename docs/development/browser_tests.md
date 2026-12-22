@@ -59,7 +59,7 @@ npm run test:browser -- --grep "Topic matches"
 npm run test:browser -- --repeat-each=2
 ```
 
-The suite runs Chromium with two workers, and CI splits it into four shards, with no automatic retries. Update the
+The suite runs Chromium with two workers locally. CI splits it into four shards of one worker each, with no automatic retries. Update the
 installed browser with `npx playwright install chromium` after upgrading the
 locked Playwright dependency. `npm run typecheck` includes the browser tests and
 runner configuration.
