@@ -45,6 +45,6 @@ test("the default button follows --accent", async ({ page }) => {
   // The accent darkened 12% toward black.
   await expect(control(page, "button", "save")).toHaveCSS(
     "background-color",
-    "rgb(176, 0, 0)"
+    "color(srgb 0.690196 0 0)"
   );
 });
