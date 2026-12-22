@@ -202,6 +202,22 @@ vi.mock("react-virtuoso", () => ({
     );
   }),
 }));
+vi.mock("../EditTagDialogs", () => ({
+  EditTagDialogs: ({
+    tag,
+    open,
+    onClose,
+  }: {
+    tag: { name: string };
+    open: boolean;
+    onClose: () => void;
+  }) =>
+    open ? (
+      <div role="dialog" aria-label={`Edit ${tag.name}`}>
+        <button data-testid="close-tag-dialog" onClick={onClose} />
+      </div>
+    ) : null,
+}));
 vi.mock("../TagActions", () => ({
   TagActions: ({ tag }: { tag: { name: string } }) => (
     <button data-tag-action aria-label={`Actions for ${tag.name}`} />
@@ -1410,4 +1426,29 @@ it("keeps the collection Edit button in the hidden-Sidebar button group", async 
   expect(edit.closest("div")).toBe(refresh.closest("div"));
   await act(async () => edit.click());
   expect(mocks.editSite).toHaveBeenCalledWith(site);
+});
+
+it("offers an Edit button in a Tag list that opens the Tag's editor", async () => {
+  await render({ tagIds: ["tag-a"], filter: "all" }, true);
+  const edit = container.querySelector<HTMLButtonElement>(
+    '[data-testid="edit-collection"]'
+  )!;
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  await act(async () => edit.click());
+  expect(
+    document.querySelector('[role="dialog"]')?.getAttribute("aria-label")
+  ).toBe("Edit Research");
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="close-tag-dialog"]')!
+      .click()
+  );
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("offers no Edit button when several Tags or none are selected", async () => {
+  await render({ tagIds: ["tag-a", "tag-b"], filter: "all" }, true);
+  expect(container.querySelector('[data-testid="edit-collection"]')).toBeNull();
+  await act(async () => route.selectTags([]));
+  expect(container.querySelector('[data-testid="edit-collection"]')).toBeNull();
 });

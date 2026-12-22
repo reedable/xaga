@@ -195,6 +195,12 @@ menu events and failed menu updates. Projection tests cover nested groups and co
 updates. The native `collection_filter_menu` test verifies macOS menu construction,
 checkmark updates, enabled commands, and Cocoa action dispatch.
 
+`e2e/collection-edit-button.spec.ts` hides the Sidebar and uses the Edit button to
+rename, merge, delete, and set the Favorite destination of a Tag, to move and
+delete a Smart Folder, and to add and remove a History Collection in Favorites.
+The capture platform's `renameTag` refuses a name another Tag has, as the native
+rename does.
+
 `e2e/library-filter.spec.ts` sets the library filter to a tag and to a word, and
 checks the Collections that remain, their numbers, the list each opens, and
 removing a tag from the keyboard.

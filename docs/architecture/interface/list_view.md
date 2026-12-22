@@ -59,6 +59,25 @@ These are expected Xaga interactions to preserve when changing list loading,
 state-event handling, or navigation. They do not specify behavior for deletion
 of the underlying content.
 
+## Collection Edit button
+
+The Edit button in the ListView header is the one place that offers every action
+on the open collection, and the only one left when the Sidebar is hidden. It
+appears for a Feed, Topic, Site, Smart Folder, History Collection, and a Tag
+list that selects exactly one Tag. A list of several Tags, or of none, has no
+Edit button. Each Edit dialog offers a **Favorite destination**:
+
+- Feed, Topic, Site, and Tag: **No favorite** removes the favorite and a folder
+  moves it. Feed and Topic also offer Delete, and a Tag offers rename, merge, and
+  Delete with the confirmations of its row menu (`EditTagDialogs.tsx`).
+- History Collection: a name and a Favorite destination, the shape of the Site
+  dialog (`EditShortcutDialog.tsx`).
+- Smart Folder: its criteria (read-only in a read-only library), a destination
+  that moves it within Favorites, and Delete, which removes the definition with
+  its shortcut. It has no **No favorite**, because it exists only in Favorites.
+
+Read-only libraries disable every change.
+
 ## Date groups
 
 A ListView ordered newest first by effective date groups its rows by calendar

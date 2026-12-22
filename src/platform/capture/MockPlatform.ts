@@ -23,6 +23,7 @@ import {
   captureImages,
 } from "./fixtures";
 import { EMPTY_CRITERIA, type SmartFolder } from "../../smartFolders";
+import { tagNameComparison } from "../../utils/tags";
 
 type EventName = {
   [K in keyof Platform]: K extends `on${string}` ? K : never;
@@ -1758,6 +1759,19 @@ export class MockPlatform implements Platform {
   renameTag: Platform["renameTag"] = async (id, name) => {
     const tag = this.data.tags.find((t) => t.id === id);
     if (!tag) return this.unsupported("Unknown tag");
+    // Mirrors the native rename, which refuses a name another tag has.
+    if (
+      this.data.tags.some(
+        (other) =>
+          other.id !== id &&
+          tagNameComparison(other.name) === tagNameComparison(name)
+      )
+    )
+      throw {
+        code: "tags:collision",
+        message: "A tag with this name already exists.",
+        detail: "",
+      };
     tag.name = name;
     const snapshot = await this.readTagStatus(new AbortController().signal);
     this.emit("onTagsChanged", snapshot);
