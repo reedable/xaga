@@ -331,8 +331,8 @@ Sequence transitions of the same tag; unrelated renames may proceed concurrently
 Serialize each entire file read–modify–write in the Entry writer lane and replace
 atomically. Atomic replacement alone does not prevent lost updates.
 
-Rename is available through hover/focus actions menus in sidebar and responsive
-tag navigation. A prefilled dialog submits with Enter/Rename and cancels with
+Rename is available through the tag context menu in the sidebar and the responsive
+tag navigation, and through the Edit button when one tag is open. A prefilled dialog submits with Enter/Rename and cancels with
 Escape/Cancel. A collision offers a separate explicit merge confirmation.
 Show Renaming… and disable another rename for the affected tag during rewriting.
 
@@ -366,7 +366,7 @@ discovery; this stale-index consequence is accepted, as with rename and deletion
 
 ### Delete
 
-Delete is available in the same actions menu and confirms removal of the tag
+Delete is available in the same menu and confirms removal of the tag
 and its assignments without deleting articles or annotations. Assigned tags are deletable;
 cleanup uses indexed article and annotation candidates grouped by parent Entry and persisted pending work in bounded,
 checkpointed, resumable batches. Block new assignments and

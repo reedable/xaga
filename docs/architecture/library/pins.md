@@ -151,12 +151,12 @@ and unknown fields, as for other targets. A Tag pin changes through `set_pin`,
 the same writer lane and `pin:changed` event as other pins. No cache column
 mirrors it, and tag assignments and definitions are unchanged.
 
-The tag's actions menu offers **Add “name” to Favorites**, or **Move “name” in
+The tag's context menu offers **Add “name” to Favorites**, or **Move “name” in
 Favorites** when the tag already has a pin. Either opens the
 **Favorite destination** dropdown. It shows the current location from the shared
 pin store, or **No favorite**, and saving a different choice adds, moves, or
 removes the pin. In a read-only library the menu item is disabled, and a pinned
-tag can still be opened. The tag actions menu is one component, so the sidebar
+tag can still be opened. The tag context menu is one component, so the sidebar
 and the selectable header offer the same choice.
 
 Opening the shortcut selects only that tag. A Tag shortcut carries the Tag's unread
