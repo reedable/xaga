@@ -1,4 +1,10 @@
-import { control, expect, startCapture, test } from "./fixtures";
+import {
+  control,
+  expect,
+  openFilterPanel,
+  startCapture,
+  test,
+} from "./fixtures";
 
 // The theme sizes every MUI Button at the macOS regular control size: 1.5rem
 // tall with 0.8125rem text. See src/theme/appTheme.ts.
@@ -56,7 +62,7 @@ test("every button in a toolbar capsule fills the capsule", async ({
   for (const row of rows) expect(row.height, row.name ?? "").toBe(row.capsule);
 });
 
-test("icon-only buttons take the macOS icon-only push size", async ({
+test("icon-only buttons are squares at the control height", async ({
   page,
 }) => {
   await startCapture(page);
@@ -65,8 +71,37 @@ test("icon-only buttons take the macOS icon-only push size", async ({
   const box = await page
     .getByRole("button", { name: "Increase threshold" })
     .boundingBox();
-  expect(box?.width).toBeCloseTo(38, 1);
+  expect(box?.width).toBeCloseTo(24, 1);
   expect(box?.height).toBeCloseTo(24, 1);
+});
+
+test("Autocomplete indicators are squares in the Sidebar filter and the Smart Folder dialog", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openFilterPanel(page);
+  const filter = control(page, "combobox", "filter-library");
+  await filter.fill("proj");
+  const sidebar = page
+    .getByTestId("filter-library")
+    .locator(
+      ".MuiAutocomplete-popupIndicator, .MuiAutocomplete-clearIndicator"
+    );
+  await expect(sidebar.first()).toBeVisible();
+
+  await control(page, "button", "add-shortcut-group").click();
+  await page.getByTestId("create-smart-folder").click();
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByTestId("smart-folder-tagIds");
+  await field.getByRole("combobox").fill("a");
+
+  for (const indicator of [
+    ...(await sidebar.all()),
+    ...(await field.locator(".MuiAutocomplete-endAdornment button").all()),
+  ]) {
+    const box = await indicator.boundingBox();
+    expect(box?.width).toBeCloseTo(box?.height ?? 0, 1);
+  }
 });
 
 test("the default button keeps the accent fallback where the system color is unavailable", async ({

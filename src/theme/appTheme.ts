@@ -33,23 +33,12 @@ const buttonPadding = {
 };
 
 /**
- * Icon button sizes. Small and medium are macOS icon-only push buttons at the
- * regular and large control sizes: 38 x 24 pt and 42 x 28 pt. Large is the
- * 2rem round toolbar button.
+ * Icon button sizes: squares at the small, medium, and large control heights.
+ * Large is the 2rem toolbar button.
  */
 const iconButtonSize = {
-  small: {
-    height: "1.5rem",
-    width: "2.375rem",
-    padding: 0,
-    borderRadius: "var(--radius-capsule)",
-  },
-  medium: {
-    height: "1.75rem",
-    width: "2.625rem",
-    padding: 0,
-    borderRadius: "var(--radius-capsule)",
-  },
+  small: { height: "1.5rem", width: "1.5rem", padding: 0 },
+  medium: { height: "1.75rem", width: "1.75rem", padding: 0 },
   large: { height: "2rem", width: "2rem", padding: 0 },
 };
 
