@@ -5,17 +5,30 @@ import { Refresh, Settings } from "@mui/icons-material";
 import {
   Checkbox,
   IconButton,
+  ListItemIcon,
   ListSubheader,
   MenuItem,
   Typography,
   type SelectChangeEvent,
 } from "@mui/material";
-import { SHORTCUTS } from "../../Shortcuts";
+import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import { isEntry, isTopic, type TopicSort } from "../../types";
 import cx from "../../utils/cx";
 import MissingShortcutsButton from "../sidebar/MissingShortcutsButton";
 import SidebarToggle from "../sidebar/SidebarToggle";
 import { TagActions } from "../TagActions";
+import {
+  AllItemsIcon,
+  ArticleIcon,
+  FeedIcon,
+  HistoryIcon,
+  MissingIcon,
+  SiteIcon,
+  TagIcon,
+  TopicIcon,
+  TrashIcon,
+  shortcutIcon,
+} from "../collectionIcons";
 import Dropdown from "../Dropdown";
 import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
 import css from "./EntityList.module.css";
@@ -73,6 +86,12 @@ export function EntityListHeader({
     initializing,
     semanticReady,
   } = data;
+  const withIcon = (Icon: React.ElementType) => (
+    <ListItemIcon>
+      <Icon />
+    </ListItemIcon>
+  );
+
   function shortcutOptions(
     nodes: ShortcutNode[],
     depth = 0
@@ -87,6 +106,7 @@ export function EntityListHeader({
             disabled={!node.target}
             sx={{ pl: 4 + depth * 2 }}
           >
+            {withIcon(node.target ? shortcutIcon(node.target) : MissingIcon)}
             {node.title}
           </MenuItem>,
         ];
@@ -242,6 +262,7 @@ export function EntityListHeader({
             >
               {SHORTCUTS.map((s) => (
                 <MenuItem key={s.id} value={s.id}>
+                  {withIcon(s.id === TRASH.id ? TrashIcon : AllItemsIcon)}
                   <Typography component="span" variant="body2">
                     {s.title}
                   </Typography>
@@ -251,11 +272,13 @@ export function EntityListHeader({
               {historyPeriod &&
                 !historyOptions.some(({ id }) => id === selectedScope.id) && (
                   <MenuItem value={selectedScope.id} sx={{ pl: 4 }}>
+                    {withIcon(HistoryIcon)}
                     {selectedScope.title}
                   </MenuItem>
                 )}
               {historyOptions.map(({ id, title }) => (
                 <MenuItem key={id} value={id} sx={{ pl: 4 }}>
+                  {withIcon(HistoryIcon)}
                   {title}
                 </MenuItem>
               ))}
@@ -286,6 +309,7 @@ export function EntityListHeader({
                       value={`article:${entry.id}`}
                       sx={{ pl: 4 }}
                     >
+                      {withIcon(ArticleIcon)}
                       <Typography component="span" variant="body2">
                         {entry.title}
                       </Typography>
@@ -297,6 +321,7 @@ export function EntityListHeader({
               {indexing &&
                 topics.map((t) => (
                   <MenuItem key={t.id} value={t.id} sx={{ pl: 4 }}>
+                    {withIcon(TopicIcon)}
                     <Typography component="span" variant="body2">
                       {t.title}
                     </Typography>
@@ -305,6 +330,7 @@ export function EntityListHeader({
               {feeds.length > 0 && <ListSubheader>Feeds</ListSubheader>}
               {feeds.map((f) => (
                 <MenuItem key={f.id} value={f.id} sx={{ pl: 4 }}>
+                  {withIcon(FeedIcon)}
                   <Typography component="span" variant="body2">
                     {f.title}
                   </Typography>
@@ -313,6 +339,7 @@ export function EntityListHeader({
               {indexing && <ListSubheader>Tags</ListSubheader>}
               {indexing && (
                 <MenuItem value="tags:all" sx={{ pl: 4 }}>
+                  {withIcon(TagIcon)}
                   All items (Tags)
                 </MenuItem>
               )}
@@ -354,6 +381,7 @@ export function EntityListHeader({
               {indexing &&
                 siteOptions.map((site) => (
                   <MenuItem key={site.id} value={site.id} sx={{ pl: 4 }}>
+                    {withIcon(SiteIcon)}
                     <Typography component="span" variant="body2">
                       {site.title}
                     </Typography>

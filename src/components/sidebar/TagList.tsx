@@ -1,4 +1,4 @@
-import { LocalOffer } from "@mui/icons-material";
+import { TagIcon } from "../collectionIcons";
 import { Typography } from "@mui/material";
 import type { Tag } from "../../domain";
 import useRouter from "../../hooks/useRouter";
@@ -71,7 +71,7 @@ export default function TagList({
             component="div"
             testId="tag-row"
             collection={counted}
-            icon={LocalOffer}
+            icon={TagIcon}
             selected={selected.includes(tag.id)}
             status={
               deleting.includes(tag.id)

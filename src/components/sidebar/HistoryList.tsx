@@ -1,5 +1,5 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
-import { History } from "@mui/icons-material";
+import { HistoryIcon } from "../collectionIcons";
 import useRouter from "../../hooks/useRouter";
 import {
   historyCollection,
@@ -70,7 +70,7 @@ export default function HistoryList({
               testId={collection.id}
               component="div"
               collection={collection}
-              icon={History}
+              icon={HistoryIcon}
               selected={collection.id === current}
               onSelectCollection={() => selectHistoryPeriod(period)}
               renderSecondaryAction={

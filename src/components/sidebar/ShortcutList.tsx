@@ -1,14 +1,3 @@
-import {
-  ErrorOutlined as UnavailableIcon,
-  SavedSearch as SmartIcon,
-  Feed as FeedIcon,
-  FolderOutlined,
-  History,
-  Newspaper,
-  Language,
-  LocalOffer as TagIcon,
-  RssFeed,
-} from "@mui/icons-material";
 import { IconButton, Menu, MenuItem, useMediaQuery } from "@mui/material";
 import { useState } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
@@ -33,6 +22,7 @@ import {
   type Site,
   type Topic,
 } from "../../types";
+import { shortcutIcon } from "../collectionIcons";
 import ExpandableList from "./ExpandableList";
 import css from "./ShortcutList.module.css";
 import HeaderAddIcon from "./HeaderAddIcon";
@@ -177,7 +167,7 @@ export default function ShortcutList({
                 collection={shortcut}
                 key={`smart-folder:${shortcut.id}`}
                 testId="smart-folder"
-                icon={shortcut.unavailable ? UnavailableIcon : SmartIcon}
+                icon={shortcutIcon(shortcut)}
                 selected={smartFolderId === shortcut.id}
                 onSelectCollection={selectShortcutTarget}
                 renderSecondaryAction={
@@ -204,21 +194,7 @@ export default function ShortcutList({
                   : undefined
               }
               key={`${isEntry(shortcut) ? "entry" : isFeed(shortcut) ? "feed" : isSite(shortcut) ? "site" : shortcut.__kind === "tag" ? "tag" : "topic"}:${shortcut.id}`}
-              icon={
-                shortcut.__kind === "history"
-                  ? History
-                  : shortcut.__kind === "tag"
-                    ? TagIcon
-                    : isSite(shortcut)
-                      ? Language
-                      : isFeed(shortcut)
-                        ? RssFeed
-                        : isTopic(shortcut)
-                          ? FeedIcon
-                          : isEntry(shortcut)
-                            ? Newspaper
-                            : FolderOutlined
-              }
+              icon={shortcutIcon(shortcut)}
               selected={
                 shortcut.__kind === "history"
                   ? JSON.stringify(shortcut.historyPeriod) ===

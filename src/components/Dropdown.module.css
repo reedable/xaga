@@ -50,8 +50,19 @@
   }
 
   :global(.MuiMenuItem-root) {
+    gap: 0.5rem;
     overflow-wrap: anywhere;
     white-space: normal;
+  }
+
+  /* An option's leading icon, as in a Sidebar row. */
+  :global(.MuiListItemIcon-root.MuiListItemIcon-root) {
+    color: var(--text-secondary);
+    min-width: 1.25rem;
+
+    svg {
+      font-size: 1rem;
+    }
   }
 
   :global(.MuiListSubheader-root) {

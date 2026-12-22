@@ -1,0 +1,41 @@
+import {
+  DeleteOutlined,
+  ErrorOutlined,
+  Feed,
+  FolderOutlined,
+  History,
+  Language,
+  LocalOffer,
+  Newspaper,
+  RssFeed,
+  SavedSearch,
+  WarningAmberOutlined,
+} from "@mui/icons-material";
+import type { ElementType } from "react";
+import { isEntry, isFeed, isSite, isTopic } from "../types";
+import type { ShortcutTarget } from "../utils/projectPinTree";
+
+/** The icon of each kind of collection, shared by the Sidebar and the
+ *  collection dropdown so a collection looks the same in both. */
+export const AllItemsIcon = Newspaper;
+export const ArticleIcon = Newspaper;
+export const FeedIcon = RssFeed;
+export const FolderIcon = FolderOutlined;
+export const HistoryIcon = History;
+export const MissingIcon = WarningAmberOutlined;
+export const SiteIcon = Language;
+export const TagIcon = LocalOffer;
+export const TopicIcon = Feed;
+export const TrashIcon = DeleteOutlined;
+
+export function shortcutIcon(target: ShortcutTarget): ElementType {
+  if (target.__kind === "smart-folder")
+    return target.unavailable ? ErrorOutlined : SavedSearch;
+  if (target.__kind === "history") return HistoryIcon;
+  if (target.__kind === "tag") return TagIcon;
+  if (isSite(target)) return SiteIcon;
+  if (isFeed(target)) return FeedIcon;
+  if (isTopic(target)) return TopicIcon;
+  if (isEntry(target)) return ArticleIcon;
+  return FolderIcon;
+}
