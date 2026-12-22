@@ -1,6 +1,4 @@
 import {
-  ArrowBack,
-  ArrowForward,
   ArticleOutlined,
   Bookmark,
   Circle,
@@ -64,7 +62,13 @@ import { isArticle, type Entry, type HtmlReaderView } from "../../types";
 import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
 import { AddressBar } from "../AddressBar";
-import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
+import {
+  BackChevron,
+  ForwardChevron,
+  ToolbarCapsule,
+  ToolbarCircleButton,
+  ToolbarDivider,
+} from "../ToolbarControls";
 import { ArticleComment } from "./ArticleComment";
 import { ColorSwatches } from "./ColorSwatches";
 import cx from "../../utils/cx";
@@ -423,8 +427,10 @@ export function Toolbar({
           disabled={!canGoBack}
           aria-label="Back"
         >
-          <ArrowBack fontSize="small" />
+          <BackChevron fontSize="small" />
         </IconButton>
+
+        <ToolbarDivider />
 
         <IconButton
           title="Forward"
@@ -434,7 +440,7 @@ export function Toolbar({
           disabled={!canGoForward}
           aria-label="Forward"
         >
-          <ArrowForward fontSize="small" />
+          <ForwardChevron fontSize="small" />
         </IconButton>
       </ToolbarCapsule>
 
