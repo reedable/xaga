@@ -34,6 +34,9 @@ export type DropdownProps<T> = Omit<
   /** A visible label above the field. It names the control for assistive
    *  technology, so a labeled Dropdown needs no `aria-label`. */
   label?: string;
+  /** The regular control size, `1.5rem` tall with `0.8125rem` text, as a
+   *  Button. The default is the larger field used by form dropdowns. */
+  compact?: boolean;
 };
 
 /** Every dropdown in the app: single-choice, multiple-choice (`multiple`), or
@@ -43,6 +46,7 @@ export type DropdownProps<T> = Omit<
 export default function Dropdown<T = unknown>({
   className,
   label,
+  compact,
   labelId,
   inputProps,
   native,
@@ -53,7 +57,14 @@ export default function Dropdown<T = unknown>({
   const nativeId = `${id}-native`;
   const labelElementId = labelId ?? `${id}-label`;
   return (
-    <div className={cx(capsule.CapsuleField, css.Dropdown, className)}>
+    <div
+      className={cx(
+        capsule.CapsuleField,
+        css.Dropdown,
+        compact && css.Compact,
+        className
+      )}
+    >
       {label && (
         <InputLabel
           id={labelElementId}

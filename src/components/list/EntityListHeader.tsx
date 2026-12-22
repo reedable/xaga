@@ -405,6 +405,7 @@ export function EntityListHeader({
       {(isTopic(selectedScope) || data.topicId) && (
         <div className={css.SortSelect}>
           <Dropdown<TopicSort>
+            compact
             fullWidth
             SelectDisplayProps={{
               "aria-label": "Topic sort",
