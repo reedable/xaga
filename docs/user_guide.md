@@ -298,7 +298,7 @@ Tags give articles, stored PDFs, and annotations labels you choose:
    filled with a heavier border. Click a tag to assign it; click it again to remove that assignment. For a new
    tag, type its name in **Find or create a tag**, then click **Create “name”**.
 3. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
-   annotations. The sidebar selects one tag at a time, like Feeds and Topics. To
+   annotations. The sidebar selects one tag at a time, like the other collections. To
    browse several tags together, select them in **Browse collections and tags**
    when the sidebar is hidden. Each result must have every selected tag itself;
    tags on an article and its annotations are not combined. Selecting an
