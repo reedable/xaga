@@ -39,8 +39,8 @@
     align-items: flex-start;
     display: flex;
     flex-direction: column;
-    /* The bottom keeps the rows below where they were. */
-    padding: var(--toolbar-inset-top) 0 0.125rem 0;
+    /* The same height as the Sidebar and reading pane toolbars. */
+    padding: var(--toolbar-inset-top) 0 0.625rem 0;
 
     .HeadingWrapper {
       /* The heading and the selector stack while one collapses over the other. */
