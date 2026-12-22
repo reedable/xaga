@@ -9,6 +9,12 @@
     padding-inline: 0.75rem 0.25rem;
   }
 
+  :global(.MuiInputBase-input):focus-visible {
+    border-radius: var(--radius-capsule);
+    outline: 0.125rem solid currentColor;
+    outline-offset: -0.125rem;
+  }
+
   /* The chevrons stay put when the menu opens, as in a macOS pop-up button. */
   :global(.MuiSelect-icon) {
     font-size: 1.25rem;
