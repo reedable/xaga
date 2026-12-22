@@ -42,7 +42,7 @@ import { useSites } from "../../hooks/useSites";
 import { useShortcutTargets } from "../../hooks/useShortcutTargets";
 import cx from "../../utils/cx";
 import Dropdown from "../Dropdown";
-import { ToolbarCapsule } from "../ToolbarControls";
+import { ToolbarCapsule, ToolbarDivider } from "../ToolbarControls";
 import FeedList from "./FeedList";
 import ShortcutList from "./ShortcutList";
 import css from "./Sidebar.module.css";
@@ -307,6 +307,8 @@ export function Sidebar({
             }}
           />
 
+          <ToolbarDivider />
+
           <span
             title={
               isLibraryReadOnly
@@ -328,6 +330,8 @@ export function Sidebar({
               <Refresh fontSize="small" />
             </IconButton>
           </span>
+
+          <ToolbarDivider />
 
           <SidebarToggle className={css.ToolbarButton} />
         </ToolbarCapsule>
