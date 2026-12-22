@@ -55,3 +55,29 @@ test("every button in a toolbar capsule fills the capsule", async ({
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) expect(row.height, row.name ?? "").toBe(row.capsule);
 });
+
+test("icon-only buttons take the macOS icon-only push size", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await control(page, "button", "sidebar-topics-toggle").click();
+  await control(page, "button", "add-topic").click();
+  const box = await page
+    .getByRole("button", { name: "Increase threshold" })
+    .boundingBox();
+  expect(box?.width).toBeCloseTo(38, 1);
+  expect(box?.height).toBeCloseTo(24, 1);
+});
+
+test("the default button keeps the accent fallback where the system color is unavailable", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await control(page, "button", "sidebar-topics-toggle").click();
+  await control(page, "button", "add-topic").click();
+  await control(page, "textbox", "topic-title").fill("A new topic");
+  await expect(control(page, "button", "save")).toHaveCSS(
+    "background-color",
+    "rgb(10, 100, 214)"
+  );
+});

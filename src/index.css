@@ -106,4 +106,17 @@ html {
   --radius-capsule: 62.5rem;
   --radius-row: 0.5rem;
   --radius-popover: 0.75rem;
+  /* The fill of a default button. The fallback keeps 5.5:1 contrast with white
+     text where the system color below is unavailable. */
+  --control-accent: #0a64d6;
+}
+
+/* WebKit's selected-content color is the macOS default-button fill. It follows
+   the user's accent and has 5.4:1 contrast with white text. Chromium, which
+   runs capture mode and the browser tests, does not know the keyword and keeps
+   the fallback. */
+@supports (color: -apple-system-selected-content-background) {
+  html {
+    --control-accent: -apple-system-selected-content-background;
+  }
 }
