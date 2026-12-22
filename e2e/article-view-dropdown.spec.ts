@@ -34,10 +34,14 @@ test("article view menu options do not wrap", async ({ page }) => {
   await page.getByTestId("article-view").getByRole("combobox").click();
   for (const option of await page.getByRole("option").all()) {
     const lines = await option.evaluate((element) => {
+      // Layout height, not the painted box: the open menu scales in, and the
+      // text area is the height without the option padding.
       const style = getComputedStyle(element);
-      return (
-        element.getBoundingClientRect().height / parseFloat(style.lineHeight)
-      );
+      const text =
+        element.clientHeight -
+        parseFloat(style.paddingTop) -
+        parseFloat(style.paddingBottom);
+      return text / parseFloat(style.lineHeight);
     });
     expect(lines).toBeLessThan(1.2);
   }
