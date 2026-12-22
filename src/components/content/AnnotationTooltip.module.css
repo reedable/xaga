@@ -67,10 +67,14 @@
 }
 
 .Remove .RemoveButton {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 2rem;
+  height: 2rem;
   padding: 0;
   transition: none;
+
+  svg {
+    font-size: 1.5rem;
+  }
 }
 
 .SwatchTarget :global(.Mui-focusVisible) {
