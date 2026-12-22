@@ -87,3 +87,25 @@ it("disables pin changes and submission in read-only mode", async () => {
   );
   expect(mocks.setPin).not.toHaveBeenCalled();
 });
+it("removes the favorite with Remove from Favorites, only while favorited", async () => {
+  root = createRoot(document.createElement("div"));
+  const onClose = vi.fn();
+  mocks.tree = [{ type: "site", hostname: site.id }];
+  await act(async () =>
+    root.render(<EditSiteDialog site={site} onClose={onClose} />)
+  );
+  const remove = document.querySelector<HTMLButtonElement>(
+    '[data-testid="remove-favorite"]'
+  )!;
+  await act(async () => remove.click());
+  expect(mocks.setPin).toHaveBeenCalledWith(
+    { type: "site", hostname: "example.com" },
+    false
+  );
+  expect(onClose).toHaveBeenCalled();
+  mocks.tree = [];
+  await act(async () =>
+    root.render(<EditSiteDialog site={{ ...site }} onClose={onClose} />)
+  );
+  expect(document.querySelector('[data-testid="remove-favorite"]')).toBeNull();
+});

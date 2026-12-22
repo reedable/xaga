@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import ShortcutDestination, {
   useShortcutSelection,
 } from "./ShortcutDestination";
+import { usePins } from "../../providers/PinsContext";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { errorMessage } from "../../platform/errors";
@@ -37,6 +38,7 @@ export default function EditShortcutDialog({
   const target = collection?.target;
   const targetKey = target && pinKey(target);
   const shortcut = useShortcutSelection(target);
+  const { setPin } = usePins();
   const resetShortcut = shortcut.reset;
   const [saveError, setSaveError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -53,6 +55,22 @@ export default function EditShortcutDialog({
     setSaveError(undefined);
     try {
       await shortcut.save(target);
+      onClose();
+    } catch (error) {
+      setSaveError(errorMessage(error));
+      pushError(error);
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  };
+  const remove = async () => {
+    if (!target || readOnly || inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setSaveError(undefined);
+    try {
+      await setPin(target, false);
       onClose();
     } catch (error) {
       setSaveError(errorMessage(error));
@@ -95,6 +113,17 @@ export default function EditShortcutDialog({
           />
         </DialogContent>
         <DialogActions>
+          {shortcut.favorited && (
+            <Button
+              data-testid="remove-favorite"
+              color="error"
+              sx={{ mr: "auto" }}
+              disabled={readOnly || saving}
+              onClick={() => void remove()}
+            >
+              Remove from Favorites
+            </Button>
+          )}
           <Button data-testid="cancel" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
