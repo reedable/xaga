@@ -82,6 +82,11 @@
   vertical-align: middle;
 }
 
+/* The menu is as wide as its widest option, not the narrow field it opens from. */
+.ArticleViewMenu.ArticleViewMenu :global(.MuiPaper-root) {
+  width: max-content;
+}
+
 @container item-view (width < 32rem) {
   .ArticleView .ArticleViewIcon {
     display: inline-block;

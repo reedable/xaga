@@ -500,6 +500,7 @@ export function Toolbar({
                   name="article-view"
                   data-testid="article-view"
                   value={articleView.value}
+                  MenuProps={{ className: css.ArticleViewMenu }}
                   SelectDisplayProps={{
                     "aria-label": `Article view, ${articleViewLabel}`,
                   }}
