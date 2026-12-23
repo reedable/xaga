@@ -1,7 +1,6 @@
 import {
   Alert,
   Autocomplete,
-  Box,
   Chip,
   DialogActions,
   DialogContent,
@@ -36,6 +35,7 @@ import {
   tagNameComparison,
 } from "../../utils/tags";
 import { PopUpChevrons } from "../Dropdown";
+import SegmentedControl from "../SegmentedControl";
 import ShortcutDestination, {
   useShortcutSelection,
 } from "./ShortcutDestination";
@@ -62,66 +62,6 @@ function describeColors(colors: string[]): string {
       ? "any color"
       : new Intl.ListFormat("en", { type: "disjunction" }).format(chosen);
   return `Item must be bookmarked or highlighted in ${names}.`;
-}
-
-/**
- * A radio group drawn as joined buttons. The inputs are native radios, so the
- * arrow keys move the choice and a screen reader announces the group and each
- * choice.
- */
-function Segmented<T extends string>({
-  name,
-  label,
-  labelledBy,
-  value,
-  choices,
-  disabled,
-  onChange,
-}: {
-  name: string;
-  label?: string;
-  labelledBy?: string;
-  value: T;
-  choices: { value: T; label: string }[];
-  disabled: boolean;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <Box
-      role="radiogroup"
-      aria-label={label}
-      aria-labelledby={labelledBy}
-      data-testid={`smart-folder-${name}`}
-      className={css.Segmented}
-    >
-      {choices.map((choice) => (
-        <Box
-          component="label"
-          key={choice.value}
-          className={css.Segment}
-          sx={{
-            color: disabled ? "text.disabled" : "text.primary",
-            "&:has(input:checked)": {
-              bgcolor: "var(--control-accent)",
-              color: "var(--on-accent)",
-            },
-            "&:has(input:focus-visible)": { outlineColor: "var(--focus-ring)" },
-          }}
-        >
-          <input
-            type="radio"
-            className={css.Input}
-            name={name}
-            value={choice.value}
-            checked={value === choice.value}
-            disabled={disabled}
-            onChange={() => onChange(choice.value)}
-          />
-          {choice.label}
-        </Box>
-      ))}
-    </Box>
-  );
 }
 
 function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
@@ -281,13 +221,15 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   ) => (
     <div className={css.Match}>
       <span aria-hidden>{lead}</span>
-      <Segmented<SmartFolderMatch>
+      <SegmentedControl<SmartFolderMatch>
+        variant="inline"
+        testId={`smart-folder-${field}`}
         name={field}
         label={groupLabel}
         value={criteria[field]}
         disabled={disabled}
         onChange={(value) => change({ [field]: value })}
-        choices={[
+        options={[
           { value: "all", label: "all" },
           { value: "any", label: "any" },
         ]}
@@ -410,13 +352,15 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
             </FormRow>
             <FormRow label="Read status" startsGroup>
               {({ labelId }) => (
-                <Segmented<"" | "unread" | "read">
+                <SegmentedControl<"" | "unread" | "read">
+                  variant="inline"
+                  testId="smart-folder-read-status"
                   name="read-status"
                   labelledBy={labelId}
                   value={criteria.readStatus ?? ""}
                   disabled={disabled}
                   onChange={(value) => change({ readStatus: value || null })}
-                  choices={[
+                  options={[
                     { value: "", label: "Any" },
                     { value: "unread", label: "Unread" },
                     { value: "read", label: "Read" },

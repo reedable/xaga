@@ -3,7 +3,6 @@ import {
   startCapture,
   articleButton,
   control,
-  openFilterPanel,
   setSidebarVisible,
   test,
   expect,
@@ -45,7 +44,6 @@ test("the ListView header has no Filter items input in any collection", async ({
 test("the Filter library panel still narrows the list", async ({ page }) => {
   await startCapture(page);
   await selectFilter(page, "all");
-  await openFilterPanel(page);
   await chooseLibraryTag(page, "proj", "Projects");
   await expect(articleButton(page, garden)).toHaveCount(0);
   await expect(articleButton(page, "Making room for a workshop")).toBeVisible();

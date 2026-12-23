@@ -34,9 +34,7 @@ try {
     const reader = (page) => page.getByTestId("entry-reader").contentFrame();
     await mkdir(output, { recursive: true });
     async function selectFilter(filter) {
-      await page.getByTestId("sidebar-filter-trigger").click();
       await page.getByTestId(`filter-${filter}`).check();
-      await page.keyboard.press("Escape");
     }
     async function capture(name) {
       await page.mouse.move(0, 0);

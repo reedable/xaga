@@ -935,7 +935,6 @@ export class MockPlatform implements Platform {
     await saveStartupView(await this.getLibrary(), {
       collection: { kind: "topic", id: "observations" },
       filter: this.scenario === "startup-view-unread" ? "unread" : "all",
-      filterPanelOpen: this.scenario === "startup-view-unread",
       topicSort: "similarity",
       selection: { articleId: "garden" },
       anchor: "garden",

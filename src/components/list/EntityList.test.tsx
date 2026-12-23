@@ -1417,9 +1417,6 @@ it("shows the Sidebar toggle in the hidden-Sidebar header and shows the Sidebar"
   )!;
   expect(toggle.getAttribute("aria-pressed")).toBe("false");
   expect(toggle.closest("div")).toBe(refresh.closest("div"));
-  expect(
-    container.querySelector('[data-testid="sidebar-filter-trigger"]')
-  ).toBeNull();
   await act(async () => toggle.click());
   expect(appearance.setShowSidebar).toHaveBeenCalledWith(true);
   appearance.showSidebar = true;

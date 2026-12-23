@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CollectionFilter } from "../../collectionFilter";
 import { CollectionFilterContext } from "../../providers/CollectionFilterContext";
-import SidebarFilterControl from "./SidebarFilterControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -26,8 +25,7 @@ function Host() {
           libraryFiltering: false,
         }}
       >
-        <SidebarFilterControl open panelId="panel" onToggle={vi.fn()} />
-        <SidebarFilterPanel id="panel" inputRef={null} onDismiss={vi.fn()} />
+        <SidebarFilterPanel />
       </CollectionFilterContext.Provider>
     </TagsContext.Provider>
   );
@@ -46,12 +44,6 @@ afterEach(async () => {
 });
 
 it("offers one labeled group with exactly one selected option", async () => {
-  const trigger = container.querySelector<HTMLElement>(
-    '[data-testid="sidebar-filter-trigger"]'
-  )!;
-  const inactiveName = trigger.getAttribute("aria-label");
-  expect(trigger.getAttribute("aria-controls")).toBe("panel");
-
   const group = container.querySelector('[role="radiogroup"]')!;
   expect(group.getAttribute("aria-label")).toMatch(/\S/);
   const options = [
@@ -62,15 +54,14 @@ it("offers one labeled group with exactly one selected option", async () => {
       .filter((option) => option.checked)
       .map((option) => option.dataset.testid);
   expect(options.map((option) => option.dataset.testid)).toEqual([
+    "filter-all",
     "filter-unread",
     "filter-saved",
-    "filter-all",
   ]);
   expect(checked()).toEqual(["filter-all"]);
 
-  await act(async () => options[1].click());
-  expect(checked()).toEqual(["filter-saved"]);
-  expect(trigger.getAttribute("aria-label")).not.toBe(inactiveName);
   await act(async () => options[2].click());
-  expect(trigger.getAttribute("aria-label")).toBe(inactiveName);
+  expect(checked()).toEqual(["filter-saved"]);
+  await act(async () => options[0].click());
+  expect(checked()).toEqual(["filter-all"]);
 });

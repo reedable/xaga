@@ -4,24 +4,53 @@
   border-radius: var(--radius-control);
   display: flex;
   position: relative;
+}
 
-  /* The active segment's thumb slides to the chosen segment. */
-  &::before {
-    background-color: var(--control-accent);
-    border-radius: var(--radius-control);
-    content: "";
-    inset: 0 auto 0 0;
-    position: absolute;
-    transform: translateX(calc(var(--segment-index, 0) * 100%));
-    width: calc(100% / var(--segment-count, 3));
+/* Every label on the accent, clipped to the active segment. As the window slides,
+   each letter changes color where its edge passes, not all at once. */
+.Active {
+  --start: calc(var(--segment-index, 0) * 100% / var(--segment-count, 3));
+  --size: calc(100% / var(--segment-count, 3));
 
-    @media (prefers-reduced-motion: no-preference) {
-      transition: transform 0.2s ease;
+  background-color: var(--control-accent);
+  clip-path: inset(
+    0 calc(100% - var(--start) - var(--size)) 0 var(--start) round
+      var(--radius-control)
+  );
+  display: flex;
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: clip-path 0.2s ease;
+  }
+
+  span {
+    color: var(--on-accent);
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+
+    &::before {
+      content: attr(data-label);
     }
   }
 }
 
+.Active span,
+.Segment span {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 0.25rem 0.5rem;
+}
+
 .Segment {
+  background: none;
+  border: 0;
+  font: inherit;
+  padding: 0;
   position: relative;
   flex: 1;
   min-width: 0;
@@ -36,34 +65,69 @@
     margin: 0;
     opacity: 0;
     cursor: pointer;
-    /* Above the label text, which is positioned to sit over the thumb. */
+    /* Above the active labels. */
     z-index: 1;
   }
 
   span {
-    display: block;
     border-radius: var(--radius-control);
     color: var(--text-secondary);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    padding: 0.25rem 0.5rem;
   }
 
-  span {
-    position: relative;
+  &:focus-visible {
+    outline: none;
   }
 
-  input:checked + span {
-    color: var(--on-accent);
-  }
-
-  input:focus-visible + span {
+  input:focus-visible + span,
+  &:focus-visible > span {
     outline: 0.125rem solid var(--focus-ring);
     outline-offset: 0.0625rem;
   }
 }
 
+.Compact .Active span,
 .Compact .Segment span {
   line-height: 1.5rem;
   padding-block: 0;
+}
+
+.Inline {
+  display: inline-grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  width: fit-content;
+
+  .Active span,
+  .Segment span {
+    padding-inline: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .Segment input:enabled + span {
+    color: var(--text-primary);
+  }
+
+  /* As in Mail, a line parts two segments unless one of them is filled. */
+  .Segment + .Segment::before {
+    background-color: var(--separator);
+    content: "";
+    height: 0.875rem;
+    inset-block-start: 0.3125rem;
+    inset-inline-start: 0;
+    position: absolute;
+    width: 0.0625rem;
+  }
+
+  .Segment:has(input:checked)::before,
+  .Segment:has(input:checked) + .Segment::before {
+    display: none;
+  }
+}
+
+.Segment input:disabled {
+  cursor: default;
+
+  + span {
+    color: var(--text-disabled);
+  }
 }

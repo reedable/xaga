@@ -1,4 +1,4 @@
-//! The View menu's Unread, Saved and All items. The main window's UI owns the
+//! The View menu's All, Unread and Saved items. The main window's UI owns the
 //! filter; the menu requests a change and shows the current option.
 
 use serde::{Deserialize, Serialize};
@@ -17,13 +17,13 @@ pub(crate) enum CollectionFilter {
 }
 
 const ITEMS: [(&str, &str, CollectionFilter); 3] = [
+    ("collection_filter_all", "All", CollectionFilter::All),
     (
         "collection_filter_unread",
         "Unread",
         CollectionFilter::Unread,
     ),
     ("collection_filter_saved", "Saved", CollectionFilter::Saved),
-    ("collection_filter_all", "All", CollectionFilter::All),
 ];
 
 pub(crate) fn selection(id: &str) -> Option<CollectionFilter> {
@@ -43,8 +43,8 @@ pub(crate) fn build<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<[Che
             None::<&str>,
         )
     };
-    let [unread, saved, all] = ITEMS;
-    Ok([item(unread)?, item(saved)?, item(all)?])
+    let [all, unread, saved] = ITEMS;
+    Ok([item(all)?, item(unread)?, item(saved)?])
 }
 
 pub(crate) fn update<R: Runtime>(app: &tauri::AppHandle<R>, selected: CollectionFilter) {

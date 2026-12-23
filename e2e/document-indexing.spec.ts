@@ -2,7 +2,6 @@ import {
   expectFilter,
   selectFilter,
   control,
-  openFilterPanel,
   expect,
   openArticle,
   test,
@@ -50,7 +49,6 @@ test("turning off indexing while browsing a Topic returns to All items", async (
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
   await selectFilter(page, "all");
   await expect(page.getByTestId("filter-items")).toHaveCount(0);
-  await openFilterPanel(page);
   await control(page, "textbox", "filter-library").fill("garden");
   await expect(
     page.getByRole("button", { name: /A garden for every season/ })

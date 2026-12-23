@@ -5,7 +5,7 @@ import {
   openArticle,
   reader,
   test,
-  closeFilterPanel,
+  closeTagMatches,
   libraryFilter,
 } from "./fixtures";
 import type { Locator, Page } from "@playwright/test";
@@ -173,9 +173,8 @@ for (const motion of ["reduce", "no-preference"] as const) {
       "aria-expanded",
       "false"
     );
-    await control(page, "button", "sidebar-filter-trigger").click();
     await libraryFilter(page).fill("Collection 10");
-    await closeFilterPanel(page);
+    await closeTagMatches(page);
     await expect(groupButton(page, "background")).toHaveAttribute(
       "aria-expanded",
       "true"
@@ -190,9 +189,8 @@ for (const motion of ["reduce", "no-preference"] as const) {
         exact: true,
       })
     ).toBeVisible();
-    await control(page, "button", "sidebar-filter-trigger").click();
     await libraryFilter(page).fill("");
-    await closeFilterPanel(page);
+    await closeTagMatches(page);
     await expect(groupButton(page, "background")).toHaveAttribute(
       "aria-expanded",
       "false"

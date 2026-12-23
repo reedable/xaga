@@ -331,8 +331,8 @@ leave ordinary browsing available.
 
 After the library startup gate permits browsing, the main shell opens while
 an enabled index is initializing. The main WebView reads the open library's
-snapshot once, applies its filter to the sidebar and the ListView, and reopens the
-sidebar's filter panel if it was open, without moving focus to it. It presents a
+snapshot once and applies its filter to the sidebar and the
+ListView. It presents a
 matching snapshot as **Saved view** and defers
 the live list query until initialization settles. Without a snapshot the
 list shows **Initializing list…**. **Read-only** takes precedence over

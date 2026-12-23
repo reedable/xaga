@@ -13,7 +13,7 @@ import {
   reader,
   addArticleShortcut,
   shareAction,
-  closeFilterPanel,
+  closeTagMatches,
   libraryFilter,
 } from "./fixtures";
 
@@ -29,24 +29,21 @@ test("All items remains available while collection filtering is in the panel", a
   page,
 }) => {
   const allItems = control(page, "button", "all-items");
-  const trigger = control(page, "button", "sidebar-filter-trigger");
   const filter = libraryFilter(page);
   await expect(allItems).toHaveCount(1);
-  await expect(filter).not.toBeVisible();
+  await expect(filter).toBeVisible();
   for (const section of ["shortcuts", "topics", "feeds"]) {
     await control(page, "button", `sidebar-${section}-toggle`).click();
     await expect(allItems).toBeVisible();
   }
-  await trigger.click();
   await filter.fill("no matching collection");
-  await closeFilterPanel(page);
+  await closeTagMatches(page);
   await expect(allItems).toBeVisible();
   await allItems.focus();
   await page.keyboard.press("Enter");
   await expect(allItems).toHaveClass(/Mui-selected/);
   // The library filter also filters the list, and nothing matches it.
   await expect(articleButton(page, water)).toHaveCount(0);
-  await trigger.click();
   await expect(filter).toHaveValue("no matching collection");
 });
 
@@ -245,9 +242,7 @@ test("Topic matches are visible when browsing with the sidebar hidden", async ({
   await openArticle(page, water);
   await setSidebarVisible(page, false);
   await page.setViewportSize({ width: 960, height: 900 });
-  await expect(
-    control(page, "button", "sidebar-filter-trigger")
-  ).not.toBeVisible();
+  await expect(libraryFilter(page)).not.toBeVisible();
   await control(page, "combobox", "collection-selector").click();
   await page
     .getByRole("option", { name: "Everyday discoveries", exact: true })
@@ -310,9 +305,8 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
     .click();
   await selectFilter(page, "saved");
   await control(page, "button", "sidebar-feeds-toggle").click();
-  await control(page, "button", "sidebar-filter-trigger").click();
   await libraryFilter(page).fill("Field");
-  await closeFilterPanel(page);
+  await closeTagMatches(page);
   await Promise.all([
     page.waitForEvent("load"),
     page.evaluate(() =>
@@ -327,9 +321,7 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
     control(page, "button", "sidebar-shortcuts-toggle")
   ).toHaveAttribute("aria-pressed", "true");
   await expectFilter(page, "all");
-  await control(page, "button", "sidebar-filter-trigger").click();
   await expect(libraryFilter(page)).toBeEmpty();
-  await page.keyboard.press("Escape");
   await expect(articleButton(page, garden)).toBeVisible();
   await expect(articleButton(page, water)).toBeVisible();
   await selectFilter(page, "saved");

@@ -8,7 +8,7 @@ import {
   startCapture,
   scrollSidebarList,
   test,
-  closeFilterPanel,
+  closeTagMatches,
   libraryFilter,
 } from "./fixtures";
 
@@ -158,9 +158,8 @@ test("filtering reaches empty lists and clearing restores them in compact mode",
   await page.setViewportSize({ width: 1440, height: 480 });
   await startCapture(page);
   await chooseList(page, "TOPICS");
-  await control(page, "button", "sidebar-filter-trigger").click();
   await libraryFilter(page).fill("no matching collection");
-  await closeFilterPanel(page);
+  await closeTagMatches(page);
   await expect(
     control(page, "list", "sidebar-topics-list").getByRole("button")
   ).toHaveCount(0);
@@ -168,9 +167,8 @@ test("filtering reaches empty lists and clearing restores them in compact mode",
   await expect(
     control(page, "list", "sidebar-feeds-list").getByRole("button")
   ).toHaveCount(0);
-  await control(page, "button", "sidebar-filter-trigger").click();
   await libraryFilter(page).fill("");
-  await closeFilterPanel(page);
+  await closeTagMatches(page);
   await expect(
     control(page, "list", "sidebar-feeds-list").getByRole("button", {
       name: "Field notes",

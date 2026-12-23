@@ -55,7 +55,6 @@ function scopeKey(state: NavigationState) {
 
 export function useRestoreStartupView(
   setFilter: (filter: CollectionFilter) => void,
-  setFilterPanelOpen: (open: boolean) => void,
   setLibraryFilter: (filter: LibraryFilter) => void
 ) {
   const startup = useEmbeddingStartupState();
@@ -95,7 +94,6 @@ export function useRestoreStartupView(
         const collection = collectionState(snapshot.collection);
         current.current.selectCollectionState(collection);
         if (isCollectionFilter(snapshot.filter)) setFilter(snapshot.filter);
-        if (snapshot.filterPanelOpen) setFilterPanelOpen(true);
         if (snapshot.libraryFilter) setLibraryFilter(snapshot.libraryFilter);
         setRestored({ snapshot, scope: scopeKey(collection) });
       } catch {
@@ -105,7 +103,7 @@ export function useRestoreStartupView(
     return () => {
       cancelled = true;
     };
-  }, [platform, setFilter, setFilterPanelOpen, setLibraryFilter, startup]);
+  }, [platform, setFilter, setLibraryFilter, startup]);
 
   if (
     restored &&

@@ -32,33 +32,11 @@
   /* The regular control height, with equal segments, as in Search. It is a
      little wider than there, on purpose: next to the tall tag field, the same
      width looks too narrow. */
-  :global(.MuiTabs-root) {
+  .Views {
     align-self: center;
     flex-shrink: 0;
     margin: 0 0.75rem var(--space-related);
     max-width: calc(100% - 1.5rem);
     width: 18.5rem;
-    min-height: 1.5rem;
-
-    :global(.MuiTabs-scroller) {
-      height: 1.5rem;
-
-      :global(.MuiTabs-list) {
-        height: 1.5rem;
-
-        :global(.MuiButtonBase-root.MuiTab-root) {
-          font-size: 0.8125rem;
-          min-height: 1.5rem;
-          padding: 0 0.75rem;
-          min-width: 0;
-          flex: 1 1 0;
-
-          &:focus-visible {
-            outline: 0.125rem solid var(--accent);
-            outline-offset: -0.125rem;
-          }
-        }
-      }
-    }
   }
 }

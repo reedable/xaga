@@ -44,7 +44,8 @@ Use the variable whose role matches the surface rather than repeating its value:
 - `--system-field` for text fields.
 - `--system-control` for the fill of a push button, dropdown, or stepper, and the
   track of a segmented control.
-- `--system-toolbar-control` for toolbar capsules and round toolbar buttons.
+- `--system-toolbar-control` for toolbar capsules, round toolbar buttons, and the
+  controls of the Sidebar's filter panel.
 - `--system-control-off` for the track of a switch that is off.
 - `--system-control-destructive` for the fill of a button that deletes data, with
   `--on-destructive` for its text. Use `--destructive` for red text elsewhere,
@@ -58,6 +59,9 @@ Use the variable whose role matches the surface rather than repeating its value:
 
 `src/index.css` defines Xaga's own surfaces, such as the sidebar and toolbar
 capsules, which have no macOS color that CSS can use.
+
+Use `SegmentedControl` for every segmented control. It is a radio group, or tabs when
+each choice shows a panel, and it slides the accent under the labels.
 
 `src-tauri/src/theme.rs` repeats the window background because it paints the
 window before any stylesheet loads. Change both together.

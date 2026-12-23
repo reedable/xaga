@@ -171,9 +171,8 @@ five- and 24-level group fixtures. Screenshots cover both themes. The opt-in
 the default dataset. Sticky group geometry and organization are covered separately below.
 
 `e2e/sidebar-controls.spec.ts` covers the filter panel in both
-themes, focus entry and return, Tab navigation, retained filtering after closing,
-clearing, selecting a collection, hiding the sidebar, active-filter accessible
-feedback, header match counts, name highlighting, and short windows with root
+themes, that the panel does not take focus at launch and that Escape keeps it, Tab
+navigation, clearing, selecting a collection, hiding the sidebar, header match counts, name highlighting, and short windows with root
 text scaling. The suite also checks that Unread combines with the
 name filter, prunes nested shortcuts, responds to read-status changes, and retains the
 open Topic and reader, and that Saved and Unread replace each other. The document
@@ -191,11 +190,9 @@ a layout-free Virtuoso mock for row interactions; browser tests exercise the rea
 virtualizer. Shortcuts remains a nonvirtual nested tree, covered by the sticky
 group and height suites.
 
-`e2e/sidebar-filter.spec.ts` checks the filter button's placement and alignment,
-keyboard entry to the panel, and arrow-key selection. It checks that each choice filters, counts, and orders collections and
+`e2e/sidebar-filter.spec.ts` checks keyboard entry to the filter panel and arrow-key selection. It checks that each choice filters, counts, and orders collections and
 items together, and that a count equals the number of rows that opening the collection
-lists, for All items, Feeds, Tags, and History. It also covers a restored filter
-and open panel,
+lists, for All items, Feeds, Tags, and History. It also covers a restored filter,
 reading from an Unread History list, and synchronization with the View menu, with the
 sidebar shown and hidden. The capture platform stands in for the menu through
 `xagaCapture.selectCollectionFilterMenu` and `getCollectionFilterMenu`; the shared
