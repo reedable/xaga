@@ -322,6 +322,13 @@ Tags give articles, stored PDFs, and annotations labels you choose:
   <img src="images/user-guide/tags.png" alt="Following the water with Outdoors and Projects selected in the Tags view of Article details.">
 </picture>
 
+A symbol at the start of a tag's name is a simple way to organize your tags,
+because tags that start with the same symbol are listed together. Decide what
+each symbol means to you. For example, use `@` for people and places, such as `@maria` and
+`@office`, and `#` for projects, such as `#kitchen` and `#newsletter`. Type just `@` in
+**Find or create a tag** or **Filter library** to see only the tags that contain it.
+Any symbol works, and you can rename the tags you already have to match.
+
 Tag assignments save as you change them. Removing a tag from one article or
 annotation keeps the tag available elsewhere. Tagging an annotation does not tag
 its article or other annotations. Recoloring keeps its tags.
