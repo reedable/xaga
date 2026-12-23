@@ -271,7 +271,7 @@ followed by **Remove**, removes the annotation.
 ## Discover related material in Topics
 
 To create a Topic, click **New**, the **+** at the top of the sidebar, and choose
-**New Topic…**. Enter a title and an optional description. When Xaga finds a similar
+**New Topic…**. Enter a title and optional keywords. When Xaga finds a similar
 Topic, you can open it, revise your draft, or create a separate Topic.
 
 Select a Topic in the sidebar to browse articles and annotations that match
