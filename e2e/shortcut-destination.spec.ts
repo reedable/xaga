@@ -1,4 +1,5 @@
 import {
+  addFromSidebar,
   waitForCaptureReady,
   control,
   expect,
@@ -61,7 +62,7 @@ test("a Feed shortcut can be retried in a different folder and moved on Edit", a
   page,
 }) => {
   await start(page, "shortcut-destination-retry");
-  await control(page, "button", "add-feed").click();
+  await addFromSidebar(page, "add-feed");
   const dialog = page
     .getByRole("dialog")
     .filter({ has: page.getByTestId("shortcut-location") });
@@ -88,7 +89,7 @@ test("a Topic form adds a shortcut directly into a nested group", async ({
   page,
 }) => {
   await start(page);
-  await control(page, "button", "add-topic").click();
+  await addFromSidebar(page, "add-topic");
   const title = "Seasonal sketches";
   await control(page, "textbox", "topic-title").fill(title);
   await destination(page).selectOption("group:notes-one");

@@ -14,12 +14,10 @@ import RowCount from "./RowCount";
 
 export default function TagList({
   tags,
-  total,
   isExpanded,
   onClickHeader,
 }: {
   tags: Tag[];
-  total?: number;
   isExpanded: boolean;
   onClickHeader: () => void;
 }) {
@@ -61,7 +59,6 @@ export default function TagList({
       section="tags"
       label="Tags"
       count={tags.length}
-      total={total}
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
     >

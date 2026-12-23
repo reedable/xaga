@@ -44,18 +44,8 @@ vi.mock("../../hooks/useCollectionFilter", () => ({
   useCollectionFilter: () => ({ countKind: mocks.countKind }),
 }));
 vi.mock("./ExpandableList", () => ({
-  default: ({
-    children,
-    count,
-    total,
-  }: {
-    children: ReactNode;
-    count: number;
-    total?: number;
-  }) => (
-    <div data-count={count} data-total={total}>
-      {children}
-    </div>
+  default: ({ children, count }: { children: ReactNode; count: number }) => (
+    <div data-count={count}>{children}</div>
   ),
 }));
 vi.mock("./SidebarEntity", () => ({
@@ -236,20 +226,17 @@ it("counts matching shortcuts at every depth, without folders", async () => {
         />
       )
     );
-  const header = () => {
-    const { count, total } = (container.firstElementChild as HTMLElement)
-      .dataset;
-    return [count, total];
-  };
+  const header = () =>
+    (container.firstElementChild as HTMLElement).dataset.count;
   await render("");
-  expect(header()).toEqual(["2", undefined]);
+  expect(header()).toBe("2");
   await render("zu");
-  expect(header()).toEqual(["1", "2"]);
+  expect(header()).toBe("1");
   // A matching folder name admits everything inside it.
   await render("folder");
-  expect(header()).toEqual(["2", "2"]);
+  expect(header()).toBe("2");
   // The count keeps what the text does not name.
   mocks.countKind = "unread";
   await render("nothing");
-  expect(header()).toEqual(["2", "2"]);
+  expect(header()).toBe("2");
 });

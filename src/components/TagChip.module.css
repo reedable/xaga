@@ -1,0 +1,41 @@
+/* An unselected chip is outlined and a selected chip is filled. MUI offsets
+   an outlined chip's 1px border by trimming its label padding. Set both
+   states in rem so each chip's border plus label padding is 0.625rem and
+   selecting a tag does not move the chips after it. */
+.TagChip.TagChip {
+  border-style: solid;
+  border-width: 0.0625rem;
+  font-size: 0.8125rem;
+  height: 1.375rem;
+
+  :global(.MuiChip-label) {
+    padding-left: 0.5625rem;
+    padding-right: 0.5625rem;
+  }
+}
+
+/* Return in the tag field assigns this chip. Lighter than a focus ring,
+   because focus is in the field. */
+.Suggested.Suggested {
+  border-color: var(--accent);
+
+  @media (forced-colors: active) {
+    border-color: Highlight;
+  }
+}
+
+/* The selected chip's heavier border is a cue that does not depend on color.
+   It is invisible against the fill until forced colors replace the fill. */
+.Selected.Selected {
+  border-color: transparent;
+  border-width: 0.1875rem;
+
+  :global(.MuiChip-label) {
+    padding-left: 0.4375rem;
+    padding-right: 0.4375rem;
+  }
+
+  @media (forced-colors: active) {
+    border-color: Highlight;
+  }
+}

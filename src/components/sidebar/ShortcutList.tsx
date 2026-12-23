@@ -1,7 +1,3 @@
-import { Menu, MenuItem, useMediaQuery } from "@mui/material";
-import { IconButton } from "../controls/IconButton";
-import { useState } from "react";
-import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import ShortcutTree from "./ShortcutTree";
 import {
   countShortcuts,
@@ -12,7 +8,6 @@ import {
   type ShortcutTarget,
 } from "../../utils/projectPinTree";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
-import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
 import {
   isEntry,
@@ -26,7 +21,6 @@ import {
 import { shortcutIcon } from "../collectionIcons";
 import ExpandableList from "./ExpandableList";
 import css from "./ShortcutList.module.css";
-import HeaderAddIcon from "./HeaderAddIcon";
 import SidebarEntity from "./SidebarEntity";
 
 import type { PinTarget } from "../../pins";
@@ -37,6 +31,8 @@ type ShortcutListProps = {
   hierarchy?: ShortcutNode[];
   filter?: string;
   isExpanded?: boolean;
+  /** Each new number asks for a new folder. */
+  createRequest?: number;
   shortcuts: ShortcutTarget[];
   onClickHeader: () => void;
   onEditFeed?: (feed: Feed) => void;
@@ -49,17 +45,13 @@ export default function ShortcutList({
   hierarchy,
   filter = "",
   isExpanded = false,
+  createRequest = 0,
   shortcuts,
   onClickHeader,
   onEditFeed,
   onEditTopic,
   onEditSite,
 }: ShortcutListProps) {
-  const [createRequest, setCreateRequest] = useState(0);
-  const [createMenu, setCreateMenu] = useState<HTMLElement | null>(null);
-  const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
-  const { setEditing } = useSmartFolders();
-  const readOnly = useLibraryReadOnly();
   const { selectShortcutTarget, state } = useRouter();
   const {
     feedId,
@@ -106,55 +98,10 @@ export default function ShortcutList({
       count={countShortcuts(
         filtering ? filterPinTree(nodes, filter, countKind) : nodes
       )}
-      total={filtering ? countShortcuts(nodes) : undefined}
       label="Favorites"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
-      renderHeaderAction={() => (
-        <span title="Add folder">
-          <IconButton
-            data-testid="add-shortcut-group"
-            aria-label="Add folder or Smart Folder"
-            aria-haspopup="menu"
-            size="small"
-            disabled={readOnly}
-            onClick={(event) => {
-              event.stopPropagation();
-              setCreateMenu(event.currentTarget);
-            }}
-          >
-            <HeaderAddIcon />
-          </IconButton>
-        </span>
-      )}
     >
-      <Menu
-        anchorEl={createMenu}
-        open={!!createMenu}
-        transitionDuration={animate ? "auto" : 0}
-        onClose={() => setCreateMenu(null)}
-      >
-        <MenuItem
-          data-testid="create-folder"
-          onClick={() => {
-            setCreateMenu(null);
-            setCreateRequest((value) => value + 1);
-            if (!isExpanded) onClickHeader();
-          }}
-        >
-          Folder
-        </MenuItem>
-        <MenuItem
-          data-testid="create-smart-folder"
-          onClick={() => {
-            setCreateMenu(null);
-            setEditing(null);
-            if (!isExpanded) onClickHeader();
-          }}
-        >
-          Smart Folder
-        </MenuItem>
-      </Menu>
       <ShortcutTree
         nodes={nodes}
         filter={filter}

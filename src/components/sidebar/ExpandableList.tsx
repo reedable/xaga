@@ -11,8 +11,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 import { Virtuoso, type ItemProps, type VirtuosoHandle } from "react-virtuoso";
+import { CollectionFilterContext } from "../../providers/CollectionFilterContext";
 import cx from "../../utils/cx";
 import { formatCount } from "../../utils/collectionCounts";
 import css from "./ExpandableList.module.css";
@@ -53,31 +53,28 @@ export interface ExpandableListProps {
   children?: ReactNode;
   className?: string;
   count: number;
-  /** The unfiltered count, while a filter limits `count`. */
-  total?: number;
   label: string;
   section?: string;
   /** Nested trees manage their own rendering and can opt out. */
   virtualized?: boolean;
   isExpanded: boolean;
   onClickHeader: () => void;
-  renderHeaderAction?: () => ReactNode;
 }
 
 export default function ExpandableList({
   children,
   className,
   count,
-  total,
   label,
   section,
   virtualized = true,
   isExpanded,
   onClickHeader,
-  renderHeaderAction,
 }: ExpandableListProps) {
   const layout = useContext(SidebarListLayoutContext);
   const compact = layout?.compact ?? false;
+  // The number of matches stands out while the library filter is set.
+  const filtering = useContext(CollectionFilterContext)?.libraryFiltering;
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const rows = useMemo(() => Children.toArray(children), [children]);
@@ -149,33 +146,18 @@ export default function ExpandableList({
           focusRipple
         >
           <ChevronRight className={css.ChevronIcon} />
-
           <Typography className={css.Label} component="div" variant="overline">
-            {label}{" "}
-            <span className={css.Count}>
-              (
-              {total === undefined
-                ? formatCount(count)
-                : `${formatCount(count)} of ${formatCount(total)}`}
-              )
-            </span>
-          </Typography>
-        </ToggleButton>
-
-        {renderHeaderAction && (
+            {label}
+          </Typography>{" "}
           <span
-            onClick={(e) => e.stopPropagation()}
-            className={css.ExpandableListHeaderAction}
+            data-section-count={count}
+            data-matching={(filtering && count > 0) || undefined}
+            className={cx(css.Count, filtering && count > 0 && css.Matching)}
           >
-            {renderHeaderAction()}
+            {formatCount(count)}
           </span>
-        )}
+        </ToggleButton>
       </div>
-
-      {compact &&
-        isExpanded &&
-        layout?.actions &&
-        createPortal(renderHeaderAction?.(), layout.actions)}
 
       <div
         ref={setScrollParent}

@@ -1,4 +1,5 @@
 import {
+  addFromSidebar,
   control,
   expect,
   setSidebarVisible,
@@ -117,8 +118,7 @@ test("a Smart Folder's Edit button moves it within Favorites and deletes it with
   page,
 }) => {
   await start(page);
-  await control(page, "button", "add-shortcut-group").click();
-  await page.getByTestId("create-smart-folder").click();
+  await addFromSidebar(page, "create-smart-folder");
   const dialog = page.getByRole("dialog");
   await dialog
     .locator('input[name="smart-folder-name"]')

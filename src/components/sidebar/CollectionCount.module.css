@@ -5,3 +5,9 @@
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
+
+/* The number of matches is what the reader looks for while filtering. */
+.Matching.Matching {
+  color: var(--text-primary);
+  font-weight: 700;
+}

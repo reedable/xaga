@@ -125,7 +125,9 @@ test("Tab and Shift+Tab traverse virtual rows and leave the list at its boundari
     await expect(rowAt(index)).toBeFocused();
   }
   await page.keyboard.press("Shift+Tab");
-  await expect(control(page, "button", "add-topic")).toBeFocused();
+  await expect(
+    page.getByTestId("sidebar-list-selector").getByRole("combobox")
+  ).toBeFocused();
   await scrollSidebarList(page, "topics", "bottom");
   await list
     .getByRole("button", { name: "Collection 79", exact: true })

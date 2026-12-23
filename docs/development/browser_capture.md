@@ -84,7 +84,7 @@ Supported workflows include:
 
 - Browse All items, feeds, Sites, Topics, and tags, with Unread, Saved, and All
   filters; open articles in the reading pane.
-- Add the predefined feed `https://workshop.example/feed.xml` through **Add feed**.
+- Add the predefined feed `https://workshop.example/feed.xml` through **New Feed…**.
   This adds **The workshop**, containing **Making room for a workshop**. Other
   feed URLs are rejected with an explanation.
 - Change read status through **Share**, choose a bookmark color, and revisit

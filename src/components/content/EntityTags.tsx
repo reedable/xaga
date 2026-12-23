@@ -1,4 +1,4 @@
-import { Box, Chip, TextField, Typography } from "@mui/material";
+import { Box, TextField, Typography } from "@mui/material";
 import { Button } from "../controls/Button";
 import {
   Fragment,
@@ -16,12 +16,14 @@ import {
   TAG_NAME_INPUT,
   groupTagsByFirstCharacter,
   tagChosenByName,
+  tagGroupLabel,
   tagNameComparison,
   resolveMergedTagIds,
   retainTagMerges,
 } from "../../utils/tags";
 import cx from "../../utils/cx";
 import { TagActions } from "../TagActions";
+import { TagChip } from "../TagChip";
 import { useRowContextMenu } from "../sidebar/useRowContextMenu";
 import fields from "../controls/RegularFields.module.css";
 import css from "./EntityTags.module.css";
@@ -32,9 +34,6 @@ function applyChange(ids: Set<string>, change: EntryTagChange) {
   else next.delete(change.tagId);
   return next;
 }
-
-/** The groups that no single character makes. */
-const GROUP_LABELS: Record<string, string> = { digits: "0–9", others: "A–Z" };
 
 export function EntityTags({
   entryId,
@@ -330,27 +329,13 @@ export function EntityTags({
       >
         {groups.map((group) => (
           <Fragment key={group.key}>
-            <div className={css.GroupHeading}>
-              {GROUP_LABELS[group.key] ?? group.key}
-            </div>
+            <div className={css.GroupHeading}>{tagGroupLabel(group)}</div>
             {group.tags.map((tag) => (
-              <Chip
+              <TagChip
                 key={tag.id}
-                label={tag.title}
-                component="button"
-                type="button"
-                clickable
-                size="small"
-                className={cx(
-                  css.TagChip,
-                  assigned.has(tag.id) && css.TagChipAssigned,
-                  tag === returnTag &&
-                    !assigned.has(tag.id) &&
-                    css.TagChipReturn
-                )}
-                aria-pressed={assigned.has(tag.id)}
-                color={assigned.has(tag.id) ? "primary" : "default"}
-                variant={assigned.has(tag.id) ? "filled" : "outlined"}
+                title={tag.title}
+                selected={assigned.has(tag.id)}
+                suggested={tag === returnTag}
                 disabled={readOnly || busy || deleting.includes(tag.id)}
                 onClick={() => void save(tag, !assigned.has(tag.id))}
                 {...tagMenu.bind(tag, readOnly)}

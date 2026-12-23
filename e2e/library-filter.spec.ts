@@ -108,3 +108,58 @@ test("words find the Collections that hold a known article", async ({
   await expect(listRows(page).first()).toBeVisible();
   await expect(articleButton(page, workshop)).toBeVisible();
 });
+
+test("the words before a chosen tag stay as text, and Clear tags keeps them", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openFilterPanel(page);
+  const library = await chooseLibraryTag(page, "garden proj", "Projects");
+  await expect(library).toHaveValue("garden ");
+  await expect(library).toBeFocused();
+
+  const clear = control(page, "button", "clear-filter-tags");
+  await clear.click();
+  await expect(clear).toHaveCount(0);
+  await expect(library).toHaveValue("garden ");
+  await expect(library).toBeFocused();
+});
+
+test("the tag menu lists the tags that are not chosen yet", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openFilterPanel(page);
+  const button = control(page, "button", "filter-tags");
+  const items = page.getByRole("menuitem");
+  await button.click();
+  await expect(items).toHaveText(["Outdoors", "Projects"]);
+  await items.filter({ hasText: "Projects" }).click();
+  await expect(items).toHaveCount(0);
+  await button.click();
+  await expect(items).toHaveText(["Outdoors"]);
+});
+
+test("the list footer stays at the bottom while the library is matched", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openFilterPanel(page);
+  await page.evaluate(() => {
+    const tops = new Set<number>();
+    Object.assign(window, { footerTops: tops });
+    const sample = () => {
+      const footer = document.querySelector('[data-testid="list-footer"]');
+      if (footer) tops.add(Math.round(footer.getBoundingClientRect().top));
+      requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  await control(page, "combobox", "filter-library").fill("workshop");
+  await expect(listRows(page)).toHaveCount(1);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { footerTops: Set<number> }).footerTops.size
+    )
+  ).toBe(1);
+});

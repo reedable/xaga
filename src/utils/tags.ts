@@ -30,6 +30,17 @@ export function tagChosenByName(tags: Tag[], name: string): Tag | undefined {
   );
 }
 
+/** What `text` has before the words at its end that `tag` contains, or
+ *  undefined if the tag does not contain its last word. As many words as
+ *  possible belong to the tag, because a tag name can have spaces. */
+export function textBeforeTag(text: string, tag: Tag): string | undefined {
+  const title = tagNameComparison(tag.title);
+  for (const { index } of text.matchAll(/\S+/g))
+    if (title.includes(tagNameComparison(text.slice(index))))
+      return text.slice(0, index);
+  return undefined;
+}
+
 // Retained committed mappings carry history selections through successive merges.
 export function resolveMergedTagIds(ids: Iterable<string>, merges: TagMerge[]) {
   const redirects = new Map<string, string>();
@@ -74,6 +85,14 @@ export function retainTagMerges(current: TagMerge[], incoming: TagMerge[]) {
 }
 
 export type TagGroup = { key: string; tags: Tag[] };
+
+/** The groups that no single character makes. */
+const GROUP_LABELS: Record<string, string> = { digits: "0–9", others: "A–Z" };
+
+/** What the tags in a group start with, to show above them. */
+export function tagGroupLabel(group: TagGroup): string {
+  return GROUP_LABELS[group.key] ?? group.key;
+}
 
 const compareNames = (a: string, b: string) => a.localeCompare(b);
 

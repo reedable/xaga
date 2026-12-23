@@ -149,7 +149,7 @@ try {
     ).toHaveAttribute("aria-pressed", "true");
     await capture("tags");
 
-    await page.getByRole("button", { name: "Sites (2)", exact: true }).click();
+    await page.getByRole("button", { name: "Sites 2", exact: true }).click();
     await page
       .getByRole("button", { name: "fieldnotes.example", exact: true })
       .click();

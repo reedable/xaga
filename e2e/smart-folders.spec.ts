@@ -1,4 +1,5 @@
 import {
+  addFromSidebar,
   expectFilter,
   selectFilter,
   control,
@@ -22,8 +23,7 @@ function folderShortcut(page: Page) {
 }
 
 async function openCreation(page: Page) {
-  await control(page, "button", "add-shortcut-group").click();
-  await page.getByTestId("create-smart-folder").click();
+  await addFromSidebar(page, "create-smart-folder");
   const dialog = page.getByRole("dialog");
   await dialog.locator('input[name="smart-folder-name"]').fill(name);
   return dialog;
@@ -239,9 +239,8 @@ test("turning off indexing leaves an open Smart Folder", async ({
   );
 });
 
-test("the Shortcuts header also creates a Folder", async ({ page }) => {
-  await control(page, "button", "add-shortcut-group").click();
-  await page.getByTestId("create-folder").click();
+test("the add menu also creates a Folder", async ({ page }) => {
+  await addFromSidebar(page, "create-folder");
   await control(page, "textbox", "group-title").fill("Fixture parent");
   await control(page.getByRole("dialog"), "button", "save").click();
   await expect(

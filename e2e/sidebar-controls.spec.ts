@@ -306,18 +306,28 @@ test("Saved and Unread replace each other and each hide collections without matc
   await expect(trigger).toHaveAttribute("aria-label", unfilteredName!);
 });
 
-test("the section header add icons match and share one column", async ({
+test("every Sidebar count ends in one column, also while filtering", async ({
   page,
 }) => {
   await page.goto("/");
   await waitForCaptureReady(page);
-  const icon = async (id: string) =>
-    (await page.getByTestId(id).locator("svg").boundingBox())!;
-  const first = await icon("add-shortcut-group");
-  for (const id of ["add-shortcut-group", "add-topic", "add-feed"]) {
-    const box = await icon(id);
-    expect(box.width).toBe(16);
-    expect(box.height).toBe(16);
-    expect(box.x + box.width / 2).toBeCloseTo(first.x + first.width / 2, 0);
-  }
+  const edges = () =>
+    page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          "[data-sidebar-section-header] [data-section-count], [data-collection-count]"
+        ),
+      ].map((count) => Math.round(count.getBoundingClientRect().right))
+    );
+  const before = await edges();
+  // All items, the five headers, and at least one row.
+  expect(before.length).toBeGreaterThan(6);
+  expect(new Set(before).size).toBe(1);
+
+  await control(page, "button", "sidebar-filter-trigger").click();
+  await libraryFilter(page).fill("garden");
+  await expect(
+    page.locator("[data-section-count][data-matching]").first()
+  ).toBeVisible();
+  expect(new Set([...before, ...(await edges())]).size).toBe(1);
 });

@@ -1,4 +1,10 @@
-import { control, expect, startCapture, test } from "./fixtures";
+import {
+  addFromSidebar,
+  control,
+  expect,
+  startCapture,
+  test,
+} from "./fixtures";
 
 // The interface has one accent, --accent on <html>. Everything accent-colored
 // derives from it, so the platform accent reaches the app through that one
@@ -37,7 +43,7 @@ test("accent-colored surfaces follow --accent", async ({ page }) => {
 test("the default button follows --accent", async ({ page }) => {
   await startCapture(page);
   await control(page, "button", "sidebar-topics-toggle").click();
-  await control(page, "button", "add-topic").click();
+  await addFromSidebar(page, "add-topic");
   await control(page, "textbox", "topic-title").fill("A new topic");
   await page.evaluate(() => {
     document.documentElement.style.setProperty("--accent", "rgb(200, 0, 0)");

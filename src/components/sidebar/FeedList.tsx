@@ -1,5 +1,4 @@
 import { FeedIcon } from "../collectionIcons";
-import { IconButton } from "../controls/IconButton";
 import { useCallback, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import useRouter from "../../hooks/useRouter";
@@ -9,26 +8,18 @@ import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
 import CollectionContextMenu from "./CollectionContextMenu";
 import RowCount from "./RowCount";
-import HeaderAddIcon from "./HeaderAddIcon";
 
 type FeedListProps = {
   isExpanded?: boolean;
   feeds: Feed[];
-  total?: number;
   onEditFeed: (feed: Feed) => void;
-  /** Disables the add affordance (read-only instance). */
-  addDisabled?: boolean;
-  onAddFeed: () => void;
   onClickHeader: () => void;
 };
 
 export default function FeedList({
   isExpanded = false,
   feeds,
-  total,
   onEditFeed,
-  addDisabled = false,
-  onAddFeed,
   onClickHeader,
 }: FeedListProps) {
   const { selectFeed, state } = useRouter();
@@ -48,23 +39,9 @@ export default function FeedList({
     <ExpandableList
       section="feeds"
       count={feeds.length}
-      total={total}
       label="Feeds"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
-      renderHeaderAction={() => (
-        <span title="Add feed">
-          <IconButton
-            data-testid="add-feed"
-            size="small"
-            disabled={addDisabled}
-            onClick={onAddFeed}
-            aria-label="Add feed"
-          >
-            <HeaderAddIcon />
-          </IconButton>
-        </span>
-      )}
     >
       {sortedFeeds.map((feed) => (
         <CollectionContextMenu

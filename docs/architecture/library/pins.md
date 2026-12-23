@@ -209,8 +209,9 @@ Sidebar keeps it, and the [startup
 view](../interface/list_view.md#restoring-a-view-at-startup) restores it.
 
 While the choice or the library filter filters Collections, each section header
-reads `matched of total`, counting the Collections that the table or the library
-filter keeps. Shortcuts counts the leaves of the pin tree at every depth, not its
+counts the Collections that the table or the library filter keeps, without the
+total. The library filter also makes the numbers of matches bold, in the headers and
+the rows. The counts of All items, the headers, and the rows end in one column. Shortcuts counts the leaves of the pin tree at every depth, not its
 groups.
 
 | Choice | Count shown                          | Collections shown            | Order                          |
@@ -272,7 +273,16 @@ libraries because it changes no library data.
 
 ### Library filter
 
-**Filter library**, in the same panel, takes Tags and words. An item passes when
+**Filter library**, in the same panel, takes Tags and words. Typing offers the
+Tags whose names contain the last words of the text (`textBeforeTag` in
+`src/utils/tags.ts`). A Tag takes as many of those words as its name contains, and
+choosing it leaves the words before them as text. Return with no Tag highlighted
+keeps the text. The button beside the field lists every Tag not chosen yet. Both
+lists use the Inspector's first-character groups, with headings that stay at the
+top while their Tags scroll. Chosen Tags appear below the field, where a click
+removes one and **Clear tags** removes all.
+
+An item passes when
 it carries every Tag and its title, URL, or summary contains the words, ignoring
 case; an annotation matches by its title. It combines with Unread, Saved, or All.
 `CollectionFilterProvider` owns it for the session, and the [startup
@@ -335,9 +345,8 @@ Resizing and text scaling re-evaluate it.
 
 The selector offers Shortcuts, Topics, Feeds, Sites, and Tags. Its selected list
 fills the remaining space and scrolls independently. Compact mode omits section
-counts. The selected section's creation action remains beside the selector;
-read-only libraries disable creation while retaining browsing. The toolbar
-filter button, its panel, and All items remain available. Nonselected content and measurement headers are inert
+counts. Read-only libraries disable the toolbar's add button while retaining browsing. The
+toolbar add button, filter button, its panel, and All items remain available. Nonselected content and measurement headers are inert
 and excluded from accessibility navigation.
 
 The selector uses the shared expanded-list view state. When all sections are
@@ -423,8 +432,10 @@ so it can exercise conflict handling without the native writer.
 Recovery, entity projections, and article resolution flatten target references
 from this same tree; groups have no entity or cache rows.
 
-The interface calls a group a folder. In Shortcuts, the header plus button
-offers **Folder**, which opens a title dialog at root, and **Smart Folder**.
+The interface calls a group a folder. The Sidebar toolbar's add menu
+(`SidebarAddControl`) offers **New Folder…**, which opens a title dialog at root, and
+**New Smart Folder…**, beside **New Feed…** and **New Topic…**. With Index documents
+off it offers only **New Feed…**.
 Each group has a context menu with **Add folder**, **Rename folder**,
 **Move to…**, and **Remove folder**. A secondary click, Control-click, or the
 Menu key or Shift+F10 on the focused row opens it at the pointer or the row, and

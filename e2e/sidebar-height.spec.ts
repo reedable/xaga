@@ -1,4 +1,5 @@
 import {
+  addFromSidebar,
   waitForCaptureReady,
   control,
   expect,
@@ -92,7 +93,7 @@ for (const theme of ["light", "dark"] as const) {
       control(page, "button", "sidebar-feeds-toggle")
     ).not.toBeVisible();
     await expect(control(page, "button", "all-items")).toBeVisible();
-    await control(page, "button", "add-feed").click();
+    await addFromSidebar(page, "add-feed");
     await expect(control(page, "textbox", "feed-url")).toBeVisible();
     await page.keyboard.press("Escape");
     for (const section of ["SHORTCUTS", "TOPICS", "FEEDS", "SITES", "TAGS"]) {
@@ -105,7 +106,7 @@ for (const theme of ["light", "dark"] as const) {
       );
     }
     await chooseList(page, "TOPICS");
-    await control(page, "button", "add-topic").click();
+    await addFromSidebar(page, "add-topic");
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     const screenshotPath = testInfo.outputPath(`compact-sidebar-${theme}.png`);
@@ -216,12 +217,8 @@ test("compact read-only lists allow browsing and keep creation actions disabled"
     "continue-read-only"
   ).click();
   await waitForCaptureReady(page);
-  await chooseList(page, "SHORTCUTS");
-  await expect(control(page, "button", "add-shortcut-group")).toBeDisabled();
-  await chooseList(page, "TOPICS");
-  await expect(control(page, "button", "add-topic")).toBeDisabled();
+  await expect(control(page, "button", "sidebar-add")).toBeDisabled();
   await chooseList(page, "FEEDS");
-  await expect(control(page, "button", "add-feed")).toBeDisabled();
   await control(page, "list", "sidebar-feeds-list")
     .getByRole("button", { name: "Field notes", exact: true })
     .click();

@@ -19,7 +19,7 @@
     height: 2.4375rem;
     justify-content: flex-start;
     min-width: 0;
-    padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+    padding: 0.5rem 1rem;
     text-align: left;
     width: 100%;
     z-index: 9;
@@ -39,7 +39,20 @@
     }
 
     .Count {
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      font-size: 0.8125rem;
+      font-variant-numeric: tabular-nums;
       font-weight: 400;
+      letter-spacing: normal;
+      line-height: 1.5;
+      margin-left: 0.5rem;
+      text-transform: none;
+    }
+
+    .Count.Matching {
+      color: var(--text-primary);
+      font-weight: 700;
     }
 
     .ChevronIcon {
@@ -64,10 +77,6 @@
         transition: transform 200ms ease-in-out;
       }
     }
-  }
-
-  .ExpandableListHeaderAction {
-    margin: 0 var(--header-action-inset) 0 0;
   }
 }
 

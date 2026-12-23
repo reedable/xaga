@@ -212,7 +212,9 @@ rename does.
 
 `e2e/library-filter.spec.ts` sets the library filter to a tag and to a word, and
 checks the Collections that remain, their numbers, the list each opens, and
-removing a tag from the keyboard.
+removing a tag from the keyboard. It also checks the tag menu, the words that stay
+when a tag is chosen, **Clear tags**, and that the list footer does not move during a
+match.
 
 Assertions use visible controls and results through roles and stable control
 identities. Field names, selected state, counts and saved fixture data establish

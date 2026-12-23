@@ -1,5 +1,6 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
+import SidebarAddControl from "./SidebarAddControl";
 import SidebarFilterControl from "./SidebarFilterControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import SidebarToggle from "./SidebarToggle";
@@ -91,7 +92,7 @@ export function Sidebar({
   const filterPanelId = useId();
   const listsRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
-  const [actions, setActions] = useState<HTMLSpanElement | null>(null);
+  const [createRequest, setCreateRequest] = useState(0);
   const [listOptions, setListOptions] = useState<
     { value: ListType; label: string }[]
   >([]);
@@ -131,9 +132,6 @@ export function Sidebar({
       nameMatches(collection.title, nameText),
     [countKind, nameText]
   );
-  const filtering = !!countKind;
-  const totalWhileFiltering = (all: unknown[]) =>
-    filtering ? all.length : undefined;
 
   useLayoutEffect(() => {
     if (!filterPanelOpen || !focusFilterInput.current) return;
@@ -290,6 +288,18 @@ export function Sidebar({
           </Button>
         ) : null}
         <ToolbarCapsule className={css.ButtonGroup}>
+          <SidebarAddControl
+            className={css.ToolbarButton}
+            feedsOnly={!indexing}
+            onAddFeed={onAddFeed}
+            onAddTopic={onAddTopic}
+            onAddFolder={() => {
+              setCreateRequest((value) => value + 1);
+              setExpandedList("SHORTCUTS");
+            }}
+            onShowFavorites={() => setExpandedList("SHORTCUTS")}
+          />
+
           <span
             title={
               isLibraryReadOnly
@@ -371,12 +381,11 @@ export function Sidebar({
         {compact && (
           <div className={css.CompactHeader} data-sidebar-compact-header>
             {listSelector}
-            <span ref={setActions} className={css.CompactActions} />
           </div>
         )}
 
         <NameHighlightContext.Provider value={nameText}>
-          <SidebarListLayoutContext.Provider value={{ compact, actions }}>
+          <SidebarListLayoutContext.Provider value={{ compact }}>
             {indexing && (
               <>
                 <ShortcutList
@@ -389,14 +398,12 @@ export function Sidebar({
                   onEditSite={onEditSite}
                   onClickHeader={() => handleExpandedList("SHORTCUTS")}
                   isExpanded={selectedList === "SHORTCUTS"}
+                  createRequest={createRequest}
                 />
 
                 <TopicList
                   topics={filteredTopics}
-                  total={totalWhileFiltering(topics)}
                   onEditTopic={onEditTopic}
-                  addDisabled={isLibraryReadOnly}
-                  onAddTopic={onAddTopic}
                   onClickHeader={() => handleExpandedList("TOPICS")}
                   isExpanded={selectedList === "TOPICS"}
                 />
@@ -404,10 +411,7 @@ export function Sidebar({
             )}
             <FeedList
               feeds={filteredFeeds}
-              total={totalWhileFiltering(feeds)}
               onEditFeed={onEditFeed}
-              addDisabled={isLibraryReadOnly}
-              onAddFeed={onAddFeed}
               onClickHeader={() => handleExpandedList("FEEDS")}
               isExpanded={selectedList === "FEEDS"}
             />
@@ -416,7 +420,6 @@ export function Sidebar({
               <>
                 <SiteList
                   sites={filteredSites}
-                  total={totalWhileFiltering(sites)}
                   onEditSite={onEditSite}
                   onClickHeader={() => handleExpandedList("SITES")}
                   isExpanded={selectedList === "SITES"}
@@ -424,7 +427,6 @@ export function Sidebar({
 
                 <TagList
                   tags={filteredTags}
-                  total={totalWhileFiltering(tags)}
                   isExpanded={selectedList === "TAGS"}
                   onClickHeader={() => handleExpandedList("TAGS")}
                 />

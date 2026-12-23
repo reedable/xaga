@@ -78,7 +78,6 @@ it.each([
             <FeedList
               isExpanded
               feeds={[feed]}
-              onAddFeed={vi.fn()}
               onEditFeed={vi.fn()}
               onClickHeader={vi.fn()}
             />
@@ -87,7 +86,6 @@ it.each([
             <TopicList
               isExpanded
               topics={[topic]}
-              onAddTopic={vi.fn()}
               onEditTopic={vi.fn()}
               onClickHeader={vi.fn()}
             />

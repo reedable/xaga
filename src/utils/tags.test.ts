@@ -5,6 +5,7 @@ import {
   retainTagMerges,
   sortTagsByName,
   tagChosenByName,
+  textBeforeTag,
 } from "./tags";
 
 it("retains every losing identity when the same survivor wins successive merges", () => {
@@ -119,4 +120,19 @@ it("chooses the exact name, or else the only tag that contains it", () => {
   expect(chosen("xyz")).toBeUndefined();
   expect(chosen(" ")).toBeUndefined();
   expect(tagChosenByName(tags.slice(0, 1), "")).toBeUndefined();
+});
+
+it("gives a tag as many of the last words as its name contains", () => {
+  const tag = (title: string) => ({
+    __kind: "tag" as const,
+    id: title,
+    title,
+  });
+  expect(textBeforeTag("swamp home", tag("homework"))).toBe("swamp ");
+  expect(textBeforeTag("swamp HOME off", tag("Home office"))).toBe("swamp ");
+  expect(textBeforeTag("swamp home off", tag("office"))).toBe("swamp home ");
+  expect(textBeforeTag("home", tag("home"))).toBe("");
+  // Only the end of the text looks for a tag.
+  expect(textBeforeTag("home swamp", tag("home"))).toBeUndefined();
+  expect(textBeforeTag("  ", tag("home"))).toBeUndefined();
 });

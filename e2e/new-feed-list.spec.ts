@@ -1,4 +1,5 @@
 import {
+  addFromSidebar,
   selectFilter,
   test,
   expect,
@@ -10,7 +11,7 @@ const additionalFeedUrl = "https://workshop.example/feed.xml";
 const workshop = "Making room for a workshop";
 
 async function addFeed(page: import("@playwright/test").Page) {
-  await control(page, "button", "add-feed").click();
+  await addFromSidebar(page, "add-feed");
   const dialog = page.getByRole("dialog").filter({ hasText: "Add Feed" });
   await control(dialog, "textbox", "feed-url").fill(additionalFeedUrl);
   await control(dialog, "textbox", "collection-name").fill("A workshop");
