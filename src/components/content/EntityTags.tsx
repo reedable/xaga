@@ -1,6 +1,13 @@
 import { Box, Chip, TextField, Typography } from "@mui/material";
 import { Button } from "../controls/Button";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import type { EntryTagChange, Tag, TagMerge } from "../../domain";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
@@ -8,6 +15,7 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import {
   TAG_NAME_INPUT,
   groupTagsByFirstCharacter,
+  tagChosenByName,
   tagNameComparison,
   resolveMergedTagIds,
   retainTagMerges,
@@ -58,6 +66,7 @@ export function EntityTags({
   const assignmentRequest = useRef(0);
   const pending = useRef(false);
   const live = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     live.current = true;
@@ -189,7 +198,15 @@ export function EntityTags({
     };
   }, [entryId, annotationId, platform, pushError, readAssignments]);
 
-  const mutate = async (tag?: Tag) => {
+  // The field is ready for the next name, unless the user has typed on.
+  const finishName = () => {
+    if (!query) return;
+    setQuery((current) => (current === query ? "" : current));
+    input.current?.focus();
+  };
+
+  /** Creates the typed tag unless `tag` is given, then saves the assignment. */
+  const save = async (tag?: Tag, nextAssigned = true) => {
     if (readOnly || pending.current || !loaded) return;
     pending.current = true;
     setBusy(true);
@@ -197,7 +214,6 @@ export function EntityTags({
     try {
       const chosen = tag ?? (await platform.createTag(query.trim()));
       // Creating the definition does not depend on the Inspector staying open.
-      const nextAssigned = tag ? !assigned.has(tag.id) : true;
       const change =
         annotationId !== undefined
           ? await platform.setAnnotationTag(
@@ -225,7 +241,7 @@ export function EntityTags({
         if (live.current && request === assignmentRequest.current)
           setAssigned(new Set(resolveMergedTagIds(ids, mergeHistory.current)));
       } else setAssigned((current) => applyChange(current, change));
-      if (!tag) setQuery("");
+      if (nextAssigned) finishName();
     } catch (error) {
       pushError(error);
     } finally {
@@ -243,6 +259,28 @@ export function EntityTags({
   const canCreate =
     comparison &&
     !tags.some((tag) => tagNameComparison(tag.title) === comparison);
+
+  const chosen = tagChosenByName(tags, query);
+  const returnTag =
+    chosen && !readOnly && !deleting.includes(chosen.id) ? chosen : undefined;
+
+  // Return uses a tag that exists. Only Command-Return creates one.
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter") return;
+    // WebKit reports the Return that ends composition only as key code 229.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.altKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    if (pending.current) return;
+    if (event.metaKey && canCreate) void save();
+    else if (
+      returnTag &&
+      (!event.metaKey || tagNameComparison(returnTag.title) === comparison)
+    ) {
+      if (assigned.has(returnTag.id)) finishName();
+      else void save(returnTag);
+    }
+  };
 
   if (failed)
     return (
@@ -263,11 +301,13 @@ export function EntityTags({
       <TextField
         data-testid="tag-search"
         className={cx(fields.Fields, css.FilterInput)}
+        inputRef={input}
         placeholder="Find or create a tag"
         size="small"
         slotProps={{ htmlInput: TAG_NAME_INPUT }}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={handleKeyDown}
       />
 
       <Box
@@ -293,13 +333,16 @@ export function EntityTags({
                 size="small"
                 className={cx(
                   css.TagChip,
-                  assigned.has(tag.id) && css.TagChipAssigned
+                  assigned.has(tag.id) && css.TagChipAssigned,
+                  tag === returnTag &&
+                    !assigned.has(tag.id) &&
+                    css.TagChipReturn
                 )}
                 aria-pressed={assigned.has(tag.id)}
                 color={assigned.has(tag.id) ? "primary" : "default"}
                 variant={assigned.has(tag.id) ? "filled" : "outlined"}
                 disabled={readOnly || busy || deleting.includes(tag.id)}
-                onClick={() => void mutate(tag)}
+                onClick={() => void save(tag, !assigned.has(tag.id))}
               />
             ))}
           </Fragment>
@@ -316,9 +359,13 @@ export function EntityTags({
         <Button
           data-testid="create-tag"
           disabled={readOnly || busy}
-          onClick={() => void mutate()}
+          aria-keyshortcuts="Meta+Enter"
+          onClick={() => void save()}
         >
           Create “{query.trim()}”
+          <span aria-hidden className={css.Shortcut}>
+            ⌘↩
+          </span>
         </Button>
       )}
     </Box>

@@ -214,7 +214,7 @@ it("matches registry lowercase semantics without equating distinct spellings", a
   mocks.readEntryTags.mockResolvedValue([]);
   await render();
   await search("strasse");
-  expect(chip("Create “strasse”")).toBeTruthy();
+  expect(chip("Create “strasse”⌘↩")).toBeTruthy();
   await search("οσ");
   expect(chip("ΟΣ")).toBeTruthy();
   expect(container.querySelector('[data-testid="create-tag"]')).toBeNull();
@@ -445,6 +445,83 @@ it("finishes creation and assignment to the original annotation after inspection
     true
   );
   expect(mocks.pushError).not.toHaveBeenCalled();
+});
+
+async function pressReturn(options: KeyboardEventInit = {}) {
+  await act(async () => {
+    container.querySelector("input")!.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+        ...options,
+      })
+    );
+  });
+}
+
+const value = () => container.querySelector("input")!.value;
+
+it("assigns the only match on Return, and never removes a tag", async () => {
+  await render();
+  await pressReturn();
+  await search("nothing");
+  await pressReturn();
+  await search("r");
+  await pressReturn();
+  expect(mocks.setEntryTag).not.toHaveBeenCalled();
+  expect(value()).toBe("r");
+  await search("wor");
+  await pressReturn({ isComposing: true });
+  await pressReturn({ keyCode: 229 });
+  expect(mocks.setEntryTag).not.toHaveBeenCalled();
+  await pressReturn();
+  expect(mocks.setEntryTag).toHaveBeenCalledExactlyOnceWith(
+    "article",
+    "work",
+    true
+  );
+  expect(value()).toBe("");
+  expect(document.activeElement).toBe(container.querySelector("input"));
+  await search("wor");
+  await pressReturn();
+  expect(mocks.setEntryTag).toHaveBeenCalledOnce();
+  expect(value()).toBe("");
+  expect(mocks.createTag).not.toHaveBeenCalled();
+});
+
+it("creates only on Command-Return, unless the name exists", async () => {
+  await render();
+  await search("Wor");
+  await pressReturn({ metaKey: true });
+  expect(mocks.createTag).toHaveBeenCalledExactlyOnceWith("Wor");
+  expect(value()).toBe("");
+  await search("WORK");
+  await pressReturn({ metaKey: true });
+  expect(mocks.createTag).toHaveBeenCalledOnce();
+  expect(mocks.setEntryTag).toHaveBeenLastCalledWith("article", "work", true);
+});
+
+it("ignores Return while read-only", async () => {
+  mocks.readOnly = true;
+  await render();
+  await search("work");
+  await pressReturn();
+  await search("New");
+  await pressReturn({ metaKey: true });
+  expect(mocks.setEntryTag).not.toHaveBeenCalled();
+  expect(mocks.createTag).not.toHaveBeenCalled();
+});
+
+it("clears the typed name when a click assigns a tag but not when it removes one", async () => {
+  await render();
+  await search("work");
+  await act(async () => chip("Work").click());
+  expect(value()).toBe("");
+  await search("work");
+  await act(async () => chip("Work").click());
+  expect(mocks.setEntryTag).toHaveBeenLastCalledWith("article", "work", false);
+  expect(value()).toBe("work");
 });
 
 it("keeps the system from changing a typed tag name", async () => {

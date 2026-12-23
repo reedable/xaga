@@ -16,6 +16,20 @@ export function tagNameComparison(name: string) {
   );
 }
 
+/** The tag that a typed name chooses: the one with exactly that name, or else
+ *  the only one that contains it. */
+export function tagChosenByName(tags: Tag[], name: string): Tag | undefined {
+  const comparison = tagNameComparison(name);
+  if (!comparison) return undefined;
+  const matches = tags.filter((tag) =>
+    tagNameComparison(tag.title).includes(comparison)
+  );
+  return (
+    matches.find((tag) => tagNameComparison(tag.title) === comparison) ??
+    (matches.length === 1 ? matches[0] : undefined)
+  );
+}
+
 // Retained committed mappings carry history selections through successive merges.
 export function resolveMergedTagIds(ids: Iterable<string>, merges: TagMerge[]) {
   const redirects = new Map<string, string>();

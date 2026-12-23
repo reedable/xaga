@@ -50,6 +50,21 @@
     }
   }
 
+  /* Return in the tag field assigns this chip. Lighter than a focus ring,
+     because focus is in the field. */
+  .TagChipReturn.TagChipReturn {
+    border-color: var(--accent);
+
+    @media (forced-colors: active) {
+      border-color: Highlight;
+    }
+  }
+
+  .Shortcut {
+    margin-inline-start: 0.5rem;
+    opacity: 0.6;
+  }
+
   /* The assigned chip's heavier border is a cue that does not depend on color.
      It is invisible against the fill until forced colors replace the fill. */
   .TagChipAssigned {

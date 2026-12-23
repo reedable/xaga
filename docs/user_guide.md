@@ -304,9 +304,13 @@ Tags give articles, stored PDFs, and annotations labels you choose:
    and select **Tags** in **Annotation details**.
 2. Tags are grouped by what they start with, which is shown above each group: a
    symbol, a digit (**0–9**), or anything else (**A–Z**). Assigned tags are
-   filled with a heavier border. Click a tag to assign it; click it again to remove that assignment. For a new
-   tag, type its name in **Find or create a tag**, then click **Create “name”**.
-3. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
+   filled with a heavier border. Click a tag to assign it; click it again to remove that assignment.
+3. To tag from the keyboard, type in **Find or create a tag**. Press **Return** to
+   assign the tag that has an accent outline: the one with exactly that name, or
+   the only one that contains what you typed. Press **⌘Return**, or click
+   **Create “name”**, to create a new tag and assign it. **Return** never creates
+   a tag, and neither key removes one. The field then clears for the next tag.
+4. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
    annotations. The sidebar selects one tag at a time, like the other collections. To
    browse several tags together, select them in **Browse collections**
    when the sidebar is hidden. Each result must have every selected tag itself;

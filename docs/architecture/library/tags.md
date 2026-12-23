@@ -55,6 +55,27 @@ activation. There is no Save action. Read-only inspection shows assignments whil
 disabling assignment and creation. A stored PDF uses the same picker and assignment
 API with its resolved Entry. Annotation inspection shares this picker through its own assignment API.
 
+Return and Command-Return in the tag field do different things, so that a
+misspelled name never creates a tag:
+
+- Return assigns a tag that exists. `tagChosenByName` picks the tag whose name
+  matches the text exactly, or else the only tag that contains it. With several
+  matches and no exact one, or with no match, Return does nothing and the text
+  stays. The chip that Return would assign has an accent border.
+- Command-Return creates a tag with the typed name and assigns it, even when the
+  text matches part of another name. If a tag already has that exact name, it
+  assigns that tag. The Create button does the same and shows the shortcut.
+- Neither key removes an assignment. If the tag is already assigned, the text
+  clears and nothing is saved.
+- Assigning a tag, with a key or a click, clears the text and returns focus to
+  the field. Removing one keeps the text. Text typed while a change is saving
+  is kept.
+- Names match as tag identity does (`tagNameComparison`). Return that ends text
+  composition is ignored, and a tag that is being deleted cannot be chosen.
+
+`TAG_NAME_INPUT` turns off the system's completion, correction, capitalization,
+and spell checking in every field that takes a tag name.
+
 Chips are grouped after the search text filters the tags. A character is a
 Unicode code point, and symbol grouping lowercases it as tag identity does
 (`tagNameComparison`). Names are not normalized. Tags whose first character is

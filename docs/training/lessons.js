@@ -164,9 +164,10 @@ const TRAINING = {
           "Read status, bookmarks, and tags answer different questions about an article. Read or unread records read status. A bookmark marks a whole article or stored PDF with a color. Tags are labels you choose to organize it.",
           "Bookmark colors are Red, Orange, Yellow, Green, Blue, and Violet. Changing the color keeps the article bookmarked; removing the color removes the bookmark. Xaga uses the color itself to record the bookmark rather than saving an extra yes/no value.",
           "Articles and annotations can each have several tags. Open a highlighted passage’s Annotation details and select Tags to assign labels directly to that annotation. Its parent and siblings keep their own assignments. Removing Research from one target leaves the Research tag available elsewhere. Saved includes articles and PDFs you tagged, bookmarked, or annotated. Annotations also appear as separate results when they belong to the current list.",
+          "In Find or create a tag, Return and Command-Return do different things. Return assigns a tag you already have: the one with exactly the name you typed, or the only one that contains it. If several tags match and none is exact, Return does nothing. Command-Return creates a tag with the name you typed and assigns it. If that name already exists, it assigns the existing tag. Return never creates a tag, so a typing mistake cannot add one by accident, and neither key removes a tag.",
         ],
         example:
-          "An unread article can be bookmarked Violet and have a tag named Research at the same time. In Tags browsing, each article or annotation must directly have every selected tag; assignments split across targets do not combine. Marking it as read should remove neither the bookmark nor the tag.",
+          "Suppose you have tags named js and json. Typing jso and pressing Return assigns json, the only match. Typing js and pressing Return assigns js, the exact match. Typing j matches both, so Return does nothing. To make a new tag named jso, type it and press Command-Return. An unread article can be bookmarked Violet and have a tag named Research at the same time. In Tags browsing, each article or annotation must directly have every selected tag; assignments split across targets do not combine. Marking it as read should remove neither the bookmark nor the tag.",
         questions: [
           {
             prompt:
@@ -224,6 +225,10 @@ const TRAINING = {
           {
             title: "Tags",
             path: "../architecture/library/organization_model.md#tags",
+          },
+          {
+            title: "Return and Command-Return in the tag field",
+            path: "../architecture/library/tags.md#entry-assignment-api",
           },
           {
             title: "Bookmark commands",

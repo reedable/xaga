@@ -88,6 +88,40 @@ test("shows annotation assignments read-only in the narrow drawer", async ({
   await expect(opener).toBeFocused();
 });
 
+test("assigns with Return and creates only with Command-Return", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openArticle(page, garden);
+  await control(page, "tab", "inspector-tags").click();
+  const tags = control(page, "group", "annotation-tags");
+  const field = control(page, "textbox", "tag-search");
+  const tag = (name: string) => tags.getByRole("button", { name, exact: true });
+  for (const name of ["json", "js"]) {
+    await field.fill(name);
+    await field.press("Meta+Enter");
+    await expect(tag(name)).toHaveAttribute("aria-pressed", "true");
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await tag(name).click();
+    await expect(tag(name)).toHaveAttribute("aria-pressed", "false");
+  }
+  await field.fill("j");
+  await field.press("Enter");
+  await expect(field).toHaveValue("j");
+  await field.fill("js");
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await expect(tag("js")).toHaveAttribute("aria-pressed", "true");
+  await expect(tag("json")).toHaveAttribute("aria-pressed", "false");
+  await field.fill("jso");
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
+  await expect(tag("json")).toHaveAttribute("aria-pressed", "true");
+  await expect(tag("jso")).toHaveCount(0);
+});
+
 test("groups Article tags and keeps chips from shifting when selected", async ({
   page,
 }) => {
