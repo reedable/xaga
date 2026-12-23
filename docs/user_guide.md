@@ -569,7 +569,7 @@ Under **Reading**, **Default article view** selects **Summary** or **Reader**.
 Xaga starts in **Summary** and remembers your choice. **Summary** shows the
 saved summary. **Reader** shows the publisher page in the reading pane and
 fetches it if the body is missing. You can also request the page with
-**Reload this page** or **Show Original Site**.
+**Reload this page** or **Show original site**.
 
 To set a preference for one Feed, open **Edit Feed** and select **Summary** or
 **Reader** under **Default article view**. Choose **Use global default** to
