@@ -47,9 +47,8 @@ type HeaderProps = {
   headerRef: React.Ref<HTMLDivElement>;
   readOnly: boolean;
   isSelectableHeader: boolean;
-  handleEdit: (() => void) | undefined;
-  /** The Edit button's name; a read-only Smart Folder offers only its criteria. */
-  editLabel: string;
+  /** The Edit button's name and action; none when nothing can be edited. */
+  edit: { label: string; run: () => void } | undefined;
   headerOpen: boolean;
   setHeaderOpen: (open: boolean) => void;
   headerValues: string[];
@@ -61,8 +60,7 @@ export function EntityListHeader({
   headerRef,
   readOnly,
   isSelectableHeader,
-  handleEdit,
-  editLabel,
+  edit,
   headerOpen,
   setHeaderOpen,
   headerValues,
@@ -172,13 +170,13 @@ export function EntityListHeader({
               {selectedScope?.title ?? "All items"}
             </Typography>
 
-            {handleEdit && (
+            {edit && (
               <ToolbarCircleButton
-                title={editLabel}
-                aria-label={editLabel}
+                title={edit.label}
+                aria-label={edit.label}
                 className={css.EditButton}
                 data-testid="edit-collection"
-                onClick={handleEdit}
+                onClick={edit.run}
               >
                 <SettingsOutlined fontSize="small" />
               </ToolbarCircleButton>
@@ -189,14 +187,14 @@ export function EntityListHeader({
         <Collapse {...collapse} in={isSelectableHeader}>
           <div className={css.HeadingControl} inert={!isSelectableHeader}>
             <ToolbarCapsule className={css.ButtonGroup}>
-              {handleEdit && (
+              {edit && (
                 <IconButton
-                  title={editLabel}
-                  aria-label={editLabel}
+                  title={edit.label}
+                  aria-label={edit.label}
                   className={css.EditButton}
                   data-testid="edit-collection"
                   size="large"
-                  onClick={handleEdit}
+                  onClick={edit.run}
                 >
                   <SettingsOutlined fontSize="small" />
                 </IconButton>

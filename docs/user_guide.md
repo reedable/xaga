@@ -203,7 +203,8 @@ the articles and their annotations.
 Select **Sidebar…**, the last button in the group after **New**, **Refresh library**, and **Library filter…**, to hide or show the sidebar. It does the
 same as **Show Sidebar** in the **View** menu on macOS. With the sidebar hidden,
 the group appears above the article list without **New** and **Library filter…**,
-and with the collection's **Edit** button when it has one.
+and with the collection's **Edit** button when it has one. The button's tooltip
+is the name of the form it opens, such as **Edit Topic…** or **Site Settings…**.
 
 Drag the right edge of the sidebar or article list to change its width. Each
 column resizes independently. Sidebar group labels stay on one line; hover over

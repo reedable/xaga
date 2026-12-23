@@ -308,17 +308,35 @@ export function EntityList({
     indexing && tagIds?.length === 1
       ? tags.find((tag) => tag.id === tagIds[0])
       : undefined;
-  const handleEdit = useMemo(() => {
-    if (smartFolder) return () => setEditing(smartFolder);
-    if (editedTag) return () => setEditingCollection("tag");
-    if (indexing && historyPeriod) return () => setEditingCollection("history");
-    if (isSite(selectedScope)) return () => onEditSite?.(selectedScope);
+  // The label is the heading of the dialog that the action opens, with "…".
+  const edit = useMemo(() => {
+    if (smartFolder)
+      return {
+        // A read-only Smart Folder offers only its criteria.
+        label: readOnly ? "View criteria…" : "Edit Smart Folder…",
+        run: () => setEditing(smartFolder),
+      };
+    if (editedTag)
+      return { label: "Edit Tag…", run: () => setEditingCollection("tag") };
+    if (indexing && historyPeriod)
+      return {
+        label: "History Settings…",
+        run: () => setEditingCollection("history"),
+      };
+    if (isSite(selectedScope))
+      return {
+        label: "Site Settings…",
+        run: () => onEditSite?.(selectedScope),
+      };
     if (!isManagedCollection(selectedScope)) return undefined;
-    if (isFeed(selectedScope)) return () => onEditFeed(selectedScope);
-    if (isTopic(selectedScope)) return () => onEditTopic(selectedScope);
+    if (isFeed(selectedScope))
+      return { label: "Edit Feed…", run: () => onEditFeed(selectedScope) };
+    if (isTopic(selectedScope))
+      return { label: "Edit Topic…", run: () => onEditTopic(selectedScope) };
     return undefined;
   }, [
     smartFolder,
+    readOnly,
     setEditing,
     editedTag,
     indexing,
@@ -584,8 +602,7 @@ export function EntityList({
         headerRef={headerRef}
         readOnly={readOnly}
         isSelectableHeader={isSelectableHeader}
-        handleEdit={handleEdit}
-        editLabel={smartFolder && readOnly ? "View criteria" : "Edit"}
+        edit={edit}
         headerOpen={headerOpen}
         setHeaderOpen={setHeaderOpen}
         headerValues={headerValues}
