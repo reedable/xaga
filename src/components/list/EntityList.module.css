@@ -290,6 +290,8 @@
     flex-shrink: 0;
     height: 2.5rem;
     justify-content: space-between;
+    /* Stays at the bottom while nothing fills the list, as during a match. */
+    margin-top: auto;
     padding-inline: 0.75rem;
   }
 }

@@ -80,7 +80,7 @@ reconciles its index from the library when you turn indexing back on.
 
 ## Add a feed
 
-1. Click **Add feed**, the **+** beside **Feeds** in the sidebar.
+1. Click **New**, the **+** at the top of the sidebar, and choose **New Feed…**.
 2. Enter the feed's address in **URL**. Use the RSS or Atom feed address supplied
    by the website.
 3. Optionally enter **Name (optional)**. To keep a favorite, choose **Top level**
@@ -162,8 +162,8 @@ In **Settings → General**, turn on **Record reading history** for the open
 library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
 **Last 30 days**, **YTD**, and prior years with visits. Opening an article from
 one of these Collections keeps its previous visit time. With document indexing
-on, open a Collection's context menu and choose **Add “name” to Favorites** to
-keep it in Favorites. To remove it, choose **Move “name” in Favorites**, then
+on, open a Collection's context menu and choose **Add to Favorites…** to
+keep it in Favorites. To remove it, choose **Move in Favorites…**, then
 **Remove from Favorites**, and save. You can also choose the Collection's **Edit** button above the
 list and set its **Favorite destination**.
 
@@ -200,10 +200,11 @@ the articles and their annotations.
 
 ## Adjust the columns and Search
 
-Select **Sidebar…**, the last button in the group after **Refresh library** and **Library filter…**, to hide or show the sidebar. It does the
+Select **Sidebar…**, the last button in the group after **New**, **Refresh library**, and **Library filter…**, to hide or show the sidebar. It does the
 same as **Show Sidebar** in the **View** menu on macOS. With the sidebar hidden,
-the same button group appears above the article list, with the collection's
-**Edit** button when it has one.
+the group appears above the article list without **New** and **Library filter…**,
+and with the collection's **Edit** button when it has one. The button's tooltip
+is the name of the form it opens, such as **Edit Topic…** or **Site Settings…**.
 
 Drag the right edge of the sidebar or article list to change its width. Each
 column resizes independently. Sidebar group labels stay on one line; hover over
@@ -272,8 +273,8 @@ followed by **Remove**, removes the annotation.
 
 ## Discover related material in Topics
 
-To create a Topic, click **Add topic**, the **+** beside **Topics** in the
-sidebar. Enter a title and an optional description. When Xaga finds a similar
+To create a Topic, click **New**, the **+** at the top of the sidebar, and choose
+**New Topic…**. Enter a title and an optional description. When Xaga finds a similar
 Topic, you can open it, revise your draft, or create a separate Topic.
 
 Select a Topic in the sidebar to browse articles and annotations that match
@@ -311,7 +312,7 @@ Tags give articles, stored PDFs, and annotations labels you choose:
    **Create “name”**, to create a new tag and assign it. **Return** never creates
    a tag, and neither key removes one. The field then clears for the next tag.
    To rename or delete a tag everywhere, right-click it here or in the sidebar and
-   choose **Edit “name”**. **Show Tags in Sidebar** opens the sidebar to your tags.
+   choose **Edit Tag…**. **Show Tags in Sidebar** opens the sidebar to your tags.
 4. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
    annotations. The sidebar selects one tag at a time, like the other collections. To
    browse several tags together, select them in **Browse collections**
@@ -342,13 +343,12 @@ keeps one favorite, for the remaining tag.
 When your window is too short for the section headers and their contents, a
 **Collection list** dropdown appears below **Trash**. Choose Favorites,
 Topics, Feeds, Sites, Tags, or History from the lists available in your library.
-The list scrolls while All items, Trash, and the selector stay visible. When
-the selected list has a creation button, it appears beside the selector. Section
-totals are hidden in this layout.
+The list scrolls while All items, Trash, and the selector stay visible. Section
+counts are hidden in this layout.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/sidebar-compact-dark.png">
-  <img src="images/user-guide/sidebar-compact.png" alt="Topics selected in the compact sidebar below Trash, with the add button beside the dropdown and the article still open.">
+  <img src="images/user-guide/sidebar-compact.png" alt="Topics selected in the compact sidebar below Trash, with the article still open.">
 </picture>
 
 Making the window taller restores the expandable section headers and keeps your
@@ -391,8 +391,8 @@ match. **All items**, **Trash**, and article favorites always stay available. If
 collection stops matching while you have it open, its list and the reading pane stay
 open. Selecting another collection keeps your choice.
 
-While a choice other than **All**, or [**Filter library**](#filter-the-library-by-tag-or-words), is active, each section header shows
-how many of its collections match, such as **Favorites (4 of 81)**. Favorites
+While a choice other than **All**, or [**Filter library**](#filter-the-library-by-tag-or-words), is active, the number in each section header is
+how many of its collections match. With **Filter library**, the numbers of matches are bold. Favorites
 counts the favorites, including those in folders, and not the folders.
 
 The panel stays open while you browse. Click the button again, or press Escape in
@@ -413,10 +413,14 @@ also at their names.
 
 - To read something you tagged, type the tag name in **Filter library** and
   choose it. For example, choose `funny`, open the Topic that looks right, and
-  read only its `funny` items.
+  read only its `funny` items. To pick from all your tags instead, click
+  **Filter by tags**, the triangle beside the box.
 - To find an article you remember, type a word such as `Citicorp`. Xaga matches
   an item’s title, address, and summary, not the article’s full text. An
   annotation matches by its own title.
+- To use both, type the words first and then the tag name. For example, type
+  `swamp home` and choose the tag `home`: `swamp` stays in the box as a word.
+  Until you choose the tag, everything in the box counts as words.
 
 The sidebar shows the collections that hold matching items, each with its number,
 most first. The list you open shows only those items, and **All items** shows
@@ -429,7 +433,9 @@ items, and highlights the words in the names. A collection kept only for its nam
 can show 0 and open an empty list. Tags do not match names, and **All**,
 **Saved**, and **Unread** do not hide a collection that its name keeps.
 
-Remove a tag with its remove control, or press Backspace in the empty box. The
+Your chosen tags appear below the box. Click one to remove it, or press Backspace
+in the empty box to remove the last. **Clear tags** removes them all and keeps your
+words. The
 filter stays set while you browse, and the dot on the filter button shows that
 it is on while the panel is closed. **Trash** and article favorites are not filtered. With **Index
 documents** off, words still filter the open list, but tags are unavailable and
@@ -447,13 +453,15 @@ appears under **Favorites** in the sidebar.
 
 Right-click a row under **Topics**, **Feeds**, **Sites**, **Tags**, or **Favorites** to open
 its context menu, or Control-click it, or focus it and press the Menu key or
-**Shift+F10**. Choose **Edit** to edit it, or **Add “name” to Favorites**, or
-**Move “name” in Favorites** once it has one. Press Escape or click elsewhere to
+**Shift+F10**. The first item opens its form, such as **Edit Topic…** or
+**Site Settings…**. Choose **Add to Favorites…** to give it a favorite, or
+**Move in Favorites…** once it has one. Press Escape or click elsewhere to
 close the menu, and focus returns to the row. A secondary click does not select
-the row. The menu never deletes a collection; use the **Edit** button above the
+the row. Right-click the header of **Favorites**, **Topics**, or **Feeds** to add to
+that section, as with **New** at the top of the sidebar. The menu never deletes a collection; use the **Edit** button above the
 list for that. The **Edit** button also offers every other action on the open
 collection, so it remains available when the sidebar is hidden. The **Edit**
-button for a tag is available when exactly one tag is open. Choose **Edit “name”**
+button for a tag is available when exactly one tag is open. Choose **Edit Tag…**
 on a tag to rename, merge, or delete it. Opening a tag favorite selects only
 that tag. In a read-only library you can open a tag
 favorite but not change it. The edit form shows the current
@@ -464,8 +472,8 @@ Favorites as they were when you opened the form.
 Choose **Share → Remove from Favorites** to unpin an article. Removing a favorite
 keeps its destination and your current reading context.
 
-To organize favorites, click the **+** beside **Favorites** and choose
-**Folder**. Folders can share a title in different locations. For example, you
+To organize favorites, click **New**, the **+** at the top of the sidebar, and choose
+**New Folder…**. Folders can share a title in different locations. For example, you
 can have a **Research** folder under both **Work** and **Personal**. If creating,
 renaming, moving, or removing a folder would cause a path conflict, Xaga shows
 the conflicting path and keeps the folders in place. You can revise the title or
@@ -489,7 +497,7 @@ the window taller to see the favorites beneath them.
 
 A Smart Folder lists the articles and annotations that match criteria you choose.
 
-1. Click the **+** beside **Favorites** and choose **Smart Folder**.
+1. Click **New**, the **+** at the top of the sidebar, and choose **New Smart Folder…**.
 2. Enter a **Name**, which is required. Every criterion is optional: choose any
    of Topics, Tags, read status, and colors. A criterion
    left empty or on **Any** does not restrict the results, and a result must match
@@ -508,7 +516,7 @@ A Smart Folder lists the articles and annotations that match criteria you choose
 
 The folder follows your **All**, **Unread**, or **Saved** choice, as other
 collections do, and shows the matching count beside its name. The list stays as it is while you read; use **Refresh library** to update it.
-Open the folder's context menu to **Edit Smart Folder**, **Move to…** another
+Open the folder's context menu to **Edit Smart Folder…**, **Move to…** another
 folder, or **Remove Smart Folder**. Its **Edit** button above the list offers the
 criteria, a **Favorite destination**, and **Delete**. Removing it keeps the matching articles and
 annotations.
@@ -563,7 +571,7 @@ Under **Reading**, **Default article view** selects **Summary** or **Reader**.
 Xaga starts in **Summary** and remembers your choice. **Summary** shows the
 saved summary. **Reader** shows the publisher page in the reading pane and
 fetches it if the body is missing. You can also request the page with
-**Reload this page** or **Show Original Site**.
+**Reload this page** or **Show original site**.
 
 To set a preference for one Feed, open **Edit Feed** and select **Summary** or
 **Reader** under **Default article view**. Choose **Use global default** to

@@ -58,7 +58,6 @@ export default function SidebarFilterPanel({
         label="Filter library"
         placeholder="Filter library"
         clearLabel="Clear library filter"
-        variant="outlined"
         name="library-filter"
         tags={tagsAvailable ? tags : undefined}
         unavailableTagIds={deleting}

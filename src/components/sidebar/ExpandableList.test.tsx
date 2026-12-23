@@ -30,7 +30,7 @@ it("shows the matching collection count, including zero", async () => {
     );
   });
 
-  expect(container.querySelector("button")?.textContent).toContain("Sites (0)");
+  expect(container.querySelector("button")?.textContent).toBe("Sites 0");
 });
 
 it("disables outgoing rows immediately and restores them when reopened", async () => {

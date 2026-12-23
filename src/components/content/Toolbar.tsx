@@ -450,12 +450,12 @@ export function Toolbar({
         <div>
           <ToolbarCapsule className={css.AddressBar}>
             <IconButton
-              title="Show Original Site"
+              title="Show original site"
               data-testid="original-site"
               size="large"
               onClick={handleShowOriginalSite}
               disabled={!url || inTrash}
-              aria-label="Show Original Site"
+              aria-label="Show original site"
             >
               {displayFavicon ? (
                 <div className={css.Favicon}>

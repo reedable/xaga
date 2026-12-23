@@ -202,6 +202,15 @@ export async function chooseLibraryTag(
   return library;
 }
 
+/** Choose what to add in the menu of the Sidebar toolbar's plus button. */
+export async function addFromSidebar(
+  page: Page,
+  item: "add-feed" | "add-topic" | "create-folder" | "create-smart-folder"
+) {
+  await control(page, "button", "sidebar-add").click();
+  await page.getByTestId(item).click();
+}
+
 /** Show the Sidebar's filter panel, if it is hidden. */
 export async function openFilterPanel(page: Page) {
   const trigger = control(page, "button", "sidebar-filter-trigger");

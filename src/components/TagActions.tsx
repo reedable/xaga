@@ -80,12 +80,12 @@ export function TagActions({
           }}
         >
           {isMerging
-            ? `Merging “${tag.title}”…`
+            ? "Merging…"
             : renaming.includes(tag.id)
-              ? `Renaming “${tag.title}”…`
+              ? "Renaming…"
               : isDeleting
-                ? `Deleting “${tag.title}”…`
-                : `Edit “${tag.title}”`}
+                ? "Deleting…"
+                : "Edit Tag…"}
         </MenuItem>
         {offerFavorite && (
           <MenuItem
@@ -96,7 +96,7 @@ export function TagActions({
               setShortcutDialog(true);
             }}
           >
-            {shortcutLabel}
+            {shortcutLabel.action}
           </MenuItem>
         )}
       </Menu>

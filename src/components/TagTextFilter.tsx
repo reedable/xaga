@@ -1,23 +1,35 @@
-import { Cancel } from "@mui/icons-material";
-import { Autocomplete, Chip, InputAdornment, TextField } from "@mui/material";
-import { IconButton } from "./controls/IconButton";
-import type { Ref } from "react";
+import { ArrowDropDown, Close } from "@mui/icons-material";
+import {
+  Autocomplete,
+  InputAdornment,
+  ListSubheader,
+  Menu,
+  MenuItem,
+  TextField,
+  type AutocompleteRenderInputParams,
+} from "@mui/material";
+import { useId, useRef, useState, type Ref } from "react";
 import type { Tag } from "../domain";
 import {
   TAG_NAME_INPUT,
-  sortTagsByName,
-  tagNameComparison,
+  groupTagsByFirstCharacter,
+  tagGroupLabel,
+  textBeforeTag,
 } from "../utils/tags";
+import { Button } from "./controls/Button";
+import { IconButton } from "./controls/IconButton";
+import { TagChip } from "./TagChip";
+import css from "./TagTextFilter.module.css";
 
-/** A field for words, which also offers Tags while `tags` is given. */
+/** A field for words. While `tags` is given, the Tags that match the last words
+ *  are offered below it, a button beside it lists every Tag to add, and the chosen
+ *  Tags are under both, on as many lines as they need. */
 export default function TagTextFilter({
   testId,
-  className,
   inputRef,
   label,
   placeholder,
   clearLabel,
-  variant,
   name,
   tags,
   unavailableTagIds = [],
@@ -27,12 +39,10 @@ export default function TagTextFilter({
   onTextChange,
 }: {
   testId: string;
-  className?: string;
   inputRef?: Ref<HTMLInputElement>;
   label: string;
   placeholder: string;
   clearLabel: string;
-  variant: "standard" | "outlined";
   name: string;
   tags?: Tag[];
   /** Tags being deleted, which are not offered. */
@@ -42,115 +52,188 @@ export default function TagTextFilter({
   text: string;
   onTextChange: (text: string) => void;
 }) {
-  if (!tags)
-    return (
-      <TextField
-        inputRef={inputRef}
-        data-testid={testId}
-        className={className}
-        size="small"
-        fullWidth
-        placeholder={placeholder}
-        value={text}
-        onChange={(event) => onTextChange(event.target.value)}
-        variant={variant}
-        slotProps={{
-          htmlInput: { ...TAG_NAME_INPUT, "aria-label": label, name },
-          input: {
-            endAdornment: text ? (
-              <InputAdornment position="end">
-                <IconButton
-                  title={clearLabel}
-                  size="small"
-                  aria-label={clearLabel}
-                  onClick={() => onTextChange("")}
-                  edge="end"
-                >
-                  <Cancel
-                    sx={{ color: "text.secondary", fontSize: "1.125rem" }}
-                  />
-                </IconButton>
-              </InputAdornment>
-            ) : null,
-          },
-        }}
-        sx={
-          variant === "standard"
-            ? { "& .MuiInputBase-input": { paddingLeft: "0 !important" } }
-            : undefined
-        }
-      />
-    );
+  const root = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  // The element the menu opens below, and takes its least width from.
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const menuOpen = !!menuAnchor;
+  const focusField = () => root.current?.querySelector("input")?.focus();
+
+  const groups = groupTagsByFirstCharacter(
+    (tags ?? []).filter(
+      (tag) => !tagIds.includes(tag.id) && !unavailableTagIds.includes(tag.id)
+    )
+  );
+  const matches = groups.flatMap((group) =>
+    group.tags
+      .filter((tag) => textBeforeTag(text, tag) !== undefined)
+      .map((tag) => ({ ...tag, group: tagGroupLabel(group) }))
+  );
+
+  const renderField = (params?: AutocompleteRenderInputParams) => (
+    <TextField
+      {...params}
+      inputRef={inputRef}
+      data-testid={testId}
+      size="small"
+      fullWidth
+      placeholder={placeholder}
+      {...(!params && {
+        value: text,
+        onChange: (event) => onTextChange(event.target.value),
+      })}
+      onKeyDown={(event) => {
+        if (event.key === "Backspace" && !text && tags && tagIds.length)
+          onTagIdsChange(tagIds.slice(0, -1));
+      }}
+      slotProps={{
+        ...params?.slotProps,
+        htmlInput: {
+          ...params?.slotProps.htmlInput,
+          ...TAG_NAME_INPUT,
+          "aria-label": label,
+          name,
+        },
+        input: {
+          ...params?.slotProps.input,
+          endAdornment: text ? (
+            <InputAdornment position="end">
+              <IconButton
+                title={clearLabel}
+                size="small"
+                aria-label={clearLabel}
+                onClick={() => {
+                  onTextChange("");
+                  focusField();
+                }}
+                edge="end"
+              >
+                <Close className={css.ClearIcon} />
+              </IconButton>
+            </InputAdornment>
+          ) : null,
+        },
+      }}
+    />
+  );
 
   return (
-    <Autocomplete
-      multiple
-      fullWidth
-      className={className}
-      options={sortTagsByName(
-        tags.filter((tag) => !unavailableTagIds.includes(tag.id))
-      )}
-      value={tagIds.map(
-        (id) =>
-          tags.find((tag) => tag.id === id) ?? {
-            id,
-            title: "Unavailable tag",
-            __kind: "tag" as const,
-          }
-      )}
-      getOptionLabel={(tag) => tag.title}
-      isOptionEqualToValue={(a, b) => a.id === b.id}
-      filterSelectedOptions
-      filterOptions={(options, { inputValue }) =>
-        options.filter((tag) =>
-          tagNameComparison(tag.title).includes(tagNameComparison(inputValue))
-        )
-      }
-      clearOnBlur={false}
-      inputValue={text}
-      onInputChange={(_event, value, reason) => {
-        if (reason === "input" || reason === "clear") onTextChange(value);
-      }}
-      onChange={(_event, values, reason) => {
-        onTagIdsChange(values.map((tag) => tag.id));
-        if (reason === "selectOption" || reason === "clear") onTextChange("");
-      }}
-      renderValue={(values, getItemProps) =>
-        values.map((tag, index) => {
-          const { key, ...props } = getItemProps({ index });
-          return (
-            <Chip
-              key={key}
-              {...props}
-              label={tag.title}
-              size="small"
-              onKeyDown={(event) => {
-                if (event.key === "Backspace" || event.key === "Delete")
-                  event.stopPropagation();
+    <div ref={root} className={css.TagTextFilter}>
+      <div ref={field} className={css.Field}>
+        {!tags ? (
+          renderField()
+        ) : (
+          <>
+            <Autocomplete
+              // With freeSolo, nothing opens when no Tag matches: the words
+              // filter by themselves.
+              freeSolo
+              disableClearable
+              fullWidth
+              options={matches}
+              filterOptions={(options) => options}
+              groupBy={(option) =>
+                typeof option === "string" ? "" : option.group
+              }
+              getOptionLabel={(option) =>
+                typeof option === "string" ? option : option.title
+              }
+              getOptionKey={(option) =>
+                typeof option === "string" ? option : option.id
+              }
+              value=""
+              inputValue={text}
+              onInputChange={(_event, value, reason) => {
+                if (reason === "input") onTextChange(value);
+              }}
+              onChange={(_event, option) => {
+                // Return with no Tag highlighted gives the words themselves.
+                if (typeof option === "string") return;
+                onTagIdsChange([...tagIds, option.id]);
+                // The words before the Tag's own still filter as text.
+                onTextChange(textBeforeTag(text, option) ?? "");
+              }}
+              slotProps={{
+                popper: { className: css.Matches, placement: "bottom-start" },
+              }}
+              renderInput={renderField}
+            />
+            <IconButton
+              data-testid="filter-tags"
+              variant="normal"
+              title="Filter by tags"
+              aria-label="Filter by tags"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-controls={menuOpen ? menuId : undefined}
+              disabled={!groups.length}
+              onClick={() => setMenuAnchor(field.current)}
+            >
+              <ArrowDropDown />
+            </IconButton>
+            <Menu
+              id={menuId}
+              className={css.TagMenu}
+              anchorEl={menuAnchor}
+              marginThreshold={8}
+              open={menuOpen}
+              onClose={() => setMenuAnchor(null)}
+              transitionDuration={0}
+              slotProps={{
+                list: { "aria-label": "Tags" },
+                paper: { style: { minWidth: menuAnchor?.offsetWidth } },
+              }}
+            >
+              {groups.flatMap((group) => [
+                <ListSubheader key={group.key} role="presentation">
+                  {tagGroupLabel(group)}
+                </ListSubheader>,
+                ...group.tags.map((tag) => (
+                  <MenuItem
+                    key={tag.id}
+                    onClick={() => {
+                      onTagIdsChange([...tagIds, tag.id]);
+                      setMenuAnchor(null);
+                    }}
+                  >
+                    {tag.title}
+                  </MenuItem>
+                )),
+              ])}
+            </Menu>
+          </>
+        )}
+      </div>
+
+      {tags && tagIds.length > 0 && (
+        <div className={css.Tags} role="group" aria-label="Tags">
+          {tagIds.map((id) => (
+            <TagChip
+              key={id}
+              title={
+                tags.find((tag) => tag.id === id)?.title ?? "Unavailable tag"
+              }
+              selected
+              onClick={() => {
+                onTagIdsChange(tagIds.filter((item) => item !== id));
+                focusField();
               }}
             />
-          );
-        })
-      }
-      renderInput={(params) => (
-        <TextField
-          {...params}
-          inputRef={inputRef}
-          data-testid={testId}
-          size="small"
-          variant={variant}
-          placeholder={placeholder}
-          slotProps={{
-            ...params.slotProps,
-            htmlInput: {
-              ...params.slotProps.htmlInput,
-              ...TAG_NAME_INPUT,
-              "aria-label": label,
-              name,
-            },
-          }}
-        />
+          ))}
+          <Button
+            data-testid="clear-filter-tags"
+            size="small"
+            className={css.ClearTags}
+            onClick={() => {
+              onTagIdsChange([]);
+              focusField();
+            }}
+          >
+            Clear tags
+          </Button>
+        </div>
       )}
-    />
+    </div>
   );
 }

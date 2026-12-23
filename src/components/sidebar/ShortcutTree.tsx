@@ -389,7 +389,7 @@ export default function ShortcutTree({
               rowMenu.close();
             }}
           >
-            Add folder
+            New Folder…
           </MenuItem>,
           <MenuItem
             data-testid="rename-group"
@@ -406,7 +406,7 @@ export default function ShortcutTree({
               rowMenu.close();
             }}
           >
-            Rename folder
+            Rename Folder…
           </MenuItem>,
         ]}
         {actionMenu?.reference.type === "smart-folder" && (
@@ -423,7 +423,7 @@ export default function ShortcutTree({
               rowMenu.close();
             }}
           >
-            {readOnly ? "View criteria" : "Edit Smart Folder"}
+            {readOnly ? "View criteria…" : "Edit Smart Folder…"}
           </MenuItem>
         )}
         {targetEdit && (
@@ -465,7 +465,7 @@ export default function ShortcutTree({
           }}
         >
           {actionMenu?.reference.type === "group"
-            ? "Remove folder"
+            ? "Remove Folder"
             : actionMenu?.reference.type === "smart-folder"
               ? "Remove Smart Folder"
               : "Remove favorite"}

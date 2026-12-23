@@ -1473,10 +1473,10 @@ it("names a Smart Folder's Edit button View criteria only in a read-only library
       .querySelector('[data-testid="edit-collection"]')
       ?.getAttribute("aria-label");
   await render({ smartFolderId: "folder" }, true);
-  expect(label()).toBe("Edit");
+  expect(label()).toBe("Edit Smart Folder…");
   library.readOnly = true;
   await render({ smartFolderId: "folder" }, true);
-  expect(label()).toBe("View criteria");
+  expect(label()).toBe("View criteria…");
   library.readOnly = false;
   library.folderIds = [];
 });

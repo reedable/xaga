@@ -1,4 +1,5 @@
 import {
+  addFromSidebar,
   control,
   expect,
   setSidebarVisible,
@@ -117,8 +118,7 @@ test("a Smart Folder's Edit button moves it within Favorites and deletes it with
   page,
 }) => {
   await start(page);
-  await control(page, "button", "add-shortcut-group").click();
-  await page.getByTestId("create-smart-folder").click();
+  await addFromSidebar(page, "create-smart-folder");
   const dialog = page.getByRole("dialog");
   await dialog
     .locator('input[name="smart-folder-name"]')
@@ -224,4 +224,28 @@ test("a History Collection's favorite is removed from the keyboard", async ({
   await expect(
     control(page.getByRole("dialog"), "button", "remove-favorite")
   ).toHaveCount(0);
+});
+
+test("the Edit button is named after the dialog it opens", async ({ page }) => {
+  await start(page);
+  const edit = control(page, "button", "edit-collection");
+  let previous = "";
+  for (const section of ["topics", "feeds", "sites", "tags"]) {
+    await control(page, "button", `sidebar-${section}-toggle`).click();
+    await control(page, "list", `sidebar-${section}-list`)
+      .getByRole("button")
+      .first()
+      .click();
+    // Wait for the list to change to this collection.
+    await expect(edit).not.toHaveAttribute("title", previous);
+    previous = (await edit.getAttribute("title"))!;
+    expect(previous).toMatch(/…$/);
+    await edit.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading").first()).toHaveText(
+      previous.slice(0, -1)
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
 });

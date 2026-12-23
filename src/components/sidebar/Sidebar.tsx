@@ -1,5 +1,6 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
+import SidebarAddControl, { type AddAction } from "./SidebarAddControl";
 import SidebarFilterControl from "./SidebarFilterControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import SidebarToggle from "./SidebarToggle";
@@ -23,6 +24,7 @@ import useRouter from "../../hooks/useRouter";
 import SidebarEntity from "./SidebarEntity";
 import CollectionCount, { ArticleCount } from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import {
   useLibraryMatches,
@@ -91,7 +93,7 @@ export function Sidebar({
   const filterPanelId = useId();
   const listsRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
-  const [actions, setActions] = useState<HTMLSpanElement | null>(null);
+  const [createRequest, setCreateRequest] = useState(0);
   const [listOptions, setListOptions] = useState<
     { value: ListType; label: string }[]
   >([]);
@@ -100,6 +102,7 @@ export function Sidebar({
   const [, abortControllerRef] = useAbortController();
   const indexing = useEmbeddingStartupState() !== "disabled";
   const isLibraryReadOnly = useLibraryReadOnly();
+  const { setEditing: setEditingSmartFolder } = useSmartFolders();
 
   const { tags } = useTags();
   const {
@@ -131,9 +134,6 @@ export function Sidebar({
       nameMatches(collection.title, nameText),
     [countKind, nameText]
   );
-  const filtering = !!countKind;
-  const totalWhileFiltering = (all: unknown[]) =>
-    filtering ? all.length : undefined;
 
   useLayoutEffect(() => {
     if (!filterPanelOpen || !focusFilterInput.current) return;
@@ -260,6 +260,31 @@ export function Sidebar({
     [setExpandedList]
   );
 
+  const addFeed: AddAction[] = [
+    { testId: "add-feed", label: "New Feed…", run: onAddFeed },
+  ];
+  const addTopic: AddAction[] = [
+    { testId: "add-topic", label: "New Topic…", run: onAddTopic },
+  ];
+  const addFavorites: AddAction[] = [
+    {
+      testId: "create-folder",
+      label: "New Folder…",
+      run: () => {
+        setCreateRequest((value) => value + 1);
+        setExpandedList("SHORTCUTS");
+      },
+    },
+    {
+      testId: "create-smart-folder",
+      label: "New Smart Folder…",
+      run: () => {
+        setEditingSmartFolder(null);
+        setExpandedList("SHORTCUTS");
+      },
+    },
+  ];
+
   const handleRefreshAllFeeds = async () => {
     if (refreshing || loading) return;
     await refreshAllFeeds();
@@ -290,6 +315,14 @@ export function Sidebar({
           </Button>
         ) : null}
         <ToolbarCapsule className={css.ButtonGroup}>
+          <SidebarAddControl
+            className={css.ToolbarButton}
+            // Without the index there are only Feeds.
+            actions={
+              indexing ? [...addFeed, ...addTopic, ...addFavorites] : addFeed
+            }
+          />
+
           <span
             title={
               isLibraryReadOnly
@@ -371,12 +404,11 @@ export function Sidebar({
         {compact && (
           <div className={css.CompactHeader} data-sidebar-compact-header>
             {listSelector}
-            <span ref={setActions} className={css.CompactActions} />
           </div>
         )}
 
         <NameHighlightContext.Provider value={nameText}>
-          <SidebarListLayoutContext.Provider value={{ compact, actions }}>
+          <SidebarListLayoutContext.Provider value={{ compact }}>
             {indexing && (
               <>
                 <ShortcutList
@@ -388,27 +420,25 @@ export function Sidebar({
                   onEditTopic={onEditTopic}
                   onEditSite={onEditSite}
                   onClickHeader={() => handleExpandedList("SHORTCUTS")}
+                  addActions={addFavorites}
                   isExpanded={selectedList === "SHORTCUTS"}
+                  createRequest={createRequest}
                 />
 
                 <TopicList
                   topics={filteredTopics}
-                  total={totalWhileFiltering(topics)}
                   onEditTopic={onEditTopic}
-                  addDisabled={isLibraryReadOnly}
-                  onAddTopic={onAddTopic}
                   onClickHeader={() => handleExpandedList("TOPICS")}
+                  addActions={addTopic}
                   isExpanded={selectedList === "TOPICS"}
                 />
               </>
             )}
             <FeedList
               feeds={filteredFeeds}
-              total={totalWhileFiltering(feeds)}
               onEditFeed={onEditFeed}
-              addDisabled={isLibraryReadOnly}
-              onAddFeed={onAddFeed}
               onClickHeader={() => handleExpandedList("FEEDS")}
+              addActions={addFeed}
               isExpanded={selectedList === "FEEDS"}
             />
 
@@ -416,7 +446,6 @@ export function Sidebar({
               <>
                 <SiteList
                   sites={filteredSites}
-                  total={totalWhileFiltering(sites)}
                   onEditSite={onEditSite}
                   onClickHeader={() => handleExpandedList("SITES")}
                   isExpanded={selectedList === "SITES"}
@@ -424,7 +453,6 @@ export function Sidebar({
 
                 <TagList
                   tags={filteredTags}
-                  total={totalWhileFiltering(tags)}
                   isExpanded={selectedList === "TAGS"}
                   onClickHeader={() => handleExpandedList("TAGS")}
                 />

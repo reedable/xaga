@@ -1,4 +1,5 @@
 import {
+  addFromSidebar,
   control,
   expect,
   openFilterPanel,
@@ -17,7 +18,7 @@ for (const rootSize of [16, 20]) {
       document.documentElement.style.fontSize = `${size}px`;
     }, rootSize);
     await control(page, "button", "sidebar-topics-toggle").click();
-    await control(page, "button", "add-topic").click();
+    await addFromSidebar(page, "add-topic");
     const save = control(page, "button", "save");
     await expect(save).toBeVisible();
     const metrics = await save.evaluate((element) => {
@@ -67,7 +68,7 @@ test("icon-only buttons are squares at the control height", async ({
 }) => {
   await startCapture(page);
   await control(page, "button", "sidebar-topics-toggle").click();
-  await control(page, "button", "add-topic").click();
+  await addFromSidebar(page, "add-topic");
   const box = await page
     .getByRole("button", { name: "Increase threshold" })
     .boundingBox();
@@ -75,22 +76,21 @@ test("icon-only buttons are squares at the control height", async ({
   expect(box?.height).toBeCloseTo(24, 1);
 });
 
-test("Autocomplete indicators are squares in the Sidebar filter and the Smart Folder dialog", async ({
+test("the Sidebar filter's buttons and the Smart Folder dialog's indicators are squares", async ({
   page,
 }) => {
   await startCapture(page);
   await openFilterPanel(page);
   const filter = control(page, "combobox", "filter-library");
   await filter.fill("proj");
+  await page.keyboard.press("Escape");
   const sidebar = page
     .getByTestId("filter-library")
-    .locator(
-      ".MuiAutocomplete-popupIndicator, .MuiAutocomplete-clearIndicator"
-    );
-  await expect(sidebar.first()).toBeVisible();
+    .getByRole("button")
+    .or(page.getByTestId("filter-tags"));
+  await expect(sidebar).toHaveCount(2);
 
-  await control(page, "button", "add-shortcut-group").click();
-  await page.getByTestId("create-smart-folder").click();
+  await addFromSidebar(page, "create-smart-folder");
   const dialog = page.getByRole("dialog");
   const field = dialog.getByTestId("smart-folder-tagIds");
   await field.getByRole("combobox").fill("a");
@@ -109,7 +109,7 @@ test("the default button fills with the app accent where the system accent is un
 }) => {
   await startCapture(page);
   await control(page, "button", "sidebar-topics-toggle").click();
-  await control(page, "button", "add-topic").click();
+  await addFromSidebar(page, "add-topic");
   await control(page, "textbox", "topic-title").fill("A new topic");
   await expect(control(page, "button", "save")).toHaveCSS(
     "background-color",

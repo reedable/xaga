@@ -59,7 +59,6 @@ export default function HistoryList({
       isExpanded={expanded}
       onClickHeader={onToggle}
       count={rows.length}
-      total={countKind ? periods.length : undefined}
     >
       {rows.map(({ period, collection }) => {
         const id = historyPeriodId(period);

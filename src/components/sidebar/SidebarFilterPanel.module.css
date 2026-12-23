@@ -4,23 +4,4 @@
   flex-shrink: 0;
   gap: 0.625rem;
   padding: 0.25rem 0.75rem 0.75rem;
-
-  /* The library filter is a capsule that holds its Tags as chips. */
-  :global(.MuiOutlinedInput-root) {
-    background-color: var(--system-sidebar-field);
-    border-radius: 1.25rem;
-    font-size: 0.9375rem;
-  }
-
-  :global(.MuiChip-root) {
-    background-color: var(--tint-accent);
-    border: 0;
-    color: var(--accent);
-    font-size: 0.9375rem;
-  }
-
-  :global(.MuiChip-deleteIcon) {
-    color: var(--accent);
-    opacity: 0.8;
-  }
 }

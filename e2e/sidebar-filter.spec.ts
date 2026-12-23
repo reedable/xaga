@@ -1,4 +1,5 @@
 import {
+  addFromSidebar,
   articleButton,
   control,
   expect,
@@ -51,7 +52,7 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
   expect(triggerBox.x - (refreshBox.x + refreshBox.width)).toBe(0);
   await expect(trigger).toHaveAttribute("title", /Library filter/);
 
-  await control(page, "button", "add-feed").click();
+  await addFromSidebar(page, "add-feed");
   const dialog = page.getByRole("dialog").filter({ hasText: "Add Feed" });
   await control(dialog, "textbox", "feed-url").fill(additionalFeedUrl);
   await control(dialog, "textbox", "collection-name").fill("A workshop");

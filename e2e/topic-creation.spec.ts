@@ -1,4 +1,5 @@
 import {
+  addFromSidebar,
   waitForCaptureReady,
   articleButton,
   control,
@@ -25,7 +26,7 @@ async function start(page: Page, scenario = "") {
 }
 
 async function startDraft(page: Page, draft: string) {
-  await control(page, "button", "add-topic").click();
+  await addFromSidebar(page, "add-topic");
   await title(page).fill(draft);
 }
 
@@ -119,5 +120,5 @@ test("a failed save after confirmation leaves the draft available for retry", as
 
 test("read-only libraries refuse Topic creation", async ({ page }) => {
   await start(page, "read-only");
-  await expect(control(page, "button", "add-topic")).toBeDisabled();
+  await expect(control(page, "button", "sidebar-add")).toBeDisabled();
 });

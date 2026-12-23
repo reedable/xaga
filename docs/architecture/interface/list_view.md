@@ -83,7 +83,8 @@ Read-only libraries disable every change.
 
 The ListView footer holds the actions that apply to the whole list. In Trash it
 shows **Empty Trash**, styled as destructive, where other lists show **Mark all
-read**. An article-scoped list has no footer. Add later bulk actions to the footer.
+read**. An article-scoped list has no footer. The footer stays at the bottom while the
+list is empty or loading. Add later bulk actions to the footer.
 
 ## Date groups
 

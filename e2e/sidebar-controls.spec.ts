@@ -87,12 +87,31 @@ test("headers count matches and names highlight them", async ({
     control(page, "button", `sidebar-${section}-toggle`);
   const sections = ["shortcuts", "topics", "feeds", "sites", "tags"];
   const marks = page.getByTestId("sidebar-lists").locator("mark");
+  const counts = async () =>
+    (
+      await page
+        .locator("[data-section-count]")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => Number(node.getAttribute("data-section-count")))
+        )
+    ).slice(0, sections.length);
   for (const section of sections)
-    await expect(header(section)).toHaveText(/\(\d+\)$/);
+    await expect(header(section)).toHaveText(/ \d+$/);
+  const totals = await counts();
+  // Filtering lowers some counts and raises none.
+  const expectFewer = () =>
+    expect
+      .poll(async () => {
+        const now = await counts();
+        return (
+          now.some((count, index) => count < totals[index]) &&
+          now.every((count, index) => count <= totals[index])
+        );
+      })
+      .toBe(true);
   await openFilterPanel(page);
   await libraryFilter(page).fill("RESEARCH");
-  for (const section of sections)
-    await expect(header(section)).toHaveText(/\(\d+ of \d+\)$/);
+  await expectFewer();
   await expect(marks.first()).toHaveText(/^research$/i);
   // The folder name keeps its accessible name around the highlight.
   await expect(
@@ -103,8 +122,7 @@ test("headers count matches and names highlight them", async ({
   await libraryFilter(page).fill("");
   await expect(marks).toHaveCount(0);
   await control(page, "radio", "filter-unread").check();
-  for (const section of sections)
-    await expect(header(section)).toHaveText(/\(\d+ of \d+\)$/);
+  await expectFewer();
   await libraryFilter(page).fill("e");
   // Each header stays on one line with its counts.
   for (const section of sections)
@@ -122,8 +140,7 @@ test("headers count matches and names highlight them", async ({
   });
   await libraryFilter(page).fill("");
   await control(page, "radio", "filter-all").check();
-  for (const section of sections)
-    await expect(header(section)).toHaveText(/\(\d+\)$/);
+  await expect.poll(counts).toEqual(totals);
 });
 
 test("filter panel fits a narrow Sidebar in a short window with large text", async ({
@@ -306,18 +323,64 @@ test("Saved and Unread replace each other and each hide collections without matc
   await expect(trigger).toHaveAttribute("aria-label", unfilteredName!);
 });
 
-test("the section header add icons match and share one column", async ({
+test("every Sidebar count ends in one column, also while filtering", async ({
   page,
 }) => {
   await page.goto("/");
   await waitForCaptureReady(page);
-  const icon = async (id: string) =>
-    (await page.getByTestId(id).locator("svg").boundingBox())!;
-  const first = await icon("add-shortcut-group");
-  for (const id of ["add-shortcut-group", "add-topic", "add-feed"]) {
-    const box = await icon(id);
-    expect(box.width).toBe(16);
-    expect(box.height).toBe(16);
-    expect(box.x + box.width / 2).toBeCloseTo(first.x + first.width / 2, 0);
+  const edges = () =>
+    page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          "[data-sidebar-section-header] [data-section-count], [data-collection-count]"
+        ),
+      ].map((count) => Math.round(count.getBoundingClientRect().right))
+    );
+  const before = await edges();
+  // All items, the five headers, and at least one row.
+  expect(before.length).toBeGreaterThan(6);
+  expect(new Set(before).size).toBe(1);
+
+  await control(page, "button", "sidebar-filter-trigger").click();
+  await libraryFilter(page).fill("garden");
+  await expect(
+    page.locator("[data-section-count][data-matching]").first()
+  ).toBeVisible();
+  expect(new Set([...before, ...(await edges())]).size).toBe(1);
+});
+
+test("section headers offer what they can add in a context menu", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await waitForCaptureReady(page);
+  const header = (section: string) =>
+    control(page, "button", `sidebar-${section}-toggle`);
+  const items = page.getByRole("menuitem");
+  for (const [section, ids] of [
+    ["shortcuts", ["create-folder", "create-smart-folder"]],
+    ["topics", ["add-topic"]],
+    ["feeds", ["add-feed"]],
+  ] as const) {
+    const expanded = await header(section).getAttribute("aria-pressed");
+    await header(section).click({ button: "right" });
+    await expect(items).toHaveCount(ids.length);
+    for (const id of ids) await expect(page.getByTestId(id)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(items).toHaveCount(0);
+    await expect(header(section)).toBeFocused();
+    await expect(header(section)).toHaveAttribute("aria-pressed", expanded!);
   }
+  for (const section of ["sites", "tags"]) {
+    await header(section).click({ button: "right" });
+    await expect(items).toHaveCount(0);
+  }
+
+  await header("topics").focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByTestId("add-topic").click();
+  await expect(control(page, "textbox", "topic-title")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(header("topics")).toBeFocused();
 });

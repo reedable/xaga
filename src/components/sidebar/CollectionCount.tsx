@@ -4,6 +4,7 @@ import {
   readCount,
   type Counted,
 } from "../../utils/collectionCounts";
+import cx from "../../utils/cx";
 import css from "./CollectionCount.module.css";
 
 /**
@@ -15,7 +16,7 @@ export default function CollectionCount({
 }: {
   collection: Counted;
 }) {
-  const { countKind, countAll } = useCollectionFilter();
+  const { countKind, countAll, libraryFiltering } = useCollectionFilter();
   const count = countKind
     ? readCount(collection, countKind)
     : countAll && !collection.countPending
@@ -23,7 +24,10 @@ export default function CollectionCount({
       : undefined;
   if (!count) return null;
   return (
-    <span data-collection-count={count} className={css.CollectionCount}>
+    <span
+      data-collection-count={count}
+      className={cx(css.CollectionCount, libraryFiltering && css.Matching)}
+    >
       {formatCount(count)}
     </span>
   );

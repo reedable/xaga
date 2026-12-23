@@ -43,7 +43,7 @@ async function sizes(page: Page) {
     (await page.getByTestId(id).first().boundingBox())!.height;
   return {
     refresh: await height("sidebar-filter-trigger"),
-    add: await height("add-topic"),
+    add: await height("sidebar-add"),
     filter: await height("filter-library"),
   };
 }

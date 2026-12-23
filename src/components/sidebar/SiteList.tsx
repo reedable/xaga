@@ -13,7 +13,6 @@ import RowCount from "./RowCount";
 type SiteListProps = {
   isExpanded?: boolean;
   sites: Site[];
-  total?: number;
   onEditSite: (site: Site) => void;
   onClickHeader: () => void;
 };
@@ -21,7 +20,6 @@ type SiteListProps = {
 export default function SiteList({
   isExpanded = false,
   sites,
-  total,
   onEditSite,
   onClickHeader,
 }: SiteListProps) {
@@ -42,7 +40,6 @@ export default function SiteList({
       section="sites"
       className={css.SiteList}
       count={sites.length}
-      total={total}
       label="Sites"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
