@@ -217,7 +217,9 @@ jobs:
   publish:
     name: Push and create draft
     needs: build
-    runs-on: ubuntu-latest
+    # Publication re-inspects the packaged .app and .dmg, which needs macOS
+    # tools such as hdiutil, so this job cannot run on Linux.
+    runs-on: macos-26
     permissions:
       statuses: write
       contents: write
