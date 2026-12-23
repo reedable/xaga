@@ -21,6 +21,8 @@ import {
   retainTagMerges,
 } from "../../utils/tags";
 import cx from "../../utils/cx";
+import { TagActions } from "../TagActions";
+import { useRowContextMenu } from "../sidebar/useRowContextMenu";
 import fields from "../controls/RegularFields.module.css";
 import css from "./EntityTags.module.css";
 
@@ -38,10 +40,13 @@ export function EntityTags({
   entryId,
   annotationId,
   readOnly: targetReadOnly = false,
+  onShowTags,
 }: {
   entryId: string;
   annotationId?: string;
   readOnly?: boolean;
+  /** Shows the Tags in the Sidebar, where the user manages them. */
+  onShowTags?: () => void;
 }) {
   const platform = usePlatform();
   const readAssignments = useCallback(
@@ -67,6 +72,11 @@ export function EntityTags({
   const pending = useRef(false);
   const live = useRef(false);
   const input = useRef<HTMLInputElement>(null);
+  const tagMenu = useRowContextMenu<Tag>();
+  // The menu's dialogs outlive the menu itself, so keep the tag they act on.
+  const [menuTag, setMenuTag] = useState<Tag>();
+  if (tagMenu.opened && tagMenu.opened.value !== menuTag)
+    setMenuTag(tagMenu.opened.value);
 
   useEffect(() => {
     live.current = true;
@@ -343,11 +353,21 @@ export function EntityTags({
                 variant={assigned.has(tag.id) ? "filled" : "outlined"}
                 disabled={readOnly || busy || deleting.includes(tag.id)}
                 onClick={() => void save(tag, !assigned.has(tag.id))}
+                {...tagMenu.bind(tag, readOnly)}
               />
             ))}
           </Fragment>
         ))}
       </Box>
+
+      {menuTag && (
+        <TagActions
+          key={menuTag.id}
+          tag={tags.find((tag) => tag.id === menuTag.id) ?? menuTag}
+          rowMenu={tagMenu}
+          offerFavorite={false}
+        />
+      )}
 
       {!groups.length && (
         <Typography variant="body2">
@@ -367,6 +387,24 @@ export function EntityTags({
             ⌘↩
           </span>
         </Button>
+      )}
+
+      {onShowTags && !readOnly && tags.length > 0 && (
+        <div className={css.Help}>
+          <p>
+            Clicking a tag here adds or removes it for this{" "}
+            {annotationId !== undefined ? "annotation" : "article"} only. To
+            rename or delete a tag, right-click it in the sidebar and choose
+            Edit.
+          </p>
+          <Button
+            data-testid="show-tags-in-sidebar"
+            size="small"
+            onClick={onShowTags}
+          >
+            Show Tags in Sidebar
+          </Button>
+        </div>
       )}
     </Box>
   );

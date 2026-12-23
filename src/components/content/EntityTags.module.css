@@ -50,6 +50,16 @@
     }
   }
 
+  .Help {
+    color: var(--text-secondary);
+    font-size: 0.6875rem;
+    margin-top: var(--space-group);
+
+    p {
+      margin: 0 0 var(--space-related);
+    }
+  }
+
   /* Return in the tag field assigns this chip. Lighter than a focus ring,
      because focus is in the field. */
   .TagChipReturn.TagChipReturn {

@@ -310,6 +310,8 @@ Tags give articles, stored PDFs, and annotations labels you choose:
    the only one that contains what you typed. Press **⌘Return**, or click
    **Create “name”**, to create a new tag and assign it. **Return** never creates
    a tag, and neither key removes one. The field then clears for the next tag.
+   To rename or delete a tag everywhere, right-click it here or in the sidebar and
+   choose **Edit “name”**. **Show Tags in Sidebar** opens the sidebar to your tags.
 4. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
    annotations. The sidebar selects one tag at a time, like the other collections. To
    browse several tags together, select them in **Browse collections**

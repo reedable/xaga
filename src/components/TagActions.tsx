@@ -36,9 +36,12 @@ export function TagContextMenu({
 export function TagActions({
   tag,
   rowMenu,
+  offerFavorite = true,
 }: {
   tag: Tag;
   rowMenu: Pick<RowContextMenu<unknown>, "opened" | "close" | "menuProps">;
+  /** False where the user is tagging rather than arranging the Sidebar. */
+  offerFavorite?: boolean;
 }) {
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const readOnly = useLibraryReadOnly();
@@ -84,16 +87,18 @@ export function TagActions({
                 ? `Deleting “${tag.title}”…`
                 : `Edit “${tag.title}”`}
         </MenuItem>
-        <MenuItem
-          data-testid="tag-shortcut"
-          disabled={readOnly || isDeleting || isMerging}
-          onClick={() => {
-            closeMenu();
-            setShortcutDialog(true);
-          }}
-        >
-          {shortcutLabel}
-        </MenuItem>
+        {offerFavorite && (
+          <MenuItem
+            data-testid="tag-shortcut"
+            disabled={readOnly || isDeleting || isMerging}
+            onClick={() => {
+              closeMenu();
+              setShortcutDialog(true);
+            }}
+          >
+            {shortcutLabel}
+          </MenuItem>
+        )}
       </Menu>
       <Sheet
         kind="prompt"

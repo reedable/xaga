@@ -73,6 +73,17 @@ misspelled name never creates a tag:
 - Names match as tag identity does (`tagNameComparison`). Return that ends text
   composition is ignored, and a tag that is being deleted cannot be chosen.
 
+A chip has a context menu that edits the tag, which includes deleting it
+everywhere. It is the menu of the tag's row in the Sidebar (`TagActions`) without
+the favorite item, which belongs with arranging the Sidebar. One menu serves every chip. Read-only inspection has no menu.
+
+Text below the tags says that a click changes only this article or annotation,
+and that tags are renamed and deleted from the Sidebar. **Show Tags in Sidebar**
+closes the Inspector and article drawers that cover the Sidebar, turns on the
+Show Sidebar preference, opens the Tags section, and moves focus to it
+(`showTagsInSidebar` in `ReadingPaneContext`). Both are absent when the picker is
+read-only or the library has no tags.
+
 `TAG_NAME_INPUT` turns off the system's completion, correction, capitalization,
 and spell checking in every field that takes a tag name.
 

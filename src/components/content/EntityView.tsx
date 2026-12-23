@@ -14,6 +14,7 @@ import {
 import useAbortController from "../../hooks/useAbortController";
 import { useAppearance } from "../../hooks/useAppearance";
 import { useContentLoader } from "../../hooks/useContentLoader";
+import { useReadingPane } from "../../providers/ReadingPaneContext";
 import useRouter from "../../hooks/useRouter";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
@@ -162,6 +163,16 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
       inspectorReturnFocus.current.focus();
     else containerRef.current?.querySelector("iframe")?.focus();
   }, [inspectorOpen]);
+  const showTagsInSidebar = useReadingPane()?.showTagsInSidebar;
+  const handleShowTags =
+    showTagsInSidebar &&
+    (() => {
+      if (inspectorOpen) {
+        closeInspector();
+        restoreInspectorFocus.current = false;
+      }
+      showTagsInSidebar();
+    });
   const closeInspector = () => {
     if (drawerTarget?.annotationId)
       setDrawerTarget({ entryId: drawerTarget.entryId });
@@ -467,6 +478,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
                   inline
                   target={{ entryId }}
                   view={inspectorView}
+                  onShowTags={handleShowTags}
                   onViewChange={setInspectorView}
                   onSelectTopic={(id) =>
                     selectTopic({ __kind: "topic", id }, true)
@@ -512,6 +524,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               <Inspector
                 target={drawerTarget}
                 showHeading={false}
+                onShowTags={handleShowTags}
                 onSelectTopic={(id) => {
                   selectTopic({ __kind: "topic", id }, true);
                   closeInspector();

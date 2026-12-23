@@ -122,6 +122,82 @@ test("assigns with Return and creates only with Command-Return", async ({
   await expect(tag("jso")).toHaveCount(0);
 });
 
+test("renames and deletes a tag from its chip's context menu", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openArticle(page, garden);
+  await control(page, "tab", "inspector-tags").click();
+  const tags = control(page, "group", "annotation-tags");
+  const tag = (name: string) => tags.getByRole("button", { name, exact: true });
+  const field = control(page, "textbox", "tag-search");
+  await field.fill("Gardn");
+  await field.press("Meta+Enter");
+  await expect(tag("Gardn")).toHaveAttribute("aria-pressed", "true");
+
+  await tag("Gardn").click({ button: "right" });
+  await expect(page.getByRole("menuitem")).toHaveText(["Edit “Gardn”"]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("edit-tag")).toHaveCount(0);
+  await expect(tag("Gardn")).toBeFocused();
+  await expect(tag("Gardn")).toHaveAttribute("aria-pressed", "true");
+
+  await page.keyboard.press("Shift+F10");
+  await page.getByTestId("edit-tag").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Tag name" }).fill("Garden");
+  await dialog.getByTestId("rename").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(tag("Garden")).toHaveAttribute("aria-pressed", "true");
+  await expect(tag("Gardn")).toHaveCount(0);
+
+  await tag("Garden").click({ button: "right" });
+  await page.getByTestId("edit-tag").click();
+  await page.getByTestId("delete-tag").click();
+  await page.getByTestId("delete").click();
+  await expect(tag("Garden")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("shows the Tags in a hidden Sidebar from the Inspector", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openArticle(page, garden);
+  await setSidebarVisible(page, false);
+  await control(page, "tab", "inspector-tags").click();
+  const toggle = page.getByTestId("sidebar-tags-toggle");
+  for (let visit = 0; visit < 2; visit++) {
+    await control(page, "button", "show-tags-in-sidebar").click();
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  }
+});
+
+test("closes what covers the Sidebar before showing its Tags", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openArticle(page, garden);
+  await setSidebarVisible(page, false);
+  await page.setViewportSize({ width: 700, height: 900 });
+  await control(page, "button", "article-details").click();
+  const drawer = page.getByRole("dialog", { name: "Article details" });
+  await control(drawer, "tab", "inspector-tags").click();
+  await control(drawer, "button", "show-tags-in-sidebar").click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByTestId("sidebar-tags-toggle")).toBeFocused();
+  await expect(page.getByTestId("article-pane")).toHaveAttribute(
+    "data-presentation",
+    "drawer"
+  );
+  await expect(page.getByTestId("article-backdrop")).toBeHidden();
+  await control(page, "list", "sidebar-tags-list")
+    .getByRole("button", { name: "Projects", exact: true })
+    .click({ button: "right" });
+  await expect(page.getByTestId("edit-tag")).toBeVisible();
+});
+
 test("groups Article tags and keeps chips from shifting when selected", async ({
   page,
 }) => {

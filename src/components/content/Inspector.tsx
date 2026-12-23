@@ -19,6 +19,7 @@ export function Inspector({
   view,
   onViewChange,
   onSelectTopic,
+  onShowTags,
   showHeading = true,
   inline = false,
 }: {
@@ -26,6 +27,7 @@ export function Inspector({
   view: InspectorView;
   onViewChange: (view: InspectorView) => void;
   onSelectTopic: (id: string) => void;
+  onShowTags?: () => void;
   showHeading?: boolean;
   inline?: boolean;
 }) {
@@ -132,6 +134,7 @@ export function Inspector({
               key={targetKey}
               entryId={entryId}
               annotationId={annotationId}
+              onShowTags={onShowTags}
               readOnly={
                 inline && (lookup?.targetKey !== targetKey || !!inTrash)
               }

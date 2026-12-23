@@ -502,6 +502,29 @@ it("creates only on Command-Return, unless the name exists", async () => {
   expect(mocks.setEntryTag).toHaveBeenLastCalledWith("article", "work", true);
 });
 
+it("offers the Sidebar for managing tags, except while read-only", async () => {
+  const onShowTags = vi.fn();
+  const show = (readOnly: boolean) =>
+    act(async () =>
+      root.render(
+        <EntityTags
+          entryId="article"
+          readOnly={readOnly}
+          onShowTags={onShowTags}
+        />
+      )
+    );
+  const button = () =>
+    container.querySelector<HTMLButtonElement>(
+      '[data-testid="show-tags-in-sidebar"]'
+    );
+  await show(false);
+  await act(async () => button()!.click());
+  expect(onShowTags).toHaveBeenCalledOnce();
+  await show(true);
+  expect(button()).toBeNull();
+});
+
 it("ignores Return while read-only", async () => {
   mocks.readOnly = true;
   await render();
