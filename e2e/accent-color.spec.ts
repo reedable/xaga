@@ -26,12 +26,12 @@ test("accent-colored surfaces follow --accent", async ({ page }) => {
   const red = await resolve("rgb(200, 0, 0)");
   expect(red.accent).toBe("rgb(200, 0, 0)");
   expect(red.fill).toBe("rgb(200, 0, 0)");
-  // The default-button fill is the accent darkened for white text.
-  expect(red.control).not.toBe(red.accent);
+  // As in macOS, the default button fills with the accent itself.
+  expect(red.control).toBe("rgb(200, 0, 0)");
 
   const green = await resolve("rgb(0, 160, 0)");
   expect(green.accent).toBe("rgb(0, 160, 0)");
-  expect(green.control).not.toBe(red.control);
+  expect(green.control).toBe("rgb(0, 160, 0)");
 });
 
 test("the default button follows --accent", async ({ page }) => {
@@ -42,9 +42,8 @@ test("the default button follows --accent", async ({ page }) => {
   await page.evaluate(() => {
     document.documentElement.style.setProperty("--accent", "rgb(200, 0, 0)");
   });
-  // The accent darkened 12% toward black.
   await expect(control(page, "button", "save")).toHaveCSS(
     "background-color",
-    "color(srgb 0.690196 0 0)"
+    "rgb(200, 0, 0)"
   );
 });
