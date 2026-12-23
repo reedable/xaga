@@ -1,5 +1,5 @@
 import { ChevronRight } from "@mui/icons-material";
-import { Collapse, List, Typography } from "@mui/material";
+import { Collapse, List, Menu, MenuItem, Typography } from "@mui/material";
 import { ToggleButton } from "../controls/ToggleButton";
 import {
   Children,
@@ -16,6 +16,9 @@ import { CollectionFilterContext } from "../../providers/CollectionFilterContext
 import cx from "../../utils/cx";
 import { formatCount } from "../../utils/collectionCounts";
 import css from "./ExpandableList.module.css";
+import type { AddAction } from "./SidebarAddControl";
+import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
+import { useRowContextMenu, type RowContextMenu } from "./useRowContextMenu";
 import { SidebarListLayoutContext } from "./SidebarListLayoutContext";
 
 // Keep the measured wrapper as the list item; row content can contain multiple controls.
@@ -49,6 +52,35 @@ function focusableControls(row: Element) {
   );
 }
 
+/** The context menu of a section header. */
+function HeaderMenu({
+  actions,
+  menu,
+}: {
+  actions: AddAction[];
+  menu: RowContextMenu;
+}) {
+  const readOnly = useLibraryReadOnly();
+  return (
+    <Menu {...menu.menuProps} transitionDuration={0}>
+      {actions.map(({ testId, label, run }) => (
+        <MenuItem
+          key={testId}
+          data-testid={testId}
+          disabled={readOnly}
+          onClick={() => {
+            // The dialog returns focus to whatever holds it as it opens.
+            menu.close();
+            run();
+          }}
+        >
+          {label}
+        </MenuItem>
+      ))}
+    </Menu>
+  );
+}
+
 export interface ExpandableListProps {
   children?: ReactNode;
   className?: string;
@@ -59,6 +91,8 @@ export interface ExpandableListProps {
   virtualized?: boolean;
   isExpanded: boolean;
   onClickHeader: () => void;
+  /** What the header's context menu offers. Without any, no menu opens. */
+  addActions?: AddAction[];
 }
 
 export default function ExpandableList({
@@ -70,11 +104,13 @@ export default function ExpandableList({
   virtualized = true,
   isExpanded,
   onClickHeader,
+  addActions = [],
 }: ExpandableListProps) {
   const layout = useContext(SidebarListLayoutContext);
   const compact = layout?.compact ?? false;
   // The number of matches stands out while the library filter is set.
   const filtering = useContext(CollectionFilterContext)?.libraryFiltering;
+  const headerMenu = useRowContextMenu();
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const rows = useMemo(() => Children.toArray(children), [children]);
@@ -126,6 +162,9 @@ export default function ExpandableList({
   return (
     <>
       <div
+        {...(addActions.length
+          ? headerMenu.bind(undefined)
+          : { onContextMenu: (event) => event.preventDefault() })}
         data-sidebar-section-header={section}
         data-section-label={label}
         inert={compact}
@@ -158,6 +197,10 @@ export default function ExpandableList({
           </span>
         </ToggleButton>
       </div>
+
+      {addActions.length > 0 && (
+        <HeaderMenu actions={addActions} menu={headerMenu} />
+      )}
 
       <div
         ref={setScrollParent}

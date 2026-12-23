@@ -20,6 +20,7 @@ import {
 } from "../../types";
 import { shortcutIcon } from "../collectionIcons";
 import ExpandableList from "./ExpandableList";
+import type { AddAction } from "./SidebarAddControl";
 import css from "./ShortcutList.module.css";
 import SidebarEntity from "./SidebarEntity";
 
@@ -35,6 +36,8 @@ type ShortcutListProps = {
   createRequest?: number;
   shortcuts: ShortcutTarget[];
   onClickHeader: () => void;
+  /** What the context menu of the section header offers. */
+  addActions?: AddAction[];
   onEditFeed?: (feed: Feed) => void;
   onEditTopic?: (topic: Topic) => void;
   onEditSite?: (site: Site) => void;
@@ -48,6 +51,7 @@ export default function ShortcutList({
   createRequest = 0,
   shortcuts,
   onClickHeader,
+  addActions,
   onEditFeed,
   onEditTopic,
   onEditSite,
@@ -101,6 +105,7 @@ export default function ShortcutList({
       label="Favorites"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
+      addActions={addActions}
     >
       <ShortcutTree
         nodes={nodes}

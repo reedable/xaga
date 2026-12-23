@@ -1,6 +1,6 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
-import SidebarAddControl from "./SidebarAddControl";
+import SidebarAddControl, { type AddAction } from "./SidebarAddControl";
 import SidebarFilterControl from "./SidebarFilterControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import SidebarToggle from "./SidebarToggle";
@@ -24,6 +24,7 @@ import useRouter from "../../hooks/useRouter";
 import SidebarEntity from "./SidebarEntity";
 import CollectionCount, { ArticleCount } from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import {
   useLibraryMatches,
@@ -101,6 +102,7 @@ export function Sidebar({
   const [, abortControllerRef] = useAbortController();
   const indexing = useEmbeddingStartupState() !== "disabled";
   const isLibraryReadOnly = useLibraryReadOnly();
+  const { setEditing: setEditingSmartFolder } = useSmartFolders();
 
   const { tags } = useTags();
   const {
@@ -258,6 +260,31 @@ export function Sidebar({
     [setExpandedList]
   );
 
+  const addFeed: AddAction[] = [
+    { testId: "add-feed", label: "New Feed…", run: onAddFeed },
+  ];
+  const addTopic: AddAction[] = [
+    { testId: "add-topic", label: "New Topic…", run: onAddTopic },
+  ];
+  const addFavorites: AddAction[] = [
+    {
+      testId: "create-folder",
+      label: "New Folder…",
+      run: () => {
+        setCreateRequest((value) => value + 1);
+        setExpandedList("SHORTCUTS");
+      },
+    },
+    {
+      testId: "create-smart-folder",
+      label: "New Smart Folder…",
+      run: () => {
+        setEditingSmartFolder(null);
+        setExpandedList("SHORTCUTS");
+      },
+    },
+  ];
+
   const handleRefreshAllFeeds = async () => {
     if (refreshing || loading) return;
     await refreshAllFeeds();
@@ -290,14 +317,10 @@ export function Sidebar({
         <ToolbarCapsule className={css.ButtonGroup}>
           <SidebarAddControl
             className={css.ToolbarButton}
-            feedsOnly={!indexing}
-            onAddFeed={onAddFeed}
-            onAddTopic={onAddTopic}
-            onAddFolder={() => {
-              setCreateRequest((value) => value + 1);
-              setExpandedList("SHORTCUTS");
-            }}
-            onShowFavorites={() => setExpandedList("SHORTCUTS")}
+            // Without the index there are only Feeds.
+            actions={
+              indexing ? [...addFeed, ...addTopic, ...addFavorites] : addFeed
+            }
           />
 
           <span
@@ -397,6 +420,7 @@ export function Sidebar({
                   onEditTopic={onEditTopic}
                   onEditSite={onEditSite}
                   onClickHeader={() => handleExpandedList("SHORTCUTS")}
+                  addActions={addFavorites}
                   isExpanded={selectedList === "SHORTCUTS"}
                   createRequest={createRequest}
                 />
@@ -405,6 +429,7 @@ export function Sidebar({
                   topics={filteredTopics}
                   onEditTopic={onEditTopic}
                   onClickHeader={() => handleExpandedList("TOPICS")}
+                  addActions={addTopic}
                   isExpanded={selectedList === "TOPICS"}
                 />
               </>
@@ -413,6 +438,7 @@ export function Sidebar({
               feeds={filteredFeeds}
               onEditFeed={onEditFeed}
               onClickHeader={() => handleExpandedList("FEEDS")}
+              addActions={addFeed}
               isExpanded={selectedList === "FEEDS"}
             />
 

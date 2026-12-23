@@ -348,3 +348,39 @@ test("every Sidebar count ends in one column, also while filtering", async ({
   ).toBeVisible();
   expect(new Set([...before, ...(await edges())]).size).toBe(1);
 });
+
+test("section headers offer what they can add in a context menu", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await waitForCaptureReady(page);
+  const header = (section: string) =>
+    control(page, "button", `sidebar-${section}-toggle`);
+  const items = page.getByRole("menuitem");
+  for (const [section, ids] of [
+    ["shortcuts", ["create-folder", "create-smart-folder"]],
+    ["topics", ["add-topic"]],
+    ["feeds", ["add-feed"]],
+  ] as const) {
+    const expanded = await header(section).getAttribute("aria-pressed");
+    await header(section).click({ button: "right" });
+    await expect(items).toHaveCount(ids.length);
+    for (const id of ids) await expect(page.getByTestId(id)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(items).toHaveCount(0);
+    await expect(header(section)).toBeFocused();
+    await expect(header(section)).toHaveAttribute("aria-pressed", expanded!);
+  }
+  for (const section of ["sites", "tags"]) {
+    await header(section).click({ button: "right" });
+    await expect(items).toHaveCount(0);
+  }
+
+  await header("topics").focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByTestId("add-topic").click();
+  await expect(control(page, "textbox", "topic-title")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(header("topics")).toBeFocused();
+});

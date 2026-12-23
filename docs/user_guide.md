@@ -457,7 +457,8 @@ its context menu, or Control-click it, or focus it and press the Menu key or
 **Site Settings…**. Choose **Add to Favorites…** to give it a favorite, or
 **Move in Favorites…** once it has one. Press Escape or click elsewhere to
 close the menu, and focus returns to the row. A secondary click does not select
-the row. The menu never deletes a collection; use the **Edit** button above the
+the row. Right-click the header of **Favorites**, **Topics**, or **Feeds** to add to
+that section, as with **New** at the top of the sidebar. The menu never deletes a collection; use the **Edit** button above the
 list for that. The **Edit** button also offers every other action on the open
 collection, so it remains available when the sidebar is hidden. The **Edit**
 button for a tag is available when exactly one tag is open. Choose **Edit Tag…**

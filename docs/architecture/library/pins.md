@@ -435,7 +435,9 @@ from this same tree; groups have no entity or cache rows.
 The interface calls a group a folder. The Sidebar toolbar's add menu
 (`SidebarAddControl`) offers **New Folder…**, which opens a title dialog at root, and
 **New Smart Folder…**, beside **New Feed…** and **New Topic…**. With Index documents
-off it offers only **New Feed…**.
+off it offers only **New Feed…**. The context menus of the Shortcuts, Topics, and
+Feeds headers offer the actions of their own section. The Sites, Tags, and History
+headers have no menu.
 Each group has a context menu with **New Folder…**, **Rename Folder…**,
 **Move to…**, and **Remove Folder**. A secondary click, Control-click, or the
 Menu key or Shift+F10 on the focused row opens it at the pointer or the row, and
