@@ -142,7 +142,7 @@ export function SearchResultList({
           <SegmentedControl<TypeFilter>
             name={filterName}
             label="Filter by type"
-            variant="compact"
+            size="compact"
             options={TYPE_FILTERS}
             value={typeFilter}
             onChange={setTypeFilter}

@@ -120,7 +120,7 @@ export function Inspector({
       <div className={css.Views}>
         <SegmentedControl<InspectorView>
           label={`${label} details views`}
-          variant="compact"
+          size="compact"
           options={VIEWS}
           value={view}
           onChange={onViewChange}

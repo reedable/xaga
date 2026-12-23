@@ -70,13 +70,12 @@ export const buttonVariantStyles: CSSObject = {
   "&.Mui-disabled": { color: "var(--text-disabled)" },
   '&.Mui-disabled:is([data-variant="normal"], [data-variant="primary"], [data-variant="destructive"])':
     { backgroundColor: "var(--system-control-disabled)" },
-  // As in Mail, an open panel or a chosen option fills with the accent. Inside
-  // a toolbar capsule the fill sits within the capsule's outline, while the
-  // button keeps its full hit area.
+  // As in Calendar, a button that is on fills with gray. Inside a toolbar capsule
+  // the fill is set in from the edge, while the button keeps its full hit area.
   "&[data-selected]": {
-    ...filled("var(--control-accent)", "var(--on-accent)"),
+    ...filled("var(--system-control-off)", "var(--text-primary)"),
     backgroundClip: "padding-box",
-    border: "0.125rem solid transparent",
-    svg: { color: "var(--on-accent)" },
+    border: "0.25rem solid transparent",
+    svg: { color: "var(--text-primary)" },
   },
 };

@@ -27,6 +27,7 @@ export default function SidebarFilterPanel() {
   return (
     <div className={css.Panel}>
       <SegmentedControl
+        variant="primary"
         name={`${id}-choice`}
         label="Show"
         options={COLLECTION_FILTERS.map((value) => ({

@@ -271,7 +271,7 @@ followed by **Remove**, removes the annotation.
 ## Discover related material in Topics
 
 To create a Topic, click **New**, the **+** at the top of the sidebar, and choose
-**New Topic…**. Enter a title and an optional description. When Xaga finds a similar
+**New Topic…**. Enter a title and optional keywords. When Xaga finds a similar
 Topic, you can open it, revise your draft, or create a separate Topic.
 
 Select a Topic in the sidebar to browse articles and annotations that match
@@ -321,6 +321,13 @@ Tags give articles, stored PDFs, and annotations labels you choose:
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/tags-dark.png">
   <img src="images/user-guide/tags.png" alt="Following the water with Outdoors and Projects selected in the Tags view of Article details.">
 </picture>
+
+A symbol at the start of a tag's name is a simple way to organize your tags,
+because tags that start with the same symbol are listed together. Decide what
+each symbol means to you. For example, use `@` for people and places, such as `@maria` and
+`@office`, and `#` for projects, such as `#kitchen` and `#newsletter`. Type just `@` in
+**Find or create a tag** or **Filter library** to see only the tags that contain it.
+Any symbol works, and you can rename the tags you already have to match.
 
 Tag assignments save as you change them. Removing a tag from one article or
 annotation keeps the tag available elsewhere. Tagging an annotation does not tag
