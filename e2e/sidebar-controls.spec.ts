@@ -87,12 +87,31 @@ test("headers count matches and names highlight them", async ({
     control(page, "button", `sidebar-${section}-toggle`);
   const sections = ["shortcuts", "topics", "feeds", "sites", "tags"];
   const marks = page.getByTestId("sidebar-lists").locator("mark");
+  const counts = async () =>
+    (
+      await page
+        .locator("[data-section-count]")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => Number(node.getAttribute("data-section-count")))
+        )
+    ).slice(0, sections.length);
   for (const section of sections)
-    await expect(header(section)).toHaveText(/\(\d+\)$/);
+    await expect(header(section)).toHaveText(/ \d+$/);
+  const totals = await counts();
+  // Filtering lowers some counts and raises none.
+  const expectFewer = () =>
+    expect
+      .poll(async () => {
+        const now = await counts();
+        return (
+          now.some((count, index) => count < totals[index]) &&
+          now.every((count, index) => count <= totals[index])
+        );
+      })
+      .toBe(true);
   await openFilterPanel(page);
   await libraryFilter(page).fill("RESEARCH");
-  for (const section of sections)
-    await expect(header(section)).toHaveText(/\(\d+ of \d+\)$/);
+  await expectFewer();
   await expect(marks.first()).toHaveText(/^research$/i);
   // The folder name keeps its accessible name around the highlight.
   await expect(
@@ -103,8 +122,7 @@ test("headers count matches and names highlight them", async ({
   await libraryFilter(page).fill("");
   await expect(marks).toHaveCount(0);
   await control(page, "radio", "filter-unread").check();
-  for (const section of sections)
-    await expect(header(section)).toHaveText(/\(\d+ of \d+\)$/);
+  await expectFewer();
   await libraryFilter(page).fill("e");
   // Each header stays on one line with its counts.
   for (const section of sections)
@@ -122,8 +140,7 @@ test("headers count matches and names highlight them", async ({
   });
   await libraryFilter(page).fill("");
   await control(page, "radio", "filter-all").check();
-  for (const section of sections)
-    await expect(header(section)).toHaveText(/\(\d+\)$/);
+  await expect.poll(counts).toEqual(totals);
 });
 
 test("filter panel fits a narrow Sidebar in a short window with large text", async ({
