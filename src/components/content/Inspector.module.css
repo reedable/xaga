@@ -10,6 +10,11 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+
+    /* The space below the tabs is enough above the first row. */
+    :global(.MuiList-root) {
+      padding-top: 0;
+    }
   }
 
   .Target {
@@ -24,12 +29,15 @@
     width: 100%;
   }
 
-  /* The regular control height, and only as wide as the labels need. */
+  /* The regular control height, with equal segments, as in Search. It is a
+     little wider than there, on purpose: next to the tall tag field, the same
+     width looks too narrow. */
   :global(.MuiTabs-root) {
     align-self: center;
     flex-shrink: 0;
-    margin: 0 1rem 1rem;
-    max-width: calc(100% - 2rem);
+    margin: 0 0.75rem var(--space-related);
+    max-width: calc(100% - 1.5rem);
+    width: 18.5rem;
     min-height: 1.5rem;
 
     :global(.MuiTabs-scroller) {
@@ -43,7 +51,7 @@
           min-height: 1.5rem;
           padding: 0 0.75rem;
           min-width: 0;
-          flex: 1 0 auto;
+          flex: 1 1 0;
 
           &:focus-visible {
             outline: 0.125rem solid var(--accent);

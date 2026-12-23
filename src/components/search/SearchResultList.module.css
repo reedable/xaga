@@ -1,6 +1,4 @@
 .EntityList {
-  --width: var(--search-width);
-
   box-sizing: border-box;
   align-items: center;
   display: flex;
@@ -25,7 +23,7 @@
   }
 
   .SearchInput {
-    width: calc(var(--width) - 1rem);
+    width: calc(100% - 1rem);
   }
 
   .Header {
@@ -34,12 +32,8 @@
     flex-direction: column;
     gap: 0.75rem;
     overflow-wrap: anywhere;
-    padding: 0.75rem 0.5rem 0.5rem;
-    width: var(--width);
-
-    > span {
-      padding-inline: 0.5rem;
-    }
+    padding: 0.75rem 1rem 0.5rem;
+    width: 100%;
   }
 
   .List {
