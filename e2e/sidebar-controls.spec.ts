@@ -87,31 +87,21 @@ test("headers count matches and names highlight them", async ({
     control(page, "button", `sidebar-${section}-toggle`);
   const sections = ["shortcuts", "topics", "feeds", "sites", "tags"];
   const marks = page.getByTestId("sidebar-lists").locator("mark");
-  const counts = async () =>
-    (
-      await page
-        .locator("[data-section-count]")
-        .evaluateAll((nodes) =>
-          nodes.map((node) => Number(node.getAttribute("data-section-count")))
-        )
-    ).slice(0, sections.length);
-  for (const section of sections)
-    await expect(header(section)).toHaveText(/ \d+$/);
-  const totals = await counts();
-  // Filtering lowers some counts and raises none.
-  const expectFewer = () =>
-    expect
-      .poll(async () => {
-        const now = await counts();
-        return (
-          now.some((count, index) => count < totals[index]) &&
-          now.every((count, index) => count <= totals[index])
-        );
-      })
-      .toBe(true);
+  const counts = page.locator("[data-section-count]");
+  // Without the library filter, the headers show no numbers.
+  await expect(header("shortcuts")).toBeVisible();
+  await expect(counts).toHaveCount(0);
   await openFilterPanel(page);
   await libraryFilter(page).fill("RESEARCH");
-  await expectFewer();
+  await expect(counts).toHaveCount(sections.length);
+  for (const section of sections)
+    await expect(header(section)).toHaveText(/ \d+$/);
+  // Pointing at a header shows its chevron in place of the number.
+  const topics = header("topics");
+  await expect(topics.locator("svg")).toBeHidden();
+  await topics.hover();
+  await expect(topics.locator("svg")).toBeVisible();
+  await expect(topics.locator("[data-section-count]")).toBeHidden();
   await expect(marks.first()).toHaveText(/^research$/i);
   // The folder name keeps its accessible name around the highlight.
   await expect(
@@ -122,8 +112,9 @@ test("headers count matches and names highlight them", async ({
   await libraryFilter(page).fill("");
   await expect(marks).toHaveCount(0);
   await control(page, "radio", "filter-unread").check();
-  await expectFewer();
+  await expect(counts).toHaveCount(0);
   await libraryFilter(page).fill("e");
+  await expect(counts).toHaveCount(sections.length);
   // Each header stays on one line with its counts.
   for (const section of sections)
     expect((await header(section).boundingBox())!.height).toBe(
@@ -140,7 +131,7 @@ test("headers count matches and names highlight them", async ({
   });
   await libraryFilter(page).fill("");
   await control(page, "radio", "filter-all").check();
-  await expect.poll(counts).toEqual(totals);
+  await expect(counts).toHaveCount(0);
 });
 
 test("filter panel fits a narrow Sidebar in a short window with large text", async ({
@@ -337,8 +328,8 @@ test("every Sidebar count ends in one column, also while filtering", async ({
       ].map((count) => Math.round(count.getBoundingClientRect().right))
     );
   const before = await edges();
-  // All items, the five headers, and at least one row.
-  expect(before.length).toBeGreaterThan(6);
+  // All items and at least one row.
+  expect(before.length).toBeGreaterThan(1);
   expect(new Set(before).size).toBe(1);
 
   await control(page, "button", "sidebar-filter-trigger").click();

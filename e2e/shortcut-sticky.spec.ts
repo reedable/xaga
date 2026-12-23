@@ -429,9 +429,12 @@ test("an empty shortcut group's label matches the shortcut row label size", asyn
   await waitForCaptureReady(page);
   const size = (locator: Locator) =>
     locator.evaluate((element) => getComputedStyle(element).fontSize);
-  const empty = node(page, "research-notes").getByText("Empty", {
-    exact: true,
-  });
+  const empty = node(page, "research-notes").getByText(
+    "No favorites in folder",
+    {
+      exact: true,
+    }
+  );
   const row = node(page, "methods").locator(".MuiListItemText-primary").first();
   await expect(groupButton(page, "research-notes")).toHaveAttribute(
     "aria-expanded",
@@ -446,6 +449,6 @@ test("an empty shortcut group's label matches the shortcut row label size", asyn
   expect(await size(empty)).toBe(await size(row));
   // The populated group shows no label.
   await expect(
-    node(page, "methods").getByText("Empty", { exact: true })
+    node(page, "methods").getByText("No favorites in folder", { exact: true })
   ).toHaveCount(0);
 });

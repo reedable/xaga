@@ -344,7 +344,7 @@ When your window is too short for the section headers and their contents, a
 **Collection list** dropdown appears below **Trash**. Choose Favorites,
 Topics, Feeds, Sites, Tags, or History from the lists available in your library.
 The list scrolls while All items, Trash, and the selector stay visible. Section
-counts are hidden in this layout.
+headers and their numbers of matches are hidden in this layout.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/sidebar-compact-dark.png">
@@ -391,8 +391,8 @@ match. **All items**, **Trash**, and article favorites always stay available. If
 collection stops matching while you have it open, its list and the reading pane stay
 open. Selecting another collection keeps your choice.
 
-While a choice other than **All**, or [**Filter library**](#filter-the-library-by-tag-or-words), is active, the number in each section header is
-how many of its collections match. With **Filter library**, the numbers of matches are bold. Favorites
+While [**Filter library**](#filter-the-library-by-tag-or-words) is active, each section header shows how many of its
+collections match in place of its arrow, and numbers of matches are bold. Point at the header to see the arrow. Favorites
 counts the favorites, including those in folders, and not the folders.
 
 The panel stays open while you browse. Click the button again, or press Escape in

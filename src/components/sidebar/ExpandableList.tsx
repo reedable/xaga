@@ -108,7 +108,6 @@ export default function ExpandableList({
 }: ExpandableListProps) {
   const layout = useContext(SidebarListLayoutContext);
   const compact = layout?.compact ?? false;
-  // The number of matches stands out while the library filter is set.
   const filtering = useContext(CollectionFilterContext)?.libraryFiltering;
   const headerMenu = useRowContextMenu();
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
@@ -184,16 +183,21 @@ export default function ExpandableList({
           disableTouchRipple
           focusRipple
         >
-          <ChevronRight className={css.ChevronIcon} />
           <Typography className={css.Label} component="div" variant="overline">
             {label}
           </Typography>{" "}
-          <span
-            data-section-count={count}
-            data-matching={(filtering && count > 0) || undefined}
-            className={cx(css.Count, filtering && count > 0 && css.Matching)}
-          >
-            {formatCount(count)}
+          {/* The number of matches takes the chevron's place while filtering. */}
+          <span className={cx(css.State, filtering && css.Counted)}>
+            {filtering && (
+              <span
+                data-section-count={count}
+                data-matching={count > 0 || undefined}
+                className={cx(css.Count, count > 0 && css.Matching)}
+              >
+                {formatCount(count)}
+              </span>
+            )}
+            <ChevronRight className={css.ChevronIcon} />
           </span>
         </ToggleButton>
       </div>

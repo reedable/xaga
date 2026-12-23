@@ -208,10 +208,12 @@ returns focus to the button. `AppLayout` holds the open state, so hiding the
 Sidebar keeps it, and the [startup
 view](../interface/list_view.md#restoring-a-view-at-startup) restores it.
 
-While the choice or the library filter filters Collections, each section header
-counts the Collections that the table or the library filter keeps, without the
-total. The library filter also makes the numbers of matches bold, in the headers and
-the rows. The counts of All items, the headers, and the rows end in one column. Shortcuts counts the leaves of the pin tree at every depth, not its
+A section header has its chevron at the end, so that it differs from a folder, whose
+chevron comes first. While the library filter is set, the number of Collections it
+keeps takes the chevron's place until the header is hovered or focused. Unread and
+Saved alone show no number. The library filter also makes the numbers of matches bold,
+in the headers and the rows. The counts of All items, the headers, and the rows end in
+one column. Shortcuts counts the leaves of the pin tree at every depth, not its
 groups.
 
 | Choice | Count shown                          | Collections shown            | Order                          |
@@ -505,7 +507,7 @@ It always starts with **All items**, followed by a separator when pins exist.
 The main UI supplies the same resolved targets used by the sidebar, independent
 of sidebar visibility or its text filter. The native menu uses the shared recursively sorted hierarchy, matching the
 sidebar’s selected sort mode. Groups become nested submenus; empty groups contain
-a disabled **Empty** item.
+a disabled **No favorites in folder** item.
 Pin, group, title, count, and sort changes refresh the native menu;
 sorting never rewrites `pins.yaml`. Article shortcuts navigate into article
 scope, and Site shortcuts use Site navigation, including empty pinned Sites.

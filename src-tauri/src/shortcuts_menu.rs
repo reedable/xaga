@@ -49,7 +49,7 @@ fn append_items<R: Runtime>(
                 submenu.append(&MenuItem::with_id(
                     app,
                     format!("empty:{}", item.key),
-                    "Empty",
+                    "No favorites in folder",
                     false,
                     None::<&str>,
                 )?)?;

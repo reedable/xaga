@@ -344,7 +344,8 @@ export default function ShortcutTree({
                   {node.children?.length ? (
                     render(node.children, depth + 1)
                   ) : (
-                    <span className={css.Empty}>Empty</span>
+                    // A sentence, so it cannot pass for a favorite's name.
+                    <span className={css.Empty}>No favorites in folder</span>
                   )}
                 </div>
               </div>
