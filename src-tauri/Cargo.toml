@@ -48,10 +48,10 @@ quick-xml = "0.37"
 [target.'cfg(target_os = "macos")'.dependencies]
 wry = { version = "=0.57.0", default-features = false }
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSColor", "NSColorSpace"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["block2", "NSAccessibility", "NSAnimation", "NSApplication", "NSButton", "NSColor", "NSColorSpace", "NSControl", "NSResponder", "NSTrackingArea", "NSView", "NSWindow", "NSWorkspace"] }
 block2 = "0.6"
 dispatch2 = "0.3"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSObject", "NSString", "NSUUID", "NSURL", "NSURLRequest", "NSURLResponse", "NSProgress", "NSData"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSError", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSString", "NSUUID", "NSURL", "NSURLRequest", "NSURLResponse", "NSProgress", "NSData"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandlerWithReply", "WKUserScript", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKDownload", "WKDownloadDelegate", "WKWebView", "WKNavigation", "objc2-app-kit"] }
 
 [dev-dependencies]

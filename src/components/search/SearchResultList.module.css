@@ -2,7 +2,6 @@
   --width: var(--search-width);
 
   box-sizing: border-box;
-  padding-top: 0.625rem;
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -17,23 +16,29 @@
     justify-content: center;
   }
 
+  .InputRow {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: center;
+    padding-top: var(--toolbar-inset-top);
+    width: 100%;
+  }
+
   .SearchInput {
     width: calc(var(--width) - 1rem);
   }
 
   .Header {
-    align-items: flex-start;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    padding: 0.75em 1em;
+    gap: 0.75rem;
+    overflow-wrap: anywhere;
+    padding: 0.75rem 0.5rem 0.5rem;
+    width: var(--width);
 
-    .FilterButtonGroup {
-      gap: 0.25em;
-      margin: 0.25em 0 0 0;
-
-      button {
-        border: var(--border);
-      }
+    > span {
+      padding-inline: 0.5rem;
     }
   }
 

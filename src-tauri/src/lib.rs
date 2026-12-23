@@ -32,6 +32,8 @@ mod error;
 mod error_console;
 mod events;
 mod fetch_client;
+#[cfg(target_os = "macos")]
+mod full_screen;
 mod history_navigation;
 mod library_menu;
 mod loader_download;
