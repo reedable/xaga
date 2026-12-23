@@ -218,6 +218,15 @@ opens in a drawer on the right. Resizing the window or columns preserves your
 query, results, and open article. Press **Escape**, use the Search clear button,
 or click outside the drawer to close it and continue reading.
 
+Above the results, choose **Entries** for articles and annotations together,
+**Topics**, or **Feeds**. Annotations appear as quotes in their highlight color.
+
+To move the window, drag any blank space in the top row, level with the toolbar
+buttons. Double-click that space to maximize or restore the window.
+
+In full screen, move the pointer to the top left corner to show the window
+buttons. The green button leaves full screen.
+
 ## Bookmark an article or PDF
 
 1. Open an article or stored PDF and click **Article comment and bookmark** in Xaga's toolbar.

@@ -59,7 +59,8 @@
       /* Keep interactive controls above the overlapping titlebar drag surface. */
       .EditButton,
       .RefreshControl,
-      .ToggleButton {
+      .ToggleButton,
+      .CollectionSelect {
         position: relative;
         z-index: 10;
       }

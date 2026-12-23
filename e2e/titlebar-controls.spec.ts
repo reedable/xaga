@@ -162,3 +162,95 @@ for (const width of [1440, 720]) {
     }
   });
 }
+
+for (const width of [1440, 720]) {
+  for (const rootSize of [16, 20]) {
+    test(`no drag surface covers a top-row control at width ${width} and root size ${rootSize}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await startCapture(page);
+      if (width === 720) await setSidebarVisible(page, false);
+      await openArticle(page, "A garden for every season");
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}px`;
+      }, rootSize);
+      // The reload control appears once the article has loaded.
+      await expect(
+        control(page.getByTestId("reading-space"), "button", "refresh")
+      ).toBeVisible();
+      if (width === 1440) {
+        await control(page, "button", "search").click();
+        // Wait for the panel to finish covering the end of the toolbar.
+        await expect
+          .poll(async () =>
+            page.locator('input[name="search-query"]:visible').boundingBox()
+          )
+          .not.toBeNull();
+      }
+
+      const covered = () =>
+        page.evaluate(() => {
+          const bar = document
+            .querySelector('[data-testid="traffic-light-spacer"]')!
+            .parentElement!.getBoundingClientRect();
+          const panel = document
+            .querySelector('[data-testid="search-inline"]')
+            ?.getBoundingClientRect();
+          const controls = [
+            ...document.querySelectorAll<HTMLElement>(
+              'button:not(:disabled), input:not([type="radio"]), [role="combobox"]'
+            ),
+          ].filter((element) => {
+            const box = element.getBoundingClientRect();
+            return (
+              box.width > 1 &&
+              box.top < bar.bottom &&
+              box.right <= window.innerWidth &&
+              element.checkVisibility({ visibilityProperty: true }) &&
+              !element.closest("[inert], [aria-hidden='true']") &&
+              // The open Search panel deliberately covers what is behind it.
+              !(
+                panel?.width &&
+                box.x + box.width / 2 >= panel.x &&
+                !element.closest('[data-testid="search-inline"]')
+              )
+            );
+          });
+          return {
+            checked: controls.length,
+            covered: controls
+              .filter((element) => {
+                const box = element.getBoundingClientRect();
+                const hit = document.elementFromPoint(
+                  box.x + box.width / 2,
+                  box.y + 2
+                );
+                const field = element.closest(".MuiInputBase-root") ?? element;
+                return !field.contains(hit);
+              })
+              .map(
+                (element) =>
+                  element.getAttribute("aria-label") ??
+                  element.getAttribute("data-testid") ??
+                  element.outerHTML.slice(0, 120)
+              ),
+          };
+        });
+
+      await expect.poll(async () => (await covered()).covered).toEqual([]);
+      expect((await covered()).checked).toBeGreaterThanOrEqual(3);
+    });
+  }
+}
+
+test("the drag surface is as tall as a toolbar row", async ({ page }) => {
+  await startCapture(page);
+  const bar = (await page
+    .getByTestId("traffic-light-spacer")
+    .locator("..")
+    .boundingBox())!;
+  const back = (await control(page, "button", "back").boundingBox())!;
+  // The toolbar leaves the same space below its controls at every width.
+  expect(bar.height).toBe(back.y + 32 + 10);
+});

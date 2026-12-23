@@ -10,6 +10,16 @@ pub(super) fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
         // The History menu follows whichever window the person is using.
         crate::history_navigation::refresh_for(app, Some(label));
     }
+    #[cfg(target_os = "macos")]
+    if let tauri::RunEvent::WindowEvent {
+        label,
+        event: tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true),
+        ..
+    } = &event
+        && label == "main"
+    {
+        crate::full_screen::watch(app);
+    }
     match event {
         tauri::RunEvent::WindowEvent {
             label,

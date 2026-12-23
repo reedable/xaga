@@ -8,6 +8,13 @@
   padding: var(--toolbar-inset-top) 0.75rem 0.625rem 1rem;
 }
 
+/* The title bar's drag surface covers this row. Its controls sit above it, and
+   the space between them still drags the window. */
+.Toolbar > * {
+  position: relative;
+  z-index: 3;
+}
+
 .AddressBarContainer {
   flex: 1;
   min-width: 0;

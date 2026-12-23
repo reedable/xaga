@@ -64,3 +64,8 @@
     outline-offset: 0.0625rem;
   }
 }
+
+.Compact .Segment span {
+  line-height: 1.25rem;
+  padding-block: 0;
+}
