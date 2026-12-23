@@ -30,7 +30,11 @@ import {
   type SmartFolderCriteria,
   type SmartFolderMatch,
 } from "../../smartFolders";
-import { sortTagsByName, tagNameComparison } from "../../utils/tags";
+import {
+  TAG_NAME_INPUT,
+  sortTagsByName,
+  tagNameComparison,
+} from "../../utils/tags";
 import { PopUpChevrons } from "../Dropdown";
 import ShortcutDestination, {
   useShortcutSelection,
@@ -255,6 +259,10 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
             {...params}
             name={field}
             placeholder={selected.length ? undefined : placeholder}
+            slotProps={{
+              ...params.slotProps,
+              htmlInput: { ...params.slotProps.htmlInput, ...TAG_NAME_INPUT },
+            }}
           />
         )}
       />

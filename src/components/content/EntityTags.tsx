@@ -6,13 +6,14 @@ import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import {
+  TAG_NAME_INPUT,
   groupTagsByFirstCharacter,
   tagNameComparison,
   resolveMergedTagIds,
   retainTagMerges,
 } from "../../utils/tags";
 import cx from "../../utils/cx";
-import capsule from "../CapsuleField.module.css";
+import fields from "../controls/RegularFields.module.css";
 import css from "./EntityTags.module.css";
 
 function applyChange(ids: Set<string>, change: EntryTagChange) {
@@ -261,11 +262,11 @@ export function EntityTags({
     <Box className={css.EntityTags} aria-busy={busy}>
       <TextField
         data-testid="tag-search"
-        className={cx(capsule.CapsuleField, css.FilterInput)}
+        className={cx(fields.Fields, css.FilterInput)}
         placeholder="Find or create a tag"
         size="small"
+        slotProps={{ htmlInput: TAG_NAME_INPUT }}
         value={query}
-        variant="standard"
         onChange={(event) => setQuery(event.target.value)}
       />
 

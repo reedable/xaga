@@ -447,6 +447,14 @@ it("finishes creation and assignment to the original annotation after inspection
   expect(mocks.pushError).not.toHaveBeenCalled();
 });
 
+it("keeps the system from changing a typed tag name", async () => {
+  await render();
+  const input = container.querySelector('[data-testid="tag-search"] input')!;
+  for (const name of ["autocomplete", "autocorrect", "autocapitalize"])
+    expect(input.getAttribute(name)).toBe("off");
+  expect(input.getAttribute("spellcheck")).toBe("false");
+});
+
 it("groups chips by symbol, digit, and other below markers and with no check icon", async () => {
   mocks.readTagStatus.mockResolvedValue({
     tags: [
