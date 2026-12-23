@@ -72,7 +72,8 @@ test("removing the tag from an article keeps it in the open list", async ({
 
   await articleButton(page, workshop).click();
   await control(page, "tab", "inspector-tags").click();
-  const projects = page.getByRole("button", {
+  // The chosen tag is also a chip in the filter panel.
+  const projects = page.getByTestId("annotation-tags").getByRole("button", {
     name: "Projects",
     exact: true,
     pressed: true,
