@@ -302,8 +302,8 @@ Tags give articles, stored PDFs, and annotations labels you choose:
 1. Open an article or stored PDF and select **Tags** in **Article details**. To tag an
    annotation, click its highlighted passage, choose **Show annotation details**,
    and select **Tags** in **Annotation details**.
-2. Tags are grouped with a line between groups: tags that start with the same
-   symbol, tags that start with a digit, and all other tags. Assigned tags are
+2. Tags are grouped by what they start with, which is shown above each group: a
+   symbol, a digit (**0–9**), or anything else (**A–Z**). Assigned tags are
    filled with a heavier border. Click a tag to assign it; click it again to remove that assignment. For a new
    tag, type its name in **Find or create a tag**, then click **Create “name”**.
 3. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and

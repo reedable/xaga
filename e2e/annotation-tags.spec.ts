@@ -111,22 +111,7 @@ test("groups Article tags and keeps chips from shifting when selected", async ({
     "Outdoors",
     "Projects",
   ]);
-  const lines = await tags.locator("div").evaluateAll((items) =>
-    items.map((item) => {
-      const style = getComputedStyle(item);
-      return {
-        style: style.borderTopStyle,
-        width: parseFloat(style.borderTopWidth),
-        color: style.borderTopColor,
-      };
-    })
-  );
-  expect(lines).toHaveLength(2);
-  for (const line of lines) {
-    expect(line.style).toBe("solid");
-    expect(line.width).toBeGreaterThan(0);
-    expect(line.color).not.toBe("rgba(0, 0, 0, 0)");
-  }
+  await expect(tags.locator("div")).toHaveText(["#", "0–9", "A–Z"]);
   const spacing = await tags.evaluate((group) => {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const rowGap = parseFloat(getComputedStyle(group).rowGap) / rem;
@@ -135,19 +120,24 @@ test("groups Article tags and keeps chips from shifting when selected", async ({
       const before = items[index - 1];
       const after = items[index + 1];
       if (item.tagName !== "DIV" || !before || !after) return [];
-      return [
-        (item.getBoundingClientRect().top -
-          before.getBoundingClientRect().bottom) /
+      return {
+        above:
+          (item.getBoundingClientRect().top -
+            before.getBoundingClientRect().bottom) /
           rem,
-        (after.getBoundingClientRect().top -
-          item.getBoundingClientRect().bottom) /
+        below:
+          (after.getBoundingClientRect().top -
+            item.getBoundingClientRect().bottom) /
           rem,
-      ];
+      };
     });
     return { rowGap, gaps };
   });
-  expect(spacing.gaps).toHaveLength(4);
-  for (const gap of spacing.gaps) expect(gap).toBeGreaterThan(spacing.rowGap);
+  expect(spacing.gaps).toHaveLength(2);
+  for (const { above, below } of spacing.gaps) {
+    expect(below).toBeGreaterThan(spacing.rowGap);
+    expect(above).toBeGreaterThan(below);
+  }
   await expect(tags.locator("svg")).toHaveCount(0);
   const borderWidth = () =>
     tags

@@ -22,6 +22,9 @@ function applyChange(ids: Set<string>, change: EntryTagChange) {
   return next;
 }
 
+/** The groups that no single character makes. */
+const GROUP_LABELS: Record<string, string> = { digits: "0–9", others: "A–Z" };
+
 export function EntityTags({
   entryId,
   annotationId,
@@ -274,9 +277,11 @@ export function EntityTags({
           annotationId !== undefined ? "Annotation tags" : "Article tags"
         }
       >
-        {groups.map((group, index) => (
+        {groups.map((group) => (
           <Fragment key={group.key}>
-            {index > 0 && <div className={css.GroupSeparator} />}
+            <div className={css.GroupHeading}>
+              {GROUP_LABELS[group.key] ?? group.key}
+            </div>
             {group.tags.map((tag) => (
               <Chip
                 key={tag.id}

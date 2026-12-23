@@ -23,13 +23,23 @@
     gap: 0.5rem;
   }
 
-  /* The line sits between two groups. Its margins add to the row gap so the
-     space between groups is larger than the space between rows in a group. */
-  .GroupSeparator {
+  /* What the tags below it start with. */
+  .GroupHeading {
+    color: var(--text-secondary);
     flex-basis: 100%;
-    height: 0;
-    margin: 0.75rem 0;
-    border-top: 0.0625rem solid var(--border-color);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1rem;
+    /* These add to the gap between rows, so that a group stands apart. */
+    margin-block: calc(var(--space-group) - var(--space-related) + 0.25rem)
+      0.25rem;
+    /* A chip's rounded end makes a marker flush with it look too far left. */
+    padding-inline-start: 0.25rem;
+
+    /* The tag field's own margin already sets most of this space. */
+    &:first-child {
+      margin-top: 0.25rem;
+    }
   }
 
   /* An unassigned chip is outlined and an assigned chip is filled. MUI offsets

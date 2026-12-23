@@ -65,10 +65,12 @@ one group. Groups appear in that order: symbols, digits, everything else.
 symbol groups sort by their symbol with the same comparator. The ListView
 filter's suggestions use `sortTagsByName` too.
 
-A plain line separates adjacent groups, and each group starts on its own row.
-The lines carry no role or label, and the group's character is not shown. The
-space around a line is larger than the gap between chips and between rows inside
-a group, and a group has no box, border, or background. Chips have no check mark.
+Each group starts on its own row, below a plain text marker that shows what its
+tags start with: the symbol itself, `0–9` for the digits group, or `A–Z` for the
+last group, whatever its script. A marker carries no heading or group role.
+There are no lines between groups. The space above a marker is larger than the
+space below it, so a marker belongs with its own tags, and a group has no box,
+border, or background. Chips have no check mark.
 An assigned chip is filled and an unassigned chip is outlined. The assigned chip
 also has a heavier border, which is the cue when forced colors replace the fill.
 Each chip's border plus label padding totals the same in both states, so selecting

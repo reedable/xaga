@@ -447,7 +447,7 @@ it("finishes creation and assignment to the original annotation after inspection
   expect(mocks.pushError).not.toHaveBeenCalled();
 });
 
-it("groups chips by symbol, digit, and other with separators between groups and no check icon", async () => {
+it("groups chips by symbol, digit, and other below markers and with no check icon", async () => {
   mocks.readTagStatus.mockResolvedValue({
     tags: [
       { id: "b", title: "beta", __kind: "tag" as const },
@@ -465,7 +465,7 @@ it("groups chips by symbol, digit, and other with separators between groups and 
   await render();
   const group = container.querySelector('[role="group"]')!;
   const children = [...group.children];
-  const separators = children.filter((child) => child.tagName === "DIV");
+  const markers = children.filter((child) => child.tagName === "DIV");
   const chips = children.filter((child) => child.tagName === "BUTTON");
   expect(chips.map((item) => item.textContent)).toEqual([
     "#hash",
@@ -475,14 +475,12 @@ it("groups chips by symbol, digit, and other with separators between groups and 
     "alpine",
     "beta",
   ]);
-  expect(separators).toHaveLength(2);
-  expect(children[0]).toBe(chips[0]);
-  expect(children[children.length - 1]).toBe(chips[5]);
-  expect(children.indexOf(separators[0]!)).toBe(1);
-  expect(children.indexOf(separators[1]!)).toBe(4);
-  expect(separators.every((item) => !item.hasAttribute("role"))).toBe(true);
-  expect(separators.every((item) => !item.textContent)).toBe(true);
+  expect(markers.map((item) => item.textContent)).toEqual(["#", "0–9", "A–Z"]);
+  expect(markers.map((item) => children.indexOf(item))).toEqual([0, 2, 5]);
+  expect(markers.every((item) => !item.hasAttribute("role"))).toBe(true);
   expect(chips.some((item) => item.querySelector("svg"))).toBe(false);
   await search("alp");
-  expect(group.querySelectorAll("div")).toHaveLength(0);
+  expect(
+    [...group.querySelectorAll("div")].map((item) => item.textContent)
+  ).toEqual(["A–Z"]);
 });
