@@ -106,9 +106,8 @@ limited to 500 groups and 5 MiB, so older groups can disappear as new errors arr
 ## Find and read an article
 
 Choose a feed, or choose **All items** at the top of the sidebar to browse across
-your library. To show only what you have not read, open
-[**Library filter…**](#filter-collections-and-items) at the top of the
-sidebar and choose **Unread**. Then click an article to open it in the reading
+your library. To show only what you have not read, choose
+[**Unread**](#filter-collections-and-items) at the top of the sidebar. Then click an article to open it in the reading
 pane.
 
 To narrow a list by tag or words, use [**Filter library**](#filter-the-library-by-tag-or-words).
@@ -200,10 +199,9 @@ the articles and their annotations.
 
 ## Adjust the columns and Search
 
-Select **Sidebar…**, the last button in the group after **New**, **Refresh library**, and **Library filter…**, to hide or show the sidebar. It does the
+Select **Sidebar…**, the last button in the group after **New** and **Refresh library**, to hide or show the sidebar. It does the
 same as **Show Sidebar** in the **View** menu on macOS. With the sidebar hidden,
-the group appears above the article list without **New** and **Library filter…**,
-and with the collection's **Edit** button when it has one. The button's tooltip
+the group appears above the article list without **New**, and with the collection's **Edit** button when it has one. The button's tooltip
 is the name of the form it opens, such as **Edit Topic…** or **Site Settings…**.
 
 Drag the right edge of the sidebar or article list to change its width. Each
@@ -232,9 +230,8 @@ buttons. The green button leaves full screen.
 
 1. Open an article or stored PDF and click **Article comment and bookmark** in Xaga's toolbar.
 2. Choose a color. For example, choose blue for something you want to revisit.
-3. Choose **All items**, then **Saved** in
-   [**Library filter…**](#filter-collections-and-items), to find your
-   bookmark. Saved shows
+3. Choose **All items**, then [**Saved**](#filter-collections-and-items) at the top
+   of the sidebar, to find your bookmark. Saved shows
    articles and PDFs you tagged, bookmarked, or annotated, along with their
    annotations as separate rows.
 
@@ -267,7 +264,7 @@ saved comments and colors.
 </picture>
 
 The highlight and optional comment form an annotation. Choose **All items**, then
-**Saved** in **Library filter…**, and click the quoted passage in the list to return to its place in the
+**Saved** at the top of the sidebar, and click the quoted passage in the list to return to its place in the
 article. Click the highlight to edit its comment or color. **Remove marking**,
 followed by **Remove**, removes the annotation.
 
@@ -344,7 +341,7 @@ When your window is too short for the section headers and their contents, a
 **Collection list** dropdown appears below **Trash**. Choose Favorites,
 Topics, Feeds, Sites, Tags, or History from the lists available in your library.
 The list scrolls while All items, Trash, and the selector stay visible. Section
-counts are hidden in this layout.
+headers and their numbers of matches are hidden in this layout.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/sidebar-compact-dark.png">
@@ -360,9 +357,8 @@ unless you choose another list.
 
 ## Filter collections and items
 
-Click **Library filter…**, immediately right of **Refresh library** at the top
-of the sidebar, to show the filter panel above **All items**, and choose what to
-show. Your choice applies to the sidebar and to the open list together:
+Choose **All**, **Unread**, or **Saved** at the top of the sidebar, above
+**All items**. Your choice applies to the sidebar and to the open list together:
 
 | Choice     | Sidebar collections                                              | Open list                                                                     |
 | ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -391,15 +387,9 @@ match. **All items**, **Trash**, and article favorites always stay available. If
 collection stops matching while you have it open, its list and the reading pane stay
 open. Selecting another collection keeps your choice.
 
-While a choice other than **All**, or [**Filter library**](#filter-the-library-by-tag-or-words), is active, the number in each section header is
-how many of its collections match. With **Filter library**, the numbers of matches are bold. Favorites
+While [**Filter library**](#filter-the-library-by-tag-or-words) is active, each section header shows how many of its
+collections match in place of its arrow, and numbers of matches are bold. Point at the header to see the arrow. Favorites
 counts the favorites, including those in folders, and not the folders.
-
-The panel stays open while you browse. Click the button again, or press Escape in
-the panel, to hide it. Hiding it keeps your choice and **Filter library**, and a dot on the
-button shows that a filter is active. With **Keep main window state between
-launches** on, Xaga also remembers whether the panel was open when it restores
-your last view.
 
 With **Index documents** off, the sidebar shows no counts and lists every
 collection by name. Your choice still filters the open list, and the sidebar
@@ -407,7 +397,7 @@ shows every collection.
 
 ### Filter the library by tag or words
 
-Use **Filter library**, in the same panel, when you know something about what you
+Use **Filter library**, below the three choices, when you know something about what you
 want but not which collection holds it. It looks inside your collections, and
 also at their names.
 
@@ -435,9 +425,7 @@ can show 0 and open an empty list. Tags do not match names, and **All**,
 
 Your chosen tags appear below the box. Click one to remove it, or press Backspace
 in the empty box to remove the last. **Clear tags** removes them all and keeps your
-words. The
-filter stays set while you browse, and the dot on the filter button shows that
-it is on while the panel is closed. **Trash** and article favorites are not filtered. With **Index
+words. The filter stays set while you browse. **Trash** and article favorites are not filtered. With **Index
 documents** off, words still filter the open list, but tags are unavailable and
 the sidebar shows no numbers.
 

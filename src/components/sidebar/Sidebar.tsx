@@ -1,7 +1,6 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
 import SidebarAddControl, { type AddAction } from "./SidebarAddControl";
-import SidebarFilterControl from "./SidebarFilterControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import SidebarToggle from "./SidebarToggle";
 import { NameHighlightContext } from "./NameHighlightContext";
@@ -10,14 +9,7 @@ import { AllItemsIcon, TrashIcon } from "../collectionIcons";
 import { List, MenuItem } from "@mui/material";
 import { Button } from "../controls/Button";
 import { IconButton } from "../controls/IconButton";
-import {
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ALL_ENTITIES, TRASH } from "../../Shortcuts";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
 import useRouter from "../../hooks/useRouter";
@@ -62,8 +54,6 @@ import type { ListType } from "../../providers/ExpandedListContext";
 type SidebarProps = {
   className?: string;
   historyYears?: number[];
-  filterPanelOpen: boolean;
-  onFilterPanelOpenChange: (open: boolean) => void;
   onAddFeed: () => void;
   onAddTopic: () => void;
   onEditFeed: (feed: Feed) => void;
@@ -76,8 +66,6 @@ type SidebarProps = {
 export function Sidebar({
   className,
   historyYears,
-  filterPanelOpen,
-  onFilterPanelOpenChange,
   onAddFeed,
   onAddTopic,
   onEditFeed,
@@ -86,11 +74,6 @@ export function Sidebar({
   libraryBadgeRef,
   startupListStatus,
 }: SidebarProps) {
-  const filterTriggerRef = useRef<HTMLButtonElement>(null);
-  const filterInputRef = useRef<HTMLInputElement>(null);
-  // Only the button moves focus into the panel; a restored panel does not.
-  const focusFilterInput = useRef(false);
-  const filterPanelId = useId();
   const listsRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
   const [createRequest, setCreateRequest] = useState(0);
@@ -134,12 +117,6 @@ export function Sidebar({
       nameMatches(collection.title, nameText),
     [countKind, nameText]
   );
-
-  useLayoutEffect(() => {
-    if (!filterPanelOpen || !focusFilterInput.current) return;
-    focusFilterInput.current = false;
-    filterInputRef.current?.focus();
-  }, [filterPanelOpen]);
 
   const countedTopics = useMatchCounted(topics, "topics");
   const countedFeeds = useMatchCounted(feeds, "feeds");
@@ -345,31 +322,11 @@ export function Sidebar({
             </IconButton>
           </span>
 
-          <SidebarFilterControl
-            ref={filterTriggerRef}
-            className={css.ToolbarButton}
-            open={filterPanelOpen}
-            panelId={filterPanelId}
-            onToggle={() => {
-              focusFilterInput.current = !filterPanelOpen;
-              onFilterPanelOpenChange(!filterPanelOpen);
-            }}
-          />
-
           <SidebarToggle className={css.ToolbarButton} />
         </ToolbarCapsule>
       </div>
 
-      {filterPanelOpen && (
-        <SidebarFilterPanel
-          id={filterPanelId}
-          inputRef={filterInputRef}
-          onDismiss={() => {
-            onFilterPanelOpenChange(false);
-            filterTriggerRef.current?.focus();
-          }}
-        />
-      )}
+      <SidebarFilterPanel />
 
       <List dense disablePadding className={css.AllItems}>
         <SidebarEntity

@@ -85,7 +85,6 @@ type EntityListProps = {
   onStartupStatusChange?: (status?: StartupListStatus) => void;
   filter: CollectionFilter;
   /** Saved with the startup view; the Sidebar renders the panel. */
-  filterPanelOpen?: boolean;
   className?: string;
   isSelectableHeader: boolean;
   onEditFeed: (feed: Feed) => void;
@@ -98,7 +97,6 @@ export function EntityList({
   newFeed,
   onStartupStatusChange,
   filter,
-  filterPanelOpen,
   className,
   isSelectableHeader,
   onEditFeed,
@@ -249,8 +247,7 @@ export function EntityList({
   const recordViewport = useStartupViewSnapshot(
     data,
     state,
-    !showingStartupView,
-    filterPanelOpen
+    !showingStartupView
   );
   const handleLiveRange = useCallback(
     (range: ListRange) => {

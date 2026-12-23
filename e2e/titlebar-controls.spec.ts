@@ -6,6 +6,7 @@ import {
   test,
   setSidebarVisible,
   openArticle,
+  libraryFilter,
 } from "./fixtures";
 
 for (const [section, title] of [
@@ -54,9 +55,7 @@ for (const width of [960, 720]) {
     await page.setViewportSize({ width, height: 720 });
     await startCapture(page);
     await setSidebarVisible(page, false);
-    await expect(
-      control(page, "button", "sidebar-filter-trigger")
-    ).not.toBeVisible();
+    await expect(libraryFilter(page)).not.toBeVisible();
     const refresh = control(page, "button", "refresh-collection");
     const collection = control(page, "combobox", "collection-selector");
     await expect(refresh).toBeVisible();

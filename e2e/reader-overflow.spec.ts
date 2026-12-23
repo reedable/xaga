@@ -5,6 +5,7 @@ import {
   openArticle,
   reader,
   control,
+  libraryFilter,
 } from "./fixtures";
 
 const garden = "A garden for every season";
@@ -54,9 +55,7 @@ for (const [width, height] of [
     await related.getByRole("button").last().scrollIntoViewIfNeeded();
     await expect(related.getByRole("button").last()).toBeInViewport();
     await expect(control(page, "button", "back")).toBeInViewport();
-    await expect(
-      control(page, "button", "sidebar-filter-trigger")
-    ).toBeInViewport();
+    await expect(libraryFilter(page)).toBeInViewport();
     await expect(page.getByTestId("entity-list-scroller")).toBeInViewport();
     await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
       garden

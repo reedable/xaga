@@ -100,10 +100,3 @@ it("compares ordered summaries in the anchored viewport", () => {
   );
   expect(matchesStartupViewport(saved, [secondRow])).toBe(false);
 });
-
-it("keeps whether the filter panel was open, and reads a view without it", async () => {
-  await saveStartupView(first, snapshot);
-  expect((await readStartupView(first))?.filterPanelOpen).toBeUndefined();
-  await saveStartupView(first, { ...snapshot, filterPanelOpen: true });
-  expect((await readStartupView(first))?.filterPanelOpen).toBe(true);
-});

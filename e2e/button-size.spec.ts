@@ -2,7 +2,6 @@ import {
   addFromSidebar,
   control,
   expect,
-  openFilterPanel,
   startCapture,
   test,
 } from "./fixtures";
@@ -80,7 +79,6 @@ test("the Sidebar filter's buttons and the Smart Folder dialog's indicators are 
   page,
 }) => {
   await startCapture(page);
-  await openFilterPanel(page);
   const filter = control(page, "combobox", "filter-library");
   await filter.fill("proj");
   await page.keyboard.press("Escape");

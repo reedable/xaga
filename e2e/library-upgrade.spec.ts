@@ -1,4 +1,10 @@
-import { waitForCaptureReady, control, test, expect } from "./fixtures";
+import {
+  waitForCaptureReady,
+  control,
+  test,
+  expect,
+  selectFilter,
+} from "./fixtures";
 
 async function openChoice(
   page: import("@playwright/test").Page,
@@ -42,14 +48,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(badge).toHaveAttribute("aria-haspopup", "dialog");
     await badge.focus();
     await expect(badge).not.toHaveAttribute("title");
-    const filter = control(page, "button", "sidebar-filter-trigger");
+    // The first button of the toolbar group.
+    const add = control(page, "button", "sidebar-add");
     const badgeBox = (await badge.boundingBox())!;
-    const filterBox = (await filter.boundingBox())!;
-    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(filterBox.x);
+    const addBox = (await add.boundingBox())!;
+    expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(addBox.x);
     expect(
-      Math.abs(
-        badgeBox.y + badgeBox.height / 2 - filterBox.y - filterBox.height / 2
-      )
+      Math.abs(badgeBox.y + badgeBox.height / 2 - addBox.y - addBox.height / 2)
     ).toBeLessThan(2);
     await testInfo.attach(`badge-${theme}`, {
       body: await page.screenshot({
@@ -61,8 +66,7 @@ for (const theme of ["light", "dark"] as const) {
       contentType: "image/png",
     });
     // A normal sidebar rerender must not reopen the choice.
-    await filter.click();
-    await page.keyboard.press("Escape");
+    await selectFilter(page, "unread");
     await expect(dialog).not.toBeVisible();
     await badge.click();
     await expect(dialog).toBeVisible();

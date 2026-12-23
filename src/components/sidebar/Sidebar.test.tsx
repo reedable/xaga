@@ -1,4 +1,4 @@
-import { act, useState, type ReactNode } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CollectionFilter } from "../../collectionFilter";
@@ -256,8 +256,6 @@ it("also keeps collections whose names contain the trimmed, case-insensitive lib
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
-        filterPanelOpen={false}
-        onFilterPanelOpenChange={vi.fn()}
       />
     );
   });
@@ -295,8 +293,6 @@ it("keeps All items and every section available with zero matches", async () => 
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
-        filterPanelOpen={false}
-        onFilterPanelOpenChange={vi.fn()}
       />
     );
   });
@@ -308,7 +304,6 @@ it("keeps All items and every section available with zero matches", async () => 
     )
   ).toBe(true);
 
-  expect(container.querySelector('input[name="library-filter"]')).toBeNull();
   const allItems = [
     ...container.querySelectorAll<HTMLElement>('[role="button"]'),
   ].filter((button) => button.getAttribute("data-testid") === "all-items");
@@ -344,8 +339,6 @@ it("preserves All items selection and shows no per-row progress while feeds load
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
-        filterPanelOpen={false}
-        onFilterPanelOpenChange={vi.fn()}
       />
     );
   await act(async () => render());
@@ -363,7 +356,7 @@ it("preserves All items selection and shows no per-row progress while feeds load
   expect(item.querySelector('[role="progressbar"]')).toBeNull();
 });
 
-it("keeps the filter control available in a read-only library", async () => {
+it("disables refresh in a read-only library", async () => {
   mocks.readOnly = true;
   await act(async () =>
     root.render(
@@ -373,16 +366,9 @@ it("keeps the filter control available in a read-only library", async () => {
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
-        filterPanelOpen={false}
-        onFilterPanelOpenChange={vi.fn()}
       />
     )
   );
-  expect(
-    container.querySelector<HTMLButtonElement>(
-      '[data-testid="sidebar-filter-trigger"]'
-    )?.disabled
-  ).toBe(false);
   expect(
     container.querySelector<HTMLButtonElement>('button[data-testid="refresh"]')
       ?.disabled
@@ -410,8 +396,6 @@ it.each([
           onEditFeed={vi.fn()}
           onEditTopic={vi.fn()}
           onEditSite={vi.fn()}
-          filterPanelOpen={false}
-          onFilterPanelOpenChange={vi.fn()}
         />
       )
     );
@@ -431,83 +415,10 @@ it.each([
         .parentElement!.querySelector("[data-collection-count]")
         ?.getAttribute("data-collection-count")
     ).toBe(text ? undefined : { all: "5", unread: "2", saved: "4" }[filter]);
-    expect(
-      container
-        .querySelector('[data-testid="sidebar-filter-trigger"] .MuiBadge-badge')
-        ?.classList.contains("MuiBadge-invisible")
-    ).toBe(filter === "all" && !text);
   }
 );
 
-it.each([
-  { panelOpen: false, dotHidden: false },
-  { panelOpen: true, dotHidden: true },
-])(
-  "hides the active-filter dot only while the panel is open (panelOpen=$panelOpen)",
-  async ({ panelOpen, dotHidden }) => {
-    selectFilter("unread", "");
-    await act(async () =>
-      root.render(
-        <Sidebar
-          onAddFeed={vi.fn()}
-          onAddTopic={vi.fn()}
-          onEditFeed={vi.fn()}
-          onEditTopic={vi.fn()}
-          onEditSite={vi.fn()}
-          filterPanelOpen={panelOpen}
-          onFilterPanelOpenChange={vi.fn()}
-        />
-      )
-    );
-    const trigger = container.querySelector(
-      '[data-testid="sidebar-filter-trigger"]'
-    )!;
-    expect(
-      trigger
-        .querySelector(".MuiBadge-badge")
-        ?.classList.contains("MuiBadge-invisible")
-    ).toBe(dotHidden);
-    expect(trigger.getAttribute("aria-label")).toContain("filter active");
-  }
-);
-
-it("moves focus into the panel from the button and back on Escape", async () => {
-  function Host() {
-    const [open, setOpen] = useState(false);
-    return (
-      <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
-        onEditFeed={vi.fn()}
-        onEditTopic={vi.fn()}
-        onEditSite={vi.fn()}
-        filterPanelOpen={open}
-        onFilterPanelOpenChange={setOpen}
-      />
-    );
-  }
-  document.body.append(container);
-  await act(async () => root.render(<Host />));
-  const trigger = container.querySelector<HTMLElement>(
-    '[data-testid="sidebar-filter-trigger"]'
-  )!;
-  const input = () =>
-    container.querySelector<HTMLInputElement>('input[name="library-filter"]');
-  expect(trigger.getAttribute("aria-expanded")).toBe("false");
-  await act(async () => trigger.click());
-  expect(trigger.getAttribute("aria-expanded")).toBe("true");
-  expect(document.activeElement).toBe(input());
-  await act(async () => {
-    input()!.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
-    );
-  });
-  expect(input()).toBeNull();
-  expect(document.activeElement).toBe(trigger);
-  container.remove();
-});
-
-it("does not take focus when the panel starts open", async () => {
+it("shows the filter panel without taking focus", async () => {
   document.body.append(container);
   await act(async () =>
     root.render(
@@ -517,8 +428,6 @@ it("does not take focus when the panel starts open", async () => {
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
-        filterPanelOpen
-        onFilterPanelOpenChange={vi.fn()}
       />
     )
   );
@@ -538,8 +447,6 @@ async function renderSidebar() {
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
-        filterPanelOpen={false}
-        onFilterPanelOpenChange={vi.fn()}
       />
     );
   });
@@ -579,8 +486,6 @@ it("lists History after Tags, and after Feeds when indexing is off", async () =>
           onEditFeed={vi.fn()}
           onEditTopic={vi.fn()}
           onEditSite={vi.fn()}
-          filterPanelOpen={false}
-          onFilterPanelOpenChange={vi.fn()}
         />
       );
     });
@@ -600,7 +505,7 @@ it("lists History after Tags, and after Feeds when indexing is off", async () =>
   expect(await render(false)).toEqual(["feeds", "history"]);
 });
 
-it("orders the button group Refresh, Filter, Sidebar toggle and hides the Sidebar", async () => {
+it("orders the button group Refresh, Sidebar toggle and hides the Sidebar", async () => {
   appearance.showSidebar = true;
   appearance.setShowSidebar.mockClear();
   await renderSidebar();
@@ -611,11 +516,7 @@ it("orders the button group Refresh, Filter, Sidebar toggle and hides the Sideba
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
   expect(toggle.title).toBe("Sidebar…");
   expect(toggle.parentElement).toBe(refresh.closest("span")!.parentElement);
-  const filter = container.querySelector(
-    '[data-testid="sidebar-filter-trigger"]'
-  )!;
-  expect(refresh.closest("span")!.nextElementSibling).toBe(filter);
-  expect(filter.nextElementSibling).toBe(toggle);
+  expect(refresh.closest("span")!.nextElementSibling).toBe(toggle);
   await act(async () => toggle.click());
   expect(appearance.setShowSidebar).toHaveBeenCalledWith(false);
 });

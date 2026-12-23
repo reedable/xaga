@@ -8,7 +8,6 @@ import {
   articleButton,
   reader,
   control,
-  openFilterPanel,
   addArticleShortcut,
   chooseLibraryTag,
 } from "./fixtures";
@@ -254,7 +253,6 @@ test("backdrop dismissal and virtualized focus return retain the reader", async 
   await openArticle(page, garden);
   // The selected article can be absent from the current list after a filter.
   await close(page).click();
-  await openFilterPanel(page);
   await chooseLibraryTag(page, "proj", "Projects");
   await expect(articleButton(page, garden)).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 });

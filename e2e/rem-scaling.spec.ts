@@ -42,7 +42,7 @@ async function sizes(page: Page) {
   const height = async (id: string) =>
     (await page.getByTestId(id).first().boundingBox())!.height;
   return {
-    refresh: await height("sidebar-filter-trigger"),
+    refresh: await height("refresh"),
     add: await height("sidebar-add"),
     filter: await height("filter-library"),
   };
@@ -51,13 +51,10 @@ async function sizes(page: Page) {
 test("the interface grows with the root font size", async ({ page }) => {
   await page.goto("/");
   await waitForCaptureReady(page);
-  await page.getByTestId("sidebar-filter-trigger").click();
   const before = await sizes(page);
   await page.addStyleTag({ content: "html { font-size: 24px; }" });
   const after = await sizes(page);
-  const toolbar = await page
-    .getByTestId("sidebar-filter-trigger")
-    .boundingBox();
+  const toolbar = await page.getByTestId("sidebar-add").boundingBox();
   expect(toolbar!.y).toBeGreaterThanOrEqual(0);
   for (const key of ["refresh", "add", "filter"] as const)
     expect(after[key] / before[key], key).toBeCloseTo(1.5, 1);
@@ -66,7 +63,6 @@ test("the interface grows with the root font size", async ({ page }) => {
 test("menus, dialogs, and settings are styled in rem", async ({ page }) => {
   await page.goto("/");
   await waitForCaptureReady(page);
-  await page.getByTestId("sidebar-filter-trigger").click();
   await page.getByTestId("sidebar-topics-toggle").click();
   await control(page, "list", "sidebar-topics-list")
     .getByRole("button")

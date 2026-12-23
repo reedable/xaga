@@ -9,54 +9,6 @@
   margin-inline-start: auto;
 }
 
-.Segmented {
-  background-color: var(--system-control);
-  border-radius: var(--radius-control);
-  display: inline-flex;
-  width: fit-content;
-}
-
-.Segment {
-  align-items: center;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  display: inline-flex;
-  height: 1.5rem;
-  outline: 0.125rem solid transparent;
-  outline-offset: 0.0625rem;
-  padding: 0 0.75rem;
-  position: relative;
-  white-space: nowrap;
-}
-
-/* As in Mail, a line parts two segments unless one of them is filled. */
-.Segment + .Segment::before {
-  background-color: var(--separator);
-  content: "";
-  height: 0.875rem;
-  inset-inline-start: 0;
-  position: absolute;
-  width: 0.0625rem;
-}
-
-.Segment:has(input:checked)::before,
-.Segment:has(input:checked) + .Segment::before {
-  display: none;
-}
-
-/* Transparent but still a focusable, announced radio. It covers its segment, so
-   a click anywhere in the segment chooses it. */
-.Input {
-  cursor: pointer;
-  height: 100%;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  position: absolute;
-  width: 100%;
-  z-index: 1;
-}
-
 /* Each button is 4 pt wider than its color on every side, for the ring and an
    easier target. The negative margin lines the first color up with the column. */
 .Swatches {

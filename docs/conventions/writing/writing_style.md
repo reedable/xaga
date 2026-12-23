@@ -34,7 +34,7 @@ Capitalization follows the shared
 title style for the visible text of buttons and menu items, sentence case for
 tooltips and other labels. “library” is a common noun in Xaga labels, so it is
 lowercase except at the start of a label or sentence: **Refresh library**,
-**Search library…**, **Library filter…**.
+**Search library…**.
 
 ## Related conventions
 

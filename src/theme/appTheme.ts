@@ -310,37 +310,6 @@ export function createAppTheme(mode: ThemeMode): Theme {
           sizeLarge: iconButtonSize.large,
         },
       },
-      MuiTabs: {
-        styleOverrides: {
-          // A segmented control: a track with a filled active segment.
-          root: {
-            backgroundColor: "var(--system-control)",
-            borderRadius: "var(--radius-control)",
-          },
-          indicator: {
-            backgroundColor: "var(--control-accent)",
-            borderRadius: "var(--radius-control)",
-            height: "100%",
-            zIndex: 0,
-            transition: "none",
-            "@media (prefers-reduced-motion: no-preference)": {
-              transition: "all 0.2s ease",
-            },
-          },
-        },
-      },
-      MuiTab: {
-        styleOverrides: {
-          root: {
-            borderRadius: "var(--radius-control)",
-            fontWeight: 500,
-            position: "relative",
-            textTransform: "none",
-            zIndex: 1,
-            "&.Mui-selected": { color: "var(--on-accent)" },
-          },
-        },
-      },
       MuiChip: {
         styleOverrides: {
           root: {

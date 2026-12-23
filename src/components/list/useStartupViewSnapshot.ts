@@ -13,8 +13,7 @@ import {
 export function useStartupViewSnapshot(
   data: ReturnType<typeof useEntityListData>,
   { entryId, annotationId }: NavigationState,
-  enabled: boolean,
-  filterPanelOpen = false
+  enabled: boolean
 ) {
   const platform = usePlatform();
   const { libraryFilter } = useCollectionFilter();
@@ -68,7 +67,6 @@ export function useStartupViewSnapshot(
         collection,
         // The filter also applies to the Sidebar, so save it for every list.
         filter,
-        filterPanelOpen,
         libraryFilter,
         topicSort: collection.kind === "topic" ? topicSort : undefined,
         selection: entryId ? { articleId: entryId, annotationId } : undefined,
@@ -88,7 +86,6 @@ export function useStartupViewSnapshot(
     loading,
     entryId,
     annotationId,
-    filterPanelOpen,
     libraryFilter,
     libraryPending,
   ]);

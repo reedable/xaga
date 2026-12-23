@@ -95,12 +95,7 @@ export function AppLayout({
   }, [clearSearch, indexing, search, selectShortcut, state]);
   const { filter, setFilter, setLibraryFilter } = useCollectionFilter();
   const [newFeed, setNewFeed] = useState<NewFeedList>();
-  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
-  const startupView = useRestoreStartupView(
-    setFilter,
-    setFilterPanelOpen,
-    setLibraryFilter
-  );
+  const startupView = useRestoreStartupView(setFilter, setLibraryFilter);
   const [startupListStatus, setStartupListStatus] =
     useState<StartupListStatus>();
   const appRef = useRef<HTMLDivElement>(null);
@@ -354,8 +349,6 @@ export function AppLayout({
                 historyYears={
                   readingHistory?.enabled ? readingHistory.years : undefined
                 }
-                filterPanelOpen={filterPanelOpen}
-                onFilterPanelOpenChange={setFilterPanelOpen}
                 onAddFeed={() => setIsAddingFeed(true)}
                 onAddTopic={() => setIsAddingTopic(true)}
                 onEditFeed={setEditingFeed}
@@ -385,7 +378,6 @@ export function AppLayout({
               newFeed={newFeed}
               onStartupStatusChange={setStartupListStatus}
               filter={filter}
-              filterPanelOpen={filterPanelOpen}
               className={css.EntityList}
               isSelectableHeader={autoHideSidebar || !showSidebar}
               onEditFeed={setEditingFeed}

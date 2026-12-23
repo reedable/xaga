@@ -2,7 +2,6 @@ import {
   articleButton,
   control,
   expect,
-  openFilterPanel,
   startCapture,
   test,
   chooseLibraryTag,
@@ -27,7 +26,6 @@ test("a tag narrows the Sidebar to the Collections that hold it", async ({
   page,
 }, testInfo) => {
   await startCapture(page);
-  await openFilterPanel(page);
   const library = await chooseLibraryTag(page, "proj", "Projects");
 
   const allItems = control(page, "button", "all-items");
@@ -64,7 +62,6 @@ test("removing the tag from an article keeps it in the open list", async ({
   page,
 }) => {
   await startCapture(page);
-  await openFilterPanel(page);
   await chooseLibraryTag(page, "proj", "Projects");
   const allItems = control(page, "button", "all-items");
   await allItems.click();
@@ -96,7 +93,6 @@ test("words find the Collections that hold a known article", async ({
   page,
 }) => {
   await startCapture(page);
-  await openFilterPanel(page);
   await control(page, "combobox", "filter-library").fill("workshop");
 
   await control(page, "button", "sidebar-topics-toggle").click();
@@ -114,7 +110,6 @@ test("the words before a chosen tag stay as text, and Clear tags keeps them", as
   page,
 }) => {
   await startCapture(page);
-  await openFilterPanel(page);
   const library = await chooseLibraryTag(page, "garden proj", "Projects");
   await expect(library).toHaveValue("garden ");
   await expect(library).toBeFocused();
@@ -130,7 +125,6 @@ test("the tag menu lists the tags that are not chosen yet", async ({
   page,
 }) => {
   await startCapture(page);
-  await openFilterPanel(page);
   const button = control(page, "button", "filter-tags");
   const items = page.getByRole("menuitem");
   await button.click();
@@ -145,7 +139,6 @@ test("the list footer stays at the bottom while the library is matched", async (
   page,
 }) => {
   await startCapture(page);
-  await openFilterPanel(page);
   await page.evaluate(() => {
     const tops = new Set<number>();
     Object.assign(window, { footerTops: tops });

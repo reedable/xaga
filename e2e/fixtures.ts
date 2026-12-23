@@ -156,25 +156,15 @@ export function control(
 /** The one choice that filters both Sidebar collections and the open list. */
 type CollectionFilter = "unread" | "saved" | "all";
 
-/** Choose the filter in the Sidebar popup, as a person would. */
+/** Choose the filter in the Sidebar, as a person would. */
 export async function selectFilter(page: Page, filter: CollectionFilter) {
-  await control(page, "button", "sidebar-filter-trigger").click();
   await control(page, "radio", `filter-${filter}`).check();
-  await page.keyboard.press("Escape");
-  await expect(control(page, "radio", `filter-${filter}`)).toHaveCount(0);
 }
 
-/**
- * Hide the filter panel with Escape. While the library input offers Tags, the
- * first Escape closes only their list.
- */
-export async function closeFilterPanel(page: Page) {
-  const trigger = control(page, "button", "sidebar-filter-trigger");
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    await page.keyboard.press("Escape");
-    if ((await trigger.getAttribute("aria-expanded")) === "false") return;
-  }
-  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+/** Close the list of tag matches, which would cover the Sidebar. */
+export async function closeTagMatches(page: Page) {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
 }
 
 /** The Filter library input, whether or not Tags are offered. */
@@ -209,14 +199,6 @@ export async function addFromSidebar(
 ) {
   await control(page, "button", "sidebar-add").click();
   await page.getByTestId(item).click();
-}
-
-/** Show the Sidebar's filter panel, if it is hidden. */
-export async function openFilterPanel(page: Page) {
-  const trigger = control(page, "button", "sidebar-filter-trigger");
-  if ((await trigger.getAttribute("aria-expanded")) !== "true")
-    await trigger.click();
-  await expect(libraryFilter(page)).toBeVisible();
 }
 
 /** Choose the filter from the native View menu, which also works without a Sidebar. */

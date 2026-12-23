@@ -1,4 +1,4 @@
-import type { KeyboardEvent, Ref } from "react";
+import { useId } from "react";
 import {
   COLLECTION_FILTERS,
   type CollectionFilter,
@@ -16,30 +16,16 @@ const labels: Record<CollectionFilter, string> = {
   all: "All",
 };
 
-export default function SidebarFilterPanel({
-  id,
-  inputRef,
-  onDismiss,
-}: {
-  id: string;
-  inputRef: Ref<HTMLInputElement>;
-  onDismiss: () => void;
-}) {
+/** The filter above All items: which items to show, and by which tags or words. */
+export default function SidebarFilterPanel() {
+  const id = useId();
   const { filter, setFilter, libraryFilter, setLibraryFilter } =
     useCollectionFilter();
   const { tags, deleting = [] } = useTags();
   const tagsAvailable = useEmbeddingStartupState() === "available";
 
-  function handleKeyDown(event: KeyboardEvent) {
-    // Escape during text composition cancels the composition only.
-    if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    event.stopPropagation();
-    onDismiss();
-  }
-
   return (
-    <div id={id} className={css.Panel} onKeyDown={handleKeyDown}>
+    <div className={css.Panel}>
       <SegmentedControl
         name={`${id}-choice`}
         label="Show"
@@ -53,7 +39,6 @@ export default function SidebarFilterPanel({
       />
 
       <TagTextFilter
-        inputRef={inputRef}
         testId="filter-library"
         label="Filter library"
         placeholder="Filter library"

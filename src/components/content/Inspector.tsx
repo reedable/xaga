@@ -1,16 +1,22 @@
 import { onArticleMoved } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
-import { Tab, Typography } from "@mui/material";
-import { TabList, TabContext, TabPanel } from "@mui/lab";
-import { useEffect, useState } from "react";
+import { Typography } from "@mui/material";
+import { useEffect, useId, useState } from "react";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
+import SegmentedControl from "../SegmentedControl";
 import { RelatedEntityList } from "./RelatedEntityList";
 import { SimilarTopics } from "./SimilarTopics";
 import { EntityTags } from "./EntityTags";
 import css from "./Inspector.module.css";
 
 export type InspectorView = "related" | "topics" | "tags";
+
+const VIEWS = [
+  { value: "related", label: "Related", testId: "inspector-related" },
+  { value: "topics", label: "Topics", testId: "inspector-topics" },
+  { value: "tags", label: "Tags", testId: "inspector-tags" },
+] as const;
 
 export type InspectorTarget = { entryId: string; annotationId?: string };
 
@@ -85,6 +91,19 @@ export function Inspector({
   const refreshOnEmbeddingChange = inline && !!inTrash;
   const similarityKey = JSON.stringify([targetKey, refreshOnEmbeddingChange]);
 
+  const id = useId();
+  const tabId = (tab: InspectorView) => `${id}-tab-${tab}`;
+  const panelId = (tab: InspectorView) => `${id}-panel-${tab}`;
+  // Every panel stays mounted, so its content is ready when its tab is chosen.
+  const panel = (tab: InspectorView) => ({
+    role: "tabpanel",
+    id: panelId(tab),
+    "aria-labelledby": tabId(tab),
+    className: css.View,
+    hidden: view !== tab,
+    tabIndex: 0,
+  });
+
   return (
     <div className={css.Inspector}>
       {showHeading && (
@@ -98,71 +117,53 @@ export function Inspector({
         </Typography>
       )}
 
-      <TabContext value={view}>
-        <TabList
-          onChange={(_, value: InspectorView) => onViewChange(value)}
-          aria-label={`${label} details views`}
-          selectionFollowsFocus
-        >
-          <Tab
-            data-testid="inspector-related"
-            disableRipple
-            value="related"
-            label="Related"
-          />
-          <Tab
-            data-testid="inspector-topics"
-            disableRipple
-            value="topics"
-            label="Topics"
-          />
-          <Tab
-            data-testid="inspector-tags"
-            disableRipple
-            value="tags"
-            label="Tags"
-          />
-        </TabList>
+      <div className={css.Views}>
+        <SegmentedControl<InspectorView>
+          label={`${label} details views`}
+          variant="compact"
+          options={VIEWS}
+          value={view}
+          onChange={onViewChange}
+          tabs={{ tabId, panelId }}
+        />
+      </div>
 
-        <TabPanel className={css.View} value="tags" tabIndex={0} keepMounted>
-          {inTrash && !inline ? (
-            <Typography variant="body2">
-              Restore this article to edit its tags.
-            </Typography>
-          ) : (
-            <EntityTags
-              key={targetKey}
-              entryId={entryId}
-              annotationId={annotationId}
-              onShowTags={onShowTags}
-              readOnly={
-                inline && (lookup?.targetKey !== targetKey || !!inTrash)
-              }
-            />
-          )}
-        </TabPanel>
+      <div {...panel("tags")}>
+        {inTrash && !inline ? (
+          <Typography variant="body2">
+            Restore this article to edit its tags.
+          </Typography>
+        ) : (
+          <EntityTags
+            key={targetKey}
+            entryId={entryId}
+            annotationId={annotationId}
+            onShowTags={onShowTags}
+            readOnly={inline && (lookup?.targetKey !== targetKey || !!inTrash)}
+          />
+        )}
+      </div>
 
-        <TabPanel className={css.View} value="topics" tabIndex={0} keepMounted>
-          {(inline || !inTrash) && (
-            <SimilarTopics
-              key={similarityKey}
-              entityId={entityId}
-              refreshOnEmbeddingChange={refreshOnEmbeddingChange}
-              onSelect={onSelectTopic}
-            />
-          )}
-        </TabPanel>
+      <div {...panel("topics")}>
+        {(inline || !inTrash) && (
+          <SimilarTopics
+            key={similarityKey}
+            entityId={entityId}
+            refreshOnEmbeddingChange={refreshOnEmbeddingChange}
+            onSelect={onSelectTopic}
+          />
+        )}
+      </div>
 
-        <TabPanel className={css.View} value="related" tabIndex={0} keepMounted>
-          {(inline || !inTrash) && (
-            <RelatedEntityList
-              key={similarityKey}
-              entityId={entityId}
-              refreshOnEmbeddingChange={refreshOnEmbeddingChange}
-            />
-          )}
-        </TabPanel>
-      </TabContext>
+      <div {...panel("related")}>
+        {(inline || !inTrash) && (
+          <RelatedEntityList
+            key={similarityKey}
+            entityId={entityId}
+            refreshOnEmbeddingChange={refreshOnEmbeddingChange}
+          />
+        )}
+      </div>
     </div>
   );
 }

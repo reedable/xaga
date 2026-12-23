@@ -1,14 +1,8 @@
 .ExpandableListHeaderWrapper {
   align-items: center;
-  border-top: 0.0625rem solid var(--border-color);
   display: flex;
   flex-shrink: 0;
   height: 2.5rem;
-
-  &:first-of-type,
-  &[data-sidebar-section-header="shortcuts"] {
-    border-top: 0;
-  }
 
   .ExpandableListHeader {
     background-color: transparent;
@@ -16,7 +10,7 @@
     border-radius: 0;
     color: var(--text-secondary);
     flex: 1;
-    height: 2.4375rem;
+    height: 2.5rem;
     justify-content: flex-start;
     min-width: 0;
     padding: 0.5rem 1rem;
@@ -30,7 +24,6 @@
       font-weight: 600;
       letter-spacing: normal;
       line-height: 1.5;
-      margin-left: 0.5rem;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -40,13 +33,11 @@
 
     .Count {
       color: var(--text-secondary);
-      flex-shrink: 0;
       font-size: 0.8125rem;
       font-variant-numeric: tabular-nums;
       font-weight: 400;
       letter-spacing: normal;
       line-height: 1.5;
-      margin-left: 0.5rem;
       text-transform: none;
     }
 
@@ -55,8 +46,35 @@
       font-weight: 700;
     }
 
+    /* The count and the chevron share one place at the end of the header. */
+    .State {
+      align-items: center;
+      display: grid;
+      flex-shrink: 0;
+      justify-items: end;
+      margin-left: 0.5rem;
+
+      > * {
+        grid-area: 1 / 1;
+      }
+    }
+
     .ChevronIcon {
+      color: var(--text-secondary);
       font-size: 1rem;
+      /* The glyph, not its box, ends where the counts below end. */
+      margin-right: -0.25rem;
+    }
+
+    .Counted .ChevronIcon,
+    &:hover .Counted .Count,
+    &:focus-visible .Counted .Count {
+      visibility: hidden;
+    }
+
+    &:hover .Counted .ChevronIcon,
+    &:focus-visible .Counted .ChevronIcon {
+      visibility: visible;
     }
 
     .ChevronIcon {
@@ -91,6 +109,18 @@
   &.Expanded {
     flex-grow: 1;
     overflow-y: auto;
+
+    /* Each list scrolls on its own, so a long one is cut off above the next
+       header. The line marks where an open section ends; closed ones need none,
+       and nothing follows the last. */
+    &:not(:last-child) {
+      border-bottom: 0.0625rem solid var(--border-color);
+    }
+
+    /* Space separates the last row from the next header. */
+    :global(.MuiList-root):not(:empty) {
+      padding-bottom: 0.5rem;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

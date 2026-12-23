@@ -132,7 +132,7 @@ export function EntityListHeader({
         ? shortcutOptions(node.children, depth + 1)
         : [
             <MenuItem key={`empty:${key}`} disabled style={indent(depth + 1)}>
-              Empty
+              No favorites in folder
             </MenuItem>,
           ];
       return [

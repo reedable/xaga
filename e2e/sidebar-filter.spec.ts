@@ -42,16 +42,6 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
   page,
 }, testInfo) => {
   await startCapture(page);
-  const trigger = control(page, "button", "sidebar-filter-trigger");
-  const refresh = control(page, "button", "refresh").first();
-  const triggerBox = (await trigger.boundingBox())!;
-  const refreshBox = (await refresh.boundingBox())!;
-  expect(triggerBox.y).toBe(refreshBox.y);
-  expect(triggerBox.height).toBe(refreshBox.height);
-  // Refresh comes first, then the filter, and the buttons of the capsule touch.
-  expect(triggerBox.x - (refreshBox.x + refreshBox.width)).toBe(0);
-  await expect(trigger).toHaveAttribute("title", /Library filter/);
-
   await addFromSidebar(page, "add-feed");
   const dialog = page.getByRole("dialog").filter({ hasText: "Add Feed" });
   await control(dialog, "textbox", "feed-url").fill(additionalFeedUrl);
@@ -78,9 +68,7 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
   await expect(articleButton(page, garden)).toBeVisible();
   await expect(articleButton(page, workshop)).toBeVisible();
 
-  await trigger.focus();
-  await page.keyboard.press("Enter");
-  await expect(libraryFilter(page)).toBeFocused();
+  await libraryFilter(page).focus();
   await page.keyboard.press("Shift+Tab");
   await expect(control(page, "radio", "filter-all")).toBeFocused();
   await testInfo.attach("sidebar-filter-panel", {
@@ -92,8 +80,6 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
   await expectFilter(page, "saved");
   await page.keyboard.press("ArrowUp");
   await expectFilter(page, "unread");
-  await page.keyboard.press("Escape");
-  await expect(trigger).toBeFocused();
 
   await expect(feeds).toHaveText(["Field notes"]);
   await expect(articleButton(page, garden)).toBeVisible();
@@ -117,12 +103,9 @@ test("the View menu and the panel always show the same choice", async ({
   page,
 }) => {
   await startCapture(page);
-  const trigger = control(page, "button", "sidebar-filter-trigger");
   for (const filter of ["unread", "saved", "all"] as const) {
     await selectFilterFromMenu(page, filter);
-    await trigger.click();
     await expect(control(page, "radio", `filter-${filter}`)).toBeChecked();
-    await page.keyboard.press("Escape");
   }
   for (const filter of ["unread", "saved", "all"] as const) {
     await selectFilter(page, filter);
@@ -135,9 +118,7 @@ test("the View menu filters the list while the Sidebar is hidden", async ({
 }) => {
   await startCapture(page);
   await setSidebarVisible(page, false);
-  await expect(
-    control(page, "button", "sidebar-filter-trigger")
-  ).not.toBeVisible();
+  await expect(libraryFilter(page)).not.toBeVisible();
   await expect(articleButton(page, workshop)).toBeVisible();
   await selectFilterFromMenu(page, "unread");
   await expect(articleButton(page, garden)).toBeVisible();

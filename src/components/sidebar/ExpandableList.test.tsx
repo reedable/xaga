@@ -1,6 +1,10 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  CollectionFilterContext,
+  type CollectionFilterContextValue,
+} from "../../providers/CollectionFilterContext";
 import ExpandableList from "./ExpandableList";
 vi.mock("react-virtuoso", () => import("../../test/mockVirtuoso"));
 
@@ -18,19 +22,28 @@ afterEach(async () => {
   await act(async () => root.unmount());
 });
 
-it("shows the matching collection count, including zero", async () => {
-  await act(async () => {
-    root.render(
-      <ExpandableList
-        count={0}
-        isExpanded={false}
-        label="Sites"
-        onClickHeader={vi.fn()}
-      />
-    );
-  });
+it("shows the number of matches, including zero, only while filtering", async () => {
+  const render = (libraryFiltering: boolean) =>
+    act(async () => {
+      root.render(
+        <CollectionFilterContext.Provider
+          value={{ libraryFiltering } as CollectionFilterContextValue}
+        >
+          <ExpandableList
+            count={0}
+            isExpanded={false}
+            label="Sites"
+            onClickHeader={vi.fn()}
+          />
+        </CollectionFilterContext.Provider>
+      );
+    });
+  const header = () => container.querySelector("button")?.textContent?.trim();
 
-  expect(container.querySelector("button")?.textContent).toBe("Sites 0");
+  await render(false);
+  expect(header()).toBe("Sites");
+  await render(true);
+  expect(header()).toBe("Sites 0");
 });
 
 it("disables outgoing rows immediately and restores them when reopened", async () => {

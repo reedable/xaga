@@ -4,6 +4,7 @@ import {
   setSidebarVisible,
   startCapture,
   test,
+  libraryFilter,
 } from "./fixtures";
 
 test("the Sidebar toggle hides and shows the Sidebar from either button group", async ({
@@ -34,9 +35,7 @@ test("the Sidebar toggle hides and shows the Sidebar from either button group", 
   await expect(resize).toHaveCount(0);
   await expect(toggle).toHaveCount(1);
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await expect(control(page, "button", "sidebar-filter-trigger")).toHaveCount(
-    0
-  );
+  await expect(libraryFilter(page)).toHaveCount(0);
 
   // In the List View's group it follows Refresh, and Filter is absent.
   const listRefresh = control(page, "button", "refresh-collection");

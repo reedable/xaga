@@ -1,4 +1,4 @@
-export const COLLECTION_FILTERS = ["unread", "saved", "all"] as const;
+export const COLLECTION_FILTERS = ["all", "unread", "saved"] as const;
 
 /** The one choice that filters the Sidebar's Collections and the ListView's items. */
 export type CollectionFilter = (typeof COLLECTION_FILTERS)[number];

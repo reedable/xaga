@@ -34,9 +34,7 @@ try {
     const reader = (page) => page.getByTestId("entry-reader").contentFrame();
     await mkdir(output, { recursive: true });
     async function selectFilter(filter) {
-      await page.getByTestId("sidebar-filter-trigger").click();
       await page.getByTestId(`filter-${filter}`).check();
-      await page.keyboard.press("Escape");
     }
     async function capture(name) {
       await page.mouse.move(0, 0);
@@ -149,7 +147,7 @@ try {
     ).toHaveAttribute("aria-pressed", "true");
     await capture("tags");
 
-    await page.getByRole("button", { name: "Sites 2", exact: true }).click();
+    await page.getByRole("button", { name: "Sites", exact: true }).click();
     await page
       .getByRole("button", { name: "fieldnotes.example", exact: true })
       .click();
