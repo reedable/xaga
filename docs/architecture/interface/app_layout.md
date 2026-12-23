@@ -128,17 +128,36 @@ IPC, embedding ranking, or native WebKit focus and pointer behavior.
 
 ## Titlebar pointer access
 
-Application columns overlap the titlebar through the app's negative top margin.
-The titlebar uses stacking level 2 to receive pointer input above the positioned
-columns and inline article modal. Header controls and column resize handles
-retain their higher stacking levels; modal drawers and their backdrops remain
-above the titlebar. Blank titlebar areas invoke native dragging on primary mouse
-down and native maximize toggling on double click. Interactive controls retain
-their own pointer behavior. `TitleBar.test.tsx` checks these native API requests
-and their exclusions.
+The titlebar is the window's drag surface. It is as tall as a toolbar row: the
+`--toolbar-inset-top` inset, a `2rem` control, and the `0.625rem` below it.
+Application columns overlap it through the app's negative top margin. It uses
+stacking level 2 to receive pointer input above the positioned columns and
+inline article modal, so every control in that row must sit above it: toolbar,
+header, and Sidebar controls and column resize handles retain higher stacking
+levels. Inline Search's frame also sits above the titlebar, so its input row
+handles dragging itself. Modal drawers and their backdrops remain above the
+titlebar. `useWindowDrag` gives blank areas native dragging on primary mouse
+down and native maximize toggling on double click. Buttons, links, and fields
+retain their own pointer behavior. `TitleBar.test.tsx` checks these native API
+requests and their exclusions.
 
-`e2e/titlebar-controls.spec.ts` checks pointer access over each column at wide and
-narrow widths, resize handles, responsive Refresh controls, and collection Edit
-buttons at default and enlarged root text sizes. Browser checks
-establish hit targets; actual macOS movement and maximize behavior require native
-verification.
+`e2e/titlebar-controls.spec.ts` checks pointer access to the top-row controls and
+over each column at wide and narrow widths and at default and enlarged root text
+sizes. Browser checks establish hit targets; actual macOS movement and maximize
+behavior require native verification.
+
+## Window buttons in full screen
+
+macOS full screen normally slides the titlebar over the page to show the window
+buttons, covering the toolbar row. On entering it,
+`src-tauri/src/full_screen.rs` hides that bar, makes it ignore the pointer, and
+adds system-made window buttons to the main window, at the top left of the
+space the page reserves for them. They fade in under the pointer, without
+animation when reduced motion is on. Close goes through Tauri so that shutdown
+runs, minimize is disabled, and zoom leaves full screen. Leaving restores the
+bar and removes the added buttons.
+
+Creating the buttons and reaching the bar through the close button use public
+AppKit API. The bar's structure and the `_mouseInGroup:` method that draws the
+button symbols are not documented by Apple, so a macOS update can change this
+behavior. Native verification is required: browser tests cannot reach it.

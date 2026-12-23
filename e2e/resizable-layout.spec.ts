@@ -419,12 +419,13 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     const inlineStyle = await inline.evaluate((element) => {
       const content = element.firstElementChild!;
-      const filter = content.querySelector('button[value="entries"]')!;
+      const filter = content.querySelector('[role="radiogroup"]')!;
       const result = content.querySelector(".MuiList-root > div")!;
       return {
-        padding: getComputedStyle(content).paddingTop,
-        filterBorder: getComputedStyle(filter).border,
+        padding: getComputedStyle(content.firstElementChild!).paddingTop,
+        filterHeight: filter.getBoundingClientRect().height,
         filterPadding: getComputedStyle(filter).padding,
+        filterMargin: getComputedStyle(filter).margin,
         resultBorder: getComputedStyle(result).borderBottom,
       };
     });
@@ -436,12 +437,13 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     const drawerStyle = await drawer.evaluate((element) => {
       const content = element.querySelector(".MuiList-root")!.parentElement!;
-      const filter = content.querySelector('button[value="entries"]')!;
+      const filter = content.querySelector('[role="radiogroup"]')!;
       const result = content.querySelector(".MuiList-root > div")!;
       return {
-        padding: getComputedStyle(content).paddingTop,
-        filterBorder: getComputedStyle(filter).border,
+        padding: getComputedStyle(content.firstElementChild!).paddingTop,
+        filterHeight: filter.getBoundingClientRect().height,
         filterPadding: getComputedStyle(filter).padding,
+        filterMargin: getComputedStyle(filter).margin,
         resultBorder: getComputedStyle(result).borderBottom,
       };
     });

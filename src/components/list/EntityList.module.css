@@ -43,15 +43,15 @@
     padding-top: var(--toolbar-inset-top);
     /* What is left of the title bar strip and its rule below a 2rem control. */
     --strip-end: calc(
-      var(--toolbar-height) + 0.0625rem - var(--toolbar-inset-top) - 2rem
+      var(--titlebar-height) + 0.0625rem - var(--toolbar-inset-top) - 2rem
     );
     /* The title bar strip and its rule line up with the reading pane's toolbar.
        A collection selector below the strip sits on the content. */
     background:
-      linear-gradient(var(--border-color) 0 0) 0 var(--toolbar-height) / 100%
+      linear-gradient(var(--border-color) 0 0) 0 var(--titlebar-height) / 100%
         0.0625rem no-repeat,
       linear-gradient(var(--system-titlebar-background) 0 0) 0 0 / 100%
-        var(--toolbar-height) no-repeat;
+        var(--titlebar-height) no-repeat;
 
     .HeadingWrapper {
       /* The heading and the selector stack while one collapses over the other. */
@@ -71,7 +71,8 @@
       /* Keep interactive controls above the overlapping titlebar drag surface. */
       .EditButton,
       .RefreshControl,
-      .ToggleButton {
+      .ToggleButton,
+      .CollectionSelect {
         position: relative;
         z-index: 10;
       }

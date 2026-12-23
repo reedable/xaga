@@ -7,12 +7,12 @@ import {
   ListItemText,
   Typography,
 } from "@mui/material";
-import { ToggleButton, ToggleButtonGroup } from "../controls/ToggleButton";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import useAbortController from "../../hooks/useAbortController";
 import { useEvents } from "../../hooks/useEvents";
 import { useFeeds } from "../../hooks/useFeeds";
 import useRouter from "../../hooks/useRouter";
+import { useWindowDrag } from "../../hooks/useWindowDrag";
 import useSearch from "../../hooks/useSearch";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import {
@@ -26,10 +26,17 @@ import {
 import cx from "../../utils/cx";
 import formatByline from "../../utils/formatByline";
 import Quotes from "../Quotes";
+import SegmentedControl from "../SegmentedControl";
 import { SearchInput } from "../SearchInput";
 import css from "./SearchResultList.module.css";
 
-type TypeFilter = "entries" | "topics" | "annotations" | "feeds";
+type TypeFilter = "entries" | "topics" | "feeds";
+
+const TYPE_FILTERS = [
+  { value: "entries", label: "Entries", testId: "search-type-entries" },
+  { value: "topics", label: "Topics", testId: "search-type-topics" },
+  { value: "feeds", label: "Feeds", testId: "search-type-feeds" },
+] as const;
 
 interface SearchResultListProps {
   className?: string;
@@ -44,6 +51,9 @@ export function SearchResultList({
 }: SearchResultListProps) {
   const { selectEntity, state, clearSearch } = useRouter();
   const { entryId } = state;
+  const drag = useWindowDrag();
+  // The inline panel and the drawer are both mounted, so each needs its own group.
+  const filterName = useId();
   const { loading, error, search } = useSearch();
   const embeddingStartupState = useEmbeddingStartupState();
   const { onUnreadChanged, onBookmarkChanged } = useEvents();
@@ -54,8 +64,6 @@ export function SearchResultList({
 
   const visibleResults = useMemo((): ManagedEntity[] => {
     if (typeFilter === "topics") return results.filter(isTopic);
-    if (typeFilter === "annotations")
-      return results.filter(isPartialAnnotation);
     if (typeFilter === "feeds") {
       // Hybrid: name-matches first (local title/URL filter over all feeds), then the
       // semantic feed hits from the unified search appended after, deduped by id.
@@ -73,7 +81,9 @@ export function SearchResultList({
         .filter((feed) => !seen.has(feed.id));
       return [...nameMatched, ...semantic];
     }
-    return results.filter(isEntry);
+    return results.filter(
+      (entity) => isEntry(entity) || isPartialAnnotation(entity)
+    );
   }, [results, typeFilter, feeds, searchQuery]);
 
   useEffect(() => {
@@ -109,12 +119,14 @@ export function SearchResultList({
 
   return (
     <div className={cx(className, css.EntityList)}>
-      <SearchInput
-        className={css.SearchInput}
-        onClear={clearSearch}
-        onSaveAsTopic={onSaveAsTopic}
-        disabled={embeddingStartupState !== "available"}
-      />
+      <div className={css.InputRow} {...drag}>
+        <SearchInput
+          className={css.SearchInput}
+          onClear={clearSearch}
+          onSaveAsTopic={onSaveAsTopic}
+          disabled={embeddingStartupState !== "available"}
+        />
+      </div>
 
       {embeddingStartupState !== "available" && (
         <div className={cx(css.List, css.Placeholder)}>
@@ -129,32 +141,14 @@ export function SearchResultList({
           <Typography variant="overline" color="text.secondary">
             Results for: {searchQuery}
           </Typography>
-          <ToggleButtonGroup
-            aria-label="Filter by type"
-            className={css.FilterButtonGroup}
-            exclusive
+          <SegmentedControl<TypeFilter>
+            name={filterName}
+            label="Filter by type"
+            variant="compact"
+            options={TYPE_FILTERS}
             value={typeFilter}
-            onChange={(_, v) => {
-              if (v) setTypeFilter(v);
-            }}
-          >
-            <ToggleButton size="medium" value="entries" aria-label="Entries">
-              Entries
-            </ToggleButton>
-            <ToggleButton size="medium" value="topics" aria-label="Topics">
-              Topics
-            </ToggleButton>
-            <ToggleButton
-              size="medium"
-              value="annotations"
-              aria-label="Annotations"
-            >
-              Annotations
-            </ToggleButton>
-            <ToggleButton size="medium" value="feeds" aria-label="Feeds">
-              Feeds
-            </ToggleButton>
-          </ToggleButtonGroup>
+            onChange={setTypeFilter}
+          />
         </div>
       )}
 

@@ -11,15 +11,14 @@ body,
 
 :root {
   /* px, not rem: the macOS window controls do not scale. */
-  --titlebar-height: 24px;
-  --titlebar-gap: 14px;
   /* Where the traffic lights' centers sit below the window top; see
      trafficLightPosition in tauri.conf.json. Like Finder, the 2rem toolbar
      controls center on them, so a toolbar row starts half a control above. */
   --traffic-light-center: 26px;
   --toolbar-inset-top: calc(var(--traffic-light-center) - 1rem);
-  /* A 2rem control between the insets. Every pane's toolbar strip is this tall. */
-  --toolbar-height: calc(var(--toolbar-inset-top) + 2.625rem);
+  /* The window drag surface is as tall as a toolbar row: the inset, a 2rem
+     control, and the space below it. */
+  --titlebar-height: calc(var(--toolbar-inset-top) + 2.625rem);
 }
 
 /* See App.tsx for data-theme attribute */

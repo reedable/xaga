@@ -11,7 +11,7 @@
 .App {
   display: flex;
   flex: 1;
-  margin-top: calc(-1 * (var(--titlebar-height) + var(--titlebar-gap)));
+  margin-top: calc(-1 * var(--titlebar-height));
   min-width: 0;
   min-height: 0;
 
@@ -67,7 +67,8 @@
   right: 0;
   top: 0;
   bottom: 0;
-  z-index: 1;
+  /* Above the title bar, so the Search field stays clickable. */
+  z-index: 3;
   background-color: var(--surface-content);
 }
 

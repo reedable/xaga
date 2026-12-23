@@ -2090,7 +2090,12 @@ export class MockPlatform implements Platform {
   ) => {
     signal.throwIfAborted();
     const query = text.trim().toLowerCase();
-    return [...this.data.articles, ...this.data.topics, ...this.data.feeds]
+    return [
+      ...this.data.articles,
+      ...this.annotations(),
+      ...this.data.topics,
+      ...this.data.feeds,
+    ]
       .filter((entity) => query && entity.title.toLowerCase().includes(query))
       .slice(0, limit ?? 100)
       .map((entity) => ({ ...entity, similarity: 1 }));

@@ -13,7 +13,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { usePlatform } from "../../platform/Platform";
-import { windowDragHandlers } from "../../utils/windowDrag";
+import { useWindowDrag } from "../../hooks/useWindowDrag";
 import { ToolbarTabs } from "../controls/ToolbarTabs";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { GeneralSettings } from "./GeneralSettings";
@@ -35,6 +35,7 @@ export function Settings() {
   const platform = usePlatform();
   const navigate = useNavigate();
   const location = useLocation();
+  const drag = useWindowDrag();
   const pane = PANES.find(({ id }) => location.pathname.endsWith(`/${id}`));
   const title = pane?.label ?? "Settings";
 
@@ -49,7 +50,7 @@ export function Settings() {
     <SettingsSaveProvider>
       <FetchSettingsProvider>
         <div className={css.Settings}>
-          <header className={css.Header} {...windowDragHandlers}>
+          <header className={css.Header} {...drag}>
             <h1 className={css.Title}>{title}</h1>
             <ToolbarTabs
               label="Settings"
