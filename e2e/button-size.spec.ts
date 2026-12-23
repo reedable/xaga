@@ -32,13 +32,13 @@ for (const rootSize of [16, 20]) {
   });
 }
 
-test("toolbar icon buttons are 2rem squares from the theme", async ({
+test("toolbar icon buttons are 2.25rem squares from the theme", async ({
   page,
 }) => {
   await startCapture(page);
   const box = await control(page, "button", "refresh").first().boundingBox();
-  expect(box?.width).toBeCloseTo(32, 1);
-  expect(box?.height).toBeCloseTo(32, 1);
+  expect(box?.width).toBeCloseTo(36, 1);
+  expect(box?.height).toBeCloseTo(36, 1);
 });
 
 test("every button in a toolbar capsule fills the capsule", async ({

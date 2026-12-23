@@ -6,7 +6,7 @@
   border-bottom: var(--border);
   display: flex;
   gap: 0.5rem;
-  padding: var(--toolbar-inset-top) 0.75rem 0.625rem 1rem;
+  padding: var(--toolbar-inset-top) 0.75rem 0.5rem 1rem;
 }
 
 /* The title bar's drag surface covers this row. Its controls sit above it, and
@@ -69,11 +69,11 @@
   white-space: nowrap;
 }
 
-/* The capsule is 2rem tall and Restore 1.5rem, which leaves 0.25rem above and
+/* The capsule is 2.25rem tall and Restore 1.5rem, which leaves 0.375rem above and
    below; the end gets the same. The element selector outranks MUI's own
    `margin: 0` on the button, whatever order the stylesheets load in. */
 button.Restore {
-  margin-inline-end: 0.25rem;
+  margin-inline-end: 0.375rem;
 }
 
 /* The macOS regular pop-up button: 1.5rem including the capsule's outline. */

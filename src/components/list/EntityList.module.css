@@ -41,9 +41,10 @@
     flex-direction: column;
     /* The same height as the Sidebar and reading pane toolbars. */
     padding-top: var(--toolbar-inset-top);
-    /* What is left of the title bar strip and its rule below a 2rem control. */
+    /* What is left of the title bar strip and its rule below a control. */
     --strip-end: calc(
-      var(--titlebar-height) + 0.0625rem - var(--toolbar-inset-top) - 2rem
+      var(--titlebar-height) + 0.0625rem - var(--toolbar-inset-top) -
+        var(--toolbar-control-size)
     );
     /* The title bar strip and its rule line up with the reading pane's toolbar.
        A collection selector below the strip sits on the content. */
@@ -57,14 +58,17 @@
       /* The heading and the selector stack while one collapses over the other. */
       display: flex;
       flex-direction: column;
-      min-height: calc(2rem + var(--strip-end));
+      min-height: calc(var(--toolbar-control-size) + var(--strip-end));
       padding: 0 0.75rem 0 1.25rem;
       width: 100%;
 
       .HeadingRow {
         align-items: center;
+        /* The padding comes below the control's height, so that the heading is
+           level with the toolbar buttons. */
+        box-sizing: content-box;
         display: flex;
-        min-height: 2rem;
+        min-height: var(--toolbar-control-size);
         padding-bottom: var(--strip-end);
       }
 

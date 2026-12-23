@@ -8,19 +8,6 @@
      so they look active. */
   --system-sidebar-field: var(--system-toolbar-control);
 
-  /* One surface under all three, so the unselected ones read as choices. */
-  [role="radiogroup"] {
-    background-color: var(--system-toolbar-control);
-    box-shadow: var(--control-shadow);
-    /* Drawn over the segments, which fill the control. */
-    outline: 0.0625rem solid var(--control-border);
-    outline-offset: -0.0625rem;
-
-    input + span {
-      color: var(--text-primary);
-    }
-  }
-
   button[aria-haspopup] {
     background-color: var(--system-toolbar-control);
     border: 0.0625rem solid var(--control-border);

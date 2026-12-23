@@ -16,7 +16,9 @@ export default function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
-  variant,
+  variant = "secondary",
+  size = "standard",
+  inline = false,
   disabled,
   tabs,
 }: {
@@ -29,9 +31,12 @@ export default function SegmentedControl<T extends string>({
   options: readonly { value: T; label: string; testId?: string }[];
   value: T;
   onChange: (value: T) => void;
-  /** `compact` is the height of a regular control, 1.5rem. `inline` is also only
-   *  as wide as its choices, to sit in a line of a form. */
-  variant?: "compact" | "inline";
+  /** `primary` fills the chosen segment with the accent, `secondary` with gray. */
+  variant?: "primary" | "secondary";
+  /** `compact` is the height of a regular control, 1.5rem. */
+  size?: "standard" | "compact";
+  /** For a line of a form: only as wide as the choices, on a flat gray track. */
+  inline?: boolean;
   disabled?: boolean;
   /** Makes the choices tabs, and names the tab and the panel of each. */
   tabs?: { tabId: (value: T) => string; panelId: (value: T) => string };
@@ -64,8 +69,9 @@ export default function SegmentedControl<T extends string>({
       data-testid={testId}
       className={cx(
         css.Segments,
-        variant && css.Compact,
-        variant === "inline" && css.Inline
+        variant === "primary" ? css.Primary : css.Secondary,
+        size === "compact" && css.Compact,
+        inline && css.Inline
       )}
       style={
         {

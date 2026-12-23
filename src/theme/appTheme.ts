@@ -30,12 +30,16 @@ const buttonPadding = {
 
 /**
  * Icon button sizes: squares at the small, medium, and large control heights.
- * Large is the 2rem toolbar button.
+ * Large is the toolbar button.
  */
 const iconButtonSize = {
   small: { height: "1.5rem", width: "1.5rem", padding: 0 },
   medium: { height: "1.75rem", width: "1.75rem", padding: 0 },
-  large: { height: "2rem", width: "2rem", padding: 0 },
+  large: {
+    height: "var(--toolbar-control-size)",
+    width: "var(--toolbar-control-size)",
+    padding: 0,
+  },
 };
 
 /**

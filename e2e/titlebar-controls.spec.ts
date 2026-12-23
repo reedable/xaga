@@ -140,7 +140,7 @@ for (const width of [1440, 720]) {
           .map((column) => {
             const box = column.getBoundingClientRect();
             return element.contains(
-              document.elementFromPoint(box.x + box.width / 2, barBox.y + 8)
+              document.elementFromPoint(box.x + box.width / 2, barBox.y + 4)
             );
           });
       })
@@ -251,5 +251,5 @@ test("the drag surface is as tall as a toolbar row", async ({ page }) => {
     .boundingBox())!;
   const back = (await control(page, "button", "back").boundingBox())!;
   // The toolbar leaves the same space below its controls at every width.
-  expect(bar.height).toBe(back.y + 32 + 10);
+  expect(bar.height).toBe(back.y + 36 + 8);
 });

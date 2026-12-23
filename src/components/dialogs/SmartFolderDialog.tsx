@@ -222,7 +222,9 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
     <div className={css.Match}>
       <span aria-hidden>{lead}</span>
       <SegmentedControl<SmartFolderMatch>
-        variant="inline"
+        variant="primary"
+        size="compact"
+        inline
         testId={`smart-folder-${field}`}
         name={field}
         label={groupLabel}
@@ -353,7 +355,9 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
             <FormRow label="Read status" startsGroup>
               {({ labelId }) => (
                 <SegmentedControl<"" | "unread" | "read">
-                  variant="inline"
+                  variant="primary"
+                  size="compact"
+                  inline
                   testId="smart-folder-read-status"
                   name="read-status"
                   labelledBy={labelId}

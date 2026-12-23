@@ -129,7 +129,7 @@ IPC, embedding ranking, or native WebKit focus and pointer behavior.
 ## Titlebar pointer access
 
 The titlebar is the window's drag surface. It is as tall as a toolbar row: the
-`--toolbar-inset-top` inset, a `2rem` control, and the `0.625rem` below it.
+`--toolbar-inset-top` inset, a control of `--toolbar-control-size`, and the `0.5rem` below it.
 Application columns overlap it through the app's negative top margin. It uses
 stacking level 2 to receive pointer input above the positioned columns and
 inline article modal, so every control in that row must sit above it: toolbar,

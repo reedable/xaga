@@ -1,21 +1,41 @@
-/* A segmented control: a track with a filled active segment. */
+/* A segmented control: a track with a filled active segment. The track is the
+   surface of the toolbar capsules, with the fill set in from its edge. */
 .Segments {
-  background-color: var(--system-control);
-  border-radius: var(--radius-control);
+  --track: var(--system-toolbar-control);
+  --radius: var(--radius-capsule);
+  --inset: 0.125rem;
+
+  background-color: var(--track);
+  border-radius: var(--radius);
+  box-shadow: var(--control-shadow);
   display: flex;
+  outline: 0.0625rem solid var(--control-border);
+  outline-offset: -0.0625rem;
   position: relative;
 }
 
-/* Every label on the accent, clipped to the active segment. As the window slides,
+.Primary {
+  --fill: var(--control-accent);
+  --on-fill: var(--on-accent);
+}
+
+/* As in Calendar's toolbar. */
+.Secondary {
+  --fill: linear-gradient(var(--system-control-off), var(--system-control-off))
+    var(--track);
+  --on-fill: var(--text-primary);
+}
+
+/* Every label on the fill, clipped to the active segment. As the window slides,
    each letter changes color where its edge passes, not all at once. */
 .Active {
   --start: calc(var(--segment-index, 0) * 100% / var(--segment-count, 3));
   --size: calc(100% / var(--segment-count, 3));
 
-  background-color: var(--control-accent);
+  background: var(--fill);
   clip-path: inset(
-    0 calc(100% - var(--start) - var(--size)) 0 var(--start) round
-      var(--radius-control)
+    var(--inset) calc(100% - var(--start) - var(--size) + var(--inset))
+      var(--inset) calc(var(--start) + var(--inset)) round var(--radius)
   );
   display: flex;
   inset: 0;
@@ -27,7 +47,7 @@
   }
 
   span {
-    color: var(--on-accent);
+    color: var(--on-fill);
     flex: 1;
     min-width: 0;
     text-align: center;
@@ -70,8 +90,8 @@
   }
 
   span {
-    border-radius: var(--radius-control);
-    color: var(--text-secondary);
+    border-radius: var(--radius);
+    color: var(--text-primary);
   }
 
   &:focus-visible {
@@ -91,10 +111,17 @@
   padding-block: 0;
 }
 
+/* As in Mail's forms: the flat gray track of the other form controls. */
 .Inline {
+  --track: var(--system-control);
+  --radius: var(--radius-control);
+  --inset: 0rem;
+
+  box-shadow: none;
   display: inline-grid;
   grid-auto-columns: 1fr;
   grid-auto-flow: column;
+  outline: none;
   width: fit-content;
 
   .Active span,
@@ -102,17 +129,14 @@
     padding-inline: 0.75rem;
     white-space: nowrap;
   }
+}
 
-  .Segment input:enabled + span {
-    color: var(--text-primary);
-  }
-
+.Primary {
   /* As in Mail, a line parts two segments unless one of them is filled. */
   .Segment + .Segment::before {
     background-color: var(--separator);
     content: "";
-    height: 0.875rem;
-    inset-block-start: 0.3125rem;
+    inset-block: 0.25rem;
     inset-inline-start: 0;
     position: absolute;
     width: 0.0625rem;

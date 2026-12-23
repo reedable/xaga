@@ -43,14 +43,16 @@ Use the variable whose role matches the surface rather than repeating its value:
   window background, as a macOS sheet does. Notifications use this color too.
 - `--system-field` for text fields.
 - `--system-control` for the fill of a push button, dropdown, or stepper, and the
-  track of a segmented control.
-- `--system-toolbar-control` for toolbar capsules, round toolbar buttons, and the
-  controls of the Sidebar's filter panel.
-- `--system-control-off` for the track of a switch that is off.
+  track of a segmented control in a form.
+- `--system-toolbar-control` for toolbar capsules, round toolbar buttons, the track
+  of a segmented control outside a form, and the controls of the Sidebar's filter panel.
+- `--system-control-off` for the track of a switch that is off, a toolbar button that
+  is on, and the chosen segment of a `secondary` segmented control.
 - `--system-control-destructive` for the fill of a button that deletes data, with
   `--on-destructive` for its text. Use `--destructive` for red text elsewhere,
   and `--warning` for a warning icon.
-- `--control-accent` for the fill of a default button, a selected segment, a
+- `--control-accent` for the fill of a default button, the chosen segment of a
+  `primary` segmented control, a
   switch that is on, or the highlighted item in a menu, with `--on-accent` for text and icons on it.
 - `--link` for link text.
 - `--focus-ring` for every keyboard focus ring.
@@ -61,7 +63,14 @@ Use the variable whose role matches the surface rather than repeating its value:
 capsules, which have no macOS color that CSS can use.
 
 Use `SegmentedControl` for every segmented control. It is a radio group, or tabs when
-each choice shows a panel, and it slides the accent under the labels.
+each choice shows a panel, and it slides the fill under the labels.
+
+- `variant` sets the fill of the chosen segment: gray for `secondary`, the default, as
+  in Calendar's toolbar, or the accent for `primary`. The Sidebar's collection filter
+  and the choices in a form are `primary`.
+- `size` is `standard` or `compact`, the `1.5rem` height of a regular control.
+- `inline` fits the control in a line of a form: it is only as wide as its choices, and
+  its track is flat and gray like the other form controls.
 
 `src-tauri/src/theme.rs` repeats the window background because it paints the
 window before any stylesheet loads. Change both together.
@@ -199,7 +208,7 @@ module.
   sizes small, regular, and large: heights of `1.25rem`, `1.5rem`, and
   `1.75rem`, with `0.8125rem` text from regular up.
 - `IconButton` is square at `1.5rem` (`small`), `1.75rem` (`medium`), and
-  `2rem` (`large`). Toolbar buttons use `large`.
+  `2.25rem` (`large`). Toolbar buttons use `large`, which is `--toolbar-control-size`.
 - Small and regular buttons are rounded rectangles and large ones are capsules,
   as in macOS 27.
 - A button has a flat fill and no ripple, hover change, or bold text. It darkens
@@ -218,7 +227,8 @@ means, following the roles in Apple's Human Interface Guidelines:
 | `plain`       | No fill                | An icon inside a field, a row, or a toolbar capsule. The default for an icon-only button.  |
 | `link`        | Accent text, no fill   | An inline action such as "Learn more".                                                     |
 
-Set `selected` while a button's panel or option is on; it fills with the accent.
+Set `selected` while a button's panel or option is on; it fills with gray, as in
+Calendar.
 `src/theme/buttonVariants.ts` defines the look of each variant.
 
 - The sidebar section header is a `ToggleButton` styled as a list row; it keeps

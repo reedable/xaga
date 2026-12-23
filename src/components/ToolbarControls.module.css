@@ -7,12 +7,12 @@
 .Capsule {
   align-items: center;
   background-color: var(--system-toolbar-control);
-  /* Half the 2rem height, so the ends are concentric with the round buttons. */
-  border-radius: 1rem;
+  /* Half the height, so the ends are concentric with the round buttons. */
+  border-radius: calc(var(--toolbar-control-size) / 2);
   box-shadow: var(--control-shadow);
   box-sizing: border-box;
   display: inline-flex;
-  min-height: 2rem;
+  min-height: var(--toolbar-control-size);
   padding: 0;
   position: relative;
 
