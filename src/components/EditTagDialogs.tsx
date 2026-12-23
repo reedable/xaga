@@ -1,6 +1,4 @@
 import {
-  Box,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -8,7 +6,10 @@ import {
   TextField,
   useMediaQuery,
 } from "@mui/material";
+import { Sheet } from "./controls/Sheet";
+import { AlertDialog } from "./controls/AlertDialog";
 import { Button } from "./controls/Button";
+import { DialogForm, FormRow } from "./controls/DialogForm";
 import { useContext, useRef, useState } from "react";
 import type { Tag } from "../domain";
 import { usePlatform } from "../platform/Platform";
@@ -207,7 +208,7 @@ export function EditTagDialogs({
   }
   return (
     <>
-      <Dialog
+      <AlertDialog
         transitionDuration={animate ? undefined : 0}
         open={open && phase === "delete"}
         onClose={close}
@@ -217,7 +218,7 @@ export function EditTagDialogs({
         aria-labelledby={`delete-${tag.id}`}
         aria-describedby={`delete-description-${tag.id}`}
       >
-        <DialogTitle id={`delete-${tag.id}`}>Delete tag</DialogTitle>
+        <DialogTitle id={`delete-${tag.id}`}>Delete Tag?</DialogTitle>
         <DialogContent>
           <DialogContentText id={`delete-description-${tag.id}`}>
             Delete “{tag.title}” and its article and annotation assignments?
@@ -245,16 +246,19 @@ export function EditTagDialogs({
           </Button>
           <Button
             data-testid="delete"
-            color="error"
+            variant="destructive"
             disabled={saving || busy || readOnly || !impact}
             onClick={() => void confirmDelete()}
           >
             Delete
           </Button>
         </DialogActions>
-      </Dialog>
-      <Dialog
+      </AlertDialog>
+      <Sheet
+        kind="editor"
         transitionDuration={animate ? undefined : 0}
+        // The merge question is an alert in the place of the form.
+        data-alert={destination ? "" : undefined}
         open={open && phase === "edit"}
         onClose={close}
         disableRestoreFocus
@@ -280,7 +284,7 @@ export function EditTagDialogs({
           }
         >
           <DialogTitle id={`rename-${tag.id}`}>
-            {destination ? "Merge tags" : "Edit tag"}
+            {destination ? "Merge Tags?" : "Edit Tag"}
           </DialogTitle>
           <DialogContent>
             {destination ? (
@@ -306,36 +310,39 @@ export function EditTagDialogs({
                 />
               </>
             ) : (
-              <>
-                <TextField
-                  autoFocus
-                  margin="dense"
-                  label="Tag name"
-                  fullWidth
-                  value={name}
-                  disabled={saving}
-                  error={!!error}
-                  helperText={error || undefined}
-                  onChange={(event) => {
-                    setName(event.target.value);
-                    setError("");
-                  }}
+              <DialogForm>
+                <FormRow label="Tag name">
+                  {({ id }) => (
+                    <TextField
+                      id={id}
+                      autoFocus
+                      fullWidth
+                      value={name}
+                      disabled={saving}
+                      error={!!error}
+                      helperText={error || undefined}
+                      onChange={(event) => {
+                        setName(event.target.value);
+                        setError("");
+                      }}
+                    />
+                  )}
+                </FormRow>
+
+                <ShortcutDestination
+                  value={shortcut.value}
+                  favorited={shortcut.favorited}
+                  onChange={shortcut.change}
+                  disabled={saving || busy || readOnly}
                 />
-                <Box sx={{ mt: 2 }}>
-                  <ShortcutDestination
-                    value={shortcut.value}
-                    onChange={shortcut.change}
-                    disabled={saving || busy || readOnly}
-                  />
-                </Box>
-              </>
+              </DialogForm>
             )}
           </DialogContent>
           <DialogActions>
             {!destination && (
               <Button
                 data-testid="delete-tag"
-                color="error"
+                variant="destructive"
                 disabled={saving || busy || readOnly}
                 sx={{ mr: "auto" }}
                 onClick={() => {
@@ -355,6 +362,7 @@ export function EditTagDialogs({
               Cancel
             </Button>
             <Button
+              variant="primary"
               data-testid={destination ? "merge" : "rename"}
               type="submit"
               disabled={
@@ -368,7 +376,7 @@ export function EditTagDialogs({
             </Button>
           </DialogActions>
         </form>
-      </Dialog>
+      </Sheet>
     </>
   );
 }

@@ -7,13 +7,13 @@ import { getLayoutWidth } from "./utils/layoutWidth";
 import {
   Modal,
   Collapse,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
 } from "@mui/material";
 import { IconButton } from "./components/controls/IconButton";
+import { AlertDialog } from "./components/controls/AlertDialog";
 import { Button } from "./components/controls/Button";
 import {
   useCallback,
@@ -455,11 +455,11 @@ export function AppLayout({
           onDelete={handleDeleteFeed}
         />
 
-        <Dialog
+        <AlertDialog
           open={clearHistoryOpen}
           onClose={() => setClearHistoryOpen(false)}
         >
-          <DialogTitle>Clear Website Data</DialogTitle>
+          <DialogTitle>Clear website data?</DialogTitle>
           <DialogContent>
             <DialogContentText>
               This will clear all cookies and website data from external sites
@@ -475,7 +475,7 @@ export function AppLayout({
               Cancel
             </Button>
             <Button
-              color="error"
+              variant="destructive"
               onClick={async () => {
                 await platform.clearWebviewHistory();
                 setClearHistoryOpen(false);
@@ -484,7 +484,7 @@ export function AppLayout({
               Clear Website Data
             </Button>
           </DialogActions>
-        </Dialog>
+        </AlertDialog>
       </div>
     </ReadingPaneContext.Provider>
   );

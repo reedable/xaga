@@ -2,13 +2,13 @@ import { onArticleMoved } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
 import {
   Collapse,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
   LinearProgress,
 } from "@mui/material";
+import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
 import {
   forwardRef,
@@ -75,6 +75,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
 
     const {
       themeMode,
+      xagaColors,
       htmlReaderFontFamily,
       htmlReaderFontSize,
       htmlReaderLineHeight,
@@ -107,12 +108,14 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     const htmlReaderStyle: HtmlReaderStyle = useMemo(
       () => ({
         themeMode,
+        palette: { xaga: xagaColors },
         fontFamily: htmlReaderFontFamily,
         fontSize: htmlReaderFontSize,
         lineHeight: htmlReaderLineHeight,
       }),
       [
         themeMode,
+        xagaColors,
         htmlReaderFontFamily,
         htmlReaderFontSize,
         htmlReaderLineHeight,
@@ -462,7 +465,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           </div>
         </div>
 
-        <Dialog
+        <AlertDialog
           open={pendingUpdate !== null}
           onClose={() => setPendingUpdate(null)}
         >
@@ -482,12 +485,12 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
             <Button
               data-testid="update-article"
               onClick={handleConfirmUpdate}
-              variant="contained"
+              variant="primary"
             >
               Update
             </Button>
           </DialogActions>
-        </Dialog>
+        </AlertDialog>
       </>
     );
   }

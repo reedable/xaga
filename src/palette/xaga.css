@@ -1,0 +1,13 @@
+/* Xaga's changes to the macOS colors, dialog widths, and spacing.
+   Empty until the macOS styling is settled.
+
+   Override a variable from macos.css here: a color for one theme at a time, and
+   a width or spacing for both.
+
+   html[data-palette~="xaga"][data-theme="dark"] {
+     --text-secondary: ...;
+   }
+
+   html[data-palette~="xaga"] {
+     --space-group: ...;
+   } */

@@ -1,6 +1,5 @@
 import { useId } from "react";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -10,6 +9,8 @@ import {
   ListItemButton,
   ListItemText,
 } from "@mui/material";
+import { AlertDialog } from "../controls/AlertDialog";
+import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import type { Topic } from "../../types";
 
@@ -26,15 +27,14 @@ export default function SimilarTopicsDialog({
 }) {
   const titleId = useId();
 
-  return (
-    <Dialog
-      data-testid="similar-topics-warning"
-      open
-      onClose={onDismiss}
-      aria-labelledby={titleId}
-      fullWidth
-      maxWidth="sm"
-    >
+  const dialog = {
+    "data-testid": "similar-topics-warning",
+    open: true,
+    onClose: onDismiss,
+    "aria-labelledby": titleId,
+  };
+  const content = (
+    <>
       <DialogTitle id={titleId}>
         {matches ? "Similar Topics" : "Similarity check unavailable"}
       </DialogTitle>
@@ -71,11 +71,19 @@ export default function SimilarTopicsDialog({
         <Button
           data-testid="create-topic-anyway"
           onClick={onConfirm}
-          variant="contained"
+          variant="primary"
         >
           Create anyway
         </Button>
       </DialogActions>
-    </Dialog>
+    </>
+  );
+  // Without matches there is only a message.
+  return matches ? (
+    <Sheet kind="report" {...dialog}>
+      {content}
+    </Sheet>
+  ) : (
+    <AlertDialog {...dialog}>{content}</AlertDialog>
   );
 }

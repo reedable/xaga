@@ -15,6 +15,7 @@ pub(crate) const DEFAULT_LOAD_REMOTE_IMAGE: bool = false;
 pub(crate) const DEFAULT_PUBLISHER_JAVASCRIPT_ALLOWED: bool = false;
 pub(crate) const DEFAULT_INDEXED_DB_ALLOWED: bool = false;
 pub(crate) const DEFAULT_HTML_READER_VIEW: &str = "summary";
+pub(crate) const DEFAULT_XAGA_COLORS: bool = true;
 
 pub(crate) const DEFAULT_LOADER_TIMEOUT_SECS: u64 = 10;
 pub(crate) const DEFAULT_FEED_TIMEOUT_SECS: u64 = 10;
@@ -27,6 +28,9 @@ pub(crate) const DEFAULT_IMPORT_MAX_BYTES: u64 = 64 * 1024 * 1024;
 pub(crate) struct UserSettings {
     pub(crate) library: Option<String>,
     pub(crate) theme: Option<String>,
+    /// Whether Xaga's accessibility changes apply over the macOS colors.
+    /// Defaults to true if absent.
+    pub(crate) xaga_colors: Option<bool>,
     /// Minimum cosine similarity for the Inspector Topics view.
     pub(crate) inspector_topic_similarity_threshold: Option<f32>,
     pub(crate) model_download_prompt: Option<bool>,
@@ -400,6 +404,7 @@ pub(crate) fn refresh_state_from_settings(state: &AppState, s: &UserSettings) {
     *state.easyprivacy_refresh_days.write().unwrap() = s.easyprivacy_refresh_days();
     let s = s.clone();
     *state.theme.write().unwrap() = s.theme.unwrap_or_else(|| "auto".to_string());
+    *state.xaga_colors.write().unwrap() = s.xaga_colors.unwrap_or(DEFAULT_XAGA_COLORS);
     *state.model_download_prompt.write().unwrap() = s.model_download_prompt.unwrap_or(true);
     *state.refresh_on_startup.write().unwrap() = s.refresh_on_startup.unwrap_or(false);
     *state.loader_timeout_secs.write().unwrap() =

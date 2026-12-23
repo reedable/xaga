@@ -40,13 +40,24 @@
     display: flex;
     flex-direction: column;
     /* The same height as the Sidebar and reading pane toolbars. */
-    padding: var(--toolbar-inset-top) 0 0.625rem 0;
+    padding-top: var(--toolbar-inset-top);
+    /* What is left of the title bar strip and its rule below a 2rem control. */
+    --strip-end: calc(
+      var(--toolbar-height) + 0.0625rem - var(--toolbar-inset-top) - 2rem
+    );
+    /* The title bar strip and its rule line up with the reading pane's toolbar.
+       A collection selector below the strip sits on the content. */
+    background:
+      linear-gradient(var(--border-color) 0 0) 0 var(--toolbar-height) / 100%
+        0.0625rem no-repeat,
+      linear-gradient(var(--system-titlebar-background) 0 0) 0 0 / 100%
+        var(--toolbar-height) no-repeat;
 
     .HeadingWrapper {
       /* The heading and the selector stack while one collapses over the other. */
       display: flex;
       flex-direction: column;
-      min-height: 2rem;
+      min-height: calc(2rem + var(--strip-end));
       padding: 0 0.75rem 0 1.25rem;
       width: 100%;
 
@@ -54,6 +65,7 @@
         align-items: center;
         display: flex;
         min-height: 2rem;
+        padding-bottom: var(--strip-end);
       }
 
       /* Keep interactive controls above the overlapping titlebar drag surface. */
@@ -84,13 +96,15 @@
       .HeadingControl {
         display: flex;
         flex-direction: column;
+        gap: var(--space-row);
+        padding-bottom: var(--space-row);
         width: 100%;
 
         /* Edit, Refresh and the Sidebar toggle share one ToolbarCapsule, over
            the titlebar's drag surface. */
         .ButtonGroup {
           align-self: flex-end;
-          margin: 0 0.25rem 0 0;
+          margin: 0 0.25rem var(--strip-end) 0;
           z-index: 10;
         }
       }
@@ -99,7 +113,7 @@
         flex-grow: 1;
         /* The list's content edges: the wrapper's 1.25rem left padding and
            0.75rem right padding plus this margin, as for the sort and rows. */
-        margin: 0.5rem 0.5rem 0.25rem 0;
+        margin-right: 0.5rem;
       }
 
       .RefreshButton {
@@ -109,6 +123,11 @@
           animation: rotate 1s linear infinite;
         }
       }
+    }
+
+    /* Below the heading, the sort needs the space that the selector has. */
+    &:has(.SortSelect) .HeadingRow {
+      padding-bottom: calc(var(--strip-end) + var(--space-row));
     }
 
     .FilterButtonGroup {
@@ -128,7 +147,7 @@
 
     /* The sort control fits its label; Dropdown owns its look. */
     .SortSelect {
-      margin: 0.75rem 1.25rem 0;
+      margin: 0 1.25rem var(--space-row);
 
       :global(.MuiFormControl-root) {
         width: auto;

@@ -1,21 +1,19 @@
-/* A segmented control: a recessed track with a raised active segment. */
+/* A segmented control: a track with a filled active segment. */
 .Segments {
-  background-color: var(--fill-control-track);
-  border-radius: var(--radius-capsule);
+  background-color: var(--system-control);
+  border-radius: var(--radius-control);
   display: flex;
-  padding: 0.125rem;
   position: relative;
 
   /* The active segment's thumb slides to the chosen segment. */
   &::before {
-    background-color: var(--fill-control-active);
-    border-radius: var(--radius-capsule);
-    box-shadow: var(--control-shadow);
+    background-color: var(--control-accent);
+    border-radius: var(--radius-control);
     content: "";
-    inset: 0.125rem auto 0.125rem 0.125rem;
+    inset: 0 auto 0 0;
     position: absolute;
     transform: translateX(calc(var(--segment-index, 0) * 100%));
-    width: calc((100% - 0.25rem) / var(--segment-count, 3));
+    width: calc(100% / var(--segment-count, 3));
 
     @media (prefers-reduced-motion: no-preference) {
       transition: transform 0.2s ease;
@@ -44,7 +42,7 @@
 
   span {
     display: block;
-    border-radius: var(--radius-capsule);
+    border-radius: var(--radius-control);
     color: var(--text-secondary);
     font-size: 0.8125rem;
     font-weight: 500;
@@ -56,11 +54,11 @@
   }
 
   input:checked + span {
-    color: inherit;
+    color: var(--on-accent);
   }
 
   input:focus-visible + span {
-    outline: 0.125rem solid var(--accent);
+    outline: 0.125rem solid var(--focus-ring);
     outline-offset: 0.0625rem;
   }
 }

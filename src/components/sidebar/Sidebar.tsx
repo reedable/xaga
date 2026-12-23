@@ -237,6 +237,7 @@ export function Sidebar({
 
   const listSelector = (
     <Dropdown<ListType>
+      large
       fullWidth
       aria-label="Collection list"
       data-testid="sidebar-list-selector"

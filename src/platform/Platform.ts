@@ -455,6 +455,9 @@ export interface Platform {
   ): Promise<UnlistenFn>;
   getShowSidebar(): Promise<boolean>;
   setShowSidebar(value: boolean): Promise<void>;
+  /** Whether Xaga's accessibility changes apply over the macOS colors. */
+  getXagaColors(): Promise<boolean>;
+  setXagaColors(value: boolean): Promise<void>;
 
   // Events
   onOpenLibrary(callback: () => void): Promise<UnlistenFn>;
@@ -624,6 +627,7 @@ export interface Platform {
   onThemeChangedFromSettings(
     callback: (theme: string) => void
   ): Promise<UnlistenFn>;
+  onXagaColorsChanged(callback: (value: boolean) => void): Promise<UnlistenFn>;
   onHtmlReaderFontFamilyChanged(
     callback: (value: string) => void
   ): Promise<UnlistenFn>;

@@ -99,6 +99,7 @@ pub(crate) struct AppState {
     /// reference-counted so settings writes and the model download never self-contend.
     pub(crate) account_lock: Arc<Mutex<AccountLock>>,
     pub(crate) theme: Arc<RwLock<String>>,
+    pub(crate) xaga_colors: Arc<RwLock<bool>>,
     pub(crate) refresh_on_startup: Arc<RwLock<bool>>,
     pub(crate) loader_timeout_secs: Arc<RwLock<u64>>,
     pub(crate) feed_timeout_secs: Arc<RwLock<u64>>,

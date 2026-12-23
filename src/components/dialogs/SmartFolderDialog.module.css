@@ -1,57 +1,47 @@
-.Title {
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
-}
-
-.Alert {
-  margin-top: 0.75rem;
-}
-
-/* A label beside its control; the label lines up with the control's first line. */
-.Row {
-  align-items: start;
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: 6.5rem minmax(0, 1fr);
-  margin-top: 1rem;
-}
-
-.Label {
-  font-weight: 500;
-  padding-top: 0.5rem;
-}
-
-.Control {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
 .Match {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-related);
+}
+
+.Match .Clear {
+  margin-inline-start: auto;
 }
 
 .Segmented {
-  border: 0.0625rem solid;
-  border-radius: 0.5rem;
+  background-color: var(--system-control);
+  border-radius: var(--radius-control);
   display: inline-flex;
-  padding: 0.1875rem;
   width: fit-content;
 }
 
 .Segment {
-  border-radius: 0.375rem;
+  align-items: center;
+  border-radius: var(--radius-control);
   cursor: pointer;
+  display: inline-flex;
+  height: 1.5rem;
   outline: 0.125rem solid transparent;
   outline-offset: 0.0625rem;
-  padding: 0.25rem 0.75rem;
+  padding: 0 0.75rem;
   position: relative;
   white-space: nowrap;
+}
+
+/* As in Mail, a line parts two segments unless one of them is filled. */
+.Segment + .Segment::before {
+  background-color: var(--separator);
+  content: "";
+  height: 0.875rem;
+  inset-inline-start: 0;
+  position: absolute;
+  width: 0.0625rem;
+}
+
+.Segment:has(input:checked)::before,
+.Segment:has(input:checked) + .Segment::before {
+  display: none;
 }
 
 /* Transparent but still a focusable, announced radio. It covers its segment, so
@@ -67,32 +57,30 @@
   z-index: 1;
 }
 
+/* Each button is 4 pt wider than its color on every side, for the ring and an
+   easier target. The negative margin lines the first color up with the column. */
 .Swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: calc(var(--space-related) / 2);
+  margin-inline-start: -0.25rem;
 }
 
 /* The button is the focus and click target; the span inside it shows the color. */
 .SwatchButton {
-  height: 2rem;
-  width: 2rem;
+  height: 1.5rem;
+  width: 1.5rem;
 }
 
 .Swatch {
   background: var(--color-icon);
   border-radius: 50%;
-  height: 1.5rem;
-  width: 1.5rem;
+  height: 1rem;
+  width: 1rem;
 }
 
 /* A chosen color is ringed, so the choice does not rely on color alone. */
 .SwatchButton[aria-pressed="true"] .Swatch {
   outline: 0.125rem solid currentColor;
   outline-offset: 0.125rem;
-}
-
-.Actions {
-  gap: 0.5rem;
-  padding: 1rem 1.5rem;
 }

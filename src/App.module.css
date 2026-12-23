@@ -11,6 +11,6 @@
 }
 
 .ErrorConsolePaper:global(.MuiDialog-paper) {
-  background-color: var(--lightest-gray, #fff);
-  color: var(--dark-gray, #333);
+  background-color: var(--system-window-background);
+  color: var(--text-primary);
 }

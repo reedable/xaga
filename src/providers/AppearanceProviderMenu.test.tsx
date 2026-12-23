@@ -7,19 +7,21 @@ import ErrorSinkContext from "./ErrorSinkContext";
 import { AppearanceProvider } from "./AppearanceProvider";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-it("lets the console follow saved theme changes without subscribing to menu writes", async () => {
+it("lets the console follow saved appearance changes without subscribing to menu writes", async () => {
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
     removeEventListener() {},
   }));
   let themeChanged = (_theme: string) => {};
+  let xagaColorsChanged = (_value: boolean) => {};
   const subscribe = vi.fn(async () => () => {});
   const save = vi.fn();
   const platform = {
     getTheme: async () => "light",
     getSystemAccent: async () => null,
     getShowSidebar: async () => true,
+    getXagaColors: async () => true,
     getHtmlReaderView: async () => "summary",
     getHtmlReaderPrefs: async () => ({
       fontFamily: "system",
@@ -31,6 +33,10 @@ it("lets the console follow saved theme changes without subscribing to menu writ
     onShowSidebar: subscribe,
     onThemeChangedFromSettings: async (callback: (value: string) => void) => {
       themeChanged = callback;
+      return () => {};
+    },
+    onXagaColorsChanged: async (callback: (value: boolean) => void) => {
+      xagaColorsChanged = callback;
       return () => {};
     },
     onHtmlReaderViewChangedFromSettings: async () => () => {},
@@ -65,6 +71,9 @@ it("lets the console follow saved theme changes without subscribing to menu writ
     expect(document.documentElement.dataset.theme).toBe("light");
     await act(async () => themeChanged("dark"));
     expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.dataset.palette).toBe("macos xaga");
+    await act(async () => xagaColorsChanged(false));
+    expect(document.documentElement.dataset.palette).toBe("macos");
     expect(subscribe).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
   } finally {

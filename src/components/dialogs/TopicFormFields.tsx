@@ -1,6 +1,7 @@
 /* oxlint-disable react/only-export-components -- the form hook and fields are one shared unit */
 import { Add, Remove } from "@mui/icons-material";
-import { Box, TextField, Typography } from "@mui/material";
+import { Box, TextField } from "@mui/material";
+import { FormRow } from "../controls/DialogForm";
 import { IconButton } from "../controls/IconButton";
 import { useCallback, useState } from "react";
 import ShortcutDestination, {
@@ -88,75 +89,78 @@ export function TopicFormFields({
 
   return (
     <>
-      <TextField
-        name="topic-title"
-        label="Title"
-        value={form.title}
-        onChange={(event) => form.setTitle(event.target.value)}
-        required
-        autoFocus={autoFocus}
-        disabled={busy || entitySaved}
-        fullWidth
-      />
-      <TextField
-        data-testid="topic-summary"
-        label="Description"
-        value={form.summary}
-        onChange={(event) => form.setSummary(event.target.value)}
-        multiline
-        minRows={4}
-        disabled={busy || entitySaved}
-        fullWidth
-      />
+      <FormRow label="Title">
+        {({ id }) => (
+          <TextField
+            id={id}
+            name="topic-title"
+            value={form.title}
+            onChange={(event) => form.setTitle(event.target.value)}
+            required
+            autoFocus={autoFocus}
+            disabled={busy || entitySaved}
+            fullWidth
+          />
+        )}
+      </FormRow>
+      <FormRow label="Keywords">
+        {({ id }) => (
+          <TextField
+            id={id}
+            data-testid="topic-summary"
+            value={form.summary}
+            onChange={(event) => form.setSummary(event.target.value)}
+            multiline
+            minRows={5}
+            disabled={busy || entitySaved}
+            fullWidth
+          />
+        )}
+      </FormRow>
+      <FormRow label="Similarity threshold">
+        {({ id }) => (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+            <IconButton
+              title="Decrease threshold"
+              size="small"
+              onClick={decrement}
+              disabled={busy || entitySaved}
+              aria-label="Decrease threshold"
+            >
+              <Remove fontSize="small" />
+            </IconButton>
+
+            <TextField
+              id={id}
+              value={form.thresholdString}
+              onChange={(event) => form.setThresholdString(event.target.value)}
+              onBlur={() =>
+                form.setThresholdString(form.parseThreshold().toFixed(2))
+              }
+              size="small"
+              disabled={busy || entitySaved}
+              sx={{ width: "4rem" }}
+              slotProps={{ htmlInput: { style: { textAlign: "center" } } }}
+            />
+
+            <IconButton
+              title="Increase threshold"
+              size="small"
+              onClick={increment}
+              disabled={busy || entitySaved}
+              aria-label="Increase threshold"
+            >
+              <Add fontSize="small" />
+            </IconButton>
+          </Box>
+        )}
+      </FormRow>
       <ShortcutDestination
         value={shortcut.value}
+        favorited={shortcut.favorited}
         onChange={shortcut.change}
         disabled={busy}
       />
-      <Box>
-        <Typography
-          data-testid="topic-similarity"
-          variant="caption"
-          color="text.secondary"
-          sx={{ display: "block" }}
-          gutterBottom
-        >
-          Similarity threshold
-        </Typography>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <IconButton
-            title="Decrease threshold"
-            size="small"
-            onClick={decrement}
-            disabled={busy || entitySaved}
-            aria-label="Decrease threshold"
-          >
-            <Remove fontSize="small" />
-          </IconButton>
-
-          <TextField
-            value={form.thresholdString}
-            onChange={(event) => form.setThresholdString(event.target.value)}
-            onBlur={() =>
-              form.setThresholdString(form.parseThreshold().toFixed(2))
-            }
-            size="small"
-            disabled={busy || entitySaved}
-            sx={{ width: "5rem" }}
-            slotProps={{ htmlInput: { style: { textAlign: "center" } } }}
-          />
-
-          <IconButton
-            title="Increase threshold"
-            size="small"
-            onClick={increment}
-            disabled={busy || entitySaved}
-            aria-label="Increase threshold"
-          >
-            <Add fontSize="small" />
-          </IconButton>
-        </Box>
-      </Box>
     </>
   );
 }

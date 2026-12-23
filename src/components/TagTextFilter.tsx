@@ -1,4 +1,4 @@
-import { Clear } from "@mui/icons-material";
+import { Cancel } from "@mui/icons-material";
 import { Autocomplete, Chip, InputAdornment, TextField } from "@mui/material";
 import { IconButton } from "./controls/IconButton";
 import type { Ref } from "react";
@@ -62,7 +62,9 @@ export default function TagTextFilter({
                   onClick={() => onTextChange("")}
                   edge="end"
                 >
-                  <Clear fontSize="small" />
+                  <Cancel
+                    sx={{ color: "text.secondary", fontSize: "1.125rem" }}
+                  />
                 </IconButton>
               </InputAdornment>
             ) : null,

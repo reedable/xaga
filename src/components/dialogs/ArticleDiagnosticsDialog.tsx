@@ -1,10 +1,10 @@
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Typography,
 } from "@mui/material";
+import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { useCallback, useEffect, useState } from "react";
 import { usePlatform } from "../../platform/Platform";
@@ -56,10 +56,10 @@ export default function ArticleDiagnosticsDialog({
   }, [diagnostic]);
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Loading diagnostics</DialogTitle>
+    <Sheet kind="report" open={open} onClose={onClose}>
+      <DialogTitle>Loading Diagnostics</DialogTitle>
       <DialogContent>
-        <Typography variant="body2">
+        <Typography variant="inherit">
           {diagnostic
             ? `Attempt ${diagnostic.id}`
             : "No recent diagnostic record available."}
@@ -69,16 +69,16 @@ export default function ArticleDiagnosticsDialog({
             (event) => event.outcome === "failed" || event.outcome === "warning"
           )
           .map((event, index) => (
-            <Typography key={index} variant="body2" sx={{ mt: 1 }}>
+            <Typography key={index} variant="inherit" sx={{ mt: 1 }}>
               {event.step.replaceAll("_", " ")}: {event.code || event.outcome} (
               {event.elapsedMs} ms)
             </Typography>
           ))}
-        <Typography variant="body2" sx={{ mt: 2 }}>
+        <Typography variant="inherit" sx={{ mt: 2 }}>
           {diagnostic?.events.some((event) => event.download) &&
             "Download diagnostics include URLs, query parameters, and local paths. Review before sharing."}
         </Typography>
-        <Typography role="status" variant="body2" sx={{ mt: 2 }}>
+        <Typography role="status" variant="inherit" sx={{ mt: 2 }}>
           {status}
         </Typography>
       </DialogContent>
@@ -94,6 +94,6 @@ export default function ArticleDiagnosticsDialog({
           Close
         </Button>
       </DialogActions>
-    </Dialog>
+    </Sheet>
   );
 }

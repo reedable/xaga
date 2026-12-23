@@ -86,6 +86,29 @@ pub async fn set_theme(
 }
 
 #[tauri::command]
+pub async fn get_xaga_colors(state: State<'_, AppState>) -> Result<bool, AppError> {
+    Ok(*state.xaga_colors.read().unwrap())
+}
+
+#[tauri::command]
+pub async fn set_xaga_colors(
+    value: bool,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), AppError> {
+    match update_settings(&state, |s| s.xaga_colors = Some(value))? {
+        SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
+        SettingsOutcome::Written(_) => {
+            *state.xaga_colors.write().unwrap() = value;
+            if let Some(main) = app.get_webview_window("main") {
+                crate::events::emit_app(&main, crate::events::AppEvent::SettingsXagaColors(value));
+            }
+            Ok(())
+        }
+    }
+}
+
+#[tauri::command]
 pub(crate) fn get_model_download_prompt(state: State<'_, AppState>) -> bool {
     *state.model_download_prompt.read().unwrap()
 }

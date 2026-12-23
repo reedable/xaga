@@ -1,13 +1,12 @@
 .SearchInput {
   align-items: center;
-  background-color: var(--background-color);
   display: flex;
 
   .TextField {
     width: 100%;
   }
 
-  fieldset {
+  :global(.MuiOutlinedInput-root) {
     border-radius: 21px;
   }
 }

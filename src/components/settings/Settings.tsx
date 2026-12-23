@@ -1,4 +1,10 @@
-import { List, ListItemButton, ListItemText } from "@mui/material";
+import {
+  BackHand,
+  Contrast,
+  Lock,
+  Settings as SettingsIcon,
+} from "@mui/icons-material";
+import { useEffect } from "react";
 import {
   Navigate,
   Route,
@@ -6,6 +12,9 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
+import { usePlatform } from "../../platform/Platform";
+import { windowDragHandlers } from "../../utils/windowDrag";
+import { ToolbarTabs } from "../controls/ToolbarTabs";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { PrivacySettings } from "./PrivacySettings";
@@ -15,48 +24,50 @@ import { SettingsSaveProvider } from "./SettingsSaveProvider";
 import { SecuritySettings } from "./SecuritySettings";
 import { FetchSettingsProvider } from "./FetchSettingsProvider";
 
-const SECTIONS = [
-  { path: "general", label: "General" },
-  { path: "appearance", label: "Appearance" },
-  { path: "privacy", label: "Privacy" },
-  { path: "security", label: "Security" },
-];
+const PANES = [
+  { id: "general", label: "General", Icon: SettingsIcon },
+  { id: "appearance", label: "Appearance", Icon: Contrast },
+  { id: "privacy", label: "Privacy", Icon: BackHand },
+  { id: "security", label: "Security", Icon: Lock },
+].map((pane) => ({ ...pane, testId: `settings-${pane.id}` }));
 
 export function Settings() {
+  const platform = usePlatform();
   const navigate = useNavigate();
   const location = useLocation();
-  const activeSection = location.pathname.split("/").pop();
+  const pane = PANES.find(({ id }) => location.pathname.endsWith(`/${id}`));
+  const title = pane?.label ?? "Settings";
+
+  // The header draws the title; the native one names the window elsewhere, as
+  // in the Window menu.
+  useEffect(() => {
+    // The platform logs a failure, and the header still shows the title.
+    platform.setWindowTitle(title).catch(() => {});
+  }, [platform, title]);
 
   return (
     <SettingsSaveProvider>
       <FetchSettingsProvider>
         <div className={css.Settings}>
-          <nav className={css.Sidebar}>
-            <List disablePadding>
-              {SECTIONS.map(({ path, label }) => (
-                <ListItemButton
-                  data-testid={`settings-${path}`}
-                  key={path}
-                  selected={activeSection === path}
-                  onClick={() => navigate(`/${path}`)}
-                >
-                  <ListItemText primary={label} />
-                </ListItemButton>
-              ))}
-            </List>
-          </nav>
+          <header className={css.Header} {...windowDragHandlers}>
+            <h1 className={css.Title}>{title}</h1>
+            <ToolbarTabs
+              label="Settings"
+              tabs={PANES}
+              selected={pane?.id}
+              onSelect={(id) => navigate(`/${id}`)}
+            />
+          </header>
 
-          <div className={css.Layout}>
-            <main className={css.Content}>
-              <Routes>
-                <Route index element={<Navigate to="general" replace />} />
-                <Route path="general" element={<GeneralSettings />} />
-                <Route path="appearance" element={<AppearanceSettings />} />
-                <Route path="privacy" element={<PrivacySettings />} />
-                <Route path="security" element={<SecuritySettings />} />
-              </Routes>
-            </main>
-          </div>
+          <main className={css.Content}>
+            <Routes>
+              <Route index element={<Navigate to="general" replace />} />
+              <Route path="general" element={<GeneralSettings />} />
+              <Route path="appearance" element={<AppearanceSettings />} />
+              <Route path="privacy" element={<PrivacySettings />} />
+              <Route path="security" element={<SecuritySettings />} />
+            </Routes>
+          </main>
         </div>
       </FetchSettingsProvider>
     </SettingsSaveProvider>

@@ -2,7 +2,7 @@ import { control, expect, startCapture, test } from "./fixtures";
 
 // The interface has one accent, --accent on <html>. Everything accent-colored
 // derives from it, so the platform accent reaches the app through that one
-// variable. See src/index.css and src/theme/appTheme.ts.
+// variable. See src/palette/ and src/theme/appTheme.ts.
 test("accent-colored surfaces follow --accent", async ({ page }) => {
   await startCapture(page);
   const resolve = (accent: string) =>

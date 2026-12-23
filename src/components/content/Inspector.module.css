@@ -24,21 +24,24 @@
     width: 100%;
   }
 
+  /* The regular control height, and only as wide as the labels need. */
   :global(.MuiTabs-root) {
+    align-self: center;
+    flex-shrink: 0;
     margin: 0 1rem 1rem;
-    min-width: 0;
-    min-height: 2rem;
+    max-width: calc(100% - 2rem);
+    min-height: 1.5rem;
 
     :global(.MuiTabs-scroller) {
-      height: 2rem;
+      height: 1.5rem;
 
       :global(.MuiTabs-list) {
-        height: 2rem;
+        height: 1.5rem;
 
         :global(.MuiButtonBase-root.MuiTab-root) {
           font-size: 0.8125rem;
-          min-height: 2rem;
-          padding: 0 0.5rem;
+          min-height: 1.5rem;
+          padding: 0 0.75rem;
           min-width: 0;
           flex: 1 0 auto;
 

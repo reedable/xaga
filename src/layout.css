@@ -17,9 +17,8 @@
   --article-padding-inline: calc(
     (var(--reader-width-max) - var(--article-width-max)) / 2
   );
-  --inspector-width: 18rem;
-  --inspector-drawer-width: 20rem;
+  --inspector-width: 20rem;
   --inspector-inline-min: 43.75rem;
-  --search-width: 18rem;
+  --search-width: 20rem;
   --search-inline-min: 45rem;
 }

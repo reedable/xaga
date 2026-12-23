@@ -1,7 +1,6 @@
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import {
   Alert,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -9,6 +8,7 @@ import {
   LinearProgress,
   Snackbar,
 } from "@mui/material";
+import { AlertDialog } from "./controls/AlertDialog";
 import { Button } from "./controls/Button";
 import { useContext, useEffect, useId, useState } from "react";
 import { type EmbeddingStartupState, usePlatform } from "../platform/Platform";
@@ -67,7 +67,11 @@ export function ModelDownloadControl({
     state === "invalid_replaced"
   ) {
     return (
-      <Dialog open aria-labelledby={titleId} aria-describedby={descriptionId}>
+      <AlertDialog
+        open
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+      >
         <DialogTitle id={titleId}>Search model verification failed</DialogTitle>
         <DialogContent>
           <DialogContentText id={descriptionId}>
@@ -76,9 +80,11 @@ export function ModelDownloadControl({
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => void platform.quitApp()}>Quit Xaga</Button>
+          <Button variant="primary" onClick={() => void platform.quitApp()}>
+            Quit Xaga
+          </Button>
         </DialogActions>
-      </Dialog>
+      </AlertDialog>
     );
   }
 
@@ -211,7 +217,8 @@ export function ModelDownloadControl({
           )}
         </Alert>
       </Snackbar>
-      <Dialog
+      <AlertDialog
+        detailed
         open={
           canDownload && ((showLaunchPrompt && !declined) || showConfirmation)
         }
@@ -245,6 +252,7 @@ export function ModelDownloadControl({
             {readOnly ? "Not now" : "Turn off indexing"}
           </Button>
           <Button
+            variant="primary"
             disabled={pending}
             data-testid="confirm-model-download"
             onClick={() => void download()}
@@ -252,7 +260,7 @@ export function ModelDownloadControl({
             Download
           </Button>
         </DialogActions>
-      </Dialog>
+      </AlertDialog>
     </>
   );
 }

@@ -4,15 +4,14 @@ import {
   TextDecrease,
   TextIncrease,
 } from "@mui/icons-material";
-import {
-  FormControlLabel,
-  MenuItem,
-  Radio,
-  RadioGroup,
-  Typography,
-} from "@mui/material";
+import { MenuItem, Typography } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
-import type { ReactNode } from "react";
+import {
+  SettingsGroup,
+  SettingsRow,
+  SettingsSwitch,
+} from "../controls/SettingsGroup";
+import { useId, type ReactNode } from "react";
 import { useAppearance } from "../../hooks/useAppearance";
 import {
   HTML_READER_FONT_SIZE_MAX,
@@ -84,6 +83,8 @@ export function AppearanceSettings() {
   const {
     themeSetting,
     changeTheme,
+    xagaColors,
+    setXagaColors,
     htmlReaderView: view,
     changeHtmlReaderView,
     htmlReaderFontFamily,
@@ -93,117 +94,94 @@ export function AppearanceSettings() {
     htmlReaderLineHeight,
     setHtmlReaderLineHeight,
   } = useAppearance();
+  const id = useId();
 
   return (
     <div>
-      <Typography component="h1" variant="h6" gutterBottom>
-        Appearance
-      </Typography>
-
-      <div className={css.ThemeSection}>
-        <Dropdown
-          className={css.SelectControl}
-          label="Theme"
-          value={themeSetting}
-          onChange={(e) => changeTheme(e.target.value as ThemeSetting)}
-        >
-          <MenuItem value="auto">Auto (System)</MenuItem>
-          <MenuItem value="dark">Dark</MenuItem>
-          <MenuItem value="light">Light</MenuItem>
-        </Dropdown>
-      </div>
-
-      <Typography
-        data-testid="reading-settings"
-        component="h2"
-        variant="subtitle1"
-        className={css.ReadingHeading}
-      >
-        Reading
-      </Typography>
-
-      <div className={css.SummarySection}>
-        <Typography id="default-article-view" variant="subtitle2">
-          Default article view
-        </Typography>
-        <RadioGroup
-          data-testid="article-view"
-          aria-labelledby="default-article-view"
-          value={view}
-          onChange={(e) => changeHtmlReaderView(e.target.value as typeof view)}
-        >
-          <FormControlLabel
-            value="summary"
-            control={<Radio size="small" />}
-            label="Summary"
-          />
-          <FormControlLabel
-            value="reader"
-            control={<Radio size="small" />}
-            label="Reader"
-          />
-        </RadioGroup>
-      </div>
-
-      <div className={css.FontSection}>
-        <Dropdown
-          className={css.SelectControl}
-          label="Font"
-          value={htmlReaderFontFamily}
-          onChange={(e) =>
-            setHtmlReaderFontFamily(e.target.value as FontFamily)
-          }
-        >
-          <MenuItem value="system">System UI</MenuItem>
-          <MenuItem value="serif">Serif</MenuItem>
-          <MenuItem value="sans-serif">Sans-serif</MenuItem>
-          <MenuItem value="monospace">Monospace</MenuItem>
-        </Dropdown>
-      </div>
-
-      <div className={css.StepperRow}>
-        <Typography
-          variant="body2"
-          color="text.secondary"
-          className={css.StepperRowLabel}
-        >
-          Font size
-        </Typography>
-        <Stepper
-          value={htmlReaderFontSize}
-          display={`${htmlReaderFontSize}px`}
-          min={HTML_READER_FONT_SIZE_MIN}
-          max={HTML_READER_FONT_SIZE_MAX}
-          step={1}
-          decrementIcon={<TextDecrease fontSize="small" />}
-          incrementIcon={<TextIncrease fontSize="small" />}
-          decrementLabel="Decrease font size"
-          incrementLabel="Increase font size"
-          onChange={setHtmlReaderFontSize}
+      <SettingsGroup>
+        <SettingsRow label="Theme" labelId={`${id}-theme`}>
+          <Dropdown
+            inline
+            fitMenu
+            labelId={`${id}-theme`}
+            value={themeSetting}
+            onChange={(e) => changeTheme(e.target.value as ThemeSetting)}
+          >
+            <MenuItem value="auto">Auto (System)</MenuItem>
+            <MenuItem value="dark">Dark</MenuItem>
+            <MenuItem value="light">Light</MenuItem>
+          </Dropdown>
+        </SettingsRow>
+        <SettingsSwitch
+          name="xaga-colors"
+          label="Improve color contrast"
+          description="Xaga uses the macOS colors and adjusts those that are hard to read. Turn this off to use the macOS colors unchanged."
+          checked={xagaColors}
+          onChange={setXagaColors}
         />
-      </div>
+      </SettingsGroup>
 
-      <div className={css.StepperRow}>
-        <Typography
-          variant="body2"
-          color="text.secondary"
-          className={css.StepperRowLabel}
-        >
-          Line height
-        </Typography>
-        <Stepper
-          value={htmlReaderLineHeight}
-          display={htmlReaderLineHeight.toFixed(1)}
-          min={HTML_READER_LINE_HEIGHT_MIN}
-          max={HTML_READER_LINE_HEIGHT_MAX}
-          step={HTML_READER_LINE_HEIGHT_STEP}
-          decrementIcon={<DensitySmall fontSize="small" />}
-          incrementIcon={<DensityLarge fontSize="small" />}
-          decrementLabel="Tighten line height"
-          incrementLabel="Loosen line height"
-          onChange={setHtmlReaderLineHeight}
-        />
-      </div>
+      <SettingsGroup title="Reading" titleTestId="reading-settings">
+        <SettingsRow label="Default article view" labelId={`${id}-view`}>
+          <Dropdown
+            inline
+            fitMenu
+            data-testid="article-view"
+            labelId={`${id}-view`}
+            value={view}
+            onChange={(e) =>
+              changeHtmlReaderView(e.target.value as typeof view)
+            }
+          >
+            <MenuItem value="summary">Summary</MenuItem>
+            <MenuItem value="reader">Reader</MenuItem>
+          </Dropdown>
+        </SettingsRow>
+        <SettingsRow label="Font" labelId={`${id}-font`}>
+          <Dropdown
+            inline
+            fitMenu
+            labelId={`${id}-font`}
+            value={htmlReaderFontFamily}
+            onChange={(e) =>
+              setHtmlReaderFontFamily(e.target.value as FontFamily)
+            }
+          >
+            <MenuItem value="system">System UI</MenuItem>
+            <MenuItem value="serif">Serif</MenuItem>
+            <MenuItem value="sans-serif">Sans-serif</MenuItem>
+            <MenuItem value="monospace">Monospace</MenuItem>
+          </Dropdown>
+        </SettingsRow>
+        <SettingsRow label="Font size">
+          <Stepper
+            value={htmlReaderFontSize}
+            display={`${htmlReaderFontSize}px`}
+            min={HTML_READER_FONT_SIZE_MIN}
+            max={HTML_READER_FONT_SIZE_MAX}
+            step={1}
+            decrementIcon={<TextDecrease fontSize="small" />}
+            incrementIcon={<TextIncrease fontSize="small" />}
+            decrementLabel="Decrease font size"
+            incrementLabel="Increase font size"
+            onChange={setHtmlReaderFontSize}
+          />
+        </SettingsRow>
+        <SettingsRow label="Line height">
+          <Stepper
+            value={htmlReaderLineHeight}
+            display={htmlReaderLineHeight.toFixed(1)}
+            min={HTML_READER_LINE_HEIGHT_MIN}
+            max={HTML_READER_LINE_HEIGHT_MAX}
+            step={HTML_READER_LINE_HEIGHT_STEP}
+            decrementIcon={<DensitySmall fontSize="small" />}
+            incrementIcon={<DensityLarge fontSize="small" />}
+            decrementLabel="Tighten line height"
+            incrementLabel="Loosen line height"
+            onChange={setHtmlReaderLineHeight}
+          />
+        </SettingsRow>
+      </SettingsGroup>
     </div>
   );
 }

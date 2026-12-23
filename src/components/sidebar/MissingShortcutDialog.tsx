@@ -1,10 +1,10 @@
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
 } from "@mui/material";
+import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
 import { useContext, useId, useState } from "react";
 import type { PinTarget } from "../../pins";
@@ -99,7 +99,7 @@ export default function MissingShortcutDialog({
   };
 
   return (
-    <Dialog
+    <AlertDialog
       open={open}
       onClose={() => {
         if (!busy) onClose();
@@ -133,12 +133,13 @@ export default function MissingShortcutDialog({
         </Button>
         <Button
           data-testid="retry"
+          variant="primary"
           disabled={busy}
           onClick={() => void retry()}
         >
           Retry
         </Button>
       </DialogActions>
-    </Dialog>
+    </AlertDialog>
   );
 }

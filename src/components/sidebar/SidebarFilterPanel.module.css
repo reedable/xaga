@@ -7,7 +7,7 @@
 
   /* The library filter is a capsule that holds its Tags as chips. */
   :global(.MuiOutlinedInput-root) {
-    background-color: var(--surface-raised);
+    background-color: var(--system-sidebar-field);
     border-radius: 1.25rem;
     font-size: 0.9375rem;
   }

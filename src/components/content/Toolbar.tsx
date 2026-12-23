@@ -18,7 +18,6 @@ import {
 import {
   Alert,
   Collapse,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -28,7 +27,10 @@ import {
   MenuItem,
   Popover,
 } from "@mui/material";
+import { Sheet } from "../controls/Sheet";
+import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
+import { DialogForm } from "../controls/DialogForm";
 import { IconButton } from "../controls/IconButton";
 import {
   useCallback,
@@ -466,7 +468,10 @@ export function Toolbar({
 
             <AddressBar url={url ?? null} onNavigate={handleNavigate} />
 
-            <Dialog open={!!restoreOffer} onClose={() => setRestoreOffer(null)}>
+            <AlertDialog
+              open={!!restoreOffer}
+              onClose={() => setRestoreOffer(null)}
+            >
               <DialogTitle>Restore article?</DialogTitle>
               <DialogContent>
                 This article is in Trash. Restore it and its annotations to save
@@ -475,6 +480,7 @@ export function Toolbar({
               <DialogActions>
                 <Button onClick={() => setRestoreOffer(null)}>Cancel</Button>
                 <Button
+                  variant="primary"
                   disabled={libraryReadOnly || movingArticle}
                   onClick={async () => {
                     if (!restoreOffer) return;
@@ -491,11 +497,12 @@ export function Toolbar({
                   Restore
                 </Button>
               </DialogActions>
-            </Dialog>
+            </AlertDialog>
 
             <div className={css.ReloadAndView}>
               {articleView && (
                 <Dropdown
+                  large
                   className={css.ArticleView}
                   name="article-view"
                   data-testid="article-view"
@@ -533,7 +540,7 @@ export function Toolbar({
                     In Trash
                   </span>
                   <Button
-                    variant="contained"
+                    variant="primary"
                     className={css.Restore}
                     ref={restoreButtonRef}
                     data-testid="restore-article"
@@ -760,13 +767,12 @@ export function Toolbar({
             )}
           </ToolbarCapsule>
 
-          <Dialog
+          <Sheet
+            kind="prompt"
             open={embeddingStartupState !== "disabled" && pinDialog !== null}
             onClose={() => {
               if (!pinInFlight.current) setPinDialog(null);
             }}
-            fullWidth
-            maxWidth="xs"
             aria-labelledby="article-shortcut-title"
             transitionDuration={0}
             slotProps={{
@@ -784,16 +790,18 @@ export function Toolbar({
                   Add to Favorites
                 </DialogTitle>
                 <DialogContent>
-                  {pinError && <Alert severity="error">{pinError}</Alert>}
-                  <ShortcutDestination
-                    value={pinDialog.selection}
-                    onChange={(selection) =>
-                      setPinDialog({ ...pinDialog, selection })
-                    }
-                    allowNone={false}
-                    autoFocus
-                    disabled={pinning || isLibraryReadOnly}
-                  />
+                  <DialogForm>
+                    {pinError && <Alert severity="error">{pinError}</Alert>}
+                    <ShortcutDestination
+                      value={pinDialog.selection}
+                      onChange={(selection) =>
+                        setPinDialog({ ...pinDialog, selection })
+                      }
+                      allowNone={false}
+                      autoFocus
+                      disabled={pinning || isLibraryReadOnly}
+                    />
+                  </DialogForm>
                 </DialogContent>
                 <DialogActions>
                   <Button
@@ -804,6 +812,7 @@ export function Toolbar({
                     Cancel
                   </Button>
                   <Button
+                    variant="primary"
                     data-testid="add"
                     type="submit"
                     disabled={pinning || isLibraryReadOnly}
@@ -813,7 +822,7 @@ export function Toolbar({
                 </DialogActions>
               </form>
             )}
-          </Dialog>
+          </Sheet>
           <Popover
             transitionDuration={0}
             open={qrOpen && !inTrash}

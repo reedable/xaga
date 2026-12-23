@@ -2,8 +2,6 @@ import { SvgIcon, type SvgIconProps } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
 import { useEffect, useRef } from "react";
 import { useAppearance } from "../../hooks/useAppearance";
-import cx from "../../utils/cx";
-import css from "./SidebarFilterControl.module.css";
 
 /** A window with a panel down its left edge, as in the macOS Sidebar button. */
 function SidebarIcon(props: SvgIconProps) {
@@ -54,7 +52,8 @@ export default function SidebarToggle({ className }: { className?: string }) {
     <IconButton
       ref={button}
       data-testid="sidebar-toggle"
-      className={cx(className, css.Trigger, showSidebar && css.Open)}
+      className={className}
+      selected={showSidebar}
       size="large"
       title="Sidebar…"
       aria-label="Sidebar…"

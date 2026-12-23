@@ -1,0 +1,51 @@
+/* Laid out as in Mail's settings on macOS 27. */
+.Form {
+  display: grid;
+  font-size: 0.8125rem;
+  gap: var(--space-row) var(--space-related);
+  grid-template-columns: fit-content(10rem) minmax(0, 1fr);
+  line-height: 1.25;
+
+  > :not(.Row) {
+    grid-column: 1 / -1;
+    margin-block: 0 calc(var(--space-title) - var(--space-row));
+  }
+}
+
+.Row {
+  display: contents;
+
+  /* The row has no box of its own, so its cells carry the space. */
+  &[data-starts-group]:not(:first-child) > * {
+    margin-top: calc(var(--space-group) - var(--space-row));
+  }
+}
+
+.Label {
+  /* Centers one line of text on a 24 pt control. */
+  padding-block: 0.25rem;
+  text-align: end;
+
+  &::after {
+    content: ":";
+  }
+}
+
+/* A field that holds chips is taller than a control by their space. */
+.Row:has(:global(.MuiAutocomplete-root)) .Label {
+  padding-block: calc(var(--space-chip) + 0.125rem);
+}
+
+.Control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-related);
+  justify-content: center;
+  min-height: 1.5rem;
+  min-width: 0;
+}
+
+.Help {
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+}

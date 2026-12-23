@@ -1,0 +1,20 @@
+/* Doubled to outrank the Snackbar's own placement. */
+.Notification.Notification {
+  /* Hidden, not removed, so focus can return to its Details button. */
+  &[data-details-open] {
+    visibility: hidden;
+  }
+
+  /* A dialog's buttons are at its bottom, so stay clear of them. */
+  :global(body:has(.MuiDialog-root:not(.MuiModal-hidden))) & {
+    bottom: auto;
+    top: var(--space-inset);
+  }
+}
+
+.Actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-related);
+  margin-top: var(--space-row);
+}

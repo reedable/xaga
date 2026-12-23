@@ -44,6 +44,7 @@ test("local AVIF bytes animate through the reader pipeline without fetching imag
         [
           buildEntryHtml(prepared, "Animation", {
             themeMode: "light",
+            palette: { xaga: true },
             fontFamily: "system",
             fontSize: 16,
             lineHeight: 1.5,

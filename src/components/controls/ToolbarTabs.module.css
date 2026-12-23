@@ -1,0 +1,35 @@
+.Tabs {
+  display: flex;
+  gap: 0.25rem;
+  justify-content: center;
+}
+
+.Tabs .Tab {
+  border-radius: var(--radius-row);
+  color: var(--text-secondary);
+  flex-direction: column;
+  font: inherit;
+  font-size: 0.6875rem;
+  gap: 0.125rem;
+  min-width: 3.5rem;
+  padding: 0.25rem 0.5rem;
+
+  &[aria-current] {
+    background-color: var(--system-control);
+    color: var(--control-accent);
+  }
+
+  &:focus-visible {
+    outline: 0.1875rem solid var(--focus-ring);
+  }
+
+  @media (prefers-contrast: more) {
+    &[aria-current] {
+      outline: 0.0625rem solid currentColor;
+    }
+  }
+}
+
+.Icon {
+  font-size: 1.5rem;
+}

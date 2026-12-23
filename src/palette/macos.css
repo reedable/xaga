@@ -1,0 +1,136 @@
+/* The macOS colors, dialog widths, and spacing, as macOS 27.2 draws them. Keep these values unmodified: a
+   change that Xaga needs belongs in xaga.css.
+
+   The comments name the NSColor behind each value. Values marked "measured" were
+   sampled from native controls, because no NSColor describes them. */
+html {
+  /* AppearanceProvider replaces the accent with the user's system accent, which
+     the host reads natively because WebKit gives web content only the default
+     blue for every CSS system color. */
+  --accent: var(--accent-default);
+  /* The fill of a default button, a selected segment, or a switch that is on,
+     and text and icons on an accent fill. */
+  --control-accent: var(--accent);
+  --on-accent: #ffffff; /* alternateSelectedControlTextColor */
+  /* Text on a destructive button. */
+  --on-destructive: var(--destructive);
+
+  /* Dialog widths, by what the dialog is for. The alert is measured. The sheets
+     are rounded from Mail's, 401 and 466 pt; no macOS value was found for the
+     detailed alert. */
+  --width-alert: 16.25rem;
+  --width-alert-detailed: 26rem;
+  --width-prompt: 25rem;
+  --width-editor: 30rem;
+  --width-report: 30rem;
+  /* A notification. No measurement yet. */
+  --width-notification: 24rem;
+
+  /* Spacing, measured in Mail and System Settings. Each name says how the things
+     on either side relate. */
+  --space-related: 0.5rem; /* parts of one thing: a label and its control */
+  --space-row: 0.625rem; /* one row of a form and the next */
+  --space-group: 1.25rem; /* one group and the next */
+  --space-inset: 1.25rem; /* the edge of a sheet or pane and its content */
+  --space-title: 1rem; /* a sheet's title and its content */
+  --space-chip: 0.25rem; /* around and between the chips in a field */
+  --space-alert-inset: 1.375rem; /* the edge of an alert and its text */
+  --space-alert-actions: 1rem; /* around an alert's buttons */
+  --space-alert-action: 0.375rem; /* one alert button and the next */
+  --space-settings-group: 0.625rem; /* one untitled settings group and the next */
+  --space-settings-inset: 0.625rem; /* the edge of a settings group and its rows */
+  --space-settings-row: 0.5rem; /* above and below a setting's text */
+}
+
+html[data-theme="light"] {
+  /* theme.rs repeats the window background, because it paints before any
+     stylesheet loads. */
+  --system-window-background: #ffffff; /* windowBackgroundColor */
+  --system-control-background: #ffffff; /* controlBackgroundColor */
+  --system-text-background: #ffffff; /* textBackgroundColor */
+  --system-under-page-background: #f6f6f6; /* underPageBackgroundColor */
+  /* No measurement yet: Xaga's values. */
+  --system-sidebar-background: #f0f0f3;
+  --system-sidebar-selection: #dcdce3;
+  --system-titlebar-background: #ffffff;
+  --system-alert-background: #ffffff;
+
+  --system-control: rgba(0, 0, 0, 0.08); /* secondarySystemFill */
+  --system-control-disabled: rgba(0, 0, 0, 0.04); /* measured */
+  --system-control-off: rgba(0, 0, 0, 0.1); /* systemFill */
+  --system-control-destructive: rgba(
+    255,
+    56,
+    60,
+    0.25
+  ); /* measured: Delete in an alert */
+  --system-toolbar-control: #ffffff; /* no measurement yet: Xaga's value */
+  /* No measurement yet for these two. */
+  --system-group-background: rgba(0, 0, 0, 0.03);
+  --system-sidebar-field: rgba(0, 0, 0, 0.08);
+  --system-field: #ffffff; /* measured: text field */
+  --focus-ring: color-mix(
+    in srgb,
+    var(--accent) 50%,
+    transparent
+  ); /* keyboardFocusIndicatorColor */
+
+  --text-primary: rgba(0, 0, 0, 0.85); /* labelColor */
+  --text-secondary: rgba(0, 0, 0, 0.5); /* secondaryLabelColor */
+  --text-disabled: rgba(0, 0, 0, 0.25); /* disabledControlTextColor */
+  --link: #0068da; /* linkColor */
+  --separator: rgba(0, 0, 0, 0.1); /* separatorColor */
+  --fill-list-selected: #dcdcdc; /* unemphasizedSelectedContentBackgroundColor */
+
+  --accent-default: #0088ff; /* systemBlue */
+  --destructive: #ff383c; /* systemRed */
+  --warning: #ff8d28; /* systemOrange */
+  /* Bookmark and highlight swatches: systemRed through systemPurple. */
+  --swatch-red: #ff383c;
+  --swatch-orange: #ff8d28;
+  --swatch-yellow: #ffcc00;
+  --swatch-green: #34c759;
+  --swatch-blue: #0088ff;
+  --swatch-violet: #cb30e0;
+}
+
+html[data-theme="dark"] {
+  /* Measured in Mail and System Settings. The API reports #1e1e1e. */
+  --system-window-background: #1c1c1c;
+  --system-control-background: #1c1c1c;
+  --system-text-background: #1c1c1c;
+  --system-under-page-background: #282828;
+  /* Measured in Mail. Its sidebar and title bar are lighter than the content. */
+  --system-sidebar-background: #252525;
+  --system-sidebar-selection: #414243;
+  --system-titlebar-background: #242424;
+  --system-alert-background: #313131;
+
+  --system-control: rgba(255, 255, 255, 0.08);
+  --system-control-disabled: rgba(255, 255, 255, 0.04);
+  --system-control-off: rgba(255, 255, 255, 0.1);
+  --system-control-destructive: rgba(255, 66, 69, 0.25);
+  --system-toolbar-control: #424242; /* measured: Mail toolbar */
+  --system-group-background: rgba(255, 255, 255, 0.03); /* measured: Settings */
+  --system-sidebar-field: rgba(255, 255, 255, 0.22); /* measured: Settings */
+  --system-field: rgba(255, 255, 255, 0.03); /* measured in Mail */
+  /* measured in Mail: stronger than in light appearance. */
+  --focus-ring: color-mix(in srgb, var(--accent) 62%, transparent);
+
+  --text-primary: rgba(255, 255, 255, 0.85);
+  --text-secondary: rgba(255, 255, 255, 0.55);
+  --text-disabled: rgba(255, 255, 255, 0.25);
+  --link: #419cff;
+  --separator: rgba(255, 255, 255, 0.12);
+  --fill-list-selected: #464646;
+
+  --accent-default: #0091ff;
+  --destructive: #ff4245;
+  --warning: #ff9230;
+  --swatch-red: #ff4245;
+  --swatch-orange: #ff9230;
+  --swatch-yellow: #ffd600;
+  --swatch-green: #30d158;
+  --swatch-blue: #0091ff;
+  --swatch-violet: #db34f2;
+}

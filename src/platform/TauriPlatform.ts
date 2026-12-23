@@ -1512,6 +1512,18 @@ export class TauriPlatform implements Platform {
     return invoker<void>(name, { value });
   }
 
+  async getXagaColors(): Promise<boolean> {
+    const name = "get_xaga_colors";
+    const invoker = decorate(invoke).with(logged, { logger, name });
+    return invoker<boolean>(name);
+  }
+
+  async setXagaColors(value: boolean): Promise<void> {
+    const name = "set_xaga_colors";
+    const invoker = decorate(invoke).with(logged, { logger, name });
+    return invoker<void>(name, { value });
+  }
+
   onSetTheme(callback: (theme: string) => void): Promise<UnlistenFn> {
     const name: AppEvent = "menu:set-theme";
     const listener = decorate((e: { payload: string }) =>
@@ -1976,6 +1988,14 @@ export class TauriPlatform implements Platform {
       callback(e.payload)
     ).with(logged, { logger, name });
     return listen<string>(name, listener);
+  }
+
+  onXagaColorsChanged(callback: (value: boolean) => void): Promise<UnlistenFn> {
+    const name: AppEvent = "settings:xaga-colors";
+    const listener = decorate((e: { payload: boolean }) =>
+      callback(e.payload)
+    ).with(logged, { logger, name });
+    return listen<boolean>(name, listener);
   }
 
   onHtmlReaderFontFamilyChanged(

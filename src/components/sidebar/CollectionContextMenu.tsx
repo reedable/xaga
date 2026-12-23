@@ -1,4 +1,5 @@
-import { Dialog, Menu, MenuItem, useMediaQuery } from "@mui/material";
+import { Menu, MenuItem, useMediaQuery } from "@mui/material";
+import { Sheet } from "../controls/Sheet";
 import { useId, useState, type ReactNode } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import type { PinTarget } from "../../pins";
@@ -63,7 +64,8 @@ export default function CollectionContextMenu({
           {shortcutLabel}
         </MenuItem>
       </Menu>
-      <Dialog
+      <Sheet
+        kind="prompt"
         transitionDuration={animate ? undefined : 0}
         open={shortcutDialog}
         onClose={() => setShortcutDialog(false)}
@@ -77,7 +79,7 @@ export default function CollectionContextMenu({
           titleId={titleId}
           onClose={() => setShortcutDialog(false)}
         />
-      </Dialog>
+      </Sheet>
     </>
   );
 }

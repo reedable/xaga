@@ -1,17 +1,17 @@
 import {
   Alert,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   TextField,
 } from "@mui/material";
+import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
+import { DialogForm, FormRow } from "../controls/DialogForm";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import ShortcutDestination, {
   useShortcutSelection,
 } from "./ShortcutDestination";
-import { usePins } from "../../providers/PinsContext";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { errorMessage } from "../../platform/errors";
@@ -38,7 +38,6 @@ export default function EditShortcutDialog({
   const target = collection?.target;
   const targetKey = target && pinKey(target);
   const shortcut = useShortcutSelection(target);
-  const { setPin } = usePins();
   const resetShortcut = shortcut.reset;
   const [saveError, setSaveError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -64,79 +63,51 @@ export default function EditShortcutDialog({
       setSaving(false);
     }
   };
-  const remove = async () => {
-    if (!target || readOnly || inFlight.current) return;
-    inFlight.current = true;
-    setSaving(true);
-    setSaveError(undefined);
-    try {
-      await setPin(target, false);
-      onClose();
-    } catch (error) {
-      setSaveError(errorMessage(error));
-      pushError(error);
-    } finally {
-      inFlight.current = false;
-      setSaving(false);
-    }
-  };
   return (
-    <Dialog
+    <Sheet
+      kind="editor"
       open={collection !== null}
       onClose={() => {
         if (!saving) onClose();
       }}
-      fullWidth
-      maxWidth="sm"
     >
       <form onSubmit={submit}>
         <DialogTitle>{title}</DialogTitle>
-        <DialogContent
-          sx={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 2,
-            pt: "1rem !important",
-          }}
-        >
-          <TextField
-            label={nameLabel}
-            value={collection?.name ?? ""}
-            fullWidth
-            slotProps={{ input: { readOnly: true } }}
-          />
-          {saveError && <Alert severity="error">{saveError}</Alert>}
-          <ShortcutDestination
-            value={shortcut.value}
-            onChange={shortcut.change}
-            disabled={readOnly || saving}
-          />
+        <DialogContent>
+          <DialogForm>
+            <FormRow label={nameLabel}>
+              {({ id }) => (
+                <TextField
+                  id={id}
+                  value={collection?.name ?? ""}
+                  fullWidth
+                  slotProps={{ input: { readOnly: true } }}
+                />
+              )}
+            </FormRow>
+            {saveError && <Alert severity="error">{saveError}</Alert>}
+            <ShortcutDestination
+              value={shortcut.value}
+              favorited={shortcut.favorited}
+              onChange={shortcut.change}
+              disabled={readOnly || saving}
+            />
+          </DialogForm>
         </DialogContent>
         <DialogActions>
-          {shortcut.favorited && (
-            <Button
-              data-testid="remove-favorite"
-              color="error"
-              sx={{ mr: "auto" }}
-              disabled={readOnly || saving}
-              onClick={() => void remove()}
-            >
-              Remove from Favorites
-            </Button>
-          )}
           <Button data-testid="cancel" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button
             data-testid="save"
             type="submit"
-            variant="contained"
+            variant="primary"
             disabled={readOnly || saving}
           >
             Save
           </Button>
         </DialogActions>
       </form>
-    </Dialog>
+    </Sheet>
   );
 }

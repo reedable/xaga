@@ -129,6 +129,15 @@ and dark themes with selection, unread, hover, and keyboard-focus cues. It attac
 row screenshots for visual review. The capture startup helper accepts a theme
 through the existing capture URL parameter.
 
+`e2e/reader-theme.spec.ts` checks that an explicit Light or Dark setting gives the
+article the same colors under either system appearance, that its background
+matches the surrounding panes, that increased contrast keeps lliwio's black
+background in the dark theme, and that the reading progress line uses the app's
+accent.
+
+`e2e/palette.spec.ts` checks that the Appearance setting turns Xaga's palette layer
+off and on.
+
 `e2e/annotation-routing.spec.ts` exercises recoloring and deleting selected
 annotations in article, All items, and Topic lists, and editing an unselected
 annotation while browsing a Feed. It checks selection and retained reading/list

@@ -1,7 +1,35 @@
-import { Button as MuiButton, type ButtonProps } from "@mui/material";
+import {
+  Button as MuiButton,
+  IconButton as MuiIconButton,
+  type ButtonProps as MuiButtonProps,
+  type IconButtonProps,
+} from "@mui/material";
+import type { ButtonVariant } from "../../theme/buttonVariants";
 
-/** The one Button. Its size, shape, and behavior come from the theme in
- *  `src/theme/appTheme.ts`; do not import MUI's Button directly. */
-export function Button(props: ButtonProps) {
-  return <MuiButton {...props} />;
+export interface ButtonProps extends Omit<MuiButtonProps, "variant" | "color"> {
+  /** What the button means. Defaults to `normal`, or `plain` for an icon. */
+  variant?: ButtonVariant;
+  /** Shows only an icon, in a round button. Name it with `aria-label`. */
+  iconOnly?: boolean;
+  /** Offsets an icon at the edge of a field. Icon-only buttons only. */
+  edge?: IconButtonProps["edge"];
+  /** Fills the button with the accent while its panel or option is on. */
+  selected?: boolean;
+}
+
+/** The one Button. A caller picks a variant and a size; the look comes from
+ *  `src/theme/`. Do not import MUI's Button directly. */
+export function Button({
+  iconOnly = false,
+  variant = iconOnly ? "plain" : "normal",
+  selected = false,
+  edge,
+  ...props
+}: ButtonProps) {
+  const state = {
+    "data-variant": variant,
+    "data-selected": selected || undefined,
+  };
+  if (iconOnly) return <MuiIconButton {...props} {...state} edge={edge} />;
+  return <MuiButton {...props} {...state} />;
 }

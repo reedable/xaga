@@ -59,6 +59,7 @@ pub(crate) struct LoaderClosed {
 pub(crate) enum AppEvent {
     Error(crate::error::SerializedError),
     SettingsTheme(String),
+    SettingsXagaColors(bool),
     SettingsRefreshOnStartup(bool),
     SettingsHtmlReaderFontFamily(String),
     SettingsHtmlReaderFontSize(f64),
@@ -97,6 +98,7 @@ impl AppEvent {
             AppEvent::ReadingHistoryEnabled(_) => "history:enabled",
             AppEvent::ReadingHistoryCleared => "history:cleared",
             AppEvent::SettingsTheme(_) => "settings:theme",
+            AppEvent::SettingsXagaColors(_) => "settings:xaga-colors",
             AppEvent::SettingsRefreshOnStartup(_) => "settings:refresh-on-startup",
             AppEvent::SettingsHtmlReaderFontFamily(_) => "settings:html-reader-font-family",
             AppEvent::SettingsHtmlReaderFontSize(_) => "settings:html-reader-font-size",
@@ -178,6 +180,7 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
         | AppEvent::MenuShortcut(v)
         | AppEvent::LoaderWillUnload(v) => target.emit(name, v),
         AppEvent::SettingsRefreshOnStartup(v)
+        | AppEvent::SettingsXagaColors(v)
         | AppEvent::SettingsInlinePdfReader(v)
         | AppEvent::MenuShowSidebar(v) => target.emit(name, v),
         AppEvent::SettingsHtmlReaderFontSize(v) | AppEvent::SettingsHtmlReaderLineHeight(v) => {
@@ -219,6 +222,7 @@ mod tests {
         vec![
             AppEvent::Error(crate::error::AppError::Message("test".into()).serialized()),
             AppEvent::SettingsTheme(String::new()),
+            AppEvent::SettingsXagaColors(true),
             AppEvent::ReadingHistoryEnabled(true),
             AppEvent::ReadingHistoryCleared,
             AppEvent::SettingsRefreshOnStartup(false),
@@ -289,6 +293,7 @@ mod tests {
             [
                 "app:error",
                 "settings:theme",
+                "settings:xaga-colors",
                 "history:enabled",
                 "history:cleared",
                 "settings:refresh-on-startup",

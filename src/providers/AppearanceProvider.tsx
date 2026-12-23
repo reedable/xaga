@@ -11,6 +11,7 @@ import { useErrorSink } from "../hooks/useErrorSink";
 import { usePlatform } from "../platform/Platform";
 import type { HtmlReaderView } from "../types";
 import { createAppTheme } from "../theme/appTheme";
+import { paletteAttribute } from "../palette/layers";
 import type { FontFamily } from "../utils/FontFamily";
 import AppearanceContext, {
   HTML_READER_FONT_SIZE_DEFAULT,
@@ -19,6 +20,7 @@ import AppearanceContext, {
   type ThemeSetting,
 } from "./AppearanceContext";
 import { initialThemeSetting } from "./initialThemeSetting";
+import { initialXagaColors } from "./initialXagaColors";
 
 function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -35,8 +37,10 @@ export function AppearanceProvider({
   const { saveSettings, refreshVersion } = useSettings();
   const { pushError } = useErrorSink();
   const [systemDark, setSystemDark] = useState(systemPrefersDark);
+  const [systemAccent, setSystemAccent] = useState<string | null>(null);
   const [themeSetting, setThemeSetting] =
     useState<ThemeSetting>(initialThemeSetting);
+  const [xagaColors, setXagaColorsState] = useState(initialXagaColors);
 
   const [htmlReaderView, setHtmlReaderView] =
     useState<HtmlReaderView>("summary");
@@ -120,6 +124,27 @@ export function AppearanceProvider({
     [platform, saveSettings]
   );
 
+  const setXagaColors = useCallback(
+    (value: boolean) => {
+      void saveSettings(() => platform.setXagaColors(value)).then((saved) => {
+        if (saved) setXagaColorsState(value);
+      });
+    },
+    [platform, saveSettings]
+  );
+
+  // Load the persisted palette setting on startup.
+  useEffect(() => {
+    platform.getXagaColors().then(setXagaColorsState).catch(pushError);
+  }, [platform, pushError, refreshVersion]);
+
+  // The stylesheet applies the palette layers that this attribute lists.
+  useEffect(() => {
+    document.documentElement.dataset.palette = paletteAttribute({
+      xaga: xagaColors,
+    });
+  }, [xagaColors]);
+
   // Load persisted theme on startup.
   useEffect(() => {
     platform
@@ -132,15 +157,12 @@ export function AppearanceProvider({
   // window regains focus, which is when the user returns from System Settings,
   // and when the appearance changes, because the accent differs between them.
   useEffect(() => {
-    const root = document.documentElement;
     let active = true;
     const apply = () => {
       platform
         .getSystemAccent()
         .then((accent) => {
-          if (!active) return;
-          if (accent) root.style.setProperty("--accent", accent);
-          else root.style.removeProperty("--accent");
+          if (active) setSystemAccent(accent);
         })
         .catch(pushError);
     };
@@ -149,9 +171,17 @@ export function AppearanceProvider({
     return () => {
       active = false;
       window.removeEventListener("focus", apply);
-      root.style.removeProperty("--accent");
     };
   }, [platform, pushError, themeMode]);
+
+  useEffect(() => {
+    if (!systemAccent) return;
+    const { style } = document.documentElement;
+    style.setProperty("--accent", systemAccent);
+    return () => {
+      style.removeProperty("--accent");
+    };
+  }, [systemAccent]);
 
   // Load persisted show_sidebar on startup.
   useEffect(() => {
@@ -184,7 +214,7 @@ export function AppearanceProvider({
     document.documentElement.setAttribute("data-theme", themeMode);
     document.documentElement.style.colorScheme = themeMode;
     document.documentElement.style.backgroundColor =
-      themeMode === "dark" ? "#1e1e20" : "#ffffff";
+      "var(--system-window-background)";
   }, [themeMode]);
 
   // Track system color-scheme changes so Auto mode reacts in real time.
@@ -221,6 +251,7 @@ export function AppearanceProvider({
       platform.onThemeChangedFromSettings((t) =>
         setThemeSetting(t as ThemeSetting)
       ),
+      platform.onXagaColorsChanged(setXagaColorsState),
       platform.onHtmlReaderViewChangedFromSettings((v) => setHtmlReaderView(v)),
       platform.onHtmlReaderFontFamilyChanged((v) =>
         setHtmlReaderFontFamilyState(v as FontFamily)
@@ -243,6 +274,9 @@ export function AppearanceProvider({
       themeSetting,
       changeThemeSetting,
       themeMode,
+      systemAccent,
+      xagaColors,
+      setXagaColors,
       htmlReaderFontFamily,
       setHtmlReaderFontFamily,
       htmlReaderFontSize,
@@ -259,6 +293,9 @@ export function AppearanceProvider({
       themeSetting,
       changeThemeSetting,
       themeMode,
+      systemAccent,
+      xagaColors,
+      setXagaColors,
       htmlReaderFontFamily,
       setHtmlReaderFontFamily,
       htmlReaderFontSize,

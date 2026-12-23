@@ -1,0 +1,62 @@
+/* Text fields at the regular control size, 1.5rem tall, so that they match the
+   buttons and dropdowns beside them. For a container of settings or a form. */
+.Fields {
+  :global(.MuiOutlinedInput-root) {
+    border-radius: var(--radius-control);
+    font-size: inherit;
+  }
+
+  :global(.MuiOutlinedInput-root.MuiInputBase-multiline) {
+    line-height: 1.25;
+    padding: 0.25rem 0.5rem;
+  }
+
+  :global(
+    .MuiOutlinedInput-root:not(.MuiInputBase-multiline) .MuiOutlinedInput-input
+  ) {
+    box-sizing: border-box;
+    height: 1.5rem;
+    padding: 0 0.5rem;
+  }
+
+  :global(.MuiInputAdornment-root) p {
+    font-size: inherit;
+  }
+
+  /* The chips share the field with the text and wrap onto more lines. The field
+     keeps one height, empty or not. */
+  :global(
+    .MuiAutocomplete-root
+      .MuiOutlinedInput-root.MuiOutlinedInput-root.MuiInputBase-root
+  ) {
+    gap: var(--space-chip);
+    padding: var(--space-chip);
+    padding-inline-end: 2rem;
+  }
+
+  :global(
+    .MuiAutocomplete-root
+      .MuiOutlinedInput-root.MuiInputBase-root:not(.MuiInputBase-multiline)
+      .MuiAutocomplete-input.MuiAutocomplete-input
+  ) {
+    height: 1.25rem;
+    padding: 0 0.25rem;
+  }
+
+  :global(
+    .MuiAutocomplete-root .MuiAutocomplete-tag.MuiChip-root.MuiChip-root
+  ) {
+    height: 1.25rem;
+    margin: 0;
+  }
+
+  :global(.MuiAutocomplete-root .MuiAutocomplete-endAdornment) {
+    right: 0.375rem;
+  }
+
+  :global(.MuiAutocomplete-popupIndicator) {
+    height: 1.25rem;
+    margin: 0;
+    width: 1.25rem;
+  }
+}

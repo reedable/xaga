@@ -38,7 +38,7 @@
 }
 
 .InspectorDrawer {
-  width: min(var(--inspector-drawer-width), 100vw);
+  width: min(var(--inspector-width), 100vw);
 }
 
 .InspectorHeader {

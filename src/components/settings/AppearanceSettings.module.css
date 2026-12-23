@@ -1,8 +1,9 @@
 .Stepper {
   align-items: center;
-  border: var(--border);
-  border-radius: 4px;
+  background-color: var(--system-control);
+  border-radius: var(--radius-control);
   display: flex;
+  padding-inline: 0.375rem;
   width: fit-content;
 }
 
@@ -11,37 +12,4 @@
   padding: 0 0.5rem;
   text-align: center;
   user-select: none;
-}
-
-.ThemeSection {
-  margin-top: 1.5rem;
-}
-
-.SummarySection {
-  margin-top: 1rem;
-}
-
-.ReadingHeading {
-  font-weight: 600;
-  margin-bottom: 0.5rem;
-  margin-top: 2rem;
-}
-
-.SelectControl {
-  min-width: 12.5rem;
-}
-
-.FontSection {
-  margin-top: 0.5rem;
-}
-
-.StepperRow {
-  align-items: center;
-  display: flex;
-  gap: 1rem;
-  margin-top: 1rem;
-}
-
-.StepperRowLabel {
-  min-width: 5rem;
 }

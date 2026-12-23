@@ -4,7 +4,11 @@ import { Drawer } from "@mui/material";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HtmlReader } from "./HtmlReader";
-import { HIGHLIGHT_CLICKED, SELECTION_MADE } from "../../text/buildEntryHtml";
+import {
+  HIGHLIGHT_CLICKED,
+  SELECTION_MADE,
+  SET_ACCENT,
+} from "../../text/buildEntryHtml";
 import type { Annotation } from "../../types";
 
 const mocks = vi.hoisted(() => ({
@@ -14,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   pushError: vi.fn(),
   readOnly: false,
+  systemAccent: null as string | null,
   removed: undefined as undefined | ((id: string) => void),
   replaced: undefined as
     | undefined
@@ -38,7 +43,10 @@ vi.mock("../../platform/Platform", () => ({ usePlatform: () => platform }));
 const sink = { pushError: mocks.pushError };
 vi.mock("../../hooks/useEvents", () => ({ useEvents: () => events }));
 vi.mock("../../hooks/useAppearance", () => ({
-  useAppearance: () => ({ themeMode: "light" }),
+  useAppearance: () => ({
+    themeMode: "light",
+    systemAccent: mocks.systemAccent,
+  }),
 }));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => mocks.readOnly,
@@ -75,6 +83,7 @@ async function message(data: object) {
 beforeEach(async () => {
   vi.clearAllMocks();
   mocks.readOnly = false;
+  mocks.systemAccent = null;
   mocks.save.mockResolvedValue(undefined);
   mocks.saveComment.mockImplementation(async (_entry, _id, content) => ({
     annotations: [{ ...annotation, content }],
@@ -99,6 +108,21 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
 });
+it("sends the system accent when it changes and when a document loads", async () => {
+  const frame = container.querySelector("iframe")!;
+  const post = vi.spyOn(frame.contentWindow!, "postMessage");
+  mocks.systemAccent = "#953d96";
+  const message = { type: SET_ACCENT, accent: "#953d96" };
+  await act(async () =>
+    root.render(<HtmlReader html="<p>Passage</p>" entryId="article" />)
+  );
+  expect(post).toHaveBeenCalledWith(message, "*");
+
+  post.mockClear();
+  await act(async () => frame.dispatchEvent(new Event("load")));
+  expect(post).toHaveBeenCalledWith(message, "*");
+});
+
 async function highlight() {
   await message({
     type: HIGHLIGHT_CLICKED,

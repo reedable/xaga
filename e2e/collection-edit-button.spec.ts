@@ -54,7 +54,7 @@ test("a Tag list's Edit button merges a Tag into the one its new name collides w
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Tag name").fill("Outdoors");
   await control(dialog, "button", "rename").click();
-  await expect(dialog).toContainText("Merge tags");
+  await expect(dialog).toContainText("Merge Tags?");
   await control(dialog, "button", "merge").click();
   await expect(dialog).toHaveCount(0);
   await setSidebarVisible(page, true);
@@ -69,7 +69,7 @@ test("a Tag list's Edit button deletes a Tag after confirmation", async ({
   await editTagWithoutSidebar(page, "Projects");
   await control(page.getByRole("dialog"), "button", "delete-tag").click();
   const confirmation = page.getByRole("dialog");
-  await expect(confirmation).toContainText("Delete tag");
+  await expect(confirmation).toContainText("Delete Tag?");
   await control(confirmation, "button", "cancel").click();
   await expect(confirmation).toHaveCount(0);
   await control(page, "button", "edit-collection").click();
@@ -214,6 +214,9 @@ test("a History Collection's favorite is removed from the keyboard", async ({
   await expect(remove).toBeVisible();
   await remove.focus();
   await page.keyboard.press("Enter");
+  await expect(destination(page)).toHaveValue("none");
+  await expect(destination(page)).toBeFocused();
+  await control(page.getByRole("dialog"), "button", "save").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await control(page, "button", "edit-collection").focus();
   await page.keyboard.press("Enter");

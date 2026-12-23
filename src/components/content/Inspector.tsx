@@ -100,7 +100,6 @@ export function Inspector({
         <TabList
           onChange={(_, value: InspectorView) => onViewChange(value)}
           aria-label={`${label} details views`}
-          variant="fullWidth"
           selectionFollowsFocus
         >
           <Tab

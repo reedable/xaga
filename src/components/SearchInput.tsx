@@ -1,4 +1,4 @@
-import { Clear, Search as SearchIcon } from "@mui/icons-material";
+import { Cancel, Search as SearchIcon } from "@mui/icons-material";
 import {
   CircularProgress,
   InputAdornment,
@@ -140,7 +140,9 @@ export function SearchInput({
                   edge="end"
                   aria-label="Clear"
                 >
-                  <Clear fontSize="small" />
+                  <Cancel
+                    sx={{ color: "text.secondary", fontSize: "1.125rem" }}
+                  />
                 </IconButton>
               </InputAdornment>
             ),

@@ -164,7 +164,7 @@ library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
 one of these Collections keeps its previous visit time. With document indexing
 on, open a Collection's context menu and choose **Add “name” to Favorites** to
 keep it in Favorites. To remove it, choose **Move “name” in Favorites**, then
-**No favorite**. You can also choose the Collection's **Edit** button above the
+**Remove from Favorites**, and save. You can also choose the Collection's **Edit** button above the
 list and set its **Favorite destination**.
 
 Back and Forward resume from your saved position after you reopen the library.
@@ -443,8 +443,8 @@ on a tag to rename, merge, or delete it. Opening a tag favorite selects only
 that tag. In a read-only library you can open a tag
 favorite but not change it. The edit form shows the current
 favorite location. Choose another location and save to move the favorite, or
-choose **No favorite** and save to remove it. **Cancel** leaves Favorites as
-they were when you opened the form.
+click **Remove from Favorites** and save to remove it. **Cancel** leaves
+Favorites as they were when you opened the form.
 
 Choose **Share → Remove from Favorites** to unpin an article. Removing a favorite
 keeps its destination and your current reading context.
@@ -484,7 +484,7 @@ A Smart Folder lists the articles and annotations that match criteria you choose
      appears as a chip. Remove a chip with its delete control or by pressing
      **Backspace** or **Delete**.
    - Under Topics and Tags, choose **all** to list items in every chosen Topic or
-     with every chosen Tag, or **at least one** to list items in any of them.
+     with every chosen Tag, or **any** to list items in at least one of them.
    - For colors, click each color you want; click it again to remove it.
    - A saved Topic or Tag that no longer exists appears as an unavailable chip.
      Remove the chip to use the folder.
@@ -539,6 +539,10 @@ fields retain their existing limits, including zero. Feed size accepts fractiona
 MiB that equal a whole number of bytes; timeouts accept whole seconds.
 
 ### Appearance
+
+**Improve color contrast** adjusts the macOS colors that are hard to read, such
+as secondary text and red buttons. It is on by default. Turn it off to use the
+macOS colors unchanged.
 
 Under **Reading**, **Default article view** selects **Summary** or **Reader**.
 Xaga starts in **Summary** and remembers your choice. **Summary** shows the

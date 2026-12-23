@@ -1,7 +1,8 @@
-import { InputAdornment, TextField, Typography } from "@mui/material";
+import { InputAdornment, TextField } from "@mui/material";
+import { SettingsRow } from "../controls/SettingsGroup";
 import { useId, useRef, useState } from "react";
 import { useSaveBeforeSettingsClose } from "./useSaveBeforeSettingsClose";
-import css from "./GeneralSettings.module.css";
+import css from "./NumericSetting.module.css";
 
 export function NumericSetting({
   label,
@@ -69,22 +70,25 @@ export function NumericSetting({
     return pending;
   }
   useSaveBeforeSettingsClose(save);
+  const invalid = draft !== null && !valid;
   return (
-    <div className={css.RefreshSection}>
-      <Typography
-        component="label"
-        htmlFor={inputId}
-        variant="subtitle2"
-        gutterBottom
-        className={css.SettingLabel}
-      >
-        {label}
-      </Typography>
+    <SettingsRow
+      label={label}
+      htmlFor={inputId}
+      description={description}
+      descriptionId={`${inputId}-help`}
+      error={
+        invalid
+          ? (conversion?.error ??
+            `Enter a whole number from ${minimum} to ${maximum}.`)
+          : undefined
+      }
+    >
       <TextField
         name={name}
         id={inputId}
+        className={css.Field}
         size="small"
-        fullWidth
         type="text"
         value={value}
         onChange={(event) => setDraft(event.target.value)}
@@ -96,13 +100,7 @@ export function NumericSetting({
           }
         }}
         disabled={savedValue === null || saving}
-        error={draft !== null && !valid}
-        helperText={
-          draft !== null && !valid
-            ? (conversion?.error ??
-              `Enter a whole number from ${minimum} to ${maximum}.`)
-            : description
-        }
+        error={invalid}
         slotProps={{
           input: {
             endAdornment: (
@@ -110,10 +108,11 @@ export function NumericSetting({
             ),
           },
           htmlInput: {
+            "aria-describedby": `${inputId}-help`,
             inputMode: conversion ? "decimal" : "numeric",
           },
         }}
       />
-    </div>
+    </SettingsRow>
   );
 }

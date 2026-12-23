@@ -1,10 +1,8 @@
-import {
-  IconButton as MuiIconButton,
-  type IconButtonProps,
-} from "@mui/material";
+import { Button, type ButtonProps } from "./Button";
 
-/** The one IconButton. Its size comes from the theme in
- *  `src/theme/appTheme.ts`; do not import MUI's IconButton directly. */
+export type IconButtonProps = Omit<ButtonProps, "iconOnly">;
+
+/** A `Button` that shows only an icon. */
 export function IconButton(props: IconButtonProps) {
-  return <MuiIconButton {...props} />;
+  return <Button {...props} iconOnly />;
 }

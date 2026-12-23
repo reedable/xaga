@@ -306,9 +306,9 @@ test("Search slides over the fixed-width Inspector while the Article pane remain
   const rootSize = await page
     .locator("html")
     .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
-  expect(inspectorBefore!.width / rootSize).toBe(18);
-  expect(contentBefore!.width / rootSize).toBe(18);
-  expect(searchWidth / rootSize).toBe(18);
+  expect(inspectorBefore!.width / rootSize).toBe(20);
+  expect(contentBefore!.width / rootSize).toBe(20);
+  expect(searchWidth / rootSize).toBe(20);
 
   // Hold MUI's completion timer while inspecting the real CSS width transition.
   // Wall-clock frame sampling can miss the entire animation on a busy runner.

@@ -39,7 +39,7 @@
   flex: 0 0 var(--sidebar-width);
   width: var(--sidebar-width);
   min-width: 0;
-  background-color: var(--surface-sidebar);
+  background-color: var(--system-sidebar-background);
 }
 
 .ListColumn {

@@ -6,12 +6,14 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import {
   Alert,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
 } from "@mui/material";
+import { Sheet } from "../controls/Sheet";
+import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
+import { DialogForm } from "../controls/DialogForm";
 import {
   useCallback,
   useEffect,
@@ -174,15 +176,15 @@ export default function EditTopicDialog({
 
   return (
     <>
-      <Dialog
+      <AlertDialog
         open={!!affected}
         onClose={() => !deleting && setAffected(undefined)}
         aria-labelledby="delete-topic-title"
       >
-        <DialogTitle id="delete-topic-title">Delete Topic</DialogTitle>
+        <DialogTitle id="delete-topic-title">Delete Topic?</DialogTitle>
         <DialogContent>
-          Delete “{topic?.title}”? The articles and annotations in it will
-          remain.
+          “{topic?.title}” will be deleted. The articles and annotations in it
+          will remain.
           <SmartFolderImpact folders={affected ?? []} />
         </DialogContent>
         <DialogActions>
@@ -196,54 +198,47 @@ export default function EditTopicDialog({
           </Button>
           <Button
             data-testid="confirm-delete-topic"
-            color="error"
+            variant="destructive"
             disabled={deleting || readOnly}
             onClick={() => void remove(affected)}
           >
             Delete
           </Button>
         </DialogActions>
-      </Dialog>
+      </AlertDialog>
 
-      <Dialog
-        open={open}
-        onClose={() => !busy && onClose()}
-        fullWidth
-        maxWidth="sm"
-      >
+      <Sheet kind="editor" open={open} onClose={() => !busy && onClose()}>
         <form onSubmit={handleSubmit}>
           <DialogTitle>{topic ? "Edit Topic" : "Add Topic"}</DialogTitle>
 
-          {creation.busy && (
-            <p role="status">
-              {creation.phase === "checking"
-                ? "Checking for similar Topics…"
-                : "Saving Topic…"}
-            </p>
-          )}
-          {readOnly && (
-            <p role="status">
-              This library is read-only. Changes are unavailable.
-            </p>
-          )}
-          <DialogContent
-            sx={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 2,
-              pt: "1rem !important",
-            }}
-          >
-            {(saveError ?? creation.saveError) && (
-              <Alert severity="error">{saveError ?? creation.saveError}</Alert>
-            )}
-            <TopicFormFields
-              form={form}
-              shortcut={shortcut}
-              entitySaved={entitySaved}
-              busy={busy || readOnly}
-              autoFocus
-            />
+          <DialogContent>
+            <DialogForm>
+              {creation.busy && (
+                <p role="status">
+                  {creation.phase === "checking"
+                    ? "Checking for similar Topics…"
+                    : "Saving Topic…"}
+                </p>
+              )}
+              {readOnly && (
+                <p role="status">
+                  This library is read-only. Changes are unavailable.
+                </p>
+              )}
+
+              {(saveError ?? creation.saveError) && (
+                <Alert severity="error">
+                  {saveError ?? creation.saveError}
+                </Alert>
+              )}
+              <TopicFormFields
+                form={form}
+                shortcut={shortcut}
+                entitySaved={entitySaved}
+                busy={busy || readOnly}
+                autoFocus
+              />
+            </DialogForm>
           </DialogContent>
 
           <DialogActions>
@@ -251,7 +246,7 @@ export default function EditTopicDialog({
               <Button
                 data-testid="delete"
                 onClick={() => void remove()}
-                color="error"
+                variant="destructive"
                 disabled={busy || readOnly}
                 sx={{ mr: "auto" }}
               >
@@ -264,14 +259,14 @@ export default function EditTopicDialog({
             <Button
               data-testid="save"
               type="submit"
-              variant="contained"
+              variant="primary"
               disabled={!form.values.title || busy || readOnly}
             >
               Save
             </Button>
           </DialogActions>
         </form>
-      </Dialog>
+      </Sheet>
       {open && creation.warning && (
         <SimilarTopicsDialog
           matches={creation.warning.matches}
