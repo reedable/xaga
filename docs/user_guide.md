@@ -412,8 +412,8 @@ also at their names.
 
 - To read something you tagged, type the tag name in **Filter library** and
   choose it. For example, choose `funny`, open the Topic that looks right, and
-  read only its `funny` items. To pick from all your tags instead, click **Add
-  tag**, the triangle beside the box.
+  read only its `funny` items. To pick from all your tags instead, click
+  **Filter by tags**, the triangle beside the box.
 - To find an article you remember, type a word such as `Citicorp`. Xaga matches
   an item’s title, address, and summary, not the article’s full text. An
   annotation matches by its own title.

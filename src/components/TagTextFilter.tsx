@@ -162,8 +162,8 @@ export default function TagTextFilter({
             <IconButton
               data-testid="filter-tags"
               variant="normal"
-              title="Add tag"
-              aria-label="Add tag"
+              title="Filter by tags"
+              aria-label="Filter by tags"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               aria-controls={menuOpen ? menuId : undefined}
