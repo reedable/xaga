@@ -1,10 +1,10 @@
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Typography,
 } from "@mui/material";
+import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { useId } from "react";
 import type { FeedRefreshFailure } from "../../types";
@@ -19,7 +19,8 @@ export default function FeedRefreshFailuresDialog({
 }) {
   const titleId = useId();
   return (
-    <Dialog
+    <Sheet
+      kind="report"
       open
       transitionDuration={0}
       slotProps={{
@@ -28,18 +29,16 @@ export default function FeedRefreshFailuresDialog({
       }}
       onClose={onClose}
       aria-labelledby={titleId}
-      maxWidth="sm"
-      fullWidth
     >
-      <DialogTitle id={titleId}>Feeds not refreshed</DialogTitle>
-      <DialogContent dividers className={css.Content}>
+      <DialogTitle id={titleId}>Feeds Not Refreshed</DialogTitle>
+      <DialogContent className={css.Content}>
         <ul className={css.Failures}>
           {failures.map((failure) => (
             <li key={failure.id} data-feed-id={failure.id}>
               <Typography component="h3" variant="subtitle2">
                 {failure.title}
               </Typography>
-              <Typography className={css.Reason} variant="body2">
+              <Typography className={css.Reason} variant="inherit">
                 {failure.message}
               </Typography>
             </li>
@@ -47,14 +46,10 @@ export default function FeedRefreshFailuresDialog({
         </ul>
       </DialogContent>
       <DialogActions>
-        <Button
-          className={css.Close}
-          data-testid="close-feed-failures"
-          onClick={onClose}
-        >
+        <Button data-testid="close-feed-failures" onClick={onClose}>
           Close
         </Button>
       </DialogActions>
-    </Dialog>
+    </Sheet>
   );
 }

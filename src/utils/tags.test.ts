@@ -4,6 +4,7 @@ import {
   resolveMergedTagIds,
   retainTagMerges,
   sortTagsByName,
+  tagChosenByName,
 } from "./tags";
 
 it("retains every losing identity when the same survivor wins successive merges", () => {
@@ -103,4 +104,19 @@ it("sorts tags by name without reordering the input", () => {
   );
   expect(sorted).not.toBe(tags);
   expect(tags.map(({ id }) => id)).toEqual(["1", "2", "3"]);
+});
+
+it("chooses the exact name, or else the only tag that contains it", () => {
+  const tags = ["js", "json", "Research"].map((title) => ({
+    id: title,
+    title,
+    __kind: "tag" as const,
+  }));
+  const chosen = (name: string) => tagChosenByName(tags, name)?.title;
+  expect(chosen("jso")).toBe("json");
+  expect(chosen(" JS ")).toBe("js");
+  expect(chosen("j")).toBeUndefined();
+  expect(chosen("xyz")).toBeUndefined();
+  expect(chosen(" ")).toBeUndefined();
+  expect(tagChosenByName(tags.slice(0, 1), "")).toBeUndefined();
 });

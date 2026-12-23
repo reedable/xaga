@@ -73,9 +73,9 @@ child state so data from one Article or Annotation is not shown for another.
 
 The Inspector is hidden when document indexing is off.
 
-For Article inspection, a 280-pixel panel sits beside the reading pane at
+For Article inspection, a `20rem` panel sits beside the reading pane at
 reading-pane container widths of at least 700 CSS pixels. Below that boundary, an
-article-toolbar button opens the same Inspector in a right-hand drawer. The
+article-toolbar button opens the same Inspector in a right-hand drawer of the same width. The
 breakpoint measures the reading pane container rather than the browser viewport.
 The toolbar button is absent for an Article in Trash, and an open drawer closes
 when its Article moves to Trash. The inline panel stays visible in Trash. Related uses the saved article's vector

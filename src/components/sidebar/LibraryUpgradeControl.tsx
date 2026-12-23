@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Alert,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
   useMediaQuery,
 } from "@mui/material";
+import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
 import {
   usePlatform,
@@ -209,8 +209,7 @@ export default function LibraryUpgradeControl({
           <Button
             data-testid="library-options-trigger"
             size="small"
-            variant="contained"
-            color="error"
+            variant="destructive"
             className={css.ReadOnlyBadge}
             data-read-only-cause={cause}
             aria-haspopup="dialog"
@@ -236,7 +235,8 @@ export default function LibraryUpgradeControl({
           </Button>,
           badgeContainer
         )}
-      <Dialog
+      <AlertDialog
+        detailed
         open={open}
         transitionDuration={animate ? undefined : 0}
         slotProps={{
@@ -253,8 +253,6 @@ export default function LibraryUpgradeControl({
         onClose={() => void close()}
         aria-labelledby="library-upgrade-title"
         aria-describedby="library-upgrade-description"
-        maxWidth="sm"
-        fullWidth
       >
         <DialogTitle id="library-upgrade-title">
           {succeeded
@@ -350,6 +348,9 @@ export default function LibraryUpgradeControl({
         <DialogActions>
           {!busy && mandatory && (
             <Button
+              variant={
+                needsNewApp || succeeded || canUpgrade ? "normal" : "primary"
+              }
               data-testid="quit-xaga"
               onClick={() => void platform.quitApp()}
             >
@@ -358,6 +359,9 @@ export default function LibraryUpgradeControl({
           )}
           {!busy && !mandatory && (
             <Button
+              variant={
+                needsNewApp || succeeded || canUpgrade ? "normal" : "primary"
+              }
               data-testid="continue-read-only"
               onClick={() => void close()}
             >
@@ -366,6 +370,7 @@ export default function LibraryUpgradeControl({
           )}
           {needsNewApp ? (
             <Button
+              variant="primary"
               data-testid="upgrade-xaga"
               onClick={() => {
                 setError(null);
@@ -382,6 +387,7 @@ export default function LibraryUpgradeControl({
             </Button>
           ) : succeeded ? (
             <Button
+              variant="primary"
               data-testid="restart-xaga"
               disabled={busy}
               onClick={() => void restart()}
@@ -402,12 +408,16 @@ export default function LibraryUpgradeControl({
             </Button>
           ) : null}
           {canUpgrade && !succeeded && (
-            <Button disabled={busy} onClick={() => void start(true)}>
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => void start(true)}
+            >
               Backup and Upgrade
             </Button>
           )}
         </DialogActions>
-      </Dialog>
+      </AlertDialog>
     </>
   );
 }

@@ -50,7 +50,7 @@ export function ColorSwatches({
         >
           <Button
             data-testid="confirm-remove"
-            color="error"
+            variant="destructive"
             disableRipple
             sx={{ transition: "none" }}
             disabled={disabled || !pendingRemove}

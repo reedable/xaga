@@ -52,7 +52,7 @@ fn main() {
                     format!("fixture-{selected}"),
                     WebviewUrl::External("about:blank".parse()?),
                 )
-                .initialization_script(theme_bootstrap_script(selected))
+                .initialization_script(theme_bootstrap_script(selected, true))
                 .build()?;
                 other.set_background_color(Some(theme_background_color(selected, &other)))?;
                 if selected != "auto" {

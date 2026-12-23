@@ -1,4 +1,6 @@
 import layoutCss from "../layout.css?inline";
+import paletteCss from "../palette/index.css?inline";
+import { paletteAttribute, type PaletteLayers } from "../palette/layers";
 import readerCss from "@reedable/lliwio-css/index.css?inline";
 import { type ThemeMode } from "../providers/AppearanceContext";
 import { FONT_FAMILY_CSS, type FontFamily } from "../utils/FontFamily";
@@ -22,6 +24,21 @@ const MARK_COLORS_DARK: Record<string, { bg: string; accent: string }> = {
   blue: { bg: "rgba(60,160,255,0.75)", accent: "rgba(120,180,255,0.75)" },
   violet: { bg: "rgba(200,100,255,0.80)", accent: "rgba(210,140,255,0.75)" },
 };
+
+/**
+ * lliwio's stylesheet with its dark rules switched by Xaga's theme.
+ *
+ * `themeMode` is already resolved: Auto has followed the system, and an
+ * explicit Light or Dark must not. lliwio's own `prefers-color-scheme` queries
+ * would consult the system again, so each becomes a condition that always or
+ * never matches.
+ */
+function resolveReaderCss(themeMode: ThemeMode): string {
+  return readerCss.replace(
+    /\(\s*prefers-color-scheme\s*:\s*dark\s*\)/g,
+    themeMode === "dark" ? "(min-width: 0)" : "(max-width: -1px)"
+  );
+}
 
 // ── postMessage type constants ────────────────────────────────────────────────
 
@@ -58,10 +75,14 @@ export const READER_ESCAPE = "reader-escape";
 /** Parent → iframe: scroll the first mark with the given annotationId into view. */
 export const SCROLL_TO_ANNOTATION = "scroll-to-annotation";
 
+/** Parent → iframe: use the user's system accent, or the default when null. */
+export const SET_ACCENT = "set-accent";
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface HtmlReaderStyle {
   themeMode: ThemeMode;
+  palette: PaletteLayers;
   fontFamily: FontFamily;
   fontSize: number;
   lineHeight: number;
@@ -127,7 +148,7 @@ export function buildEntryHtml(
   showReadingTime = false,
   byline: ReaderByline | null = null
 ): string {
-  const { themeMode, fontFamily, fontSize, lineHeight } = style;
+  const { themeMode, palette, fontFamily, fontSize, lineHeight } = style;
   const prefersDark = themeMode === "dark";
   const fg = "var(--lliw-semanticColor__color--primary)";
   const fontStack = FONT_FAMILY_CSS[fontFamily];
@@ -145,17 +166,24 @@ export function buildEntryHtml(
   // printed value into app.security.csp (script-src) in src-tauri/tauri.conf.json.
   const annotationsJson = JSON.stringify(annotations).replace(/</g, "\\u003c");
   return `<!DOCTYPE html>
-<html>
+<html data-theme="${themeMode}" data-palette="${paletteAttribute(palette)}">
   <head>
     <meta charset="utf-8">
     <style>
-      ${readerCss}
+      ${resolveReaderCss(themeMode)}
       ${layoutCss}
+      ${paletteCss}
       :root {
         color-scheme: ${themeMode};
         ${fontFamilyOverride}
         --lliw-typography__font-size: ${fontSize}px;
         --lliw-typography__rhythm-unit: ${fontSize * lineHeight}px;
+
+        /* lliwio's dark primary background is black, which is darker than the
+           panes around the article. Increased contrast keeps lliwio's own. */
+        @media not (prefers-contrast: more) {
+          --lliw-semanticColor__background-color--primary: var(--system-text-background);
+        }
       }
       @keyframes header__h1--scale {
         from {
@@ -238,7 +266,7 @@ export function buildEntryHtml(
             animation-name: header__h1-after--width;
             animation-timeline: scroll(nearest);
             animation-fill-mode: both;
-            border-top-color: var(--lliw-semanticColor__color--link);
+            border-top-color: var(--accent);
           }
         }
       }
@@ -708,6 +736,9 @@ export function buildEntryHtml(
       } else if (msg.type === '${SCROLL_TO_ANNOTATION}') {
         var mark = __ARTICLE__.querySelector('mark[data-ann-id="' + msg.annotationId + '"]');
         if (mark) mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } else if (msg.type === '${SET_ACCENT}') {
+        if (msg.accent) document.documentElement.style.setProperty('--accent', msg.accent);
+        else document.documentElement.style.removeProperty('--accent');
       }
     });
   </script>

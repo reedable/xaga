@@ -2,7 +2,7 @@
   border-radius: 50%;
 
   &:global(.Mui-focusVisible) {
-    outline: 0.125rem solid currentColor;
+    outline: 0.125rem solid var(--focus-ring);
     outline-offset: 0.0625rem;
   }
 

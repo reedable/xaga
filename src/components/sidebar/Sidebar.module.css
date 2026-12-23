@@ -126,7 +126,7 @@
 
     &:global(.Mui-selected),
     &:global(.Mui-selected):hover {
-      background-color: var(--fill-sidebar-selected);
+      background-color: var(--system-sidebar-selection);
     }
 
     /* As in Finder, the selected row is also bold, so selection never relies on

@@ -10,6 +10,7 @@ import {
   SCROLL_TO_ANNOTATION,
   SELECTION_CLEARED,
   SELECTION_MADE,
+  SET_ACCENT,
   type HtmlReaderStyle,
   type SerializedAnnotation,
 } from "./buildEntryHtml";
@@ -18,6 +19,7 @@ vi.mock("@reedable/lliwio-css/index.css?inline", () => ({ default: "" }));
 
 const style: HtmlReaderStyle = {
   themeMode: "light",
+  palette: { xaga: true },
   fontFamily: "system",
   fontSize: 16,
   lineHeight: 1.5,
@@ -58,9 +60,7 @@ it("emits the Xaga reader's bounded compact-title treatment", () => {
   );
   expect(compact).toContain("animation-name: header__h1--scale;");
   expect(compact).toContain("animation-timeline: scroll(nearest);");
-  expect(compact).toContain(
-    "border-top-color: var(--lliw-semanticColor__color--link);"
-  );
+  expect(compact).toContain("border-top-color: var(--accent);");
   // The spacer reserves the same progress-rule height as the heading.
   expect(compact).toContain(
     "body>header>.xaga-reader-heading>h1::after, body>header>h1[aria-hidden]::after { border-top: 2px solid transparent; content: ''; display: block; height: 3px; }"
@@ -111,9 +111,17 @@ it.each([
   }
 );
 
+it("lists the enabled palette layers on the article document", () => {
+  const html = (xaga: boolean) =>
+    buildEntryHtml("<p>Body</p>", "Title", { ...style, palette: { xaga } });
+  expect(html(true)).toContain('data-palette="macos xaga"');
+  expect(html(false)).toContain('data-palette="macos"');
+});
+
 it("preserves reader size, rhythm, and theme overrides", () => {
   const html = buildEntryHtml("<p>Body</p>", "Title", {
     themeMode: "dark",
+    palette: { xaga: true },
     fontFamily: "system",
     fontSize: 14,
     lineHeight: 2,
@@ -141,6 +149,26 @@ it("renders the escaped canonical title in the header before the article", async
   );
   expect(document.querySelector("header img")).toBeNull();
   expect(document.querySelector("h1[aria-hidden] img")).toBeNull();
+});
+
+it("applies and clears the system accent without replacing the document", async () => {
+  const dom = await render("<p>Body</p>", "Title");
+  const { document } = dom.window;
+  const article = document.querySelector("article");
+  const send = (accent: string | null) =>
+    dom.window.dispatchEvent(
+      new dom.window.MessageEvent("message", {
+        data: { type: SET_ACCENT, accent },
+      })
+    );
+
+  send("#953d96");
+  expect(document.documentElement.style.getPropertyValue("--accent")).toBe(
+    "#953d96"
+  );
+  send(null);
+  expect(document.documentElement.style.getPropertyValue("--accent")).toBe("");
+  expect(document.querySelector("article")).toBe(article);
 });
 
 it("restores annotation occurrences only within the article", async () => {

@@ -1,30 +1,26 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
-import { SettingsControlLabel } from "./SettingsControlLabel";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
-  Checkbox,
-  Switch,
-  FormControlLabel,
-  TextField,
-  Typography,
 } from "@mui/material";
+import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { NumericSetting } from "./NumericSetting";
 import { FetchNumber } from "./FetchSettingControls";
 import { useSettings } from "../../hooks/useSettings";
-import css from "./GeneralSettings.module.css";
+import {
+  SettingsGroup,
+  SettingsRow,
+  SettingsSwitch,
+} from "../controls/SettingsGroup";
 
 export function GeneralSettings() {
-  const pdfHelpId = useId();
-  const refreshHelpId = useId();
   const {
     library,
     switchLibrary,
@@ -35,147 +31,68 @@ export function GeneralSettings() {
   } = useSettings();
 
   return (
-    <div className={css.General}>
-      <Typography component="h1" variant="h6" gutterBottom>
-        General
-      </Typography>
-
-      <div className={css.LibrarySection}>
-        <Typography variant="subtitle2" gutterBottom>
-          Library location
-        </Typography>
-
-        <div className={css.LibraryRow}>
-          <TextField
-            value={library}
-            size="small"
-            slotProps={{ input: { readOnly: true } }}
-            fullWidth
-          />
-
-          <Button
-            data-testid="switch-library"
-            variant="outlined"
-            onClick={switchLibrary}
-            className={css.SwitchButton}
-          >
+    <div>
+      <SettingsGroup>
+        <SettingsRow label="Library location" description={library}>
+          <Button data-testid="switch-library" onClick={switchLibrary}>
             Switch library
           </Button>
-        </div>
-      </div>
-
-      <DocumentIndexingSetting />
-      <ReadingHistorySetting />
-
-      <Typography
-        component="h2"
-        variant="subtitle1"
-        className={css.SectionHeading}
-      >
-        Size limits
-      </Typography>
-      <Typography
-        variant="body2"
-        color="text.secondary"
-        className={css.SectionDescription}
-      >
-        Larger inputs can use more memory. Changes apply to the next import or
-        feed request.
-      </Typography>
-      <ImportSizeSetting />
-      <FetchNumber
-        setting="feedMaxBodyBytes"
-        label="Maximum feed response size"
-        unit="MiB"
-        description="Feed downloads; 10 MiB by default. Counts decompressed bytes."
-      />
-      <Typography
-        component="h2"
-        variant="subtitle1"
-        className={css.SectionHeading}
-      >
-        Timeouts
-      </Typography>
-      <Typography
-        variant="body2"
-        color="text.secondary"
-        className={css.SectionDescription}
-      >
-        Longer waits allow slow websites more time but delay failures. Changes
-        apply to new article loads and feed requests.
-      </Typography>
-      <FetchNumber
-        setting="loaderTimeoutSecs"
-        label="Article load timeout"
-        unit="sec"
-        description="Article loading and image recovery. Default: 10 seconds."
-      />
-      <FetchNumber
-        setting="feedTimeoutSecs"
-        label="Feed request timeout"
-        unit="sec"
-        description="Connection, response, and body reading. Default: 10 seconds."
-      />
-
-      <ModelDownloadPromptSetting />
-
-      <div className={css.RefreshSection}>
-        <FormControlLabel
-          data-testid="inline-pdf-reader"
-          control={
-            <Checkbox
-              slotProps={{
-                input: {
-                  name: "inline-pdf-reader",
-                  "aria-labelledby": `${pdfHelpId}-label`,
-                  "aria-describedby": pdfHelpId,
-                },
-              }}
-              checked={inlinePdfReader}
-              onChange={(e) => setInlinePdfReader(e.target.checked)}
-            />
-          }
-          disableTypography
-          sx={{ alignItems: "flex-start" }}
-          label={
-            <SettingsControlLabel
-              id={pdfHelpId}
-              label="Show PDFs in the reading pane"
-            >
-              When off, PDFs open in your default app.
-            </SettingsControlLabel>
-          }
+        </SettingsRow>
+        <SettingsSwitch
+          name="refresh-on-startup"
+          label="Refresh all feeds on start-up"
+          description="Contacts subscribed websites automatically on the next startup."
+          checked={refreshOnStartup}
+          onChange={setRefreshOnStartup}
         />
-      </div>
-
-      <div className={css.RefreshSection}>
-        <FormControlLabel
-          data-testid="refresh-on-startup"
-          control={
-            <Checkbox
-              slotProps={{
-                input: {
-                  name: "refresh-on-startup",
-                  "aria-labelledby": `${refreshHelpId}-label`,
-                  "aria-describedby": refreshHelpId,
-                },
-              }}
-              checked={refreshOnStartup}
-              onChange={(e) => setRefreshOnStartup(e.target.checked)}
-            />
-          }
-          disableTypography
-          sx={{ alignItems: "flex-start" }}
-          label={
-            <SettingsControlLabel
-              id={refreshHelpId}
-              label="Refresh all feeds on start-up"
-            >
-              Contacts subscribed websites automatically on the next startup.
-            </SettingsControlLabel>
-          }
+        <SettingsSwitch
+          name="inline-pdf-reader"
+          label="Show PDFs in the reading pane"
+          description="When off, PDFs open in your default app."
+          checked={inlinePdfReader}
+          onChange={setInlinePdfReader}
         />
-      </div>
+      </SettingsGroup>
+
+      <SettingsGroup>
+        <DocumentIndexingSetting />
+        <ModelDownloadPromptSetting />
+      </SettingsGroup>
+
+      <SettingsGroup>
+        <ReadingHistorySetting />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Size limits"
+        description="Larger inputs can use more memory. Changes apply to the next import or feed request."
+      >
+        <ImportSizeSetting />
+        <FetchNumber
+          setting="feedMaxBodyBytes"
+          label="Maximum feed response size"
+          unit="MiB"
+          description="Feed downloads; 10 MiB by default. Counts decompressed bytes."
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Timeouts"
+        description="Longer waits allow slow websites more time but delay failures. Changes apply to new article loads and feed requests."
+      >
+        <FetchNumber
+          setting="loaderTimeoutSecs"
+          label="Article load timeout"
+          unit="sec"
+          description="Article loading and image recovery. Default: 10 seconds."
+        />
+        <FetchNumber
+          setting="feedTimeoutSecs"
+          label="Feed request timeout"
+          unit="sec"
+          description="Connection, response, and body reading. Default: 10 seconds."
+        />
+      </SettingsGroup>
     </div>
   );
 }
@@ -256,18 +173,12 @@ function ModelDownloadPromptSetting() {
   }
 
   return (
-    <FormControlLabel
+    <SettingsSwitch
+      name="model-download-prompt"
       label="Ask to download the search model at launch"
-      control={
-        <Switch
-          checked={enabled ?? false}
-          disabled={enabled === undefined || saving}
-          onChange={(event) => void update(event.target.checked)}
-          slotProps={{
-            input: { name: "model-download-prompt", role: "switch" },
-          }}
-        />
-      }
+      checked={enabled ?? false}
+      disabled={enabled === undefined || saving}
+      onChange={(value) => void update(value)}
     />
   );
 }
@@ -278,7 +189,6 @@ function DocumentIndexingSetting() {
   const startup = useEmbeddingStartupState();
   const { pushError } = useErrorSink();
   const [pending, setPending] = useState(false);
-  const helpId = useId();
 
   async function save(enabled: boolean) {
     setPending(true);
@@ -292,26 +202,14 @@ function DocumentIndexingSetting() {
   }
 
   return (
-    <>
-      <FormControlLabel
-        label="Index documents"
-        control={
-          <Switch
-            checked={startup !== "disabled"}
-            disabled={readOnly || pending || startup === "loading"}
-            onChange={(_, checked) => void save(checked)}
-            slotProps={{
-              input: { name: "document-indexing", "aria-describedby": helpId },
-            }}
-          />
-        }
-      />
-      <Typography id={helpId} variant="body2" color="text.secondary">
-        Indexing uses computation and makes browsing faster. With indexing off,
-        Xaga reads saved files, which can take longer. Text Search, Topics,
-        Sites, Tags, Favorites, and the Inspector are unavailable.
-      </Typography>
-    </>
+    <SettingsSwitch
+      name="document-indexing"
+      label="Index documents"
+      description="Indexing uses computation and makes browsing faster. With indexing off, Xaga reads saved files, which can take longer. Text Search, Topics, Sites, Tags, Favorites, and the Inspector are unavailable."
+      checked={startup !== "disabled"}
+      disabled={readOnly || pending || startup === "loading"}
+      onChange={(checked) => void save(checked)}
+    />
   );
 }
 
@@ -323,7 +221,6 @@ function ReadingHistorySetting() {
   const [hasHistory, setHasHistory] = useState<boolean>();
   const [pending, setPending] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const helpId = useId();
 
   useEffect(() => {
     let active = true;
@@ -374,47 +271,45 @@ function ReadingHistorySetting() {
 
   return (
     <>
-      <FormControlLabel
+      <SettingsSwitch
+        name="reading-history"
         label="Record reading history"
-        control={
-          <Switch
-            checked={enabled ?? false}
-            disabled={readOnly || pending || enabled === undefined}
-            onChange={(_, checked) => void save(checked)}
-            slotProps={{
-              input: { name: "reading-history", "aria-describedby": helpId },
-            }}
-          />
+        description={
+          readOnly
+            ? "Open this library with write access to change its reading history settings."
+            : "Save reading history in this library. Turning this off pauses recording and keeps saved history."
         }
+        checked={enabled ?? false}
+        disabled={readOnly || pending || enabled === undefined}
+        onChange={(checked) => void save(checked)}
       />
-      <Typography id={helpId} variant="body2" color="text.secondary">
-        {readOnly
-          ? "Open this library with write access to change its reading history settings."
-          : "Save reading history in this library. Turning this off pauses recording and keeps saved history."}
-      </Typography>
-      <Button
-        color="error"
-        data-testid="clear-reading-history"
-        disabled={
-          readOnly ||
-          pending ||
-          enabled === undefined ||
-          (!enabled && hasHistory !== true)
+      <SettingsRow
+        label="Saved reading history"
+        description={
+          enabled === false && hasHistory === false
+            ? "No reading history is saved in this library."
+            : undefined
         }
-        onClick={() => setConfirmClear(true)}
       >
-        Clear History
-      </Button>
-      {enabled === false && hasHistory === false && (
-        <Typography variant="body2" color="text.secondary">
-          No reading history is saved in this library.
-        </Typography>
-      )}
-      <Dialog
+        <Button
+          variant="destructive"
+          data-testid="clear-reading-history"
+          disabled={
+            readOnly ||
+            pending ||
+            enabled === undefined ||
+            (!enabled && hasHistory !== true)
+          }
+          onClick={() => setConfirmClear(true)}
+        >
+          Clear History
+        </Button>
+      </SettingsRow>
+      <AlertDialog
         open={confirmClear}
         onClose={() => !pending && setConfirmClear(false)}
       >
-        <DialogTitle>Clear History</DialogTitle>
+        <DialogTitle>Clear reading history?</DialogTitle>
         <DialogContent>
           <DialogContentText>
             Remove this library’s saved reading visits and Back/Forward history.
@@ -425,7 +320,7 @@ function ReadingHistorySetting() {
             Cancel
           </Button>
           <Button
-            color="error"
+            variant="destructive"
             disabled={pending || readOnly}
             data-testid="confirm-clear-reading-history"
             onClick={() => void clear()}
@@ -433,7 +328,7 @@ function ReadingHistorySetting() {
             Clear History
           </Button>
         </DialogActions>
-      </Dialog>
+      </AlertDialog>
     </>
   );
 }

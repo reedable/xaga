@@ -106,7 +106,7 @@ consume their own Escape events. The HTML reader accepts Escape messages only
 from its own iframe, closes Find or the annotation tooltip first, and otherwise
 forwards the key through its persistent parent hierarchy to modal handling.
 
-At least `45rem` of reading space keeps Search inline at `18rem`; below that,
+At least `45rem` of reading space keeps Search inline at `20rem`; below that,
 Search uses a right modal drawer. `SearchPanel` renders separate inline and drawer
 result subtrees, with the drawer retained while closed. Their local input drafts
 are separate; the committed search query belongs to the router. Presentation

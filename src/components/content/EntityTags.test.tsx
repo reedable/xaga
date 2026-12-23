@@ -214,7 +214,7 @@ it("matches registry lowercase semantics without equating distinct spellings", a
   mocks.readEntryTags.mockResolvedValue([]);
   await render();
   await search("strasse");
-  expect(chip("Create “strasse”")).toBeTruthy();
+  expect(chip("Create “strasse”⌘↩")).toBeTruthy();
   await search("οσ");
   expect(chip("ΟΣ")).toBeTruthy();
   expect(container.querySelector('[data-testid="create-tag"]')).toBeNull();
@@ -447,7 +447,115 @@ it("finishes creation and assignment to the original annotation after inspection
   expect(mocks.pushError).not.toHaveBeenCalled();
 });
 
-it("groups chips by symbol, digit, and other with separators between groups and no check icon", async () => {
+async function pressReturn(options: KeyboardEventInit = {}) {
+  await act(async () => {
+    container.querySelector("input")!.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+        ...options,
+      })
+    );
+  });
+}
+
+const value = () => container.querySelector("input")!.value;
+
+it("assigns the only match on Return, and never removes a tag", async () => {
+  await render();
+  await pressReturn();
+  await search("nothing");
+  await pressReturn();
+  await search("r");
+  await pressReturn();
+  expect(mocks.setEntryTag).not.toHaveBeenCalled();
+  expect(value()).toBe("r");
+  await search("wor");
+  await pressReturn({ isComposing: true });
+  await pressReturn({ keyCode: 229 });
+  expect(mocks.setEntryTag).not.toHaveBeenCalled();
+  await pressReturn();
+  expect(mocks.setEntryTag).toHaveBeenCalledExactlyOnceWith(
+    "article",
+    "work",
+    true
+  );
+  expect(value()).toBe("");
+  expect(document.activeElement).toBe(container.querySelector("input"));
+  await search("wor");
+  await pressReturn();
+  expect(mocks.setEntryTag).toHaveBeenCalledOnce();
+  expect(value()).toBe("");
+  expect(mocks.createTag).not.toHaveBeenCalled();
+});
+
+it("creates only on Command-Return, unless the name exists", async () => {
+  await render();
+  await search("Wor");
+  await pressReturn({ metaKey: true });
+  expect(mocks.createTag).toHaveBeenCalledExactlyOnceWith("Wor");
+  expect(value()).toBe("");
+  await search("WORK");
+  await pressReturn({ metaKey: true });
+  expect(mocks.createTag).toHaveBeenCalledOnce();
+  expect(mocks.setEntryTag).toHaveBeenLastCalledWith("article", "work", true);
+});
+
+it("offers the Sidebar for managing tags, except while read-only", async () => {
+  const onShowTags = vi.fn();
+  const show = (readOnly: boolean) =>
+    act(async () =>
+      root.render(
+        <EntityTags
+          entryId="article"
+          readOnly={readOnly}
+          onShowTags={onShowTags}
+        />
+      )
+    );
+  const button = () =>
+    container.querySelector<HTMLButtonElement>(
+      '[data-testid="show-tags-in-sidebar"]'
+    );
+  await show(false);
+  await act(async () => button()!.click());
+  expect(onShowTags).toHaveBeenCalledOnce();
+  await show(true);
+  expect(button()).toBeNull();
+});
+
+it("ignores Return while read-only", async () => {
+  mocks.readOnly = true;
+  await render();
+  await search("work");
+  await pressReturn();
+  await search("New");
+  await pressReturn({ metaKey: true });
+  expect(mocks.setEntryTag).not.toHaveBeenCalled();
+  expect(mocks.createTag).not.toHaveBeenCalled();
+});
+
+it("clears the typed name when a click assigns a tag but not when it removes one", async () => {
+  await render();
+  await search("work");
+  await act(async () => chip("Work").click());
+  expect(value()).toBe("");
+  await search("work");
+  await act(async () => chip("Work").click());
+  expect(mocks.setEntryTag).toHaveBeenLastCalledWith("article", "work", false);
+  expect(value()).toBe("work");
+});
+
+it("keeps the system from changing a typed tag name", async () => {
+  await render();
+  const input = container.querySelector('[data-testid="tag-search"] input')!;
+  for (const name of ["autocomplete", "autocorrect", "autocapitalize"])
+    expect(input.getAttribute(name)).toBe("off");
+  expect(input.getAttribute("spellcheck")).toBe("false");
+});
+
+it("groups chips by symbol, digit, and other below markers and with no check icon", async () => {
   mocks.readTagStatus.mockResolvedValue({
     tags: [
       { id: "b", title: "beta", __kind: "tag" as const },
@@ -465,7 +573,7 @@ it("groups chips by symbol, digit, and other with separators between groups and 
   await render();
   const group = container.querySelector('[role="group"]')!;
   const children = [...group.children];
-  const separators = children.filter((child) => child.tagName === "DIV");
+  const markers = children.filter((child) => child.tagName === "DIV");
   const chips = children.filter((child) => child.tagName === "BUTTON");
   expect(chips.map((item) => item.textContent)).toEqual([
     "#hash",
@@ -475,14 +583,12 @@ it("groups chips by symbol, digit, and other with separators between groups and 
     "alpine",
     "beta",
   ]);
-  expect(separators).toHaveLength(2);
-  expect(children[0]).toBe(chips[0]);
-  expect(children[children.length - 1]).toBe(chips[5]);
-  expect(children.indexOf(separators[0]!)).toBe(1);
-  expect(children.indexOf(separators[1]!)).toBe(4);
-  expect(separators.every((item) => !item.hasAttribute("role"))).toBe(true);
-  expect(separators.every((item) => !item.textContent)).toBe(true);
+  expect(markers.map((item) => item.textContent)).toEqual(["#", "0–9", "A–Z"]);
+  expect(markers.map((item) => children.indexOf(item))).toEqual([0, 2, 5]);
+  expect(markers.every((item) => !item.hasAttribute("role"))).toBe(true);
   expect(chips.some((item) => item.querySelector("svg"))).toBe(false);
   await search("alp");
-  expect(group.querySelectorAll("div")).toHaveLength(0);
+  expect(
+    [...group.querySelectorAll("div")].map((item) => item.textContent)
+  ).toEqual(["A–Z"]);
 });

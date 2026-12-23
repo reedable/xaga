@@ -1,4 +1,4 @@
-import { Alert, Snackbar } from "@mui/material";
+import { Alert, Snackbar, ThemeProvider } from "@mui/material";
 import { Button } from "../components/controls/Button";
 import {
   useCallback,
@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createAppTheme } from "../theme/appTheme";
 import { PlatformContext } from "../platform/Platform";
 import { FeedRefreshError } from "../utils/feedRefreshError";
 import type { FeedRefreshFailure } from "../types";
@@ -18,9 +19,22 @@ import { errorMessage, isAppError } from "../platform/errors";
 import { isAbortError } from "../types";
 import ArticleLoadError from "../utils/ArticleLoadError";
 import FaviconLoadError from "../utils/FaviconLoadError";
+import css from "./ErrorSinkProvider.module.css";
 import ErrorSinkContext, {
   type ErrorSinkContextType,
 } from "./ErrorSinkContext";
+
+/** The app theme for what is shown here. AppearanceProvider supplies it to the
+ *  rest of the app, but reports its own errors through this provider, so it is
+ *  inside it. */
+function AppTheme({ children }: { children: ReactNode }) {
+  const [theme] = useState(() =>
+    createAppTheme(
+      document.documentElement.dataset.theme === "dark" ? "dark" : "light"
+    )
+  );
+  return <ThemeProvider theme={theme}>{children}</ThemeProvider>;
+}
 
 /**
  * Shows user-facing error: one MUI Snackbar, queued in arrival order.
@@ -199,74 +213,79 @@ export default function ErrorSinkProvider({
   return (
     <ErrorSinkContext.Provider value={value}>
       {children}
-      <Snackbar
-        key={current?.id ?? "empty"}
-        open={!!current}
-        autoHideDuration={current?.persistent ? null : 6000}
-        onClose={(_, reason) => {
-          if (reason !== "clickaway") dismiss();
-        }}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        <Alert
-          slotProps={{
-            closeButton: { ...{ "data-testid": "dismiss-notification" } },
+      <AppTheme key={current?.id ?? "empty"}>
+        <Snackbar
+          className={css.Notification}
+          data-details-open={detailsId || feedDetailsOpen ? "" : undefined}
+          open={!!current}
+          autoHideDuration={current?.persistent ? null : 6000}
+          onClose={(_, reason) => {
+            if (reason !== "clickaway") dismiss();
           }}
-          severity={severity}
-          variant="filled"
-          onClose={dismiss}
+          anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
         >
-          {message}
-          <Button
-            data-testid="open-error-console"
-            color="inherit"
-            size="small"
-            onClick={() => {
-              if (current && platform)
-                void current.groupId
-                  .then((id) => platform.openErrorConsole(id))
-                  .catch((error) =>
-                    console.error("Error console unavailable", error)
-                  );
+          <Alert
+            slotProps={{
+              closeButton: { ...{ "data-testid": "dismiss-notification" } },
             }}
+            severity={severity}
+            onClose={dismiss}
           >
-            Open error console
-          </Button>
-          {!!current?.feedFailures?.length && (
-            <Button
-              data-testid="feed-refresh-details"
-              color="inherit"
-              size="small"
-              onClick={() => setFeedDetailsOpen(true)}
-            >
-              Details
-            </Button>
-          )}
-          {diagnosticId && (
-            <Button
-              data-testid="diagnostic-details"
-              color="inherit"
-              size="small"
-              onClick={() => setDetailsId(diagnosticId)}
-            >
-              Details
-            </Button>
-          )}
-        </Alert>
-      </Snackbar>
+            {message}
+            <div className={css.Actions}>
+              <Button
+                data-testid="open-error-console"
+                size="small"
+                onClick={() => {
+                  if (current && platform)
+                    void current.groupId
+                      .then((id) => platform.openErrorConsole(id))
+                      .catch((error) =>
+                        console.error("Error console unavailable", error)
+                      );
+                }}
+              >
+                Open error console
+              </Button>
+              {!!current?.feedFailures?.length && (
+                <Button
+                  data-testid="feed-refresh-details"
+                  size="small"
+                  onClick={() => setFeedDetailsOpen(true)}
+                >
+                  Details
+                </Button>
+              )}
+              {diagnosticId && (
+                <Button
+                  data-testid="diagnostic-details"
+                  size="small"
+                  onClick={() => setDetailsId(diagnosticId)}
+                >
+                  Details
+                </Button>
+              )}
+            </div>
+          </Alert>
+        </Snackbar>
+      </AppTheme>
       {feedDetailsOpen && current?.feedFailures && (
-        <FeedRefreshFailuresDialog
-          failures={current.feedFailures}
-          onClose={() => setFeedDetailsOpen(false)}
-        />
+        <AppTheme>
+          <FeedRefreshFailuresDialog
+            failures={current.feedFailures}
+            onClose={() => setFeedDetailsOpen(false)}
+          />
+        </AppTheme>
       )}
       {detailsId && (
-        <ArticleDiagnosticsDialog
-          key={detailsId}
-          open
-          diagnosticId={detailsId}
-          onClose={() => setDetailsId(null)}
-        />
+        <AppTheme>
+          <ArticleDiagnosticsDialog
+            key={detailsId}
+            open
+            diagnosticId={detailsId}
+            onClose={() => setDetailsId(null)}
+          />
+        </AppTheme>
       )}
     </ErrorSinkContext.Provider>
   );

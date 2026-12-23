@@ -155,7 +155,10 @@ The tag's context menu offers **Add “name” to Favorites**, or **Move “name
 Favorites** when the tag already has a pin. Either opens the
 **Favorite destination** dropdown. It shows the current location from the shared
 pin store, or **No favorite**, and saving a different choice adds, moves, or
-removes the pin. In a read-only library the menu item is disabled, and a pinned
+removes the pin. In every form that has the dropdown, **Remove from Favorites**
+below it chooses **No favorite** while the target has a pin, and takes effect on
+Save. A Smart Folder has no such button, because removing its pin deletes its
+definition. In a read-only library the menu item is disabled, and a pinned
 tag can still be opened. The tag context menu is one component, so the sidebar
 and the selectable header offer the same choice.
 

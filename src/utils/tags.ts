@@ -1,9 +1,32 @@
 import type { Tag, TagMerge } from "../domain";
 
+/** Attributes for an input that takes a tag name. The system must not complete,
+ *  correct, capitalize, or mark what the user types. */
+export const TAG_NAME_INPUT = {
+  autoComplete: "off",
+  autoCorrect: "off",
+  autoCapitalize: "off",
+  spellCheck: false,
+} as const;
+
 // Match Rust's per-character Unicode lowercase conversion for tag identity.
 export function tagNameComparison(name: string) {
   return Array.from(name.trim(), (character) => character.toLowerCase()).join(
     ""
+  );
+}
+
+/** The tag that a typed name chooses: the one with exactly that name, or else
+ *  the only one that contains it. */
+export function tagChosenByName(tags: Tag[], name: string): Tag | undefined {
+  const comparison = tagNameComparison(name);
+  if (!comparison) return undefined;
+  const matches = tags.filter((tag) =>
+    tagNameComparison(tag.title).includes(comparison)
+  );
+  return (
+    matches.find((tag) => tagNameComparison(tag.title) === comparison) ??
+    (matches.length === 1 ? matches[0] : undefined)
   );
 }
 

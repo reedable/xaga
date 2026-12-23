@@ -125,7 +125,6 @@ it.each([false, true])(
     const alert = document.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain(failure.message);
     expect(alert?.className).toContain("MuiAlert-colorWarning");
-    expect(alert?.className).toContain("MuiAlert-filled");
     expect(alert?.textContent).toContain(failure.message);
     // A second notification for the same article must not replace the first.
     await act(() =>

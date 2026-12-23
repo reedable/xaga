@@ -1,9 +1,5 @@
-import {
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
 import { useState } from "react";
 import { announceTrashEmptied } from "../../events/trash";
@@ -52,13 +48,13 @@ export function EmptyTrashButton({
     <>
       <Button
         data-testid="empty-trash"
-        color="error"
+        variant="destructive"
         disabled={readOnly || busy}
         onClick={prepare}
       >
         Empty Trash
       </Button>
-      <Dialog
+      <AlertDialog
         open={confirmed !== null}
         onClose={() => {
           if (!busy) setConfirmed(null);
@@ -77,14 +73,14 @@ export function EmptyTrashButton({
           </Button>
           <Button
             data-testid="confirm-empty-trash"
-            color="error"
+            variant="destructive"
             disabled={readOnly || busy || !confirmed?.length}
             onClick={remove}
           >
             Empty Trash
           </Button>
         </DialogActions>
-      </Dialog>
+      </AlertDialog>
     </>
   );
 }

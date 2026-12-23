@@ -1,4 +1,5 @@
-import { Dialog, Menu, MenuItem, useMediaQuery } from "@mui/material";
+import { Menu, MenuItem, useMediaQuery } from "@mui/material";
+import { Sheet } from "./controls/Sheet";
 import { useRef, useState, type ReactNode } from "react";
 import type { Tag } from "../domain";
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
@@ -35,9 +36,12 @@ export function TagContextMenu({
 export function TagActions({
   tag,
   rowMenu,
+  offerFavorite = true,
 }: {
   tag: Tag;
   rowMenu: Pick<RowContextMenu<unknown>, "opened" | "close" | "menuProps">;
+  /** False where the user is tagging rather than arranging the Sidebar. */
+  offerFavorite?: boolean;
 }) {
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const readOnly = useLibraryReadOnly();
@@ -83,18 +87,21 @@ export function TagActions({
                 ? `Deleting “${tag.title}”…`
                 : `Edit “${tag.title}”`}
         </MenuItem>
-        <MenuItem
-          data-testid="tag-shortcut"
-          disabled={readOnly || isDeleting || isMerging}
-          onClick={() => {
-            closeMenu();
-            setShortcutDialog(true);
-          }}
-        >
-          {shortcutLabel}
-        </MenuItem>
+        {offerFavorite && (
+          <MenuItem
+            data-testid="tag-shortcut"
+            disabled={readOnly || isDeleting || isMerging}
+            onClick={() => {
+              closeMenu();
+              setShortcutDialog(true);
+            }}
+          >
+            {shortcutLabel}
+          </MenuItem>
+        )}
       </Menu>
-      <Dialog
+      <Sheet
+        kind="prompt"
         transitionDuration={animate ? undefined : 0}
         open={shortcutDialog}
         onClose={() => setShortcutDialog(false)}
@@ -109,7 +116,7 @@ export function TagActions({
           titleId={`shortcut-${tag.id}`}
           onClose={() => setShortcutDialog(false)}
         />
-      </Dialog>
+      </Sheet>
       <EditTagDialogs
         tag={tag}
         open={editOpen}

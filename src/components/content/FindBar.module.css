@@ -16,7 +16,7 @@
 }
 
 .InputNoResults input {
-  color: var(--mui-palette-error-main, #d32f2f);
+  color: var(--destructive);
 }
 
 .Count {

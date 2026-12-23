@@ -136,8 +136,8 @@ field shows "Any Topic" or "Any Tag". Topics and Tags use an
 autocomplete input that shows each selection as a removable chip. Typing narrows
 the suggestions, and chips already selected are not suggested.
 Enter chooses a highlighted suggestion and does not save the folder. Below each
-field, the sentence "Item must be in … of these Topics" or "Item must have … of
-these Tags" holds a choice of "all" or "at least one". That choice and Read status
+field, the sentence "Match … of these" holds a choice of "all" or "any". That
+choice and Read status
 (Any, Unread, Read) are radio groups drawn as joined buttons; the native radios
 keep arrow-key selection and screen reader announcements. Colors are a row of
 swatch buttons, each named for its color and pressed when chosen, with a ring

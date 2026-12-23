@@ -7,10 +7,10 @@ test("Settings exposes fetch controls, preserves exact values, and retains panel
   await waitForCaptureReady(page);
   await expect(control(page, "button", "switch-library")).toBeVisible();
   await expect(
-    control(page, "checkbox", "inline-pdf-reader")
+    control(page, "switch", "inline-pdf-reader")
   ).toHaveAccessibleDescription(/\S/);
   await expect(
-    control(page, "checkbox", "refresh-on-startup")
+    control(page, "switch", "refresh-on-startup")
   ).toHaveAccessibleDescription(/\S/);
   const timeout = control(page, "textbox", "loaderTimeoutSecs");
   await expect(timeout).toHaveValue("10");
@@ -48,7 +48,7 @@ test("Settings exposes fetch controls, preserves exact values, and retains panel
   await expect(feedLimit).toHaveValue("12.5");
   await control(page, "button", "settings-appearance").click();
   await expect(control(page, "heading", "reading-settings")).toBeVisible();
-  await expect(control(page, "radiogroup", "article-view")).toBeVisible();
+  await expect(control(page, "combobox", "article-view")).toBeVisible();
   await Promise.all([
     page.waitForEvent("load"),
     page.evaluate(() =>
@@ -200,7 +200,7 @@ test("Settings retains refused numeric edits for retry", async ({ page }) => {
   await expect(timeout).toHaveValue("35");
 });
 
-test("Settings fields follow the library entry layout", async ({
+test("Settings place each control beside its label", async ({
   page,
 }, testInfo) => {
   await page.emulateMedia({ colorScheme: "dark" });
@@ -212,7 +212,7 @@ test("Settings fields follow the library entry layout", async ({
   const fieldId = await field.getAttribute("id");
   const label = page.locator(`label[for="${fieldId}"]`);
   for (const name of ["inline-pdf-reader", "refresh-on-startup"]) {
-    const fieldControl = control(page, "checkbox", name);
+    const fieldControl = control(page, "switch", name);
     const labelId = await fieldControl.getAttribute("aria-labelledby");
     const helpId = await fieldControl.getAttribute("aria-describedby");
     const labelBox = (await page.locator(`[id="${labelId}"]`).boundingBox())!;
@@ -221,7 +221,9 @@ test("Settings fields follow the library entry layout", async ({
   }
   const labelBounds = (await label.boundingBox())!;
   const fieldBounds = (await field.boundingBox())!;
-  expect(labelBounds.y + labelBounds.height).toBeLessThanOrEqual(fieldBounds.y);
+  expect(labelBounds.x + labelBounds.width).toBeLessThanOrEqual(fieldBounds.x);
+  expect(fieldBounds.y).toBeLessThan(labelBounds.y + labelBounds.height);
+  expect(labelBounds.y).toBeLessThan(fieldBounds.y + fieldBounds.height);
   await page.screenshot({
     path: testInfo.outputPath("general-settings-dark.png"),
     fullPage: true,

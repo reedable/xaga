@@ -3,20 +3,22 @@ import { useEmbeddingStartupState } from "./hooks/useEmbeddingStartupState";
 import { onDocumentConflict } from "./events/documentConflict";
 import { Close } from "@mui/icons-material";
 import { ReadingPaneContext } from "./providers/ReadingPaneContext";
+import ExpandedListContext from "./providers/ExpandedListContext";
 import { getLayoutWidth } from "./utils/layoutWidth";
 import {
   Modal,
   Collapse,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
 } from "@mui/material";
 import { IconButton } from "./components/controls/IconButton";
+import { AlertDialog } from "./components/controls/AlertDialog";
 import { Button } from "./components/controls/Button";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -60,6 +62,8 @@ import {
   type Site,
   type Topic,
 } from "./types";
+
+const SIDEBAR_SETTLE_MS = 2000;
 
 export function AppLayout({
   libraryBadgeRef,
@@ -109,9 +113,33 @@ export function AppLayout({
   const returnArticleFocus = useRef<(() => void) | null>(null);
   const restoreArticleFocus = useRef(false);
   const activateContent = useCallback(() => setArticleOpen(true), []);
+  const { showSidebar, setShowSidebar } = useAppearance();
+  const setExpandedList = useContext(ExpandedListContext)?.setExpandedList;
+  const [tagsRequest, setTagsRequest] = useState(0);
+  const handledTagsRequest = useRef(0);
+  // The Sidebar sliding in can turn the article into a drawer, which would
+  // open over it. Hold the drawer closed while that happens.
+  const [holdArticle, setHoldArticle] = useState(false);
+  useEffect(() => {
+    if (!holdArticle) return;
+    const timer = setTimeout(() => setHoldArticle(false), SIDEBAR_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [holdArticle, tagsRequest]);
+  const showTagsInSidebar = useCallback(() => {
+    // The article does not cover the Sidebar, and focus goes there instead.
+    setArticleOpen(false);
+    setShowSidebar(true);
+    setExpandedList?.("TAGS");
+    setTagsRequest((request) => request + 1);
+    setHoldArticle(true);
+  }, [setShowSidebar, setExpandedList]);
   const readingPane = useMemo(
-    () => ({ activate: activateContent, returnFocus: returnArticleFocus }),
-    [activateContent]
+    () => ({
+      activate: activateContent,
+      returnFocus: returnArticleFocus,
+      showTagsInSidebar,
+    }),
+    [activateContent, showTagsInSidebar]
   );
   const dismissArticle = useCallback(() => {
     restoreArticleFocus.current = true;
@@ -132,11 +160,23 @@ export function AppLayout({
     previousPresentation.hasContent !== hasContent
   ) {
     setPreviousPresentation({ articleDrawer, hasContent });
-    if (articleDrawer && hasContent) setArticleOpen(true);
+    if (articleDrawer && hasContent && !holdArticle) setArticleOpen(true);
   }
   const articleModalOpen = articleDrawer && articleOpen && hasContent;
+  useEffect(() => {
+    if (handledTagsRequest.current === tagsRequest) return;
+    if (!showSidebar || articleModalOpen) return;
+    handledTagsRequest.current = tagsRequest;
+    // A short window has a list selector in place of the section headers.
+    const control = [
+      "[data-testid='sidebar-tags-toggle']",
+      "[data-testid='sidebar-list-selector'] [role='combobox']",
+    ]
+      .map((selector) => appRef.current?.querySelector<HTMLElement>(selector))
+      .find((element) => element && !element.closest("[inert]"));
+    control?.focus();
+  }, [tagsRequest, showSidebar, articleModalOpen]);
   const [autoHideSidebar] = useState(false);
-  const { showSidebar } = useAppearance();
 
   const platform = usePlatform();
   const readingHistory = useHistoryNavigation();
@@ -455,11 +495,11 @@ export function AppLayout({
           onDelete={handleDeleteFeed}
         />
 
-        <Dialog
+        <AlertDialog
           open={clearHistoryOpen}
           onClose={() => setClearHistoryOpen(false)}
         >
-          <DialogTitle>Clear Website Data</DialogTitle>
+          <DialogTitle>Clear website data?</DialogTitle>
           <DialogContent>
             <DialogContentText>
               This will clear all cookies and website data from external sites
@@ -475,7 +515,7 @@ export function AppLayout({
               Cancel
             </Button>
             <Button
-              color="error"
+              variant="destructive"
               onClick={async () => {
                 await platform.clearWebviewHistory();
                 setClearHistoryOpen(false);
@@ -484,7 +524,7 @@ export function AppLayout({
               Clear Website Data
             </Button>
           </DialogActions>
-        </Dialog>
+        </AlertDialog>
       </div>
     </ReadingPaneContext.Provider>
   );

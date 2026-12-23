@@ -4,7 +4,6 @@ import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
 import { Refresh, SettingsOutlined } from "@mui/icons-material";
 import {
-  Checkbox,
   Collapse,
   ListItemIcon,
   ListSubheader,
@@ -38,6 +37,10 @@ import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
 import css from "./EntityList.module.css";
 
 import type { useEntityListData } from "./useEntityListData";
+
+/** Sets an option apart as the contents of a folder, one level per folder. */
+const indent = (depth: number) =>
+  ({ "--menu-indent": `${depth}rem` }) as React.CSSProperties;
 
 type HeaderProps = {
   data: ReturnType<typeof useEntityListData>;
@@ -120,7 +123,7 @@ export function EntityListHeader({
             key={`pin:${key}`}
             value={`pin:${key}`}
             disabled={!node.target}
-            sx={{ pl: 4 + depth * 2 }}
+            style={indent(depth)}
           >
             {withIcon(node.target ? shortcutIcon(node.target) : MissingIcon)}
             {node.title}
@@ -130,7 +133,7 @@ export function EntityListHeader({
       const children = node.children.length
         ? shortcutOptions(node.children, depth + 1)
         : [
-            <MenuItem key={`empty:${key}`} disabled sx={{ pl: 6 + depth * 2 }}>
+            <MenuItem key={`empty:${key}`} disabled style={indent(depth + 1)}>
               Empty
             </MenuItem>,
           ];
@@ -139,7 +142,7 @@ export function EntityListHeader({
           key={key}
           data-folder=""
           disableSticky
-          sx={{ pl: 4 + depth * 2 }}
+          style={indent(depth)}
         >
           {node.title}
         </ListSubheader>,
@@ -231,6 +234,7 @@ export function EntityListHeader({
             </ToolbarCapsule>
 
             <Dropdown<string[]>
+              large
               className={css.CollectionSelect}
               multiple
               open={headerOpen}
@@ -250,21 +254,19 @@ export function EntityListHeader({
               {SHORTCUTS.map((s) => (
                 <MenuItem key={s.id} value={s.id}>
                   {withIcon(s.id === TRASH.id ? TrashIcon : AllItemsIcon)}
-                  <Typography component="span" variant="body2">
-                    {s.title}
-                  </Typography>
+                  <span>{s.title}</span>
                 </MenuItem>
               ))}
               {indexing && <ListSubheader>Favorites</ListSubheader>}
               {historyPeriod &&
                 !historyOptions.some(({ id }) => id === selectedScope.id) && (
-                  <MenuItem value={selectedScope.id} sx={{ pl: 4 }}>
+                  <MenuItem value={selectedScope.id}>
                     {withIcon(HistoryIcon)}
                     {selectedScope.title}
                   </MenuItem>
                 )}
               {historyOptions.map(({ id, title }) => (
-                <MenuItem key={id} value={id} sx={{ pl: 4 }}>
+                <MenuItem key={id} value={id}>
                   {withIcon(HistoryIcon)}
                   {title}
                 </MenuItem>
@@ -274,11 +276,7 @@ export function EntityListHeader({
                 !articleOptions.some(
                   (entry) => entry.id === articleScopeId
                 ) && (
-                  <MenuItem
-                    value={`article:${articleScopeId}`}
-                    disabled
-                    sx={{ pl: 4 }}
-                  >
+                  <MenuItem value={`article:${articleScopeId}`} disabled>
                     Loading article…
                   </MenuItem>
                 )}
@@ -294,12 +292,9 @@ export function EntityListHeader({
                     <MenuItem
                       key={`article:${entry.id}`}
                       value={`article:${entry.id}`}
-                      sx={{ pl: 4 }}
                     >
                       {withIcon(ArticleIcon)}
-                      <Typography component="span" variant="body2">
-                        {entry.title}
-                      </Typography>
+                      <span>{entry.title}</span>
                     </MenuItem>
                   ))}
               {indexing && topics.length > 0 && (
@@ -307,25 +302,21 @@ export function EntityListHeader({
               )}
               {indexing &&
                 topics.map((t) => (
-                  <MenuItem key={t.id} value={t.id} sx={{ pl: 4 }}>
+                  <MenuItem key={t.id} value={t.id}>
                     {withIcon(TopicIcon)}
-                    <Typography component="span" variant="body2">
-                      {t.title}
-                    </Typography>
+                    <span>{t.title}</span>
                   </MenuItem>
                 ))}
               {feeds.length > 0 && <ListSubheader>Feeds</ListSubheader>}
               {feeds.map((f) => (
-                <MenuItem key={f.id} value={f.id} sx={{ pl: 4 }}>
+                <MenuItem key={f.id} value={f.id}>
                   {withIcon(FeedIcon)}
-                  <Typography component="span" variant="body2">
-                    {f.title}
-                  </Typography>
+                  <span>{f.title}</span>
                 </MenuItem>
               ))}
               {indexing && <ListSubheader>Tags</ListSubheader>}
               {indexing && (
-                <MenuItem value="tags:all" sx={{ pl: 4 }}>
+                <MenuItem value="tags:all">
                   {withIcon(TagIcon)}
                   All items (Tags)
                 </MenuItem>
@@ -339,18 +330,9 @@ export function EntityListHeader({
                       !tags.some((entity) => entity.id === tag.id)
                     )}
                     value={`tag:${tag.id}`}
-                    sx={{ pl: 3 }}
                   >
-                    <Checkbox
-                      checked={tagIds?.includes(tag.id) ?? false}
-                      tabIndex={-1}
-                      slotProps={{ input: { "aria-hidden": true } }}
-                    />
-                    <Typography
-                      component="span"
-                      variant="body2"
-                      sx={{ flexGrow: 1 }}
-                    >
+                    {withIcon(TagIcon)}
+                    <span>
                       {tag.title}
                       {deleting.includes(tag.id)
                         ? " — Deleting…"
@@ -359,7 +341,7 @@ export function EntityListHeader({
                           : renaming.includes(tag.id)
                             ? " — Renaming…"
                             : ""}
-                    </Typography>
+                    </span>
                   </MenuItem>
                 ))}
               {indexing && siteOptions.length > 0 && (
@@ -367,11 +349,9 @@ export function EntityListHeader({
               )}
               {indexing &&
                 siteOptions.map((site) => (
-                  <MenuItem key={site.id} value={site.id} sx={{ pl: 4 }}>
+                  <MenuItem key={site.id} value={site.id}>
                     {withIcon(SiteIcon)}
-                    <Typography component="span" variant="body2">
-                      {site.title}
-                    </Typography>
+                    <span>{site.title}</span>
                   </MenuItem>
                 ))}
             </Dropdown>
@@ -386,7 +366,6 @@ export function EntityListHeader({
       {(isTopic(selectedScope) || data.topicId) && (
         <div className={css.SortSelect}>
           <Dropdown<TopicSort>
-            compact
             fitMenu
             fullWidth
             SelectDisplayProps={{

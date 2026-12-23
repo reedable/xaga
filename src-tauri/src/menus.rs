@@ -302,6 +302,11 @@ pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
                 .title("Settings")
                 .inner_size(680.0, 520.0)
                 .visible(false);
+                // The page draws the title bar and its tabs (Settings.tsx).
+                #[cfg(target_os = "macos")]
+                let builder = builder
+                    .title_bar_style(tauri::TitleBarStyle::Overlay)
+                    .hidden_title(true);
                 let builder = match ui_network::configure_window(builder, proxy.port) {
                     Ok(builder) => builder,
                     Err(error) => {

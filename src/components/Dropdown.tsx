@@ -12,7 +12,7 @@ import css from "./Dropdown.module.css";
 
 /** The macOS pop-up button's indicator: a choice among values, not a menu of
  *  actions, which would use a single down chevron. */
-function PopUpChevrons(props: SvgIconProps) {
+export function PopUpChevrons(props: SvgIconProps) {
   return (
     <SvgIcon {...props} viewBox="0 0 24 24">
       <path
@@ -34,12 +34,15 @@ export type DropdownProps<T> = Omit<
   /** A visible label above the field. It names the control for assistive
    *  technology, so a labeled Dropdown needs no `aria-label`. */
   label?: string;
-  /** The regular control size, `1.5rem` tall with `0.8125rem` text, as a
-   *  Button. The default is the larger field used by form dropdowns. */
-  compact?: boolean;
+  /** The taller capsule, for choosing the collection a pane shows. The default
+   *  is the regular control size, `1.5rem` tall, as a Button. */
+  large?: boolean;
   /** Size the menu to its longest option instead of the field's width, for a
    *  short list under a narrow field. */
   fitMenu?: boolean;
+  /** No fill of its own: the value, then the chevrons in a circle. For the
+   *  trailing edge of a `SettingsRow`. */
+  inline?: boolean;
 };
 
 /** Every dropdown in the app: single-choice, multiple-choice (`multiple`), or
@@ -49,8 +52,9 @@ export type DropdownProps<T> = Omit<
 export default function Dropdown<T = unknown>({
   className,
   label,
-  compact,
+  large,
   fitMenu,
+  inline,
   labelId,
   inputProps,
   native,
@@ -65,7 +69,8 @@ export default function Dropdown<T = unknown>({
       className={cx(
         capsule.CapsuleField,
         css.Dropdown,
-        compact && css.Compact,
+        !large && css.Regular,
+        inline && css.Inline,
         className
       )}
     >

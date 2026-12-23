@@ -3,7 +3,6 @@ import {
   Alert,
   Collapse,
   useMediaQuery,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -12,7 +11,9 @@ import {
   MenuItem,
   TextField,
 } from "@mui/material";
+import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
+import { DialogForm, FormRow } from "../controls/DialogForm";
 import {
   useEffect,
   useLayoutEffect,
@@ -471,7 +472,8 @@ export default function ShortcutTree({
         </MenuItem>
       </Menu>
 
-      <Dialog
+      <Sheet
+        kind="prompt"
         open={!!titleDialog}
         onClose={() => !busy && setTitleDialog(undefined)}
       >
@@ -500,27 +502,32 @@ export default function ShortcutTree({
           }}
         >
           <DialogTitle>
-            {titleDialog?.id ? "Rename folder" : "Create folder"}
+            {titleDialog?.id ? "Rename Folder" : "Create Folder"}
           </DialogTitle>
           <DialogContent>
-            <TextField
-              autoFocus
-              name="group-title"
-              label="Title"
-              margin="normal"
-              value={titleDialog?.title ?? ""}
-              disabled={busy}
-              onChange={(event) => {
-                setConflict(undefined);
-                setTitleDialog(
-                  (current) =>
-                    current && { ...current, title: event.target.value }
-                );
-              }}
-            />
-            {titleDialog && conflict && (
-              <Alert severity="error">{conflict}</Alert>
-            )}
+            <DialogForm>
+              <FormRow label="Title">
+                {({ id }) => (
+                  <TextField
+                    id={id}
+                    autoFocus
+                    name="group-title"
+                    value={titleDialog?.title ?? ""}
+                    disabled={busy}
+                    onChange={(event) => {
+                      setConflict(undefined);
+                      setTitleDialog(
+                        (current) =>
+                          current && { ...current, title: event.target.value }
+                      );
+                    }}
+                  />
+                )}
+              </FormRow>
+              {titleDialog && conflict && (
+                <Alert severity="error">{conflict}</Alert>
+              )}
+            </DialogForm>
           </DialogContent>
           <DialogActions>
             <Button
@@ -531,53 +538,63 @@ export default function ShortcutTree({
               Cancel
             </Button>
             <Button
+              variant="primary"
               data-testid="save"
               type="submit"
               disabled={readOnly || busy || !titleDialog?.title.trim()}
             >
-              {titleDialog?.id ? "Save" : "Create folder"}
+              {titleDialog?.id ? "Save" : "Create Folder"}
             </Button>
           </DialogActions>
         </form>
-      </Dialog>
+      </Sheet>
 
-      <Dialog
+      <Sheet
+        kind="prompt"
         open={!!moveDialog}
         onClose={() => !busy && setMoveDialog(undefined)}
       >
         <DialogTitle>Move {moveDialog?.title} to…</DialogTitle>
         <DialogContent>
-          <Dropdown
-            data-testid="shortcut-destination"
-            label="Destination"
-            displayEmpty
-            value={destination}
-            disabled={busy}
-            onChange={(event) => {
-              setConflict(undefined);
-              setDestination(event.target.value);
-            }}
-          >
-            <MenuItem data-testid="shortcuts-root" value="">
-              Top level of Favorites
-            </MenuItem>
-            {moveDialog &&
-              listShortcutDestinations(
-                tree,
-                moveDialog.reference.type === "group"
-                  ? moveDialog.reference.id
-                  : undefined
-              ).map((group) => (
-                <MenuItem
-                  data-testid="shortcut-destination-group"
-                  key={group.id}
-                  value={group.id}
+          <DialogForm>
+            <FormRow label="Destination">
+              {({ labelId }) => (
+                <Dropdown
+                  data-testid="shortcut-destination"
+                  labelId={labelId}
+                  displayEmpty
+                  value={destination}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setConflict(undefined);
+                    setDestination(event.target.value);
+                  }}
                 >
-                  {group.title}
-                </MenuItem>
-              ))}
-          </Dropdown>
-          {moveDialog && conflict && <Alert severity="error">{conflict}</Alert>}
+                  <MenuItem data-testid="shortcuts-root" value="">
+                    Top level of Favorites
+                  </MenuItem>
+                  {moveDialog &&
+                    listShortcutDestinations(
+                      tree,
+                      moveDialog.reference.type === "group"
+                        ? moveDialog.reference.id
+                        : undefined
+                    ).map((group) => (
+                      <MenuItem
+                        data-testid="shortcut-destination-group"
+                        key={group.id}
+                        value={group.id}
+                      >
+                        {group.title}
+                      </MenuItem>
+                    ))}
+                </Dropdown>
+              )}
+            </FormRow>
+            {moveDialog && conflict && (
+              <Alert severity="error">{conflict}</Alert>
+            )}
+          </DialogForm>
         </DialogContent>
 
         <DialogActions>
@@ -589,6 +606,7 @@ export default function ShortcutTree({
             Cancel
           </Button>
           <Button
+            variant="primary"
             data-testid="confirm-move"
             disabled={readOnly || busy}
             onClick={() =>
@@ -599,7 +617,7 @@ export default function ShortcutTree({
             Move
           </Button>
         </DialogActions>
-      </Dialog>
+      </Sheet>
     </>
   );
 }

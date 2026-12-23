@@ -100,6 +100,8 @@
     "commands::settings::set_html_reader_font_family",
     "commands::settings::set_html_reader_font_size",
     "commands::settings::set_html_reader_line_height",
+    "commands::settings::get_xaga_colors",
+    "commands::settings::set_xaga_colors",
     "commands::settings::get_show_sidebar",
     "commands::settings::set_collection_filter_menu",
     "commands::settings::set_show_sidebar",

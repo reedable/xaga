@@ -22,6 +22,11 @@ export type AppearanceContextType = {
   themeSetting: ThemeSetting;
   changeThemeSetting: (mode: ThemeSetting) => void;
   themeMode: ThemeMode;
+  /** The user's system accent, or null to use the app's own accent. */
+  systemAccent: string | null;
+  /** Whether Xaga's accessibility changes apply over the macOS colors. */
+  xagaColors: boolean;
+  setXagaColors: (value: boolean) => void;
   htmlReaderFontFamily: FontFamily;
   setHtmlReaderFontFamily: (value: FontFamily) => void;
   htmlReaderFontSize: number;

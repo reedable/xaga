@@ -252,6 +252,7 @@ pub(super) fn prepare() -> Startup {
         library,
         account_lock,
         theme: theme.clone(),
+        xaga_colors: Arc::new(RwLock::new(crate::settings::DEFAULT_XAGA_COLORS)),
         refresh_on_startup,
         loader_timeout_secs,
         feed_timeout_secs,
@@ -296,13 +297,14 @@ pub(super) fn prepare() -> Startup {
 pub(super) fn open_main_window(
     app: &tauri::App,
     theme: &str,
+    xaga_colors: bool,
     persist_view: bool,
 ) -> Result<tauri::WebviewWindow, Box<dyn std::error::Error>> {
     // The config's `create: false` lets native policy precede navigation.
     let proxy = ui_network::start(app.handle(), "main")?;
     let builder = ui_network::configure_main_window(
         WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
-            .initialization_script(theme_bootstrap_script(theme)),
+            .initialization_script(theme_bootstrap_script(theme, xaga_colors)),
         proxy.port,
         persist_view,
     )?;
@@ -443,7 +445,11 @@ pub(super) fn initialize(
     *setup_indexed_db_allowed.write().unwrap() = settings.indexed_db_allowed();
     let persist_view = settings.persist_main_window_view();
     *state.persist_main_window_view.write().unwrap() = persist_view;
-    open_main_window(app, &theme, persist_view)?;
+    let xaga_colors = settings
+        .xaga_colors
+        .unwrap_or(crate::settings::DEFAULT_XAGA_COLORS);
+    *state.xaga_colors.write().unwrap() = xaga_colors;
+    open_main_window(app, &theme, xaga_colors, persist_view)?;
     let refresh = settings.refresh_on_startup.unwrap_or(false);
     let timeout = settings
         .loader_timeout_secs

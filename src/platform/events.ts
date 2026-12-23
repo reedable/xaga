@@ -33,6 +33,7 @@ export const APP_EVENT = [
   "error-console:changed",
   "app:error", // payload: AppError (optional diagnosticId)
   "settings:theme", // payload: string
+  "settings:xaga-colors", // payload: boolean
   "history:enabled", // payload: boolean
   "history:cleared", // payload: none
   "settings:refresh-on-startup", // payload: boolean

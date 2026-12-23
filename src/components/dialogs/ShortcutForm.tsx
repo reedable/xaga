@@ -1,5 +1,6 @@
-import { Box, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { Button } from "../controls/Button";
+import { DialogForm } from "../controls/DialogForm";
 import { useState } from "react";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
@@ -45,20 +46,22 @@ export default function ShortcutForm({
     <form onSubmit={(event) => void submit(event)}>
       <DialogTitle id={titleId}>{title}</DialogTitle>
       <DialogContent>
-        <Box sx={{ pt: 1 }}>
+        <DialogForm>
           <ShortcutDestination
             autoFocus
             value={shortcut.value}
+            favorited={shortcut.favorited}
             onChange={shortcut.change}
             disabled={saving || readOnly}
           />
-        </Box>
+        </DialogForm>
       </DialogContent>
       <DialogActions>
         <Button data-testid="cancel" disabled={saving} onClick={onClose}>
           Cancel
         </Button>
         <Button
+          variant="primary"
           data-testid="save-shortcut"
           type="submit"
           disabled={saving || readOnly}

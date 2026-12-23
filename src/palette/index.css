@@ -1,0 +1,13 @@
+/* The colors, dialog widths, and spacing, as layers. This is the only place that declares them and
+   their order: a later layer overrides an earlier one, whatever the
+   specificity of either. Components use the variables and cannot tell which
+   layer a value came from. The main window and the generated article document
+   both load this file.
+
+   macos is always on, and defines every variable. A layer after it is optional:
+   its rules apply only while data-palette on <html> lists its name. See
+   layers.ts. */
+@layer macos, xaga;
+
+@import "./macos.css" layer(macos);
+@import "./xaga.css" layer(xaga);

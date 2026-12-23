@@ -4,8 +4,6 @@ import { IconButton } from "../controls/IconButton";
 import type { Ref } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { isLibraryFilterSet } from "../../libraryFilter";
-import cx from "../../utils/cx";
-import css from "./SidebarFilterControl.module.css";
 
 /** Shows and hides the filter panel. While the panel is closed, a dot marks an
  *  active filter; the open panel shows the filter itself. */
@@ -32,7 +30,8 @@ export default function SidebarFilterControl({
       title={label}
       ref={ref}
       data-testid="sidebar-filter-trigger"
-      className={cx(className, css.Trigger, open && css.Open)}
+      className={className}
+      selected={open}
       size="large"
       aria-label={label}
       aria-controls={open ? panelId : undefined}

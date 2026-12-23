@@ -13,7 +13,7 @@
         position: sticky;
         top: var(--shortcut-heading-offset, 0);
         z-index: calc(5 - var(--shortcut-heading-depth));
-        background-color: var(--surface-sidebar);
+        background-color: var(--system-sidebar-background);
       }
 
       .TargetRow {

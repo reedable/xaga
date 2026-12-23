@@ -1,0 +1,7 @@
+.Field {
+  width: 8rem;
+
+  input {
+    text-align: end;
+  }
+}

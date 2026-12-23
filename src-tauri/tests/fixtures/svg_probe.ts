@@ -56,6 +56,7 @@ window.addEventListener("load", async () => {
       "SVG probe",
       {
         themeMode: "light",
+        palette: { xaga: true },
         fontFamily: "system",
         fontSize: 16,
         lineHeight: 1.5,

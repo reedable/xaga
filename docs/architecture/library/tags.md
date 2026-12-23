@@ -55,6 +55,38 @@ activation. There is no Save action. Read-only inspection shows assignments whil
 disabling assignment and creation. A stored PDF uses the same picker and assignment
 API with its resolved Entry. Annotation inspection shares this picker through its own assignment API.
 
+Return and Command-Return in the tag field do different things, so that a
+misspelled name never creates a tag:
+
+- Return assigns a tag that exists. `tagChosenByName` picks the tag whose name
+  matches the text exactly, or else the only tag that contains it. With several
+  matches and no exact one, or with no match, Return does nothing and the text
+  stays. The chip that Return would assign has an accent border.
+- Command-Return creates a tag with the typed name and assigns it, even when the
+  text matches part of another name. If a tag already has that exact name, it
+  assigns that tag. The Create button does the same and shows the shortcut.
+- Neither key removes an assignment. If the tag is already assigned, the text
+  clears and nothing is saved.
+- Assigning a tag, with a key or a click, clears the text and returns focus to
+  the field. Removing one keeps the text. Text typed while a change is saving
+  is kept.
+- Names match as tag identity does (`tagNameComparison`). Return that ends text
+  composition is ignored, and a tag that is being deleted cannot be chosen.
+
+A chip has a context menu that edits the tag, which includes deleting it
+everywhere. It is the menu of the tag's row in the Sidebar (`TagActions`) without
+the favorite item, which belongs with arranging the Sidebar. One menu serves every chip. Read-only inspection has no menu.
+
+Text below the tags says that a click changes only this article or annotation,
+and that tags are renamed and deleted from the Sidebar. **Show Tags in Sidebar**
+closes the Inspector and article drawers that cover the Sidebar, turns on the
+Show Sidebar preference, opens the Tags section, and moves focus to it
+(`showTagsInSidebar` in `ReadingPaneContext`). Both are absent when the picker is
+read-only or the library has no tags.
+
+`TAG_NAME_INPUT` turns off the system's completion, correction, capitalization,
+and spell checking in every field that takes a tag name.
+
 Chips are grouped after the search text filters the tags. A character is a
 Unicode code point, and symbol grouping lowercases it as tag identity does
 (`tagNameComparison`). Names are not normalized. Tags whose first character is
@@ -65,10 +97,12 @@ one group. Groups appear in that order: symbols, digits, everything else.
 symbol groups sort by their symbol with the same comparator. The ListView
 filter's suggestions use `sortTagsByName` too.
 
-A plain line separates adjacent groups, and each group starts on its own row.
-The lines carry no role or label, and the group's character is not shown. The
-space around a line is larger than the gap between chips and between rows inside
-a group, and a group has no box, border, or background. Chips have no check mark.
+Each group starts on its own row, below a plain text marker that shows what its
+tags start with: the symbol itself, `0–9` for the digits group, or `A–Z` for the
+last group, whatever its script. A marker carries no heading or group role.
+There are no lines between groups. The space above a marker is larger than the
+space below it, so a marker belongs with its own tags, and a group has no box,
+border, or background. Chips have no check mark.
 An assigned chip is filled and an unassigned chip is outlined. The assigned chip
 also has a heavier border, which is the cue when forced colors replace the fill.
 Each chip's border plus label padding totals the same in both states, so selecting

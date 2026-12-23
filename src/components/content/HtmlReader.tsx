@@ -20,6 +20,7 @@ import {
   SCROLL_TO_ANNOTATION,
   SELECTION_CLEARED,
   SELECTION_MADE,
+  SET_ACCENT,
 } from "../../text/buildEntryHtml";
 import type { Annotation } from "../../types";
 import cx from "../../utils/cx";
@@ -94,7 +95,7 @@ export function HtmlReader({
   const { pushError } = useErrorSink();
   const savingTooltip = useRef(false);
   const openingInspector = useRef(false);
-  const { themeMode } = useAppearance();
+  const { themeMode, systemAccent } = useAppearance();
   const libraryReadOnly = useLibraryReadOnly();
   const isLibraryReadOnly = libraryReadOnly || readOnly;
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -352,7 +353,17 @@ export function HtmlReader({
     [onAnnotationReplaced]
   );
 
+  // Sent as a message so a new accent keeps the document and reading position.
+  const sendAccent = useCallback(() => {
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: SET_ACCENT, accent: systemAccent },
+      "*"
+    );
+  }, [systemAccent]);
+  useEffect(sendAccent, [sendAccent]);
+
   const handleIframeLoad = useCallback(() => {
+    sendAccent();
     if (annotations?.length) {
       iframeRef.current?.contentWindow?.postMessage(
         { type: "apply-highlights", annotations },
@@ -371,7 +382,7 @@ export function HtmlReader({
         "*"
       );
     }
-  }, [annotations, annotationId, findOpen, findQuery]);
+  }, [annotations, annotationId, findOpen, findQuery, sendAccent]);
 
   const handleFindClose = useCallback(() => {
     setFindOpen(false);

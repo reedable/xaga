@@ -1,0 +1,73 @@
+/* Measured in System Settings on macOS 27: 10 pt between groups and at each
+   side of a row, and a rule between rows that stops at the row's inset. */
+.Section {
+  font-size: 0.8125rem;
+  line-height: 1.25;
+
+  & + & {
+    margin-top: var(--space-settings-group);
+  }
+
+  & + &:has(> .Heading) {
+    margin-top: var(--space-group);
+  }
+}
+
+.Heading {
+  margin-bottom: var(--space-related);
+  padding-inline: var(--space-settings-inset);
+}
+
+.Title {
+  font-size: inherit;
+  font-weight: 600;
+  margin: 0;
+}
+
+.Group {
+  background-color: var(--system-group-background);
+  border-radius: var(--radius-popover);
+  padding-inline: var(--space-settings-inset);
+}
+
+.Row {
+  align-items: center;
+  box-sizing: border-box;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  min-height: 2.3125rem;
+  padding-block: calc(var(--space-settings-row) - 0.125rem);
+
+  & + & {
+    border-top: var(--border);
+  }
+
+  /* The control lines up with the name, not with the description. */
+  &:has(.Description) {
+    align-items: flex-start;
+    padding-block: var(--space-settings-row);
+  }
+}
+
+.Text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.Description {
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  margin-block: 0.125rem 0;
+
+  &[data-error] {
+    color: var(--destructive);
+  }
+}
+
+.Control {
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-related);
+}

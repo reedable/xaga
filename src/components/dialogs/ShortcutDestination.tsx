@@ -1,8 +1,11 @@
 /* oxlint-disable react/only-export-components -- shared destination control and its selection helpers */
+import { Box } from "@mui/material";
 import { useCallback, useState } from "react";
 import { errorMessage, isAppError, type AppError } from "../../platform/errors";
 import { usePins } from "../../providers/PinsContext";
 import Dropdown from "../Dropdown";
+import { Button } from "../controls/Button";
+import { FormHelp, FormRow } from "../controls/DialogForm";
 import {
   listShortcutDestinations,
   pinKey,
@@ -74,14 +77,21 @@ export function useShortcutSelection(target?: PinTarget) {
   };
 }
 
+/** Where a collection or article appears in Favorites. While it is a favorite,
+ *  a button below offers to remove it, which takes effect on Save as any other
+ *  choice here does. */
 export default function ShortcutDestination({
   value,
+  favorited = false,
   onChange,
   disabled,
   allowNone = true,
   autoFocus = false,
 }: {
   value: string;
+  /** Whether it is in Favorites now, before any edit. Leave it out where
+   *  removing the favorite is not offered. */
+  favorited?: boolean;
   onChange: (value: string) => void;
   disabled?: boolean;
   allowNone?: boolean;
@@ -90,28 +100,66 @@ export default function ShortcutDestination({
   const { tree } = usePins();
   const groups = listShortcutDestinations(tree);
   return (
-    <Dropdown
-      native
-      label="Favorite destination"
-      autoFocus={autoFocus}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      disabled={disabled}
-      inputProps={{ "data-testid": "shortcut-location" }}
-    >
-      {allowNone && <option value={noShortcut}>No favorite</option>}
-      <option value={topLevel}>Top level</option>
-      {value.startsWith("group:") &&
-        !groups.some(({ id }) => `group:${id}` === value) && (
-          <option value={value} disabled>
-            Folder unavailable
-          </option>
-        )}
-      {groups.map(({ id, title }) => (
-        <option key={id} value={`group:${id}`}>
-          {title}
-        </option>
-      ))}
-    </Dropdown>
+    <FormRow label="Favorite destination" startsGroup>
+      {({ id }) => (
+        <>
+          <Dropdown
+            native
+            autoFocus={autoFocus}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            disabled={disabled}
+            inputProps={{
+              id,
+              "data-testid": "shortcut-location",
+              "aria-describedby":
+                favorited && value === noShortcut ? `${id}-help` : undefined,
+            }}
+          >
+            {allowNone && <option value={noShortcut}>No favorite</option>}
+            <option value={topLevel}>Top level</option>
+            {value.startsWith("group:") &&
+              !groups.some(({ id }) => `group:${id}` === value) && (
+                <option value={value} disabled>
+                  Folder unavailable
+                </option>
+              )}
+            {groups.map(({ id, title }) => (
+              <option key={id} value={`group:${id}`}>
+                {title}
+              </option>
+            ))}
+          </Dropdown>
+          {favorited && (
+            // One height for both, so that the form does not move.
+            <Box
+              sx={{
+                alignItems: "center",
+                display: "flex",
+                minHeight: "1.5rem",
+              }}
+            >
+              {value === noShortcut ? (
+                <FormHelp id={`${id}-help`}>
+                  Save to remove it from Favorites.
+                </FormHelp>
+              ) : (
+                <Button
+                  data-testid="remove-favorite"
+                  disabled={disabled}
+                  onClick={() => {
+                    onChange(noShortcut);
+                    // The button gives way to the note, so focus moves on.
+                    document.getElementById(id)?.focus();
+                  }}
+                >
+                  Remove from Favorites
+                </Button>
+              )}
+            </Box>
+          )}
+        </>
+      )}
+    </FormRow>
   );
 }

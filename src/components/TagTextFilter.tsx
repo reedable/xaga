@@ -1,9 +1,13 @@
-import { Clear } from "@mui/icons-material";
+import { Cancel } from "@mui/icons-material";
 import { Autocomplete, Chip, InputAdornment, TextField } from "@mui/material";
 import { IconButton } from "./controls/IconButton";
 import type { Ref } from "react";
 import type { Tag } from "../domain";
-import { sortTagsByName, tagNameComparison } from "../utils/tags";
+import {
+  TAG_NAME_INPUT,
+  sortTagsByName,
+  tagNameComparison,
+} from "../utils/tags";
 
 /** A field for words, which also offers Tags while `tags` is given. */
 export default function TagTextFilter({
@@ -51,7 +55,7 @@ export default function TagTextFilter({
         onChange={(event) => onTextChange(event.target.value)}
         variant={variant}
         slotProps={{
-          htmlInput: { "aria-label": label, name },
+          htmlInput: { ...TAG_NAME_INPUT, "aria-label": label, name },
           input: {
             endAdornment: text ? (
               <InputAdornment position="end">
@@ -62,7 +66,9 @@ export default function TagTextFilter({
                   onClick={() => onTextChange("")}
                   edge="end"
                 >
-                  <Clear fontSize="small" />
+                  <Cancel
+                    sx={{ color: "text.secondary", fontSize: "1.125rem" }}
+                  />
                 </IconButton>
               </InputAdornment>
             ) : null,
@@ -138,6 +144,7 @@ export default function TagTextFilter({
             ...params.slotProps,
             htmlInput: {
               ...params.slotProps.htmlInput,
+              ...TAG_NAME_INPUT,
               "aria-label": label,
               name,
             },

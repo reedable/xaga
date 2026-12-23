@@ -1,15 +1,12 @@
-import { SettingsControlLabel } from "./SettingsControlLabel";
 import { Close } from "@mui/icons-material";
-import {
-  Alert,
-  FormControlLabel,
-  Switch,
-  Chip,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { Alert, TextField } from "@mui/material";
 import { Button } from "../controls/Button";
 import { IconButton } from "../controls/IconButton";
+import {
+  SettingsGroup,
+  SettingsRow,
+  SettingsSwitch,
+} from "../controls/SettingsGroup";
 import { useEffect, useId, useState } from "react";
 import { useSettings } from "../../hooks/useSettings";
 import { useErrorSink } from "../../hooks/useErrorSink";
@@ -28,6 +25,7 @@ export function PrivacySettings() {
   const [domains, setDomains] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState(false);
+  const id = useId();
 
   useEffect(() => {
     platform.getAllowedDomains().then(setDomains).catch(pushError);
@@ -55,104 +53,119 @@ export function PrivacySettings() {
 
   return (
     <div>
-      <Typography component="h1" variant="h6" gutterBottom>
-        Privacy
-      </Typography>
+      <SettingsGroup>
+        <PrivacySwitch
+          name="persistMainWindowView"
+          label="Keep main window state between launches"
+          get="getPersistMainWindowView"
+          set="setPersistMainWindowView"
+          description="Off by default. Saves main window data such as the last visible article titles and sidebar state on this Mac. Changes apply after you quit and reopen Xaga. Turning this off leaves previously saved data on disk."
+        />
+      </SettingsGroup>
 
-      <PrivacySwitch
-        name="persistMainWindowView"
-        label="Keep main window state between launches"
-        get="getPersistMainWindowView"
-        set="setPersistMainWindowView"
-        description="Off by default. Saves main window data such as the last visible article titles and sidebar state on this Mac. Changes apply after you quit and reopen Xaga. Turning this off leaves previously saved data on disk."
-      />
+      <SettingsGroup title="Tracking">
+        <PrivacySwitch
+          name="easyPrivacyEnabled"
+          label="Enable EasyPrivacy"
+          get="getEasyPrivacyEnabled"
+          set="setEasyPrivacyEnabled"
+          description="On by default. Blocks tracking requests matched by supported EasyPrivacy rules in new article loads. Turning it off allows those requests under the other loader settings."
+        />
 
-      <PrivacySwitch
-        name="easyPrivacyEnabled"
-        label="Enable EasyPrivacy"
-        get="getEasyPrivacyEnabled"
-        set="setEasyPrivacyEnabled"
-        description="On by default. Blocks tracking requests matched by supported EasyPrivacy rules in new article loads. Turning it off allows those requests under the other loader settings."
-      />
+        <FetchNumber
+          setting="easyPrivacyRefreshDays"
+          label="EasyPrivacy update interval"
+          unit="days"
+          minimum={4n}
+          description="Xaga checks for a new list at launch when EasyPrivacy is enabled and the interval has elapsed. The default and minimum are four days."
+        />
+      </SettingsGroup>
 
-      <FetchNumber
-        setting="easyPrivacyRefreshDays"
-        label="EasyPrivacy update interval"
-        unit="days"
-        minimum={4n}
-        description="Xaga checks for a new list at launch when EasyPrivacy is enabled and the interval has elapsed. The default and minimum are four days."
-      />
+      <SettingsGroup title="Feeds">
+        <FetchSwitch
+          setting="refererAllowed"
+          label="Send referring URLs for feed redirects"
+          description="Off by default. Redirect destinations can learn the previous feed URL when enabled. May help feeds that require a referring URL. Applies to the next feed add, refresh, or import; does not change article-loader headers."
+        />
+        <FetchSwitch
+          setting="gzipAllowed"
+          label="Allow compressed feed transfers"
+          description="Off by default. Advertises gzip support to feed websites, revealing another client capability in exchange for potentially smaller transfers. The feed size limit still counts decompressed bytes. Applies to the next feed add, refresh, or import; does not change article-loader compression."
+        />
+      </SettingsGroup>
 
-      <FetchSwitch
-        setting="refererAllowed"
-        label="Send referring URLs for feed redirects"
-        description="Off by default. Redirect destinations can learn the previous feed URL when enabled. May help feeds that require a referring URL. Applies to the next feed add, refresh, or import; does not change article-loader headers."
-      />
-      <FetchSwitch
-        setting="gzipAllowed"
-        label="Allow compressed feed transfers"
-        description="Off by default. Advertises gzip support to feed websites, revealing another client capability in exchange for potentially smaller transfers. The feed size limit still counts decompressed bytes. Applies to the next feed add, refresh, or import; does not change article-loader compression."
-      />
+      <SettingsGroup title="Articles">
+        <PrivacySwitch
+          name="remoteImagesAllowed"
+          label="Load remote images"
+          get="getRemoteImagesAllowed"
+          set="setRemoteImagesAllowed"
+          description="Off by default. Leave this off to read the text without loading remote images through WebKit. Image hosts can use requests to track your visits. If publisher JavaScript is allowed, its network requests can still retrieve image data. Changes apply to newly opened loader windows."
+        />
+        <PrivacySwitch
+          name="loadRemoteImage"
+          label="Save article images for offline viewing"
+          get="getLoadRemoteImage"
+          set="setLoadRemoteImage"
+          description="Requires Load remote images. Xaga can make additional requests to save article images and site icons or recover missing article images. Image hosts can recognize the resulting request pattern. Reopening an article displays images already saved in your library without requesting them again."
+        />
+        <PrivacySwitch
+          name="publisherJavascriptAllowed"
+          label="Allow publisher JavaScript"
+          get="getPublisherJavascriptAllowed"
+          set="setPublisherJavascriptAllowed"
+          description="Off by default. Enabling this lets websites run their own scripts in the article loader. It can help display articles that need JavaScript and lets publishers run tracking scripts. Turning this off prevents publisher scripts from using IndexedDB in new loader windows. Website data already saved stays in place."
+        />
 
-      <PrivacySwitch
-        name="remoteImagesAllowed"
-        label="Load remote images"
-        get="getRemoteImagesAllowed"
-        set="setRemoteImagesAllowed"
-        description="Off by default. Leave this off to read the text without loading remote images through WebKit. Image hosts can use requests to track your visits. If publisher JavaScript is allowed, its network requests can still retrieve image data. Changes apply to newly opened loader windows."
-      />
-      <PrivacySwitch
-        name="loadRemoteImage"
-        label="Save article images for offline viewing"
-        get="getLoadRemoteImage"
-        set="setLoadRemoteImage"
-        description="Requires Load remote images. Xaga can make additional requests to save article images and site icons or recover missing article images. Image hosts can recognize the resulting request pattern. Reopening an article displays images already saved in your library without requesting them again."
-      />
-      <PrivacySwitch
-        name="publisherJavascriptAllowed"
-        label="Allow publisher JavaScript"
-        get="getPublisherJavascriptAllowed"
-        set="setPublisherJavascriptAllowed"
-        description="Off by default. Enabling this lets websites run their own scripts in the article loader. It can help display articles that need JavaScript and lets publishers run tracking scripts. Turning this off prevents publisher scripts from using IndexedDB in new loader windows. Website data already saved stays in place."
-      />
+        <PrivacySwitch
+          name="indexedDbAllowed"
+          label="Allow IndexedDB"
+          get="getIndexedDbAllowed"
+          set="setIndexedDbAllowed"
+          description="Off by default on macOS. Enabling this lets publisher scripts in newly opened loaders use a browser database. Sites can save identifiers that link visits. Storing a WebCrypto key can trigger a macOS keychain prompt. Keep website sessions controls which sites can keep database records across visits."
+        />
+      </SettingsGroup>
 
-      <PrivacySwitch
-        name="indexedDbAllowed"
-        label="Allow IndexedDB"
-        get="getIndexedDbAllowed"
-        set="setIndexedDbAllowed"
-        description="Off by default on macOS. Enabling this lets publisher scripts in newly opened loaders use a browser database. Sites can save identifiers that link visits. Storing a WebCrypto key can trigger a macOS keychain prompt. Keep website sessions controls which sites can keep database records across visits."
-      />
-
-      <div className={css.Section}>
-        <Typography
-          data-testid="website-sessions"
-          variant="subtitle2"
-          gutterBottom
+      <SettingsGroup
+        title="Keep website sessions"
+        titleTestId="website-sessions"
+        description="By default, every browsing session is incognito — no cookies or site data are saved. Add domains here to keep persistent sessions (e.g. to stay logged in). Each domain gets its own isolated site data, which can include IndexedDB records if you allow IndexedDB. Persistent sessions require macOS 14 or later; on older systems, all sessions remain incognito. Changes apply when opening a new loader window; reopen existing windows to use the new session preference."
+      >
+        {domains.map((domain) => (
+          <SettingsRow key={domain} label={domain}>
+            <IconButton
+              title={`Remove ${domain}`}
+              size="small"
+              onClick={() => handleRemove(domain)}
+            >
+              <Close fontSize="inherit" />
+            </IconButton>
+          </SettingsRow>
+        ))}
+        <SettingsRow
+          label="Add a website"
+          htmlFor={`${id}-domain`}
+          descriptionId={`${id}-domain-error`}
+          error={
+            inputError
+              ? "Enter a valid domain not already in the list."
+              : undefined
+          }
         >
-          Keep website sessions
-        </Typography>
-        <Typography variant="body2" color="text.secondary" gutterBottom>
-          By default, every browsing session is incognito — no cookies or site
-          data are saved. Add domains here to keep persistent sessions (e.g. to
-          stay logged in). Each domain gets its own isolated site data, which
-          can include IndexedDB records if you allow IndexedDB. Persistent
-          sessions require macOS 14 or later; on older systems, all sessions
-          remain incognito. Changes apply when opening a new loader window;
-          reopen existing windows to use the new session preference.
-        </Typography>
-
-        <div className={css.InputRow}>
           <TextField
+            id={`${id}-domain`}
+            className={css.DomainInput}
             size="small"
             placeholder="example.com"
             value={input}
             error={inputError}
-            helperText={
-              inputError
-                ? "Enter a valid domain not already in the list."
-                : undefined
-            }
+            slotProps={{
+              htmlInput: {
+                "aria-describedby": inputError
+                  ? `${id}-domain-error`
+                  : undefined,
+              },
+            }}
             onChange={(e) => {
               setInput(e.target.value);
               setInputError(false);
@@ -160,36 +173,12 @@ export function PrivacySettings() {
             onKeyDown={(e) => {
               if (e.key === "Enter") handleAdd();
             }}
-            className={css.DomainInput}
           />
-          <Button
-            data-testid="add"
-            variant="outlined"
-            onClick={handleAdd}
-            className={css.AddButton}
-          >
+          <Button data-testid="add" onClick={handleAdd}>
             Add
           </Button>
-        </div>
-
-        {domains.length > 0 && (
-          <div className={css.ChipList}>
-            {domains.map((domain) => (
-              <Chip
-                key={domain}
-                label={domain}
-                deleteIcon={
-                  <IconButton title={`Remove ${domain}`} size="small">
-                    <Close fontSize="inherit" />
-                  </IconButton>
-                }
-                onDelete={() => handleRemove(domain)}
-                variant="outlined"
-              />
-            ))}
-          </div>
-        )}
-      </div>
+        </SettingsRow>
+      </SettingsGroup>
     </div>
   );
 }
@@ -221,7 +210,6 @@ function PrivacySwitch({
 }) {
   const platform = usePlatform();
   const { saveSettings, refreshVersion } = useSettings();
-  const id = useId();
   const [value, setValue] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -256,35 +244,24 @@ function PrivacySwitch({
   }
 
   return (
-    <div className={css.Section}>
-      <FormControlLabel
-        control={
-          <Switch
-            checked={value ?? false}
-            disabled={value === null || saving}
-            onChange={(_, checked) => void handleChange(checked)}
-            slotProps={{
-              input: {
-                name,
-                "aria-labelledby": `${id}-label`,
-                "aria-describedby": id,
-              },
-            }}
-          />
-        }
-        disableTypography
-        sx={{ alignItems: "flex-start" }}
-        label={
-          <SettingsControlLabel id={id} label={label}>
+    <SettingsSwitch
+      name={name}
+      label={label}
+      description={
+        loadFailed ? (
+          <>
             {description}
-          </SettingsControlLabel>
-        }
-      />
-      {loadFailed && (
-        <Alert severity="error">
-          Could not load this preference. Reopen Settings to retry.
-        </Alert>
-      )}
-    </div>
+            <Alert severity="error">
+              Could not load this preference. Reopen Settings to retry.
+            </Alert>
+          </>
+        ) : (
+          description
+        )
+      }
+      checked={value ?? false}
+      disabled={value === null || saving}
+      onChange={(checked) => void handleChange(checked)}
+    />
   );
 }

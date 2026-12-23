@@ -25,12 +25,19 @@ for (const [width, presentation] of [
 
     const bounds = (await panel.boundingBox())!;
     const filter = (await group.boundingBox())!;
-    const field = (await query
-      .locator("xpath=ancestor::div[contains(@class,'MuiInputBase-root')]")
-      .boundingBox())!;
+    // The filter lines up with the heading's and the results' text.
+    const textLeft = (text: string | RegExp) =>
+      panel
+        .getByText(text)
+        .first()
+        .evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getBoundingClientRect().left;
+        });
     expect(filter.height).toBe(24);
-    expect(filter.x).toBeCloseTo(field.x, 0);
-    expect(filter.width).toBeCloseTo(field.width, 0);
+    expect(filter.x).toBeCloseTo(await textLeft(/^Results for/), 1);
+    expect(filter.x).toBeCloseTo(await textLeft("Following the water"), 1);
     expect(filter.x).toBeGreaterThanOrEqual(bounds.x);
     expect(filter.x + filter.width).toBeLessThanOrEqual(
       bounds.x + bounds.width

@@ -1,0 +1,26 @@
+.Off,
+.On {
+  stroke-width: 1;
+}
+
+.Off {
+  fill: var(--system-control-off);
+  stroke: var(--system-control-off);
+
+  @media (prefers-contrast: more) {
+    stroke: var(--text-primary);
+  }
+}
+
+.On {
+  fill: var(--control-accent);
+  stroke: var(--control-accent);
+}
+
+.Mark {
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}

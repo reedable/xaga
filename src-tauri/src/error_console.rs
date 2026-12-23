@@ -207,7 +207,9 @@ pub(crate) fn open_error_console(
         return window.set_focus().map_err(|e| e.to_string());
     }
     let proxy = crate::ui_network::start(&app, "error-console").map_err(|e| e.to_string())?;
-    let theme = app.state::<crate::AppState>().theme.read().unwrap().clone();
+    let state = app.state::<crate::AppState>();
+    let theme = state.theme.read().unwrap().clone();
+    let xaga_colors = *state.xaga_colors.read().unwrap();
     let builder = tauri::WebviewWindowBuilder::new(
         &app,
         "error-console",
@@ -216,7 +218,7 @@ pub(crate) fn open_error_console(
     .title("Error console")
     .inner_size(800.0, 600.0)
     .visible(false)
-    .initialization_script(crate::theme::theme_bootstrap_script(&theme));
+    .initialization_script(crate::theme::theme_bootstrap_script(&theme, xaga_colors));
     let window = crate::ui_network::configure_window(builder, proxy.port)
         .map_err(|e| e.to_string())?
         .build()

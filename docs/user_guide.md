@@ -164,7 +164,7 @@ library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
 one of these Collections keeps its previous visit time. With document indexing
 on, open a Collection's context menu and choose **Add “name” to Favorites** to
 keep it in Favorites. To remove it, choose **Move “name” in Favorites**, then
-**No favorite**. You can also choose the Collection's **Edit** button above the
+**Remove from Favorites**, and save. You can also choose the Collection's **Edit** button above the
 list and set its **Favorite destination**.
 
 Back and Forward resume from your saved position after you reopen the library.
@@ -302,11 +302,17 @@ Tags give articles, stored PDFs, and annotations labels you choose:
 1. Open an article or stored PDF and select **Tags** in **Article details**. To tag an
    annotation, click its highlighted passage, choose **Show annotation details**,
    and select **Tags** in **Annotation details**.
-2. Tags are grouped with a line between groups: tags that start with the same
-   symbol, tags that start with a digit, and all other tags. Assigned tags are
-   filled with a heavier border. Click a tag to assign it; click it again to remove that assignment. For a new
-   tag, type its name in **Find or create a tag**, then click **Create “name”**.
-3. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
+2. Tags are grouped by what they start with, which is shown above each group: a
+   symbol, a digit (**0–9**), or anything else (**A–Z**). Assigned tags are
+   filled with a heavier border. Click a tag to assign it; click it again to remove that assignment.
+3. To tag from the keyboard, type in **Find or create a tag**. Press **Return** to
+   assign the tag that has an accent outline: the one with exactly that name, or
+   the only one that contains what you typed. Press **⌘Return**, or click
+   **Create “name”**, to create a new tag and assign it. **Return** never creates
+   a tag, and neither key removes one. The field then clears for the next tag.
+   To rename or delete a tag everywhere, right-click it here or in the sidebar and
+   choose **Edit “name”**. **Show Tags in Sidebar** opens the sidebar to your tags.
+4. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
    annotations. The sidebar selects one tag at a time, like the other collections. To
    browse several tags together, select them in **Browse collections**
    when the sidebar is hidden. Each result must have every selected tag itself;
@@ -452,8 +458,8 @@ on a tag to rename, merge, or delete it. Opening a tag favorite selects only
 that tag. In a read-only library you can open a tag
 favorite but not change it. The edit form shows the current
 favorite location. Choose another location and save to move the favorite, or
-choose **No favorite** and save to remove it. **Cancel** leaves Favorites as
-they were when you opened the form.
+click **Remove from Favorites** and save to remove it. **Cancel** leaves
+Favorites as they were when you opened the form.
 
 Choose **Share → Remove from Favorites** to unpin an article. Removing a favorite
 keeps its destination and your current reading context.
@@ -493,7 +499,7 @@ A Smart Folder lists the articles and annotations that match criteria you choose
      appears as a chip. Remove a chip with its delete control or by pressing
      **Backspace** or **Delete**.
    - Under Topics and Tags, choose **all** to list items in every chosen Topic or
-     with every chosen Tag, or **at least one** to list items in any of them.
+     with every chosen Tag, or **any** to list items in at least one of them.
    - For colors, click each color you want; click it again to remove it.
    - A saved Topic or Tag that no longer exists appears as an unavailable chip.
      Remove the chip to use the folder.
@@ -548,6 +554,10 @@ fields retain their existing limits, including zero. Feed size accepts fractiona
 MiB that equal a whole number of bytes; timeouts accept whole seconds.
 
 ### Appearance
+
+**Improve color contrast** adjusts the macOS colors that are hard to read, such
+as secondary text and red buttons. It is on by default. Turn it off to use the
+macOS colors unchanged.
 
 Under **Reading**, **Default article view** selects **Summary** or **Reader**.
 Xaga starts in **Summary** and remembers your choice. **Summary** shows the

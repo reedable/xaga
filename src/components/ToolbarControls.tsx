@@ -1,9 +1,5 @@
-import {
-  SvgIcon,
-  type IconButtonProps,
-  type SvgIconProps,
-} from "@mui/material";
-import { IconButton } from "./controls/IconButton";
+import { SvgIcon, type SvgIconProps } from "@mui/material";
+import { IconButton, type IconButtonProps } from "./controls/IconButton";
 import type { ComponentProps } from "react";
 import cx from "../utils/cx";
 import css from "./ToolbarControls.module.css";
@@ -13,21 +9,10 @@ export function ToolbarCapsule({ className, ...props }: ComponentProps<"div">) {
   return <div {...props} className={cx(css.Capsule, className)} />;
 }
 
-/** A standalone round toolbar button. Toggle buttons that sit inside a
- *  ToolbarCapsule are plain IconButtons and style their own pressed state. */
-export function ToolbarCircleButton({
-  className,
-  title,
-  ...props
-}: IconButtonProps) {
-  return (
-    <IconButton
-      size="large"
-      {...props}
-      title={title}
-      className={cx(css.Circle, className)}
-    />
-  );
+/** A standalone round toolbar button. Buttons inside a ToolbarCapsule are plain
+ *  IconButtons, because the capsule draws the fill. */
+export function ToolbarCircleButton({ title, ...props }: IconButtonProps) {
+  return <IconButton size="large" {...props} title={title} variant="toolbar" />;
 }
 
 /** The thin chevron on Back and Forward, as in Safari and Finder. */

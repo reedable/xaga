@@ -26,46 +26,24 @@
   margin-left: auto;
 }
 
-/* Swatches use the macOS system colors, brighter in dark mode. */
 .SwatchButton {
   &[data-color="red"] {
-    --swatch: #ff3b30;
+    --swatch: var(--swatch-red);
   }
   &[data-color="orange"] {
-    --swatch: #ff9500;
+    --swatch: var(--swatch-orange);
   }
   &[data-color="yellow"] {
-    --swatch: #ffcc00;
+    --swatch: var(--swatch-yellow);
   }
   &[data-color="green"] {
-    --swatch: #34c759;
+    --swatch: var(--swatch-green);
   }
   &[data-color="blue"] {
-    --swatch: #007aff;
+    --swatch: var(--swatch-blue);
   }
   &[data-color="violet"] {
-    --swatch: #af52de;
-  }
-}
-
-:global([data-theme="dark"]) .SwatchButton {
-  &[data-color="red"] {
-    --swatch: #ff453a;
-  }
-  &[data-color="orange"] {
-    --swatch: #ff9f0a;
-  }
-  &[data-color="yellow"] {
-    --swatch: #ffd60a;
-  }
-  &[data-color="green"] {
-    --swatch: #30d158;
-  }
-  &[data-color="blue"] {
-    --swatch: #0a84ff;
-  }
-  &[data-color="violet"] {
-    --swatch: #bf5af2;
+    --swatch: var(--swatch-violet);
   }
 }
 
@@ -121,8 +99,8 @@
 
 /* Once Remove is offered, the trash button and Remove read as one action. */
 .RemovePending .Remove .RemoveButton {
-  background-color: var(--fill-control-track);
-  border: 0.0625rem solid var(--control-border);
+  background-color: var(--system-control-destructive);
+  color: var(--on-destructive);
 }
 
 .Remove :global(.MuiButton-root) {
@@ -130,7 +108,7 @@
 }
 
 .SwatchTarget :global(.Mui-focusVisible) {
-  outline: 0.125rem solid currentColor;
+  outline: 0.125rem solid var(--focus-ring);
   outline-offset: -0.125rem;
 }
 

@@ -213,6 +213,7 @@ export class MockPlatform implements Platform {
     }
   }
   private sidebar = true;
+  private xagaColors = true;
   private view = "reader";
   private prefs = { fontFamily: "system", fontSize: 18, lineHeight: 1.6 };
 
@@ -1836,6 +1837,11 @@ export class MockPlatform implements Platform {
     this.sidebar = show;
     this.emit("onShowSidebar", show);
   };
+  getXagaColors: Platform["getXagaColors"] = async () => this.xagaColors;
+  setXagaColors: Platform["setXagaColors"] = async (value) => {
+    this.xagaColors = value;
+    this.emit("onXagaColorsChanged", value);
+  };
   getHtmlReaderView: Platform["getHtmlReaderView"] = async () => this.view;
   setHtmlReaderView: Platform["setHtmlReaderView"] = async (view) => {
     this.view = view;
@@ -2362,6 +2368,8 @@ export class MockPlatform implements Platform {
   onThemeChangedFromSettings: Platform["onThemeChangedFromSettings"] = (
     callback
   ) => this.subscribe("onThemeChangedFromSettings", callback);
+  onXagaColorsChanged: Platform["onXagaColorsChanged"] = (callback) =>
+    this.subscribe("onXagaColorsChanged", callback);
   onHtmlReaderFontFamilyChanged: Platform["onHtmlReaderFontFamilyChanged"] = (
     callback
   ) => this.subscribe("onHtmlReaderFontFamilyChanged", callback);

@@ -43,6 +43,7 @@ if (isCaptureMode) {
         location.reload();
       },
       setShowSidebar: (show: boolean) => platform.setShowSidebar(show),
+      setXagaColors: (value: boolean) => platform.setXagaColors(value),
       // Stand in for the native View menu's Unread, Saved and All items.
       selectCollectionFilterMenu: (value: CollectionFilter) => {
         if ("selectCollectionFilterMenu" in platform)

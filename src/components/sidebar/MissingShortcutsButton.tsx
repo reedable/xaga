@@ -1,5 +1,6 @@
 import { LinkOff } from "@mui/icons-material";
-import { Dialog, DialogActions, DialogTitle, List } from "@mui/material";
+import { DialogActions, DialogTitle, List } from "@mui/material";
+import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { IconButton } from "../controls/IconButton";
 import { useState } from "react";
@@ -24,13 +25,14 @@ export default function MissingShortcutsButton({
         <LinkOff fontSize="small" />
       </IconButton>
 
-      <Dialog
+      <Sheet
+        kind="report"
         open={open}
         onClose={() => setOpen(false)}
         aria-labelledby="missing-shortcuts-title"
       >
         <DialogTitle id="missing-shortcuts-title">
-          Unavailable favorites
+          Unavailable Favorites
         </DialogTitle>
         <List>
           {targets.map((target) => (
@@ -42,7 +44,7 @@ export default function MissingShortcutsButton({
             Close
           </Button>
         </DialogActions>
-      </Dialog>
+      </Sheet>
     </>
   );
 }

@@ -138,9 +138,7 @@ export function SearchResultList({
 
       {embeddingStartupState === "available" && searchQuery && (
         <div className={css.Header}>
-          <Typography variant="overline" color="text.secondary">
-            Results for: {searchQuery}
-          </Typography>
+          <span className={css.Heading}>Results for “{searchQuery}”</span>
           <SegmentedControl<TypeFilter>
             name={filterName}
             label="Filter by type"

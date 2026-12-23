@@ -2,19 +2,11 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  padding: 0 1rem 1.5rem;
+  padding: var(--space-related) 1rem 1.5rem;
 
-  /* The tag field is a capsule; see CapsuleField. */
   .FilterInput {
+    font-size: 0.8125rem;
     margin: 0 0 0.75rem;
-
-    :global(.MuiInputBase-root.MuiInput-root) {
-      padding: 0.25rem 0.875rem;
-    }
-
-    :global(.MuiInputBase-input) {
-      padding-inline: 0;
-    }
   }
 
   .TagGroup {
@@ -23,13 +15,23 @@
     gap: 0.5rem;
   }
 
-  /* The line sits between two groups. Its margins add to the row gap so the
-     space between groups is larger than the space between rows in a group. */
-  .GroupSeparator {
+  /* What the tags below it start with. */
+  .GroupHeading {
+    color: var(--text-secondary);
     flex-basis: 100%;
-    height: 0;
-    margin: 0.75rem 0;
-    border-top: 0.0625rem solid var(--border-color);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1rem;
+    /* These add to the gap between rows, so that a group stands apart. */
+    margin-block: calc(var(--space-group) - var(--space-related) + 0.25rem)
+      0.25rem;
+    /* A chip's rounded end makes a marker flush with it look too far left. */
+    padding-inline-start: 0.25rem;
+
+    /* The tag field's own margin already sets most of this space. */
+    &:first-child {
+      margin-top: 0.25rem;
+    }
   }
 
   /* An unassigned chip is outlined and an assigned chip is filled. MUI offsets
@@ -46,6 +48,31 @@
       padding-left: 0.5625rem;
       padding-right: 0.5625rem;
     }
+  }
+
+  .Help {
+    color: var(--text-secondary);
+    font-size: 0.6875rem;
+    margin-top: var(--space-group);
+
+    p {
+      margin: 0 0 var(--space-related);
+    }
+  }
+
+  /* Return in the tag field assigns this chip. Lighter than a focus ring,
+     because focus is in the field. */
+  .TagChipReturn.TagChipReturn {
+    border-color: var(--accent);
+
+    @media (forced-colors: active) {
+      border-color: Highlight;
+    }
+  }
+
+  .Shortcut {
+    margin-inline-start: 0.5rem;
+    opacity: 0.6;
   }
 
   /* The assigned chip's heavier border is a cue that does not depend on color.

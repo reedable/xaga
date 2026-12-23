@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   appearance: {
     htmlReaderView: "summary" as "summary" | "reader",
     themeMode: "light",
+    xagaColors: true,
     htmlReaderFontFamily: "system",
     htmlReaderFontSize: 16,
     htmlReaderLineHeight: 1.75,

@@ -2,6 +2,7 @@
    whole reading space. */
 .Toolbar {
   align-items: flex-start;
+  background-color: var(--system-titlebar-background);
   border-bottom: var(--border);
   display: flex;
   gap: 0.5rem;
@@ -146,11 +147,11 @@ button.Restore {
 }
 
 .BookmarkButton:global(.Mui-focusVisible) {
-  outline: 0.125rem solid currentColor;
+  outline: 0.125rem solid var(--focus-ring);
 }
 
 /* A bookmarked article fills the button with its color, as a toggled-on button
-   fills in Mail. The fills are the macOS system colors, brighter in dark mode. */
+   fills in Mail. */
 .BookmarkButton[data-bookmark-color] {
   --on-fill: #fff;
   background-color: var(--fill);
@@ -164,44 +165,23 @@ button.Restore {
   }
 
   &[data-bookmark-color="red"] {
-    --fill: #ff3b30;
+    --fill: var(--swatch-red);
   }
   &[data-bookmark-color="orange"] {
-    --fill: #ff9500;
+    --fill: var(--swatch-orange);
   }
   &[data-bookmark-color="yellow"] {
-    --fill: #ffcc00;
+    --fill: var(--swatch-yellow);
     --on-fill: #1a1a1a;
   }
   &[data-bookmark-color="green"] {
-    --fill: #34c759;
+    --fill: var(--swatch-green);
   }
   &[data-bookmark-color="blue"] {
-    --fill: #007aff;
+    --fill: var(--swatch-blue);
   }
   &[data-bookmark-color="violet"] {
-    --fill: #af52de;
-  }
-}
-
-:global([data-theme="dark"]) .BookmarkButton[data-bookmark-color] {
-  &[data-bookmark-color="red"] {
-    --fill: #ff453a;
-  }
-  &[data-bookmark-color="orange"] {
-    --fill: #ff9f0a;
-  }
-  &[data-bookmark-color="yellow"] {
-    --fill: #ffd60a;
-  }
-  &[data-bookmark-color="green"] {
-    --fill: #30d158;
-  }
-  &[data-bookmark-color="blue"] {
-    --fill: #0a84ff;
-  }
-  &[data-bookmark-color="violet"] {
-    --fill: #bf5af2;
+    --fill: var(--swatch-violet);
   }
 }
 
@@ -214,7 +194,7 @@ button.Restore {
 
   /* The comment is a bordered field; its placeholder names it. */
   :global(.MuiInputBase-root) {
-    background-color: var(--surface-content);
+    background-color: var(--system-field);
     border: 0.0625rem solid var(--control-border);
     border-radius: 0.5rem;
     font-size: 0.8125rem;

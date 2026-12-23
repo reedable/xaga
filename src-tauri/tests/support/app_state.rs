@@ -20,6 +20,7 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
         }),
         account_lock: Arc::new(Mutex::new(AccountLock::default())),
         theme: shared("light".into()),
+        xaga_colors: shared(true),
         refresh_on_startup: shared(false),
         loader_timeout_secs: shared(10),
         feed_timeout_secs: shared(10),

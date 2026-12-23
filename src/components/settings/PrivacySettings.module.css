@@ -1,25 +1,3 @@
-.Section {
-  margin-top: 1.5rem;
-}
-
-.InputRow {
-  align-items: flex-start;
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
 .DomainInput {
-  flex: 1;
-}
-
-.AddButton {
-  white-space: nowrap;
-}
-
-.ChipList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  width: 14rem;
 }
