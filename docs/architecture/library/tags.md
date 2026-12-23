@@ -276,9 +276,9 @@ internally; they cannot advance or retire newer progress.
 Sidebar tag rows and the tag options of the hidden-Sidebar collection dropdown
 share one context menu and prefilled edit dialog. A secondary click,
 Control-click, or the Menu key or Shift+F10 on a tag row or option opens the
-menu, whose items are **Edit “name”** and the shortcut action. The row has no
+menu, whose items are **Edit Tag…** and the shortcut action. The row has no
 actions button, and its count stays visible. The shortcut action reads **Add
-“name” to Favorites** or **Move “name” in Favorites** by whether the pin exists.
+to Favorites…** or **Move in Favorites…** by whether the pin exists.
 Feed, Topic, Site, and History rows use the same kind of menu. Closing the menu
 returns focus to the row. Enter/form submission renames; Cancel/Escape
 dismiss without mutation. Dismissal restores focus to the invoking control.

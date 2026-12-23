@@ -187,9 +187,9 @@ for (const [section, name] of [
 }
 
 for (const [section, name, label] of [
-  ["topics", "Everyday discoveries", "Edit Topic"],
-  ["feeds", "Field notes", "Edit Feed"],
-  ["sites", "fieldnotes.example", "Edit Site"],
+  ["topics", "Everyday discoveries", "Edit Topic…"],
+  ["feeds", "Field notes", "Edit Feed…"],
+  ["sites", "fieldnotes.example", "Site Settings…"],
 ] as const) {
   test(`a ${section} shortcut menu offers ${label}`, async ({ page }) => {
     await page.goto("/");

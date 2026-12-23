@@ -26,8 +26,8 @@ export default function ShortcutForm({
   const readOnly = useLibraryReadOnly();
   const shortcut = useShortcutSelection(target);
   // Held so that saving does not reword the dialog as it closes.
-  const label = useShortcutLabel(name, target);
-  const [title] = useState(label);
+  const { heading } = useShortcutLabel(name, target);
+  const [title] = useState(heading);
   const [saving, setSaving] = useState(false);
   const submit = async (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();

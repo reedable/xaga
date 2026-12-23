@@ -136,7 +136,7 @@ test("renames and deletes a tag from its chip's context menu", async ({
   await expect(tag("Gardn")).toHaveAttribute("aria-pressed", "true");
 
   await tag("Gardn").click({ button: "right" });
-  await expect(page.getByRole("menuitem")).toHaveText(["Edit “Gardn”"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Edit Tag…"]);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("edit-tag")).toHaveCount(0);
   await expect(tag("Gardn")).toBeFocused();

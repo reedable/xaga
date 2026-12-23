@@ -77,15 +77,15 @@ export default function ShortcutList({
     if (!target) return undefined;
     if (isSite(target))
       return (
-        onEditSite && { label: "Edit Site", run: () => onEditSite(target) }
+        onEditSite && { label: "Site Settings…", run: () => onEditSite(target) }
       );
     if (isFeed(target))
       return (
-        onEditFeed && { label: "Edit Feed", run: () => onEditFeed(target) }
+        onEditFeed && { label: "Edit Feed…", run: () => onEditFeed(target) }
       );
     if (isTopic(target))
       return (
-        onEditTopic && { label: "Edit Topic", run: () => onEditTopic(target) }
+        onEditTopic && { label: "Edit Topic…", run: () => onEditTopic(target) }
       );
     return undefined;
   }

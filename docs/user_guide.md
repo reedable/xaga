@@ -162,8 +162,8 @@ In **Settings → General**, turn on **Record reading history** for the open
 library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
 **Last 30 days**, **YTD**, and prior years with visits. Opening an article from
 one of these Collections keeps its previous visit time. With document indexing
-on, open a Collection's context menu and choose **Add “name” to Favorites** to
-keep it in Favorites. To remove it, choose **Move “name” in Favorites**, then
+on, open a Collection's context menu and choose **Add to Favorites…** to
+keep it in Favorites. To remove it, choose **Move in Favorites…**, then
 **Remove from Favorites**, and save. You can also choose the Collection's **Edit** button above the
 list and set its **Favorite destination**.
 
@@ -312,7 +312,7 @@ Tags give articles, stored PDFs, and annotations labels you choose:
    **Create “name”**, to create a new tag and assign it. **Return** never creates
    a tag, and neither key removes one. The field then clears for the next tag.
    To rename or delete a tag everywhere, right-click it here or in the sidebar and
-   choose **Edit “name”**. **Show Tags in Sidebar** opens the sidebar to your tags.
+   choose **Edit Tag…**. **Show Tags in Sidebar** opens the sidebar to your tags.
 4. Expand **Tags** in the sidebar and select a tag to browse its articles, PDFs, and
    annotations. The sidebar selects one tag at a time, like the other collections. To
    browse several tags together, select them in **Browse collections**
@@ -453,13 +453,14 @@ appears under **Favorites** in the sidebar.
 
 Right-click a row under **Topics**, **Feeds**, **Sites**, **Tags**, or **Favorites** to open
 its context menu, or Control-click it, or focus it and press the Menu key or
-**Shift+F10**. Choose **Edit** to edit it, or **Add “name” to Favorites**, or
-**Move “name” in Favorites** once it has one. Press Escape or click elsewhere to
+**Shift+F10**. The first item opens its form, such as **Edit Topic…** or
+**Site Settings…**. Choose **Add to Favorites…** to give it a favorite, or
+**Move in Favorites…** once it has one. Press Escape or click elsewhere to
 close the menu, and focus returns to the row. A secondary click does not select
 the row. The menu never deletes a collection; use the **Edit** button above the
 list for that. The **Edit** button also offers every other action on the open
 collection, so it remains available when the sidebar is hidden. The **Edit**
-button for a tag is available when exactly one tag is open. Choose **Edit “name”**
+button for a tag is available when exactly one tag is open. Choose **Edit Tag…**
 on a tag to rename, merge, or delete it. Opening a tag favorite selects only
 that tag. In a read-only library you can open a tag
 favorite but not change it. The edit form shows the current
@@ -514,7 +515,7 @@ A Smart Folder lists the articles and annotations that match criteria you choose
 
 The folder follows your **All**, **Unread**, or **Saved** choice, as other
 collections do, and shows the matching count beside its name. The list stays as it is while you read; use **Refresh library** to update it.
-Open the folder's context menu to **Edit Smart Folder**, **Move to…** another
+Open the folder's context menu to **Edit Smart Folder…**, **Move to…** another
 folder, or **Remove Smart Folder**. Its **Edit** button above the list offers the
 criteria, a **Favorite destination**, and **Delete**. Removing it keeps the matching articles and
 annotations.

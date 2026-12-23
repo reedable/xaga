@@ -380,7 +380,7 @@ export function EntityTags({
             Clicking a tag here adds or removes it for this{" "}
             {annotationId !== undefined ? "annotation" : "article"} only. To
             rename or delete a tag, right-click it in the sidebar and choose
-            Edit.
+            Edit Tag.
           </p>
           <Button
             data-testid="show-tags-in-sidebar"

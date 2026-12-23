@@ -151,8 +151,8 @@ and unknown fields, as for other targets. A Tag pin changes through `set_pin`,
 the same writer lane and `pin:changed` event as other pins. No cache column
 mirrors it, and tag assignments and definitions are unchanged.
 
-The tag's context menu offers **Add “name” to Favorites**, or **Move “name” in
-Favorites** when the tag already has a pin. Either opens the
+The tag's context menu offers **Add to Favorites…**, or **Move in
+Favorites…** when the tag already has a pin. Either opens the
 **Favorite destination** dropdown. It shows the current location from the shared
 pin store, or **No favorite**, and saving a different choice adds, moves, or
 removes the pin. In every form that has the dropdown, **Remove from Favorites**
@@ -436,16 +436,14 @@ The interface calls a group a folder. The Sidebar toolbar's add menu
 (`SidebarAddControl`) offers **New Folder…**, which opens a title dialog at root, and
 **New Smart Folder…**, beside **New Feed…** and **New Topic…**. With Index documents
 off it offers only **New Feed…**.
-Each group has a context menu with **Add folder**, **Rename folder**,
-**Move to…**, and **Remove folder**. A secondary click, Control-click, or the
+Each group has a context menu with **New Folder…**, **Rename Folder…**,
+**Move to…**, and **Remove Folder**. A secondary click, Control-click, or the
 Menu key or Shift+F10 on the focused row opens it at the pointer or the row, and
 closing it returns focus to the row. The row has no actions button, and its
 unread count stays visible. Move to… offers the root and eligible groups
 as a keyboard alternative to drag and drop. Moving by drop into a collapsed
 group expands it. Individual shortcuts use the same menu with **Move
-to…** and **Remove favorite**. Feed, Topic, and Site shortcuts add **Edit Feed**, **Edit Topic**, or **Edit
-Site**, which opens that item's form, and a Smart Folder adds **Edit Smart
-Folder**, or **View criteria** in a read-only library. Removing a shortcut only
+to…** and **Remove favorite**. Feed, Topic, and Site shortcuts add **Edit Feed…**, **Edit Topic…**, or **Site Settings…**, which opens that item's form, and a Smart Folder adds **Edit Smart Folder…**, or **View criteria…** in a read-only library. Removing a shortcut only
 unpins its target. Organization preserves the
 open list and reading pane; read-only libraries can navigate and expand but
 cannot change the tree.

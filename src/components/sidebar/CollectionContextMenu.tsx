@@ -7,6 +7,13 @@ import ShortcutForm from "../dialogs/ShortcutForm";
 import { useShortcutLabel } from "../dialogs/useShortcutLabel";
 import { useRowContextMenu } from "./useRowContextMenu";
 
+/** The heading of the dialog that edits each kind of row, with "…". */
+const EDIT_LABELS: Partial<Record<PinTarget["type"], string>> = {
+  topic: "Edit Topic…",
+  feed: "Edit Feed…",
+  site: "Site Settings…",
+};
+
 /**
  * A Topic, Feed, Site, or History row and its context menu. The menu is a
  * convenience: the Edit button remains the source of every collection action,
@@ -49,7 +56,7 @@ export default function CollectionContextMenu({
               onEdit();
             }}
           >
-            {`Edit “${name}”`}
+            {EDIT_LABELS[target.type] ?? "Edit…"}
           </MenuItem>
         )}
         <MenuItem
@@ -61,7 +68,7 @@ export default function CollectionContextMenu({
             setShortcutDialog(true);
           }}
         >
-          {shortcutLabel}
+          {shortcutLabel.action}
         </MenuItem>
       </Menu>
       <Sheet
