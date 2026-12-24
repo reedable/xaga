@@ -144,6 +144,12 @@ button.Restore {
     flex-basis: 75%;
     min-height: 1.75rem;
   }
+
+  /* It starts the second row. The same space as below it makes its end
+     concentric with the corner of the address bar. */
+  .AddressBar .ArticleView {
+    margin-inline-start: 0.375rem;
+  }
 }
 
 /* The icon is a block, centered in its tile, so no line box offsets it from the
