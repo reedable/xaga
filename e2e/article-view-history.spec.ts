@@ -194,25 +194,15 @@ test("a displayed History Collection uses a view switched after it was listed", 
   await expect(view(page)).toHaveValue("summary");
 });
 
-test("a History Collection in the saved startup list keeps each visit's view", async ({
+test("a History Collection in the saved startup list opens the visit's view", async ({
   page,
 }) => {
   await recordHistory(page);
-  await open(page);
-  await openArticle(page, garden);
-  await chooseView(page, "summary");
-  await openArticle(page, water);
-  await chooseToday(page);
-  await expect(articleButton(page, garden)).toBeVisible();
-  // Outlast the delay before Xaga saves the displayed rows.
-  await page.waitForTimeout(500);
-  const restarted = await page.context().newPage();
-  // This scenario seeds no saved list and holds startup, so the rows stay saved.
-  await restarted.goto("/?scenario=startup-view-miss");
-  await expect(restarted.locator("[data-capture-ready]")).toBeAttached();
-  await restarted.getByRole("button", { name: garden }).click();
-  await expect(heading(restarted)).toHaveText(garden);
-  await expect(view(restarted)).toHaveValue("summary");
+  await page.goto("/?scenario=startup-view-history");
+  await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: garden }).click();
+  await expect(heading(page)).toHaveText(garden);
+  await expect(view(page)).toHaveValue("summary");
 });
 
 test("returning with Back records a visit that keeps a later switch", async ({

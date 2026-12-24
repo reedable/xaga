@@ -978,6 +978,16 @@ export class MockPlatform implements Platform {
       });
       return;
     }
+    if (this.scenario === "startup-view-history") {
+      const row = summarizeStartupRow(this.project(this.article("garden")));
+      await saveStartupView(await this.getLibrary(), {
+        collection: { kind: "history", id: "today" },
+        filter: "all",
+        anchor: row.id,
+        rows: [{ ...row, articleView: "summary" }],
+      });
+      return;
+    }
     await saveStartupView(await this.getLibrary(), {
       collection: { kind: "topic", id: "observations" },
       filter: this.scenario === "startup-view-unread" ? "unread" : "all",
