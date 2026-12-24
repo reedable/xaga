@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
     publishedAt?: string;
   },
   html: "",
+  authors: [] as string[],
   sink: { pushError: vi.fn() },
   platform: {
     getLoadRemoteImage: vi.fn().mockResolvedValue(false),
@@ -91,10 +92,11 @@ vi.mock("../../utils/ArticleLoadAttempt", () => ({
 }));
 vi.mock("./RelatedEntityList", () => ({ RelatedEntityList: () => null }));
 vi.mock("./HtmlReader", () => ({
-  HtmlReader: ({ html }: { html: string }) => {
+  HtmlReader: ({ html, authors }: { html: string; authors: string[] }) => {
     useEffect(() => {
       mocks.html = html;
-    }, [html]);
+      mocks.authors = authors;
+    }, [html, authors]);
     return null;
   },
 }));
@@ -427,4 +429,26 @@ it("keeps the article readable when the author lookup fails", async () => {
   await act(() => root.render(<ArticleReader htmlReaderView="summary" />));
   expectReaderTitle("Comic");
   expect(bylineText()).toBeNull();
+});
+
+it("opens the article before its authors are known and adds them later", async () => {
+  let finish!: (names: string[]) => void;
+  mocks.platform.readArticleAuthors.mockReturnValue(
+    new Promise<string[]>((resolve) => {
+      finish = resolve;
+    })
+  );
+  const opened = vi.fn();
+  await act(() =>
+    root.render(
+      <ArticleReader htmlReaderView="reader" onArticleOpened={opened} />
+    )
+  );
+  expectReaderTitle("Comic");
+  expect(opened).toHaveBeenCalledWith("entry");
+  const html = mocks.html;
+
+  await act(async () => finish(["Jane Doe"]));
+  expect(mocks.authors).toEqual(["Jane Doe"]);
+  expect(mocks.html).toBe(html);
 });

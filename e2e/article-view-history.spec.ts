@@ -191,3 +191,23 @@ test("an article opened from the saved startup list downloads its body", async (
   await chooseView(page, "reader");
   await expect(body(page)).toContainText(downloaded);
 });
+
+test("Back and Forward show each article without waiting for its authors", async ({
+  page,
+}) => {
+  await recordHistory(page);
+  await open(page, "slow-authors");
+  const title = reader(page).getByRole("heading", { level: 1 });
+  const soon = { timeout: 1_500 };
+  await openArticle(page, garden);
+  await openArticle(page, water);
+  await expect(title).toHaveText(water, soon);
+  // Every press lands before the open article's authors arrive.
+  await control(page, "button", "back").click();
+  await expect(title).toHaveText(garden, soon);
+  await control(page, "button", "forward").click();
+  await expect(title).toHaveText(water, soon);
+  await expect(reader(page).locator(".xaga-reader-byline")).toContainText(
+    "By Jane Doe"
+  );
+});

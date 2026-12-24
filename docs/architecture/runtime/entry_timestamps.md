@@ -85,7 +85,8 @@ names through `read_article_authors`, in source order. An RSS 2.0 `author` value
 shows only its display name, as in `jane@example.org (Jane Doe)`. The parser
 stores that value in the email slot under the placeholder name `author`; Xaga
 omits email addresses and the placeholder. An article with no saved Feed entry
-has no authors.
+has no authors. The lookup reads every saved Feed, so the article opens without
+waiting for it and the Reader adds the names when they arrive.
 
 ## Related documentation
 

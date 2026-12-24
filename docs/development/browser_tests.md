@@ -157,7 +157,9 @@ article's view with recording on and off, including in a fresh window, and that 
 older destination without a view uses the default. With the `missing-body` capture
 scenarios it checks that Reader downloads and shows a missing body after a
 switch, after Back, in Trash, in a read-only library, and from the saved startup
-list. The mock does not verify native page loading or saved history files.
+list. With `slow-authors` it checks that Back and Forward show each article before
+its author names arrive. The mock does not verify native page loading or saved
+history files.
 
 `e2e/filter-history.spec.ts` checks Topic/article Back and Forward after filter
 changes and read-status updates. It verifies that filters do not add history

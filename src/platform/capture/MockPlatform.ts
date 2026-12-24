@@ -1128,7 +1128,13 @@ export class MockPlatform implements Platform {
     }
     return this.project(this.article(id));
   };
-  readArticleAuthors: Platform["readArticleAuthors"] = async () => [];
+  readArticleAuthors: Platform["readArticleAuthors"] = async (signal) => {
+    if (this.scenario !== "slow-authors") return [];
+    // Longer than a test waits for the article itself.
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    signal.throwIfAborted();
+    return ["Jane Doe"];
+  };
   readArticle: Platform["readArticle"] = async (_signal, id) =>
     this.article(id).isTrashed ||
     this.scenario === "read-only" ||

@@ -11,6 +11,7 @@ import {
   SELECTION_CLEARED,
   SELECTION_MADE,
   SET_ACCENT,
+  SET_AUTHORS,
   type HtmlReaderStyle,
   type SerializedAnnotation,
 } from "./buildEntryHtml";
@@ -168,6 +169,28 @@ it("applies and clears the system accent without replacing the document", async 
   );
   send(null);
   expect(document.documentElement.style.getPropertyValue("--accent")).toBe("");
+  expect(document.querySelector("article")).toBe(article);
+});
+
+it("adds late author names once, as text, without replacing the document", async () => {
+  const dom = await render("<p>Body</p>", "Title");
+  const { document } = dom.window;
+  const article = document.querySelector("article");
+  const send = (credit: string) =>
+    dom.window.dispatchEvent(
+      new dom.window.MessageEvent("message", {
+        data: { type: SET_AUTHORS, credit },
+      })
+    );
+  const bylines = () => document.querySelectorAll(".xaga-reader-byline");
+
+  send("");
+  expect(bylines()).toHaveLength(0);
+  send("By <b>Jane</b>");
+  send("By <b>Jane</b>");
+  expect(bylines()).toHaveLength(1);
+  expect(bylines()[0]!.textContent).toBe("By <b>Jane</b>");
+  expect(bylines()[0]!.children).toHaveLength(0);
   expect(document.querySelector("article")).toBe(article);
 });
 

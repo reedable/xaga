@@ -9,6 +9,7 @@ import { useErrorSink } from "../../hooks/useErrorSink";
 import { useEvents } from "../../hooks/useEvents";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import {
+  authorCredit,
   FIND_CLEAR,
   FIND_IN_PAGE,
   FIND_NAVIGATE,
@@ -21,6 +22,7 @@ import {
   SELECTION_CLEARED,
   SELECTION_MADE,
   SET_ACCENT,
+  SET_AUTHORS,
 } from "../../text/buildEntryHtml";
 import type { Annotation } from "../../types";
 import cx from "../../utils/cx";
@@ -58,6 +60,8 @@ interface HtmlReaderProps {
   className?: string;
   entryId?: string;
   html: string;
+  /** Author names, which may arrive after `html`. */
+  authors?: string[];
   annotationId?: string;
   onOpenInspector?: (
     annotation: Pick<Annotation, "id" | "reference">,
@@ -83,6 +87,7 @@ export function HtmlReader({
   className,
   entryId,
   html,
+  authors,
   annotationId,
   onOpenInspector,
   inspectedAnnotationId,
@@ -362,8 +367,21 @@ export function HtmlReader({
   }, [systemAccent]);
   useEffect(sendAccent, [sendAccent]);
 
+  // Sent as a message for the same reason. A document already showing its
+  // authors ignores it.
+  const credit = authorCredit(authors ?? []);
+  const sendAuthors = useCallback(() => {
+    if (!credit) return;
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: SET_AUTHORS, credit },
+      "*"
+    );
+  }, [credit]);
+  useEffect(sendAuthors, [sendAuthors]);
+
   const handleIframeLoad = useCallback(() => {
     sendAccent();
+    sendAuthors();
     if (annotations?.length) {
       iframeRef.current?.contentWindow?.postMessage(
         { type: "apply-highlights", annotations },
@@ -382,7 +400,7 @@ export function HtmlReader({
         "*"
       );
     }
-  }, [annotations, annotationId, findOpen, findQuery, sendAccent]);
+  }, [annotations, annotationId, findOpen, findQuery, sendAccent, sendAuthors]);
 
   const handleFindClose = useCallback(() => {
     setFindOpen(false);
