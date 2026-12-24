@@ -5,7 +5,7 @@ import css from "./Token.module.css";
 
 /** A chosen value inside a field, as in a macOS token field. It takes the item
  *  props of a MUI `Autocomplete`, which moves between tokens with the arrow
- *  keys and removes one with Delete. */
+ *  keys. */
 export function Token({
   label,
   disabled,
@@ -22,13 +22,21 @@ export function Token({
       {...props}
       className={cx(css.Token, className)}
       aria-disabled={disabled || undefined}
+      onKeyUp={(event) => {
+        if (
+          !disabled &&
+          event.target === event.currentTarget &&
+          (event.key === "Backspace" || event.key === "Delete")
+        )
+          onDelete(event);
+      }}
     >
       <span className={css.Label}>{label}</span>
       {!disabled && (
         <button
           type="button"
           className={css.Remove}
-          // The keyboard removes the token itself.
+          // The keyboard reaches the token itself, and removes it with Delete.
           tabIndex={-1}
           aria-label={`Remove ${label}`}
           onClick={(event) => {
