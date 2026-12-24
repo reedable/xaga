@@ -8,8 +8,6 @@ import {
   PushPinOutlined,
   QrCode2,
   Refresh,
-  Search,
-  ShortText,
 } from "@mui/icons-material";
 import {
   Alert,
@@ -62,7 +60,9 @@ import { AddressBar } from "../AddressBar";
 import { LeftChevron, RightChevron } from "../icons/Chevrons";
 import { SiteIcon, TrashIcon } from "../collectionIcons";
 import { InfoIcon } from "../icons/InfoIcon";
+import { SearchIcon } from "../icons/SearchIcon";
 import { ShareIcon } from "../icons/ShareIcon";
+import { SummaryIcon } from "../icons/SummaryIcon";
 import { ArticleLoadProgress } from "./ArticleLoadProgress";
 import {
   ToolbarCapsule,
@@ -522,7 +522,7 @@ export function Toolbar({
                       {value === "reader" ? (
                         <ArticleOutlined className={css.ArticleViewIcon} />
                       ) : (
-                        <ShortText className={css.ArticleViewIcon} />
+                        <SummaryIcon className={css.ArticleViewIcon} />
                       )}
                       <span className={css.ArticleViewLabel}>
                         {articleViewLabel}
@@ -863,7 +863,7 @@ export function Toolbar({
               aria-describedby="search-opens-pane"
               disabled={embeddingStartupState !== "available"}
             >
-              <Search fontSize="small" />
+              <SearchIcon small />
             </ToolbarCircleButton>
             <span id="search-opens-pane" className={css.VisuallyHidden}>
               Opens search pane

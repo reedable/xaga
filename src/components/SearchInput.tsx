@@ -1,4 +1,4 @@
-import { Cancel, Search as SearchIcon } from "@mui/icons-material";
+import { Cancel } from "@mui/icons-material";
 import {
   CircularProgress,
   InputAdornment,
@@ -7,6 +7,7 @@ import {
   TextField,
 } from "@mui/material";
 import { IconButton } from "./controls/IconButton";
+import { SearchIcon } from "./icons/SearchIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useRouter from "../hooks/useRouter";
 import cx from "../utils/cx";
@@ -126,7 +127,7 @@ export function SearchInput({
                     onClick={handleMenuOpen}
                     aria-label="Search menu"
                   >
-                    <SearchIcon fontSize="small" />
+                    <SearchIcon small />
                   </IconButton>
                 )}
               </InputAdornment>
