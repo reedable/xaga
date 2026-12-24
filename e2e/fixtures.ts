@@ -231,6 +231,12 @@ export async function expectFilter(page: Page, filter: CollectionFilter) {
     .toBe(filter);
 }
 
+/** Choose how the open Topic is ordered, from the header's sort menu. */
+export async function sortTopic(page: Page, sort: "similarity" | "timestamp") {
+  await control(page, "button", "topic-sort").click();
+  await control(page, "menuitemradio", `topic-sort-${sort}`).click();
+}
+
 /** Exercise the native Show Sidebar preference through the capture adapter. */
 export async function setSidebarVisible(page: Page, visible: boolean) {
   await page.evaluate(async (show) => {

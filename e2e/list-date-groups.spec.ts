@@ -3,6 +3,7 @@ import {
   control,
   expect,
   selectFilter,
+  sortTopic,
   startCapture,
   test,
 } from "./fixtures";
@@ -39,11 +40,9 @@ test("a Topic groups by date only while sorted by most recent", async ({
   const list = page.getByTestId("entity-list-scroller");
   await expect(list.getByRole("button")).not.toHaveCount(0);
   await expect(list.getByRole("heading", { level: 3 })).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Topic sort" }).click();
-  await page.getByRole("option", { name: "Sort by most recent" }).click();
+  await sortTopic(page, "timestamp");
   await expect(list.getByRole("heading", { level: 3 })).toHaveCount(1);
-  await page.getByRole("combobox", { name: "Topic sort" }).click();
-  await page.getByRole("option", { name: "Sort by most relevant" }).click();
+  await sortTopic(page, "similarity");
   await expect(list.getByRole("heading", { level: 3 })).toHaveCount(0);
   await expect(list.getByRole("button")).not.toHaveCount(0);
 });

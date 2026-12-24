@@ -55,7 +55,7 @@ Refs retain widths when Sidebar temporarily unmounts. Sidebar visibility follows
 the Show Sidebar preference; window width does not automatically hide it.
 The Sidebar's button group runs the **New** menu, **Refresh library**, then the **Sidebar…** toggle. With
 the Sidebar hidden, the List View header shows its own button group: the
-collection Edit button when the collection has one, **Refresh library**, and the toggle,
+sort button for a Topic, the collection Edit button when the collection has one, **Refresh library**, and the toggle,
 without **New**. The toggle and the View menu item write the same preference, and
 `set_show_sidebar` updates the menu checkmark. Only one toggle is mounted at a
 time, so a keyboard press hands focus to the toggle that mounts next.
