@@ -14,6 +14,8 @@ type RowProps = {
   rowRef: React.Ref<HTMLDivElement>;
   onKeyDown: React.KeyboardEventHandler;
   onClick: () => void;
+  /** Opens the context menu of the article, when it has one. */
+  contextMenu?: React.HTMLAttributes<HTMLDivElement>;
 };
 export function EntityListRow({
   entity,
@@ -23,9 +25,10 @@ export function EntityListRow({
   rowRef,
   onKeyDown,
   onClick,
+  contextMenu,
 }: RowProps) {
   return (
-    <div key={entity.id} className={css.ListEntity}>
+    <div key={entity.id} className={css.ListEntity} {...contextMenu}>
       <ListItemButton
         data-bookmark-color={isEntry(entity) ? (entity.color ?? "") : undefined}
         ref={rowRef}

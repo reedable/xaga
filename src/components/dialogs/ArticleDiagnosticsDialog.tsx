@@ -88,7 +88,7 @@ export default function ArticleDiagnosticsDialog({
           disabled={!diagnostic}
           onClick={handleCopy}
         >
-          Copy diagnostics
+          Copy Diagnostics
         </Button>
         <Button data-testid="close" onClick={onClose}>
           Close

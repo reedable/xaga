@@ -144,7 +144,7 @@ for (const change of ["collection", "filter"] as const) {
       "true"
     );
     if (change === "collection")
-      await page.getByText("All items", { exact: true }).first().click();
+      await page.getByText("All Items", { exact: true }).first().click();
     else await selectFilter(page, "unread");
     await page.evaluate(() =>
       window.dispatchEvent(new Event("capture:release-startup-query"))

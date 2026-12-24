@@ -674,7 +674,7 @@ it.each(["feed", "topic", "site"] as const)(
 
     await render(route.state, true);
     await openHeader();
-    await act(async () => option("All items").click());
+    await act(async () => option("All Items").click());
     expect(route.state).toEqual({
       shortcutId: ALL_ENTITIES.id,
     });

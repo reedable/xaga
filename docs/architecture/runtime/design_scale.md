@@ -455,7 +455,7 @@ Atom file. Topics and Sites reload on the same notifications. These Feed, Topic 
 Site paths have not been measured at the design target.
 
 `count_tags` counts every Tag in one scan of the tagged rows, and
-`all_entities_counts` gives the All items counts. The `annotation_tag_scaling`
+`all_entities_counts` gives the All Items counts. The `annotation_tag_scaling`
 fixture has two million rows: 1.8 million Entries, of which 18,000 carry two Tags,
 and 200,000 annotations, of which 10,240 carry them. All 220,000 Tagged or
 annotation rows are Saved, and 10,000 Entries are unread.
@@ -480,7 +480,7 @@ measured:
 | Request                              |   Time |
 | ------------------------------------ | -----: |
 | All Tags, unread and Saved           | 365 ms |
-| All items, unread and Saved          | 259 ms |
+| All Items, unread and Saved          | 259 ms |
 | Four History periods, first request  | 13.0 s |
 | Four History periods, second request | 12.4 s |
 
@@ -563,7 +563,7 @@ metadata across the visited corpus. The regression test covers more Entries than
 one batch and repeat visits across years. Query latency and peak memory have
 not been measured at the multi-million-Entry design target.
 
-## Mark all read
+## Mark All Read
 
 The `mark_all_read_at_design_scale` fixture marks 2,000 of 2,000,000 index rows
 read, and makes single status changes on other Entries while that runs. It

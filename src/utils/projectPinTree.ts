@@ -96,7 +96,7 @@ export function projectPinTree(
             target,
             title:
               target?.title ??
-              (pending(node) ? "Loading favorite…" : "Favorite unavailable"),
+              (pending(node) ? "Loading Favorite…" : "Favorite Unavailable"),
             entryCount: counted?.entryCount ?? 0,
             unreadCount: counted?.unreadCount ?? 0,
             savedCount: counted?.savedCount ?? 0,

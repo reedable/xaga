@@ -227,7 +227,7 @@ export function EditTagDialogs({
           {pinned && (
             <DialogContentText sx={{ mt: 2 }} data-testid="pinned-warning">
               “{tag.title}” is pinned to Favorites. Its favorite will stay as
-              “Favorite unavailable” until you remove it.
+              “Favorite Unavailable” until you remove it.
             </DialogContentText>
           )}
           <SmartFolderImpact

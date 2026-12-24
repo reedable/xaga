@@ -41,7 +41,7 @@ export default function TagList({
         .filter((id) => !definitions.some((tag) => tag.id === id))
         .map((id) => ({
           id,
-          title: "Unavailable tag",
+          title: "Unavailable Tag",
           __kind: "tag" as const,
         })),
     ].map((tag) => ({

@@ -40,7 +40,7 @@ test("Back and Forward restore Topic articles without restoring list filters", a
   );
   await expectFilter(page, "saved");
   await control(page, "button", "back").click();
-  // Collection browsing did not add a step: this restores the earlier article in All items.
+  // Collection browsing did not add a step: this restores the earlier article in All Items.
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     water
   );

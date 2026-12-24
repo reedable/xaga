@@ -256,16 +256,16 @@ export default function LibraryUpgradeControl({
       >
         <DialogTitle id="library-upgrade-title">
           {succeeded
-            ? "Library upgrade complete"
+            ? "Library Upgrade Complete"
             : upgrade.state === "running"
-              ? "Upgrading library"
+              ? "Upgrading Library"
               : needsNewApp
                 ? "Upgrade Xaga"
                 : canUpgrade && status
                   ? `Upgrade Library ${status.storedVersion ? `from ${status.storedVersion} ` : ""}to ${status.appVersion}`
                   : mandatory && status
-                    ? "Library cannot open"
-                    : "Read-only library"}
+                    ? "Library cannot open."
+                    : "Read-Only Library"}
         </DialogTitle>
         <DialogContent>
           <div
@@ -365,7 +365,7 @@ export default function LibraryUpgradeControl({
               data-testid="continue-read-only"
               onClick={() => void close()}
             >
-              Continue read-only
+              Continue Read-Only
             </Button>
           )}
           {needsNewApp ? (

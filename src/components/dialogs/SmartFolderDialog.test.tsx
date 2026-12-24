@@ -324,7 +324,7 @@ const destination = () =>
     '[data-testid="shortcut-location"]'
   )!;
 
-it("moves the folder within Favorites from the Favorite destination, without offering No favorite", async () => {
+it("moves the folder within Favorites from the Favorite destination, without offering No Favorite", async () => {
   state.tree = [
     { type: "smart-folder", id: "folder" },
     { type: "group", id: "reading", title: "Reading", children: [] },

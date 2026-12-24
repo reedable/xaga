@@ -22,7 +22,7 @@ assigned to scheduling tiers.
   read status and color from the files when it runs. A batch is queued after all
   of its files are saved, so a later change to one of them can be saved and
   queued first. Carrying the older values would then overwrite it.
-- **Mark all read saves first, then indexes.** `mark_entries_read` saves each
+- **Mark All Read saves first, then indexes.** `mark_entries_read` saves each
   Entry through the writer with at most eight writes in progress, so another
   change's write waits behind at most those. It queues the next batch only after
   the previous one is indexed, so another change waits behind at most one batch

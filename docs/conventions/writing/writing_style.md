@@ -32,9 +32,9 @@ action changes.
 Capitalization follows the shared
 [writing style](https://github.com/reedable/reedable/blob/main/docs/writing/writing-style.md#capitalization):
 title style for the visible text of buttons and menu items, sentence case for
-tooltips and other labels. “library” is a common noun in Xaga labels, so it is
-lowercase except at the start of a label or sentence: **Refresh library**,
-**Search library…**.
+tooltips and other labels. “library” is a common noun, so sentence-case text keeps
+it lowercase except at the start: **Refresh library**, **Search library…**. In
+title case it is capitalized like any noun: **Switch Library**.
 
 ## Related conventions
 

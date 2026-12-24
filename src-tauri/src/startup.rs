@@ -409,7 +409,7 @@ pub(super) fn initialize(
                     "{} Check the library options before opening this library.",
                     error.user_message()
                 ))
-                .title("Library could not open for writing")
+                .title("Library could not open for writing.")
                 .kind(tauri_plugin_dialog::MessageDialogKind::Error)
                 .blocking_show();
         }

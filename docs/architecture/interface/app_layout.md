@@ -67,7 +67,9 @@ Feed, Topic, Site, Tag, History, and Favorites rows in the Sidebar have no actio
 button. A secondary click, Control-click, or the Menu key or Shift+F10 on the
 focused row opens a context menu (`useRowContextMenu`) at the pointer or the row,
 without selecting the row. Escape or an outside click closes it and returns focus
-to the row. The menu is a convenience that offers no action that deletes a
+to the row. An article in the ListView opens its own
+[context menu](list_view.md#article-context-menu) the same way. The menu of a
+collection is a convenience that offers no action that deletes a
 collection; the Edit button remains the source of every collection action.
 
 The remaining `ReadingSpace` container has a zero minimum width so flex content

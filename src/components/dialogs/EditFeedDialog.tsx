@@ -290,7 +290,7 @@ export default function EditFeedDialog({
                   }}
                   disabled={busy || readOnly || entitySaved}
                 >
-                  <MenuItem value="">Use global default</MenuItem>
+                  <MenuItem value="">Use Global Default</MenuItem>
                   <MenuItem value="summary">Summary</MenuItem>
                   <MenuItem value="reader">Reader</MenuItem>
                 </Dropdown>

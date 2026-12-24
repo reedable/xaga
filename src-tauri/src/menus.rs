@@ -97,7 +97,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(
                 app,
                 "export_feeds",
-                "Export Feeds As OPML\u{2026}",
+                "Export Feeds as OPML\u{2026}",
                 true,
                 None::<&str>,
             )?,
@@ -198,7 +198,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(
                 app,
                 "open_error_console",
-                "Error console",
+                "Error Console",
                 true,
                 None::<&str>,
             )?,

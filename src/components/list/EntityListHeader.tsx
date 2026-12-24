@@ -161,7 +161,7 @@ export function EntityListHeader({
         ? shortcutOptions(node.children, depth + 1)
         : [
             <MenuItem key={`empty:${key}`} disabled style={indent(depth + 1)}>
-              No favorites in folder
+              No Favorites in Folder
             </MenuItem>,
           ];
       return [
@@ -196,7 +196,7 @@ export function EntityListHeader({
               variant="overline"
               sx={{ userSelect: "none" }}
             >
-              {selectedScope?.title ?? "All items"}
+              {selectedScope?.title ?? "All Items"}
             </Typography>
 
             {sortButton ? (
@@ -301,7 +301,7 @@ export function EntityListHeader({
                   (entry) => entry.id === articleScopeId
                 ) && (
                   <MenuItem value={`article:${articleScopeId}`} disabled>
-                    Loading article…
+                    Loading Article…
                   </MenuItem>
                 )}
               {indexing &&
@@ -342,7 +342,7 @@ export function EntityListHeader({
               {indexing && (
                 <MenuItem value="tags:all">
                   {withIcon(TagIcon)}
-                  All items (Tags)
+                  All Items (Tags)
                 </MenuItem>
               )}
               {indexing &&

@@ -42,8 +42,8 @@ export function historyCollection(
   const id = historyPeriodId(period);
   const titles = {
     today: "Today",
-    lastSevenDays: "Last 7 days",
-    lastThirtyDays: "Last 30 days",
+    lastSevenDays: "Last 7 Days",
+    lastThirtyDays: "Last 30 Days",
     yearToDate: "YTD",
   };
   return {

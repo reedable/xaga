@@ -26,7 +26,7 @@ pub(crate) fn build<R: Runtime>(
     menu.append(&MenuItem::with_id(
         app,
         "shortcut:all",
-        "All items",
+        "All Items",
         true,
         None::<&str>,
     )?)?;
@@ -49,7 +49,7 @@ fn append_items<R: Runtime>(
                 submenu.append(&MenuItem::with_id(
                     app,
                     format!("empty:{}", item.key),
-                    "No favorites in folder",
+                    "No Favorites in Folder",
                     false,
                     None::<&str>,
                 )?)?;

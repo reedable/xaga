@@ -11,7 +11,9 @@ import { EntityListHeader } from "./EntityListHeader";
 import { EditTagDialogs } from "../EditTagDialogs";
 import EditHistoryDialog from "../dialogs/EditHistoryDialog";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import { ArticleContextMenu } from "./ArticleContextMenu";
 import { EntityListRow } from "./EntityListRow";
+import { useRowContextMenu } from "../sidebar/useRowContextMenu";
 import { useLocalDay } from "../../hooks/useLocalDay";
 import { DateHeading } from "./DateHeading";
 import { groupByLocalDay, groupByVisitDay, isDateOrdered } from "./dateGroups";
@@ -47,11 +49,13 @@ import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
 import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import {
+  isEntry,
   isFeed,
   isManagedCollection,
   isPartialAnnotation,
   isSite,
   isTopic,
+  type Entry,
   type Feed,
   type NewFeedList,
   type Site,
@@ -285,6 +289,8 @@ export function EntityList({
     displayEntities,
     listLoading,
     handleMarkEntriesRead,
+    markEntriesRead,
+    markEntryUnread,
     historyPeriod,
     findVisitedAt,
     findVisitView,
@@ -573,13 +579,34 @@ export function EntityList({
         ),
       }
     : {};
+  const isInTrash = (entity: (typeof displayEntities)[number]) =>
+    trashState[isPartialAnnotation(entity) ? entity.reference : entity.id] ??
+    selectedScope.id === TRASH.id;
+
+  const articleMenu = useRowContextMenu<Entry>();
+  const [menuEntry, setMenuEntry] = useState<Entry>();
+  const openedEntry = articleMenu.opened?.value;
+  if (openedEntry && openedEntry !== menuEntry) setMenuEntry(openedEntry);
+  // Annotations have no read status, and an article in Trash cannot change.
+  const unreadThroughEntry = menuEntry
+    ? displayEntities
+        .slice(
+          0,
+          displayEntities.findIndex(({ id }) => id === menuEntry.id) + 1
+        )
+        .filter(isEntry)
+        .filter((entry) => entry.isUnread && !isInTrash(entry))
+        .map(({ id }) => id)
+    : [];
+
   const renderRow = (entity: (typeof displayEntities)[number]) => (
     <EntityListRow
       entity={entity}
-      inTrash={
-        trashState[
-          isPartialAnnotation(entity) ? entity.reference : entity.id
-        ] ?? selectedScope.id === TRASH.id
+      inTrash={isInTrash(entity)}
+      contextMenu={
+        isEntry(entity) && !isInTrash(entity)
+          ? articleMenu.bind(entity)
+          : undefined
       }
       selected={selectedEntityId === entity.id}
       rowRef={(node) => {
@@ -765,6 +792,16 @@ export function EntityList({
         </div>
       )}
 
+      {menuEntry && (
+        <ArticleContextMenu
+          entry={menuEntry}
+          menu={articleMenu}
+          unreadThroughEntry={unreadThroughEntry}
+          onMarkRead={(ids) => void markEntriesRead(ids)}
+          onMarkUnread={(id) => void markEntryUnread(id)}
+        />
+      )}
+
       {!showingStartupView && !articleScopeId && (
         <div data-testid="list-footer" className={css.Toolbar}>
           {selectedScope.id === TRASH.id ? (
@@ -780,7 +817,7 @@ export function EntityList({
                 disabled={readOnly}
                 onClick={handleMarkEntriesRead}
               >
-                Mark all read
+                Mark All Read
               </Button>
             </span>
           )}

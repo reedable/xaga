@@ -834,7 +834,7 @@ impl EmbeddingsDb {
         Ok(n)
     }
 
-    /// Counts the articles in All items (annotations and Trash excluded) and the unread
+    /// Counts the articles in All Items (annotations and Trash excluded) and the unread
     /// and Saved rows shown by All Entities, without materializing rows or vectors.
     pub async fn all_entities_counts(&self) -> Result<AllEntitiesCounts, EmbeddingsError> {
         let saved = self.tag_filter_for(&[], crate::types::EntityFilter::Saved, None)?;

@@ -8,7 +8,7 @@ import {
   waitForCaptureReady,
 } from "./fixtures";
 
-test("turning off indexing while browsing a Topic returns to All items", async ({
+test("turning off indexing while browsing a Topic returns to All Items", async ({
   page,
   context,
 }) => {

@@ -1,6 +1,6 @@
-# Error console
+# Error Console
 
-The Error console retains notifications accepted by `ErrorSinkProvider` in Main,
+The Error Console retains notifications accepted by `ErrorSinkProvider` in Main,
 Settings, and the console itself. Cancellation suppression and favicon
 suppression run before retention. This does not expand which failures produce
 notifications. Toast ordering, expiration, dismissal, and existing Details
@@ -33,8 +33,8 @@ rendered as HTML or substituted into the user-facing message.
 
 ## Window and actions
 
-**View → Error console** opens or focuses the single `error-console` window.
-Every toast also has **Open error console**. A toast selects its retained group;
+**View → Error Console** opens or focuses the single `error-console` window.
+Every toast also has **Open Error Console**. A toast selects its retained group;
 if that group was evicted, the console opens without a selection. A refresh
 notification containing multiple failed Feeds opens without selecting an
 arbitrary Feed. History stores a group per failed Feed, while the toast's

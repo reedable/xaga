@@ -48,7 +48,7 @@ Topic/Feed loading uses skeleton rows instead of unavailable-target errors.
 Restoring a target resolves the same reference on the next target refresh.
 Removing a pin preserves the current list and reading scope.
 Article shortcuts suppress counts and contribute zero to unread sorting.
-**All items** is library-wide navigation below the sidebar toolbar, independent
+**All Items** is library-wide navigation below the sidebar toolbar, independent
 of shortcut expansion and collection filtering. Alphabetical/unread sorting is presentation state and never rewrites
 the sequence.
 
@@ -72,7 +72,7 @@ there is no Site entity row or cache pin column to update.
 
 Site Settings shows a read-only hostname and a **Favorite destination** dropdown.
 The dropdown shows the current location from the shared pin store, or
-**No favorite** for an unpinned Site. Saving a different choice adds, moves, or
+**No Favorite** for an unpinned Site. Saving a different choice adds, moves, or
 removes the shortcut. In a read-only library, users can navigate pinned Sites and
 inspect Settings. Shortcut editing is disabled.
 Pinned Sites use current derived total/unread counts and existing Site navigation.
@@ -80,7 +80,7 @@ Once the Site list has loaded, a pinned hostname absent from that computed list 
 still a valid empty Site with zero counts, not an unavailable target. Its pin
 survives cache recovery and out-of-band changes. Initial Site loading uses the
 same skeleton rows as other collection shortcuts. Alphabetical/unread sorting
-includes Sites; **All items** is outside the sorted shortcuts.
+includes Sites; **All Items** is outside the sorted shortcuts.
 
 Site targets extend the library format to **0.12**, implemented by **0.12.0-dev**.
 Existing 0.11 libraries require the explicit
@@ -154,9 +154,9 @@ mirrors it, and tag assignments and definitions are unchanged.
 The tag's context menu offers **Add to Favorites…**, or **Move in
 Favorites…** when the tag already has a pin. Either opens the
 **Favorite destination** dropdown. It shows the current location from the shared
-pin store, or **No favorite**, and saving a different choice adds, moves, or
+pin store, or **No Favorite**, and saving a different choice adds, moves, or
 removes the pin. In every form that has the dropdown, **Remove from Favorites**
-below it chooses **No favorite** while the target has a pin, and takes effect on
+below it chooses **No Favorite** while the target has a pin, and takes effect on
 Save. A Smart Folder has no such button, because removing its pin deletes its
 definition. In a read-only library the menu item is disabled, and a pinned
 tag can still be opened. The tag context menu is one component, so the sidebar
@@ -197,7 +197,7 @@ version mismatch selects read-only mode.
 
 One choice of **Unread**, **Saved**, or **All** decides which collections the
 sidebar shows, the count beside each, their order, and which items the ListView
-lists. The choices are mutually exclusive. A panel above All items holds
+lists. The choices are mutually exclusive. A panel above All Items holds
 the three choices, All first, as a segmented radio group, and the
 [**Filter library**](#library-filter) input. The choice and the filter apply
 immediately. The panel is always shown and does not take focus at launch. Escape inside it
@@ -207,7 +207,7 @@ A section header has its chevron at the end, so that it differs from a folder, w
 chevron comes first. While the library filter is set, the number of Collections it
 keeps takes the chevron's place until the header is hovered or focused. Unread and
 Saved alone show no number. The library filter also makes the numbers of matches bold,
-in the headers and the rows. The counts of All items, the headers, and the rows end in
+in the headers and the rows. The counts of All Items, the headers, and the rows end in
 one column. Shortcuts counts the leaves of the pin tree at every depth, not its
 groups.
 
@@ -215,9 +215,9 @@ groups.
 | ------ | ------------------------------------ | ---------------------------- | ------------------------------ |
 | Unread | Unread                               | With a positive unread count | Unread count, descending; name |
 | Saved  | [Saved](organization_model.md#saved) | With a positive Saved count  | Saved count, descending; name  |
-| All    | Articles, beside All items only      | All                          | Name                           |
+| All    | Articles, beside All Items only      | All                          | Name                           |
 
-Under All, with indexing on and no library filter, **All items** shows its
+Under All, with indexing on and no library filter, **All Items** shows its
 article count: every read and unread Entry in the library, without annotations or
 items in Trash, whichever collection is selected. An empty library shows zero, and
 the count stays empty until the index supplies it. It is the `entry_count` of
@@ -235,7 +235,7 @@ chronological order in the History section.
 The filter covers Feeds, Topics, Sites, Tags, History periods, Smart Folders, and
 their shortcuts. A count equals the number of items that opening the collection
 under that filter lists. A collection whose count has not been read yet stays
-visible without a count. All items, Trash, and article shortcuts always stay
+visible without a count. All Items, Trash, and article shortcuts always stay
 visible. Article shortcuts show no count and contribute zero to totals. A group
 shows the sum of its children and is hidden when no child remains. A group name
 that matches the text admits its subtree, and the filter then removes shortcuts
@@ -277,7 +277,7 @@ choosing it leaves the words before them as text. Return with no Tag highlighted
 keeps the text. The button beside the field lists every Tag not chosen yet. Both
 lists use the Inspector's first-character groups, with headings that stay at the
 top while their Tags scroll. Chosen Tags appear below the field, where a click
-removes one and **Clear tags** removes all.
+removes one and **Clear Tags** removes all.
 
 An item passes when
 it carries every Tag and its title, URL, or summary contains the words, ignoring
@@ -288,7 +288,7 @@ view](../interface/list_view.md#restoring-a-view-at-startup) restores it.
 While it is set and the index is available, it replaces the Unread and Saved
 numbers: each Collection shows how many matching items it lists, Collections with
 none are hidden, and the rest order by that number and then name. The native menu
-follows. All items, Trash, and article shortcuts stay visible, and article
+follows. All Items, Trash, and article shortcuts stay visible, and article
 shortcut and Trash lists are not filtered.
 
 A Collection whose name contains the text, ignoring case, is also kept, and the
@@ -333,7 +333,7 @@ Tags are unavailable, and words filter the listed rows.
 
 ## Sidebar height
 
-Let `A` be the sidebar height available below All items and `H` the combined
+Let `A` be the sidebar height available below All Items and `H` the combined
 rendered height of the five section headers. When `A < 2 * H`, a **Collection list**
 dropdown replaces the expandable headers. At equality and above, the expandable
 sections remain. Header measurements retain their normal layout width and font
@@ -343,7 +343,7 @@ Resizing and text scaling re-evaluate it.
 The selector offers Shortcuts, Topics, Feeds, Sites, and Tags. Its selected list
 fills the remaining space and scrolls independently. Compact mode omits section
 counts. Read-only libraries disable the toolbar's add button while retaining browsing. The
-toolbar add button, filter panel, and All items remain available. Nonselected content and measurement headers are inert
+toolbar add button, filter panel, and All Items remain available. Nonselected content and measurement headers are inert
 and excluded from accessibility navigation.
 
 The selector uses the shared expanded-list view state. When all sections are
@@ -442,7 +442,7 @@ closing it returns focus to the row. The row has no actions button, and its
 unread count stays visible. Move to… offers the root and eligible groups
 as a keyboard alternative to drag and drop. Moving by drop into a collapsed
 group expands it. Individual shortcuts use the same menu with **Move
-to…** and **Remove favorite**. Feed, Topic, and Site shortcuts add **Edit Feed…**, **Edit Topic…**, or **Site Settings…**, which opens that item's form, and a Smart Folder adds **Edit Smart Folder…**, or **View criteria…** in a read-only library. Removing a shortcut only
+to…** and **Remove Favorite**. Feed, Topic, and Site shortcuts add **Edit Feed…**, **Edit Topic…**, or **Site Settings…**, which opens that item's form, and a Smart Folder adds **Edit Smart Folder…**, or **View Criteria…** in a read-only library. Removing a shortcut only
 unpins its target. Organization preserves the
 open list and reading pane; read-only libraries can navigate and expand but
 cannot change the tree.
@@ -498,11 +498,11 @@ a reproduction and screenshot.
 ## Native menu
 
 The native macOS **Shortcuts** menu sits immediately right of **History**.
-It always starts with **All items**, followed by a separator when pins exist.
+It always starts with **All Items**, followed by a separator when pins exist.
 The main UI supplies the same resolved targets used by the sidebar, independent
 of sidebar visibility or its text filter. The native menu uses the shared recursively sorted hierarchy, matching the
 sidebar’s selected sort mode. Groups become nested submenus; empty groups contain
-a disabled **No favorites in folder** item.
+a disabled **No Favorites in Folder** item.
 Pin, group, title, count, and sort changes refresh the native menu;
 sorting never rewrites `pins.yaml`. Article shortcuts navigate into article
 scope, and Site shortcuts use Site navigation, including empty pinned Sites.

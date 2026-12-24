@@ -36,7 +36,7 @@ export default function SimilarTopicsDialog({
   const content = (
     <>
       <DialogTitle id={titleId}>
-        {matches ? "Similar Topics" : "Similarity check unavailable"}
+        {matches ? "Similar Topics" : "Similarity Check Unavailable"}
       </DialogTitle>
       <DialogContent>
         <DialogContentText>
@@ -66,14 +66,14 @@ export default function SimilarTopicsDialog({
       </DialogContent>
       <DialogActions>
         <Button data-testid="revise-topic" onClick={onDismiss} autoFocus>
-          Revise draft
+          Revise Draft
         </Button>
         <Button
           data-testid="create-topic-anyway"
           onClick={onConfirm}
           variant="primary"
         >
-          Create anyway
+          Create Anyway
         </Button>
       </DialogActions>
     </>

@@ -71,10 +71,10 @@ export function listShortcutDestinations(
     counts.set(title, (counts.get(title) ?? 0) + 1);
   // Reserve unique path labels so the disambiguator cannot collide with a title.
   const reserved = new Set([
-    "No favorite",
-    "Top level",
-    "Top level of Favorites",
-    "Folder unavailable",
+    "No Favorite",
+    "Top Level",
+    "Top Level of Favorites",
+    "Folder Unavailable",
   ]);
   const used = new Set([...counts.keys(), ...reserved]);
   return groups.map(({ id, title }) => {

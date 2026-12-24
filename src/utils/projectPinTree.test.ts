@@ -58,7 +58,7 @@ const pins: PinNode[] = [
 it("sorts each container by recursive counts, counting collections separately and articles as zero", () => {
   const result = projectPinTree(pins, targets, "unread", () => false);
   expect(result.map((node) => [node.title, node.unreadCount])).toEqual([
-    ["Favorite unavailable", 0],
+    ["Favorite Unavailable", 0],
     ["Research", 8],
     ["Empty", 0],
   ]);
@@ -107,7 +107,7 @@ it("preserves unavailable references and loading state within their group", () =
   );
   expect(tree[0].children?.[0]).toMatchObject({
     pending: true,
-    title: "Loading favorite…",
+    title: "Loading Favorite…",
     reference: { type: "topic", id: "missing" },
   });
 });
@@ -263,7 +263,7 @@ it("lists folders after shortcuts at every level, whatever their totals", () => 
     expect(
       titles(projectPinTree(tree, targets, countKind, () => false))
     ).toEqual([
-      "Favorite unavailable",
+      "Favorite Unavailable",
       ["Alpha", ["Topic", ["Beta", expect.any(Array)]]],
     ]);
 });

@@ -48,7 +48,7 @@ test("a tag narrows the Sidebar to the Collections that hold it", async ({
   // The chosen tag is removed from the keyboard.
   await library.focus();
   await library.press("Backspace");
-  // Under All, All items shows the library's article count, not the match count.
+  // Under All, All Items shows the library's article count, not the match count.
   await expect(countOf(allItems)).not.toHaveAttribute(
     "data-collection-count",
     "2"
@@ -106,7 +106,7 @@ test("words find the Collections that hold a known article", async ({
   await expect(articleButton(page, workshop)).toBeVisible();
 });
 
-test("the words before a chosen tag stay as text, and Clear tags keeps them", async ({
+test("the words before a chosen tag stay as text, and Clear Tags keeps them", async ({
   page,
 }) => {
   await startCapture(page);
