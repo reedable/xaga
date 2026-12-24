@@ -152,6 +152,16 @@ button.Restore {
   }
 }
 
+/* The buttons of the second row move closer together, so that the last one does
+   not start a third row as soon. */
+@container item-view (width < 22rem) {
+  .ReloadAndView button:not(.Restore),
+  .ReloadAndView ~ button,
+  .ReloadAndView ~ span button {
+    margin-inline: -0.0625rem;
+  }
+}
+
 /* The icon is a block, centered in its tile, so no line box offsets it from the
    capsule's center line. */
 .Favicon {
