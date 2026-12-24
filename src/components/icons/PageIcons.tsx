@@ -14,15 +14,16 @@ export function PageIcon(props: IconProps) {
   );
 }
 
-/** A stack of articles. */
+/** A stack of articles. It has two lines of text and a clear gap between the pages,
+ *  so that they stay apart at the size of a Sidebar row. */
 export function PagesIcon(props: IconProps) {
   return (
     <Outline {...props}>
       <g transform="translate(0 1.5) skewY(-8)">
-        <rect x="3.75" y="4.25" width="12.75" height="16" rx="2" />
-        <path d="M7 8.5h6.25M7 11.75h6.25M7 15h3.5" strokeWidth={TEXT} />
+        <rect x="3" y="4.25" width="12.75" height="16" rx="2" />
+        <path d="M6.5 9.5h5.75M6.5 14h5.75" strokeWidth={TEXT} />
       </g>
-      <path d="M19.75 5.25v13.25a2 2 0 0 1-2 2h-3.5" />
+      <path d="M20.25 5.5v12.75A2.25 2.25 0 0 1 18 20.5h-1.5" />
     </Outline>
   );
 }
