@@ -4,12 +4,8 @@ import SmartFolderImpact from "../SmartFolderImpact";
 import type { SmartFolder } from "../../smartFolders";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
-import {
-  Alert,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { Alert } from "../controls/Alert";
 import { Sheet } from "../controls/Sheet";
 import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";

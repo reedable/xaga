@@ -1,0 +1,55 @@
+.Token {
+  align-items: center;
+  background-color: var(--system-control);
+  border-radius: var(--radius-capsule);
+  box-sizing: border-box;
+  color: var(--text-primary);
+  cursor: default;
+  display: inline-flex;
+  font-size: 0.8125rem;
+  height: 1.25rem;
+  max-width: 100%;
+  outline: none;
+  padding-inline: 0.5rem 0.25rem;
+
+  &:focus {
+    background-color: var(--control-accent);
+    color: var(--on-accent);
+  }
+
+  &[aria-disabled] {
+    opacity: 0.5;
+    padding-inline-end: 0.5rem;
+  }
+
+  @media (forced-colors: active) {
+    border: 0.0625rem solid;
+
+    &:focus {
+      border-color: Highlight;
+    }
+  }
+}
+
+.Label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.Remove {
+  background: none;
+  border: 0;
+  color: inherit;
+  display: inline-flex;
+  opacity: 0.6;
+  padding: 0.125rem;
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.RemoveIcon {
+  font-size: 0.875rem;
+}

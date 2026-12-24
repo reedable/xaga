@@ -196,34 +196,6 @@ export function createAppTheme(mode: ThemeMode): Theme {
             "[data-alert] &, [data-alert] .MuiDialogTitle-root + &": {
               padding: "0 var(--space-alert-inset) var(--space-alert-actions)",
             },
-            "& .MuiAlert-root, & .MuiAlertTitle-root": { fontSize: "inherit" },
-          },
-        },
-      },
-      // Drawn as a macOS notification: a neutral panel where only the icon has the
-      // color of the severity.
-      MuiSnackbar: {
-        styleOverrides: {
-          root: {
-            "& .MuiAlert-root": {
-              backgroundColor: "var(--system-alert-background)",
-              borderRadius: "1rem",
-              boxShadow: "var(--popover-shadow)",
-              color: "var(--text-primary)",
-              fontSize: "0.8125rem",
-              lineHeight: 1.25,
-              padding: "var(--space-row) var(--space-title)",
-              width:
-                "min(var(--width-notification), 100vw - 2 * var(--space-inset))",
-            },
-            "& .MuiAlert-message": { flex: 1, overflowWrap: "anywhere" },
-            "& .MuiAlert-colorError .MuiAlert-icon": {
-              color: "var(--destructive)",
-            },
-            "& .MuiAlert-colorWarning .MuiAlert-icon": {
-              color: "var(--warning)",
-            },
-            "& .MuiAlert-colorInfo .MuiAlert-icon": { color: "var(--accent)" },
           },
         },
       },

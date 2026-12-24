@@ -266,3 +266,21 @@ test("the unread count follows reading status", async ({ page }) => {
     .click();
   await expect.poll(() => count.textContent()).not.toBe(before);
 });
+
+test("a chosen criterion can be removed with the pointer or the keyboard", async ({
+  page,
+}) => {
+  await openCreation(page);
+  const tokens = page
+    .getByTestId("smart-folder-tagIds")
+    .locator("[data-item-index]");
+  await choose(page, "tagIds", "Outdoors");
+  await tokens.getByRole("button").click();
+  await expect(tokens).toHaveCount(0);
+
+  await choose(page, "tagIds", "Outdoors");
+  await page.keyboard.press("ArrowLeft");
+  await expect(tokens).toBeFocused();
+  await page.keyboard.press("Backspace");
+  await expect(tokens).toHaveCount(0);
+});

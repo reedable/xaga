@@ -1,5 +1,4 @@
 import {
-  Alert,
   Collapse,
   useMediaQuery,
   DialogActions,
@@ -10,6 +9,7 @@ import {
   MenuItem,
   TextField,
 } from "@mui/material";
+import { Alert } from "../controls/Alert";
 import { RightChevron } from "../icons/Chevrons";
 import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";

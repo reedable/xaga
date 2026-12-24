@@ -162,8 +162,9 @@ or destructive action.
 
 ## Notifications
 
-A notification is a neutral panel. Only its icon has the color of the severity.
-The theme draws every `Alert` in a `Snackbar` this way, at the
+`Alert` (`src/components/controls/Alert.tsx`) shows a message within a view. Only
+its icon has the color of the severity. Set `notification` on an `Alert` in a
+`Snackbar` to draw it as a macOS notification: a neutral raised panel at the
 `--width-notification` width. An error sits at the bottom of the window, and
 moves to the top while a dialog is open so that it stays clear of the dialog's
 buttons. It is hidden while its own details are open.

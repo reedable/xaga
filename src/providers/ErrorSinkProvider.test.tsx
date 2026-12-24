@@ -124,7 +124,7 @@ it.each([false, true])(
     await act(() => push(failure));
     const alert = document.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain(failure.message);
-    expect(alert?.className).toContain("MuiAlert-colorWarning");
+    expect(alert?.getAttribute("data-severity")).toBe("warning");
     expect(alert?.textContent).toContain(failure.message);
     // A second notification for the same article must not replace the first.
     await act(() =>
@@ -270,7 +270,7 @@ it("queues concurrent errors, retains diagnostic identity through Details, and t
         )!
         .click()
     );
-    expect(alert().className).toContain("MuiAlert-colorWarning");
+    expect(alert().getAttribute("data-severity")).toBe("warning");
     await act(() =>
       [...alert().querySelectorAll("button")]
         .find((b) => b.getAttribute("data-testid") === "diagnostic-details")!

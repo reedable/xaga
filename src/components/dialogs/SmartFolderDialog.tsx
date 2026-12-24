@@ -1,7 +1,5 @@
 import {
-  Alert,
   Autocomplete,
-  Chip,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -9,6 +7,8 @@ import {
   TextField,
   useMediaQuery,
 } from "@mui/material";
+import { Alert } from "../controls/Alert";
+import { Token } from "../controls/Token";
 import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { DialogForm, FormHelp, FormRow } from "../controls/DialogForm";
@@ -182,9 +182,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
         renderValue={(values, getItemProps) =>
           values.map((option, index) => {
             const { key, ...props } = getItemProps({ index });
-            return (
-              <Chip key={key} {...props} label={option.title} size="small" />
-            );
+            return <Token key={key} {...props} label={option.title} />;
           })
         }
         // Enter chooses a highlighted suggestion; it does not save the folder.

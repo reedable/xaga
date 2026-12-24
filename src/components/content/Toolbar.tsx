@@ -1,5 +1,4 @@
 import {
-  Alert,
   Collapse,
   DialogActions,
   DialogContent,
@@ -9,6 +8,7 @@ import {
   MenuItem,
   Popover,
 } from "@mui/material";
+import { Alert } from "../controls/Alert";
 import { Sheet } from "../controls/Sheet";
 import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";

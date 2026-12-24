@@ -1,6 +1,7 @@
 import { CloseIcon } from "../icons/CloseIcon";
 import { LITERAL_INPUT } from "../../utils/literalInput";
-import { Alert, TextField } from "@mui/material";
+import { TextField } from "@mui/material";
+import { Alert } from "../controls/Alert";
 import { Button } from "../controls/Button";
 import { IconButton } from "../controls/IconButton";
 import {
