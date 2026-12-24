@@ -556,6 +556,9 @@ loader operations or the next feed add, refresh, or import. Feed size and timeou
 fields retain their existing limits, including zero. Feed size accepts fractional
 MiB that equal a whole number of bytes; timeouts accept whole seconds.
 
+While Xaga loads a page, a bar inside the address bar fills over the **Article load
+timeout**. It fills completely when the page is ready, which is usually sooner.
+
 ### Appearance
 
 **Improve color contrast** adjusts the macOS colors that are hard to read, such

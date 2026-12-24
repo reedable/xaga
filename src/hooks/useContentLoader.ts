@@ -3,6 +3,7 @@ import { errorCode } from "../platform/errors";
 import { usePlatform } from "../platform/Platform";
 import { isAbortError, type Article, type Entry } from "../types";
 import ArticleLoadAttempt from "../utils/ArticleLoadAttempt";
+import type { TrackLoad } from "./useArticleLoads";
 import { base64ToBytes, useArticles } from "./useArticles";
 import { useErrorSink } from "./useErrorSink";
 import useRouter from "./useRouter";
@@ -11,6 +12,7 @@ import { useSettings } from "./useSettings";
 /** Resolve a URL from local storage or ingestion, then present validated content. */
 export function useContentLoader(
   abortControllerRef: RefObject<AbortController>,
+  trackLoad: TrackLoad,
   onPdfOpened?: (entryId: string) => void
 ) {
   const platform = usePlatform();
@@ -116,7 +118,9 @@ export function useContentLoader(
           if (!allowLiveLoad) return null;
         }
 
-        const result = await loadArticleByUrl(url, false, attempt);
+        const result = await trackLoad(url, signal, () =>
+          loadArticleByUrl(url, false, attempt)
+        );
         signal.throwIfAborted();
         if (!result) return false;
 
@@ -180,6 +184,7 @@ export function useContentLoader(
       replaceMimeType,
       onPdfOpened,
       privateHistoryOpen,
+      trackLoad,
     ]
   );
 

@@ -1,0 +1,44 @@
+/* Covers the address bar capsule and clips the bar to its rounded corners. It takes
+   no room in the layout and lets every click through. */
+.Track {
+  border-radius: inherit;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+}
+
+.Bar {
+  bottom: 0;
+  height: 0.1875rem;
+  inset-inline: 0;
+  position: absolute;
+}
+
+/* With reduced motion the bar advances one tenth at a time. */
+.Fill {
+  animation: article-load-fill steps(10) both;
+  background-color: var(--accent);
+  height: 100%;
+  transform-origin: left;
+}
+
+.Full {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .Fill {
+    animation-timing-function: linear;
+  }
+}
+
+@keyframes article-load-fill {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}

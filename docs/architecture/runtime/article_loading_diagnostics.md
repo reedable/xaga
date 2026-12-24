@@ -32,6 +32,23 @@ attempt ends. Saved content stays displayed during retrieval and on retrieval
 failure, including unsupported replacement downloads. Navigation cancels the
 frontend attempt; its completion cannot reset another article's reload status.
 
+## Address bar progress
+
+`useArticleLoads` tracks each page load for the bar inside the address bar:
+downloading a page to open it, **Reload this page**, and **Show original site** until
+the page is captured and saved. Reading a saved article is not a page load and shows
+no bar.
+
+The bar fills linearly over the **Article load timeout** read when the load starts.
+That timeout covers fetching the page, not processing or saving it, so a load can
+outlast it; the bar then stays full until the load ends. When a load succeeds or
+fails, the bar fills at once, stays full for 100 ms, and disappears. A canceled load
+removes it immediately.
+
+A load belongs to its URL. **Show original site** continues after the user moves to
+another article, so the bar is hidden there and returns with the article. The bar is
+not a live region: the reload status and “Loading…” announce the load.
+
 ## Collecting and storing diagnostic records
 
 `src-tauri/src/article_diagnostics.rs` maintains native history and writes diagnostic logs.
