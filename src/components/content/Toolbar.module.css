@@ -113,12 +113,13 @@ button.Restore {
 
 @container item-view (width < 32rem) {
   /* As tall as the line of text it replaces, so it is level with the chevrons.
-     The margins take back the blank sides of the icon, so it starts and ends
-     where the text would. */
+     The margins take back the blank sides of the icon, so it starts where the
+     text would. It ends a little earlier, because its straight edge looks closer
+     to the chevrons than a letter does. */
   .ArticleView .ArticleViewIcon {
     display: block;
     height: 1.25rem;
-    margin-inline: -0.1875rem;
+    margin-inline: -0.1875rem -0.0625rem;
   }
 
   .ArticleViewLabel {
