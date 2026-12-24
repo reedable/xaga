@@ -509,8 +509,11 @@ it("orders the button group Refresh, Sidebar toggle and hides the Sidebar", asyn
   const refresh = container.querySelector('[data-testid="refresh"]')!;
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
   expect(toggle.title).toBe("Sidebar…");
-  expect(toggle.parentElement).toBe(refresh.closest("span")!.parentElement);
-  expect(refresh.closest("span")!.nextElementSibling).toBe(toggle);
+  const group = toggle.closest("[data-toolbar-group]")!;
+  const buttons = [...group.querySelectorAll("button")];
+  expect(buttons.indexOf(toggle)).toBe(
+    buttons.indexOf(refresh as HTMLButtonElement) + 1
+  );
   await act(async () => toggle.click());
   expect(appearance.setShowSidebar).toHaveBeenCalledWith(false);
 });

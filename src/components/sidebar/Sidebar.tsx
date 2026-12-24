@@ -37,7 +37,7 @@ import { useSites } from "../../hooks/useSites";
 import { useShortcutTargets } from "../../hooks/useShortcutTargets";
 import cx from "../../utils/cx";
 import Dropdown from "../Dropdown";
-import { ToolbarCapsule } from "../ToolbarControls";
+import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import FeedList from "./FeedList";
 import ShortcutList from "./ShortcutList";
 import css from "./Sidebar.module.css";
@@ -261,7 +261,7 @@ export function Sidebar({
             Update
           </Button>
         ) : null}
-        <ToolbarCapsule className={css.ButtonGroup}>
+        <ToolbarButtonGroup className={css.ButtonGroup}>
           <SidebarAddControl
             className={css.ToolbarButton}
             actions={addActions}
@@ -290,7 +290,7 @@ export function Sidebar({
           </span>
 
           <SidebarToggle className={css.ToolbarButton} />
-        </ToolbarCapsule>
+        </ToolbarButtonGroup>
       </div>
 
       <SidebarFilterPanel />

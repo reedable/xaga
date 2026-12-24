@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import {
   addFromSidebar,
   control,
@@ -156,6 +157,19 @@ test("the Sidebar slides its width when motion is allowed, and the List View hea
   await expect(column).not.toHaveAttribute("inert", "");
 });
 
+/** Wait until no layout transition is running, so that a measurement starts at rest. */
+const settled = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter((animation) => animation instanceof CSSTransition).length
+      )
+    )
+    .toBe(0);
+
 test("the library's buttons open and close with the Sidebar while the Edit button stays put", async ({
   page,
 }, testInfo) => {
@@ -166,6 +180,8 @@ test("the library's buttons open and close with the Sidebar while the Edit butto
     .getByRole("button", { name: "Everyday discoveries", exact: true })
     .click();
   await expect(control(page, "button", "edit-collection")).toBeVisible();
+
+  await settled(page);
 
   /** Press the toggle and record each frame until the transition is over. */
   const press = (name: string) =>
@@ -179,10 +195,9 @@ test("the library's buttons open and close with the Sidebar while the Edit butto
         while (performance.now() - start < 700) {
           await new Promise(requestAnimationFrame);
           const right = column.getBoundingClientRect().right;
-          const group =
-            find("refresh-collection")?.closest<HTMLElement>(
-              ".MuiCollapse-root"
-            );
+          const group = find("refresh-collection")
+            ?.closest("[data-toolbar-group]")
+            ?.closest<HTMLElement>(".MuiCollapse-root");
           const faded = group?.querySelector<HTMLElement>(
             ".MuiCollapse-wrapperInner > *"
           );
@@ -240,6 +255,113 @@ test("the library's buttons open and close with the Sidebar while the Edit butto
     });
   }
 });
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`the collection's group grows and shrinks beside the library's with motion ${reducedMotion}`, async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ reducedMotion });
+    await startCapture(page);
+    await setSidebarVisible(page, false);
+    const animated = reducedMotion === "no-preference";
+
+    /** Open a collection and record the header's buttons in each frame. */
+    const choose = async (name: string) => {
+      await control(page, "combobox", "collection-selector").click();
+      await settled(page);
+      const frames = page.evaluate(async () => {
+        const column = document.querySelector("#entity-list-column")!;
+        const box = (id: string) =>
+          column
+            .querySelector(`[data-testid="${id}"]`)
+            ?.getBoundingClientRect();
+        const right = column.getBoundingClientRect().right;
+        const frames: {
+          library: number;
+          gear?: number;
+          gap?: number;
+        }[] = [];
+        const start = performance.now();
+        while (performance.now() - start < 1200) {
+          await new Promise(requestAnimationFrame);
+          const toggle = box("sidebar-toggle")!;
+          const gear = box("edit-collection");
+          const capsule = column
+            .querySelector('[data-testid="edit-collection"]')
+            ?.closest("[data-toolbar-group]")
+            ?.getBoundingClientRect();
+          frames.push({
+            library: right - toggle.right,
+            gear: gear && right - gear.right,
+            gap: capsule && capsule.left - toggle.right,
+          });
+        }
+        return frames;
+      });
+      await page.getByRole("option", { name, exact: true }).first().click();
+      return frames;
+    };
+    const expectMovement = (
+      frames: Awaited<ReturnType<typeof choose>>,
+      buttons: number
+    ) => {
+      const from = frames[0].library;
+      const to = frames[frames.length - 1].library;
+      expect(Math.abs(to - from)).toBeCloseTo(buttons, 0);
+      const between = frames.filter(
+        ({ library }) =>
+          library > Math.min(from, to) + 1 && library < Math.max(from, to) - 1
+      );
+      if (animated) expect(between.length).toBeGreaterThan(1);
+      else expect(between).toEqual([]);
+    };
+
+    // The whole group opens: Sort, Edit and the space before them.
+    expectMovement(await choose("Everyday discoveries"), 36 + 36 + 8);
+    // Sort closes. Edit stays put, and the library's group follows the capsule.
+    const shrinking = await choose("Field notes");
+    expectMovement(shrinking, 36);
+    for (const { gear, gap } of shrinking) {
+      expect(gear).toBeCloseTo(shrinking[0].gear!, 0);
+      expect(gap).toBeCloseTo(8, 0);
+    }
+    await expect(control(page, "button", "topic-sort")).toHaveCount(0);
+    const growing = await choose("Everyday discoveries");
+    expectMovement(growing, 36);
+    for (const { gear } of growing)
+      expect(gear).toBeCloseTo(growing[0].gear!, 0);
+    // The whole group closes.
+    expectMovement(await choose("All items"), 36 + 36 + 8);
+    await expect(control(page, "button", "edit-collection")).toHaveCount(0);
+
+    if (!animated) return;
+    // Frames of Sort opening, for a person to look at.
+    await choose("Field notes");
+    await control(page, "combobox", "collection-selector").click();
+    await page
+      .getByRole("option", { name: "Everyday discoveries", exact: true })
+      .first()
+      .click();
+    await expect(control(page, "button", "topic-sort")).toHaveCount(1);
+    for (const time of [90, 150, 210, 300]) {
+      await page.evaluate((time) => {
+        for (const animation of document.getAnimations()) {
+          animation.pause();
+          animation.currentTime = time;
+        }
+      }, time);
+      const image = testInfo.outputPath(`sort-opening-${time}.png`);
+      await page.screenshot({
+        path: image,
+        clip: { x: 0, y: 0, width: 480, height: 110 },
+      });
+      await testInfo.attach(`sort-opening-${time}`, {
+        path: image,
+        contentType: "image/png",
+      });
+    }
+  });
+}
 
 test("the List View header changes height gradually when the Sidebar is hidden", async ({
   page,

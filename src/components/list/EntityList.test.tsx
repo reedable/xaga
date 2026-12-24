@@ -1417,7 +1417,9 @@ it("shows the Sidebar toggle in the hidden-Sidebar header and shows the Sidebar"
     '[data-testid="refresh-collection"]'
   )!;
   expect(toggle.getAttribute("aria-pressed")).toBe("false");
-  expect(toggle.closest("div")).toBe(refresh.closest("div"));
+  expect(toggle.closest("[data-toolbar-group]")).toBe(
+    refresh.closest("[data-toolbar-group]")
+  );
   await act(async () => toggle.click());
   expect(appearance.setShowSidebar).toHaveBeenCalledWith(true);
   appearance.showSidebar = true;
@@ -1435,8 +1437,12 @@ it("keeps the collection Edit button apart from the hidden-Sidebar button group"
     '[data-testid="refresh-collection"]'
   )!;
   const add = container.querySelector('[data-testid="sidebar-add"]')!;
-  expect(add.closest("div")).toBe(refresh.closest("div"));
-  expect(edit.closest("div")).not.toBe(refresh.closest("div"));
+  expect(add.closest("[data-toolbar-group]")).toBe(
+    refresh.closest("[data-toolbar-group]")
+  );
+  expect(edit.closest("[data-toolbar-group]")).not.toBe(
+    refresh.closest("[data-toolbar-group]")
+  );
   await act(async () => edit.click());
   expect(mocks.editSite).toHaveBeenCalledWith(site);
 });

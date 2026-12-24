@@ -70,16 +70,9 @@
         min-height: var(--toolbar-control-size);
         padding-bottom: var(--strip-end);
 
-        /* Sort and Edit share one ToolbarCapsule. A long title gives way to it. */
-        .CollectionButtons,
-        .EditButton {
-          flex-shrink: 0;
-        }
-
-        /* Sets New, Refresh and the Sidebar toggle apart from the collection's own
-           buttons, when it has any. */
-        .BeforeCollection {
-          padding-right: 0.5rem;
+        /* Sort and Edit share one ToolbarButtonGroup, set apart from what is before it. */
+        .CollectionButtons {
+          margin-left: 0.5rem;
         }
 
         .ButtonGroup {

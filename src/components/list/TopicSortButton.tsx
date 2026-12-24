@@ -16,7 +16,7 @@ type TopicSortButtonProps = {
 };
 
 /** The ListView toolbar's sort button: a menu of the orders a Topic can use. It
- *  belongs in a ToolbarCapsule, which draws its fill. */
+ *  belongs in a ToolbarButtonGroup, which draws its fill. */
 export default function TopicSortButton({
   className,
   value,

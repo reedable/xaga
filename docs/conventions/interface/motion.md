@@ -18,5 +18,10 @@ library's buttons, the title, and the collection selector. They share the timing
 `useLayoutMotion`, which gives no transition unless
 `prefers-reduced-motion: no-preference` matches.
 
+Put the buttons that share a toolbar capsule in a `ToolbarButtonGroup`. It grows and
+shrinks as buttons come and go, and closes when it has none, with the same timing. Give
+it conditional children rather than animating a button where it is used.
+[Button group](../../../src/components/ToolbarButtonGroup.tsx)
+
 The Inspector drawer, tab indicator, and topic rearrangement follow the
 user's motion preference. See [Inspector behavior](../../architecture/interface/article_inspector.md).

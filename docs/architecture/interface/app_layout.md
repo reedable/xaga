@@ -59,7 +59,9 @@ To their right, at the end of the header, a separate group holds the buttons of 
 collection: the sort button for a Topic and the Edit button when the collection has one.
 That group stays in place when the Sidebar shows or hides. The library's group opens and
 fades in while the Sidebar closes, with the same timing (`useLayoutMotion`), and does the
-reverse while it opens. Every **New**
+reverse while it opens. The collection's group grows and shrinks the same way when
+another collection has different buttons, and the library's group follows its edge
+(`ToolbarButtonGroup.tsx`). Every **New**
 action opens its dialog without showing the Sidebar, so `AppLayout` owns the actions
 and their dialogs. The toggle and the View menu item write the same preference, and
 `set_show_sidebar` updates the menu checkmark. Only one toggle is mounted at a

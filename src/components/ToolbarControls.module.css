@@ -34,3 +34,14 @@
   height: 1rem;
   width: 0.0625rem;
 }
+
+/* The place of a button, or of a whole group, that opens and closes. It does not
+   give way to a long title beside it. */
+.Reveal {
+  flex-shrink: 0;
+}
+
+.Revealed {
+  align-items: center;
+  display: flex;
+}

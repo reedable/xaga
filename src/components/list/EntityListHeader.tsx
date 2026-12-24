@@ -37,7 +37,7 @@ import {
   shortcutIcon,
 } from "../collectionIcons";
 import Dropdown from "../Dropdown";
-import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
+import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import css from "./EntityList.module.css";
 import TopicSortButton from "./TopicSortButton";
 
@@ -76,12 +76,7 @@ export function EntityListHeader({
   const indexing = useEmbeddingStartupState() !== "disabled";
   // The library's buttons and the selector take the Sidebar's place, so they open
   // and close with it. The collection's buttons stay at the end of the row.
-  const motion = useLayoutMotion();
-  const collapse = { ...motion, unmountOnExit: true };
-  // A header that starts without the Sidebar shows its buttons at once.
-  const [initiallySelectable] = useState(isSelectableHeader);
-  const [toggled, setToggled] = useState(false);
-  if (!toggled && isSelectableHeader !== initiallySelectable) setToggled(true);
+  const collapse = { ...useLayoutMotion(), unmountOnExit: true };
   const {
     selectedScope,
     tagIds,
@@ -121,25 +116,23 @@ export function EntityListHeader({
     </ListItemIcon>
   );
 
-  const sortButton = (isTopic(selectedScope) || data.topicId) && (
-    <TopicSortButton
-      className={css.SortButton}
-      value={topicSort}
-      onChange={setTopicSort}
-      relevanceUnavailable={
-        semanticReady
-          ? undefined
-          : initializing
-            ? "Relevance ranking is initializing."
-            : "Relevance ranking is unavailable."
-      }
-    />
-  );
-
-  // What acts on the open collection. The circle draws its own fill.
-  const collectionButtons = sortButton ? (
-    <ToolbarCapsule className={css.CollectionButtons}>
-      {sortButton}
+  // What acts on the open collection.
+  const collectionButtons = (
+    <ToolbarButtonGroup className={css.CollectionButtons}>
+      {(isTopic(selectedScope) || data.topicId) && (
+        <TopicSortButton
+          className={css.SortButton}
+          value={topicSort}
+          onChange={setTopicSort}
+          relevanceUnavailable={
+            semanticReady
+              ? undefined
+              : initializing
+                ? "Relevance ranking is initializing."
+                : "Relevance ranking is unavailable."
+          }
+        />
+      )}
       {edit && (
         <IconButton
           title={edit.label}
@@ -152,19 +145,7 @@ export function EntityListHeader({
           <SettingsOutlined fontSize="small" />
         </IconButton>
       )}
-    </ToolbarCapsule>
-  ) : (
-    edit && (
-      <ToolbarCircleButton
-        title={edit.label}
-        aria-label={edit.label}
-        className={css.EditButton}
-        data-testid="edit-collection"
-        onClick={edit.run}
-      >
-        <SettingsOutlined fontSize="small" />
-      </ToolbarCircleButton>
-    )
+    </ToolbarButtonGroup>
   );
 
   function shortcutOptions(
@@ -231,55 +212,40 @@ export function EntityListHeader({
             </Fade>
           </div>
 
-          <Collapse
-            {...collapse}
-            orientation="horizontal"
-            in={isSelectableHeader}
+          <ToolbarButtonGroup
+            show={isSelectableHeader}
+            className={css.ButtonGroup}
           >
-            <Fade {...motion} appear={toggled} in={isSelectableHeader}>
-              <div
-                className={cx(collectionButtons && css.BeforeCollection)}
-                inert={!isSelectableHeader}
+            <SidebarAddControl className={css.AddButton} actions={addActions} />
+
+            <span
+              title={
+                readOnly && tagIds === undefined && !smartFolderId
+                  ? "This library is read-only"
+                  : "Refresh library"
+              }
+              className={css.RefreshControl}
+            >
+              <IconButton
+                className={cx(
+                  css.RefreshButton,
+                  refreshSpin && css.RefreshLoading
+                )}
+                size="large"
+                data-testid="refresh-collection"
+                aria-label="Refresh library"
+                disabled={
+                  tagIds === undefined &&
+                  ((readOnly && !smartFolderId) || refreshSpin || loadingFeeds)
+                }
+                onClick={handleRefresh}
               >
-                <ToolbarCapsule className={css.ButtonGroup}>
-                  <SidebarAddControl
-                    className={css.AddButton}
-                    actions={addActions}
-                  />
+                <Refresh fontSize="small" />
+              </IconButton>
+            </span>
 
-                  <span
-                    title={
-                      readOnly && tagIds === undefined && !smartFolderId
-                        ? "This library is read-only"
-                        : "Refresh library"
-                    }
-                    className={css.RefreshControl}
-                  >
-                    <IconButton
-                      className={cx(
-                        css.RefreshButton,
-                        refreshSpin && css.RefreshLoading
-                      )}
-                      size="large"
-                      data-testid="refresh-collection"
-                      aria-label="Refresh library"
-                      disabled={
-                        tagIds === undefined &&
-                        ((readOnly && !smartFolderId) ||
-                          refreshSpin ||
-                          loadingFeeds)
-                      }
-                      onClick={handleRefresh}
-                    >
-                      <Refresh fontSize="small" />
-                    </IconButton>
-                  </span>
-
-                  <SidebarToggle className={css.ToggleButton} />
-                </ToolbarCapsule>
-              </div>
-            </Fade>
-          </Collapse>
+            <SidebarToggle className={css.ToggleButton} />
+          </ToolbarButtonGroup>
 
           {collectionButtons}
         </div>
