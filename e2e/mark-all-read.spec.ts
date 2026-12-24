@@ -14,7 +14,7 @@ for (const [scenario, remaining] of [
   ["", 0],
   ["mark-read-failure", 1],
 ] as const) {
-  test(`Mark all read keeps the list and counts what was saved ${scenario}`, async ({
+  test(`Mark All Read keeps the list and counts what was saved ${scenario}`, async ({
     page,
   }) => {
     await page.goto(`/?scenario=${scenario}`);

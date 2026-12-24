@@ -245,7 +245,7 @@ export default function ErrorSinkProvider({
                       );
                 }}
               >
-                Open error console
+                Open Error Console
               </Button>
               {!!current?.feedFailures?.length && (
                 <Button

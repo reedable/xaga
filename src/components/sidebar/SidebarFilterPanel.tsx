@@ -16,7 +16,7 @@ const labels: Record<CollectionFilter, string> = {
   all: "All",
 };
 
-/** The filter above All items: which items to show, and by which tags or words. */
+/** The filter above All Items: which items to show, and by which tags or words. */
 export default function SidebarFilterPanel() {
   const id = useId();
   const { filter, setFilter, libraryFilter, setLibraryFilter } =

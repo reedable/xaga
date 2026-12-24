@@ -154,8 +154,11 @@ A sheet has a large centered title in title case, and a rule above the buttons.
 - Do not add a close button to the title or a `Divider` above the buttons.
 
 A dialog that only tells the user something or asks a question is an
-`AlertDialog`. It is narrow, with a short title in sentence case and one primary
-or destructive action.
+`AlertDialog`. It is narrow, with a short title and one primary or destructive
+action. As in macOS, a title that is a complete sentence or a question takes
+sentence case and ending punctuation, such as “Library cannot open.” A title that
+is a fragment takes title case without ending punctuation, such as “Favorite
+Unavailable”.
 
 - List the buttons with Cancel first and the main action last. Two share a line
   when both fit; otherwise they stack with the last on top.

@@ -9,7 +9,7 @@ import {
   waitForCaptureReady,
 } from "./fixtures";
 
-test("the All items list groups rows under one date heading that is not a focus stop", async ({
+test("the All Items list groups rows under one date heading that is not a focus stop", async ({
   page,
 }) => {
   await startCapture(page);

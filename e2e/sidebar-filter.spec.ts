@@ -55,7 +55,7 @@ test("one keyboard-accessible choice filters, counts and orders collections and 
     .filter({ hasText: /^(Field notes|A workshop)$/ });
 
   // All is the default: every item, every collection by name with its article
-  // count, and All items with the library's article count.
+  // count, and All Items with the library's article count.
   await expectFilter(page, "all");
   await expect(feeds).toHaveText(["A workshop", "Field notes"]);
   for (const feed of await feeds.all())

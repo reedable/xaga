@@ -43,7 +43,7 @@ Manifest writes use sibling temporary files, fsync and atomic rename.
 The app exposes typed library status: read-only cause, completed version, pending
 target and app version. Read-only startup waits for an explicit choice before
 model initialization or download. The explanation dialog is mounted outside the
-embedding readiness gate. **Continue read-only** releases startup; the sidebar
+embedding readiness gate. **Continue Read-Only** releases startup; the sidebar
 button reopens the dialog without a tooltip or menu.
 
 Supported older and resumable interrupted libraries offer **Upgrade** and
@@ -97,7 +97,7 @@ The library writer serializes preference changes and preserves the setting
 through later format upgrades.
 
 With indexing off, the desktop app skips ordinary index startup and reads
-All items from the shared Entry discovery path. Feed lists resolve membership
+All Items from the shared Entry discovery path. Feed lists resolve membership
 from Atom files and read the corresponding Entry files. The writer remains
 available for ordinary file changes. Disabling waits for in-flight index
 operations, drops queued jobs, and closes the command read handle and service. Enabling indexing starts the model and

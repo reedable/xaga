@@ -99,7 +99,7 @@ test("a tag pinned from its actions menu opens Tags browsing with that tag", asy
     "aria-current",
     "true"
   );
-  // Choosing No favorite removes the pin and leaves the open list alone.
+  // Choosing No Favorite removes the pin and leaves the open list alone.
   await tagRow(page, "Outdoors").click({ button: "right" });
   await page.getByTestId("tag-shortcut").click();
   const destination = control(

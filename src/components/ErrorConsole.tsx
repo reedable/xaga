@@ -66,7 +66,7 @@ export default function ErrorConsole() {
   return (
     <main className={css.Console}>
       <Typography variant="h5" component="h1">
-        Error console
+        Error Console
       </Typography>
       <Typography>
         Errors from this session. History clears when Xaga quits.
@@ -136,7 +136,7 @@ export default function ErrorConsole() {
                     );
                 }}
               >
-                Copy diagnostics
+                Copy Diagnostics
               </Button>
             )}
             {(g.diagnosticId || g.feedFailure) && (

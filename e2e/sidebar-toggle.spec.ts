@@ -331,7 +331,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     for (const { gear } of growing)
       expect(gear).toBeCloseTo(growing[0].gear!, 0);
     // The whole group closes.
-    expectMovement(await choose("All items"), 36 + 36 + 8);
+    expectMovement(await choose("All Items"), 36 + 36 + 8);
     await expect(control(page, "button", "edit-collection")).toHaveCount(0);
 
     if (!animated) return;

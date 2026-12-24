@@ -2,7 +2,7 @@
 
 An article operation has a diagnostic ID shared by the frontend and native load,
 extraction, and persistence calls. The error notification's **Details** action
-opens the recent record; **Copy diagnostics** copies its JSON. Technical detail
+opens the recent record; **Copy Diagnostics** copies its JSON. Technical detail
 is copied as plain text, never rendered as HTML or substituted into the normal
 user-facing error message.
 
@@ -19,8 +19,8 @@ of display, rather than six seconds after enqueueing. Closing the current toast
 advances the queue. Opening Details keeps its toast current; closing the dialog
 does not dismiss the toast. Clicking outside a toast does not dismiss it.
 
-Every accepted notification also enters the shared [Error console](../interface/error_console.md).
-**Open error console** opens its retained group without dismissing the toast.
+Every accepted notification also enters the shared [Error Console](../interface/error_console.md).
+**Open Error Console** opens its retained group without dismissing the toast.
 Console summaries outlive toast dismissal and can outlive the bounded diagnostic
 records they reference.
 
@@ -217,7 +217,7 @@ webview URL is context, not proof of the initiating frame or redirect chain.
 Tauri does not expose response headers, MIME type, HTTP status, the initiator,
 or a cancellation error through this callback. These must not be inferred.
 
-These records appear in Copy diagnostics and the bounded native release log
+These records appear in Copy Diagnostics and the bounded native release log
 (`~/Library/Logs/xaga` on macOS), including when article loading succeeds and no
 error dialog appears. Search the log for `download_requested` or
 `article:download-rejected`. Each line carries the existing attempt ID.
@@ -252,7 +252,7 @@ URL without querying the webview's current URL.
 Trusted UI proxy observers use the same bounded diagnostic store and
 serialized error shape as other application errors. `app:error` is targeted to
 the corresponding webview window; `ErrorSinkProvider` is mounted in Main,
-Settings, and the Error console. An optional `diagnosticId` gives the existing
+Settings, and the Error Console. An optional `diagnosticId` gives the existing
 error toast its
 Details action. No proxy-specific UI event payload is used.
 

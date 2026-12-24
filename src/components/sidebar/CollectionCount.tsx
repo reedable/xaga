@@ -34,7 +34,7 @@ export default function CollectionCount({
 }
 
 /**
- * The number of articles in All items, shown under All with no library filter.
+ * The number of articles in All Items, shown under All with no library filter.
  * Zero is shown. Nothing is shown while the count is unavailable.
  */
 export function ArticleCount({ count }: { count: number | undefined }) {

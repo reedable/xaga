@@ -84,7 +84,7 @@ const TRAINING = {
           "Distinguish the source of an article, a Topic, and browsing by website.",
         paragraphs: [
           "A Feed brings articles into your library. A Topic finds material related to a subject. You add Feeds and create Topics; each has its own saved record.",
-          "When you create a Topic, Xaga may show similar Topics from the search index. You can open a match, revise your draft, or create a separate Topic. A Topic can be missing from the suggestions while indexing is pending. If the check is unavailable, you can still choose Create anyway.",
+          "When you create a Topic, Xaga may show similar Topics from the search index. You can open a match, revise your draft, or create a separate Topic. A Topic can be missing from the suggestions while indexing is pending. If the check is unavailable, you can still choose Create Anyway.",
           "A website can publish several feeds. Suppose example.com publishes one feed called “Arts” and another called “Entertainment”. A user can subscribe to either feed or both. Each Feed shows its own articles. Choosing example.com in Xaga’s Sites section brings together the saved articles from that website, regardless of which feed supplied them.",
           "These are different ways to browse the same library. Use a Feed to follow a particular subscription, a Topic to group related material, or the Sites section to browse by website. Xaga groups articles using their web addresses. This shows articles already in the library; it does not fetch every article on the website or subscribe the user to its other feeds.",
         ],
@@ -400,7 +400,7 @@ const TRAINING = {
         paragraphs: [
           "A shortcut can open an article, Feed, Topic, Tag, or the list of saved articles from a website. A Tag shortcut opens Tags browsing with only that tag selected. Deleting the tag leaves its shortcut as an unavailable shortcut until the user removes it, and merging two tags keeps one shortcut. A shortcut points to existing content rather than making a copy. The library stores these references in `pins.yaml`.",
           "A Smart Folder is also listed under Shortcuts. It saves criteria and lists whatever currently matches them. Removing a Smart Folder removes its criteria and shortcut, and keeps the matching articles and annotations.",
-          "When adding a shortcut, choose the top level or an existing folder. A collection edit form shows the shortcut’s current location. Saving a different location moves the shortcut, and choosing No favorite removes it.",
+          "When adding a shortcut, choose the top level or an existing folder. A collection edit form shows the shortcut’s current location. Saving a different location moves the shortcut, and choosing No Favorite removes it.",
           "Shortcut folders can have the same title in different locations. When an edit would create a duplicate folder path, Xaga shows the conflicting path and leaves the tree as it was. Existing duplicates stay visible so the user can resolve them.",
           "If Xaga cannot read a shortcut’s destination, it keeps the shortcut and offers Retry and Remove shortcut. A failed read does not establish that the content was deleted. Keeping the shortcut lets it work again if the content becomes available.",
           "A shortcut to example.com can still open an empty article list after all saved articles from that website are removed. That is different from an unreadable Topic. In a read-only library, viewing is allowed but saved changes are refused: you can open shortcuts and retry unavailable ones, but cannot remove a shortcut.",
@@ -1340,13 +1340,13 @@ const TRAINING = {
         objective:
           "Explain which articles appear when tags are selected and preserve those selections through updates.",
         paragraphs: [
-          "Selecting Research and History in Tags shows articles and annotations carrying both tags directly. This is an intersection: every selected tag must be present on the same entity. With no tags selected, Tags browsing has the same article and annotation membership as All items under the current filters.",
+          "Selecting Research and History in Tags shows articles and annotations carrying both tags directly. This is an intersection: every selected tag must be present on the same entity. With no tags selected, Tags browsing has the same article and annotation membership as All Items under the current filters.",
           "While tags are selected, Unread shows tagged articles that are unread. Saved and All show the same results because every item in the scope carries a selected tag. The sidebar and narrow-layout header share the same selected tag IDs. The sidebar selects one tag at a time; the header lets users select several.",
           "To narrow the lists by tag or words instead, use Filter library in the sidebar's filter panel. It narrows collections together with their current reading-state filter. The list header has no separate filter input.",
-          "A rename changes the displayed name while retaining the selected ID. If a selected tag is missing from refreshed tag data, keep it as “Unavailable tag” and allow deselection. Dropping it silently would show articles that no longer meet the original request. Explicitly deleting a tag removes its selection, but preserves the current list until the next refresh or navigation.",
+          "A rename changes the displayed name while retaining the selected ID. If a selected tag is missing from refreshed tag data, keep it as “Unavailable Tag” and allow deselection. Dropping it silently would show articles that no longer meet the original request. Explicitly deleting a tag removes its selection, but preserves the current list until the next refresh or navigation.",
         ],
         example:
-          "Research and History are selected. Research temporarily disappears from refreshed tag data. Keep an Unavailable tag selection instead of silently changing the request to “History only.”",
+          "Research and History are selected. Research temporarily disappears from refreshed tag data. Keep an Unavailable Tag selection instead of silently changing the request to “History only.”",
         questions: [
           {
             prompt:
@@ -1377,7 +1377,7 @@ const TRAINING = {
               "A selected tag is missing from refreshed tag data. What should the UI do?",
             answers: [
               {
-                text: "Keep it selected as Unavailable tag and allow the user to deselect it.",
+                text: "Keep it selected as Unavailable Tag and allow the user to deselect it.",
                 feedback:
                   "Silently dropping it would change which articles match the user’s selection.",
                 correct: true,
@@ -1501,7 +1501,7 @@ const TRAINING = {
         paragraphs: [
           "If an article reload fails, keep the saved article visible and explain the failure. Details opens a diagnostic record for that specific attempt. Its ID connects the UI and Rust records, and Copy diagnostics copies the record as plain-text JSON rather than executable HTML.",
           "Keep later notifications separate. A warning about a website icon joins the queue instead of replacing the current notification or its Details link. A notification with diagnostics stays until dismissed; opening or closing Details does not dismiss it.",
-          "Open error console revisits the notification after its toast disappears. View → Error console opens the same session history. Closing that window keeps history; quitting Xaga clears it. Repeated errors group by type, operation, and target, while a multi-Feed refresh keeps each failed Feed separate. Diagnostic records can expire before their retained error summaries.",
+          "Open Error Console revisits the notification after its toast disappears. View → Error Console opens the same session history. Closing that window keeps history; quitting Xaga clears it. Repeated errors group by type, operation, and target, while a multi-Feed refresh keeps each failed Feed separate. Diagnostic records can expire before their retained error summaries.",
           "Loading state also belongs to a specific attempt. Navigating from Article A to Article B cancels A’s frontend attempt; a late result from A must not clear B’s loading indicator. Read diagnostic messages literally: “image capture enabled” reports a setting, not that a download started or succeeded. History is size-limited, so a missing event is not proof that work never happened.",
         ],
         example:
@@ -2313,7 +2313,7 @@ const TRAINING = {
         paragraphs: [
           "Xaga’s model manifest records an exact revision and expected SHA-256 hashes. A hash is a value calculated from a file’s bytes. Xaga compares downloaded files with the expected hashes before installation, and checks installed files again before loading them into fastembed or ONNX Runtime.",
           "The loader uses the same bytes it checked, rather than checking one file and rereading a potentially changed copy. Matching hashes establish that these are the selected model files. They do not establish that the model or its publisher is harmless. The expected hashes and Xaga binary containing them must themselves be trusted.",
-          "Xaga checks for the model locally after the library startup gate. When a file is missing, browsing can continue and any download requires confirmation. Turning indexing off keeps file-backed All items and Feeds available and skips model initialization and index work. The loader downloads model files through WebKit, verifies each pinned checksum, then installs the complete set. Transfer progress, validation, installation and initialization are distinct; a completed transfer does not make search ready. Failures and account contention leave the download retry available. If a complete installed set fails a checksum, Xaga blocks normal startup. If it can acquire the account resource right, it rechecks the file and removes it if it is still invalid.",
+          "Xaga checks for the model locally after the library startup gate. When a file is missing, browsing can continue and any download requires confirmation. Turning indexing off keeps file-backed All Items and Feeds available and skips model initialization and index work. The loader downloads model files through WebKit, verifies each pinned checksum, then installs the complete set. Transfer progress, validation, installation and initialization are distinct; a completed transfer does not make search ready. Failures and account contention leave the download retry available. If a complete installed set fails a checksum, Xaga blocks normal startup. If it can acquire the account resource right, it rechecks the file and removes it if it is still invalid.",
         ],
         example:
           "Someone changes an installed model file. Its hash no longer matches the manifest. Xaga refuses to load it and reports whether it could remove the file. After removal, the next launch offers the ordinary missing-model flow.",

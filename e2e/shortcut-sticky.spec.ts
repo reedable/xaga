@@ -428,7 +428,7 @@ test("an empty shortcut group's label matches the shortcut row label size", asyn
   const size = (locator: Locator) =>
     locator.evaluate((element) => getComputedStyle(element).fontSize);
   const empty = node(page, "research-notes").getByText(
-    "No favorites in folder",
+    "No Favorites in Folder",
     {
       exact: true,
     }
@@ -447,6 +447,6 @@ test("an empty shortcut group's label matches the shortcut row label size", asyn
   expect(await size(empty)).toBe(await size(row));
   // The populated group shows no label.
   await expect(
-    node(page, "methods").getByText("No favorites in folder", { exact: true })
+    node(page, "methods").getByText("No Favorites in Folder", { exact: true })
   ).toHaveCount(0);
 });

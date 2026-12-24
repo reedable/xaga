@@ -171,7 +171,7 @@ test("the first row follows the header as in a list without a sort button", asyn
     return { header: header.height, list: list.y - header.y };
   };
   const topic = await gap();
-  await page.getByText("All items", { exact: true }).first().click();
+  await page.getByText("All Items", { exact: true }).first().click();
   await expect(sortButton(page)).toHaveCount(0);
   await expect.poll(gap).toEqual(topic);
 });

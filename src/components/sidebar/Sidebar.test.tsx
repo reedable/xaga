@@ -283,7 +283,7 @@ it("also keeps collections whose names contain the trimmed, case-insensitive lib
   ).toBe("Alpha Site,Beta Site");
 });
 
-it("keeps All items and every section available with zero matches", async () => {
+it("keeps All Items and every section available with zero matches", async () => {
   setMatchCounts(0);
   selectFilter("unread", "missing");
   await act(async () => {
@@ -315,7 +315,7 @@ it("keeps All items and every section available with zero matches", async () => 
   ).toBeUndefined();
   await act(async () => allItems[0].click());
   expect(mocks.selectShortcutTarget).toHaveBeenCalledWith(
-    expect.objectContaining({ title: "All items", unreadCount: 2 })
+    expect.objectContaining({ title: "All Items", unreadCount: 2 })
   );
   const firstSection = container.querySelector("[data-section]");
   expect(firstSection).not.toBeNull();
@@ -327,7 +327,7 @@ it("keeps All items and every section available with zero matches", async () => 
 
 vi.mock("../../hooks/useMissingPins", () => ({ useMissingPins: () => [] }));
 
-it("preserves All items selection and shows no per-row progress while feeds load", async () => {
+it("preserves All Items selection and shows no per-row progress while feeds load", async () => {
   const { ALL_ENTITIES } = await import("../../Shortcuts");
   mocks.state = { shortcutId: ALL_ENTITIES.id };
   mocks.loadingFeedIds = new Set(["feed-alpha"]);
@@ -448,24 +448,24 @@ async function renderSidebar() {
   return container.querySelector('[data-testid="all-items"]')!.parentElement!;
 }
 
-it("shows zero beside All items under All for an empty library", async () => {
+it("shows zero beside All Items under All for an empty library", async () => {
   mocks.allCounts = { entryCount: 0, unreadCount: 0, savedCount: 0 };
   const row = await renderSidebar();
   expect(row.querySelector("[data-collection-count]")?.textContent).toBe("0");
 });
 
-it("leaves the All items count empty while counts are unavailable", async () => {
+it("leaves the All Items count empty while counts are unavailable", async () => {
   mocks.allCounts = null;
   const row = await renderSidebar();
   expect(row.querySelector("[data-collection-count]")).toBeNull();
 });
 
-it("keeps the All items row a focusable button beside its count", async () => {
+it("keeps the All Items row a focusable button beside its count", async () => {
   const row = await renderSidebar();
   const button = row.querySelector<HTMLElement>('[data-testid="all-items"]')!;
   expect(button.getAttribute("role")).toBe("button");
   expect(button.tabIndex).toBe(0);
-  expect(button.textContent).toBe("All items");
+  expect(button.textContent).toBe("All Items");
   expect(row.querySelector("[data-collection-count]")?.textContent).toBe("5");
 });
 

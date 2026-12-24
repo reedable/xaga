@@ -141,7 +141,7 @@ export function useEntityListData({
         .filter((id) => !tags.some((tag) => tag.id === id))
         .map((id) => ({
           id,
-          title: "Unavailable tag",
+          title: "Unavailable Tag",
           __kind: "tag" as const,
         })),
     ],
@@ -229,10 +229,10 @@ export function useEntityListData({
               .map(
                 (id) =>
                   tagOptions.find((tag) => tag.id === id)?.title ??
-                  "Unavailable tag"
+                  "Unavailable Tag"
               )
               .join(" + ")
-          : "All items", // TODO Make annotations taggable
+          : "All Items", // TODO Make annotations taggable
         createdAt: new Date(0).toISOString(),
       }) ||
       (smartFolderId && {
@@ -301,7 +301,7 @@ export function useEntityListData({
     ((feedId && feedsLoaded && !isFeed(selectedScope)) ||
       (topicId && topicsLoaded && !isTopic(selectedScope)))
   );
-  const { listEntries, listAllEntities, markEntriesRead } =
+  const { listEntries, listAllEntities, markEntriesRead, markEntryUnread } =
     useEntries(abortControllerRef);
 
   const {
@@ -1001,5 +1001,7 @@ export function useEntityListData({
     listLoading,
     handleRefresh,
     handleMarkEntriesRead,
+    markEntriesRead,
+    markEntryUnread,
   };
 }

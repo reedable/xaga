@@ -130,7 +130,7 @@ test("a Smart Folder's Edit button moves it within Favorites and deletes it with
   await setSidebarVisible(page, false);
 
   await control(page, "button", "edit-collection").click();
-  // A Smart Folder exists only in Favorites, so there is no "No favorite".
+  // A Smart Folder exists only in Favorites, so there is no "No Favorite".
   await expect(destination(page)).toHaveValue("root");
   await expect(destination(page).locator('option[value="none"]')).toHaveCount(
     0

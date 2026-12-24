@@ -35,7 +35,7 @@ export function GeneralSettings() {
       <SettingsGroup>
         <SettingsRow label="Library location" description={library}>
           <Button data-testid="switch-library" onClick={switchLibrary}>
-            Switch library
+            Switch Library
           </Button>
         </SettingsRow>
         <SettingsSwitch

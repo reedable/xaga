@@ -194,7 +194,7 @@ export default function useRouter() {
     [selectCollectionState, state]
   );
 
-  // The open folder is gone: list All items and keep the readable item.
+  // The open folder is gone: list All Items and keep the readable item.
   const leaveSmartFolder = useCallback(() => {
     const current = stateRef.current;
     if (!current.smartFolderId) return;

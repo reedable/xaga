@@ -116,12 +116,12 @@ export default function ShortcutDestination({
                 favorited && value === noShortcut ? `${id}-help` : undefined,
             }}
           >
-            {allowNone && <option value={noShortcut}>No favorite</option>}
-            <option value={topLevel}>Top level</option>
+            {allowNone && <option value={noShortcut}>No Favorite</option>}
+            <option value={topLevel}>Top Level</option>
             {value.startsWith("group:") &&
               !groups.some(({ id }) => `group:${id}` === value) && (
                 <option value={value} disabled>
-                  Folder unavailable
+                  Folder Unavailable
                 </option>
               )}
             {groups.map(({ id, title }) => (

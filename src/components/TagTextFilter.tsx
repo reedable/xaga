@@ -212,7 +212,7 @@ export default function TagTextFilter({
             <TagChip
               key={id}
               title={
-                tags.find((tag) => tag.id === id)?.title ?? "Unavailable tag"
+                tags.find((tag) => tag.id === id)?.title ?? "Unavailable Tag"
               }
               selected
               onClick={() => {
@@ -230,7 +230,7 @@ export default function TagTextFilter({
               focusField();
             }}
           >
-            Clear tags
+            Clear Tags
           </Button>
         </div>
       )}

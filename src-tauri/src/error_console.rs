@@ -215,7 +215,7 @@ pub(crate) fn open_error_console(
         "error-console",
         tauri::WebviewUrl::App("index.html".into()),
     )
-    .title("Error console")
+    .title("Error Console")
     .inner_size(800.0, 600.0)
     .visible(false)
     .initialization_script(crate::theme::theme_bootstrap_script(&theme, xaga_colors));

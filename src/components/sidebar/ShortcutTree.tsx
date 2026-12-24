@@ -332,7 +332,7 @@ export default function ShortcutTree({
                     render(node.children, depth + 1)
                   ) : (
                     // A sentence, so it cannot pass for a favorite's name.
-                    <span className={css.Empty}>No favorites in folder</span>
+                    <span className={css.Empty}>No Favorites in Folder</span>
                   )}
                 </div>
               </div>
@@ -409,7 +409,7 @@ export default function ShortcutTree({
               rowMenu.close();
             }}
           >
-            {readOnly ? "View criteria…" : "Edit Smart Folder…"}
+            {readOnly ? "View Criteria…" : "Edit Smart Folder…"}
           </MenuItem>
         )}
         {targetEdit && (
@@ -454,7 +454,7 @@ export default function ShortcutTree({
             ? "Remove Folder"
             : actionMenu?.reference.type === "smart-folder"
               ? "Remove Smart Folder"
-              : "Remove favorite"}
+              : "Remove Favorite"}
         </MenuItem>
       </Menu>
 
@@ -482,7 +482,7 @@ export default function ShortcutTree({
                   }}
                 >
                   <MenuItem data-testid="shortcuts-root" value="">
-                    Top level of Favorites
+                    Top Level of Favorites
                   </MenuItem>
                   {moveDialog &&
                     listShortcutDestinations(

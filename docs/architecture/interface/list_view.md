@@ -20,7 +20,7 @@ in the reading pane can therefore be absent from the filtered list, including
 when opening it previously marked it read. Tag-selection history and the existing
 library filter are independent of this reading-state filter.
 
-Selecting a Feed, Topic, Site, or the All items shortcut changes the current
+Selecting a Feed, Topic, Site, or the All Items shortcut changes the current
 browsing view in `NavigationProvider` component state. It neither pushes nor
 replaces a history entry. The existing article history, including any Forward
 destinations, remains untouched while browsing collections.
@@ -40,7 +40,7 @@ selection. Tag-selection history retains its existing behavior.
 When an article is opened from a Feed's ListView, the history entry records that
 Feed's ID as the opening context. The reader resolves the current saved Feed
 preference using that ID and inherits the global default if the Feed has no
-override or is unavailable. Opening through **All items**, search, a shortcut,
+override or is unavailable. Opening through **All Items**, search, a shortcut,
 or a URL uses the global default. The reading pane passes one effective article
 view to content loading and presentation.
 
@@ -91,7 +91,7 @@ appears for a Feed, Topic, Site, and Smart Folder, and, with indexing on, for a
 History Collection and a Tag list that selects exactly one Tag. A list of several Tags, or of none, has no
 Edit button. Each Edit dialog offers a **Favorite destination**:
 
-- Feed, Topic, Site, and Tag: **No favorite** removes the favorite and a folder
+- Feed, Topic, Site, and Tag: **No Favorite** removes the favorite and a folder
   moves it. Feed and Topic also offer Delete, and a Tag offers rename, merge, and
   Delete with the confirmations of its row menu (`EditTagDialogs.tsx`).
 - History Collection: a name, a Favorite destination, and **Remove from
@@ -99,21 +99,43 @@ Edit button. Each Edit dialog offers a **Favorite destination**:
   (`EditShortcutDialog.tsx`).
 - Smart Folder: its criteria (read-only in a read-only library), a destination
   that moves it within Favorites, and Delete, which removes the definition with
-  its shortcut. It has no **No favorite**, because it exists only in Favorites.
+  its shortcut. It has no **No Favorite**, because it exists only in Favorites.
 
 Read-only libraries disable every change.
 
 ## Footer bulk actions
 
 The ListView footer holds the actions that apply to the whole list. In Trash it
-shows **Empty Trash**, styled as destructive, where other lists show **Mark all
-read**. An article-scoped list has no footer. The footer stays at the bottom while the
+shows **Empty Trash**, styled as destructive, where other lists show **Mark All
+Read**. An article-scoped list has no footer. The footer stays at the bottom while the
 list is empty or loading. Add later bulk actions to the footer.
+
+## Article context menu
+
+An article in the ListView opens a context menu (`ArticleContextMenu.tsx`) as a
+Sidebar collection does, without selecting or opening the article. It offers:
+
+- **Mark as Read** or **Mark as Unread**.
+- **Mark This and Above as Read**, which marks the article and the unread articles
+  above it in the displayed order, including those that are not rendered. It leaves
+  annotations, their parent articles, and articles in Trash unchanged, and is
+  disabled when there is nothing to mark. It uses `mark_entries_read`, as **Mark All
+  Read** does.
+- **Add to Favorites…** or **Move in Favorites…**, absent while indexing is off.
+
+A read-only library disables every item. Annotations, articles in Trash, and the
+saved startup list have no context menu.
+
+A date heading opens a menu with **Mark Above as Read**, which marks the unread
+articles above the heading and none below it (`DateGroupContextMenu.tsx`). The first
+heading has nothing above it and has no menu. The heading is still not a tab stop.
+From the keyboard, **Mark This and Above as Read** on the last article above the
+heading makes the same change.
 
 ## Date groups
 
 A ListView ordered newest first by effective date groups its rows by calendar
-day: Feeds, Sites, All items, Tags, Smart Folders, and Topics sorted by **Most
+day: Feeds, Sites, All Items, Tags, Smart Folders, and Topics sorted by **Most
 Recent**, including when it is the fallback while relevance ranking is
 unavailable. A History Collection groups its rows by the day of the visit that
 lists each one. Trash, article-scoped lists (passage order), and a Topic sorted by
@@ -155,7 +177,7 @@ it clears `annotationId`, leaving its parent article selected. Both operations
 replace the current history entry and preserve the article URL, presentation,
 list scope, and filters. They do not add a Back/Forward step.
 
-The same selection rule applies in article-scoped, All items, Feed, and Topic
+The same selection rule applies in article-scoped, All Items, Feed, and Topic
 contexts. Unselected annotations and late events for a previous selection do
 not change the current selection. A replacement must belong to the selected
 parent article. Non-article-scoped lists update or remove the affected entity
@@ -176,7 +198,7 @@ and no checkbox. The header keeps its multi-select options, and a route can hold
 several tags. Multiple selections intersect: each article or annotation
 must directly carry every selected identity. Parent and annotation assignments
 are never combined. An empty selection in Tags browsing has the same mixed
-Entry/Annotation membership as All items under the current filters.
+Entry/Annotation membership as All Items under the current filters.
 With tags selected, Unread shows only unread articles carrying the selected
 tags. All and Saved return the same rows because every result is tagged.
 Selecting an article uses normal Article navigation and retains the selected tag set. Back/forward navigation
@@ -193,7 +215,7 @@ Browsing is available read-only.
 
 Labels come from the current library registry. Renaming a definition updates its
 label without changing the selected identity or reloading list membership. A
-selected definition that is absent from a registry refresh displays “Unavailable tag” and remains
+selected definition that is absent from a registry refresh displays “Unavailable Tag” and remains
 deselectable; it is never displayed as an internal ID or silently converted to
 an empty selection. A new query with an unavailable selection returns no rows.
 Definition snapshots are session UI state, not a persisted name cache. The
@@ -255,7 +277,7 @@ annotations sort at their earliest resolved segment, even if another segment fai
 to resolve. Annotations with no resolved segment appear last, without a guaranteed
 order among them. Creation, edits, replacement and removal refresh the scoped list
 from the article file. Reading-state filters and
-Mark all read are omitted in this scope. Selection and keyboard movement use the Annotation ID when an Annotation is selected.
+Mark All Read are omitted in this scope. Selection and keyboard movement use the Annotation ID when an Annotation is selected.
 
 Pinned articles appear alongside pinned Feeds and Topics, including in the
 selectable header when the sidebar is hidden. Article shortcuts display no count,
@@ -284,13 +306,13 @@ folders refreshes when the Tag changes. A folder left with no criteria lists eve
 article and annotation. A folder with an unavailable Topic stays selected and shows
 an Error state in place of rows. A Tag becomes unavailable to a folder only through
 an edit of `smart-folders.json`. The reading pane keeps its item. Removing the open folder lists
-All items and keeps the reading pane's item. Back and Forward skip history entries
+All Items and keeps the reading pane's item. Back and Forward skip history entries
 saved with a removed folder.
 
 ## Reading History Collections
 
 History is opt-in for each library. Today, YTD, and prior-year Collections use
-local calendar boundaries. Last 7 days and Last 30 days use elapsed time.
+local calendar boundaries. Last 7 Days and Last 30 Days use elapsed time.
 Each result is ordered by the article’s latest qualifying visit. History
 Collections follow the collection filter, so Unread lists visited articles that were
 marked unread again. The library filter's words apply to the History Collection like any other filter.

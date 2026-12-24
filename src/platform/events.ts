@@ -51,7 +51,7 @@ export const APP_EVENT = [
   "menu:clear-history", // payload: none
   "menu:find", // payload: none
   "menu:history-navigate", // payload: "back" | "forward"
-  "menu:shortcut", // payload: string (projection-specific item key; "all" for All items)
+  "menu:shortcut", // payload: string (projection-specific item key; "all" for All Items)
   "feeds:imported", // payload: ImportOutcome<Feed>
   "feeds:exported", // payload: ExportOutcome
   "bookmarks:imported", // payload: BookmarkImportOutcome

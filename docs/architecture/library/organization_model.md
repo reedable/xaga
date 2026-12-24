@@ -49,7 +49,7 @@ the corresponding operations.
 
 The legacy Topic frontmatter `items:` key and the LanceDB Entry `items` column
 both map to `entities` fields in Rust. Product labels
-such as All items and external component names such as Material UI's ListItem
+such as All Items and external component names such as Material UI's ListItem
 retain their existing spelling.
 
 Reference identifies a member entity without carrying that entity's descriptive
@@ -301,7 +301,7 @@ assignment targets both the parent Entry ID and the Annotation ID.
 
 A Tags sidebar list selects one tag at a time, as the other Collection lists do. Tags
 browsing, which the selectable header also offers with several tags, lists
-articles and annotations directly carrying every selected tag. No selection behaves as All items under the existing
+articles and annotations directly carrying every selected tag. No selection behaves as All Items under the existing
 text and Unread/Saved/All filters. Saved includes annotations and color-marked
 articles. Selecting an annotation opens its parent at the passage.
 With tags selected, Unread lists only the unread articles that carry the selected

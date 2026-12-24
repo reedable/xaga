@@ -107,7 +107,7 @@ consumer. Downloading, validating, installing,
 initializing, available, download failure, lock contention and initialization
 failure are distinct states. Error details remain visible in the main window. Download failures retain the
 loader attempt ID and open the existing loading-diagnostics dialog from
-**Details → Download diagnostics**. The model becomes available only after the query model or writer service starts.
+**Details → Download Diagnostics**. The model becomes available only after the query model or writer service starts.
 
 Run `cargo test -p xaga --test model_download_webview --locked` in a macOS desktop
 session. A reserved external-hostname fixture verifies that the native direct

@@ -301,7 +301,7 @@ test("every Sidebar count ends in one column, also while filtering", async ({
       ].map((count) => Math.round(count.getBoundingClientRect().right))
     );
   const before = await edges();
-  // All items and at least one row.
+  // All Items and at least one row.
   expect(before.length).toBeGreaterThan(1);
   expect(new Set(before).size).toBe(1);
 

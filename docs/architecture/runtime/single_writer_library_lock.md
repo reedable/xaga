@@ -112,7 +112,7 @@ already being submitted.
   `library:mode-changed`, shows a read-only badge, and disables write controls.
   Controls stay disabled until the initial mode arrives; a newer event takes
   precedence over an older command response. Feed/article refresh, read-status
-  actions, Mark all read, annotation mutations, and Feed/Topic form writes explain
+  actions, Mark All Read, annotation mutations, and Feed/Topic form writes explain
   their unavailability. Annotation text and collection details remain inspectable.
   Native imports start disabled and are enabled only after writer acquisition;
   export, library switching, settings, sorting, and navigation remain available.
@@ -142,7 +142,7 @@ from the source file.
   releasing the writer's lock hold. Concurrent shutdown callers wait for the same
   drain and task joins. The `shutting_down` flag rejects
   late submissions immediately rather than leaving them in an unserviced queue.
-- **Gradual multi-file actions:** Mark all read submits its writes a few at a
+- **Gradual multi-file actions:** Mark All Read submits its writes a few at a
   time. It holds `LibraryWriter::defer_shutdown` while saving, so quitting or
   switching libraries finishes saving every requested Entry before the writer
   drains. Loss of write ownership does not wait for it.

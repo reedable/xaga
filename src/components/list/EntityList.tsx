@@ -11,9 +11,12 @@ import { EntityListHeader } from "./EntityListHeader";
 import { EditTagDialogs } from "../EditTagDialogs";
 import EditHistoryDialog from "../dialogs/EditHistoryDialog";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import { ArticleContextMenu } from "./ArticleContextMenu";
 import { EntityListRow } from "./EntityListRow";
+import { useRowContextMenu } from "../sidebar/useRowContextMenu";
 import type { AddActions } from "../sidebar/SidebarAddControl";
 import { useLocalDay } from "../../hooks/useLocalDay";
+import { DateGroupContextMenu } from "./DateGroupContextMenu";
 import { DateHeading } from "./DateHeading";
 import { groupByLocalDay, groupByVisitDay, isDateOrdered } from "./dateGroups";
 import { getEntityDate } from "../../utils/formatDate";
@@ -48,11 +51,13 @@ import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
 import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import {
+  isEntry,
   isFeed,
   isManagedCollection,
   isPartialAnnotation,
   isSite,
   isTopic,
+  type Entry,
   type Feed,
   type NewFeedList,
   type Site,
@@ -78,6 +83,11 @@ function getEmptyMessage(filter: CollectionFilter): string {
 export type StartupListStatus =
   | { kind: "checking" }
   | { kind: "update"; apply: () => void };
+
+/** Keeps the browser's own menu from opening where Xaga offers none. */
+const noContextMenu = {
+  onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
+};
 
 const checkingStartupList: StartupListStatus = { kind: "checking" };
 
@@ -288,6 +298,8 @@ export function EntityList({
     displayEntities,
     listLoading,
     handleMarkEntriesRead,
+    markEntriesRead,
+    markEntryUnread,
     historyPeriod,
     findVisitedAt,
     findVisitView,
@@ -576,13 +588,42 @@ export function EntityList({
         ),
       }
     : {};
+  const isInTrash = (entity: (typeof displayEntities)[number]) =>
+    trashState[isPartialAnnotation(entity) ? entity.reference : entity.id] ??
+    selectedScope.id === TRASH.id;
+
+  const articleMenu = useRowContextMenu<Entry>();
+  const [menuEntry, setMenuEntry] = useState<Entry>();
+  const openedEntry = articleMenu.opened?.value;
+  if (openedEntry && openedEntry !== menuEntry) setMenuEntry(openedEntry);
+  // The menu of a date heading opens for the first row below the heading.
+  const dateMenu = useRowContextMenu<string>();
+  const firstRowOfGroup = (index: number) =>
+    displayEntities[
+      dateGroups!.slice(0, index).reduce((sum, { count }) => sum + count, 0)
+    ].id;
+  /**
+   * The unread articles above a row, and the row's own when `inclusive`.
+   * Annotations have no read status, and an article in Trash cannot change.
+   */
+  const unreadAbove = (id: string | undefined, inclusive = false) => {
+    const index = displayEntities.findIndex((entity) => entity.id === id);
+    if (index < 0) return [];
+    return displayEntities
+      .slice(0, inclusive ? index + 1 : index)
+      .filter(isEntry)
+      .filter((entry) => entry.isUnread && !isInTrash(entry))
+      .map((entry) => entry.id);
+  };
+
   const renderRow = (entity: (typeof displayEntities)[number]) => (
     <EntityListRow
       entity={entity}
-      inTrash={
-        trashState[
-          isPartialAnnotation(entity) ? entity.reference : entity.id
-        ] ?? selectedScope.id === TRASH.id
+      inTrash={isInTrash(entity)}
+      contextMenu={
+        isEntry(entity) && !isInTrash(entity)
+          ? articleMenu.bind(entity)
+          : noContextMenu
       }
       selected={selectedEntityId === entity.id}
       rowRef={(node) => {
@@ -742,7 +783,14 @@ export function EntityList({
             className={css.List}
             groupCounts={dateGroups.map(({ count }) => count)}
             groupContent={(index) => (
-              <DateHeading label={dateGroups[index].label} />
+              <DateHeading
+                label={dateGroups[index].label}
+                contextMenu={
+                  index > 0
+                    ? dateMenu.bind(firstRowOfGroup(index))
+                    : noContextMenu
+                }
+              />
             )}
             {...liveAnchorProps}
             rangeChanged={handleLiveRange}
@@ -769,6 +817,21 @@ export function EntityList({
         </div>
       )}
 
+      <DateGroupContextMenu
+        menu={dateMenu}
+        unreadAbove={unreadAbove(dateMenu.opened?.value)}
+        onMarkRead={(ids) => void markEntriesRead(ids)}
+      />
+      {menuEntry && (
+        <ArticleContextMenu
+          entry={menuEntry}
+          menu={articleMenu}
+          unreadThroughEntry={unreadAbove(menuEntry.id, true)}
+          onMarkRead={(ids) => void markEntriesRead(ids)}
+          onMarkUnread={(id) => void markEntryUnread(id)}
+        />
+      )}
+
       {!showingStartupView && !articleScopeId && (
         <div data-testid="list-footer" className={css.Toolbar}>
           {selectedScope.id === TRASH.id ? (
@@ -784,7 +847,7 @@ export function EntityList({
                 disabled={readOnly}
                 onClick={handleMarkEntriesRead}
               >
-                Mark all read
+                Mark All Read
               </Button>
             </span>
           )}

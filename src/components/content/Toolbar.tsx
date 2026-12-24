@@ -626,11 +626,11 @@ export function Toolbar({
                     onClick={handleOpenInBrowser}
                   >
                     <OpenInNew fontSize="small" sx={{ mr: 1 }} />
-                    Open in default browser
+                    Open in Default Browser
                   </MenuItem>
                   <MenuItem data-testid="show-qr" onClick={handleQrOpen}>
                     <QrCode2 fontSize="small" sx={{ mr: 1 }} />
-                    Show QR code
+                    Show QR Code
                   </MenuItem>
                   <Divider />
                   {embeddingStartupState !== "disabled" && (
@@ -679,7 +679,7 @@ export function Toolbar({
                     ) : (
                       <CircleOutlined fontSize="small" sx={{ mr: 1 }} />
                     )}
-                    {entry?.isUnread ? "Mark as read" : "Mark as unread"}
+                    {entry?.isUnread ? "Mark as Read" : "Mark as Unread"}
                   </MenuItem>
                   {entry && !inTrash && <Divider />}
                   {entry && !inTrash && (

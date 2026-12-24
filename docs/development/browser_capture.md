@@ -82,7 +82,7 @@ No article or feed URL is fetched.
 
 Supported workflows include:
 
-- Browse All items, feeds, Sites, Topics, and tags, with Unread, Saved, and All
+- Browse All Items, feeds, Sites, Topics, and tags, with Unread, Saved, and All
   filters; open articles in the reading pane.
 - Add the predefined feed `https://workshop.example/feed.xml` through **New Feed…**.
   This adds **The workshop**, containing **Making room for a workshop**. Other

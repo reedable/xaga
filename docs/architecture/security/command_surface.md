@@ -72,14 +72,14 @@ Use `native/` for app-shell operations that act on a resource selected through n
 
 Do not route import/export through JavaScript merely to match other operations. Before registering a command, check whether an argument lets its caller choose a file or other resource the backend would access without independent validation. Paths, URLs used directly as output paths, and unchecked identifiers can grant that access. Keep operations requiring native resource selection in `src-tauri/src/native/`.
 
-## Error console history
+## Error Console history
 
 `retain_error_notification`, `read_error_console`, and `open_error_console` are
 trusted-UI commands for process-local history. They accept no filesystem path,
 perform no library writes, and remain available when library compatibility blocks opening.
 The native window constructor applies the existing UI proxy, WebKit policy,
 download refusal, and new-window refusal before loading the local application.
-Remote loaders cannot access these commands. See [Error console](../interface/error_console.md).
+Remote loaders cannot access these commands. See [Error Console](../interface/error_console.md).
 
 ## UI error delivery
 
