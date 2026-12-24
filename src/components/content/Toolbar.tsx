@@ -575,12 +575,7 @@ export function Toolbar({
                         reloading ? "Reload in progress..." : "Reload this page"
                       }
                     >
-                      <RefreshIcon
-                        small
-                        className={
-                          reloading ? css.ReloadIconBusy : css.ReloadIcon
-                        }
-                      />
+                      <RefreshIcon small spinning={reloading} />
                     </IconButton>
                   </span>
                   <span role="status" className={css.ScreenReaderOnly}>

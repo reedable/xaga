@@ -1,0 +1,22 @@
+/* The center of the circle is 13.56 of 24 units down. */
+.Refresh {
+  transform-origin: 50% 56.5%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes turn {
+    to {
+      rotate: 360deg;
+    }
+  }
+
+  .Refresh {
+    transition: translate 0.25s ease-in-out;
+  }
+
+  /* `translate` applies outside `rotate`, so the circle moves straight up. */
+  .Turning {
+    animation: turn 1s linear infinite;
+    translate: 0 -6.5%;
+  }
+}
