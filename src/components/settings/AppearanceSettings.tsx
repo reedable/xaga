@@ -1,6 +1,6 @@
-import { DensityLarge, DensitySmall } from "@mui/icons-material";
 import { MenuItem, Typography } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
+import { LooserLinesIcon, TighterLinesIcon } from "../icons/LineHeightIcons";
 import { LargerTextIcon, SmallerTextIcon } from "../icons/TextSizeIcons";
 import {
   SettingsGroup,
@@ -170,8 +170,8 @@ export function AppearanceSettings() {
             min={HTML_READER_LINE_HEIGHT_MIN}
             max={HTML_READER_LINE_HEIGHT_MAX}
             step={HTML_READER_LINE_HEIGHT_STEP}
-            decrementIcon={<DensitySmall fontSize="small" />}
-            incrementIcon={<DensityLarge fontSize="small" />}
+            decrementIcon={<TighterLinesIcon small />}
+            incrementIcon={<LooserLinesIcon small />}
             decrementLabel="Tighten line height"
             incrementLabel="Loosen line height"
             onChange={setHtmlReaderLineHeight}
