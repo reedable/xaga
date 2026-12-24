@@ -229,11 +229,12 @@ export function buildEntryHtml(
       body>header {
         display: contents;
       }
-      /* The spacer takes the heading's width, so the title wraps to the same
-         lines in both and the spacer reserves the heading's full height. */
+      /* The heading shares the article's edges. The spacer takes the heading's
+         width, so the title wraps to the same lines in both and the spacer
+         reserves the heading's full height. */
       body>header>.xaga-reader-heading,
       body>header>h1[aria-hidden] {
-        max-width: calc(var(--article-width-max) + var(--article-padding-inline));
+        max-width: var(--article-width-max);
         margin: 0 auto;
       }
       body>header>.xaga-reader-heading {
