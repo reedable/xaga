@@ -1,10 +1,12 @@
 import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { TrackLoad } from "./useArticleLoads";
 import { useContentLoader } from "./useContentLoader";
 
 const mocks = vi.hoisted(() => ({
   platform: {
+    readArticle: vi.fn(),
     readStoredPdf: vi.fn(),
     readStoredPdfById: vi.fn(),
     openStoredPdf: vi.fn(),
@@ -29,14 +31,23 @@ vi.mock("../utils/ArticleLoadAttempt", () => ({
       runStep: async (_: string, fn: () => unknown) => fn(),
       complete: async () => {},
     }),
+    localHistory: () => ({
+      runStep: async (_: string, fn: () => unknown) => fn(),
+      complete: async () => {},
+    }),
   },
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+const tracked = vi.fn();
+const trackLoad: TrackLoad = (url, signal, load) => {
+  tracked(url, signal);
+  return load();
+};
 let root: ReturnType<typeof createRoot>;
 let hook: ReturnType<typeof useContentLoader>;
 let controller: { current: AbortController };
 function Host() {
-  const value = useContentLoader(controller);
+  const value = useContentLoader(controller, trackLoad);
   useEffect(() => {
     hook = value;
   }, [value]);
@@ -246,3 +257,37 @@ it.each(["Trash", "a read-only library"])(
     expect(hook.unsavedArticle?.content).toBe("Downloaded body");
   }
 );
+
+it.each([
+  ["a page downloaded to open it", false],
+  ["a reload", true],
+])("tracks %s as a load", async (_name, refresh) => {
+  const url = "https://example.org/article";
+  await act(() => hook.resolve(url, refresh));
+  expect(tracked).toHaveBeenCalledExactlyOnceWith(
+    url,
+    controller.current.signal
+  );
+});
+
+it("does not track an article opened from its saved copy", async () => {
+  mocks.articles.findArticleByUrl.mockResolvedValue({
+    id: "saved",
+    content: "saved body",
+  });
+  await act(() => hook.resolve("https://example.org/article"));
+  expect(tracked).not.toHaveBeenCalled();
+});
+
+it("tracks the missing body of a saved-list article by its Entry ID", async () => {
+  mocks.platform.readArticle.mockResolvedValue({
+    id: "saved",
+    url: "https://example.org/article",
+    content: "",
+  });
+  await act(() => hook.resolve("", false, true, "saved"));
+  expect(tracked).toHaveBeenCalledExactlyOnceWith(
+    "saved",
+    controller.current.signal
+  );
+});

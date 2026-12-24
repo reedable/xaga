@@ -145,6 +145,10 @@ export class MockPlatform implements Platform {
       this.article("water").content = "你好世界。".repeat(201);
       this.article("wood").content = "![Workshop](../images/capture/wood.png)";
     }
+    if (this.scenario === "article-load") {
+      this.view = "reader";
+      this.article("water").content = "";
+    }
     if (this.scenario === "reader-long-title") {
       this.view = "reader";
       this.article("garden").title =
@@ -2035,7 +2039,26 @@ export class MockPlatform implements Platform {
     const article = this.data.articles.find((entry) => entry.id === id);
     return article ? this.readStoredPdf(signal, article.url) : null;
   };
-  loadArticle: Platform["loadArticle"] = async (_signal, url) => {
+  loadArticle: Platform["loadArticle"] = async (signal, url) => {
+    if (this.scenario === "article-load") {
+      await new Promise<void>((resolve) => {
+        window.addEventListener(
+          "capture:finish-article-load",
+          () => resolve(),
+          { once: true }
+        );
+      });
+      signal.throwIfAborted();
+      return {
+        mimeType: "text/html",
+        article: {
+          title: this.data.articles.find((entry) => entry.url === url)!.title!,
+          markdown: "Downloaded article body.",
+          favicon: null,
+          imageData: {},
+        },
+      };
+    }
     if (this.hasMissingBody && url === this.article("garden").url) {
       // Long enough for the reading pane to show that a download is running.
       await new Promise((resolve) => setTimeout(resolve, 300));
@@ -2078,6 +2101,16 @@ export class MockPlatform implements Platform {
     };
   };
   createArticle: Platform["createArticle"] = async (signal, article) => {
+    if (this.scenario === "article-load") {
+      const existing = this.data.articles.find(
+        (entry) => entry.url === article.url
+      )!;
+      return this.saveArticle(signal, {
+        ...existing,
+        title: article.title,
+        content: article.content,
+      });
+    }
     if (await this.isLibraryReadOnly())
       throw new Error("Fixture library is read-only.");
     if (this.article("garden").isTrashed)

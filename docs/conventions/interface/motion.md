@@ -7,5 +7,11 @@ report progress when the icon stays static.
 [Toolbar styles](../../../src/components/content/Toolbar.module.css) ·
 [Article loading behavior](../../architecture/runtime/article_loading_diagnostics.md)
 
+A progress bar inside the address bar shows that a page is loading. It fills in
+one linear motion, or in ten steps unless `prefers-reduced-motion: no-preference`
+matches. Its width is an estimate, so it has an accessible name and no value.
+[Progress bar styles](../../../src/components/content/ArticleLoadProgress.module.css) ·
+[Address bar progress](../../architecture/runtime/article_loading_diagnostics.md#address-bar-progress)
+
 The Inspector drawer, tab indicator, and topic rearrangement follow the
 user's motion preference. See [Inspector behavior](../../architecture/interface/article_inspector.md).

@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { TrackLoad } from "../../hooks/useArticleLoads";
 import { Toolbar } from "./Toolbar";
 
 const mocks = vi.hoisted(() => ({
@@ -113,8 +114,15 @@ const menuItem = (label: string) =>
   Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
     (item) => item.getAttribute("data-testid") === label
   );
+const tracked = vi.fn();
+const trackLoad: TrackLoad = (url, signal, load) => {
+  tracked(url, signal);
+  return load();
+};
 async function render() {
-  await act(async () => root.render(<Toolbar reload={null} />));
+  await act(async () =>
+    root.render(<Toolbar trackLoad={trackLoad} reload={null} />)
+  );
 }
 
 it("opens the original site after a URL load fails without a saved article", async () => {
@@ -125,6 +133,10 @@ it("opens the original site after a URL load fails without a saved article", asy
   expect(mocks.articles.loadArticleByUrl).toHaveBeenCalledWith(
     "https://example.org/failed",
     true
+  );
+  expect(tracked).toHaveBeenCalledWith(
+    "https://example.org/failed",
+    expect.any(AbortSignal)
   );
 });
 
@@ -250,7 +262,9 @@ vi.mock("../../providers/PinsContext", () => ({
 
 it("keeps Refresh visible before Share and focusable while reporting reload progress", async () => {
   const reload = vi.fn();
-  await act(async () => root.render(<Toolbar reload={reload} reloading />));
+  await act(async () =>
+    root.render(<Toolbar trackLoad={trackLoad} reload={reload} reloading />)
+  );
   const refresh = button("refresh");
   expect(refresh.disabled).toBe(false);
   expect(refresh.title).toMatch(/\S/);
@@ -261,7 +275,9 @@ it("keeps Refresh visible before Share and focusable while reporting reload prog
   expect(container.querySelector('[role="status"]')?.textContent).toMatch(/\S/);
   await act(() => refresh.click());
   expect(reload).not.toHaveBeenCalled();
-  await act(async () => root.render(<Toolbar reload={reload} />));
+  await act(async () =>
+    root.render(<Toolbar trackLoad={trackLoad} reload={reload} />)
+  );
   expect(container.querySelector('[role="status"]')?.textContent).toBe("");
   await act(() => button("refresh").click());
   expect(reload).toHaveBeenCalledOnce();
@@ -390,6 +406,7 @@ it("omits Refresh, Share, bookmark and details for an article in Trash and place
   await act(async () =>
     root.render(
       <Toolbar
+        trackLoad={trackLoad}
         reload={vi.fn()}
         onOpenInspector={vi.fn()}
         articleView={{ value: "reader", onChange: vi.fn() }}
@@ -417,7 +434,9 @@ it("places the Trash status and Restore together when the view menu is absent", 
     ...article,
     isTrashed: true,
   });
-  await act(async () => root.render(<Toolbar reload={null} />));
+  await act(async () =>
+    root.render(<Toolbar trackLoad={trackLoad} reload={null} />)
+  );
   expect(button("restore-article").previousElementSibling?.textContent).toMatch(
     /\S/
   );

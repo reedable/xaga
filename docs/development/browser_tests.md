@@ -129,6 +129,14 @@ and dark themes with selection, unread, hover, and keyboard-focus cues. It attac
 row screenshots for visual review. The capture startup helper accepts a theme
 through the existing capture URL parameter.
 
+`e2e/article-load-progress.spec.ts` uses the `article-load` scenario, which holds each
+page load until the test dispatches `capture:finish-article-load`. It checks that the
+bar stays inside the address bar and moves nothing in wide and narrow panes and both
+themes, that it appears for each kind of load and not for a saved article, that it
+stays with its article, and that it follows the motion preference. Component tests
+cover its timing, failure, and cancellation. The browser mock does not verify
+native page loads.
+
 `e2e/reader-theme.spec.ts` checks that an explicit Light or Dark setting gives the
 article the same colors under either system appearance, that its background
 matches the surrounding panes, that increased contrast keeps lliwio's black
