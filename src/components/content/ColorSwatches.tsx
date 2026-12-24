@@ -35,7 +35,13 @@ export function ColorSwatches({
   };
   const deleteLabel = `Delete ${record.toLowerCase()}…`;
   return (
-    <div className={cx(css.ColorRow, pendingRemove && css.RemovePending)}>
+    <div
+      className={cx(
+        css.ColorRow,
+        pendingRemove && css.RemovePending,
+        pendingRemove && hasComment && css.NamesComment
+      )}
+    >
       <div className={cx(css.SwatchTarget, css.Remove)}>
         <span title={deleteLabel}>
           <IconButton
