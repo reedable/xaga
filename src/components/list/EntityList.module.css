@@ -55,11 +55,11 @@
         var(--titlebar-height) no-repeat;
 
     .HeadingWrapper {
-      /* The heading and the selector stack while one collapses over the other. */
       display: flex;
       flex-direction: column;
       min-height: calc(var(--toolbar-control-size) + var(--strip-end));
-      padding: 0 0.75rem 0 1.25rem;
+      --heading-inset: 1.25rem;
+      padding: 0 0.75rem 0 var(--heading-inset);
       width: 100%;
 
       .HeadingRow {
@@ -72,8 +72,30 @@
         padding-bottom: var(--strip-end);
 
         /* Sort and Edit share one ToolbarCapsule. A long title gives way to it. */
-        .CollectionButtons {
+        .CollectionButtons,
+        .EditButton {
           flex-shrink: 0;
+        }
+
+        /* New, Refresh and the Sidebar toggle, beside the window buttons as the
+           Sidebar's own group is. */
+        .LibraryButtons {
+          padding-left: max(
+            0rem,
+            var(--traffic-light-space) + 0.5rem - var(--heading-inset)
+          );
+          padding-right: 0.5rem;
+        }
+
+        .ButtonGroup {
+          /* Over the titlebar's drag surface. */
+          z-index: 10;
+        }
+
+        /* Keeps the collection's buttons at the end of the row. */
+        .HeadingSpace {
+          flex: 1;
+          min-width: 0;
         }
       }
 
@@ -91,7 +113,6 @@
       /* With Sidebar */
       .Heading {
         color: inherit;
-        flex-grow: 1;
         font-size: 1.0625rem;
         font-weight: 700;
         letter-spacing: normal;
@@ -109,21 +130,8 @@
         display: flex;
         flex-direction: column;
         gap: var(--space-row);
-        padding-bottom: var(--space-row);
+        padding: var(--space-row) 0;
         width: 100%;
-
-        /* The collection's own buttons, then New, Refresh and the Sidebar toggle in
-           one ToolbarCapsule, over the titlebar's drag surface. */
-        .ButtonGroups {
-          align-self: flex-end;
-          display: flex;
-          gap: 0.5rem;
-          margin: 0 0.25rem var(--strip-end) 0;
-        }
-
-        .ButtonGroup {
-          z-index: 10;
-        }
       }
 
       .CollectionSelect {

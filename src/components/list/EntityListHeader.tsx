@@ -5,6 +5,7 @@ import { type ShortcutNode } from "../../utils/projectPinTree";
 import { Refresh, SettingsOutlined } from "@mui/icons-material";
 import {
   Collapse,
+  Fade,
   ListItemIcon,
   ListSubheader,
   MenuItem,
@@ -73,9 +74,14 @@ export function EntityListHeader({
   handleCollectionChange,
 }: HeaderProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
-  // The heading and the selector differ in height. One collapses as the other
-  // expands, so the header changes height instead of jumping.
-  const collapse = { ...useLayoutMotion(), unmountOnExit: true };
+  // The library's buttons and the selector take the Sidebar's place, so they open
+  // and close with it. The collection's buttons stay where they are.
+  const motion = useLayoutMotion();
+  const collapse = { ...motion, unmountOnExit: true };
+  // A header that starts without the Sidebar shows its buttons at once.
+  const [initiallySelectable] = useState(isSelectableHeader);
+  const [toggled, setToggled] = useState(false);
+  if (!toggled && isSelectableHeader !== initiallySelectable) setToggled(true);
   const {
     selectedScope,
     tagIds,
@@ -209,65 +215,74 @@ export function EntityListHeader({
       data-testid="entity-list-header"
     >
       <div className={cx(css.HeadingWrapper)}>
-        <Collapse {...collapse} in={!isSelectableHeader}>
-          <div className={css.HeadingRow} inert={isSelectableHeader}>
-            <Typography
-              data-testid="all-items"
-              className={css.Heading}
-              component="div"
-              color="text.secondary"
-              variant="overline"
-              sx={{ userSelect: "none" }}
-            >
-              {selectedScope?.title ?? "All items"}
-            </Typography>
+        <div className={css.HeadingRow}>
+          <Collapse
+            {...collapse}
+            orientation="horizontal"
+            in={isSelectableHeader}
+          >
+            <Fade {...motion} appear={toggled} in={isSelectableHeader}>
+              <div className={css.LibraryButtons} inert={!isSelectableHeader}>
+                <ToolbarCapsule className={css.ButtonGroup}>
+                  <SidebarAddControl
+                    className={css.AddButton}
+                    actions={addActions}
+                  />
 
-            {collectionButtons}
+                  <span
+                    title={
+                      readOnly && tagIds === undefined && !smartFolderId
+                        ? "This library is read-only"
+                        : "Refresh library"
+                    }
+                    className={css.RefreshControl}
+                  >
+                    <IconButton
+                      className={cx(
+                        css.RefreshButton,
+                        refreshSpin && css.RefreshLoading
+                      )}
+                      size="large"
+                      data-testid="refresh-collection"
+                      aria-label="Refresh library"
+                      disabled={
+                        tagIds === undefined &&
+                        ((readOnly && !smartFolderId) ||
+                          refreshSpin ||
+                          loadingFeeds)
+                      }
+                      onClick={handleRefresh}
+                    >
+                      <Refresh fontSize="small" />
+                    </IconButton>
+                  </span>
+
+                  <SidebarToggle className={css.ToggleButton} />
+                </ToolbarCapsule>
+              </div>
+            </Fade>
+          </Collapse>
+
+          <div className={css.HeadingSpace}>
+            <Fade {...collapse} in={!isSelectableHeader}>
+              <Typography
+                data-testid="all-items"
+                className={css.Heading}
+                component="div"
+                color="text.secondary"
+                variant="overline"
+                sx={{ userSelect: "none" }}
+              >
+                {selectedScope?.title ?? "All items"}
+              </Typography>
+            </Fade>
           </div>
-        </Collapse>
+
+          {collectionButtons}
+        </div>
 
         <Collapse {...collapse} in={isSelectableHeader}>
           <div className={css.HeadingControl} inert={!isSelectableHeader}>
-            <div className={css.ButtonGroups}>
-              {collectionButtons}
-              <ToolbarCapsule className={css.ButtonGroup}>
-                <SidebarAddControl
-                  className={css.AddButton}
-                  actions={addActions}
-                />
-
-                <span
-                  title={
-                    readOnly && tagIds === undefined && !smartFolderId
-                      ? "This library is read-only"
-                      : "Refresh library"
-                  }
-                  className={css.RefreshControl}
-                >
-                  <IconButton
-                    className={cx(
-                      css.RefreshButton,
-                      refreshSpin && css.RefreshLoading
-                    )}
-                    size="large"
-                    data-testid="refresh-collection"
-                    aria-label="Refresh library"
-                    disabled={
-                      tagIds === undefined &&
-                      ((readOnly && !smartFolderId) ||
-                        refreshSpin ||
-                        loadingFeeds)
-                    }
-                    onClick={handleRefresh}
-                  >
-                    <Refresh fontSize="small" />
-                  </IconButton>
-                </span>
-
-                <SidebarToggle className={css.ToggleButton} />
-              </ToolbarCapsule>
-            </div>
-
             <Dropdown<string[]>
               large
               className={css.CollectionSelect}

@@ -119,9 +119,7 @@ test("the hidden-Sidebar header keeps the collection Edit button in its own grou
   await expect(edit).toBeVisible();
   const editBox = (await edit.boundingBox())!;
   const toggleBox = (await toggle.boundingBox())!;
-  expect(editBox.x + editBox.width).toBeLessThanOrEqual(toggleBox.x);
-  const addBox = (await control(page, "button", "sidebar-add").boundingBox())!;
-  expect(addBox.x).toBeGreaterThan(editBox.x + editBox.width);
+  expect(editBox.x).toBeGreaterThan(toggleBox.x + toggleBox.width);
 });
 
 test("the Sidebar slides its width when motion is allowed, and the List View header changes at once", async ({
@@ -156,6 +154,91 @@ test("the Sidebar slides its width when motion is allowed, and the List View hea
   await expect.poll(frameWidth).toBeGreaterThan(0);
   await expect.poll(frameWidth).toBeCloseTo(full, 0);
   await expect(column).not.toHaveAttribute("inert", "");
+});
+
+test("the library's buttons open and close with the Sidebar while the Edit button stays put", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await startCapture(page);
+  await control(page, "button", "sidebar-topics-toggle").click();
+  await control(page, "list", "sidebar-topics-list")
+    .getByRole("button", { name: "Everyday discoveries", exact: true })
+    .click();
+  await expect(control(page, "button", "edit-collection")).toBeVisible();
+
+  /** Press the toggle and record each frame until the transition is over. */
+  const press = (name: string) =>
+    test.step(name, async () => {
+      const frames = page.evaluate(async () => {
+        const column = document.querySelector("#entity-list-column")!;
+        const find = (id: string) =>
+          column.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+        const frames: { opened: number; opacity: number; edit: number }[] = [];
+        const start = performance.now();
+        while (performance.now() - start < 700) {
+          await new Promise(requestAnimationFrame);
+          const right = column.getBoundingClientRect().right;
+          const group =
+            find("refresh-collection")?.closest<HTMLElement>(
+              ".MuiCollapse-root"
+            );
+          const faded = group?.querySelector<HTMLElement>(
+            ".MuiCollapse-wrapperInner > *"
+          );
+          frames.push({
+            opened: group?.getBoundingClientRect().width ?? 0,
+            opacity: faded ? Number(getComputedStyle(faded).opacity) : 0,
+            edit:
+              right - find("edit-collection")!.getBoundingClientRect().right,
+          });
+        }
+        return frames;
+      });
+      await page
+        .locator("[data-testid='sidebar-toggle']")
+        .and(page.locator(":not([inert] *)"))
+        .click();
+      return frames;
+    });
+
+  for (const opening of [true, false]) {
+    const frames = await press(opening ? "hide" : "show");
+    const widest = Math.max(...frames.map(({ opened }) => opened));
+    // Some frame is partly open and partly faded: the buttons did not jump.
+    expect(
+      frames.some(
+        ({ opened, opacity }) =>
+          opened > 1 && opened < widest - 1 && opacity > 0 && opacity < 1
+      )
+    ).toBe(true);
+    const last = frames[frames.length - 1];
+    expect(last.opened).toBeCloseTo(opening ? widest : 0, 0);
+    expect(last.opacity).toBe(opening ? 1 : 0);
+    // The Edit button keeps its place at the end of the header throughout.
+    for (const { edit } of frames) expect(edit).toBeCloseTo(frames[0].edit, 0);
+  }
+
+  // Frames of the transition, for a person to look at.
+  const toggle = control(page, "button", "sidebar-toggle");
+  await toggle.click();
+  for (const time of [60, 120, 180, 240, 300]) {
+    await page.evaluate((time) => {
+      for (const animation of document.getAnimations()) {
+        animation.pause();
+        animation.currentTime = time;
+      }
+    }, time);
+    const image = testInfo.outputPath(`library-buttons-${time}.png`);
+    await page.screenshot({
+      path: image,
+      clip: { x: 0, y: 0, width: 640, height: 120 },
+    });
+    await testInfo.attach(`library-buttons-${time}`, {
+      path: image,
+      contentType: "image/png",
+    });
+  }
 });
 
 test("the List View header changes height gradually when the Sidebar is hidden", async ({

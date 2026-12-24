@@ -13,5 +13,10 @@ matches. Its width is an estimate, so it has an accessible name and no value.
 [Progress bar styles](../../../src/components/content/ArticleLoadProgress.module.css) ·
 [Address bar progress](../../architecture/runtime/article_loading_diagnostics.md#address-bar-progress)
 
+Showing or hiding the Sidebar animates its width and, in the List View header, the
+library's buttons, the title, and the collection selector. They share the timing of
+`useLayoutMotion`, which gives no transition unless
+`prefers-reduced-motion: no-preference` matches.
+
 The Inspector drawer, tab indicator, and topic rearrangement follow the
 user's motion preference. See [Inspector behavior](../../architecture/interface/article_inspector.md).
