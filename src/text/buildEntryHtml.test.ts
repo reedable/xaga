@@ -49,29 +49,15 @@ afterEach(() => {
   while (openDoms.length) openDoms.pop()?.window.close();
 });
 
-it("emits the Xaga reader's bounded compact-title treatment", () => {
+it("bounds the title's height and leaves the heading in normal flow", () => {
   const html = buildEntryHtml("<p>Body</p>", "Title", style);
   const compact = html.replace(/\s+/g, " ");
 
   expect(compact).toContain(".xaga-reader-title { display: block;");
-  expect(compact).toContain("max-height: round(up, 20vh, 1lh);");
+  expect(compact).toContain("max-height: round(up, 20rem, 1lh);");
   expect(compact).toContain("overflow-y: hidden;");
-  expect(compact).toContain(
-    "@media (prefers-reduced-motion: no-preference) and (height > 20rem) { position: sticky; top: 0; }"
-  );
-  expect(compact).toContain("animation-name: header__h1--scale;");
-  expect(compact).toContain("animation-timeline: scroll(nearest);");
-  expect(compact).toContain("border-top-color: var(--accent);");
-  // The spacer reserves the same progress-rule height as the heading.
-  expect(compact).toContain(
-    "body>header>.xaga-reader-heading>h1::after, body>header>h1[aria-hidden]::after { border-top: 2px solid transparent; content: ''; display: block; height: 3px; }"
-  );
-  expect(compact).toContain(
-    "body>header>h1[aria-hidden] { display: none; @media (prefers-reduced-motion: no-preference) and (height > 20rem) { display: block;"
-  );
-  // The header makes no box, so the sticky heading inside it is positioned
-  // against the whole document rather than only the header's own extent.
-  expect(compact).toContain("body>header { display: contents; }");
+  expect(compact).not.toContain("position: sticky");
+  expect(compact).not.toContain("animation-timeline");
 });
 
 it.each([
@@ -141,15 +127,11 @@ it("renders the escaped canonical title in the header before the article", async
   expect(document.body.children[1]?.tagName).toBe("ARTICLE");
   const header = document.body.children[0]!;
   expect(header.children[0]?.matches(".xaga-reader-heading")).toBe(true);
-  expect(header.children[1]?.matches("h1[aria-hidden=true]")).toBe(true);
+  expect(document.querySelectorAll("header h1")).toHaveLength(1);
   expect(
     document.querySelector("header > .xaga-reader-heading > h1")?.textContent
   ).toBe('<img src=x onerror="bad"> & title');
-  expect(document.querySelector("h1[aria-hidden]")?.textContent).toBe(
-    '<img src=x onerror="bad"> & title'
-  );
   expect(document.querySelector("header img")).toBeNull();
-  expect(document.querySelector("h1[aria-hidden] img")).toBeNull();
 });
 
 it("applies and clears the system accent without replacing the document", async () => {
@@ -214,8 +196,8 @@ it("restores annotation occurrences only within the article", async () => {
   expect(document.querySelector("article mark")?.textContent).toBe("Repeated");
 });
 
-it("excludes aria-hidden title spacers from find results", async () => {
-  const dom = await render("<p>Body</p>", "Needle");
+it("excludes aria-hidden text from find results", async () => {
+  const dom = await render('<p aria-hidden="true">Needle</p>', "Needle");
   const postMessage = vi
     .spyOn(dom.window, "postMessage")
     .mockImplementation(() => {});
@@ -231,7 +213,7 @@ it("excludes aria-hidden title spacers from find results", async () => {
     { type: FIND_RESULT, total: 1, current: 1 },
     "*"
   );
-  expect(dom.window.document.querySelector("h1[aria-hidden] mark")).toBeNull();
+  expect(dom.window.document.querySelector("[aria-hidden] mark")).toBeNull();
 });
 
 it("keeps restored annotation clicking and scrolling functional", async () => {

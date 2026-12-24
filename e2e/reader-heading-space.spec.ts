@@ -3,43 +3,30 @@ import { test, expect, openArticle, reader } from "./fixtures";
 const title =
   "The Brooklyn Bridge Should Have Been Impossible in 1870: The Extraordinary Engineering Feat That Changed New York";
 
-test("Reader reserves the full height of a wrapped title so nothing overlaps it", async ({
-  page,
-}) => {
+test("nothing overlaps a wrapped title", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1000 });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/?scenario=reader-long-title");
   await openArticle(page, title);
-  const estimate = reader(page).locator("p.xaga-reading-time");
-  await expect(estimate).toBeVisible();
+  await expect(reader(page).locator("p.xaga-reading-time")).toBeVisible();
   const geometry = await reader(page)
     .locator("body")
     .evaluate(() => {
-      const box = (selector: string) =>
-        document.querySelector(selector)!.getBoundingClientRect();
-      const heading = box("header > .xaga-reader-heading > h1");
-      const spacer = box("header > h1[aria-hidden]");
-      const estimate = box("header > .xaga-reading-time");
+      const heading = document
+        .querySelector("header > .xaga-reader-heading > h1")!
+        .getBoundingClientRect();
+      const estimate = document
+        .querySelector("header > .xaga-reading-time")!
+        .getBoundingClientRect();
+      const { lineHeight } = getComputedStyle(
+        document.querySelector(".xaga-reader-title")!
+      );
       return {
         headingBottom: heading.bottom,
-        spacerBottom: spacer.bottom,
         estimateTop: estimate.top,
-        ruleColor: getComputedStyle(
-          document.querySelector("header > .xaga-reader-heading > h1")!,
-          "::after"
-        ).borderTopColor,
-        lines: Math.round(
-          heading.height /
-            parseFloat(
-              getComputedStyle(document.querySelector(".xaga-reader-title")!)
-                .lineHeight
-            )
-        ),
+        lines: Math.round(heading.height / parseFloat(lineHeight)),
       };
     });
-  expect(geometry.ruleColor).not.toBe("rgba(0, 0, 0, 0)");
   expect(geometry.lines).toBeGreaterThan(2);
-  expect(geometry.spacerBottom).toBeCloseTo(geometry.headingBottom, 0);
   expect(geometry.estimateTop).toBeGreaterThanOrEqual(
     geometry.headingBottom - 0.5
   );
@@ -82,32 +69,37 @@ test("the reader frame is named without a hover tooltip", async ({ page }) => {
   await expect(frame).not.toHaveAttribute("title");
 });
 
-test("the heading scrolls away with the article in a short pane", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/?scenario=reader-long-title");
-  await openArticle(page, title);
-  const scrolled = () =>
-    reader(page)
+for (const height of [1000, 300]) {
+  test(`the heading scrolls away with the article in a ${height}px window`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1100, height });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/?scenario=reader-long-title");
+    await openArticle(page, title);
+    const result = await reader(page)
       .locator("body")
       .evaluate(async () => {
         const text = document.querySelector(".xaga-reader-title")!;
         const cut = text.scrollHeight - text.clientHeight;
+        const heading = document.querySelector(
+          "header > .xaga-reader-heading > h1"
+        )!;
+        const before = heading.getBoundingClientRect();
         // The fixture is too short to scroll far.
-        document.querySelector("article")!.style.minHeight = "2000px";
-        window.scrollTo(0, document.documentElement.scrollHeight);
+        document.querySelector("article")!.style.minHeight = "3000px";
+        window.scrollTo({ top: 1000, behavior: "instant" });
         await new Promise(requestAnimationFrame);
-        const heading = document
-          .querySelector("header > .xaga-reader-heading > h1")!
-          .getBoundingClientRect();
-        window.scrollTo(0, 0);
-        return { cut, visible: heading.bottom > 0 };
+        const after = heading.getBoundingClientRect();
+        return {
+          cut,
+          moved: before.top - after.top,
+          heightChange: after.height - before.height,
+        };
       });
-  await page.setViewportSize({ width: 1100, height: 600 });
-  await expect.poll(async () => (await scrolled()).visible).toBe(true);
-  await page.setViewportSize({ width: 1100, height: 300 });
-  await expect.poll(async () => (await scrolled()).visible).toBe(false);
-  // The whole title shows, not only its first line.
-  expect((await scrolled()).cut).toBeLessThanOrEqual(1);
-});
+    expect(result.moved).toBeCloseTo(1000, 0);
+    expect(result.heightChange).toBeCloseTo(0, 0);
+    // The whole title shows, not only its first line.
+    expect(result.cut).toBeLessThanOrEqual(1);
+  });
+}

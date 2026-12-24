@@ -10,9 +10,7 @@
   --article-width-max: 42.5rem;
   /* Space above the article: one line of the reader's vertical rhythm, which is
      also what separates the heading from the byline, so the two gaps track each
-     other as the reader's text size changes. It is padding inside the scrolling
-     document, so the sticky header can still scroll up and press against the
-     toolbar rule. */
+     other as the reader's text size changes. */
   --article-padding-block-start: var(--lliw-typography__rhythm-unit);
   --article-padding-inline: calc(
     (var(--reader-width-max) - var(--article-width-max)) / 2

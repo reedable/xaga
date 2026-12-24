@@ -148,12 +148,6 @@ function bylineHtml(byline: ReaderByline | null): string {
     : "";
 }
 
-/** When the heading stays at the top and shrinks as the article scrolls. In a
- *  short frame it would cover too much of the article, so it scrolls away, as it
- *  does with reduced motion. */
-const STICKY_HEADING =
-  "(prefers-reduced-motion: no-preference) and (height > 20rem)";
-
 export function buildEntryHtml(
   bodyHtml: string,
   title: string,
@@ -199,109 +193,20 @@ export function buildEntryHtml(
           --lliw-semanticColor__background-color--primary: var(--system-text-background);
         }
       }
-      @keyframes header__h1--scale {
-        from {
-          background-color: transparent;
-        }
-        to {
-          background-color: var(--lliw-semanticColor__background-color--primary);
-          font-size: round(down, var(--lliw-1) * 1rem, 1px);
-          font-weight: 700;
-          font-width: 50%;
-          line-height: round(up, 1em, 1rlh);
-        }
-      }
-      @keyframes header__h1-after--width {
-        from {
-          width: 0%;
-        }
-        to {
-          width: 100%;
-        }
-      }
       body{
         margin:0 0 4.5rem 0;
         padding: var(--article-padding-block-start) var(--article-padding-inline) 0;
       }
-      /* The header holds the heading, byline, and reading time. It makes no box
-         of its own, so the sticky heading inside it is positioned against the
-         whole document and keeps its place for the full length of the article. */
-      body>header {
-        display: contents;
-      }
-      /* The heading shares the article's edges. The spacer takes the heading's
-         width, so the title wraps to the same lines in both and the spacer
-         reserves the heading's full height. */
-      body>header>.xaga-reader-heading,
-      body>header>h1[aria-hidden] {
+      /* The heading shares the article's edges and scrolls away with it. */
+      body>header>.xaga-reader-heading {
         max-width: var(--article-width-max);
         margin: 0 auto;
-      }
-      body>header>.xaga-reader-heading {
-        @media ${STICKY_HEADING} {
-          position: sticky;
-          top: 0;
-        }
       }
       .xaga-reader-title {
         display: block;
         line-height: max(round(up, 1em / 1rlh, 1px), 1em);
-        max-height: round(up, 20vh, 1lh);
+        max-height: round(up, 20rem, 1lh);
         overflow-y: hidden;
-
-        /* The heading scrolls away here, so it can take more than the screen. */
-        @media (height <= 20rem) {
-          max-height: round(up, 20rem, 1lh);
-        }
-      }
-      /* The progress rule takes height below the heading; the spacer reserves it. */
-      @media ${STICKY_HEADING} {
-        body>header>.xaga-reader-heading>h1::after,
-        body>header>h1[aria-hidden]::after {
-          border-top: 2px solid transparent;
-          content: '';
-          display: block;
-          height: 3px;
-        }
-      }
-      body>header>.xaga-reader-heading>h1 {
-        /*background-color: var(--lliw-semanticColor__background-color--primary);*/
-        display: block;
-        width: 100%;
-
-        /* WebKit does not support this as of Oct 2026 */
-        @media (prefers-reduced-transparency: no-preference) {
-          background-color: oklch(from var(--lliw-semanticColor__background-color--primary) l c h / 0.8125);
-        }
-
-        @media ${STICKY_HEADING} {
-          animation-name: header__h1--scale;
-          animation-timeline: scroll(nearest);
-          animation-fill-mode: both;
-          animation-range: 0 min(20cqh, 100%);
-          position: absolute;
-          top: 0;
-
-          &::after {
-            animation-name: header__h1-after--width;
-            animation-timeline: scroll(nearest);
-            animation-fill-mode: both;
-            border-top-color: var(--accent);
-          }
-        }
-      }
-      /* header spacer is hidden from AT */
-      body>header>h1[aria-hidden] {
-        display: none;
-
-        @media ${STICKY_HEADING} {
-          display: block;
-          pointer-events: none;
-          top: 0;
-          visibility: hidden;
-          width: 100%;
-          z-index: -1;
-        }
       }
       article, body > header > .xaga-reading-time, body > header > .xaga-reader-byline {
         max-width: var(--article-width-max);
@@ -380,8 +285,6 @@ export function buildEntryHtml(
       <div class="xaga-reader-heading">
         <h1><span class="xaga-reader-title">${escapeText(title)}</span></h1>
       </div>
-      <!-- h1 spacer to keep the scroll position stable -->
-      <h1 aria-hidden="true"><span class="xaga-reader-title">${escapeText(title)}</span></h1>
       ${bylineHtml(byline)}
     </header>
     <article${showReadingTime ? ' data-xaga-reading-time=""' : ""}>${bodyHtml}</article>
