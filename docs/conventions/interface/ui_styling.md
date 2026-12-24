@@ -204,6 +204,13 @@ The icons Xaga draws are in `src/components/icons`. Each one draws inside
 - An icon is as large as its font size and has the color of the text around it.
   Set the size with `small` or a class at the call site. A new size does not
   need a new icon.
+- An icon's line is as heavy as the text around it. Set `font-weight` on the
+  element that holds both the icon and its label, not on the label alone. The
+  build repeats each `font-weight` as `--font-weight`, and `Icon.module.css` sets
+  every line from it. Write the weight as `font-weight`, not in a `font`
+  shorthand.
+- A part that would blur when heavier, such as the slats of the trash can, sets
+  its own `strokeWidth`.
 - `Icon` is hidden from assistive technology. Name the control that holds it.
 
 ## Buttons

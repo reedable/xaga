@@ -117,12 +117,17 @@
     }
 
     /* As in Finder, the selected row is also bold, so selection never relies on
-       color alone. The count is a sibling of the button, not inside it. */
-    &:global(.Mui-selected) :global(.MuiListItemText-primary),
+       color alone. The weight is on the row, so its icon has it too. The count is
+       a sibling of the button, not inside it. */
+    &:global(.Mui-selected),
     &:global(.Mui-selected)
       ~ :global(.MuiListItemSecondaryAction-root)
       [data-collection-count] {
       font-weight: 600;
+    }
+
+    &:global(.Mui-selected) :global(.MuiListItemText-primary) {
+      font-weight: inherit;
     }
   }
 }

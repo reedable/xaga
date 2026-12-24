@@ -12,3 +12,19 @@
 :where(.Small) {
   font-size: 1.25rem;
 }
+
+/* The line of every icon. It is as heavy as the text around it: `--line` is the
+   width beside regular text (400), and it grows by half beside bold text (700).
+   The build provides `--font-weight` wherever a `font-weight` is set. */
+:where(.Line) {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: calc(var(--line) * (var(--font-weight, 400) + 200) / 600 * 1px);
+}
+
+/* A browser resets the font of a button, so the weight around it stops there. */
+:global(:where(button)) {
+  --font-weight: 400;
+}

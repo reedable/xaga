@@ -15,11 +15,10 @@ export function LargerTextIcon(props: IconProps) {
 /** The letter of `LargerTextIcon`, smaller but with a line as thick. */
 export function SmallerTextIcon(props: IconProps) {
   return (
-    <Outline {...props}>
+    <Outline {...props} line={LINE / SMALLER}>
       <path
         d={LETTER}
         transform={`translate(12 12) scale(${SMALLER}) translate(-12 -12)`}
-        strokeWidth={LINE / SMALLER}
       />
     </Outline>
   );

@@ -1,4 +1,5 @@
-import { Icon, type IconProps } from "./Icon";
+import type { IconProps } from "./Icon";
+import { Outline } from "./Outline";
 
 // Every chevron here is one of these two, moved or turned. An icon's size comes
 // from its font size, so a new size needs no new icon.
@@ -20,19 +21,12 @@ function Chevrons({
   // Together, they move apart by the same distance from the center.
   const offset = up && down ? 4.5 : 0;
   return (
-    <Icon {...props} viewBox="0 0 24 24">
-      <g
-        transform={turn}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={thin ? 1.2 : 2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
+    <Outline {...props} line={thin ? 1.2 : 2}>
+      <g transform={turn}>
         {up && <path d={UP} transform={`translate(0 ${-offset})`} />}
         {down && <path d={DOWN} transform={`translate(0 ${offset})`} />}
       </g>
-    </Icon>
+    </Outline>
   );
 }
 
