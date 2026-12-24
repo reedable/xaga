@@ -1,13 +1,11 @@
 import {
   ArticleOutlined,
-  Bookmark,
   Circle,
   CircleOutlined,
   OpenInNew,
   PushPin,
   PushPinOutlined,
   QrCode2,
-  Refresh,
 } from "@mui/icons-material";
 import {
   Alert,
@@ -60,8 +58,10 @@ import { AddressBar } from "../AddressBar";
 import { LeftChevron, RightChevron } from "../icons/Chevrons";
 import { SiteIcon, TrashIcon } from "../collectionIcons";
 import { InfoIcon } from "../icons/InfoIcon";
+import { RefreshIcon } from "../icons/RefreshIcon";
 import { SearchIcon } from "../icons/SearchIcon";
 import { ShareIcon } from "../icons/ShareIcon";
+import { StarIcon } from "../icons/StarIcon";
 import { SummaryIcon } from "../icons/SummaryIcon";
 import { ArticleLoadProgress } from "./ArticleLoadProgress";
 import {
@@ -578,8 +578,8 @@ export function Toolbar({
                         reloading ? "Reload in progress..." : "Reload this page"
                       }
                     >
-                      <Refresh
-                        fontSize="small"
+                      <RefreshIcon
+                        small
                         className={
                           reloading ? css.ReloadIconBusy : css.ReloadIcon
                         }
@@ -718,7 +718,7 @@ export function Toolbar({
                     )}
                     data-bookmark-color={entry?.color ?? undefined}
                   >
-                    <Bookmark fontSize="small" />
+                    <StarIcon small filled={!!entry?.color} />
                   </IconButton>
                 </span>
 

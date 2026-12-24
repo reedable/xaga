@@ -1,6 +1,8 @@
-import { Bookmark, Circle } from "@mui/icons-material";
+import { Circle } from "@mui/icons-material";
 import { isEntry, type ManagedEntity } from "../types";
+import cx from "../utils/cx";
 import { Byline } from "./Byline";
+import { StarIcon } from "./icons/StarIcon";
 import colorCss from "../colors.module.css";
 import css from "./EntityStatus.module.css";
 
@@ -20,9 +22,10 @@ export default function EntityStatus({
       )}
       <Byline className={css.Byline} entity={entity} />
       {showBookmark && isEntry(entity) && entity.color && (
-        <Bookmark
-          className={colorCss[entity.color]}
-          style={{ color: "var(--color-icon)" }}
+        <StarIcon
+          filled
+          className={cx(css.Bookmark, colorCss[entity.color])}
+          data-testid="bookmark-icon"
         />
       )}
     </span>

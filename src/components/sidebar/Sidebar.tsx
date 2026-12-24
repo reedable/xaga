@@ -4,8 +4,8 @@ import SidebarAddControl, { type AddAction } from "./SidebarAddControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import SidebarToggle from "./SidebarToggle";
 import { NameHighlightContext } from "./NameHighlightContext";
-import { Refresh } from "@mui/icons-material";
 import { AllItemsIcon, TrashIcon } from "../collectionIcons";
+import { RefreshIcon } from "../icons/RefreshIcon";
 import { List, MenuItem } from "@mui/material";
 import { Button } from "../controls/Button";
 import { IconButton } from "../controls/IconButton";
@@ -318,7 +318,7 @@ export function Sidebar({
               disabled={isLibraryReadOnly || refreshing || loading}
               onClick={() => handleRefreshAllFeeds()}
             >
-              <Refresh fontSize="small" />
+              <RefreshIcon small />
             </IconButton>
           </span>
 

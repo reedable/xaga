@@ -10,6 +10,10 @@
     min-width: 0;
   }
 
+  .Bookmark {
+    color: var(--color-icon);
+  }
+
   .Byline {
     flex-grow: 1;
     min-height: 0;

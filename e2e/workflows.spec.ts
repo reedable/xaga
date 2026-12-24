@@ -158,7 +158,7 @@ test("a colored bookmark appears in Saved and can be removed", async ({
       .evaluate((node) => node.getBoundingClientRect().left);
   expect(await titleLeft(water)).toBe(await titleLeft(garden));
   await expect(
-    articleButton(page, water).locator('[data-testid="BookmarkIcon"]')
+    articleButton(page, water).getByTestId("bookmark-icon")
   ).toHaveCount(0);
   await selectFilter(page, "saved");
   await expectFilter(page, "saved");

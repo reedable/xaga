@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
-import { Refresh } from "@mui/icons-material";
 import {
   Collapse,
   ListItemIcon,
@@ -34,6 +33,7 @@ import {
 } from "../collectionIcons";
 import Dropdown from "../Dropdown";
 import { GearIcon } from "../icons/GearIcon";
+import { RefreshIcon } from "../icons/RefreshIcon";
 import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
 import css from "./EntityList.module.css";
 import TopicSortButton from "./TopicSortButton";
@@ -251,7 +251,7 @@ export function EntityListHeader({
                   }
                   onClick={handleRefresh}
                 >
-                  <Refresh fontSize="small" />
+                  <RefreshIcon small />
                 </IconButton>
               </span>
 
