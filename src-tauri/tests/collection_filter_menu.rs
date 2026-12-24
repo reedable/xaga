@@ -50,7 +50,7 @@ fn main() {
             }
         })
         .setup(|app| {
-            let [unread, saved, all] = collection_filter::build(app.handle())?;
+            let [all, unread, saved] = collection_filter::build(app.handle())?;
             assert!(!unread.is_checked()?);
             assert!(!saved.is_checked()?);
             assert!(all.is_checked()?);
@@ -67,7 +67,7 @@ fn main() {
                 "view_menu",
                 "View",
                 true,
-                &[&show, &unread, &saved, &all],
+                &[&show, &all, &unread, &saved],
             )?;
             app.set_menu(Menu::with_items(app, &[&view])?)?;
             // The operation behind the command the UI calls when its filter changes.
@@ -102,9 +102,9 @@ fn main() {
             assert_eq!(
                 *received.lock().unwrap(),
                 [
+                    CollectionFilter::All,
                     CollectionFilter::Unread,
-                    CollectionFilter::Saved,
-                    CollectionFilter::All
+                    CollectionFilter::Saved
                 ]
             );
             println!("PASS: native collection filter menu synchronization and dispatch");
