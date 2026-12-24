@@ -14,7 +14,7 @@ import {
 import { useLayoutMotion } from "../../hooks/useLayoutMotion";
 import { IconButton } from "../controls/IconButton";
 import { SHORTCUTS, TRASH } from "../../Shortcuts";
-import { isEntry, isTopic, type TopicSort } from "../../types";
+import { isEntry, isTopic } from "../../types";
 import cx from "../../utils/cx";
 import MissingShortcutsButton from "../sidebar/MissingShortcutsButton";
 import SidebarToggle from "../sidebar/SidebarToggle";
@@ -35,6 +35,7 @@ import {
 import Dropdown from "../Dropdown";
 import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
 import css from "./EntityList.module.css";
+import TopicSortButton from "./TopicSortButton";
 
 import type { useEntityListData } from "./useEntityListData";
 
@@ -109,6 +110,23 @@ export function EntityListHeader({
     </ListItemIcon>
   );
 
+  const sortButton = (inCapsule: boolean) =>
+    (isTopic(selectedScope) || data.topicId) && (
+      <TopicSortButton
+        className={css.SortButton}
+        inCapsule={inCapsule}
+        value={topicSort}
+        onChange={setTopicSort}
+        relevanceUnavailable={
+          semanticReady
+            ? undefined
+            : initializing
+              ? "Relevance ranking is initializing."
+              : "Relevance ranking is unavailable."
+        }
+      />
+    );
+
   function shortcutOptions(
     nodes: ShortcutNode[],
     depth = 0
@@ -170,6 +188,7 @@ export function EntityListHeader({
               {selectedScope?.title ?? "All items"}
             </Typography>
 
+            {sortButton(false)}
             {edit && (
               <ToolbarCircleButton
                 title={edit.label}
@@ -187,6 +206,7 @@ export function EntityListHeader({
         <Collapse {...collapse} in={isSelectableHeader}>
           <div className={css.HeadingControl} inert={!isSelectableHeader}>
             <ToolbarCapsule className={css.ButtonGroup}>
+              {sortButton(true)}
               {edit && (
                 <IconButton
                   title={edit.label}
@@ -360,34 +380,6 @@ export function EntityListHeader({
           </div>
         </Collapse>
       </div>
-
-      {(isTopic(selectedScope) || data.topicId) && (
-        <div className={css.SortSelect}>
-          <Dropdown<TopicSort>
-            fitMenu
-            fullWidth
-            SelectDisplayProps={{
-              "aria-label": "Topic sort",
-              "aria-describedby": !semanticReady
-                ? "topic-sort-availability"
-                : undefined,
-            }}
-            disabled={!semanticReady}
-            value={topicSort}
-            onChange={(e) => setTopicSort(e.target.value as TopicSort)}
-          >
-            <MenuItem value="similarity">Sort by most relevant</MenuItem>
-            <MenuItem value="timestamp">Sort by most recent</MenuItem>
-          </Dropdown>
-          {!semanticReady && (
-            <Typography id="topic-sort-availability" variant="caption">
-              {initializing
-                ? "Relevance ranking is initializing."
-                : "Relevance ranking is unavailable."}
-            </Typography>
-          )}
-        </div>
-      )}
     </div>
   );
 }

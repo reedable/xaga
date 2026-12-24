@@ -59,6 +59,14 @@ These are expected Xaga interactions to preserve when changing list loading,
 state-event handling, or navigation. They do not specify behavior for deletion
 of the underlying content.
 
+## Topic sort button
+
+A Topic's ListView header has a sort button immediately before the Edit button
+(`TopicSortButton.tsx`). It stands alone while the Sidebar is shown and joins the
+header's button group while the Sidebar is hidden. Its menu offers **Most
+Relevant** and **Most Recent**, with a checkmark on the current sort. Other lists
+have a fixed order and no sort button.
+
 ## Collection Edit button
 
 The Edit button in the ListView header is the one place that offers every action
@@ -89,10 +97,10 @@ list is empty or loading. Add later bulk actions to the footer.
 ## Date groups
 
 A ListView ordered newest first by effective date groups its rows by calendar
-day: Feeds, Sites, All items, Tags, Smart Folders, and Topics using **Sort by
-most recent**, including when it is the fallback while relevance ranking is
+day: Feeds, Sites, All items, Tags, Smart Folders, and Topics sorted by **Most
+Recent**, including when it is the fallback while relevance ranking is
 unavailable. Reading History (visit order), Trash, and article-scoped lists
-(passage order) and a Topic using **Sort by most relevant** show no headings.
+(passage order) and a Topic sorted by **Most Relevant** show no headings.
 `isDateOrdered` in `src/components/list/dateGroups.ts` decides this for both the
 live and the saved startup list.
 
@@ -356,7 +364,8 @@ the saved view when the sidebar is hidden or shows **Read-only**. Activating
 article open, and restores the selection and current scroll anchor if present
 in the new list. If the check fails, the saved rows stay visible with **Retry**.
 
-Topics use **Sort by most recent** while similarity ranking is unavailable.
-When it becomes available, the sort control enables **Sort by most relevant**
-without changing the selected sort.
+Topics use **Most Recent** while similarity ranking is unavailable. The sort
+button still opens its menu, where **Most Relevant** is disabled with the reason
+below it. When ranking becomes available, the menu enables **Most Relevant** without
+changing the selected sort.
 Indexing-disabled startup uses the ordinary file-backed list.

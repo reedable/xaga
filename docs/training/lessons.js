@@ -555,7 +555,7 @@ const TRAINING = {
           "Distinguish an inability to save changes from an inability to use semantic features.",
         paragraphs: [
           "A read-only library lets you view existing data but refuses saved changes. This can happen because another process holds the library’s write lock or because the stored library version cannot be used for writing by this version of Xaga. Opening the library does not automatically upgrade it.",
-          "Semantic search finds material by meaning. It uses an embedding model, which turns content into numerical representations, together with an embedding database. Related items and the Topic control Sort by most relevant also use the model and database.",
+          "Semantic search finds material by meaning. It uses an embedding model, which turns content into numerical representations, together with an embedding database. Related items and the Topic sort Most Relevant also use the model and database.",
           "Write access and semantic features can succeed or fail independently. Semantic search can work in a read-only library. A model failure can disable semantic search while ordinary library changes remain possible. While an installed model initializes at launch, the main window waits. A missing model leaves browsing available during the confirmed download and setup workflow. In a writable library, the user can decline by turning indexing off for that library. The user can also change the preference in Settings. If initialization fails, browsing remains available with the affected features disabled.",
         ],
         example:
@@ -1187,7 +1187,7 @@ const TRAINING = {
         paragraphs: [
           "Opening an article and choosing a different list are separate actions. A list can continue showing the articles you were browsing while the reading pane displays one selected article or annotation. Marking an article read or changing its bookmark updates it without rebuilding that list.",
           "The router stores these choices separately. For an article shortcut, `articleScopeId` identifies the article whose list is open. `entryId` and `annotationId` identify the article or annotation currently selected in the reading pane. Selecting an annotation should move the reading pane to that passage without changing which article the list belongs to.",
-          "Date headings are presentation of the displayed rows. A list ordered newest first groups them by local calendar day under a pinned heading, while selection and scroll restoration still use row identity. Switching a Topic to Sort by most relevant removes the headings without changing which articles are listed.",
+          "Date headings are presentation of the displayed rows. A list ordered newest first groups them by local calendar day under a pinned heading, while selection and scroll restoration still use row identity. Sorting a Topic by Most Relevant removes the headings without changing which articles are listed.",
           "Queries must follow the latest navigation. If a previous tag query finishes after the user changes their selection, ignore its result. Back and Forward restore selected tag IDs through navigation history; those IDs are not saved as library preferences.",
         ],
         example:
@@ -1751,7 +1751,7 @@ const TRAINING = {
         questions: [
           {
             prompt:
-              "What determines which items appear when you choose Sort by most relevant in a Topic?",
+              "What determines which items appear when you sort a Topic by Most Relevant?",
             answers: [
               {
                 text: "Each item’s similarity to the Topic and the Topic’s threshold.",

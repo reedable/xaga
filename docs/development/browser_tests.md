@@ -162,6 +162,11 @@ Collection browsing is checked against the complete browser history state:
 switching collections leaves it unchanged, and Back/Forward restores the
 collection captured when each article was opened, even after intervening browsing.
 
+`e2e/topic-sort.spec.ts` checks the Topic sort button and its menu with the Sidebar
+shown and hidden: pointer and keyboard use, focus return, the disabled choice while
+ranking initializes, and the header layout at the minimum list width and with
+enlarged root text.
+
 `e2e/sidebar-height.spec.ts` checks the measured height threshold, equality,
 font scaling, live resizing and focus transfer, compact selection through the
 shared list state, the all-collapsed default, creation actions,
