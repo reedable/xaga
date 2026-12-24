@@ -59,6 +59,7 @@
       flex-direction: column;
       min-height: calc(var(--toolbar-control-size) + var(--strip-end));
       padding: 0 0.75rem 0 1.25rem;
+      position: relative;
       width: 100%;
 
       .HeadingRow {
@@ -111,6 +112,26 @@
         text-overflow: ellipsis;
         text-transform: none;
         white-space: nowrap;
+      }
+
+      /* On its way between the heading and the selector. TravelingTitle sets its
+         place and font. */
+      .TravelingTitle {
+        left: 0;
+        overflow: hidden;
+        pointer-events: none;
+        position: absolute;
+        text-overflow: ellipsis;
+        top: 0;
+        white-space: nowrap;
+        z-index: 10;
+      }
+
+      &.Traveling {
+        .Heading,
+        .CollectionSelect :global(.MuiSelect-select) {
+          color: transparent;
+        }
       }
 
       /* No Sidebar */

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
@@ -40,6 +40,7 @@ import Dropdown from "../Dropdown";
 import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import css from "./EntityList.module.css";
 import TopicSortButton from "./TopicSortButton";
+import { TravelingTitle } from "./TravelingTitle";
 
 import type { useEntityListData } from "./useEntityListData";
 
@@ -77,6 +78,16 @@ export function EntityListHeader({
   // The library's buttons and the selector take the Sidebar's place, so they open
   // and close with it. The collection's buttons stay at the end of the row.
   const collapse = { ...useLayoutMotion(), unmountOnExit: true };
+  const headingRef = useRef<HTMLDivElement>(null);
+  const selectorRef = useRef<HTMLDivElement>(null);
+  // The title travels between the heading and the selector as they change places.
+  const [wasSelectable, setWasSelectable] = useState(isSelectableHeader);
+  const [traveling, setTraveling] = useState(false);
+  if (wasSelectable !== isSelectableHeader) {
+    setWasSelectable(isSelectableHeader);
+    setTraveling(collapse.timeout > 0);
+  }
+  const arrive = useCallback(() => setTraveling(false), []);
   const {
     selectedScope,
     tagIds,
@@ -195,11 +206,12 @@ export function EntityListHeader({
       tabIndex={-1}
       data-testid="entity-list-header"
     >
-      <div className={cx(css.HeadingWrapper)}>
+      <div className={cx(css.HeadingWrapper, traveling && css.Traveling)}>
         <div className={css.HeadingRow}>
           <div className={css.HeadingSpace}>
             <Fade {...collapse} in={!isSelectableHeader}>
               <Typography
+                ref={headingRef}
                 data-testid="all-items"
                 className={css.Heading}
                 component="div"
@@ -251,7 +263,11 @@ export function EntityListHeader({
         </div>
 
         <Collapse {...collapse} in={isSelectableHeader}>
-          <div className={css.HeadingControl} inert={!isSelectableHeader}>
+          <div
+            ref={selectorRef}
+            className={css.HeadingControl}
+            inert={!isSelectableHeader}
+          >
             <Dropdown<string[]>
               large
               className={css.CollectionSelect}
@@ -380,6 +396,17 @@ export function EntityListHeader({
             {indexing && <MissingShortcutsButton targets={missingPins} />}
           </div>
         </Collapse>
+
+        {/* After the texts it measures, which are in place by the time it is. */}
+        {traveling && (
+          <TravelingTitle
+            title={selectedScope?.title ?? "All items"}
+            toSelector={isSelectableHeader}
+            headingRef={headingRef}
+            selectorRef={selectorRef}
+            onArrive={arrive}
+          />
+        )}
       </div>
     </div>
   );

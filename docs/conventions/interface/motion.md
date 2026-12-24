@@ -18,6 +18,10 @@ library's buttons, the title, and the collection selector. They share the timing
 `useLayoutMotion`, which gives no transition unless
 `prefers-reduced-motion: no-preference` matches.
 
+The title travels between the heading and the selector, taking on the font of the one it
+is going to, so that a reader can see that they are the same thing.
+[Traveling title](../../../src/components/list/TravelingTitle.tsx)
+
 Put the buttons that share a toolbar capsule in a `ToolbarButtonGroup`. It grows and
 shrinks as buttons come and go, and closes when it has none, with the same timing. Give
 it conditional children rather than animating a button where it is used.
