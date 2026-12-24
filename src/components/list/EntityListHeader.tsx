@@ -75,7 +75,7 @@ export function EntityListHeader({
 }: HeaderProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
   // The library's buttons and the selector take the Sidebar's place, so they open
-  // and close with it. The collection's buttons stay where they are.
+  // and close with it. The collection's buttons stay at the end of the row.
   const motion = useLayoutMotion();
   const collapse = { ...motion, unmountOnExit: true };
   // A header that starts without the Sidebar shows its buttons at once.
@@ -216,13 +216,31 @@ export function EntityListHeader({
     >
       <div className={cx(css.HeadingWrapper)}>
         <div className={css.HeadingRow}>
+          <div className={css.HeadingSpace}>
+            <Fade {...collapse} in={!isSelectableHeader}>
+              <Typography
+                data-testid="all-items"
+                className={css.Heading}
+                component="div"
+                color="text.secondary"
+                variant="overline"
+                sx={{ userSelect: "none" }}
+              >
+                {selectedScope?.title ?? "All items"}
+              </Typography>
+            </Fade>
+          </div>
+
           <Collapse
             {...collapse}
             orientation="horizontal"
             in={isSelectableHeader}
           >
             <Fade {...motion} appear={toggled} in={isSelectableHeader}>
-              <div className={css.LibraryButtons} inert={!isSelectableHeader}>
+              <div
+                className={cx(collectionButtons && css.BeforeCollection)}
+                inert={!isSelectableHeader}
+              >
                 <ToolbarCapsule className={css.ButtonGroup}>
                   <SidebarAddControl
                     className={css.AddButton}
@@ -262,21 +280,6 @@ export function EntityListHeader({
               </div>
             </Fade>
           </Collapse>
-
-          <div className={css.HeadingSpace}>
-            <Fade {...collapse} in={!isSelectableHeader}>
-              <Typography
-                data-testid="all-items"
-                className={css.Heading}
-                component="div"
-                color="text.secondary"
-                variant="overline"
-                sx={{ userSelect: "none" }}
-              >
-                {selectedScope?.title ?? "All items"}
-              </Typography>
-            </Fade>
-          </div>
 
           {collectionButtons}
         </div>

@@ -112,7 +112,7 @@ for (const sidebar of [true, false]) {
         const reserved = (await page
           .getByTestId("traffic-light-spacer")
           .boundingBox())!;
-        // The library's buttons come first, beside the window buttons.
+        // The library's buttons come first, in a capsule of their own.
         const add = (await control(
           page,
           "button",
@@ -125,7 +125,8 @@ for (const sidebar of [true, false]) {
         ).boundingBox())!;
         expect(add.x).toBeGreaterThanOrEqual(reserved.x + reserved.width);
         expect(add.y).toBeCloseTo(edit.y, 0);
-        expect(sort.x).toBeGreaterThan(toggle.x + toggle.width);
+        // The two capsules stand side by side.
+        expect(sort.x - (toggle.x + toggle.width)).toBeCloseTo(rootSize / 2, 0);
       }
 
       // Nothing covers the button, including the titlebar's drag surface.

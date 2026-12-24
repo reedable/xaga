@@ -58,8 +58,7 @@
       display: flex;
       flex-direction: column;
       min-height: calc(var(--toolbar-control-size) + var(--strip-end));
-      --heading-inset: 1.25rem;
-      padding: 0 0.75rem 0 var(--heading-inset);
+      padding: 0 0.75rem 0 1.25rem;
       width: 100%;
 
       .HeadingRow {
@@ -77,13 +76,9 @@
           flex-shrink: 0;
         }
 
-        /* New, Refresh and the Sidebar toggle, beside the window buttons as the
-           Sidebar's own group is. */
-        .LibraryButtons {
-          padding-left: max(
-            0rem,
-            var(--traffic-light-space) + 0.5rem - var(--heading-inset)
-          );
+        /* Sets New, Refresh and the Sidebar toggle apart from the collection's own
+           buttons, when it has any. */
+        .BeforeCollection {
           padding-right: 0.5rem;
         }
 
@@ -92,7 +87,7 @@
           z-index: 10;
         }
 
-        /* Keeps the collection's buttons at the end of the row. */
+        /* Keeps the buttons at the end of the row. */
         .HeadingSpace {
           flex: 1;
           min-width: 0;

@@ -15,9 +15,6 @@ body,
      trafficLightPosition in tauri.conf.json. As in macOS apps, the toolbar
      controls center on them, so a toolbar row starts half a control above. */
   --traffic-light-center: 26px;
-  /* The width to leave for them. tauri.conf.json puts them 19pt from the left
-     edge, where Finder does; they end at 79pt, so this leaves 3pt of clearance. */
-  --traffic-light-space: 82px;
   /* The height of a toolbar capsule or round button, measured in Calendar. */
   --toolbar-control-size: 2.25rem;
   --toolbar-inset-top: calc(

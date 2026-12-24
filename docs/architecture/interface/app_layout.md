@@ -54,12 +54,12 @@ rerender the app tree; each column's CSS property controls its own flex width.
 Refs retain widths when Sidebar temporarily unmounts. Sidebar visibility follows
 the Show Sidebar preference; window width does not automatically hide it.
 The Sidebar's button group runs the **New** menu, **Refresh library**, then the **Sidebar…** toggle. With
-the Sidebar hidden, the List View header shows the same three in its own button group,
-beside the window buttons. A separate group at the end of the header holds the buttons
-of the open collection: the sort button for a Topic and the Edit button when the
-collection has one. That group stays in place when the Sidebar shows or hides. The
-library's group opens and fades in while the Sidebar closes, with the same timing
-(`useLayoutMotion`), and does the reverse while it opens. Every **New**
+the Sidebar hidden, the List View header shows the same three in its own button group.
+To their right, at the end of the header, a separate group holds the buttons of the open
+collection: the sort button for a Topic and the Edit button when the collection has one.
+That group stays in place when the Sidebar shows or hides. The library's group opens and
+fades in while the Sidebar closes, with the same timing (`useLayoutMotion`), and does the
+reverse while it opens. Every **New**
 action opens its dialog without showing the Sidebar, so `AppLayout` owns the actions
 and their dialogs. The toggle and the View menu item write the same preference, and
 `set_show_sidebar` updates the menu checkmark. Only one toggle is mounted at a
