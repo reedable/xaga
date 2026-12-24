@@ -1,8 +1,8 @@
-import { Add } from "@mui/icons-material";
 import { Menu, MenuItem } from "@mui/material";
 import { useId, useState } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { IconButton } from "../controls/IconButton";
+import { AddIcon } from "../icons/AddIcon";
 
 /** Something the Sidebar can add, offered in the toolbar's menu and in the
  *  context menu of the section it appears in. */
@@ -34,7 +34,7 @@ export default function SidebarAddControl({
         disabled={readOnly}
         onClick={(event) => setAnchor(event.currentTarget)}
       >
-        <Add fontSize="small" />
+        <AddIcon small />
       </IconButton>
       <Menu
         id={menuId}

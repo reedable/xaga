@@ -198,6 +198,8 @@ outside this rule.
 The icons Xaga draws are in `src/components/icons`. Each one draws inside
 `Icon`, which does not depend on MUI.
 
+- Draw an outline symbol inside `Outline`, which sets the line shared by the
+  toolbar icons.
 - Draw a symbol once. If two icons share a shape, build both from it.
 - An icon is as large as its font size and has the color of the text around it.
   Set the size with `small` or a class at the call site. A new size does not

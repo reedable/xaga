@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
-import { Refresh, SettingsOutlined } from "@mui/icons-material";
+import { Refresh } from "@mui/icons-material";
 import {
   Collapse,
   ListItemIcon,
@@ -33,6 +33,7 @@ import {
   shortcutIcon,
 } from "../collectionIcons";
 import Dropdown from "../Dropdown";
+import { GearIcon } from "../icons/GearIcon";
 import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
 import css from "./EntityList.module.css";
 import TopicSortButton from "./TopicSortButton";
@@ -134,7 +135,7 @@ export function EntityListHeader({
       size="large"
       onClick={edit.run}
     >
-      <SettingsOutlined fontSize="small" />
+      <GearIcon small />
     </IconButton>
   );
 
@@ -213,7 +214,7 @@ export function EntityListHeader({
                   data-testid="edit-collection"
                   onClick={edit.run}
                 >
-                  <SettingsOutlined fontSize="small" />
+                  <GearIcon small />
                 </ToolbarCircleButton>
               )
             )}

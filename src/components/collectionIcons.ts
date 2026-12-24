@@ -2,8 +2,6 @@ import {
   ErrorOutlined,
   Feed,
   FolderOutlined,
-  History,
-  Language,
   LocalOffer,
   Newspaper,
   RssFeed,
@@ -12,6 +10,8 @@ import {
 } from "@mui/icons-material";
 import type { ElementType } from "react";
 import { isEntry, isFeed, isSite, isTopic } from "../types";
+import { ClockIcon } from "./icons/ClockIcon";
+import { GlobeIcon } from "./icons/GlobeIcon";
 import { TrashSymbol } from "./icons/TrashSymbol";
 import type { ShortcutTarget } from "../utils/projectPinTree";
 
@@ -21,9 +21,9 @@ export const AllItemsIcon = Newspaper;
 export const ArticleIcon = Newspaper;
 export const FeedIcon = RssFeed;
 export const FolderIcon = FolderOutlined;
-export const HistoryIcon = History;
+export const HistoryIcon = ClockIcon;
 export const MissingIcon = WarningAmberOutlined;
-export const SiteIcon = Language;
+export const SiteIcon = GlobeIcon;
 export const TagIcon = LocalOffer;
 export const TopicIcon = Feed;
 export const TrashIcon = TrashSymbol;

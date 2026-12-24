@@ -3,9 +3,6 @@ import {
   Bookmark,
   Circle,
   CircleOutlined,
-  InfoOutlined,
-  IosShare,
-  Language,
   OpenInNew,
   PushPin,
   PushPinOutlined,
@@ -63,7 +60,9 @@ import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
 import { AddressBar } from "../AddressBar";
 import { LeftChevron, RightChevron } from "../icons/Chevrons";
-import { TrashIcon } from "../collectionIcons";
+import { SiteIcon, TrashIcon } from "../collectionIcons";
+import { InfoIcon } from "../icons/InfoIcon";
+import { ShareIcon } from "../icons/ShareIcon";
 import { ArticleLoadProgress } from "./ArticleLoadProgress";
 import {
   ToolbarCapsule,
@@ -469,7 +468,7 @@ export function Toolbar({
                   <img src={displayFavicon} alt="Show original site" />
                 </div>
               ) : (
-                <Language fontSize="small" />
+                <SiteIcon small />
               )}
             </IconButton>
 
@@ -608,7 +607,7 @@ export function Toolbar({
                   aria-expanded={!!shareAnchor}
                   aria-controls={shareAnchor ? "toolbar-share-menu" : undefined}
                 >
-                  <IosShare fontSize="small" />
+                  <ShareIcon small />
                 </IconButton>
 
                 <Menu
@@ -769,7 +768,7 @@ export function Toolbar({
                 aria-expanded={!!inspectorOpen}
                 onClick={onOpenInspector}
               >
-                <InfoOutlined fontSize="small" />
+                <InfoIcon small />
               </IconButton>
             )}
             {articleLoad && <ArticleLoadProgress load={articleLoad} />}

@@ -1,11 +1,7 @@
-import {
-  DensityLarge,
-  DensitySmall,
-  TextDecrease,
-  TextIncrease,
-} from "@mui/icons-material";
+import { DensityLarge, DensitySmall } from "@mui/icons-material";
 import { MenuItem, Typography } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
+import { LargerTextIcon, SmallerTextIcon } from "../icons/TextSizeIcons";
 import {
   SettingsGroup,
   SettingsRow,
@@ -160,8 +156,8 @@ export function AppearanceSettings() {
             min={HTML_READER_FONT_SIZE_MIN}
             max={HTML_READER_FONT_SIZE_MAX}
             step={1}
-            decrementIcon={<TextDecrease fontSize="small" />}
-            incrementIcon={<TextIncrease fontSize="small" />}
+            decrementIcon={<SmallerTextIcon small />}
+            incrementIcon={<LargerTextIcon small />}
             decrementLabel="Decrease font size"
             incrementLabel="Increase font size"
             onChange={setHtmlReaderFontSize}
