@@ -31,9 +31,10 @@ of a double-click is ignored, so it does not stop the reload that the first one
 started. An SR-only status reports “Reload in progress…” during a reload.
 
 Saved content stays displayed while a reload retrieves the page, after a stop, and
-on retrieval failure, including unsupported replacement downloads. Stopping the
-download that opens an article shows its summary, or “Loading stopped.” without one.
-Reload then opens the article again. In a read-only library, Stop is available
+on retrieval failure, including unsupported replacement downloads. When the
+download that opens an article fails or is stopped, Reader shows the summary in place
+of the body. Without a summary, it shows the title after a failure, and “Loading
+stopped.” after a stop. Reload after a stop opens the article again. In a read-only library, Stop is available
 although Reload is not. A stop and navigation both cancel the frontend attempt; its
 completion cannot reset a later load or another article's status.
 

@@ -110,16 +110,9 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       if (htmlReaderView === "summary") {
         return summaryHtml ?? (savedArticle ? contentHtml : null) ?? "";
       }
-      if (loadingStopped && !hasBody) return summaryHtml ?? "";
+      if (!hasBody) return (summaryHtml || contentHtml) ?? "";
       return (contentHtml || summaryHtml) ?? "";
-    }, [
-      contentHtml,
-      hasBody,
-      htmlReaderView,
-      loadingStopped,
-      savedArticle,
-      summaryHtml,
-    ]);
+    }, [contentHtml, hasBody, htmlReaderView, savedArticle, summaryHtml]);
 
     const {
       annotations,
@@ -383,6 +376,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         );
       setSummaryHtml(article.summary ? await render(article.summary) : null);
       setContentHtml(await render(article.content, true));
+      setHasBody(!!article.content);
     }, [
       entryId,
       htmlReaderStyle,
