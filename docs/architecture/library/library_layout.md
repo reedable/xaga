@@ -119,7 +119,7 @@ through these storage contracts:
   [Smart Folder shortcuts](pins.md#smart-folder-shortcuts-024).
 - **`metadata/reading-history/`** owns recorded visits and saved Back/Forward
   destinations. Back it up with the visible library directories. Visit markers
-  record UTC timestamps per Entry. Navigation records use saved identities and
+  record UTC timestamps per Entry and the article view last shown. Navigation records use saved identities and
   keep a durable cursor. The library writer serializes recording, preference
   changes, deletion, and clearing. An incomplete navigation write resumes from
   its pending record. Clearing retires the History directory by rename and

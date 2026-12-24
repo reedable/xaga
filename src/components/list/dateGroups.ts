@@ -1,4 +1,5 @@
 import type { TopicSort } from "../../types";
+import { localDayKey } from "../../utils/localDay";
 
 export type DateGroup = {
   /** Local calendar day as `YYYY-MM-DD`, or `undated`. */
@@ -10,8 +11,6 @@ export type DateGroup = {
 export const undatedLabel = "Undated";
 
 type GroupingScope = {
-  /** Reading History lists follow visit order. */
-  history?: boolean;
   /** An article's items follow passage order. */
   article?: boolean;
   trash?: boolean;
@@ -25,20 +24,13 @@ type GroupingScope = {
  * ungrouped presentation.
  */
 export function isDateOrdered({
-  history,
   article,
   trash,
   topic,
   topicSort,
 }: GroupingScope): boolean {
-  if (history || article || trash) return false;
+  if (article || trash) return false;
   return !topic || topicSort !== "similarity";
-}
-
-function dayKey(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 function dayLabel(date: Date, now: Date) {
@@ -50,6 +42,18 @@ function dayLabel(date: Date, now: Date) {
   });
 }
 
+/** A visit's day: `Today`, `Yesterday`, or else its calendar date. */
+function visitDayLabel(date: Date, now: Date) {
+  const key = localDayKey(date);
+  if (key === localDayKey(now)) return "Today";
+  const yesterday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - 1
+  );
+  return key === localDayKey(yesterday) ? "Yesterday" : dayLabel(date, now);
+}
+
 /**
  * Splits rows, in their current order, into runs that share a local calendar
  * day. The effective date orders the rows, so each day is one run and rows
@@ -58,21 +62,41 @@ function dayLabel(date: Date, now: Date) {
 export function groupByLocalDay<T>(
   rows: readonly T[],
   dateOf: (row: T) => Date | null | undefined,
-  now = new Date()
+  now = new Date(),
+  labelOf = dayLabel
 ): DateGroup[] {
   const groups: DateGroup[] = [];
   for (const row of rows) {
     const date = dateOf(row);
     const valid = date && !isNaN(date.getTime()) ? date : undefined;
-    const key = valid ? dayKey(valid) : "undated";
+    const key = valid ? localDayKey(valid) : "undated";
     const last = groups.at(-1);
     if (last?.key === key) last.count += 1;
     else
       groups.push({
         key,
-        label: valid ? dayLabel(valid, now) : undatedLabel,
+        label: valid ? labelOf(valid, now) : undatedLabel,
         count: 1,
       });
   }
   return groups;
+}
+
+/**
+ * Groups the rows of a History Collection by the day of the visit that lists
+ * each one. Returns undefined while any row has no known visit, such as rows of
+ * the previous list that stay displayed until the Collection loads.
+ */
+export function groupByVisitDay<T>(
+  rows: readonly T[],
+  visitedAtOf: (row: T) => string | undefined,
+  now = new Date()
+): DateGroup[] | undefined {
+  if (!rows.every(visitedAtOf)) return undefined;
+  return groupByLocalDay(
+    rows,
+    (row) => new Date(visitedAtOf(row)!),
+    now,
+    visitDayLabel
+  );
 }

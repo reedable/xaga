@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { groupByLocalDay, isDateOrdered, undatedLabel } from "./dateGroups";
+import {
+  groupByLocalDay,
+  groupByVisitDay,
+  isDateOrdered,
+  undatedLabel,
+} from "./dateGroups";
 
 const at = (...args: [number, number, number, number?, number?, number?]) =>
   new Date(...args);
@@ -42,7 +47,30 @@ it("groups only lists ordered by date", () => {
   expect(isDateOrdered({})).toBe(true);
   expect(isDateOrdered({ topic: true, topicSort: "timestamp" })).toBe(true);
   expect(isDateOrdered({ topic: true, topicSort: "similarity" })).toBe(false);
-  expect(isDateOrdered({ history: true })).toBe(false);
   expect(isDateOrdered({ article: true })).toBe(false);
   expect(isDateOrdered({ trash: true })).toBe(false);
+});
+
+it("names today and yesterday, then uses calendar dates, for visits", () => {
+  const firstOfYear = at(2027, 0, 1, 0, 30);
+  const rows = [
+    firstOfYear,
+    at(2026, 11, 31, 23, 59),
+    at(2026, 11, 31, 0),
+    at(2026, 11, 30, 23, 59),
+  ];
+  const groups = groupByVisitDay(
+    rows,
+    (row) => row.toISOString(),
+    firstOfYear
+  )!;
+  expect(groups.map(({ count }) => count)).toEqual([1, 2, 1]);
+  expect(groups[0].label).toBe("Today");
+  expect(groups[1].label).toBe("Yesterday");
+  expect(groups[2].label).toContain("2026");
+});
+
+it("leaves rows ungrouped until every one has a visit", () => {
+  const visits = ["2026-12-21T12:00:00Z", undefined];
+  expect(groupByVisitDay(visits, (row) => row, now)).toBeUndefined();
 });

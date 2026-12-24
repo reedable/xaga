@@ -11,7 +11,8 @@ import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";
 import formatDate from "../../utils/formatDate";
 import { DateHeading } from "./DateHeading";
-import { groupByLocalDay, isDateOrdered } from "./dateGroups";
+import { useLocalDay } from "../../hooks/useLocalDay";
+import { groupByLocalDay, groupByVisitDay, isDateOrdered } from "./dateGroups";
 import Quotes from "../Quotes";
 import css from "./EntityList.module.css";
 import type { StartupView } from "./useRestoreStartupView";
@@ -45,21 +46,27 @@ export function SavedStartupList({
     : snapshot.anchor;
 
   const { collection, topicSort } = snapshot;
-  const groups = useMemo(
-    () =>
-      isDateOrdered({
-        history: collection.kind === "history",
-        article: collection.kind === "article",
-        trash: collection.kind === "trash",
-        topic: collection.kind === "topic",
-        topicSort,
-      })
-        ? groupByLocalDay(snapshot.rows, (row) =>
-            row.date ? new Date(row.date) : null
-          )
-        : undefined,
-    [collection.kind, topicSort, snapshot.rows]
-  );
+  const today = useLocalDay();
+  const groups = useMemo(() => {
+    if (collection.kind === "history")
+      return groupByVisitDay(
+        snapshot.rows,
+        ({ visitedAt }) => visitedAt,
+        today
+      );
+    return isDateOrdered({
+      article: collection.kind === "article",
+      trash: collection.kind === "trash",
+      topic: collection.kind === "topic",
+      topicSort,
+    })
+      ? groupByLocalDay(
+          snapshot.rows,
+          (row) => (row.date ? new Date(row.date) : null),
+          today
+        )
+      : undefined;
+  }, [today, collection.kind, topicSort, snapshot.rows]);
   const renderRow = (index: number, row: Row) => (
     <div className={css.ListEntity}>
       <ListItemButton

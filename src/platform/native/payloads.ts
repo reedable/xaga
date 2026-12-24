@@ -521,6 +521,23 @@ export const EntryFailuresSchema = z.array(
 );
 
 export const EntriesSchema = z.array(EntrySchema.transform(toEntry));
+const ArticleViewSchema = z
+  .enum(["summary", "reader"])
+  .nullish()
+  .transform((value) => value ?? undefined);
+export const VisitedEntriesSchema = z.array(
+  z
+    .object({
+      entry: EntrySchema.transform(toEntry),
+      visited_at: z.string(),
+      article_view: ArticleViewSchema,
+    })
+    .transform(({ entry, visited_at, article_view }) => ({
+      entry,
+      visitedAt: visited_at,
+      articleView: article_view,
+    }))
+);
 export const ListEntitiesSchema = z.array(
   ListEntitySchema.transform(toListEntity)
 );
@@ -585,6 +602,13 @@ export const HistoryNavigationPositionSchema = z.object({
   current: z.number().int().nonnegative(),
   last: z.number().int().nonnegative(),
 });
+export const HistoryNavigationResultSchema =
+  HistoryNavigationPositionSchema.extend({
+    visitedAt: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? undefined),
+  });
 export const SavedHistoryDestinationSchema = z.object({
   index: z.number().int().positive(),
   url: z.string().nullable(),
@@ -604,10 +628,7 @@ export const SavedHistoryDestinationSchema = z.object({
     historyPeriod: HistoryPeriodSchema.nullish().transform(
       (value) => value ?? undefined
     ),
-    articleView: z
-      .enum(["summary", "reader"])
-      .nullish()
-      .transform((value) => value ?? undefined),
+    articleView: ArticleViewSchema,
     openedFromHistory: z.boolean(),
   }),
 });

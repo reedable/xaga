@@ -12,8 +12,9 @@ import { EditTagDialogs } from "../EditTagDialogs";
 import EditHistoryDialog from "../dialogs/EditHistoryDialog";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { EntityListRow } from "./EntityListRow";
+import { useLocalDay } from "../../hooks/useLocalDay";
 import { DateHeading } from "./DateHeading";
-import { groupByLocalDay, isDateOrdered } from "./dateGroups";
+import { groupByLocalDay, groupByVisitDay, isDateOrdered } from "./dateGroups";
 import { getEntityDate } from "../../utils/formatDate";
 import { useReadingPane } from "../../providers/ReadingPaneContext";
 import { pinKey } from "../../pins";
@@ -285,6 +286,8 @@ export function EntityList({
     listLoading,
     handleMarkEntriesRead,
     historyPeriod,
+    findVisitedAt,
+    findVisitView,
     historyOptions,
   } = data;
 
@@ -472,7 +475,8 @@ export function EntityList({
 
       e.preventDefault();
       const next = displayEntities[nextIndex];
-      if (historyPeriod) selectEntity(next, state.feedId, true);
+      if (historyPeriod)
+        selectEntity(next, state.feedId, true, findVisitView(next.id));
       else selectEntity(next, state.feedId);
       virtuosoRef.current?.scrollIntoView({
         index: nextIndex,
@@ -480,7 +484,7 @@ export function EntityList({
         done: () => itemRefs.current.get(next.id)?.focus(),
       });
     },
-    [displayEntities, selectEntity, state.feedId, historyPeriod]
+    [displayEntities, selectEntity, state.feedId, historyPeriod, findVisitView]
   );
 
   const historyIndex = useRef(0);
@@ -535,26 +539,32 @@ export function EntityList({
     loading,
   ]);
 
-  const dateGroups = useMemo(
-    () =>
-      isDateOrdered({
-        history: !!historyPeriod,
-        article: !!articleScopeId,
-        trash: selectedScope.id === TRASH.id,
-        topic: !!topicId || isTopic(selectedScope),
-        topicSort: data.topicSort,
-      })
-        ? groupByLocalDay(displayEntities, getEntityDate)
-        : undefined,
-    [
-      historyPeriod,
-      articleScopeId,
-      selectedScope,
-      topicId,
-      data.topicSort,
-      displayEntities,
-    ]
-  );
+  const today = useLocalDay();
+  const dateGroups = useMemo(() => {
+    if (historyPeriod)
+      return groupByVisitDay(
+        displayEntities,
+        ({ id }) => findVisitedAt(id),
+        today
+      );
+    return isDateOrdered({
+      article: !!articleScopeId,
+      trash: selectedScope.id === TRASH.id,
+      topic: !!topicId || isTopic(selectedScope),
+      topicSort: data.topicSort,
+    })
+      ? groupByLocalDay(displayEntities, getEntityDate, today)
+      : undefined;
+  }, [
+    today,
+    findVisitedAt,
+    historyPeriod,
+    articleScopeId,
+    selectedScope,
+    topicId,
+    data.topicSort,
+    displayEntities,
+  ]);
   const liveAnchorProps = liveAnchor
     ? {
         initialTopMostItemIndex: Math.max(
@@ -586,7 +596,7 @@ export function EntityList({
       onKeyDown={handleEntityKeyDown}
       onClick={() =>
         historyPeriod
-          ? selectEntity(entity, state.feedId, true)
+          ? selectEntity(entity, state.feedId, true, findVisitView(entity.id))
           : selectEntity(entity, state.feedId)
       }
     />
@@ -645,7 +655,8 @@ export function EntityList({
                 row.kind === "annotation" ? row.id : undefined,
                 savedView.collection.kind === "feed"
                   ? savedView.collection.id
-                  : undefined
+                  : undefined,
+                row.articleView
               )
             }
           />

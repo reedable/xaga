@@ -2,6 +2,8 @@ import type {
   HistoryPeriod,
   HistoryNavigationEdit,
   HistoryNavigationPosition,
+  HistoryNavigationResult,
+  VisitedEntry,
   SavedHistoryDestination,
 } from "../readingHistory";
 import { historyPeriodId } from "../readingHistory";
@@ -50,6 +52,8 @@ import {
   TagIdsSchema,
   CountSchema,
   HistoryNavigationPositionSchema,
+  HistoryNavigationResultSchema,
+  VisitedEntriesSchema,
   SavedHistoryDestinationSchema,
 } from "./native/payloads";
 import type { FetchSettings, FetchSettingChange } from "./fetchSettings";
@@ -361,8 +365,16 @@ export class TauriPlatform implements Platform {
     return listen(event, () => callback());
   }
 
-  async recordHistoryVisit(entryId: string): Promise<void> {
-    return nativeInvoke("record_history_visit", { entryId });
+  async recordHistoryVisit(
+    entryId: string,
+    articleView?: HtmlReaderView
+  ): Promise<string | null> {
+    return z
+      .string()
+      .nullable()
+      .parse(
+        await nativeInvoke("record_history_visit", { entryId, articleView })
+      );
   }
 
   async getHistoryNavigation(): Promise<HistoryNavigationPosition> {
@@ -382,8 +394,8 @@ export class TauriPlatform implements Platform {
 
   async editHistoryNavigation(
     edit: HistoryNavigationEdit
-  ): Promise<HistoryNavigationPosition | null> {
-    return HistoryNavigationPositionSchema.nullable().parse(
+  ): Promise<HistoryNavigationResult | null> {
+    return HistoryNavigationResultSchema.nullable().parse(
       await nativeInvoke("edit_history_navigation", { edit })
     );
   }
@@ -436,7 +448,7 @@ export class TauriPlatform implements Platform {
     filter: CollectionFilter,
     text: string,
     libraryFilter?: LibraryFilter
-  ): Promise<Entry[]> {
+  ): Promise<VisitedEntry[]> {
     const result = await decorate(nativeInvoke).with(abortable, { signal })(
       "list_history_entries",
       {
@@ -447,7 +459,7 @@ export class TauriPlatform implements Platform {
         ...(libraryFilter && { libraryFilter }),
       }
     );
-    return EntriesSchema.parse(result);
+    return VisitedEntriesSchema.parse(result);
   }
 
   async requestModelDownload(): Promise<void> {

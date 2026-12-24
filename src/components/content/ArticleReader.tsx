@@ -35,7 +35,11 @@ import {
 import { prepareEntryImages } from "../../text/prepareEntryImages";
 import { imageReferences } from "../../text/imageReferences";
 import { markdownToHtml } from "../../text/markdownPipeline";
-import { type Annotation, isAbortError } from "../../types";
+import {
+  type Annotation,
+  type HtmlReaderView,
+  isAbortError,
+} from "../../types";
 import ArticleLoadAttempt from "../../utils/ArticleLoadAttempt";
 import cx from "../../utils/cx";
 import css from "./ArticleReader.module.css";
@@ -56,7 +60,7 @@ interface ArticleReaderProps {
     opener?: HTMLElement
   ) => void;
   inspectedAnnotationId?: string;
-  onArticleOpened?: (entryId: string) => void;
+  onArticleOpened?: (entryId: string, shownView: HtmlReaderView) => void;
 }
 
 const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
@@ -260,7 +264,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           setSummaryHtml(summaryHtml);
           setContentHtml(contentHtml);
           if (conflictedId) return;
-          onArticleOpened?.(article.id);
+          onArticleOpened?.(article.id, htmlReaderView);
           if (
             isUnsaved ||
             savedArticle ||

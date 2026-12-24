@@ -3,12 +3,12 @@
 use std::{
     collections::BTreeSet,
     fs::{self, ReadDir},
-    io::{self, ErrorKind},
+    io::{self, ErrorKind, Read},
     ops::Range,
     path::{Path, PathBuf},
 };
 
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, SubsecRound, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -16,8 +16,11 @@ use super::{
     trash::{check_parents, ensure_parents},
 };
 use crate::{
-    embeddings::EmbeddingsDb, library_writer::WriteToken, persistence::entries::is_safe_id,
-    query::filter::matches_filter, types::EntityFilter,
+    embeddings::EmbeddingsDb,
+    library_writer::WriteToken,
+    persistence::entries::is_safe_id,
+    query::filter::matches_filter,
+    types::{ArticleView, EntityFilter},
 };
 
 pub mod navigation;
@@ -25,6 +28,28 @@ pub(super) use navigation::finish_pending as finish_navigation;
 
 /// Visit directories read per blocking task, so a large History does not hold one.
 const SCAN_BATCH: usize = 128;
+
+const MAX_RECORD_BYTES: u64 = 64 * 1024;
+
+/// When a visit was recorded, to the microsecond its file name holds.
+pub type VisitTime = DateTime<Utc>;
+
+/// The contents of a visit file, whose name holds its time. An empty file is a visit
+/// without a recorded view, as every visit saved before 0.31 is.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VisitRecord {
+    article_view: ArticleView,
+}
+
+/// An article in a History Collection, with the visit that places it there.
+#[derive(Debug, Serialize)]
+pub struct VisitedEntry {
+    pub entry: crate::types::Entry,
+    pub visited_at: VisitTime,
+    /// `None`: the visit has no recorded view, so the article opens in its default.
+    pub article_view: Option<ArticleView>,
+}
 
 /// Time-based Collections supported by Reading History.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -199,23 +224,25 @@ fn timestamp_from_visit(visit: &fs::DirEntry) -> io::Result<Option<DateTime<Utc>
     Ok(visit.file_type()?.is_file().then_some(timestamp))
 }
 
+/// Record a visit and return its saved time, or `None` when nothing was recorded.
 pub(crate) fn record_visit(
     library: &Path,
     entry_id: &str,
     visited_at: DateTime<Utc>,
+    article_view: Option<ArticleView>,
     _token: WriteToken,
-) -> Result<(), crate::library_writer::WriterError> {
+) -> Result<Option<VisitTime>, crate::library_writer::WriterError> {
     use crate::persistence::entries::EntryError;
     if !is_safe_id(entry_id) || entry_id == "." {
         return Err(EntryError::InvalidId.into());
     }
     if !LibraryManifest::read(library)?.is_some_and(|manifest| manifest.reading_history()) {
-        return Ok(());
+        return Ok(None);
     }
     let Some(entry) =
         super::resolve_entry_path_sync(library, entry_id).map_err(EntryError::from)?
     else {
-        return Ok(());
+        return Ok(None);
     };
     check_parents(library, &entry).map_err(EntryError::from)?;
     if !fs::symlink_metadata(&entry)
@@ -224,19 +251,62 @@ pub(crate) fn record_visit(
     {
         return Err(EntryError::NotFound.into());
     }
-    write_visit_marker(library, entry_id, visited_at).map_err(EntryError::from)?;
-    Ok(())
+    let visited_at = visited_at.trunc_subsecs(6);
+    write_visit_marker(library, entry_id, visited_at, article_view).map_err(EntryError::from)?;
+    Ok(Some(visited_at))
 }
 
-fn write_visit_marker(library: &Path, entry_id: &str, visited_at: DateTime<Utc>) -> io::Result<()> {
-    let marker = visits_dir(library)
+fn visit_path(library: &Path, entry_id: &str, visited_at: DateTime<Utc>) -> PathBuf {
+    visits_dir(library)
         .join(entry_id)
-        .join(format!("{}.visit", visited_at.timestamp_micros()));
+        .join(format!("{}.visit", visited_at.timestamp_micros()))
+}
+
+fn write_visit_marker(
+    library: &Path,
+    entry_id: &str,
+    visited_at: DateTime<Utc>,
+    article_view: Option<ArticleView>,
+) -> io::Result<()> {
+    let marker = visit_path(library, entry_id, visited_at);
     check_parents(library, &marker)?;
     if marker.parent().is_some_and(|parent| !parent.exists()) {
         ensure_parents(library, &marker)?;
     }
-    crate::fs::write_atomic(&marker, b"")
+    let record = match article_view {
+        Some(article_view) => serde_json::to_vec(&VisitRecord { article_view })?,
+        None => Vec::new(),
+    };
+    crate::fs::write_atomic(&marker, &record)
+}
+
+fn read_visit_view(library: &Path, visit: &HistoryPosition) -> io::Result<Option<ArticleView>> {
+    let path = visit_path(library, &visit.entry_id, visit.visited_at);
+    match read_record(library, &path)? {
+        Some(data) if !data.is_empty() => serde_json::from_slice::<VisitRecord>(&data)
+            .map(|record| Some(record.article_view))
+            .map_err(|_| io::Error::from(ErrorKind::InvalidData)),
+        _ => Ok(None),
+    }
+}
+
+/// Read a bounded regular file, or `None` when it does not exist.
+fn read_record(library: &Path, path: &Path) -> io::Result<Option<Vec<u8>>> {
+    check_parents(library, path)?;
+    match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+        Ok(metadata) if !metadata.is_file() => return Err(io::Error::from(ErrorKind::InvalidData)),
+        Ok(_) => {}
+    }
+    let mut data = Vec::new();
+    fs::File::open(path)?
+        .take(MAX_RECORD_BYTES + 1)
+        .read_to_end(&mut data)?;
+    if data.len() as u64 > MAX_RECORD_BYTES {
+        return Err(io::Error::from(ErrorKind::InvalidData));
+    }
+    Ok(Some(data))
 }
 
 pub(crate) fn remove_visits(
@@ -358,8 +428,8 @@ impl VisitFilter {
     }
 }
 
-/// Fetch the locally available article metadata of a History Collection, newest
-/// visit first.
+/// List the locally available articles of a History Collection, newest visit first,
+/// each with the view recorded for that visit.
 pub async fn list_entries(
     library: &Path,
     period: HistoryPeriod,
@@ -367,7 +437,7 @@ pub async fn list_entries(
     filter: EntityFilter,
     text: String,
     among: Option<std::collections::HashSet<String>>,
-) -> Result<Vec<crate::types::Entry>, crate::persistence::entries::EntryError> {
+) -> Result<Vec<VisitedEntry>, crate::persistence::entries::EntryError> {
     use crate::persistence::entries::{EntryError, read_entry_metadata};
     let as_of = as_of
         .parse()
@@ -385,7 +455,11 @@ pub async fn list_entries(
     let mut entries = Vec::with_capacity(positions.len());
     for position in positions {
         match read_entry_metadata(library, &position.entry_id).await {
-            Ok(entry) => entries.push(entry),
+            Ok(entry) => entries.push(VisitedEntry {
+                entry,
+                visited_at: position.visited_at,
+                article_view: read_visit_view(library, &position)?,
+            }),
             Err(EntryError::NotFound) => {}
             Err(error) => return Err(error),
         }
@@ -564,11 +638,11 @@ mod tests {
         let year_start = Utc.with_ymd_and_hms(2025, 1, 1, 0, 0, 0).unwrap();
         let next_year = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
         writer
-            .record_history_visit(id.clone(), Some(year_start))
+            .record_history_visit(id.clone(), Some(year_start), None)
             .await
             .unwrap();
         writer
-            .record_history_visit(id.clone(), Some(next_year))
+            .record_history_visit(id.clone(), Some(next_year), None)
             .await
             .unwrap();
         let year = year_start..next_year;
@@ -605,7 +679,7 @@ mod tests {
         fs::create_dir_all(entry_path.parent().unwrap()).unwrap();
         fs::write(&entry_path, "sample").unwrap();
         writer
-            .record_history_visit("sample".into(), Some(first))
+            .record_history_visit("sample".into(), Some(first), None)
             .await
             .unwrap();
         assert!(
@@ -619,14 +693,17 @@ mod tests {
             let id = format!("entry{index}");
             fs::write(library::entry_path(library, &id), "sample").unwrap();
             let visit = first + chrono::Duration::minutes(index as i64);
-            writer.record_history_visit(id, Some(visit)).await.unwrap();
+            writer
+                .record_history_visit(id, Some(visit), None)
+                .await
+                .unwrap();
         }
         writer
-            .record_history_visit("entry1".into(), Some(next_year))
+            .record_history_visit("entry1".into(), Some(next_year), None)
             .await
             .unwrap();
         writer
-            .record_history_visit("entry1".into(), Some(first))
+            .record_history_visit("entry1".into(), Some(first), None)
             .await
             .unwrap();
         writer.shutdown().await;
@@ -639,6 +716,104 @@ mod tests {
         fs::remove_file(library::entry_path(library, "entry1")).unwrap();
         let remaining = list_visits(library, period, None).await.unwrap();
         assert!(remaining.iter().all(|visit| visit.entry_id != "entry1"));
+    }
+
+    #[tokio::test]
+    async fn each_period_lists_an_article_with_the_view_of_its_own_visit() {
+        let temp = tempfile::tempdir().unwrap();
+        let library = temp.path();
+        let version = library::LibraryVersion::new(0, 31);
+        let lock = library::open(library, version).unwrap().unwrap();
+        let writer = LibraryWriter::start(library.to_owned(), lock);
+        writer.set_reading_history(version, true).await.unwrap();
+        for id in ["article", "older"] {
+            write_article(library, id, false, "");
+        }
+        let now = Utc::now();
+        let last_year = HistoryPeriod::Year {
+            year: now.with_timezone(&Local).year() - 1,
+        };
+        let earlier = last_year.local_bounds(now).unwrap().start + Duration::days(40);
+        for (id, view) in [("article", Some(ArticleView::Reader)), ("older", None)] {
+            writer
+                .record_history_visit(id.into(), Some(earlier), view)
+                .await
+                .unwrap();
+        }
+        // An older visit is an empty file, and one without a view still is.
+        assert_eq!(
+            fs::read(visit_path(library, "older", earlier)).unwrap(),
+            b""
+        );
+        let save = |view: &str, from_history: bool, visited_at: Option<VisitTime>| {
+            let edit = serde_json::from_value(serde_json::json!({
+                "action": "save",
+                "replace": visited_at.is_some(),
+                "recordVisit": visited_at.is_none(),
+                "visitedAt": visited_at,
+                "destination": {
+                    "entryId": "article",
+                    "articleView": view,
+                    "openedFromHistory": from_history,
+                },
+            }));
+            writer.edit_history_navigation(edit.unwrap())
+        };
+        let views = async |period| {
+            let as_of = Utc::now().to_rfc3339();
+            let all = EntityFilter::All;
+            let mut views: Vec<_> = list_entries(library, period, &as_of, all, "".into(), None)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|visited| (visited.entry.id, visited.article_view))
+                .collect();
+            views.sort_by(|a, b| a.0.cmp(&b.0));
+            views
+        };
+        let article = |view| ("article".to_owned(), Some(view));
+
+        let result = serde_json::to_value(save("reader", false, None).await.unwrap()).unwrap();
+        let visited_at: VisitTime = serde_json::from_value(result["visitedAt"].clone()).unwrap();
+        assert_eq!(
+            views(HistoryPeriod::LastSevenDays).await,
+            [article(ArticleView::Reader)]
+        );
+        // Switching views updates that visit without recording another.
+        save("summary", false, Some(visited_at)).await.unwrap();
+        // Neither opening from History nor switching there changes a visit.
+        save("reader", true, None).await.unwrap();
+        save("reader", true, Some(visited_at)).await.unwrap();
+        assert_eq!(
+            views(HistoryPeriod::LastSevenDays).await,
+            [article(ArticleView::Summary)]
+        );
+        assert_eq!(
+            views(last_year).await,
+            [article(ArticleView::Reader), ("older".to_owned(), None)]
+        );
+        let visits = visits_dir(library).join("article");
+        assert_eq!(fs::read_dir(&visits).unwrap().count(), 2);
+
+        // A view that arrives after Clear History does not restore the visit.
+        writer.clear_reading_history().await.unwrap();
+        save("reader", false, Some(visited_at)).await.unwrap();
+        assert!(!visits.exists());
+        writer
+            .record_history_visit("article".into(), None, None)
+            .await
+            .unwrap();
+        writer.shutdown().await;
+
+        let visit = fs::read_dir(&visits).unwrap().next().unwrap().unwrap();
+        fs::write(visit.path(), r#"{"articleView":"unknown"}"#).unwrap();
+        let as_of = Utc::now().to_rfc3339();
+        let period = HistoryPeriod::LastSevenDays;
+        assert!(
+            list_entries(library, period, &as_of, EntityFilter::All, "".into(), None)
+                .await
+                .is_err()
+        );
     }
 
     fn index_row(id: &str, is_unread: bool, color: &str) -> EmbeddingEntry {
@@ -706,10 +881,10 @@ mod tests {
             if id != "missing" {
                 write_article(library, id, is_unread, color);
             }
-            write_visit_marker(library, id, now).unwrap();
-            write_visit_marker(library, id, now - Duration::seconds(1)).unwrap();
+            write_visit_marker(library, id, now, None).unwrap();
+            write_visit_marker(library, id, now - Duration::seconds(1), None).unwrap();
         }
-        write_visit_marker(library, "both", earlier).unwrap();
+        write_visit_marker(library, "both", earlier, None).unwrap();
 
         let periods = [
             HistoryPeriod::LastThirtyDays,

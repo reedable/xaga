@@ -137,7 +137,7 @@ pub(crate) async fn list_history_entries(
     text: String,
     library_filter: Option<xaga_core::query::library_filter::LibraryFilter>,
     state: State<'_, AppState>,
-) -> Result<Vec<xaga_core::types::Entry>, AppError> {
+) -> Result<Vec<xaga_core::library::reading_history::VisitedEntry>, AppError> {
     let filter = super::parse_entity_filter(entity_filter)?;
     let library = state.library_path();
     let among = match library_filter {
@@ -220,15 +220,16 @@ pub(crate) async fn match_library(
 #[tauri::command]
 pub(crate) async fn record_history_visit(
     entry_id: String,
+    article_view: Option<xaga_core::types::ArticleView>,
     state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    if let Some(writer) = state.writer() {
-        writer
-            .record_history_visit(entry_id, None)
-            .await
-            .map_err(|_| AppError::Message("Cannot record the reading visit.".into()))?;
-    }
-    Ok(())
+) -> Result<Option<xaga_core::library::reading_history::VisitTime>, AppError> {
+    let Some(writer) = state.writer() else {
+        return Ok(None);
+    };
+    writer
+        .record_history_visit(entry_id, None, article_view)
+        .await
+        .map_err(|_| AppError::Message("Cannot record the reading visit.".into()))
 }
 
 #[tauri::command]
@@ -264,7 +265,7 @@ pub(crate) async fn find_history_destination(
 pub(crate) async fn edit_history_navigation(
     edit: xaga_core::library::reading_history::navigation::NavigationEdit,
     state: State<'_, AppState>,
-) -> Result<Option<xaga_core::library::reading_history::navigation::NavigationPosition>, AppError> {
+) -> Result<Option<xaga_core::library::reading_history::navigation::NavigationResult>, AppError> {
     super::require_writer(&state)?
         .edit_history_navigation(edit)
         .await

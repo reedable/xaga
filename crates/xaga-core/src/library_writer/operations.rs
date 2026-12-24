@@ -20,7 +20,10 @@ pub(super) enum Op {
     RecordHistoryVisit {
         entry_id: String,
         visited_at: chrono::DateTime<chrono::Utc>,
-        resp: oneshot::Sender<Result<(), WriterError>>,
+        article_view: Option<crate::types::ArticleView>,
+        resp: oneshot::Sender<
+            Result<Option<crate::library::reading_history::VisitTime>, WriterError>,
+        >,
     },
     RemoveHistoryVisits {
         entry_id: String,
@@ -33,7 +36,7 @@ pub(super) enum Op {
         edit: crate::library::reading_history::navigation::NavigationEdit,
         resp: oneshot::Sender<
             Result<
-                Option<crate::library::reading_history::navigation::NavigationPosition>,
+                Option<crate::library::reading_history::navigation::NavigationResult>,
                 WriterError,
             >,
         >,
@@ -419,9 +422,10 @@ impl Op {
             Op::SetDocumentIndexing { resp, .. } | Op::SetReadingHistory { resp, .. } => {
                 drop(resp.send(Err(error())))
             }
-            Op::RecordHistoryVisit { resp, .. }
-            | Op::RemoveHistoryVisits { resp, .. }
-            | Op::ClearReadingHistory { resp } => drop(resp.send(Err(error()))),
+            Op::RecordHistoryVisit { resp, .. } => drop(resp.send(Err(error()))),
+            Op::RemoveHistoryVisits { resp, .. } | Op::ClearReadingHistory { resp } => {
+                drop(resp.send(Err(error())))
+            }
             Op::EditHistoryNavigation { resp, .. } => drop(resp.send(Err(error()))),
             Op::RepairIdentity { resp, .. } => drop(resp.send(Err(error()))),
             Op::CreateTag { resp, .. } => drop(resp.send(Err(error()))),
@@ -529,6 +533,7 @@ impl Op {
             Op::RecordHistoryVisit {
                 entry_id,
                 visited_at,
+                article_view,
                 resp,
             } => {
                 let library_dir = library_dir.to_owned();
@@ -537,6 +542,7 @@ impl Op {
                         &library_dir,
                         &entry_id,
                         visited_at,
+                        article_view,
                         token,
                     )
                 })

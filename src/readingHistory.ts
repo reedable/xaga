@@ -1,4 +1,4 @@
-import type { NavigationState, Shortcut } from "./types";
+import type { Entry, HtmlReaderView, NavigationState, Shortcut } from "./types";
 import { findCounts, type Counts } from "./utils/collectionCounts";
 
 export type HistoryPeriod =
@@ -70,12 +70,25 @@ export type HistoryDestination = Omit<
   | "savedArticleOnly"
 > & { openedFromHistory: boolean };
 export type HistoryNavigationPosition = { current: number; last: number };
+export type HistoryNavigationResult = HistoryNavigationPosition & {
+  /** The visit the edit recorded or updated. */
+  visitedAt?: string;
+};
+/** An article in a History Collection, with the visit that places it there. */
+export type VisitedEntry = {
+  entry: Entry;
+  visitedAt: string;
+  /** Undefined: the visit has no recorded view, so use the current default. */
+  articleView?: HtmlReaderView;
+};
 export type HistoryNavigationEdit =
   | {
       action: "save";
       destination: HistoryDestination;
       replace: boolean;
       recordVisit?: boolean;
+      /** The visit already recorded for this opening. It takes the destination's view. */
+      visitedAt?: string;
     }
   | { action: "move"; index: number };
 export type SavedHistoryDestination = {
