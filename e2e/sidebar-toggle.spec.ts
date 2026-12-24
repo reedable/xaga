@@ -363,107 +363,87 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   });
 }
 
-for (const reducedMotion of ["no-preference", "reduce"] as const) {
-  test(`the title travels between the heading and the selector with motion ${reducedMotion}`, async ({
-    page,
-  }, testInfo) => {
-    await page.emulateMedia({ reducedMotion });
-    await startCapture(page);
-    await settled(page);
-
-    /** Press the toggle and record the traveling title in each frame. */
-    const press = async () => {
-      const frames = page.evaluate(async () => {
-        const frames: { x: number; y: number; font: number }[] = [];
-        const start = performance.now();
-        while (performance.now() - start < 700) {
-          await new Promise(requestAnimationFrame);
-          const title = document.querySelector("[data-traveling-title]");
-          if (!title) continue;
-          const { left, top, height } = title.getBoundingClientRect();
-          const column = document.querySelector("#entity-list-column")!;
-          frames.push({
-            x: left - column.getBoundingClientRect().left,
-            y: top + height / 2,
-            font: parseFloat(getComputedStyle(title).fontSize),
-          });
-        }
-        return frames;
-      });
-      await control(page, "button", "sidebar-toggle").click();
-      return frames;
-    };
-
-    const down = await press();
-    const up = await press();
-    if (reducedMotion === "reduce") {
-      expect([...down, ...up]).toEqual([]);
-      return;
+/** Press the Sidebar toggle and hold the traveling title at each time of its
+ *  300 ms. Held, it does not depend on how many frames the machine draws. Returns
+ *  nothing when the title does not travel. */
+const pressAndHold = (page: Page, times: number[]) =>
+  page.evaluate(async (times) => {
+    const title = () => document.querySelector("[data-traveling-title]");
+    const before = title()?.getAnimations()[0];
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="sidebar-toggle"]'
+      ),
+    ]
+      .find((button) => !button.closest("[inert]"))!
+      .click();
+    let animation: Animation | undefined;
+    for (let frame = 0; frame < 10 && !animation; frame++) {
+      await new Promise(requestAnimationFrame);
+      const current = title()?.getAnimations()[0];
+      if (current !== before) animation = current;
     }
-    for (const [frames, direction] of [
-      [down, 1],
-      [up, -1],
-    ] as const) {
-      expect(frames.length).toBeGreaterThan(3);
-      const first = frames[0];
-      const last = frames[frames.length - 1];
-      expect((last.y - first.y) * direction).toBeGreaterThan(20);
-      expect((last.x - first.x) * direction).toBeGreaterThan(5);
-      expect((first.font - last.font) * direction).toBeGreaterThan(0.5);
-      for (let i = 1; i < frames.length; i++)
-        expect((frames[i].y - frames[i - 1].y) * direction).toBeGreaterThan(-1);
-    }
-
-    // Turned around on the way, it goes back from where it is.
-    const tops = await page.evaluate(async () => {
-      const toggle = () =>
-        [
-          ...document.querySelectorAll<HTMLElement>(
-            '[data-testid="sidebar-toggle"]'
-          ),
-        ]
-          .find((button) => !button.closest("[inert]"))!
-          .click();
-      const heights: number[] = [];
-      toggle();
-      const start = performance.now();
-      let back = false;
-      while (performance.now() - start < 900) {
-        await new Promise(requestAnimationFrame);
-        if (!back && performance.now() - start > 120) {
-          back = true;
-          toggle();
-        }
-        const title = document.querySelector("[data-traveling-title]");
-        if (title) heights.push(title.getBoundingClientRect().top);
-      }
-      return heights;
+    if (!animation) return [];
+    animation.pause();
+    return times.map((time) => {
+      animation.currentTime = time;
+      const { left, top, height } = title()!.getBoundingClientRect();
+      const column = document.querySelector("#entity-list-column")!;
+      return {
+        x: left - column.getBoundingClientRect().left,
+        y: top + height / 2,
+        font: parseFloat(getComputedStyle(title()!).fontSize),
+      };
     });
-    expect(Math.max(...tops)).toBeGreaterThan(tops[0] + 1);
-    expect(tops[tops.length - 1]).toBeCloseTo(tops[0], -1);
-    await expect(page.locator("[data-traveling-title]")).toHaveCount(0);
+  }, times);
 
-    // Frames of the way down and up, for a person to look at.
-    for (const way of ["down", "up"]) {
-      await startCapture(page);
-      if (way === "up") await setSidebarVisible(page, false);
-      await settled(page);
-      await control(page, "button", "sidebar-toggle").click();
-      for (const time of [1, 75, 150, 225, 299]) {
-        await page.evaluate((time) => {
-          for (const animation of document.getAnimations()) {
-            animation.pause();
-            animation.currentTime = time;
-          }
-        }, time);
-        await page.screenshot({
-          path: testInfo.outputPath(`title-${way}-${time}.png`),
-          clip: { x: 0, y: 0, width: 640, height: 130 },
-        });
-      }
+test("the title travels between the heading and the selector", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await startCapture(page);
+  const title = page.locator("[data-traveling-title]");
+  const resume = async () => {
+    await title.evaluate((element) => element.getAnimations()[0].play());
+    await expect(title).toHaveCount(0);
+    await settled(page);
+  };
+
+  await settled(page);
+  const down = await pressAndHold(page, [0, 75, 150, 225, 299]);
+  await resume();
+  const up = await pressAndHold(page, [0, 75, 150, 225, 299]);
+  await resume();
+  for (const [held, direction] of [
+    [down, 1],
+    [up, -1],
+  ] as const) {
+    expect(held).toHaveLength(5);
+    for (let i = 1; i < held.length; i++) {
+      expect((held[i].y - held[i - 1].y) * direction).toBeGreaterThan(0);
+      expect((held[i].x - held[i - 1].x) * direction).toBeGreaterThan(0);
+      expect((held[i - 1].font - held[i].font) * direction).toBeGreaterThan(0);
     }
-  });
-}
+  }
+  // Each way ends where the other starts.
+  expect(down[4].y).toBeCloseTo(up[0].y, 0);
+  expect(up[4].y).toBeCloseTo(down[0].y, 0);
+
+  // Turned around on the way, it goes back from where it is.
+  const [partway] = await pressAndHold(page, [100]);
+  expect(partway.y).toBeGreaterThan(down[0].y + 5);
+  const back = await pressAndHold(page, [0, 299]);
+  expect(back[0].y).toBeCloseTo(partway.y, 0);
+  expect(back[1].y).toBeCloseTo(down[0].y, 0);
+  await resume();
+});
+
+test("the title does not travel with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startCapture(page);
+  expect(await pressAndHold(page, [0])).toEqual([]);
+  await expect(control(page, "combobox", "collection-selector")).toBeVisible();
+});
 
 test("the List View header changes height gradually when the Sidebar is hidden", async ({
   page,
