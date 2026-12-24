@@ -24,13 +24,19 @@ Every accepted notification also enters the shared [Error Console](../interface/
 Console summaries outlive toast dismissal and can outlive the bounded diagnostic
 records they reference.
 
-**Reload this page** is always visible beside Bookmark. During reload, its title and SR-only
-status report “Reload in progress…”; its icon rotates only when the motion
-preference permits it, following the [motion convention](../../conventions/interface/motion.md).
-The button remains enabled and additional activations are ignored until the
-attempt ends. Saved content stays displayed during retrieval and on retrieval
-failure, including unsupported replacement downloads. Navigation cancels the
-frontend attempt; its completion cannot reset another article's reload status.
+**Reload this page** is always visible beside Bookmark. As in Safari, it becomes
+**Stop loading this page**, with a cross for its icon, while a page is downloaded to
+open or reload the article. Reading a saved article offers no stop. The second click
+of a double-click is ignored, so it does not stop the reload that the first one
+started. An SR-only status reports “Reload in progress…” during a reload.
+
+Saved content stays displayed while a reload retrieves the page, after a stop, and
+on retrieval failure, including unsupported replacement downloads. When the
+download that opens an article fails or is stopped, Reader shows the summary in place
+of the body. Without a summary, it shows the title after a failure, and “Loading
+stopped.” after a stop. Reload after a stop opens the article again. In a read-only library, Stop is available
+although Reload is not. A stop and navigation both cancel the frontend attempt; its
+completion cannot reset a later load or another article's status.
 
 ## Address bar progress
 

@@ -1,4 +1,4 @@
-import { FormatQuote } from "@mui/icons-material";
+import { QuoteIcon } from "./icons/QuoteIcon";
 import type { ReactNode } from "react";
 import colorCss from "../colors.module.css";
 import cx from "../utils/cx";
@@ -19,9 +19,9 @@ export default function Quotes({ children, quoted, color }: QuotesProps) {
 
   return (
     <span className={cx(css.Quotes, colorClass)}>
-      <FormatQuote className={css.Open} />
+      <QuoteIcon className={css.Open} />
       {children}
-      <FormatQuote />
+      <QuoteIcon />
     </span>
   );
 }

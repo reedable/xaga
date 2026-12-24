@@ -1,6 +1,6 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { getLayoutWidth } from "../../utils/layoutWidth";
-import { Close } from "@mui/icons-material";
+import { CloseIcon } from "../icons/CloseIcon";
 import { Drawer, Typography, useMediaQuery } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
 import {
@@ -287,6 +287,14 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   );
   // The lookup that ended without a body, which switching to Reader downloads.
   const missingBody = useRef<{ url: string; revision?: number } | null>(null);
+  // The article is being opened, which can download its page.
+  const [opening, setOpening] = useState(false);
+  // The opening that the user stopped. Reload starts it again.
+  const [stoppedOpening, setStoppedOpening] = useState<{
+    target: string;
+    revision?: number;
+  } | null>(null);
+  const [openingAttempt, setOpeningAttempt] = useState(0);
   useEffect(() => {
     if (!viewReady || savedArticleOnly) return;
     if (
@@ -304,6 +312,8 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
       missingBody.current?.revision === openingRevision
     )
       setResolvedUrl(null);
+    setOpening(true);
+    setStoppedOpening(null);
     const signal = abortControllerRef.current.signal;
     void resolveRef
       .current(
@@ -320,10 +330,15 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
         missingBody.current =
           result === true ? null : { url, revision: openingRevision };
         setResolvedUrl(url);
+        setOpening(false);
       });
-    return abort;
+    return () => {
+      setOpening(false);
+      abort();
+    };
   }, [
     url,
+    openingAttempt,
     openingRevision,
     htmlReaderView,
     viewReady,
@@ -350,6 +365,8 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     abort();
     const { signal } = abortControllerRef.current;
     if (downloadsSaved) setSavedResolution(undefined);
+    setOpening(true);
+    setStoppedOpening(null);
     void resolveRef
       .current("", false, downloadsSaved, entryId)
       .then((result) => {
@@ -361,10 +378,15 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
           id: entryId,
           available: result !== false,
         });
+        setOpening(false);
       });
-    return abort;
+    return () => {
+      setOpening(false);
+      abort();
+    };
   }, [
     abort,
+    openingAttempt,
     abortControllerRef,
     downloadsSaved,
     entryId,
@@ -391,7 +413,19 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     };
   }, [url, entryId]);
 
+  const openingTarget = savedArticleOnly ? entryId : url;
+  const openingStopped =
+    !!stoppedOpening &&
+    stoppedOpening.target === openingTarget &&
+    stoppedOpening.revision === openingRevision;
+
   const handleReload = useCallback(async () => {
+    if (openingStopped) {
+      // Nothing is open to keep on screen, so open the article again.
+      setResolvedUrl(null);
+      setOpeningAttempt((attempt) => attempt + 1);
+      return;
+    }
     if (reloadAttempt.current) return;
     const attempt = Symbol();
     reloadAttempt.current = attempt;
@@ -413,7 +447,48 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
         setReloading(false);
       }
     }
-  }, [entryId, url, abort, resolve, abortControllerRef, openingRevision]);
+  }, [
+    entryId,
+    url,
+    abort,
+    resolve,
+    abortControllerRef,
+    openingRevision,
+    openingStopped,
+  ]);
+
+  const handleStopReload = useCallback(() => {
+    reloadAttempt.current = null;
+    setReloading(false);
+    abort();
+  }, [abort]);
+
+  const handleStopOpening = useCallback(() => {
+    if (!openingTarget) return;
+    abort();
+    setOpening(false);
+    setStoppedOpening({ target: openingTarget, revision: openingRevision });
+    // Show what is saved, as after a download that failed.
+    if (savedArticleOnly)
+      setSavedResolution({
+        revision: openingRevision,
+        id: openingTarget,
+        available: true,
+      });
+    else {
+      missingBody.current = { url: openingTarget, revision: openingRevision };
+      setResolvedUrl(openingTarget);
+    }
+  }, [abort, openingRevision, openingTarget, savedArticleOnly]);
+
+  // Reading a saved article ends at once, so only a download offers Stop.
+  const downloading = !!articleLoad && !articleLoad.ended;
+  const stopLoading =
+    reloading && url
+      ? handleStopReload
+      : opening && downloading
+        ? handleStopOpening
+        : null;
 
   // The current URL's downloaded content was rejected.
   const blocked = !!url && blockedUrl === url;
@@ -455,6 +530,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
       <div className={css.Layout}>
         <Toolbar
           reload={entryId || url ? handleReload : null}
+          stopLoading={stopLoading}
           reloading={reloading}
           articleLoad={articleLoad}
           trackLoad={trackLoad}
@@ -505,6 +581,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               key={readerRevision}
               htmlReaderView={htmlReaderView}
               savedArticle={savedArticleOnly ? savedArticle : undefined}
+              loadingStopped={openingStopped}
               unsavedArticle={unsavedArticle}
               ref={articleReaderRef}
               onArticleOpened={onArticleOpened}
@@ -517,13 +594,15 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
             <div className={css.Placeholder}>
               <Typography
                 data-testid="reader-empty"
-                role={isResolving ? "status" : undefined}
+                role={isResolving || openingStopped ? "status" : undefined}
                 variant="body2"
                 color="text.disabled"
               >
-                {url && htmlReaderView === "summary"
-                  ? "No saved summary. Choose Reader to load this page."
-                  : "Select an article"}
+                {openingStopped
+                  ? "Loading stopped."
+                  : url && htmlReaderView === "summary"
+                    ? "No saved summary. Choose Reader to load this page."
+                    : "Select an article"}
               </Typography>
             </div>
           )}
@@ -582,7 +661,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
                 aria-label="Close details"
                 onClick={closeInspector}
               >
-                <Close />
+                <CloseIcon />
               </IconButton>
             </div>
             {entryId && drawerTarget && useInspectorDrawer && inspectorOpen && (

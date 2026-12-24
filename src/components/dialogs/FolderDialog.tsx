@@ -1,10 +1,10 @@
 import {
-  Alert,
   DialogActions,
   DialogContent,
   DialogTitle,
   TextField,
 } from "@mui/material";
+import { Alert } from "../controls/Alert";
 import { useState } from "react";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";

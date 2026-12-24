@@ -1,4 +1,5 @@
-import { Alert, Snackbar, ThemeProvider } from "@mui/material";
+import { Snackbar, ThemeProvider } from "@mui/material";
+import { Alert } from "../components/controls/Alert";
 import { Button } from "../components/controls/Button";
 import {
   useCallback,
@@ -224,13 +225,7 @@ export default function ErrorSinkProvider({
           }}
           anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
         >
-          <Alert
-            slotProps={{
-              closeButton: { ...{ "data-testid": "dismiss-notification" } },
-            }}
-            severity={severity}
-            onClose={dismiss}
-          >
+          <Alert notification severity={severity} onClose={dismiss}>
             {message}
             <div className={css.Actions}>
               <Button

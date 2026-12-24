@@ -1,6 +1,5 @@
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import {
-  Alert,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -8,6 +7,7 @@ import {
   LinearProgress,
   Snackbar,
 } from "@mui/material";
+import { Alert } from "./controls/Alert";
 import { AlertDialog } from "./controls/AlertDialog";
 import { Button } from "./controls/Button";
 import { useContext, useEffect, useId, useState } from "react";
@@ -146,7 +146,7 @@ export function ModelDownloadControl({
         <Alert
           data-testid="model-setup-status"
           data-state={state}
-          sx={{ overflowWrap: "anywhere" }}
+          notification
           severity={
             state === "download_failed" || state === "download_busy" || failed
               ? "warning"

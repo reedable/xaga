@@ -72,7 +72,7 @@ for (const theme of ["light", "dark"] as const) {
       await setRootFontSize("1rem");
       await checkBorder();
       await shareAction(page, "toggle-read");
-      await expect(row.locator('[data-testid="CircleIcon"]')).toBeVisible();
+      await expect(row.getByTestId("unread-icon")).toBeVisible();
       await row.focus();
       await page.keyboard.press("Tab");
       await page.keyboard.press("Shift+Tab");

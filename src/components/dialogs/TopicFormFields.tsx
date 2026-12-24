@@ -1,8 +1,9 @@
 /* oxlint-disable react/only-export-components -- the form hook and fields are one shared unit */
-import { Add, Remove } from "@mui/icons-material";
+import { MinusIcon } from "../icons/MinusIcon";
 import { Box, TextField } from "@mui/material";
 import { FormRow } from "../controls/DialogForm";
 import { IconButton } from "../controls/IconButton";
+import { AddIcon } from "../icons/AddIcon";
 import { useCallback, useState } from "react";
 import ShortcutDestination, {
   useShortcutSelection,
@@ -127,7 +128,7 @@ export function TopicFormFields({
               disabled={busy || entitySaved}
               aria-label="Decrease threshold"
             >
-              <Remove fontSize="small" />
+              <MinusIcon small />
             </IconButton>
 
             <TextField
@@ -150,7 +151,7 @@ export function TopicFormFields({
               disabled={busy || entitySaved}
               aria-label="Increase threshold"
             >
-              <Add fontSize="small" />
+              <AddIcon small />
             </IconButton>
           </Box>
         )}

@@ -1,4 +1,4 @@
-import { Alert } from "@mui/material";
+import { Alert } from "../controls/Alert";
 import { useEffect, useState, type ReactNode } from "react";
 import { usePlatform } from "../../platform/Platform";
 import type {

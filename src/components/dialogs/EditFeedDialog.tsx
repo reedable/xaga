@@ -1,13 +1,14 @@
+import { LITERAL_INPUT } from "../../utils/literalInput";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import {
-  Alert,
   DialogActions,
   DialogContent,
   DialogTitle,
   MenuItem,
   TextField,
 } from "@mui/material";
+import { Alert } from "../controls/Alert";
 import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { DialogForm, FormRow } from "../controls/DialogForm";
@@ -240,6 +241,7 @@ export default function EditFeedDialog({
                         autoFocus
                         fullWidth
                         placeholder="https://example.com/feed.xml"
+                        slotProps={{ htmlInput: LITERAL_INPUT }}
                       />
                     )}
                   </FormRow>

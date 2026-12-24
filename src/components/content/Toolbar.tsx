@@ -1,22 +1,4 @@
 import {
-  ArticleOutlined,
-  Bookmark,
-  Circle,
-  CircleOutlined,
-  DeleteOutlined,
-  InfoOutlined,
-  IosShare,
-  Language,
-  OpenInNew,
-  PushPin,
-  PushPinOutlined,
-  QrCode2,
-  Refresh,
-  Search,
-  ShortText,
-} from "@mui/icons-material";
-import {
-  Alert,
   Collapse,
   DialogActions,
   DialogContent,
@@ -26,6 +8,8 @@ import {
   MenuItem,
   Popover,
 } from "@mui/material";
+import { createPortal } from "react-dom";
+import { Alert } from "../controls/Alert";
 import { Sheet } from "../controls/Sheet";
 import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
@@ -34,6 +18,7 @@ import { IconButton } from "../controls/IconButton";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -62,11 +47,24 @@ import ShortcutDestination, {
 import { isArticle, type Entry, type HtmlReaderView } from "../../types";
 import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
+import { useReadingPane } from "../../providers/ReadingPaneContext";
 import { AddressBar } from "../AddressBar";
+import { LeftChevron, RightChevron } from "../icons/Chevrons";
+import { SiteIcon, TrashIcon } from "../collectionIcons";
+import { BookmarkIcon } from "../icons/BookmarkIcon";
+import { CircleIcon } from "../icons/CircleIcon";
+import { CloseIcon } from "../icons/CloseIcon";
+import { InfoIcon } from "../icons/InfoIcon";
+import { OpenInBrowserIcon } from "../icons/OpenInBrowserIcon";
+import { PageIcon } from "../icons/PageIcons";
+import { QrCodeIcon } from "../icons/QrCodeIcon";
+import { RefreshIcon } from "../icons/RefreshIcon";
+import { SearchIcon } from "../icons/SearchIcon";
+import { ShareIcon } from "../icons/ShareIcon";
+import { StarIcon } from "../icons/StarIcon";
+import { SummaryIcon } from "../icons/SummaryIcon";
 import { ArticleLoadProgress } from "./ArticleLoadProgress";
 import {
-  BackChevron,
-  ForwardChevron,
   ToolbarCapsule,
   ToolbarCircleButton,
   ToolbarDivider,
@@ -78,8 +76,14 @@ import cx from "../../utils/cx";
 import css from "./Toolbar.module.css";
 import Dropdown from "../Dropdown";
 
+/** The toolbar takes two rows when it is narrower than this. In one row, it
+ *  leaves about 7rem for the address beside the view's icon and four buttons. */
+const TWO_ROWS_BELOW_REM = 31;
+
 interface ToolbarProps {
   reload: (() => void) | null;
+  /** Stops the page load that is running to open or reload the article, if any. */
+  stopLoading?: (() => void) | null;
   reloading?: boolean;
   /** The page load to show in the address bar, if any. */
   articleLoad?: ArticleLoad;
@@ -95,6 +99,7 @@ interface ToolbarProps {
 
 export function Toolbar({
   reload,
+  stopLoading,
   reloading = false,
   articleLoad,
   trackLoad,
@@ -220,6 +225,44 @@ export function Toolbar({
   }, [inTrash, movingArticle, libraryReadOnly]);
   const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
+
+  // In a drawer, the view and the article's actions are beside the window
+  // buttons. In a narrow pane, they have a row of their own. Reload stays in the
+  // address bar, because it acts on the address.
+  const drawerActions = useReadingPane()?.drawerActions;
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [twoRows, setTwoRows] = useState(false);
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current;
+    if (!toolbar) return;
+    const measure = () => {
+      const rootSize = parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      );
+      const { width } = toolbar.getBoundingClientRect();
+      // A hidden toolbar has no width.
+      if (width) setTwoRows(width < TWO_ROWS_BELOW_REM * rootSize);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, []);
+  const actionsPlace = drawerActions
+    ? "drawer"
+    : twoRows
+      ? "row"
+      : "address bar";
+  // The buttons that these opened from are replaced when they move, so they
+  // close in the same render.
+  const [placeBefore, setPlaceBefore] = useState(actionsPlace);
+  if (actionsPlace !== placeBefore) {
+    setPlaceBefore(actionsPlace);
+    setShareAnchor(null);
+    setBookmarkAnchor(null);
+    setQrOpen(false);
+  }
   const [pinDialog, setPinDialog] = useState<{
     id: string;
     selection: string;
@@ -427,8 +470,255 @@ export function Toolbar({
   const articleViewLabel =
     articleView?.value === "reader" ? "Reader" : "Summary";
 
+  const viewSelect = articleView && (
+    <Dropdown
+      large
+      className={css.ArticleView}
+      name="article-view"
+      data-testid="article-view"
+      value={articleView.value}
+      MenuProps={{ className: css.ArticleViewMenu }}
+      SelectDisplayProps={{
+        "aria-label": `Article view, ${articleViewLabel}`,
+      }}
+      renderValue={(value) => (
+        <>
+          {value === "reader" ? (
+            <PageIcon className={css.ArticleViewIcon} />
+          ) : (
+            <SummaryIcon className={css.ArticleViewIcon} />
+          )}
+          <span className={css.ArticleViewLabel}>{articleViewLabel}</span>
+        </>
+      )}
+      onChange={(event) => {
+        const view = event.target.value;
+        if (view === "summary" || view === "reader") {
+          articleView.onChange(view);
+        }
+      }}
+    >
+      <MenuItem value="summary">Summary</MenuItem>
+      <MenuItem value="reader">Reader</MenuItem>
+    </Dropdown>
+  );
+  const trashStatus = inTrash && entry && (
+    <>
+      <span role="status" className={css.TrashStatus}>
+        In Trash
+      </span>
+      <Button
+        variant="primary"
+        capsule
+        className={css.Restore}
+        ref={restoreButtonRef}
+        data-testid="restore-article"
+        disabled={libraryReadOnly || movingArticle}
+        onClick={() => void changeTrashLocation(entry.id, false)}
+      >
+        Restore
+      </Button>
+    </>
+  );
+  const reloadButton = !inTrash && (
+    <>
+      {/* As in Safari, one button reloads the page and stops its load.
+                      The native macOS tooltip is the only one. A MUI Tooltip here
+                      would stack a second one on top of it. */}
+      <span>
+        <IconButton
+          data-testid="refresh"
+          size="large"
+          onClick={(event) => {
+            // The second click of a double-click would undo the first.
+            if (event.detail > 1) return;
+            (stopLoading ?? reload)?.();
+          }}
+          disabled={!stopLoading && (!reload || isLibraryReadOnly)}
+          title={
+            stopLoading
+              ? "Stop loading this page"
+              : isLibraryReadOnly
+                ? "This library is read-only"
+                : "Reload this page"
+          }
+          aria-label={
+            stopLoading ? "Stop loading this page" : "Reload this page"
+          }
+        >
+          {stopLoading ? <CloseIcon small /> : <RefreshIcon small />}
+        </IconButton>
+      </span>
+      <span role="status" className={css.ScreenReaderOnly}>
+        {reloading ? "Reload in progress…" : ""}
+      </span>
+    </>
+  );
+  const articleActions = (
+    <>
+      {!inTrash && (
+        <>
+          <IconButton
+            title="Share"
+            data-testid="share"
+            ref={shareButtonRef}
+            size="large"
+            onClick={(event) => setShareAnchor(event.currentTarget)}
+            disabled={!url}
+            aria-label="Share"
+            aria-haspopup="menu"
+            aria-expanded={!!shareAnchor}
+            aria-controls={shareAnchor ? "toolbar-share-menu" : undefined}
+          >
+            <ShareIcon small />
+          </IconButton>
+
+          <Menu
+            id="toolbar-share-menu"
+            anchorEl={shareAnchor}
+            open={!!shareAnchor}
+            onClose={() => setShareAnchor(null)}
+            transitionDuration={0}
+            slotProps={{ list: { "aria-label": "Share" } }}
+          >
+            <MenuItem data-testid="open-browser" onClick={handleOpenInBrowser}>
+              <OpenInBrowserIcon className={css.MenuIcon} />
+              Open in Default Browser
+            </MenuItem>
+            <MenuItem data-testid="show-qr" onClick={handleQrOpen}>
+              <QrCodeIcon className={css.MenuIcon} />
+              Show QR Code
+            </MenuItem>
+            <Divider />
+            {embeddingStartupState !== "disabled" && (
+              <MenuItem
+                data-testid="pin-toggle"
+                disabled={!entry || isLibraryReadOnly || pinning}
+                onClick={() => {
+                  setShareAnchor(null);
+                  if (!entry) return;
+                  if (entry.isPinned) void savePin(entry.id);
+                  else {
+                    setPinError(undefined);
+                    setPinDialog({ id: entry.id, selection: topLevel });
+                  }
+                }}
+              >
+                <StarIcon filled={entry?.isPinned} className={css.MenuIcon} />
+                {entry?.isPinned ? "Remove from Favorites" : "Add to Favorites"}
+              </MenuItem>
+            )}
+            <MenuItem
+              data-testid="toggle-read"
+              disabled={!entry || isLibraryReadOnly}
+              title={
+                isLibraryReadOnly ? "This library is read-only" : undefined
+              }
+              onClick={() => {
+                setShareAnchor(null);
+                void toggleRead();
+              }}
+            >
+              <CircleIcon filled={entry?.isUnread} className={css.MenuIcon} />
+              {entry?.isUnread ? "Mark as Read" : "Mark as Unread"}
+            </MenuItem>
+            {entry && !inTrash && <Divider />}
+            {entry && !inTrash && (
+              <MenuItem
+                data-testid="move-article-to-trash"
+                disabled={libraryReadOnly || movingArticle}
+                onClick={async () => {
+                  setShareAnchor(null);
+                  focusRestoreAfterMove.current = true;
+                  const moved = await changeTrashLocation(entry.id, true);
+                  if (!moved) focusRestoreAfterMove.current = false;
+                }}
+              >
+                <TrashIcon className={css.MenuIcon} />
+                Move to Trash
+              </MenuItem>
+            )}
+          </Menu>
+
+          <span title="Article comment and bookmark">
+            <IconButton
+              data-testid="bookmark-toggle"
+              size="large"
+              onClick={(event) => {
+                if (!entry) return;
+                event.currentTarget.focus({ preventScroll: true });
+                setBookmarkAnchor({
+                  button: event.currentTarget,
+                  entryId: entry.id,
+                });
+              }}
+              disabled={!entry}
+              aria-label="Article comment and bookmark"
+              aria-haspopup="dialog"
+              aria-expanded={!!bookmarkAnchor}
+              className={cx(
+                css.BookmarkButton,
+                entry?.color && colorCss[entry.color]
+              )}
+              data-bookmark-color={entry?.color ?? undefined}
+            >
+              <BookmarkIcon small filled={!!entry?.color} />
+            </IconButton>
+          </span>
+
+          <Popover
+            transitionDuration={0}
+            open={!!bookmarkAnchor && bookmarkAnchor.entryId === entry?.id}
+            anchorEl={bookmarkAnchor?.button}
+            onClose={() => setBookmarkAnchor(null)}
+            anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+            transformOrigin={{ vertical: "top", horizontal: "center" }}
+          >
+            {bookmarkAnchor && entry?.id === bookmarkAnchor.entryId && (
+              <div
+                data-testid="bookmark-palette"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Article comment and bookmark"
+                className={css.BookmarkPopover}
+              >
+                <ArticleComment
+                  key={entry.id}
+                  entryId={entry.id}
+                  readOnly={isLibraryReadOnly}
+                />
+                <ColorSwatches
+                  record="Bookmark"
+                  color={entry.color ?? null}
+                  onChange={changeBookmark}
+                  disabled={marking || isLibraryReadOnly}
+                  allowRemove={pendingRemovalEntryId === entry.id}
+                />
+              </div>
+            )}
+          </Popover>
+        </>
+      )}
+
+      {onOpenInspector && !inTrash && (
+        <IconButton
+          title="Show article details"
+          data-testid="article-details"
+          size="large"
+          ref={inspectorOpener}
+          aria-label="Show article details"
+          aria-haspopup="dialog"
+          aria-expanded={!!inspectorOpen}
+          onClick={onOpenInspector}
+        >
+          <InfoIcon small />
+        </IconButton>
+      )}
+    </>
+  );
+
   return (
-    <div className={css.Toolbar}>
+    <div ref={toolbarRef} className={cx(css.Toolbar, twoRows && css.TwoRows)}>
       <ToolbarButtonGroup className={css.History}>
         <IconButton
           title="Back"
@@ -438,7 +728,7 @@ export function Toolbar({
           disabled={!canGoBack}
           aria-label="Back"
         >
-          <BackChevron fontSize="small" />
+          <LeftChevron thin className={css.HistoryIcon} />
         </IconButton>
 
         <ToolbarDivider />
@@ -451,7 +741,7 @@ export function Toolbar({
           disabled={!canGoForward}
           aria-label="Forward"
         >
-          <ForwardChevron fontSize="small" />
+          <RightChevron thin className={css.HistoryIcon} />
         </IconButton>
       </ToolbarButtonGroup>
 
@@ -471,7 +761,7 @@ export function Toolbar({
                   <img src={displayFavicon} alt="Show original site" />
                 </div>
               ) : (
-                <Language fontSize="small" />
+                <SiteIcon small />
               )}
             </IconButton>
 
@@ -508,273 +798,10 @@ export function Toolbar({
               </DialogActions>
             </AlertDialog>
 
-            <div className={css.ReloadAndView}>
-              {articleView && (
-                <Dropdown
-                  large
-                  className={css.ArticleView}
-                  name="article-view"
-                  data-testid="article-view"
-                  value={articleView.value}
-                  MenuProps={{ className: css.ArticleViewMenu }}
-                  SelectDisplayProps={{
-                    "aria-label": `Article view, ${articleViewLabel}`,
-                  }}
-                  renderValue={(value) => (
-                    <>
-                      {value === "reader" ? (
-                        <ArticleOutlined className={css.ArticleViewIcon} />
-                      ) : (
-                        <ShortText className={css.ArticleViewIcon} />
-                      )}
-                      <span className={css.ArticleViewLabel}>
-                        {articleViewLabel}
-                      </span>
-                    </>
-                  )}
-                  onChange={(event) => {
-                    const view = event.target.value;
-                    if (view === "summary" || view === "reader") {
-                      articleView.onChange(view);
-                    }
-                  }}
-                >
-                  <MenuItem value="summary">Summary</MenuItem>
-                  <MenuItem value="reader">Reader</MenuItem>
-                </Dropdown>
-              )}
-              {inTrash && entry && (
-                <>
-                  <span role="status" className={css.TrashStatus}>
-                    In Trash
-                  </span>
-                  <Button
-                    variant="primary"
-                    className={css.Restore}
-                    ref={restoreButtonRef}
-                    data-testid="restore-article"
-                    disabled={libraryReadOnly || movingArticle}
-                    onClick={() => void changeTrashLocation(entry.id, false)}
-                  >
-                    Restore
-                  </Button>
-                </>
-              )}
-              {!inTrash && (
-                <>
-                  {/* The native macOS tooltip is the only one. A MUI Tooltip here
-                      would stack a second one on top of it. */}
-                  <span>
-                    <IconButton
-                      data-testid="refresh"
-                      size="large"
-                      onClick={reloading ? undefined : (reload ?? undefined)}
-                      disabled={!reload || isLibraryReadOnly}
-                      title={
-                        isLibraryReadOnly
-                          ? "This library is read-only"
-                          : reloading
-                            ? "Reload in progress…"
-                            : "Reload this page"
-                      }
-                      aria-label={
-                        reloading ? "Reload in progress…" : "Reload this page"
-                      }
-                    >
-                      <Refresh
-                        fontSize="small"
-                        className={
-                          reloading ? css.ReloadIconBusy : css.ReloadIcon
-                        }
-                      />
-                    </IconButton>
-                  </span>
-                  <span role="status" className={css.ScreenReaderOnly}>
-                    {reloading ? "Reload in progress…" : ""}
-                  </span>
-                </>
-              )}
-            </div>
-
-            {!inTrash && (
-              <>
-                <IconButton
-                  title="Share"
-                  data-testid="share"
-                  ref={shareButtonRef}
-                  size="large"
-                  onClick={(event) => setShareAnchor(event.currentTarget)}
-                  disabled={!url}
-                  aria-label="Share"
-                  aria-haspopup="menu"
-                  aria-expanded={!!shareAnchor}
-                  aria-controls={shareAnchor ? "toolbar-share-menu" : undefined}
-                >
-                  <IosShare fontSize="small" />
-                </IconButton>
-
-                <Menu
-                  id="toolbar-share-menu"
-                  anchorEl={shareAnchor}
-                  open={!!shareAnchor}
-                  onClose={() => setShareAnchor(null)}
-                  transitionDuration={0}
-                  slotProps={{ list: { "aria-label": "Share" } }}
-                >
-                  <MenuItem
-                    data-testid="open-browser"
-                    onClick={handleOpenInBrowser}
-                  >
-                    <OpenInNew fontSize="small" sx={{ mr: 1 }} />
-                    Open in Default Browser
-                  </MenuItem>
-                  <MenuItem data-testid="show-qr" onClick={handleQrOpen}>
-                    <QrCode2 fontSize="small" sx={{ mr: 1 }} />
-                    Show QR Code
-                  </MenuItem>
-                  <Divider />
-                  {embeddingStartupState !== "disabled" && (
-                    <MenuItem
-                      data-testid="pin-toggle"
-                      disabled={!entry || isLibraryReadOnly || pinning}
-                      onClick={() => {
-                        setShareAnchor(null);
-                        if (!entry) return;
-                        if (entry.isPinned) void savePin(entry.id);
-                        else {
-                          setPinError(undefined);
-                          setPinDialog({ id: entry.id, selection: topLevel });
-                        }
-                      }}
-                    >
-                      {entry?.isPinned ? (
-                        <PushPin
-                          fontSize="small"
-                          color="primary"
-                          sx={{ mr: 1 }}
-                        />
-                      ) : (
-                        <PushPinOutlined fontSize="small" sx={{ mr: 1 }} />
-                      )}
-                      {entry?.isPinned
-                        ? "Remove from Favorites"
-                        : "Add to Favorites"}
-                    </MenuItem>
-                  )}
-                  <MenuItem
-                    data-testid="toggle-read"
-                    disabled={!entry || isLibraryReadOnly}
-                    title={
-                      isLibraryReadOnly
-                        ? "This library is read-only"
-                        : undefined
-                    }
-                    onClick={() => {
-                      setShareAnchor(null);
-                      void toggleRead();
-                    }}
-                  >
-                    {entry?.isUnread ? (
-                      <Circle fontSize="small" color="primary" sx={{ mr: 1 }} />
-                    ) : (
-                      <CircleOutlined fontSize="small" sx={{ mr: 1 }} />
-                    )}
-                    {entry?.isUnread ? "Mark as Read" : "Mark as Unread"}
-                  </MenuItem>
-                  {entry && !inTrash && <Divider />}
-                  {entry && !inTrash && (
-                    <MenuItem
-                      data-testid="move-article-to-trash"
-                      disabled={libraryReadOnly || movingArticle}
-                      onClick={async () => {
-                        setShareAnchor(null);
-                        focusRestoreAfterMove.current = true;
-                        const moved = await changeTrashLocation(entry.id, true);
-                        if (!moved) focusRestoreAfterMove.current = false;
-                      }}
-                    >
-                      <DeleteOutlined fontSize="small" sx={{ mr: 1 }} />
-                      Move to Trash
-                    </MenuItem>
-                  )}
-                </Menu>
-
-                <span title="Article comment and bookmark">
-                  <IconButton
-                    data-testid="bookmark-toggle"
-                    size="large"
-                    onClick={(event) => {
-                      if (!entry) return;
-                      event.currentTarget.focus({ preventScroll: true });
-                      setBookmarkAnchor({
-                        button: event.currentTarget,
-                        entryId: entry.id,
-                      });
-                    }}
-                    disabled={!entry}
-                    aria-label="Article comment and bookmark"
-                    aria-haspopup="dialog"
-                    aria-expanded={!!bookmarkAnchor}
-                    className={cx(
-                      css.BookmarkButton,
-                      entry?.color && colorCss[entry.color]
-                    )}
-                    data-bookmark-color={entry?.color ?? undefined}
-                  >
-                    <Bookmark fontSize="small" />
-                  </IconButton>
-                </span>
-
-                <Popover
-                  transitionDuration={0}
-                  open={
-                    !!bookmarkAnchor && bookmarkAnchor.entryId === entry?.id
-                  }
-                  anchorEl={bookmarkAnchor?.button}
-                  onClose={() => setBookmarkAnchor(null)}
-                  anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-                  transformOrigin={{ vertical: "top", horizontal: "center" }}
-                >
-                  {bookmarkAnchor && entry?.id === bookmarkAnchor.entryId && (
-                    <div
-                      data-testid="bookmark-palette"
-                      role="dialog"
-                      aria-modal="true"
-                      aria-label="Article comment and bookmark"
-                      className={css.BookmarkPopover}
-                    >
-                      <ArticleComment
-                        key={entry.id}
-                        entryId={entry.id}
-                        readOnly={isLibraryReadOnly}
-                      />
-                      <ColorSwatches
-                        record="Bookmark"
-                        color={entry.color ?? null}
-                        onChange={changeBookmark}
-                        disabled={marking || isLibraryReadOnly}
-                        allowRemove={pendingRemovalEntryId === entry.id}
-                      />
-                    </div>
-                  )}
-                </Popover>
-              </>
-            )}
-
-            {onOpenInspector && !inTrash && (
-              <IconButton
-                title="Show article details"
-                data-testid="article-details"
-                size="large"
-                ref={inspectorOpener}
-                aria-label="Show article details"
-                aria-haspopup="dialog"
-                aria-expanded={!!inspectorOpen}
-                onClick={onOpenInspector}
-              >
-                <InfoOutlined fontSize="small" />
-              </IconButton>
-            )}
+            {actionsPlace === "address bar" && viewSelect}
+            {actionsPlace === "address bar" && trashStatus}
+            {reloadButton}
+            {actionsPlace === "address bar" && articleActions}
             {articleLoad && <ArticleLoadProgress load={articleLoad} />}
           </ToolbarCapsule>
 
@@ -867,13 +894,36 @@ export function Toolbar({
               aria-describedby="search-opens-pane"
               disabled={embeddingStartupState !== "available"}
             >
-              <Search fontSize="small" />
+              <SearchIcon small />
             </ToolbarCircleButton>
             <span id="search-opens-pane" className={css.VisuallyHidden}>
               Opens search pane
             </span>
           </span>
         </Collapse>
+      )}
+
+      {drawerActions &&
+        createPortal(
+          <>
+            {viewSelect}
+            {trashStatus}
+            {articleActions}
+          </>,
+          drawerActions
+        )}
+
+      {actionsPlace === "row" && (
+        <ToolbarCapsule
+          className={css.ArticleActions}
+          data-testid="article-actions"
+        >
+          {viewSelect}
+          <div className={css.ArticleActionsEnd}>
+            {trashStatus}
+            {articleActions}
+          </div>
+        </ToolbarCapsule>
       )}
     </div>
   );

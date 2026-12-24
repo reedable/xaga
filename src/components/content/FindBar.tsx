@@ -1,8 +1,10 @@
-import { ArrowDownward, ArrowUpward, Close } from "@mui/icons-material";
 import { InputBase, Paper, Typography } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
+import { LeftChevron, RightChevron } from "../icons/Chevrons";
+import { CloseIcon } from "../icons/CloseIcon";
 import { useEffect, useRef } from "react";
 import cx from "../../utils/cx";
+import { LITERAL_INPUT } from "../../utils/literalInput";
 import css from "./FindBar.module.css";
 
 interface FindBarProps {
@@ -49,7 +51,11 @@ export function FindBar({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder="Find in article"
-        inputProps={{ "aria-label": "Find in article", name: "article-find" }}
+        inputProps={{
+          ...LITERAL_INPUT,
+          "aria-label": "Find in article",
+          name: "article-find",
+        }}
         className={cx(css.Input, noResults && css.InputNoResults)}
       />
 
@@ -68,7 +74,7 @@ export function FindBar({
         disabled={total === 0}
         aria-label="Previous match"
       >
-        <ArrowUpward fontSize="inherit" />
+        <LeftChevron small />
       </IconButton>
 
       <IconButton
@@ -78,7 +84,7 @@ export function FindBar({
         disabled={total === 0}
         aria-label="Next match"
       >
-        <ArrowDownward fontSize="inherit" />
+        <RightChevron small />
       </IconButton>
 
       <IconButton
@@ -87,7 +93,7 @@ export function FindBar({
         onClick={onClose}
         aria-label="Close find bar"
       >
-        <Close fontSize="inherit" />
+        <CloseIcon small />
       </IconButton>
     </Paper>
   );

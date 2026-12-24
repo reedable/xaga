@@ -1,5 +1,5 @@
-import { ChevronRight } from "@mui/icons-material";
 import { Collapse, List, Menu, MenuItem, Typography } from "@mui/material";
+import { RightChevron } from "../icons/Chevrons";
 import { ToggleButton } from "../controls/ToggleButton";
 import {
   Children,
@@ -197,7 +197,7 @@ export default function ExpandableList({
                 {formatCount(count)}
               </span>
             )}
-            <ChevronRight className={css.ChevronIcon} />
+            <RightChevron className={css.ChevronIcon} />
           </span>
         </ToggleButton>
       </div>

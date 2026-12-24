@@ -136,6 +136,12 @@ test("Restore is the same height as the Reader menu and takes the accent fill", 
     (await locator.boundingBox())!.height;
   const view = page.getByTestId("article-view");
   expect(await height(restore)).toBeCloseTo(await height(view), 1);
+  // Its ends are round, as the address bar's are.
+  expect(
+    await restore.evaluate((element) =>
+      parseFloat(getComputedStyle(element).borderRadius)
+    )
+  ).toBeGreaterThanOrEqual((await height(restore)) / 2);
   expect(
     await restore.evaluate((element) => getComputedStyle(element).fontSize)
   ).toBe(

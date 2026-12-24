@@ -1,6 +1,4 @@
-import { ChevronRight } from "@mui/icons-material";
 import {
-  Alert,
   Collapse,
   useMediaQuery,
   DialogActions,
@@ -10,6 +8,8 @@ import {
   Menu,
   MenuItem,
 } from "@mui/material";
+import { Alert } from "../controls/Alert";
+import { RightChevron } from "../icons/Chevrons";
 import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { DialogForm, FormRow } from "../controls/DialogForm";
@@ -308,12 +308,7 @@ export default function ShortcutTree({
                 aria-disabled={!!filter.trim()}
                 aria-expanded={!!isOpen}
               >
-                <ChevronRight
-                  sx={{
-                    transform: isOpen ? "rotate(90deg)" : undefined,
-                    fontSize: "1rem",
-                  }}
-                />
+                <RightChevron className={css.GroupChevron} />
                 <span className={css.GroupTitle} title={node.title}>
                   <HighlightedName name={node.title} />
                 </span>

@@ -13,6 +13,7 @@ import {
 
 const garden = "A garden for every season";
 const water = "Following the water";
+const summary = "Small observations";
 const downloaded = "Downloaded garden body.";
 
 const view = (page: Page) => page.locator('input[name="article-view"]');
@@ -78,9 +79,11 @@ for (const recording of [true, false]) {
     if (recording) await recordHistory(page);
     await open(page, "missing-body-failure");
     await openArticle(page, garden);
+    await expect(body(page)).toContainText(summary);
     await chooseView(page, "reader");
-    // The first download fails and leaves the article open without a body.
+    // The first download fails, so the summary takes the place of the body.
     await expect(page.getByRole("alert").first()).toBeVisible();
+    await expect(body(page)).toContainText(summary);
     await expect(body(page)).not.toContainText(downloaded);
     await openArticle(page, water);
     await control(page, "button", "back").click();

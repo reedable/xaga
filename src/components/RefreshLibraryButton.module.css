@@ -1,0 +1,5 @@
+/* The window title bar overlaps the toolbar. Keep the button above it. */
+.RefreshLibrary {
+  position: relative;
+  z-index: 10;
+}

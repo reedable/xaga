@@ -84,7 +84,7 @@ Show Sidebar preference, opens the Tags section, and moves focus to it
 (`showTagsInSidebar` in `ReadingPaneContext`). Both are absent when the picker is
 read-only or the library has no tags.
 
-`TAG_NAME_INPUT` turns off the system's completion, correction, capitalization,
+`LITERAL_INPUT` turns off the system's completion, correction, capitalization,
 and spell checking in every field that takes a tag name.
 
 Chips are grouped after the search text filters the tags. A character is a

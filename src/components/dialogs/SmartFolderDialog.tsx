@@ -1,7 +1,5 @@
 import {
-  Alert,
   Autocomplete,
-  Chip,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -9,6 +7,8 @@ import {
   TextField,
   useMediaQuery,
 } from "@mui/material";
+import { Alert } from "../controls/Alert";
+import { Token } from "../controls/Token";
 import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { DialogForm, FormHelp, FormRow } from "../controls/DialogForm";
@@ -29,12 +29,9 @@ import {
   type SmartFolderCriteria,
   type SmartFolderMatch,
 } from "../../smartFolders";
-import {
-  TAG_NAME_INPUT,
-  sortTagsByName,
-  tagNameComparison,
-} from "../../utils/tags";
-import { PopUpChevrons } from "../Dropdown";
+import { sortTagsByName, tagNameComparison } from "../../utils/tags";
+import { LITERAL_INPUT } from "../../utils/literalInput";
+import { UpDownChevron } from "../icons/Chevrons";
 import SegmentedControl from "../SegmentedControl";
 import DeleteAlert from "./DeleteAlert";
 import ShortcutDestination, {
@@ -163,7 +160,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
         // Its clear button would sit against the arrows; `match` has one.
         disableClearable
         id={id}
-        popupIcon={<PopUpChevrons fontSize="small" />}
+        popupIcon={<UpDownChevron small />}
         fullWidth
         size="small"
         disabled={disabled}
@@ -187,9 +184,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
         renderValue={(values, getItemProps) =>
           values.map((option, index) => {
             const { key, ...props } = getItemProps({ index });
-            return (
-              <Chip key={key} {...props} label={option.title} size="small" />
-            );
+            return <Token key={key} {...props} label={option.title} />;
           })
         }
         // Enter chooses a highlighted suggestion; it does not save the folder.
@@ -203,7 +198,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
             placeholder={selected.length ? undefined : placeholder}
             slotProps={{
               ...params.slotProps,
-              htmlInput: { ...params.slotProps.htmlInput, ...TAG_NAME_INPUT },
+              htmlInput: { ...params.slotProps.htmlInput, ...LITERAL_INPUT },
             }}
           />
         )}

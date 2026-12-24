@@ -7,6 +7,7 @@ import {
   DialogContentText,
   DialogTitle,
   LinearProgress,
+  Typography,
 } from "@mui/material";
 import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
@@ -60,6 +61,8 @@ interface ArticleReaderProps {
     opener?: HTMLElement
   ) => void;
   inspectedAnnotationId?: string;
+  /** The user stopped the download of the body. */
+  loadingStopped?: boolean;
   onArticleOpened?: (entryId: string, shownView: HtmlReaderView) => void;
 }
 
@@ -72,6 +75,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       unsavedArticle,
       onOpenInspector,
       inspectedAnnotationId,
+      loadingStopped = false,
       onArticleOpened,
     },
     ref
@@ -94,6 +98,8 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     const [summaryHtml, setSummaryHtml] = useState<string | null>(null);
     const [inTrash, setInTrash] = useState(false);
     const [contentHtml, setContentHtml] = useState<string | null>(null);
+    // Without a body, `contentHtml` has only the title.
+    const [hasBody, setHasBody] = useState(true);
     const contentRevision = useRef(0);
     const bylineRef = useRef<(ReaderByline & { articleId: string }) | null>(
       null
@@ -104,8 +110,9 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       if (htmlReaderView === "summary") {
         return summaryHtml ?? (savedArticle ? contentHtml : null) ?? "";
       }
+      if (!hasBody) return (summaryHtml || contentHtml) ?? "";
       return (contentHtml || summaryHtml) ?? "";
-    }, [contentHtml, htmlReaderView, savedArticle, summaryHtml]);
+    }, [contentHtml, hasBody, htmlReaderView, savedArticle, summaryHtml]);
 
     const {
       annotations,
@@ -263,6 +270,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           setAnnotationsFromArticle(article);
           setSummaryHtml(summaryHtml);
           setContentHtml(contentHtml);
+          setHasBody(!!article.content);
           if (conflictedId) return;
           onArticleOpened?.(article.id, htmlReaderView);
           if (
@@ -368,6 +376,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         );
       setSummaryHtml(article.summary ? await render(article.summary) : null);
       setContentHtml(await render(article.content, true));
+      setHasBody(!!article.content);
     }, [
       entryId,
       htmlReaderStyle,
@@ -474,22 +483,33 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
               </Collapse>
             </div>
 
-            {(summaryHtml || contentHtml) && (
-              <HtmlReader
-                className={cx(className)}
-                html={html}
-                authors={authors}
-                readOnly={inTrash}
-                entryId={entryId}
-                annotations={annotations}
-                annotationId={annotationId}
-                onClickLink={selectUrl}
-                onOpenInspector={onOpenInspector}
-                inspectedAnnotationId={inspectedAnnotationId}
-                onSaveAnnotation={saveAnnotation}
-                onReplaceAnnotation={replaceAnnotation}
-                onRemoveAnnotation={removeAnnotation}
-              />
+            {loadingStopped && !hasBody && !summaryHtml ? (
+              <Typography
+                role="status"
+                variant="body2"
+                color="text.disabled"
+                className={css.Stopped}
+              >
+                Loading stopped.
+              </Typography>
+            ) : (
+              (summaryHtml || contentHtml) && (
+                <HtmlReader
+                  className={cx(className)}
+                  html={html}
+                  authors={authors}
+                  readOnly={inTrash}
+                  entryId={entryId}
+                  annotations={annotations}
+                  annotationId={annotationId}
+                  onClickLink={selectUrl}
+                  onOpenInspector={onOpenInspector}
+                  inspectedAnnotationId={inspectedAnnotationId}
+                  onSaveAnnotation={saveAnnotation}
+                  onReplaceAnnotation={replaceAnnotation}
+                  onRemoveAnnotation={removeAnnotation}
+                />
+              )
             )}
           </div>
         </div>

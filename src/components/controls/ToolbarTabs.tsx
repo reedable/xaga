@@ -1,11 +1,11 @@
 import { ButtonBase } from "@mui/material";
-import type { SvgIconComponent } from "@mui/icons-material";
+import type { ComponentType } from "react";
 import css from "./ToolbarTabs.module.css";
 
 export interface ToolbarTab {
   id: string;
   label: string;
-  Icon: SvgIconComponent;
+  Icon: ComponentType<{ className?: string }>;
   testId?: string;
 }
 

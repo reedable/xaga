@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from "react";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
-import { Refresh, SettingsOutlined } from "@mui/icons-material";
 import {
   Collapse,
   Fade,
@@ -37,6 +36,8 @@ import {
   shortcutIcon,
 } from "../collectionIcons";
 import Dropdown from "../Dropdown";
+import { GearIcon } from "../icons/GearIcon";
+import { RefreshLibraryButton } from "../RefreshLibraryButton";
 import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import css from "./EntityList.module.css";
 import TopicSortButton from "./TopicSortButton";
@@ -151,7 +152,7 @@ export function EntityListHeader({
           size="large"
           onClick={edit.run}
         >
-          <SettingsOutlined fontSize="small" />
+          <GearIcon small />
         </IconButton>
       )}
     </ToolbarButtonGroup>
@@ -228,31 +229,14 @@ export function EntityListHeader({
           >
             <SidebarAddControl className={css.AddButton} actions={addActions} />
 
-            <span
-              title={
-                readOnly && tagIds === undefined && !smartFolderId
-                  ? "This library is read-only"
-                  : "Refresh library"
-              }
-              className={css.RefreshControl}
-            >
-              <IconButton
-                className={cx(
-                  css.RefreshButton,
-                  refreshSpin && css.RefreshLoading
-                )}
-                size="large"
-                data-testid="refresh-collection"
-                aria-label="Refresh library"
-                disabled={
-                  tagIds === undefined &&
-                  ((readOnly && !smartFolderId) || refreshSpin || loadingFeeds)
-                }
-                onClick={handleRefresh}
-              >
-                <Refresh fontSize="small" />
-              </IconButton>
-            </span>
+            <RefreshLibraryButton
+              data-testid="refresh-collection"
+              refreshing={refreshSpin}
+              readOnly={readOnly && tagIds === undefined && !smartFolderId}
+              // A Tag list reads the library again without a refresh.
+              disabled={tagIds === undefined && (refreshSpin || loadingFeeds)}
+              onClick={() => void handleRefresh()}
+            />
 
             <SidebarToggle className={css.ToggleButton} />
           </ToolbarButtonGroup>

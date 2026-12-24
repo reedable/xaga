@@ -57,7 +57,7 @@ it("emits the Xaga reader's bounded compact-title treatment", () => {
   expect(compact).toContain("max-height: round(up, 20vh, 1lh);");
   expect(compact).toContain("overflow-y: hidden;");
   expect(compact).toContain(
-    "@media (prefers-reduced-motion: no-preference) { position: sticky; top: 0; }"
+    "@media (prefers-reduced-motion: no-preference) and (height > 20rem) { position: sticky; top: 0; }"
   );
   expect(compact).toContain("animation-name: header__h1--scale;");
   expect(compact).toContain("animation-timeline: scroll(nearest);");
@@ -67,7 +67,7 @@ it("emits the Xaga reader's bounded compact-title treatment", () => {
     "body>header>.xaga-reader-heading>h1::after, body>header>h1[aria-hidden]::after { border-top: 2px solid transparent; content: ''; display: block; height: 3px; }"
   );
   expect(compact).toContain(
-    "body>header>h1[aria-hidden] { display: none; @media (prefers-reduced-motion: no-preference) { display: block;"
+    "body>header>h1[aria-hidden] { display: none; @media (prefers-reduced-motion: no-preference) and (height > 20rem) { display: block;"
   );
   // The header makes no box, so the sticky heading inside it is positioned
   // against the whole document rather than only the header's own extent.

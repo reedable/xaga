@@ -1,4 +1,4 @@
-import { ArrowDropDown, Close } from "@mui/icons-material";
+import { ClearIcon } from "./icons/ClearIcon";
 import {
   Autocomplete,
   InputAdornment,
@@ -11,11 +11,12 @@ import {
 import { useId, useRef, useState, type Ref } from "react";
 import type { Tag } from "../domain";
 import {
-  TAG_NAME_INPUT,
   groupTagsByFirstCharacter,
   tagGroupLabel,
   textBeforeTag,
 } from "../utils/tags";
+import { LITERAL_INPUT } from "../utils/literalInput";
+import { DownChevron } from "./icons/Chevrons";
 import { Button } from "./controls/Button";
 import { IconButton } from "./controls/IconButton";
 import { TagChip } from "./TagChip";
@@ -91,7 +92,7 @@ export default function TagTextFilter({
         ...params?.slotProps,
         htmlInput: {
           ...params?.slotProps.htmlInput,
-          ...TAG_NAME_INPUT,
+          ...LITERAL_INPUT,
           "aria-label": label,
           name,
         },
@@ -109,7 +110,7 @@ export default function TagTextFilter({
                 }}
                 edge="end"
               >
-                <Close className={css.ClearIcon} />
+                <ClearIcon className={css.ClearIcon} />
               </IconButton>
             </InputAdornment>
           ) : null,
@@ -170,7 +171,7 @@ export default function TagTextFilter({
               disabled={!groups.length}
               onClick={() => setMenuAnchor(field.current)}
             >
-              <ArrowDropDown />
+              <DownChevron className={css.MenuIcon} />
             </IconButton>
             <Menu
               id={menuId}
@@ -224,6 +225,7 @@ export default function TagTextFilter({
           <Button
             data-testid="clear-filter-tags"
             size="small"
+            capsule
             className={css.ClearTags}
             onClick={() => {
               onTagIdsChange([]);

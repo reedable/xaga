@@ -1,10 +1,10 @@
 import {
-  Alert,
   DialogActions,
   DialogContent,
   DialogTitle,
   TextField,
 } from "@mui/material";
+import { Alert } from "../controls/Alert";
 import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { DialogForm, FormRow } from "../controls/DialogForm";

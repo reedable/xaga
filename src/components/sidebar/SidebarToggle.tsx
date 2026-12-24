@@ -1,25 +1,7 @@
-import { SvgIcon, type SvgIconProps } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
+import { SidebarIcon } from "../icons/SidebarIcon";
 import { useEffect, useRef } from "react";
 import { useAppearance } from "../../hooks/useAppearance";
-
-/** A window with a panel down its left edge, as in the macOS Sidebar button. */
-function SidebarIcon(props: SvgIconProps) {
-  return (
-    <SvgIcon {...props} viewBox="0 0 24 24">
-      <g
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <rect x="3" y="4.5" width="18" height="15" rx="3" />
-        <path d="M9.5 4.5v15M5.75 8.75h0.5M5.75 12h0.5" />
-      </g>
-    </SvgIcon>
-  );
-}
 
 /** The Sidebar button group and the List View button group each hold a toggle.
  *  The hidden Sidebar stays mounted, but inert, while it slides away. A press
@@ -67,7 +49,7 @@ export default function SidebarToggle({ className }: { className?: string }) {
         setShowSidebar(!showSidebar);
       }}
     >
-      <SidebarIcon fontSize="small" />
+      <SidebarIcon small />
     </IconButton>
   );
 }

@@ -1111,14 +1111,14 @@ const TRAINING = {
         paragraphs: [
           "Start with an interface that works without animation. In Xaga, base styles must show a complete, usable state. Add animation only inside `prefers-reduced-motion: no-preference`, the CSS query that matches when the user has not requested reduced motion.",
           "This order matters. If a browser does not support the query, it keeps the static base styles. If you animate by default and disable animation only for reduced motion, an unsupported query can leave animation running.",
-          "The reload control shows how to apply the rule: its base styles disable animation, the query adds spinning, and its title and screen-reader status still say “Reload in progress...”. Apply the same approach to drawer movement, tab transitions, and animations supplied by component libraries.",
+          "The library’s Refresh button shows how to apply the rule: its base styles have no animation, the query adds spinning, and its title still says “Refresh in progress…”. Apply the same approach to drawer movement, tab transitions, and animations supplied by component libraries.",
         ],
         example:
-          "Turn off motion and activate Reload. The user should still know that work is in progress. The static status text must provide that information without relying on a spinning icon.",
+          "Turn off motion and refresh the library. The user should still know that work is in progress. The disabled button and its title must provide that information without relying on a spinning icon.",
         questions: [
           {
             prompt:
-              "You add a busy animation to Xaga’s Reload control. Which CSS approach follows the motion convention?",
+              "You add a busy animation to Xaga’s Refresh button. Which CSS approach follows the motion convention?",
             answers: [
               {
                 text: "Start without animation and enable it only inside `prefers-reduced-motion: no-preference`.",
@@ -1142,10 +1142,10 @@ const TRAINING = {
           },
           {
             prompt:
-              "The user has requested reduced motion, so Reload does not spin. How should they know it is still running?",
+              "The user has requested reduced motion, so Refresh does not spin. How should they know it is still running?",
             answers: [
               {
-                text: "Status text should explain that reload is in progress, including feedback for screen readers.",
+                text: "The disabled button and its title should explain that a refresh is in progress.",
                 feedback: "Motion cannot be the only communication channel.",
                 correct: true,
               },
@@ -1169,8 +1169,8 @@ const TRAINING = {
             path: "../conventions/interface/motion.md",
           },
           {
-            title: "Reload icon implementation",
-            path: "../../src/components/content/Toolbar.module.css",
+            title: "Refresh button",
+            path: "../../src/components/controls/RefreshButton.tsx",
           },
           {
             title: "Inspector motion and focus",

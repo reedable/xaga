@@ -1,3 +1,7 @@
+.Box {
+  font-size: 1rem;
+}
+
 .Off,
 .On {
   stroke-width: 1;

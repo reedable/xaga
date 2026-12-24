@@ -10,6 +10,7 @@
     border-radius: 0;
     color: var(--text-secondary);
     flex: 1;
+    font-weight: 600;
     height: 2.5rem;
     justify-content: flex-start;
     min-width: 0;
@@ -21,7 +22,7 @@
     .Label {
       flex: 1;
       font-size: 0.8125rem;
-      font-weight: 600;
+      font-weight: inherit;
       letter-spacing: normal;
       line-height: 1.5;
       min-width: 0;

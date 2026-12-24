@@ -5,7 +5,8 @@ import {
   CheckboxMixedIcon,
   CheckboxOffIcon,
   CheckboxOnIcon,
-} from "../components/controls/CheckboxIcons";
+} from "../components/icons/CheckboxIcons";
+import { checkmarkMask } from "../components/icons/checkmark";
 import { buttonVariantStyles } from "./buttonVariants";
 
 /**
@@ -78,7 +79,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
       MuiCssBaseline: {
         styleOverrides: {
           // MUI's `antialiased` draws text about 25% thinner than macOS does.
-          html: { WebkitFontSmoothing: "auto" },
+          html: { WebkitFontSmoothing: "auto", "--checkmark": checkmarkMask },
         },
       },
       MuiPaper: {
@@ -122,7 +123,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
             "&&:hover, &&.Mui-focusVisible": {
               backgroundColor: "var(--control-accent)",
               color: "var(--on-accent)",
-              "& .MuiListItemIcon-root.MuiListItemIcon-root.MuiListItemIcon-root, & .MuiSvgIcon-root.MuiSvgIcon-root.MuiSvgIcon-root":
+              "& .MuiListItemIcon-root.MuiListItemIcon-root.MuiListItemIcon-root, & svg":
                 { color: "inherit" },
             },
             ".MuiList-root:has(> .Mui-focusVisible) > &&:hover:not(.Mui-focusVisible)":
@@ -195,34 +196,6 @@ export function createAppTheme(mode: ThemeMode): Theme {
             "[data-alert] &, [data-alert] .MuiDialogTitle-root + &": {
               padding: "0 var(--space-alert-inset) var(--space-alert-actions)",
             },
-            "& .MuiAlert-root, & .MuiAlertTitle-root": { fontSize: "inherit" },
-          },
-        },
-      },
-      // Drawn as a macOS notification: a neutral panel where only the icon has the
-      // color of the severity.
-      MuiSnackbar: {
-        styleOverrides: {
-          root: {
-            "& .MuiAlert-root": {
-              backgroundColor: "var(--system-alert-background)",
-              borderRadius: "1rem",
-              boxShadow: "var(--popover-shadow)",
-              color: "var(--text-primary)",
-              fontSize: "0.8125rem",
-              lineHeight: 1.25,
-              padding: "var(--space-row) var(--space-title)",
-              width:
-                "min(var(--width-notification), 100vw - 2 * var(--space-inset))",
-            },
-            "& .MuiAlert-message": { flex: 1, overflowWrap: "anywhere" },
-            "& .MuiAlert-colorError .MuiAlert-icon": {
-              color: "var(--destructive)",
-            },
-            "& .MuiAlert-colorWarning .MuiAlert-icon": {
-              color: "var(--warning)",
-            },
-            "& .MuiAlert-colorInfo .MuiAlert-icon": { color: "var(--accent)" },
           },
         },
       },
@@ -269,7 +242,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
       MuiButton: {
         styleOverrides: {
           // As in macOS 27, small and regular buttons are rounded rectangles
-          // and large ones are capsules.
+          // and large ones are capsules. `capsule` rounds the others.
           root: {
             borderRadius: "var(--radius-control)",
             lineHeight: 1.25,
@@ -278,6 +251,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
             border: "0.0625rem solid transparent",
             boxShadow: "none",
             ...buttonVariantStyles,
+            "&[data-capsule]": { borderRadius: "var(--radius-capsule)" },
           },
           sizeSmall: buttonPadding.small,
           sizeMedium: buttonPadding.medium,
@@ -337,7 +311,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
             padding: "0.25rem",
             "&:hover": { backgroundColor: "transparent" },
             "&.Mui-disabled": { opacity: 0.5 },
-            "&.Mui-focusVisible .MuiSvgIcon-root": {
+            "&.Mui-focusVisible svg": {
               borderRadius: "0.25rem",
               outline: "0.1875rem solid var(--focus-ring)",
             },

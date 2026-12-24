@@ -1,4 +1,4 @@
-import { Circle } from "@mui/icons-material";
+import { CircleIcon } from "../icons/CircleIcon";
 import {
   Collapse,
   LinearProgress,
@@ -209,7 +209,11 @@ export function SearchResultList({
                   secondary={
                     <>
                       {isEntry(entity) && entity.isUnread && (
-                        <Circle className={css.UnreadIcon} color="primary" />
+                        <CircleIcon
+                          filled
+                          className={css.UnreadIcon}
+                          data-testid="unread-icon"
+                        />
                       )}
                       <span>{formatByline(entity)}</span>
                     </>

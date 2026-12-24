@@ -166,8 +166,9 @@ Unavailable”.
 
 ## Notifications
 
-A notification is a neutral panel. Only its icon has the color of the severity.
-The theme draws every `Alert` in a `Snackbar` this way, at the
+`Alert` (`src/components/controls/Alert.tsx`) shows a message within a view. Only
+its icon has the color of the severity. Set `notification` on an `Alert` in a
+`Snackbar` to draw it as a macOS notification: a neutral raised panel at the
 `--width-notification` width. An error sits at the bottom of the window, and
 moves to the top while a dialog is open so that it stays clear of the dialog's
 buttons. It is hidden while its own details are open.
@@ -197,6 +198,26 @@ component builds its own `Select`, `NativeSelect`, or `TextField select`.
 `Autocomplete` fields are text-filtered comboboxes, not dropdowns, and are
 outside this rule.
 
+## Icons
+
+The icons Xaga draws are in `src/components/icons`. Each one draws inside
+`Icon`, which does not depend on MUI.
+
+- Draw an outline symbol inside `Outline`, which sets the line shared by the
+  toolbar icons.
+- Draw a symbol once. If two icons share a shape, build both from it.
+- An icon is as large as its font size and has the color of the text around it.
+  Set the size with `small` or a class at the call site. A new size does not
+  need a new icon.
+- An icon's line is as heavy as the text around it. Set `font-weight` on the
+  element that holds both the icon and its label, not on the label alone. The
+  build repeats each `font-weight` as `--font-weight`, and `Icon.module.css` sets
+  every line from it. Write the weight as `font-weight`, not in a `font`
+  shorthand.
+- A part that would blur when heavier, such as the slats of the trash can, sets
+  its own `strokeWidth`.
+- `Icon` is hidden from assistive technology. Name the control that holds it.
+
 ## Buttons
 
 Every button comes from `src/components/controls`: `Button`, `IconButton`,
@@ -211,10 +232,14 @@ module.
 - `Button` and `ToggleButton` text sizes match the macOS 27 push-button control
   sizes small, regular, and large: heights of `1.25rem`, `1.5rem`, and
   `1.75rem`, with `0.8125rem` text from regular up.
+- `RefreshButton` is an `IconButton` whose icon turns while something refreshes.
+  See [motion](motion.md).
 - `IconButton` is square at `1.5rem` (`small`), `1.75rem` (`medium`), and
   `2.25rem` (`large`). Toolbar buttons use `large`, which is `--toolbar-control-size`.
 - Small and regular buttons are rounded rectangles and large ones are capsules,
-  as in macOS 27.
+  as in macOS 27. Set `capsule` to round the ends of a small or regular
+  `Button` that is inside a capsule or beside chips, such as Restore in the
+  address bar. Do not set a button's radius at the call site.
 - A button has a flat fill and no ripple, hover change, or bold text. It darkens
   while pressed, turns neutral while disabled, and shows an accent ring when the keyboard
   focuses it. Buttons and dropdowns have an outline only with increased contrast.

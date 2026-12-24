@@ -1,36 +1,31 @@
-import {
-  DeleteOutlined,
-  ErrorOutlined,
-  Feed,
-  FolderOutlined,
-  History,
-  Language,
-  LocalOffer,
-  Newspaper,
-  RssFeed,
-  SavedSearch,
-  WarningAmberOutlined,
-} from "@mui/icons-material";
 import type { ElementType } from "react";
 import { isEntry, isFeed, isSite, isTopic } from "../types";
+import { CategoriesIcon } from "./icons/CategoriesIcon";
+import { ClockIcon } from "./icons/ClockIcon";
+import { GlobeIcon } from "./icons/GlobeIcon";
+import { FolderIcon, SmartFolderIcon } from "./icons/FolderIcons";
+import { PageIcon, PagesIcon } from "./icons/PageIcons";
+import { RssIcon } from "./icons/RssIcon";
+import { TagIcon } from "./icons/TagIcon";
+import { TrashSymbol } from "./icons/TrashSymbol";
+import { WarningCircleIcon, WarningTriangleIcon } from "./icons/WarningIcons";
 import type { ShortcutTarget } from "../utils/projectPinTree";
 
 /** The icon of each kind of collection, shared by the Sidebar and the
  *  collection dropdown so a collection looks the same in both. */
-export const AllItemsIcon = Newspaper;
-export const ArticleIcon = Newspaper;
-export const FeedIcon = RssFeed;
-export const FolderIcon = FolderOutlined;
-export const HistoryIcon = History;
-export const MissingIcon = WarningAmberOutlined;
-export const SiteIcon = Language;
-export const TagIcon = LocalOffer;
-export const TopicIcon = Feed;
-export const TrashIcon = DeleteOutlined;
+export { FolderIcon, TagIcon };
+export const AllItemsIcon = PagesIcon;
+export const ArticleIcon = PageIcon;
+export const FeedIcon = RssIcon;
+export const HistoryIcon = ClockIcon;
+export const MissingIcon = WarningTriangleIcon;
+export const SiteIcon = GlobeIcon;
+export const TopicIcon = CategoriesIcon;
+export const TrashIcon = TrashSymbol;
 
 export function shortcutIcon(target: ShortcutTarget): ElementType {
   if (target.__kind === "smart-folder")
-    return target.unavailable ? ErrorOutlined : SavedSearch;
+    return target.unavailable ? WarningCircleIcon : SmartFolderIcon;
   if (target.__kind === "history") return HistoryIcon;
   if (target.__kind === "tag") return TagIcon;
   if (isSite(target)) return SiteIcon;

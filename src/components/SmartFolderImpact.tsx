@@ -1,4 +1,5 @@
-import { Alert, AlertTitle } from "@mui/material";
+import { Alert } from "./controls/Alert";
+import css from "./SmartFolderImpact.module.css";
 import type { SmartFolder } from "../smartFolders";
 
 /** What happens to the folders' Tag criteria when a Tag is retired. */
@@ -44,12 +45,9 @@ export default function SmartFolderImpact({
       <Alert
         severity="warning"
         data-testid="smart-folder-impact"
-        sx={{ mt: 2 }}
+        className={css.Impact}
+        heading="These Smart Folders will need new criteria before you can use them again:"
       >
-        <AlertTitle>
-          These Smart Folders will need new criteria before you can use them
-          again:
-        </AlertTitle>
         <FolderList folders={folders} />
       </Alert>
     );
@@ -59,12 +57,16 @@ export default function SmartFolderImpact({
       ? folders.filter((folder) => leavesNoCriteria(folder, retirement.tagId))
       : [];
   return (
-    <Alert severity="warning" data-testid="smart-folder-impact" sx={{ mt: 2 }}>
-      <AlertTitle>
-        {retirement.kind === "delete"
+    <Alert
+      severity="warning"
+      data-testid="smart-folder-impact"
+      className={css.Impact}
+      heading={
+        retirement.kind === "delete"
           ? `These Smart Folders will no longer use “${retirement.tagName}”:`
-          : `These Smart Folders will use the merged tag “${retirement.survivorName}”:`}
-      </AlertTitle>
+          : `These Smart Folders will use the merged tag “${retirement.survivorName}”:`
+      }
+    >
       <FolderList folders={folders} />
       {emptied.length > 0 && (
         <div data-testid="smart-folder-emptied">
