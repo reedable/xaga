@@ -38,8 +38,8 @@ waiting for cache recovery. The `is_pinned` cache column is a disposable mirror;
 recovery derives it from the central store, never legacy tags or categories.
 
 Unresolved references remain in storage and appear in both sidebar and responsive
-navigation as compact “Shortcut unavailable” rows. Opening a row shows its type
-and identity in a details dialog, with Retry and Remove shortcut actions. The
+navigation as compact “Favorite Unavailable” rows. Opening a row shows its type
+and identity in a details dialog, with **Retry** and **Remove from Favorites** actions. The
 initial explanation says “We can’t find this topic/feed/article/tag,” describing
 resolution failure without claiming a cause: bulk lists can omit unreadable targets. Retry reports user-safe read errors where available, refreshes
 the corresponding shared list, and remains available in read-only libraries.
@@ -48,9 +48,10 @@ Topic/Feed loading uses skeleton rows instead of unavailable-target errors.
 Restoring a target resolves the same reference on the next target refresh.
 Removing a pin preserves the current list and reading scope.
 Article shortcuts suppress counts and contribute zero to unread sorting.
-**All Items** is library-wide navigation below the sidebar toolbar, independent
-of shortcut expansion and collection filtering. Alphabetical/unread sorting is presentation state and never rewrites
-the sequence.
+**All Items** is library-wide navigation below the sidebar's filter panel, independent
+of shortcut expansion and collection filtering. The order that the
+[collection filter](#collection-filter) gives shortcuts is presentation state and never
+rewrites the sequence.
 
 Site pins use `type: site` and a normalized `hostname`, not an entity ID:
 
@@ -79,7 +80,7 @@ Pinned Sites use current derived total/unread counts and existing Site navigatio
 Once the Site list has loaded, a pinned hostname absent from that computed list is
 still a valid empty Site with zero counts, not an unavailable target. Its pin
 survives cache recovery and out-of-band changes. Initial Site loading uses the
-same skeleton rows as other collection shortcuts. Alphabetical/unread sorting
+same skeleton rows as other collection shortcuts. The collection filter's order
 includes Sites; **All Items** is outside the sorted shortcuts.
 
 Site targets extend the library format to **0.12**, implemented by **0.12.0-dev**.
@@ -168,9 +169,9 @@ native menu as other shortcuts do. Initial loading shows the skeleton row until 
 definitions load. While a merge is active, a pin on either merged tag resolves
 to the surviving tag's name.
 
-A pin whose tag has no definition is unresolved and appears as “Shortcut
-unavailable,” which names the target as a tag. Retry reads the tag definitions
-again, and **Remove shortcut** removes only the pin.
+A pin whose tag has no definition is unresolved and appears as “Favorite Unavailable.” Its
+dialog names the target as a tag. Retry reads the tag definitions
+again, and **Remove from Favorites** removes only the pin.
 
 **Deleting a tag.** The delete confirmation says when the tag is pinned. Deletion
 does not change `pins.yaml`. The shortcut stays unavailable until the user removes
@@ -215,14 +216,15 @@ groups.
 | ------ | ------------------------------------ | ---------------------------- | ------------------------------ |
 | Unread | Unread                               | With a positive unread count | Unread count, descending; name |
 | Saved  | [Saved](organization_model.md#saved) | With a positive Saved count  | Saved count, descending; name  |
-| All    | Articles, beside All Items only      | All                          | Name                           |
+| All    | Articles                             | All                          | Name                           |
 
 Under All, with indexing on and no library filter, **All Items** shows its
 article count: every read and unread Entry in the library, without annotations or
 items in Trash, whichever collection is selected. An empty library shows zero, and
 the count stays empty until the index supplies it. It is the `entry_count` of
 `get_all_entities_counts`, and moving an article to Trash or restoring it recounts it
-with the Saved count. Unread, Saved, and library-filter matches keep their counts.
+with the Saved count. Every other collection shows its article count, and a
+group shows the sum of its children. A count of zero is not shown except beside All Items.
 
 Name order ignores case and orders numbers naturally (Tag 2 before Tag 10).
 Within the top level of Shortcuts and within each shortcut group, shortcuts come
@@ -257,8 +259,8 @@ sidebar is hidden, where the filter panel is unavailable.
 **Count sources.** Feeds, Topics, and Sites carry both counts in their list
 payloads. `count_tags` counts every Tag in one scan of the tagged rows, and
 `count_history_entries` counts every listed or pinned History period in one walk of
-the visit files. The sidebar requests the Tag and History counts only while Unread
-or Saved is chosen. It requests them again, debounced, after changes to reading
+the visit files. The sidebar requests the Tag and History counts
+under every choice while the index is available. It requests them again, debounced, after changes to reading
 state, bookmarks, annotations, tags, Trash, and the index, and History counts also
 after a visit or Clear History. See the [design-scale
 measurements](../runtime/design_scale.md#sidebar-filter-counts).
@@ -333,14 +335,15 @@ Tags are unavailable, and words filter the listed rows.
 
 ## Sidebar height
 
-Let `A` be the sidebar height available below All Items and `H` the combined
-rendered height of the five section headers. When `A < 2 * H`, a **Collection list**
+Let `A` be the sidebar height available below Trash and `H` the combined
+rendered height of the section headers. When `A < 2 * H`, a **Collection list**
 dropdown replaces the expandable headers. At equality and above, the expandable
 sections remain. Header measurements retain their normal layout width and font
 metrics in compact mode, so changing layouts does not change the threshold.
 Resizing and text scaling re-evaluate it.
 
-The selector offers Shortcuts, Topics, Feeds, Sites, and Tags. Its selected list
+The selector offers Favorites, Topics, Feeds, Sites, Tags, and, when it is recorded,
+History. With indexing off, it omits all but Feeds and History. Its selected list
 fills the remaining space and scrolls independently. Compact mode omits section
 counts. Read-only libraries disable the toolbar's add button while retaining browsing. The
 toolbar add button, filter panel, and All Items remain available. Nonselected content and measurement headers are inert
@@ -452,10 +455,10 @@ mounted inside MUI Collapse; transitions run only when reduced motion is not
 requested. Expansion is local view
 state keyed by library path and group ID. Filtering reveals ancestor paths to
 matching descendants; a matching group title reveals its full subtree. Filtered
-expansion does not rewrite saved expansion. Each container sorts by the selected
-Shortcuts mode. Group unread counts sum descendants recursively without
+expansion does not rewrite saved expansion. Each container sorts by the
+[collection filter](#collection-filter)'s order. Group counts sum descendants recursively without
 article deduplication across pinned collections; article pins contribute zero.
-Groups display that unread count without a separate item count. Sorting never
+Groups display the one count that the collection filter names. Sorting never
 rewrites stored sequence order. The selectable navigation header shows the
 hierarchy when the sidebar is hidden; organization controls remain in the sidebar.
 
@@ -497,23 +500,23 @@ a reproduction and screenshot.
 
 ## Native menu
 
-The native macOS **Shortcuts** menu sits immediately right of **History**.
+The native macOS **Favorites** menu sits immediately right of **History**.
 It always starts with **All Items**, followed by a separator when pins exist.
 The main UI supplies the same resolved targets used by the sidebar, independent
-of sidebar visibility or its text filter. The native menu uses the shared recursively sorted hierarchy, matching the
-sidebar’s selected sort mode. Groups become nested submenus; empty groups contain
+of sidebar visibility. The native menu uses the shared recursively sorted hierarchy,
+matching the sidebar’s filter and order. Groups become nested submenus; empty groups contain
 a disabled **No Favorites in Folder** item.
 Pin, group, title, count, and sort changes refresh the native menu;
 sorting never rewrites `pins.yaml`. Article shortcuts navigate into article
 scope, and Site shortcuts use Site navigation, including empty pinned Sites.
-Unavailable targets open the same Retry/Remove shortcut dialog as the sidebar;
+Unavailable targets open the same **Favorite Unavailable** dialog as the sidebar;
 initial collection loading produces disabled loading items instead.
 
 Only the main window may replace these native menu items. Native menu actions
 focus that window and deliver `menu:shortcut` through the shared typed app-event handler.
 Menu item keys identify the version of the menu that created them, preventing
 a delayed action from selecting a different target after replacement. Navigation and Retry remain available in read-only
-libraries; Remove shortcut still requires write permission. The native menu does not read
+libraries; **Remove from Favorites** still requires write permission. The native menu does not read
 library files or store pin membership separately.
 
 The recovery walk constructs a membership set once, so its per-entity membership

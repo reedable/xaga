@@ -32,8 +32,8 @@ retained tooltip without saving it.
 Read-only inspection does not save. Uncolored text selections do not offer the
 Inspector action until a color has been assigned.
 
-The drawer has one visible heading identifying its target: Annotation Inspector
-or Article Inspector. The shared content does not repeat that heading inside
+The drawer has one visible heading identifying its target: Annotation details
+or Article details. The shared content does not repeat that heading inside
 the drawer. The Annotation drawer remains scoped to its Annotation, without a
 control to switch to Article inspection. After a saved recolor replaces an Annotation, the replacement event supplies
 the old and new IDs so inspection follows the new Annotation; removing the

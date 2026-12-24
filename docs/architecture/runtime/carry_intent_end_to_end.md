@@ -8,8 +8,8 @@ assigned to scheduling tiers.
   Message::…)` in `src-tauri/src/commands/`). Filesystem events do not replace this
   communication.
 - **Jobs include information the command already has.** `SyncState` carries the
-  saved values in a `StatePatch`, avoiding another file read. `AddMember` and
-  `RemoveMember` carry the individual membership change instead of requiring a
+  saved values in a `StatePatch`, avoiding another file read. `SetEntryTag` and
+  `SetAnnotationTag` carry the individual assignment change instead of requiring a
   full comparison (`Message` in `crates/xaga-core/src/embeddings/`).
 - **Bulk actions use batch jobs.** `SyncStateBatch` and `UpsertBatch` write
   many rows per database commit, at most `INDEX_BATCH_SIZE` (64) Entries at a
@@ -30,7 +30,7 @@ assigned to scheduling tiers.
   the Entries it could not save, and the others stay saved.
 - **Add Feed queues new articles as batches.** `add_feed` calls
   `add_feed_and_index` (`src-tauri/src/commands/feed_ingest.rs`), which saves the
-  feed and its new articles through core and then queues `queue_feed_indexing`:
+  feed and its new articles through core and then queues `queue_feeds_indexing`:
   the articles as Interactive `UpsertBatch` jobs in saved order, each
   with each article's embedding following at Regular priority, then the Feed's own Interactive `Upsert`. The Feed embed follows at the same tier without blocking the row write. Each article carries its tag IDs from the saved
   snapshot. Queuing is separate from adding so other feed producers can use

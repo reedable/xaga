@@ -443,9 +443,9 @@ rows; the estimates span a linear extrapolation and one following the growth fro
 
 ## Sidebar filter counts
 
-The [collection filter](../library/pins.md#collection-filter) shows unread or Saved
-counts for every collection while Unread or Saved is chosen. Under All it requests
-none.
+The [collection filter](../library/pins.md#collection-filter) shows a count beside every
+collection: articles under All, or unread or Saved items. The Tag and History counts are
+requested under every choice while the index is available.
 
 Feeds read the Saved Entry IDs from LanceDB into a set beside the unread IDs
 (`EmbeddingsDb::saved_ids`, `get_feed_state_ids`). The Feed list reloads after any
@@ -491,7 +491,7 @@ earlier in the day. Earlier debug-build History runs overlapped that load and ar
 recorded.
 
 The History count runs again, debounced, after every visit, change of reading or
-Saved state, and index change while Unread or Saved is chosen. At this scale each
+Saved state, and index change, under every choice of the collection filter. At this scale each
 such count takes about 13 seconds. The figures do not cover other hardware, a cold
 file cache, or more visits per article.
 

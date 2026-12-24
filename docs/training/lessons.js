@@ -164,7 +164,7 @@ const TRAINING = {
           "Read status, bookmarks, and tags answer different questions about an article. Read or unread records read status. A bookmark marks a whole article or stored PDF with a color. Tags are labels you choose to organize it.",
           "Bookmark colors are Red, Orange, Yellow, Green, Blue, and Violet. Changing the color keeps the article bookmarked; removing the color removes the bookmark. Xaga uses the color itself to record the bookmark rather than saving an extra yes/no value.",
           "Articles and annotations can each have several tags. Open a highlighted passage’s Annotation details and select Tags to assign labels directly to that annotation. Its parent and siblings keep their own assignments. Removing Research from one target leaves the Research tag available elsewhere. Saved includes articles and PDFs you tagged, bookmarked, or annotated. Annotations also appear as separate results when they belong to the current list.",
-          "In Find or create a tag, Return and Command-Return do different things. Return assigns a tag you already have: the one with exactly the name you typed, or the only one that contains it. If several tags match and none is exact, Return does nothing. Command-Return creates a tag with the name you typed and assigns it. If that name already exists, it assigns the existing tag. Return never creates a tag, so a typing mistake cannot add one by accident, and neither key removes a tag. To rename or delete a tag everywhere, right-click it in the Inspector or the sidebar and choose Edit. Show Tags in Sidebar, below the tags, takes you there.",
+          "In Find or create a tag, Return and Command-Return do different things. Return assigns a tag you already have: the one with exactly the name you typed, or the only one that contains it. If several tags match and none is exact, Return does nothing. Command-Return creates a tag with the name you typed and assigns it. If that name already exists, it assigns the existing tag. Return never creates a tag, so a typing mistake cannot add one by accident, and neither key removes a tag. To rename or delete a tag everywhere, right-click it in the Inspector or the sidebar and choose Edit Tag…. Show Tags in Sidebar, below the tags, takes you there.",
         ],
         example:
           "Suppose you have tags named js and json. Typing jso and pressing Return assigns json, the only match. Typing js and pressing Return assigns js, the exact match. Typing j matches both, so Return does nothing. To make a new tag named jso, type it and press Command-Return. An unread article can be bookmarked Violet and have a tag named Research at the same time. In Tags browsing, each article or annotation must directly have every selected tag; assignments split across targets do not combine. Marking it as read should remove neither the bookmark nor the tag.",
@@ -327,7 +327,7 @@ const TRAINING = {
         paragraphs: [
           "When you are looking at unread articles and open one, Xaga marks it as read. It changes how the article appears but leaves it in the list. You can see what you just opened and continue without losing your place.",
           "The same rule applies to bookmark changes. Removing a bookmark from an article in an open Saved list does not immediately remove the article from that list. Choosing another list or changing a filter asks for a fresh set of matching articles.",
-          "Removing a shortcut also leaves its current list and open article in place. A shortcut is a way to reach content, not the content itself. Deleting an article or collection is a different operation; this rule does not specify deletion behavior.",
+          "Removing a favorite also leaves its current list and open article in place. A favorite is a way to reach content, not the content itself. Deleting an article or collection is a different operation; this rule does not specify deletion behavior.",
         ],
         example:
           "Look at your unread articles and open the first one. It stays in the list after being marked read. If you later reopen the unread list, Xaga can show a new list that excludes articles you have read.",
@@ -357,24 +357,24 @@ const TRAINING = {
           },
           {
             prompt:
-              "You open a Topic through a shortcut, then remove that shortcut. What should happen?",
+              "You open a Topic through a favorite, then remove that favorite. What should happen?",
             answers: [
               {
-                text: "The shortcut disappears, but you can keep reading the Topic’s articles.",
+                text: "The favorite disappears, but you can keep reading the Topic’s articles.",
                 feedback:
-                  "Removing a shortcut does not close what you opened through it.",
+                  "Removing a favorite does not close what you opened through it.",
                 correct: true,
               },
               {
                 text: "The articles are removed from the Topic.",
                 feedback:
-                  "A shortcut does not decide which articles belong to a Topic.",
+                  "A favorite does not decide which articles belong to a Topic.",
                 correct: false,
               },
               {
                 text: "The open article closes.",
                 feedback:
-                  "Removing the shortcut preserves the open list and article.",
+                  "Removing the favorite preserves the open list and article.",
                 correct: false,
               },
             ],
@@ -394,32 +394,32 @@ const TRAINING = {
       {
         id: "shortcuts",
         level: "Applied",
-        title: "Shortcuts point to saved material",
+        title: "Favorites point to saved material",
         objective:
-          "Explain what a shortcut saves and what happens when its destination is unavailable.",
+          "Explain what a favorite saves and what happens when its destination is unavailable.",
         paragraphs: [
-          "A shortcut can open an article, Feed, Topic, Tag, or the list of saved articles from a website. A Tag shortcut opens Tags browsing with only that tag selected. Deleting the tag leaves its shortcut as an unavailable shortcut until the user removes it, and merging two tags keeps one shortcut. A shortcut points to existing content rather than making a copy. The library stores these references in `pins.yaml`.",
-          "A Smart Folder is also listed under Shortcuts. It saves criteria and lists whatever currently matches them. Removing a Smart Folder removes its criteria and shortcut, and keeps the matching articles and annotations.",
-          "When adding a shortcut, choose the top level or an existing folder. A collection edit form shows the shortcut’s current location. Saving a different location moves the shortcut, and choosing No Favorite removes it.",
-          "Shortcut folders can have the same title in different locations. When an edit would create a duplicate folder path, Xaga shows the conflicting path and leaves the tree as it was. Existing duplicates stay visible so the user can resolve them.",
-          "If Xaga cannot read a shortcut’s destination, it keeps the shortcut and offers Retry and Remove shortcut. A failed read does not establish that the content was deleted. Keeping the shortcut lets it work again if the content becomes available.",
-          "A shortcut to example.com can still open an empty article list after all saved articles from that website are removed. That is different from an unreadable Topic. In a read-only library, viewing is allowed but saved changes are refused: you can open shortcuts and retry unavailable ones, but cannot remove a shortcut.",
+          "A favorite can open an article, Feed, Topic, Tag, or the list of saved articles from a website. A Tag favorite opens Tags browsing with only that tag selected. Deleting the tag leaves its favorite as an unavailable favorite until the user removes it, and merging two tags keeps one favorite. A favorite points to existing content rather than making a copy. The library stores these references in `pins.yaml`.",
+          "A Smart Folder is also listed under Favorites. It saves criteria and lists whatever currently matches them. Deleting a Smart Folder deletes its criteria and favorite, and keeps the matching articles and annotations.",
+          "When adding a favorite, choose the top level or an existing folder. A collection edit form shows the favorite’s current location. Saving a different location moves the favorite, and choosing No Favorite removes it.",
+          "Favorites folders can have the same title in different locations. When an edit would create a duplicate folder path, Xaga shows the conflicting path and leaves the tree as it was. Existing duplicates stay visible so the user can resolve them.",
+          "If Xaga cannot read a favorite’s destination, it keeps the favorite and offers Retry and Remove from Favorites. A failed read does not establish that the content was deleted. Keeping the favorite lets it work again if the content becomes available.",
+          "A favorite to example.com can still open an empty article list after all saved articles from that website are removed. That is different from an unreadable Topic. In a read-only library, viewing is allowed but saved changes are refused: you can open favorites and retry unavailable ones, but cannot remove a favorite.",
         ],
         example:
-          "A Topic cannot be read temporarily. Its shortcut stays visible. Retry tries to find the same Topic again; Remove shortcut removes only that route to it.",
+          "A Topic cannot be read temporarily. Its favorite stays visible. Retry tries to find the same Topic again; Remove from Favorites removes only that route to it.",
         questions: [
           {
             prompt:
-              "A Topic shortcut is still saved, but Xaga cannot currently read the Topic. What should the interface offer?",
+              "A Topic favorite is still saved, but Xaga cannot currently read the Topic. What should the interface offer?",
             answers: [
               {
-                text: "Keep the shortcut, with Retry and Remove shortcut actions.",
+                text: "Keep the favorite, with Retry and Remove from Favorites actions.",
                 feedback:
                   "The Topic may become readable again. A failed read is not proof that it was deleted.",
                 correct: true,
               },
               {
-                text: "Automatically remove the shortcut.",
+                text: "Automatically remove the favorite.",
                 feedback:
                   "That would discard something the user saved, even if the Topic is only temporarily unavailable.",
                 correct: false,
@@ -434,16 +434,16 @@ const TRAINING = {
           },
           {
             prompt:
-              "You added a shortcut to the saved articles from example.com. No articles from that website remain in the library. What should the shortcut do?",
+              "You added a favorite to the saved articles from example.com. No articles from that website remain in the library. What should the favorite do?",
             answers: [
               {
                 text: "Open an empty article list for example.com, with zero counts.",
                 feedback:
-                  "The shortcut identifies the website. An empty list is still valid even when no saved articles match it.",
+                  "The favorite identifies the website. An empty list is still valid even when no saved articles match it.",
                 correct: true,
               },
               {
-                text: "The shortcut becomes permanently broken.",
+                text: "The favorite becomes permanently broken.",
                 feedback:
                   "The website’s article list can be empty without being broken. New saved articles from example.com can appear there later.",
                 correct: false,
@@ -463,11 +463,11 @@ const TRAINING = {
             path: "../architecture/library/pins.md",
           },
           {
-            title: "Shortcuts to articles from a website",
+            title: "Favorites for websites",
             path: "../architecture/library/sites.md#shortcuts",
           },
           {
-            title: "Resolving shortcut destinations",
+            title: "Resolving favorite destinations",
             path: "../../src/hooks/useShortcutTargets.ts",
           },
         ],
@@ -862,8 +862,8 @@ const TRAINING = {
         objective:
           "Review a proposal against Xaga’s existing behavior and explain its consequences.",
         paragraphs: [
-          "A proposal promises a cleaner interface. It would remove articles from the list as soon as they are read and discard shortcuts with unavailable destinations. It would also merge tags without asking when their names match.",
-          "Each change affects a behavior taught in this track. The first makes the user lose their place. The second can discard a shortcut to temporarily unreadable content. The third performs an irreversible merge without confirmation. Review those consequences alongside the proposed visual simplicity.",
+          "A proposal promises a cleaner interface. It would remove articles from the list as soon as they are read and discard favorites with unavailable destinations. It would also merge tags without asking when their names match.",
+          "Each change affects a behavior taught in this track. The first makes the user lose their place. The second can discard a favorite to temporarily unreadable content. The third performs an irreversible merge without confirmation. Review those consequences alongside the proposed visual simplicity.",
           "Explain the alternatives and evidence to the person making the product decision. If a change is approved, update the lasting documentation with its behavior. Task stories describe work still to do and are deleted when finished, so they cannot be the only record of an approved rule.",
         ],
         example:
@@ -871,7 +871,7 @@ const TRAINING = {
         questions: [
           {
             prompt:
-              "How should you review the proposal to remove read articles, discard unavailable shortcuts, and merge matching tag names?",
+              "How should you review the proposal to remove read articles, discard unavailable favorites, and merge matching tag names?",
             answers: [
               {
                 text: "Explain which existing behaviors change and their consequences before a decision is made.",
@@ -1265,7 +1265,7 @@ const TRAINING = {
         paragraphs: [
           "The Inspector offers Related, Topics, and Tags for articles, stored PDFs with an Entry, and annotations. The bookmark pop-up in the reading pane toolbar handles a whole-document comment and bookmark color. The annotation pop-up handles a passage comment and highlight color. Leaving either comment field saves its edits. Both pop-ups show saved values in a read-only library. Use Show annotation details in the annotation pop-up to inspect the passage.",
           "Choose Topics in the Inspector to see Topics ranked by similarity to the article or annotation. Select a title to browse that Topic. A drawer closes when you select a Topic. The inline panel stays open. Each Topic uses its own threshold to determine membership.",
-          "For an article, the Inspector uses a 280-pixel side panel when the reading pane’s container is at least 700 CSS pixels wide. With less space it opens as a drawer over the window. Measure the reading pane’s container, not the whole browser window. An Annotation Inspector always uses the drawer, even on a wide layout.",
+          "For an article, the Inspector uses a side panel, 320 CSS pixels wide at the default text size, when the reading pane’s container is at least 700 CSS pixels wide. With less space it opens as a drawer over the window. Measure the reading pane’s container, not the whole browser window. Annotation details always use the drawer, even on a wide layout.",
           "Opening and closing inspection must preserve the reading position. The drawer needs an accessible name, a Close action, Escape dismissal, and focus kept inside while it is open. On closing, return focus to its opener or the reading pane if the opener is gone. Article and Annotation tab choices remain separate for the session.",
         ],
         example:
@@ -1743,7 +1743,7 @@ const TRAINING = {
           "Identify which file owns a value before changing it or rebuilding its database copy.",
         paragraphs: [
           "Xaga saves library content in files and uses LanceDB to query a database copy. The files are the source of truth: recovery must be able to rebuild the database from them. Command handlers apply saved user actions to the database; recovery reconciles it with the files.",
-          "Different files own different facts. `Entry` is the article type used by the code. Its Markdown file stores article content, read status, color, tags, and annotations. Feed Atom files store Feed membership. Topic Markdown stores the title, summary, and similarity threshold. `pins.yaml` stores shortcuts, `tags.yaml` stores tag IDs and unfinished tag operations, and `library.yaml` stores library-version information.",
+          "Different files own different facts. `Entry` is the article type used by the code. Its Markdown file stores article content, read status, color, tags, and annotations. Feed Atom files store Feed membership. Topic Markdown stores the title, summary, and similarity threshold. `pins.yaml` stores favorites, `tags.yaml` stores tag IDs and unfinished tag operations, and `library.yaml` stores library-version information.",
           "A Topic’s results depend on similarity to the Topic’s embedding. Tags preserve the associations people make directly. A content checksum can detect edits to text while reading state and tags can change independently.",
         ],
         example:

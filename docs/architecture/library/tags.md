@@ -94,8 +94,8 @@ neither a letter nor a Unicode decimal digit form one group per symbol. All tags
 whose first character is a decimal digit form one group, and all other tags form
 one group. Groups appear in that order: symbols, digits, everything else.
 `sortTagsByName` sorts the tags by name with `localeCompare` before grouping, and
-symbol groups sort by their symbol with the same comparator. The ListView
-filter's suggestions use `sortTagsByName` too.
+symbol groups sort by their symbol with the same comparator. The library
+filter's suggestions use the same groups.
 
 Each group starts on its own row, below a plain text marker that shows what its
 tags start with: the symbol itself, `0–9` for the digits group, or `A–Z` for the
@@ -341,7 +341,8 @@ unchanged snapshots. Rename and deletion refuse participants in any unfinished
 transition. Unknown IDs are refused; read-only deletion uses `library:read-only`.
 
 Delete is in the tag's edit dialog, reached from the tag context menu and from the Edit button when one tag is open. The menu
-label includes the current tag name, including while renaming or deleting. One confirmation names
+item shows progress in place of **Edit Tag…** while the tag is renamed, merged, or
+deleted. One confirmation names
 the tag and says its article and annotation assignments will be removed while articles and
 annotations remain intact. Cancel/Escape performs no mutation. Read-only mode disables Edit, and with it
 Delete; Deleting… identifies unfinished work and Edit is disabled for that tag.

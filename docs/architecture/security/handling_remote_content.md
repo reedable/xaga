@@ -29,7 +29,7 @@ identity and must agree with it; see [persisted entity identity](../library/pers
 
 ### Persistence
 
-- **`.atom` re-serialization is escape-aware.** Text nodes are escaped by the quick-xml writer; link hrefs — which `atom_syndication` writes verbatim — are pre-encoded by `xml_attr_encode` (`atom.rs`) so a crafted href cannot inject markup into the stored XML that would parse differently on the next read.
+- **`.atom` re-serialization is escape-aware.** The writer escapes text nodes and attribute values, including link hrefs, so a crafted href cannot inject markup into the stored XML that would parse differently on the next read.
 - **`.md` frontmatter is serializer-built, not templated.** Entry persistence uses the shared document upsert and `md::patch_document`, which serialize attacker-controlled title and summary through `noyalib`; a title containing `---\ntags: [bookmark]` is escaped, not interpreted. Frontmatter injection cannot flip tags or add keys.
 - **Writes are atomic and crash-ordered.** `.atom` files are written via `write_atomic_async`; on refresh, entry `.md` files are persisted _before_ the `.atom` membership (`commit_via_writer`, `persistence/feeds.rs`, which awaits the entry writes before the `.atom` write). After a crash between the two, the next refresh re-adds the missing membership from the live feed and skips the already-written `.md` files; no content is lost. The reverse order could lose content.
 
