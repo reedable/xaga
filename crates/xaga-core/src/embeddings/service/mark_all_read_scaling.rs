@@ -1,4 +1,4 @@
-//! Mark all read at the design target: one `SyncState` job per Entry against
+//! Mark All Read at the design target: one `SyncState` job per Entry against
 //! `SyncStateBatch` jobs, with single status changes made during each.
 
 use std::collections::HashMap;

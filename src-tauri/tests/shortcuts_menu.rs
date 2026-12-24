@@ -93,7 +93,7 @@ fn main() {
                 panic!("loading")
             };
             assert!(!loading.is_enabled()?);
-            // Empty projection removes the separator and targets, preserving All items.
+            // Empty projection removes the separator and targets, preserving All Items.
             shortcuts_menu::set_shortcuts_menu(app.handle().clone(), main.clone(), Vec::new())?;
             let MenuItemKind::Submenu(empty) = app.menu().unwrap().items()?.remove(1) else {
                 panic!("empty")

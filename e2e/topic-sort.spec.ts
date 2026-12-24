@@ -90,9 +90,11 @@ for (const sidebar of [true, false]) {
       ).boundingBox())!;
       // The buttons touch inside one capsule, which has only its own buttons.
       expect(edit.x).toBeCloseTo(sort.x + sort.width, 0);
-      const group = sortButton(page).locator("..");
+      const group = sortButton(page).locator(
+        "xpath=ancestor::*[@data-toolbar-group]"
+      );
       await expect(group.getByTestId("edit-collection")).toHaveCount(1);
-      await expect(group.getByRole("button")).toHaveCount(sidebar ? 2 : 4);
+      await expect(group.getByRole("button")).toHaveCount(2);
       expect(sort.y).toBeCloseTo(edit.y, 0);
       expect(sort.width).toBeCloseTo(edit.width, 0);
 
@@ -112,7 +114,21 @@ for (const sidebar of [true, false]) {
         const reserved = (await page
           .getByTestId("traffic-light-spacer")
           .boundingBox())!;
-        expect(sort.x).toBeGreaterThanOrEqual(reserved.x + reserved.width);
+        // The library's buttons come first, in a capsule of their own.
+        const add = (await control(
+          page,
+          "button",
+          "sidebar-add"
+        ).boundingBox())!;
+        const toggle = (await control(
+          page,
+          "button",
+          "sidebar-toggle"
+        ).boundingBox())!;
+        expect(add.x).toBeGreaterThanOrEqual(reserved.x + reserved.width);
+        expect(add.y).toBeCloseTo(edit.y, 0);
+        // The two capsules stand side by side.
+        expect(sort.x - (toggle.x + toggle.width)).toBeCloseTo(rootSize / 2, 0);
       }
 
       // Nothing covers the button, including the titlebar's drag surface.
@@ -155,7 +171,7 @@ test("the first row follows the header as in a list without a sort button", asyn
     return { header: header.height, list: list.y - header.y };
   };
   const topic = await gap();
-  await page.getByText("All items", { exact: true }).first().click();
+  await page.getByText("All Items", { exact: true }).first().click();
   await expect(sortButton(page)).toHaveCount(0);
   await expect.poll(gap).toEqual(topic);
 });

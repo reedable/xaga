@@ -251,7 +251,7 @@ it("offers an update on loader close and saves only after Update", async () => {
   expect(mocks.save).toHaveBeenCalledExactlyOnceWith(mocks.article, extracted);
   expectReaderTitle("Updated");
 });
-it("keeps the saved article when Keep old is selected", async () => {
+it("keeps the saved article when Keep Old is selected", async () => {
   await act(() =>
     root.render(
       <ArticleReader htmlReaderView={mocks.appearance.htmlReaderView} />

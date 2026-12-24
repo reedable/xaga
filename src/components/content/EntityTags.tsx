@@ -73,9 +73,7 @@ export function EntityTags({
   const input = useRef<HTMLInputElement>(null);
   const tagMenu = useRowContextMenu<Tag>();
   // The menu's dialogs outlive the menu itself, so keep the tag they act on.
-  const [menuTag, setMenuTag] = useState<Tag>();
-  if (tagMenu.opened && tagMenu.opened.value !== menuTag)
-    setMenuTag(tagMenu.opened.value);
+  const menuTag = tagMenu.latestValue;
 
   useEffect(() => {
     live.current = true;

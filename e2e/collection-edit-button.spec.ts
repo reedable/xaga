@@ -70,12 +70,12 @@ test("a Tag list's Edit button deletes a Tag after confirmation", async ({
   await editTagWithoutSidebar(page, "Projects");
   await control(page.getByRole("dialog"), "button", "delete-tag").click();
   const confirmation = page.getByRole("dialog");
-  await expect(confirmation).toContainText("Delete Tag?");
+  await expect(control(confirmation, "button", "confirm-delete")).toBeVisible();
   await control(confirmation, "button", "cancel").click();
   await expect(confirmation).toHaveCount(0);
   await control(page, "button", "edit-collection").click();
   await control(page.getByRole("dialog"), "button", "delete-tag").click();
-  await control(page.getByRole("dialog"), "button", "delete").click();
+  await control(page.getByRole("dialog"), "button", "confirm-delete").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await setSidebarVisible(page, true);
   await expect(tagRow(page, "Projects")).toHaveCount(0);
@@ -130,7 +130,7 @@ test("a Smart Folder's Edit button moves it within Favorites and deletes it with
   await setSidebarVisible(page, false);
 
   await control(page, "button", "edit-collection").click();
-  // A Smart Folder exists only in Favorites, so there is no "No favorite".
+  // A Smart Folder exists only in Favorites, so there is no "No Favorite".
   await expect(destination(page)).toHaveValue("root");
   await expect(destination(page).locator('option[value="none"]')).toHaveCount(
     0
@@ -147,6 +147,7 @@ test("a Smart Folder's Edit button moves it within Favorites and deletes it with
   await control(page, "button", "edit-collection").click();
   await expect(destination(page)).toHaveValue("group:notes-one");
   await control(page.getByRole("dialog"), "button", "delete").click();
+  await control(page, "button", "confirm-delete").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await setSidebarVisible(page, true);
   await expect(shortcuts(page).getByTestId("smart-folder")).toHaveCount(0);

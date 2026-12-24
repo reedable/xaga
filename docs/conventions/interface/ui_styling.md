@@ -154,8 +154,12 @@ A sheet has a large centered title in title case, and a rule above the buttons.
 - Do not add a close button to the title or a `Divider` above the buttons.
 
 A dialog that only tells the user something or asks a question is an
-`AlertDialog`. It is narrow, with a short title in sentence case and one primary
-or destructive action.
+`AlertDialog`. It is narrow, with a short title and one primary or destructive
+action. See [Destructive actions](destructive_actions.md) for one that confirms a
+deletion. As in macOS, a title that is a complete sentence or a question takes
+sentence case and ending punctuation, such as “Library cannot open.” A title that
+is a fragment takes title case without ending punctuation, such as “Favorite
+Unavailable”.
 
 - List the buttons with Cancel first and the main action last. Two share a line
   when both fit; otherwise they stack with the last on top.
@@ -247,7 +251,7 @@ means, following the roles in Apple's Human Interface Guidelines:
 | ------------- | ---------------------- | ------------------------------------------------------------------------------------------ |
 | `normal`      | Neutral fill           | Any action, including Cancel. The default for a labeled button.                            |
 | `primary`     | Accent fill            | The likeliest action, which Return triggers. One per view, and never a destructive action. |
-| `destructive` | Red text on a red tint | An action that permanently deletes data.                                                   |
+| `destructive` | Red text on a red tint | An action that permanently deletes data, except in an alert that confirms it.              |
 | `toolbar`     | Raised round fill      | A button that stands alone in a toolbar.                                                   |
 | `plain`       | No fill                | An icon inside a field, a row, or a toolbar capsule. The default for an icon-only button.  |
 | `link`        | Accent text, no fill   | An inline action such as "Learn more".                                                     |

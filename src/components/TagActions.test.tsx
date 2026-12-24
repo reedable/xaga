@@ -190,7 +190,7 @@ it("confirms deletion once, preserves the tag on cancellation, and restores focu
   });
   expect(document.activeElement).toBe(container.querySelector("button"));
   await deletion();
-  await act(async () => button("delete").click());
+  await act(async () => button("confirm-delete").click());
   expect(mocks.deleteTag).toHaveBeenCalledExactlyOnceWith(tag.id, []);
 });
 
@@ -214,7 +214,7 @@ it("says what deleting the tag does to each affected folder's criteria", async (
   expect(emptied.textContent).toContain("fixture-only");
   expect(emptied.textContent).not.toContain("fixture-more");
   expect(emptied.textContent).not.toContain("fixture-two");
-  await act(async () => button("delete").click());
+  await act(async () => button("confirm-delete").click());
   expect(mocks.deleteTag).toHaveBeenCalledExactlyOnceWith(tag.id, [
     "only",
     "more",
@@ -374,7 +374,7 @@ it("pins the tag at the chosen destination from its actions menu", async () => {
   const select = document.querySelector<HTMLSelectElement>(
     '[data-testid="shortcut-location"]'
   )!;
-  // A tag with no pin starts at No favorite, and saving that changes nothing.
+  // A tag with no pin starts at No Favorite, and saving that changes nothing.
   expect(select.value).toBe("none");
   await choose("root");
   await act(async () => button("save-shortcut").click());
@@ -384,7 +384,7 @@ it("pins the tag at the chosen destination from its actions menu", async () => {
   });
   expect(mocks.pushError).not.toHaveBeenCalled();
 });
-it("removes the pin when No favorite is chosen", async () => {
+it("removes the pin when No Favorite is chosen", async () => {
   await openWithPins([pinTarget], "tag-shortcut");
   expect(document.body.textContent).toContain("Move “Research” in Favorites");
   expect(
@@ -435,7 +435,7 @@ it("saves the Favorite destination chosen in the Edit dialog with the name", asy
   expect(mocks.renameTag).toHaveBeenCalledWith("tag-a", "Research");
   expect(mocks.pushError).not.toHaveBeenCalled();
 });
-it("removes the favorite from the Edit dialog when No favorite is chosen", async () => {
+it("removes the favorite from the Edit dialog when No Favorite is chosen", async () => {
   await openWithPins([pinTarget], "edit-tag");
   await choose("none");
   await act(async () => button("rename").click());

@@ -529,7 +529,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
               data-testid="keep-article"
               onClick={() => setPendingUpdate(null)}
             >
-              Keep old
+              Keep Old
             </Button>
             <Button
               data-testid="update-article"

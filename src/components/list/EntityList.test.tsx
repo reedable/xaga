@@ -269,6 +269,7 @@ function ListHost({
     <EntityList
       filter={filter}
       isSelectableHeader={selectable}
+      addActions={{ feeds: [], topics: [], favorites: [] }}
       onEditFeed={mocks.editFeed}
       onEditTopic={mocks.editTopic}
       onEditSite={mocks.editSite}
@@ -674,7 +675,7 @@ it.each(["feed", "topic", "site"] as const)(
 
     await render(route.state, true);
     await openHeader();
-    await act(async () => option("All items").click());
+    await act(async () => option("All Items").click());
     expect(route.state).toEqual({
       shortcutId: ALL_ENTITIES.id,
     });
@@ -1416,13 +1417,15 @@ it("shows the Sidebar toggle in the hidden-Sidebar header and shows the Sidebar"
     '[data-testid="refresh-collection"]'
   )!;
   expect(toggle.getAttribute("aria-pressed")).toBe("false");
-  expect(toggle.closest("div")).toBe(refresh.closest("div"));
+  expect(toggle.closest("[data-toolbar-group]")).toBe(
+    refresh.closest("[data-toolbar-group]")
+  );
   await act(async () => toggle.click());
   expect(appearance.setShowSidebar).toHaveBeenCalledWith(true);
   appearance.showSidebar = true;
 });
 
-it("keeps the collection Edit button in the hidden-Sidebar button group", async () => {
+it("keeps the collection Edit button apart from the hidden-Sidebar button group", async () => {
   const site = emptySite("edit.example");
   mocks.sites.pinnedSites = [site];
   mocks.sites.listSiteEntries.mockResolvedValue([]);
@@ -1433,7 +1436,13 @@ it("keeps the collection Edit button in the hidden-Sidebar button group", async 
   const refresh = container.querySelector(
     '[data-testid="refresh-collection"]'
   )!;
-  expect(edit.closest("div")).toBe(refresh.closest("div"));
+  const add = container.querySelector('[data-testid="sidebar-add"]')!;
+  expect(add.closest("[data-toolbar-group]")).toBe(
+    refresh.closest("[data-toolbar-group]")
+  );
+  expect(edit.closest("[data-toolbar-group]")).not.toBe(
+    refresh.closest("[data-toolbar-group]")
+  );
   await act(async () => edit.click());
   expect(mocks.editSite).toHaveBeenCalledWith(site);
 });

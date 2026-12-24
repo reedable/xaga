@@ -36,7 +36,7 @@ to use their own stores. Disabling the preference stops using the dedicated
 store on the next launch and keeps its previously saved data on disk. Local
 application protocols, data images and Blob presentation do not use this proxy.
 Application settings and library persistence remain native operations.
-The Error console uses this same UI construction policy. The measurements below
+The Error Console uses this same UI construction policy. The measurements below
 cover Main and Settings unless explicitly stated; sharing configuration does not
 establish additional network enforcement evidence.
 
@@ -329,8 +329,8 @@ the close capture.
 
 For the current article, when native attribution confirms the same page and HTML
 extraction produces Markdown, Xaga must offer **Update article?** with
-**Keep old** and **Update**. Closing the loader does not authorize a save: only
-**Update** saves the extracted content to the locally stored `.md`. **Keep old**
+**Keep Old** and **Update**. Closing the loader does not authorize a save: only
+**Update** saves the extracted content to the locally stored `.md`. **Keep Old**
 or dismissing the dialog leaves the saved article unchanged. A different page
 or a PDF does not trigger this HTML article update prompt.
 

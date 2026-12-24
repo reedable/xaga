@@ -56,7 +56,7 @@ export default function MissingShortcut({ target }: { target: PinTarget }) {
             <MissingIcon className={itemCss.Icon} />
           </ListItemIcon>
           <ListItemText
-            primary="Favorite unavailable"
+            primary="Favorite Unavailable"
             slotProps={{ primary: { className: itemCss.ListItemTextPrimary } }}
           />
         </ListItemButton>

@@ -12,11 +12,17 @@ import css from "./AnnotationTooltip.module.css";
 /** Shared palette for passage highlights and whole-article markings. */
 export function ColorSwatches({
   color,
+  record,
+  hasComment = false,
   onChange,
   disabled = false,
   allowRemove = false,
 }: {
   color: string | null;
+  /** What the color belongs to, and what the trash can deletes. */
+  record: "Highlight" | "Bookmark";
+  /** Whether a comment is deleted with the record. */
+  hasComment?: boolean;
   onChange: (color: string | null) => void;
   disabled?: boolean;
   allowRemove?: boolean;
@@ -27,14 +33,21 @@ export function ColorSwatches({
     onChange(null);
     setPendingRemove(false);
   };
+  const deleteLabel = `Delete ${record.toLowerCase()}…`;
   return (
-    <div className={cx(css.ColorRow, pendingRemove && css.RemovePending)}>
+    <div
+      className={cx(
+        css.ColorRow,
+        pendingRemove && css.RemovePending,
+        pendingRemove && hasComment && css.NamesComment
+      )}
+    >
       <div className={cx(css.SwatchTarget, css.Remove)}>
-        <span title="Remove marking">
+        <span title={deleteLabel}>
           <IconButton
             data-testid="remove-marking"
             className={css.RemoveButton}
-            aria-label="Remove marking"
+            aria-label={deleteLabel}
             disabled={disabled || (color === null && !allowRemove)}
             onClick={() => (pendingRemove ? remove() : setPendingRemove(true))}
           >
@@ -57,7 +70,8 @@ export function ColorSwatches({
             tabIndex={pendingRemove ? 0 : -1}
             onClick={remove}
           >
-            Remove
+            Delete {record}
+            {hasComment && " and Comment"}
           </Button>
         </Collapse>
       </div>

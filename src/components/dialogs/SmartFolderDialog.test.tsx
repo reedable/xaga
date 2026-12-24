@@ -324,7 +324,7 @@ const destination = () =>
     '[data-testid="shortcut-location"]'
   )!;
 
-it("moves the folder within Favorites from the Favorite destination, without offering No favorite", async () => {
+it("moves the folder within Favorites from the Favorite destination, without offering No Favorite", async () => {
   state.tree = [
     { type: "smart-folder", id: "folder" },
     { type: "group", id: "reading", title: "Reading", children: [] },
@@ -363,6 +363,12 @@ it("deletes the folder through its shortcut and closes", async () => {
   const { setEditing, root } = await open();
   await act(async () =>
     document.querySelector<HTMLButtonElement>('[data-testid="delete"]')!.click()
+  );
+  expect(state.setPin).not.toHaveBeenCalled();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="confirm-delete"]')!
+      .click()
   );
   expect(state.setPin).toHaveBeenCalledWith(
     { type: "smart-folder", id: "folder" },

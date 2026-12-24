@@ -47,7 +47,7 @@ export function AddressBar({ url, onNavigate }: AddressBarProps) {
       className={css.AddressBarInput}
       name="article-url"
       value={displayValue}
-      placeholder="Enter URL…"
+      placeholder="Enter URL"
       onChange={handleChange}
       onFocus={handleFocus}
       onBlur={handleBlur}

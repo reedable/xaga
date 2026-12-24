@@ -7,7 +7,6 @@ import {
   ListItemButton,
   Menu,
   MenuItem,
-  TextField,
 } from "@mui/material";
 import { Alert } from "../controls/Alert";
 import { RightChevron } from "../icons/Chevrons";
@@ -44,6 +43,8 @@ import cx from "../../utils/cx";
 import css from "./ShortcutTree.module.css";
 import HighlightedName from "./HighlightedName";
 import Dropdown from "../Dropdown";
+import DeleteAlert from "../dialogs/DeleteAlert";
+import FolderDialog, { type FolderDraft } from "../dialogs/FolderDialog";
 import { useRowContextMenu } from "./useRowContextMenu";
 
 const DRAG_TYPE = "application/x-xaga-pin";
@@ -51,7 +52,6 @@ const DRAG_TYPE = "application/x-xaga-pin";
 type Props = {
   nodes: ShortcutNode[];
   filter: string;
-  createRequest: number;
   renderTarget: (node: ShortcutNode, count: ReactNode) => ReactNode;
   /** The menu's Edit item for a shortcut whose target has a form. */
   editAction?: (
@@ -62,7 +62,6 @@ type Props = {
 export default function ShortcutTree({
   nodes,
   filter,
-  createRequest,
   renderTarget,
   editAction,
 }: Props) {
@@ -83,24 +82,16 @@ export default function ShortcutTree({
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const [titleDialog, setTitleDialog] = useState<{
-    id?: string;
-    parent: string | null;
-    title: string;
-  }>();
+  const [folderDraft, setFolderDraft] = useState<FolderDraft>();
 
   const [moveDialog, setMoveDialog] = useState<ShortcutNode>();
+  const [deletion, setDeletion] = useState<ShortcutNode>();
   const [conflict, setConflict] = useState<string>();
   const [destination, setDestination] = useState("");
   const rowMenu = useRowContextMenu<ShortcutNode>();
+  // Undefined once the menu closes, so a second click as it fades does nothing.
   const actionMenu = rowMenu.opened?.value;
-
-  useEffect(() => {
-    if (createRequest) {
-      setConflict(undefined);
-      setTitleDialog({ parent: null, title: "" });
-    }
-  }, [createRequest]);
+  const menuNode = rowMenu.latestValue;
 
   useEffect(() => {
     let active = true;
@@ -231,6 +222,15 @@ export default function ShortcutTree({
     }
   }
 
+  /** A folder or a Smart Folder is a record that exists only in Favorites. */
+  async function deleteNode({ reference }: ShortcutNode) {
+    const deleted =
+      reference.type === "group"
+        ? await edit({ action: "removeGroup", id: reference.id })
+        : await execute(() => setPin(reference, false));
+    if (deleted) setDeletion(undefined);
+  }
+
   function drop(event: DragEvent, parent: string | null) {
     if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
     event.preventDefault();
@@ -340,7 +340,7 @@ export default function ShortcutTree({
                     render(node.children, depth + 1)
                   ) : (
                     // A sentence, so it cannot pass for a favorite's name.
-                    <span className={css.Empty}>No favorites in folder</span>
+                    <span className={css.Empty}>No Favorites in Folder</span>
                   )}
                 </div>
               </div>
@@ -351,7 +351,7 @@ export default function ShortcutTree({
     });
   }
 
-  const targetEdit = actionMenu && editAction?.(actionMenu);
+  const targetEdit = menuNode && editAction?.(menuNode);
 
   return (
     <>
@@ -370,15 +370,14 @@ export default function ShortcutTree({
       </div>
 
       <Menu {...rowMenu.menuProps}>
-        {actionMenu?.reference.type === "group" && [
+        {menuNode?.reference.type === "group" && [
           <MenuItem
             data-testid="add-group"
             key="add"
             disabled={readOnly || busy}
             onClick={() => {
               if (actionMenu?.reference.type !== "group") return;
-              setConflict(undefined);
-              setTitleDialog({
+              setFolderDraft({
                 parent: actionMenu.reference.id,
                 title: "",
               });
@@ -393,8 +392,7 @@ export default function ShortcutTree({
             disabled={readOnly || busy}
             onClick={() => {
               if (actionMenu?.reference.type !== "group") return;
-              setConflict(undefined);
-              setTitleDialog({
+              setFolderDraft({
                 id: actionMenu.reference.id,
                 parent: null,
                 title: actionMenu.title,
@@ -405,11 +403,12 @@ export default function ShortcutTree({
             Rename Folder…
           </MenuItem>,
         ]}
-        {actionMenu?.reference.type === "smart-folder" && (
+        {menuNode?.reference.type === "smart-folder" && (
           <MenuItem
             data-testid="edit-smart-folder"
             disabled={busy}
             onClick={() => {
+              if (!actionMenu) return;
               const reference = actionMenu.reference;
               const folder = folders.find(
                 (value) =>
@@ -419,7 +418,7 @@ export default function ShortcutTree({
               rowMenu.close();
             }}
           >
-            {readOnly ? "View criteria…" : "Edit Smart Folder…"}
+            {readOnly ? "View Criteria…" : "Edit Smart Folder…"}
           </MenuItem>
         )}
         {targetEdit && (
@@ -427,6 +426,7 @@ export default function ShortcutTree({
             data-testid="edit-shortcut-target"
             disabled={busy}
             onClick={() => {
+              if (!actionMenu) return;
               // The dialog returns focus to whatever holds it as it opens.
               rowMenu.close();
               targetEdit.run();
@@ -454,96 +454,33 @@ export default function ShortcutTree({
           onClick={() => {
             if (!actionMenu) return;
             const reference = actionMenu.reference;
-            if (reference.type === "group")
-              void edit({ action: "removeGroup", id: reference.id });
-            else void execute(() => setPin(reference, false));
             rowMenu.close();
+            if (reference.type === "group" || reference.type === "smart-folder")
+              setDeletion(actionMenu);
+            else void execute(() => setPin(reference, false));
           }}
         >
-          {actionMenu?.reference.type === "group"
-            ? "Remove Folder"
-            : actionMenu?.reference.type === "smart-folder"
-              ? "Remove Smart Folder"
-              : "Remove favorite"}
+          {menuNode?.reference.type === "group"
+            ? "Delete Folder…"
+            : menuNode?.reference.type === "smart-folder"
+              ? "Delete Smart Folder…"
+              : "Remove from Favorites"}
         </MenuItem>
       </Menu>
 
-      <Sheet
-        kind="prompt"
-        open={!!titleDialog}
-        onClose={() => !busy && setTitleDialog(undefined)}
-      >
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!titleDialog?.title.trim()) return;
-            const dialog = titleDialog;
-            void edit(
-              dialog.id
-                ? {
-                    action: "renameGroup",
-                    id: dialog.id,
-                    title: dialog.title.trim(),
-                  }
-                : {
-                    action: "createGroup",
-                    id: crypto.randomUUID(),
-                    title: dialog.title.trim(),
-                    parent: dialog.parent,
-                  },
-              true
-            ).then((saved) => {
-              if (saved) setTitleDialog(undefined);
-            });
-          }}
-        >
-          <DialogTitle>
-            {titleDialog?.id ? "Rename Folder" : "Create Folder"}
-          </DialogTitle>
-          <DialogContent>
-            <DialogForm>
-              <FormRow label="Title">
-                {({ id }) => (
-                  <TextField
-                    id={id}
-                    autoFocus
-                    name="group-title"
-                    value={titleDialog?.title ?? ""}
-                    disabled={busy}
-                    onChange={(event) => {
-                      setConflict(undefined);
-                      setTitleDialog(
-                        (current) =>
-                          current && { ...current, title: event.target.value }
-                      );
-                    }}
-                  />
-                )}
-              </FormRow>
-              {titleDialog && conflict && (
-                <Alert severity="error">{conflict}</Alert>
-              )}
-            </DialogForm>
-          </DialogContent>
-          <DialogActions>
-            <Button
-              data-testid="cancel"
-              onClick={() => setTitleDialog(undefined)}
-              disabled={busy}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              data-testid="save"
-              type="submit"
-              disabled={readOnly || busy || !titleDialog?.title.trim()}
-            >
-              {titleDialog?.id ? "Save" : "Create Folder"}
-            </Button>
-          </DialogActions>
-        </form>
-      </Sheet>
+      {deletion && (
+        <DeleteAlert
+          open
+          kind={deletion.reference.type === "group" ? "Folder" : "Smart Folder"}
+          name={deletion.title}
+          busy={busy}
+          disabled={readOnly}
+          onCancel={() => setDeletion(undefined)}
+          onDelete={() => void deleteNode(deletion)}
+        />
+      )}
+
+      <FolderDialog draft={folderDraft} onChange={setFolderDraft} />
 
       <Sheet
         kind="prompt"
@@ -567,7 +504,7 @@ export default function ShortcutTree({
                   }}
                 >
                   <MenuItem data-testid="shortcuts-root" value="">
-                    Top level of Favorites
+                    Top Level of Favorites
                   </MenuItem>
                   {moveDialog &&
                     listShortcutDestinations(

@@ -202,7 +202,7 @@ at least one Tag uses one `array_has_any` of every selected ID and its merge
 participants. The ID list is a literal list, which the LabelList index answers.
 Unread restricts a nonempty selection to unread Entries. Saved includes
 annotations and color-marked articles. Empty selection omits the tags predicate
-and applies the same All/Saved/Unread membership as All items. Unread counts
+and applies the same All/Saved/Unread membership as All Items. Unread counts
 always restrict to unread Entries and never count annotations. Summary reads return mixed `ListEntity` records, omit vectors and article
 content, and use the existing mixed-list ordering. The unread count uses a database
 count of the same intersection, without materializing Entries or summing

@@ -1,6 +1,6 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
-import SidebarAddControl, { type AddAction } from "./SidebarAddControl";
+import SidebarAddControl, { type AddActions } from "./SidebarAddControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import SidebarToggle from "./SidebarToggle";
 import { NameHighlightContext } from "./NameHighlightContext";
@@ -15,7 +15,6 @@ import useRouter from "../../hooks/useRouter";
 import SidebarEntity from "./SidebarEntity";
 import CollectionCount, { ArticleCount } from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
-import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import {
   useLibraryMatches,
@@ -37,7 +36,7 @@ import { useSites } from "../../hooks/useSites";
 import { useShortcutTargets } from "../../hooks/useShortcutTargets";
 import cx from "../../utils/cx";
 import Dropdown from "../Dropdown";
-import { ToolbarCapsule } from "../ToolbarControls";
+import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import FeedList from "./FeedList";
 import ShortcutList from "./ShortcutList";
 import css from "./Sidebar.module.css";
@@ -53,8 +52,7 @@ import type { ListType } from "../../providers/ExpandedListContext";
 type SidebarProps = {
   className?: string;
   historyYears?: number[];
-  onAddFeed: () => void;
-  onAddTopic: () => void;
+  addActions: AddActions;
   onEditFeed: (feed: Feed) => void;
   onEditTopic: (topic: Topic) => void;
   onEditSite: (site: Site) => void;
@@ -65,8 +63,7 @@ type SidebarProps = {
 export function Sidebar({
   className,
   historyYears,
-  onAddFeed,
-  onAddTopic,
+  addActions,
   onEditFeed,
   onEditTopic,
   onEditSite,
@@ -75,7 +72,6 @@ export function Sidebar({
 }: SidebarProps) {
   const listsRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
-  const [createRequest, setCreateRequest] = useState(0);
   const [listOptions, setListOptions] = useState<
     { value: ListType; label: string }[]
   >([]);
@@ -84,7 +80,6 @@ export function Sidebar({
   const [, abortControllerRef] = useAbortController();
   const indexing = useEmbeddingStartupState() !== "disabled";
   const isLibraryReadOnly = useLibraryReadOnly();
-  const { setEditing: setEditingSmartFolder } = useSmartFolders();
 
   const { tags } = useTags();
   const {
@@ -236,31 +231,6 @@ export function Sidebar({
     [setExpandedList]
   );
 
-  const addFeed: AddAction[] = [
-    { testId: "add-feed", label: "New Feed…", run: onAddFeed },
-  ];
-  const addTopic: AddAction[] = [
-    { testId: "add-topic", label: "New Topic…", run: onAddTopic },
-  ];
-  const addFavorites: AddAction[] = [
-    {
-      testId: "create-folder",
-      label: "New Folder…",
-      run: () => {
-        setCreateRequest((value) => value + 1);
-        setExpandedList("SHORTCUTS");
-      },
-    },
-    {
-      testId: "create-smart-folder",
-      label: "New Smart Folder…",
-      run: () => {
-        setEditingSmartFolder(null);
-        setExpandedList("SHORTCUTS");
-      },
-    },
-  ];
-
   const handleRefreshAllFeeds = async () => {
     if (refreshing || loading) return;
     await refreshAllFeeds();
@@ -290,13 +260,10 @@ export function Sidebar({
             Update
           </Button>
         ) : null}
-        <ToolbarCapsule className={css.ButtonGroup}>
+        <ToolbarButtonGroup className={css.ButtonGroup}>
           <SidebarAddControl
             className={css.ToolbarButton}
-            // Without the index there are only Feeds.
-            actions={
-              indexing ? [...addFeed, ...addTopic, ...addFavorites] : addFeed
-            }
+            actions={addActions}
           />
 
           <RefreshLibraryButton
@@ -308,7 +275,7 @@ export function Sidebar({
           />
 
           <SidebarToggle className={css.ToolbarButton} />
-        </ToolbarCapsule>
+        </ToolbarButtonGroup>
       </div>
 
       <SidebarFilterPanel />
@@ -362,16 +329,15 @@ export function Sidebar({
                   onEditTopic={onEditTopic}
                   onEditSite={onEditSite}
                   onClickHeader={() => handleExpandedList("SHORTCUTS")}
-                  addActions={addFavorites}
+                  addActions={addActions.favorites}
                   isExpanded={selectedList === "SHORTCUTS"}
-                  createRequest={createRequest}
                 />
 
                 <TopicList
                   topics={filteredTopics}
                   onEditTopic={onEditTopic}
                   onClickHeader={() => handleExpandedList("TOPICS")}
-                  addActions={addTopic}
+                  addActions={addActions.topics}
                   isExpanded={selectedList === "TOPICS"}
                 />
               </>
@@ -380,7 +346,7 @@ export function Sidebar({
               feeds={filteredFeeds}
               onEditFeed={onEditFeed}
               onClickHeader={() => handleExpandedList("FEEDS")}
-              addActions={addFeed}
+              addActions={addActions.feeds}
               isExpanded={selectedList === "FEEDS"}
             />
 

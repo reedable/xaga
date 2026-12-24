@@ -27,7 +27,7 @@
 
 - [App layout](interface/app_layout.md)
 - [Inspector](interface/article_inspector.md)
-- [Error console](interface/error_console.md)
+- [Error Console](interface/error_console.md)
 - [ListView behavior](interface/list_view.md)
 - [Type identity](interface/type_identity.md)
 

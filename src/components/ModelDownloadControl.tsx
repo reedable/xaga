@@ -72,7 +72,9 @@ export function ModelDownloadControl({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
       >
-        <DialogTitle id={titleId}>Search model verification failed</DialogTitle>
+        <DialogTitle id={titleId}>
+          Search model verification failed.
+        </DialogTitle>
         <DialogContent>
           <DialogContentText id={descriptionId}>
             An installed model file did not match its expected checksum.{" "}
@@ -157,7 +159,7 @@ export function ModelDownloadControl({
                 data-testid="open-model-download"
                 onClick={() => setShowConfirmation(true)}
               >
-                {state === "missing" ? "Download model" : "Retry"}
+                {state === "missing" ? "Download Model" : "Retry"}
               </Button>
             )
           }
@@ -182,7 +184,7 @@ export function ModelDownloadControl({
                   data-testid="model-diagnostics"
                   onClick={() => setDiagnosticsOpen(true)}
                 >
-                  Download diagnostics
+                  Download Diagnostics
                 </Button>
               )}
             </details>
@@ -249,7 +251,7 @@ export function ModelDownloadControl({
             data-testid="decline-model-download"
             onClick={() => void dismiss()}
           >
-            {readOnly ? "Not now" : "Turn off indexing"}
+            {readOnly ? "Not Now" : "Turn Off Indexing"}
           </Button>
           <Button
             variant="primary"

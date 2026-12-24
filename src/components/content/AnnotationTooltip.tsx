@@ -79,7 +79,7 @@ export function AnnotationTooltip({
               size="small"
               variant="standard"
               {...comment}
-              placeholder="Add a comment…"
+              placeholder="Add a comment"
               label="Comment"
               className={css.NoteField}
             />
@@ -87,6 +87,8 @@ export function AnnotationTooltip({
 
           <div className={css.ColorRow}>
             <ColorSwatches
+              record="Highlight"
+              hasComment={!!comment.value.trim()}
               disabled={readOnly}
               color={color}
               onChange={(next) => onChange(next, comment.value)}

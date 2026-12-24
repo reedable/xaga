@@ -12,7 +12,7 @@ libraries; retain their complete backups and note the app version and OS.
 1. Open a library at version 0.17 or earlier, then one with no readable version.
    Confirm the explanation appears before model startup and offers only **Quit**.
    Escape and backdrop clicks leave the dialog open. Separately open a supported
-   library under another writer’s lock and confirm **Continue read-only** permits
+   library under another writer’s lock and confirm **Continue Read-Only** permits
    browsing.
 2. Open a fresh, supported older copy and choose **Backup and Upgrade**. Confirm
    backup progress appears before conversion and the completed archive is beside

@@ -69,6 +69,7 @@ import {
   ToolbarCircleButton,
   ToolbarDivider,
 } from "../ToolbarControls";
+import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import { ArticleComment } from "./ArticleComment";
 import { ColorSwatches } from "./ColorSwatches";
 import cx from "../../utils/cx";
@@ -581,11 +582,11 @@ export function Toolbar({
           >
             <MenuItem data-testid="open-browser" onClick={handleOpenInBrowser}>
               <OpenInBrowserIcon className={css.MenuIcon} />
-              Open in default browser
+              Open in Default Browser
             </MenuItem>
             <MenuItem data-testid="show-qr" onClick={handleQrOpen}>
               <QrCodeIcon className={css.MenuIcon} />
-              Show QR code
+              Show QR Code
             </MenuItem>
             <Divider />
             {embeddingStartupState !== "disabled" && (
@@ -618,7 +619,7 @@ export function Toolbar({
               }}
             >
               <CircleIcon filled={entry?.isUnread} className={css.MenuIcon} />
-              {entry?.isUnread ? "Mark as read" : "Mark as unread"}
+              {entry?.isUnread ? "Mark as Read" : "Mark as Unread"}
             </MenuItem>
             {entry && !inTrash && <Divider />}
             {entry && !inTrash && (
@@ -686,6 +687,7 @@ export function Toolbar({
                   readOnly={isLibraryReadOnly}
                 />
                 <ColorSwatches
+                  record="Bookmark"
                   color={entry.color ?? null}
                   onChange={changeBookmark}
                   disabled={marking || isLibraryReadOnly}
@@ -716,7 +718,7 @@ export function Toolbar({
 
   return (
     <div ref={toolbarRef} className={cx(css.Toolbar, twoRows && css.TwoRows)}>
-      <ToolbarCapsule className={css.History}>
+      <ToolbarButtonGroup className={css.History}>
         <IconButton
           title="Back"
           data-testid="back"
@@ -740,7 +742,7 @@ export function Toolbar({
         >
           <RightChevron thin className={css.HistoryIcon} />
         </IconButton>
-      </ToolbarCapsule>
+      </ToolbarButtonGroup>
 
       <div className={css.AddressBarContainer}>
         <div>

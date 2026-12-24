@@ -95,7 +95,7 @@ frames within a wall-clock recording window.
 
 `e2e/workflows.spec.ts` exercises:
 
-- Keeping All items available across section changes and unmatched collection
+- Keeping All Items available across section changes and unmatched collection
   filters entered through the filter panel, with keyboard navigation and
   selected-state feedback.
 - Opening an article, changing read status, and checking Unread membership and
@@ -147,7 +147,7 @@ accent.
 off and on.
 
 `e2e/annotation-routing.spec.ts` exercises recoloring and deleting selected
-annotations in article, All items, and Topic lists, and editing an unselected
+annotations in article, All Items, and Topic lists, and editing an unselected
 annotation while browsing a Feed. It checks selection and retained reading/list
 context. Component tests cover selected annotation routes in all four contexts,
 history replacement, and late events; Feed lists expose article items in the UI. The complete
@@ -216,7 +216,7 @@ group and height suites.
 
 `e2e/sidebar-filter.spec.ts` checks keyboard entry to the filter panel and arrow-key selection. It checks that each choice filters, counts, and orders collections and
 items together, and that a count equals the number of rows that opening the collection
-lists, for All items, Feeds, Tags, and History. It also covers a restored filter,
+lists, for All Items, Feeds, Tags, and History. It also covers a restored filter,
 reading from an Unread History list, and synchronization with the View menu, with the
 sidebar shown and hidden. The capture platform stands in for the menu through
 `xagaCapture.selectCollectionFilterMenu` and `getCollectionFilterMenu`; the shared
@@ -231,10 +231,15 @@ delete a Smart Folder, and to add and remove a History Collection in Favorites.
 The capture platform's `renameTag` refuses a name another Tag has, as the native
 rename does.
 
+`e2e/article-context-menu.spec.ts` opens an article's context menu by pointer and
+keyboard and performs each item without opening the article. It covers a partial
+save failure, annotations, Trash, a read-only library, and indexing off. It also
+marks the articles above a date heading and checks that the first has no menu.
+
 `e2e/library-filter.spec.ts` sets the library filter to a tag and to a word, and
 checks the Collections that remain, their numbers, the list each opens, and
 removing a tag from the keyboard. It also checks the tag menu, the words that stay
-when a tag is chosen, **Clear tags**, and that the list footer does not move during a
+when a tag is chosen, **Clear Tags**, and that the list footer does not move during a
 match.
 
 Assertions use visible controls and results through roles and stable control
@@ -389,7 +394,7 @@ button beside it. Browser tests do not verify the native menu checkmark.
 tag assignments in Trash and that the narrow layout offers no Article Inspector
 drawer for the trashed article.
 
-## Error console
+## Error Console
 
 `e2e/error-console.spec.ts` uses the existing capture platform to open retained
 errors through the toast, revisit per-Feed Details, preserve the full-batch toast

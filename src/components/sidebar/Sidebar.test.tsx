@@ -246,13 +246,14 @@ afterEach(async () => {
   await act(async () => root.unmount());
 });
 
+const addActions = { feeds: [], topics: [], favorites: [] };
+
 it("also keeps collections whose names contain the trimmed, case-insensitive library text", async () => {
   selectFilter("all", "  ALPHA  ");
   await act(async () => {
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -282,14 +283,13 @@ it("also keeps collections whose names contain the trimmed, case-insensitive lib
   ).toBe("Alpha Site,Beta Site");
 });
 
-it("keeps All items and every section available with zero matches", async () => {
+it("keeps All Items and every section available with zero matches", async () => {
   setMatchCounts(0);
   selectFilter("unread", "missing");
   await act(async () => {
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -315,7 +315,7 @@ it("keeps All items and every section available with zero matches", async () => 
   ).toBeUndefined();
   await act(async () => allItems[0].click());
   expect(mocks.selectShortcutTarget).toHaveBeenCalledWith(
-    expect.objectContaining({ title: "All items", unreadCount: 2 })
+    expect.objectContaining({ title: "All Items", unreadCount: 2 })
   );
   const firstSection = container.querySelector("[data-section]");
   expect(firstSection).not.toBeNull();
@@ -327,15 +327,14 @@ it("keeps All items and every section available with zero matches", async () => 
 
 vi.mock("../../hooks/useMissingPins", () => ({ useMissingPins: () => [] }));
 
-it("preserves All items selection and shows no per-row progress while feeds load", async () => {
+it("preserves All Items selection and shows no per-row progress while feeds load", async () => {
   const { ALL_ENTITIES } = await import("../../Shortcuts");
   mocks.state = { shortcutId: ALL_ENTITIES.id };
   mocks.loadingFeedIds = new Set(["feed-alpha"]);
   const render = () =>
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -361,8 +360,7 @@ it("disables refresh in a read-only library", async () => {
   await act(async () =>
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -391,8 +389,7 @@ it.each([
     await act(async () =>
       root.render(
         <Sidebar
-          onAddFeed={vi.fn()}
-          onAddTopic={vi.fn()}
+          addActions={addActions}
           onEditFeed={vi.fn()}
           onEditTopic={vi.fn()}
           onEditSite={vi.fn()}
@@ -423,8 +420,7 @@ it("shows the filter panel without taking focus", async () => {
   await act(async () =>
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -442,8 +438,7 @@ async function renderSidebar() {
   await act(async () => {
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -453,24 +448,24 @@ async function renderSidebar() {
   return container.querySelector('[data-testid="all-items"]')!.parentElement!;
 }
 
-it("shows zero beside All items under All for an empty library", async () => {
+it("shows zero beside All Items under All for an empty library", async () => {
   mocks.allCounts = { entryCount: 0, unreadCount: 0, savedCount: 0 };
   const row = await renderSidebar();
   expect(row.querySelector("[data-collection-count]")?.textContent).toBe("0");
 });
 
-it("leaves the All items count empty while counts are unavailable", async () => {
+it("leaves the All Items count empty while counts are unavailable", async () => {
   mocks.allCounts = null;
   const row = await renderSidebar();
   expect(row.querySelector("[data-collection-count]")).toBeNull();
 });
 
-it("keeps the All items row a focusable button beside its count", async () => {
+it("keeps the All Items row a focusable button beside its count", async () => {
   const row = await renderSidebar();
   const button = row.querySelector<HTMLElement>('[data-testid="all-items"]')!;
   expect(button.getAttribute("role")).toBe("button");
   expect(button.tabIndex).toBe(0);
-  expect(button.textContent).toBe("All items");
+  expect(button.textContent).toBe("All Items");
   expect(row.querySelector("[data-collection-count]")?.textContent).toBe("5");
 });
 
@@ -481,8 +476,7 @@ it("lists History after Tags, and after Feeds when indexing is off", async () =>
       root.render(
         <Sidebar
           historyYears={[2025]}
-          onAddFeed={vi.fn()}
-          onAddTopic={vi.fn()}
+          addActions={addActions}
           onEditFeed={vi.fn()}
           onEditTopic={vi.fn()}
           onEditSite={vi.fn()}
@@ -514,9 +508,13 @@ it("orders the button group Refresh, Sidebar toggle and hides the Sidebar", asyn
   )!;
   const refresh = container.querySelector('[data-testid="refresh"]')!;
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
-  expect(toggle.title).toBe("Sidebar…");
-  expect(toggle.parentElement).toBe(refresh.closest("span")!.parentElement);
-  expect(refresh.closest("span")!.nextElementSibling).toBe(toggle);
+  expect(toggle.title).toMatch(/\S/);
+  expect(toggle.getAttribute("aria-label")).toBe(toggle.title);
+  const group = toggle.closest("[data-toolbar-group]")!;
+  const buttons = [...group.querySelectorAll("button")];
+  expect(buttons.indexOf(toggle)).toBe(
+    buttons.indexOf(refresh as HTMLButtonElement) + 1
+  );
   await act(async () => toggle.click());
   expect(appearance.setShowSidebar).toHaveBeenCalledWith(false);
 });

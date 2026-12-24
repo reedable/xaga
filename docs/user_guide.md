@@ -12,7 +12,7 @@ or opening a library from an older version. Opening a folder does not upgrade it
 
 Xaga refuses to open libraries at version 0.17 or earlier or libraries whose
 version it cannot determine. The startup dialog offers **Quit**. For supported
-libraries, **Continue read-only** is available when applicable. The
+libraries, **Continue Read-Only** is available when applicable. The
 **Read-only** button reopens the explanation.
 
 Close other Xaga windows using the library before upgrading. Choose
@@ -50,14 +50,14 @@ Choose **Download** to get the approximately 91 MB model from Hugging Face.
 The model runs on your Mac. Hugging Face sees your IP address and when you
 attempt the download.
 
-Choose **Turn off indexing** to decline for this library. In a read-only
-session, **Not now** dismisses the prompt for the session and keeps the saved
+Choose **Turn Off Indexing** to decline for this library. In a read-only
+session, **Not Now** dismisses the prompt for the session and keeps the saved
 preference. To offer the download again, turn on **Index documents** in
 **Settings → General**. Semantic search, related items, and the Topic sort
 **Most Relevant** become available after installation and initialization
 succeed. During setup, Xaga shows download bytes when available,
 then reports verification and installation separately. If setup fails, open
-**Details** for the reported error. **Download diagnostics** opens the recent
+**Details** for the reported error. **Download Diagnostics** opens the recent
 download record when one is available. A download failure or account-lock conflict
 leaves **Retry** available; retrying asks for confirmation again.
 
@@ -71,19 +71,20 @@ choice.
 library. Indexing is on by default, uses computation, and makes browsing faster.
 You can change the setting with or without the search model installed.
 
-With indexing off, you can browse saved articles in **All items**, Feeds, **Trash**,
+With indexing off, you can browse saved articles in **All Items**, Feeds, **Trash**,
 and **History** when enabled. You can also use the list's text **Filter**. Xaga reads saved files directly, which can take
 longer. Text Search, Topics, Sites, Tags, Favorites, the Inspector, and unread
 counts are unavailable. If your current view is unavailable, Xaga opens
-**All items**. Ordinary library changes still save. Xaga keeps the saved data and
+**All Items**. Ordinary library changes still save. Xaga keeps the saved data and
 reconciles its index from the library when you turn indexing back on.
 
 ## Add a feed
 
-1. Click **New**, the **+** at the top of the sidebar, and choose **New Feed…**.
+1. Click **New**, the **+** at the top of the sidebar, and choose **New Feed…**. With the
+   sidebar hidden, **New** is above the article list.
 2. Enter the feed's address in **URL**. Use the RSS or Atom feed address supplied
    by the website.
-3. Optionally enter **Name (optional)**. To keep a favorite, choose **Top level**
+3. Optionally enter **Name (optional)**. To keep a favorite, choose **Top Level**
    or a folder in **Favorite destination**.
 4. Click **Add**, then select the feed to browse its articles.
 
@@ -93,19 +94,19 @@ notification stays until you dismiss it. Use **Refresh library** to try again.
 
 ## Revisit an error
 
-Choose **View → Error console**, or **Open error console** in a notification,
+Choose **View → Error Console**, or **Open Error Console** in a notification,
 to revisit errors from this Xaga session. The console shows the affected target
 when known, repeat count, and first and last occurrence times. **Details** opens
 the available loading diagnostics or Feed failure information. Diagnostics can
 expire before their error summary; the dialog reports when they are unavailable.
-**Copy diagnostics**, where available, copies technical information for review.
+**Copy Diagnostics**, where available, copies technical information for review.
 
 Closing the console keeps its history. Quitting Xaga clears it. History is
 limited to 500 groups and 5 MiB, so older groups can disappear as new errors arrive.
 
 ## Find and read an article
 
-Choose a feed, or choose **All items** at the top of the sidebar to browse across
+Choose a feed, or choose **All Items** at the top of the sidebar to browse across
 your library. To show only what you have not read, choose
 [**Unread**](#filter-collections-and-items) at the top of the sidebar. Then click an article to open it in the reading
 pane.
@@ -117,7 +118,7 @@ annotations, or vice versa.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/reading-dark.png">
-  <img src="images/user-guide/reading.png" alt="Xaga with All items on the left and A garden for every season open in the reading pane.">
+  <img src="images/user-guide/reading.png" alt="Xaga with All Items on the left and A garden for every season open in the reading pane.">
 </picture>
 
 In Reader, the reading pane shows an estimated reading time above the article
@@ -132,9 +133,17 @@ or invalid field. It reads authors from the saved Feed, so the byline works
 offline. An article saved directly from a webpage shows its date when it has one.
 
 Opening an article marks it as read. To change that status, open **Share** in the
-reading pane's toolbar and choose **Mark as unread** or **Mark as read**. With **Unread** chosen, the
+reading pane's toolbar and choose **Mark as Unread** or **Mark as Read**. With **Unread** chosen, the
 counts beside collections update. An article can stay in the open list
 until you change views or filters, so reading does not make your place disappear.
+
+You can also change an article without opening it. Right-click it in the list,
+Control-click it, or focus it and press the Menu key or **Shift+F10**. Choose **Mark
+as Read** or **Mark as Unread** to change its status. Choose **Mark This and Above as
+Read** when you have caught up to an article: it marks that article and every
+article above it in the list, including those you have scrolled past. In a list
+grouped by date, right-click a date and choose **Mark Above as Read** to mark
+everything above that date. The first date has nothing above it, so it has no menu.
 
 If another editor changes an article or Topic file while Xaga is saving it,
 Xaga keeps the other editor’s change and tells you the save was rejected. Xaga
@@ -142,7 +151,7 @@ tries to reload the affected open view so you can review the saved content
 before trying again.
 
 Lists ordered newest first group their rows under date headings. This covers
-Feeds, Sites, All items, Tags, Smart Folders, and Topics sorted by **Most
+Feeds, Sites, All Items, Tags, Smart Folders, and Topics sorted by **Most
 Recent**. A heading shows the local calendar day, with the year when it is not
 the current year, and stays at the top of the list until the next day's heading
 replaces it. Items without a usable date appear last under **Undated**. Sorting
@@ -159,8 +168,8 @@ the list to navigate when the sidebar is hidden.
 ## Revisit articles with History
 
 In **Settings → General**, turn on **Record reading history** for the open
-library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
-**Last 30 days**, **YTD**, and prior years with visits. Articles are grouped
+library. Open **History** in the sidebar to browse **Today**, **Last 7 Days**,
+**Last 30 Days**, **YTD**, and prior years with visits. Articles are grouped
 under **Today**, **Yesterday**, and then calendar dates, by when you last visited
 them in that period. Each article still shows its own date. Opening an article from
 one of these Collections keeps its previous visit time. It opens in the view you
@@ -183,7 +192,7 @@ move that way, including when Settings has focus.
 Turn off **Record reading history** to pause recording and hide the History
 Collections and favorites. Turn it back on to use the retained history again.
 
-Use **Settings → General → Clear History** to remove the library’s saved visits
+Use **Settings → General → Clear History…** to remove the library’s saved visits
 and Back/Forward history while keeping the current view open. **History → Clear
 Website Data** clears cookies and other website data.
 
@@ -199,15 +208,15 @@ items, **Topics** shows similar Topics, and **Tags** shows the assigned tags wit
 Choose **Trash** in the sidebar to browse articles you've moved there. Open
 one and choose **Restore**, beside **In Trash** to the right of the article view
 menu, to return it to your library.
-Choose **Empty Trash** in the footer of the list, where **Mark all read** appears
+Choose **Empty Trash…** in the footer of the list, where **Mark All Read** appears
 in other lists, and review the count before confirming permanent deletion of
 the articles and their annotations.
 
 ## Adjust the columns and Search
 
-Select **Sidebar…**, the last button in the group after **New** and **Refresh library**, to hide or show the sidebar. It does the
+Select **Sidebar**, the last button in the group after **New** and **Refresh library**, to hide or show the sidebar. It does the
 same as **Show Sidebar** in the **View** menu on macOS. With the sidebar hidden,
-the group appears above the article list without **New**, and with the collection's **Edit** button when it has one. The button's tooltip
+the group appears above the article list, at its right edge. The collection's own buttons, **Sort** for a Topic and **Edit** when it has one, are to the right of the group. The **Edit** button's tooltip
 is the name of the form it opens, such as **Edit Topic…** or **Site Settings…**.
 
 Drag the right edge of the sidebar or article list to change its width. Each
@@ -236,7 +245,7 @@ buttons. The green button leaves full screen.
 
 1. Open an article or stored PDF and click **Article comment and bookmark** in Xaga's toolbar.
 2. Choose a color. For example, choose blue for something you want to revisit.
-3. Choose **All items**, then [**Saved**](#filter-collections-and-items) at the top
+3. Choose **All Items**, then [**Saved**](#filter-collections-and-items) at the top
    of the sidebar, to find your bookmark. Saved shows
    articles and PDFs you tagged, bookmarked, or annotated, along with their
    annotations as separate rows.
@@ -246,12 +255,12 @@ buttons. The green button leaves full screen.
   <img src="images/user-guide/bookmark.png" alt="The article bookmark pop-up for A garden for every season, with a comment field above the palette and blue selected.">
 </picture>
 
-To change the color, open **Article comment and bookmark** again. To remove the
-bookmark, click **Remove marking**, then **Remove**. The article or PDF and its
+To change the color, open **Article comment and bookmark** again. To delete the
+bookmark, click the trash can, then **Delete Bookmark**. The article or PDF and its
 comment stay in your library. For a PDF open in your default viewer, use the
 toolbar in Xaga. Some legacy PDFs open without these controls.
 
-To add a whole-article comment, type in the comment field (**Add a comment…**) in the same pop-up. You can
+To add a whole-article comment, type in the comment field (**Add a comment**) in the same pop-up. You can
 do this before choosing a bookmark color. Xaga saves when you leave the field or
 close the pop-up. Clear the field to remove the comment, or press Esc while
 editing to restore its opening value. In a read-only library, you can view
@@ -269,10 +278,11 @@ saved comments and colors.
   <img src="images/user-guide/annotation.png" alt="A passage highlighted in violet, with the comment Try this on my next walk. in the annotation controls.">
 </picture>
 
-The highlight and optional comment form an annotation. Choose **All items**, then
+The highlight and optional comment form an annotation. Choose **All Items**, then
 **Saved** at the top of the sidebar, and click the quoted passage in the list to return to its place in the
-article. Click the highlight to edit its comment or color. **Remove marking**,
-followed by **Remove**, removes the annotation.
+article. Click the highlight to edit its comment or color. To delete the
+annotation, click the trash can, then **Delete Highlight**. If it has a comment, the
+button says **Delete Highlight and Comment**.
 
 ## Discover related material in Topics
 
@@ -342,11 +352,11 @@ its article or other annotations. Recoloring keeps its tags.
 
 With tags selected, **Unread** shows unread articles with those tags.
 **Saved** and **All** show the same items in a Tag view. Clear the tag selection
-to return to All items with the same choice.
+to return to All Items with the same choice.
 Deleting a tag removes its assignments from articles and annotations while
 retaining that content; removing one chip assignment only affects its target.
 If the tag has a favorite, the confirmation says so, and the favorite stays as
-**Favorite unavailable** until you choose **Remove favorite**. Merging two tags
+**Favorite Unavailable** until you choose **Remove from Favorites**. Merging two tags
 keeps one favorite, for the remaining tag.
 
 ## Use the sidebar in a short window
@@ -354,7 +364,7 @@ keeps one favorite, for the remaining tag.
 When your window is too short for the section headers and their contents, a
 **Collection list** dropdown appears below **Trash**. Choose Favorites,
 Topics, Feeds, Sites, Tags, or History from the lists available in your library.
-The list scrolls while All items, Trash, and the selector stay visible. Section
+The list scrolls while All Items, Trash, and the selector stay visible. Section
 headers and their numbers of matches are hidden in this layout.
 
 <picture>
@@ -372,7 +382,7 @@ unless you choose another list.
 ## Filter collections and items
 
 Choose **All**, **Unread**, or **Saved** at the top of the sidebar, above
-**All items**. Your choice applies to the sidebar and to the open list together:
+**All Items**. Your choice applies to the sidebar and to the open list together:
 
 | Choice     | Sidebar collections                                              | Open list                                                                     |
 | ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -380,7 +390,7 @@ Choose **All**, **Unread**, or **Saved** at the top of the sidebar, above
 | **Unread** | Those with unread articles, most unread first, with their counts | Articles you have not read                                                    |
 | **Saved**  | Those with saved items, most saved first, with their counts      | Articles and PDFs you tagged, bookmarked, or annotated, and their annotations |
 
-Under **All**, **All items** shows how many articles your library holds, read and
+Under **All**, **All Items** shows how many articles your library holds, read and
 unread, without annotations or items in Trash. It shows 0 for an empty library, and
 it updates when you move an article to Trash or restore it. Every other collection
 shows how many articles it holds, and a folder of favorites shows the total for the
@@ -397,7 +407,7 @@ with the same count are listed by name, and History keeps its order. Under
 **Favorites** and inside each folder, favorites are listed before folders, so
 opening a folder does not push them out of view. A favorite
 folder shows the total for the favorites inside it, and is hidden when none of them
-match. **All items**, **Trash**, and article favorites always stay available. If a
+match. **All Items**, **Trash**, and article favorites always stay available. If a
 collection stops matching while you have it open, its list and the reading pane stay
 open. Selecting another collection keeps your choice.
 
@@ -427,7 +437,7 @@ also at their names.
   Until you choose the tag, everything in the box counts as words.
 
 The sidebar shows the collections that hold matching items, each with its number,
-most first. The list you open shows only those items, and **All items** shows
+most first. The list you open shows only those items, and **All Items** shows
 every match. You can add several tags and an item must carry all of them. The
 words work as one phrase. **All**, **Saved**, or **Unread** still applies to the
 items.
@@ -438,7 +448,7 @@ can show 0 and open an empty list. Tags do not match names, and **All**,
 **Saved**, and **Unread** do not hide a collection that its name keeps.
 
 Your chosen tags appear below the box. Click one to remove it, or press Backspace
-in the empty box to remove the last. **Clear tags** removes them all and keeps your
+in the empty box to remove the last. **Clear Tags** removes them all and keeps your
 words. The filter stays set while you browse. **Trash** and article favorites are not filtered. With **Index
 documents** off, words still filter the open list, but tags are unavailable and
 the sidebar shows no numbers.
@@ -449,9 +459,11 @@ another list, change the filter, or refresh.
 
 ## Keep a favorite
 
-For an open article, choose **Share → Add to Favorites**, select **Top level**
+For an open article, choose **Share → Add to Favorites**, select **Top Level**
 or a folder in **Favorite destination**, and click **Add**. The favorite
-appears under **Favorites** in the sidebar.
+appears under **Favorites** in the sidebar. You can also right-click an article in
+the list and choose **Add to Favorites…**, or **Move in Favorites…** once it is a
+favorite.
 
 Right-click a row under **Topics**, **Feeds**, **Sites**, **Tags**, or **Favorites** to open
 its context menu, or Control-click it, or focus it and press the Menu key or
@@ -477,9 +489,10 @@ keeps its destination and your current reading context.
 To organize favorites, click **New**, the **+** at the top of the sidebar, and choose
 **New Folder…**. Folders can share a title in different locations. For example, you
 can have a **Research** folder under both **Work** and **Personal**. If creating,
-renaming, moving, or removing a folder would cause a path conflict, Xaga shows
+renaming, moving, or deleting a folder would cause a path conflict, Xaga shows
 the conflicting path and keeps the folders in place. You can revise the title or
-choose a different destination. If your library already contains duplicate folder
+choose a different destination. **Delete Folder…** deletes only the folder: the items
+in it stay in Favorites, in its place. If your library already contains duplicate folder
 paths, you can rename or move a folder to resolve them.
 
 As you scroll through grouped favorites, their containing folder headings stay
@@ -519,8 +532,8 @@ A Smart Folder lists the articles and annotations that match criteria you choose
 The folder follows your **All**, **Unread**, or **Saved** choice, as other
 collections do, and shows the matching count beside its name. The list stays as it is while you read; use **Refresh library** to update it.
 Open the folder's context menu to **Edit Smart Folder…**, **Move to…** another
-folder, or **Remove Smart Folder**. Its **Edit** button above the list offers the
-criteria, a **Favorite destination**, and **Delete**. Removing it keeps the matching articles and
+folder, or **Delete Smart Folder…**. Its **Edit** button above the list offers the
+criteria, a **Favorite destination**, and **Delete Smart Folder…**. Deleting it keeps the matching articles and
 annotations.
 
 Xaga names the affected Smart Folders before you delete a Topic or Tag or merge
@@ -544,7 +557,7 @@ open; the input remains available for correction or retry.
 
 ### General
 
-Use **Switch library** to choose another library folder. **Refresh all feeds on
+Use **Switch Library** to choose another library folder. **Refresh all feeds on
 start-up** automatically contacts subscribed websites when Xaga starts; a change
 applies on the next start. **Show PDFs in the reading pane** chooses between the
 reading pane and your default PDF app.
@@ -579,10 +592,10 @@ fetches it if the body is missing. You can also request the page with
 **Reload this page** or **Show original site**.
 
 To set a preference for one Feed, open **Edit Feed** and select **Summary** or
-**Reader** under **Default article view**. Choose **Use global default** to
+**Reader** under **Default article view**. Choose **Use Global Default** to
 inherit the setting in Appearance. Xaga uses the preference of the Feed you
 opened the article from.
-Articles opened from **All items** use the global default.
+Articles opened from **All Items** use the global default.
 
 Use the selector to the left of **Reload this page** in the article toolbar to switch between
 **Summary** and **Reader**. In narrow reading panes, the selector shows an icon

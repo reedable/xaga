@@ -53,10 +53,17 @@ Keyboard changes apply immediately. Width changes do not update React state or
 rerender the app tree; each column's CSS property controls its own flex width.
 Refs retain widths when Sidebar temporarily unmounts. Sidebar visibility follows
 the Show Sidebar preference; window width does not automatically hide it.
-The Sidebar's button group runs the **New** menu, **Refresh library**, then the **Sidebar…** toggle. With
-the Sidebar hidden, the List View header shows its own button group: the
-sort button for a Topic, the collection Edit button when the collection has one, **Refresh library**, and the toggle,
-without **New**. The toggle and the View menu item write the same preference, and
+The Sidebar's button group runs the **New** menu, **Refresh library**, then the **Sidebar** toggle. With
+the Sidebar hidden, the List View header shows the same three in its own button group.
+To their right, at the end of the header, a separate group holds the buttons of the open
+collection: the sort button for a Topic and the Edit button when the collection has one.
+That group stays in place when the Sidebar shows or hides. The library's group opens and
+fades in while the Sidebar closes, with the same timing (`useLayoutMotion`), and does the
+reverse while it opens. The collection's group grows and shrinks the same way when
+another collection has different buttons, and the library's group follows its edge
+(`ToolbarButtonGroup.tsx`). Every **New**
+action opens its dialog without showing the Sidebar, so `AppLayout` owns the actions
+and their dialogs. The toggle and the View menu item write the same preference, and
 `set_show_sidebar` updates the menu checkmark. Only one toggle is mounted at a
 time, so a keyboard press hands focus to the toggle that mounts next.
 Existing height-dependent Sidebar rendering and the hidden-Sidebar collection
@@ -67,7 +74,9 @@ Feed, Topic, Site, Tag, History, and Favorites rows in the Sidebar have no actio
 button. A secondary click, Control-click, or the Menu key or Shift+F10 on the
 focused row opens a context menu (`useRowContextMenu`) at the pointer or the row,
 without selecting the row. Escape or an outside click closes it and returns focus
-to the row. The menu is a convenience that offers no action that deletes a
+to the row. An article in the ListView opens its own
+[context menu](list_view.md#article-context-menu) the same way. The menu of a
+collection is a convenience that offers no action that deletes a
 collection; the Edit button remains the source of every collection action.
 
 The remaining `ReadingSpace` container has a zero minimum width so flex content

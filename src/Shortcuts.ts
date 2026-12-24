@@ -2,7 +2,7 @@ import type { Shortcut } from "./types";
 
 export const ALL_ENTITIES: Shortcut = {
   id: "__ALL__",
-  title: "All items",
+  title: "All Items",
   createdAt: new Date(0).toISOString(),
   entryCount: 0,
   unreadCount: 0,

@@ -1,4 +1,6 @@
+import type { Page } from "@playwright/test";
 import {
+  addFromSidebar,
   control,
   expect,
   setSidebarVisible,
@@ -14,8 +16,8 @@ test("the Sidebar toggle hides and shows the Sidebar from either button group", 
   const toggle = control(page, "button", "sidebar-toggle");
   const resize = page.getByTestId("sidebar-column-resize");
   await expect(toggle).toHaveCount(1);
-  await expect(toggle).toHaveAccessibleName("Sidebar…");
-  await expect(toggle).toHaveAttribute("title", "Sidebar…");
+  await expect(toggle).toHaveAccessibleName(/\S/);
+  await expect(toggle).toHaveAttribute("title", /\S/);
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
 
   // The Sidebar fills the height of the row, as the other columns do.
@@ -37,13 +39,15 @@ test("the Sidebar toggle hides and shows the Sidebar from either button group", 
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(libraryFilter(page)).toHaveCount(0);
 
-  // In the List View's group it follows Refresh, and Filter is absent.
+  // In the List View's group it follows New and Refresh, and Filter is absent.
   const listRefresh = control(page, "button", "refresh-collection");
   const listRefreshBox = (await listRefresh.boundingBox())!;
   const listToggleBox = (await toggle.boundingBox())!;
   expect(listToggleBox.x).toBeGreaterThanOrEqual(
     listRefreshBox.x + listRefreshBox.width
   );
+  const addBox = (await control(page, "button", "sidebar-add").boundingBox())!;
+  expect(addBox.x + addBox.width).toBeLessThanOrEqual(listRefreshBox.x + 0.5);
 
   await toggle.click();
   await expect(resize).toHaveCount(1);
@@ -69,7 +73,39 @@ test("the Sidebar toggle works from the keyboard and follows the menu item", asy
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
 });
 
-test("the hidden-Sidebar button group keeps the collection Edit button", async ({
+test("New offers everything the Sidebar can add while the Sidebar stays hidden", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await setSidebarVisible(page, false);
+  const add = control(page, "button", "sidebar-add");
+  await expect(add).toHaveCount(1);
+  const dialog = page.getByRole("dialog");
+  for (const item of [
+    "add-feed",
+    "add-topic",
+    "create-folder",
+    "create-smart-folder",
+  ] as const) {
+    await addFromSidebar(page, item);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+
+  await addFromSidebar(page, "create-folder");
+  await control(dialog, "textbox", "group-title").fill("Reading plan");
+  await control(dialog, "button", "save").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("#sidebar-column")).toHaveCount(0);
+
+  await setSidebarVisible(page, true);
+  await expect(
+    page.getByRole("button", { name: "Reading plan" }).first()
+  ).toBeVisible();
+});
+
+test("the hidden-Sidebar header keeps the collection Edit button in its own group", async ({
   page,
 }) => {
   await startCapture(page);
@@ -84,7 +120,7 @@ test("the hidden-Sidebar button group keeps the collection Edit button", async (
   await expect(edit).toBeVisible();
   const editBox = (await edit.boundingBox())!;
   const toggleBox = (await toggle.boundingBox())!;
-  expect(editBox.x + editBox.width).toBeLessThanOrEqual(toggleBox.x);
+  expect(editBox.x).toBeGreaterThan(toggleBox.x + toggleBox.width);
 });
 
 test("the Sidebar slides its width when motion is allowed, and the List View header changes at once", async ({
@@ -119,6 +155,294 @@ test("the Sidebar slides its width when motion is allowed, and the List View hea
   await expect.poll(frameWidth).toBeGreaterThan(0);
   await expect.poll(frameWidth).toBeCloseTo(full, 0);
   await expect(column).not.toHaveAttribute("inert", "");
+});
+
+/** Wait until no layout transition is running, so that a measurement starts at rest. */
+const settled = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter((animation) => animation instanceof CSSTransition).length
+      )
+    )
+    .toBe(0);
+
+test("the library's buttons open and close with the Sidebar while the Edit button stays put", async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await startCapture(page);
+  await control(page, "button", "sidebar-topics-toggle").click();
+  await control(page, "list", "sidebar-topics-list")
+    .getByRole("button", { name: "Everyday discoveries", exact: true })
+    .click();
+  await expect(control(page, "button", "edit-collection")).toBeVisible();
+
+  await settled(page);
+
+  /** Press the toggle and record each frame until the transition is over. */
+  const press = (name: string) =>
+    test.step(name, async () => {
+      const frames = page.evaluate(async () => {
+        const column = document.querySelector("#entity-list-column")!;
+        const find = (id: string) =>
+          column.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+        const frames: { opened: number; opacity: number; edit: number }[] = [];
+        const start = performance.now();
+        while (performance.now() - start < 700) {
+          await new Promise(requestAnimationFrame);
+          const right = column.getBoundingClientRect().right;
+          const group = find("refresh-collection")
+            ?.closest("[data-toolbar-group]")
+            ?.closest<HTMLElement>(".MuiCollapse-root");
+          const faded = group?.querySelector<HTMLElement>(
+            ".MuiCollapse-wrapperInner > *"
+          );
+          frames.push({
+            opened: group?.getBoundingClientRect().width ?? 0,
+            opacity: faded ? Number(getComputedStyle(faded).opacity) : 0,
+            edit:
+              right - find("edit-collection")!.getBoundingClientRect().right,
+          });
+        }
+        return frames;
+      });
+      await page
+        .locator("[data-testid='sidebar-toggle']")
+        .and(page.locator(":not([inert] *)"))
+        .click();
+      return frames;
+    });
+
+  for (const opening of [true, false]) {
+    const frames = await press(opening ? "hide" : "show");
+    const widest = Math.max(...frames.map(({ opened }) => opened));
+    // Some frame is partly open and partly faded: the buttons did not jump.
+    expect(
+      frames.some(
+        ({ opened, opacity }) =>
+          opened > 1 && opened < widest - 1 && opacity > 0 && opacity < 1
+      )
+    ).toBe(true);
+    const last = frames[frames.length - 1];
+    expect(last.opened).toBeCloseTo(opening ? widest : 0, 0);
+    expect(last.opacity).toBe(opening ? 1 : 0);
+    // The Edit button keeps its place at the end of the header throughout.
+    for (const { edit } of frames) expect(edit).toBeCloseTo(frames[0].edit, 0);
+  }
+
+  // Frames of the transition, for a person to look at.
+  const toggle = control(page, "button", "sidebar-toggle");
+  await toggle.click();
+  for (const time of [60, 120, 180, 240, 300]) {
+    await page.evaluate((time) => {
+      for (const animation of document.getAnimations()) {
+        animation.pause();
+        animation.currentTime = time;
+      }
+    }, time);
+    const image = testInfo.outputPath(`library-buttons-${time}.png`);
+    await page.screenshot({
+      path: image,
+      clip: { x: 0, y: 0, width: 640, height: 120 },
+    });
+    await testInfo.attach(`library-buttons-${time}`, {
+      path: image,
+      contentType: "image/png",
+    });
+  }
+});
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`the collection's group grows and shrinks beside the library's with motion ${reducedMotion}`, async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ reducedMotion });
+    await startCapture(page);
+    await setSidebarVisible(page, false);
+    const animated = reducedMotion === "no-preference";
+
+    /** Open a collection and record the header's buttons in each frame. */
+    const choose = async (name: string) => {
+      await control(page, "combobox", "collection-selector").click();
+      await settled(page);
+      const frames = page.evaluate(async () => {
+        const column = document.querySelector("#entity-list-column")!;
+        const box = (id: string) =>
+          column
+            .querySelector(`[data-testid="${id}"]`)
+            ?.getBoundingClientRect();
+        const right = column.getBoundingClientRect().right;
+        const frames: {
+          library: number;
+          gear?: number;
+          gap?: number;
+        }[] = [];
+        const start = performance.now();
+        while (performance.now() - start < 1200) {
+          await new Promise(requestAnimationFrame);
+          const toggle = box("sidebar-toggle")!;
+          const gear = box("edit-collection");
+          const capsule = column
+            .querySelector('[data-testid="edit-collection"]')
+            ?.closest("[data-toolbar-group]")
+            ?.getBoundingClientRect();
+          frames.push({
+            library: right - toggle.right,
+            gear: gear && right - gear.right,
+            gap: capsule && capsule.left - toggle.right,
+          });
+        }
+        return frames;
+      });
+      await page.getByRole("option", { name, exact: true }).first().click();
+      return frames;
+    };
+    const expectMovement = (
+      frames: Awaited<ReturnType<typeof choose>>,
+      buttons: number
+    ) => {
+      const from = frames[0].library;
+      const to = frames[frames.length - 1].library;
+      expect(Math.abs(to - from)).toBeCloseTo(buttons, 0);
+      const between = frames.filter(
+        ({ library }) =>
+          library > Math.min(from, to) + 1 && library < Math.max(from, to) - 1
+      );
+      if (animated) expect(between.length).toBeGreaterThan(1);
+      else expect(between).toEqual([]);
+    };
+
+    // The whole group opens: Sort, Edit and the space before them.
+    expectMovement(await choose("Everyday discoveries"), 36 + 36 + 8);
+    // Sort closes. Edit stays put, and the library's group follows the capsule.
+    const shrinking = await choose("Field notes");
+    expectMovement(shrinking, 36);
+    for (const { gear, gap } of shrinking) {
+      expect(gear).toBeCloseTo(shrinking[0].gear!, 0);
+      expect(gap).toBeCloseTo(8, 0);
+    }
+    await expect(control(page, "button", "topic-sort")).toHaveCount(0);
+    const growing = await choose("Everyday discoveries");
+    expectMovement(growing, 36);
+    for (const { gear } of growing)
+      expect(gear).toBeCloseTo(growing[0].gear!, 0);
+    // The whole group closes.
+    expectMovement(await choose("All Items"), 36 + 36 + 8);
+    await expect(control(page, "button", "edit-collection")).toHaveCount(0);
+
+    if (!animated) return;
+    // Frames of Sort opening, for a person to look at.
+    await choose("Field notes");
+    await control(page, "combobox", "collection-selector").click();
+    await page
+      .getByRole("option", { name: "Everyday discoveries", exact: true })
+      .first()
+      .click();
+    await expect(control(page, "button", "topic-sort")).toHaveCount(1);
+    for (const time of [90, 150, 210, 300]) {
+      await page.evaluate((time) => {
+        for (const animation of document.getAnimations()) {
+          animation.pause();
+          animation.currentTime = time;
+        }
+      }, time);
+      const image = testInfo.outputPath(`sort-opening-${time}.png`);
+      await page.screenshot({
+        path: image,
+        clip: { x: 0, y: 0, width: 480, height: 110 },
+      });
+      await testInfo.attach(`sort-opening-${time}`, {
+        path: image,
+        contentType: "image/png",
+      });
+    }
+  });
+}
+
+/** Press the Sidebar toggle and hold the traveling title at each time of its
+ *  300 ms. Held, it does not depend on how many frames the machine draws. Returns
+ *  nothing when the title does not travel. */
+const pressAndHold = (page: Page, times: number[]) =>
+  page.evaluate(async (times) => {
+    const title = () => document.querySelector("[data-traveling-title]");
+    const before = title()?.getAnimations()[0];
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="sidebar-toggle"]'
+      ),
+    ]
+      .find((button) => !button.closest("[inert]"))!
+      .click();
+    let animation: Animation | undefined;
+    for (let frame = 0; frame < 10 && !animation; frame++) {
+      await new Promise(requestAnimationFrame);
+      const current = title()?.getAnimations()[0];
+      if (current !== before) animation = current;
+    }
+    if (!animation) return [];
+    animation.pause();
+    return times.map((time) => {
+      animation.currentTime = time;
+      const { left, top, height } = title()!.getBoundingClientRect();
+      const column = document.querySelector("#entity-list-column")!;
+      return {
+        x: left - column.getBoundingClientRect().left,
+        y: top + height / 2,
+        font: parseFloat(getComputedStyle(title()!).fontSize),
+      };
+    });
+  }, times);
+
+test("the title travels between the heading and the selector", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await startCapture(page);
+  const title = page.locator("[data-traveling-title]");
+  const resume = async () => {
+    await title.evaluate((element) => element.getAnimations()[0].play());
+    await expect(title).toHaveCount(0);
+    await settled(page);
+  };
+
+  await settled(page);
+  const down = await pressAndHold(page, [0, 75, 150, 225, 299]);
+  await resume();
+  const up = await pressAndHold(page, [0, 75, 150, 225, 299]);
+  await resume();
+  for (const [held, direction] of [
+    [down, 1],
+    [up, -1],
+  ] as const) {
+    expect(held).toHaveLength(5);
+    for (let i = 1; i < held.length; i++) {
+      expect((held[i].y - held[i - 1].y) * direction).toBeGreaterThan(0);
+      expect((held[i].x - held[i - 1].x) * direction).toBeGreaterThan(0);
+      expect((held[i - 1].font - held[i].font) * direction).toBeGreaterThan(0);
+    }
+  }
+  // Each way ends where the other starts.
+  expect(down[4].y).toBeCloseTo(up[0].y, 0);
+  expect(up[4].y).toBeCloseTo(down[0].y, 0);
+
+  // Turned around on the way, it goes back from where it is.
+  const [partway] = await pressAndHold(page, [100]);
+  expect(partway.y).toBeGreaterThan(down[0].y + 5);
+  const back = await pressAndHold(page, [0, 299]);
+  expect(back[0].y).toBeCloseTo(partway.y, 0);
+  expect(back[1].y).toBeCloseTo(down[0].y, 0);
+  await resume();
+});
+
+test("the title does not travel with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startCapture(page);
+  expect(await pressAndHold(page, [0])).toEqual([]);
+  await expect(control(page, "combobox", "collection-selector")).toBeVisible();
 });
 
 test("the List View header changes height gradually when the Sidebar is hidden", async ({

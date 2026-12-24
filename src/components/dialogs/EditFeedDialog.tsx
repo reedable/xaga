@@ -25,6 +25,7 @@ import ShortcutDestination, {
   useShortcutSelection,
 } from "./ShortcutDestination";
 import { errorMessage } from "../../platform/errors";
+import DeleteAlert from "./DeleteAlert";
 import type { AddedFeed, Entry, Feed } from "../../types";
 import Dropdown from "../Dropdown";
 
@@ -70,6 +71,7 @@ export default function EditFeedDialog({
   const [articleView, setArticleView] = useState<Feed["articleView"]>();
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const isAdding = feed === null;
 
@@ -173,6 +175,7 @@ export default function EditFeedDialog({
 
     try {
       await onDelete(feed);
+      setConfirmingDelete(false);
       onClose();
     } catch (error) {
       pushError(error);
@@ -189,151 +192,167 @@ export default function EditFeedDialog({
   );
 
   return (
-    <Sheet
-      kind="editor"
-      open={open}
-      onClose={() => {
-        if (!inFlight.current && !deleting) onClose();
-      }}
-    >
-      <form onSubmit={handleSubmit}>
-        <DialogTitle>{isAdding ? "Add Feed" : "Edit Feed"}</DialogTitle>
+    <>
+      {feed && confirmingDelete && (
+        <DeleteAlert
+          open
+          kind="Feed"
+          name={feed.title}
+          busy={deleting}
+          disabled={readOnly}
+          onCancel={() => setConfirmingDelete(false)}
+          onDelete={() => void handleDelete()}
+        />
+      )}
+      <Sheet
+        kind="editor"
+        open={open}
+        onClose={() => {
+          if (!inFlight.current && !deleting) onClose();
+        }}
+      >
+        <form onSubmit={handleSubmit}>
+          <DialogTitle>{isAdding ? "Add Feed" : "Edit Feed"}</DialogTitle>
 
-        <DialogContent>
-          <DialogForm>
-            {readOnly && (
-              <p role="status">
-                This library is read-only. Changes are unavailable.
-              </p>
-            )}
-
-            {isAdding ? (
-              <>
-                <FormRow label="URL">
-                  {({ id }) => (
-                    <TextField
-                      id={id}
-                      data-testid="feed-url"
-                      disabled={
-                        busy || readOnly || refreshId !== undefined || feedAdded
-                      }
-                      value={url}
-                      onChange={(e) => setUrl(e.target.value)}
-                      required
-                      autoFocus
-                      fullWidth
-                      placeholder="https://example.com/feed.xml"
-                      slotProps={{ htmlInput: LITERAL_INPUT }}
-                    />
-                  )}
-                </FormRow>
-
-                <FormRow label="Name">
-                  {({ id }) => (
-                    <TextField
-                      id={id}
-                      placeholder="Optional"
-                      data-testid="collection-name"
-                      disabled={busy || readOnly || entitySaved}
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      fullWidth
-                    />
-                  )}
-                </FormRow>
-              </>
-            ) : (
-              <>
-                <FormRow label="Name">
-                  {({ id }) => (
-                    <TextField
-                      id={id}
-                      disabled={busy || readOnly || entitySaved}
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      required
-                      autoFocus
-                      fullWidth
-                    />
-                  )}
-                </FormRow>
-
-                <FormRow label="URL">
-                  {({ id }) => (
-                    <TextField
-                      id={id}
-                      data-testid="feed-url"
-                      value={url}
-                      fullWidth
-                      disabled
-                      slotProps={{ input: { readOnly: true } }}
-                    />
-                  )}
-                </FormRow>
-              </>
-            )}
-
-            {saveError && <Alert severity="error">{saveError}</Alert>}
-            <FormRow label="Default article view">
-              {({ labelId }) => (
-                <Dropdown
-                  name="feed-article-view"
-                  data-testid="feed-article-view"
-                  labelId={labelId}
-                  value={articleView ?? ""}
-                  displayEmpty
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setArticleView(
-                      value === "summary" || value === "reader"
-                        ? value
-                        : undefined
-                    );
-                  }}
-                  disabled={busy || readOnly || entitySaved}
-                >
-                  <MenuItem value="">Use global default</MenuItem>
-                  <MenuItem value="summary">Summary</MenuItem>
-                  <MenuItem value="reader">Reader</MenuItem>
-                </Dropdown>
+          <DialogContent>
+            <DialogForm>
+              {readOnly && (
+                <p role="status">
+                  This library is read-only. Changes are unavailable.
+                </p>
               )}
-            </FormRow>
-            <ShortcutDestination
-              value={shortcut.value}
-              favorited={shortcut.favorited}
-              onChange={shortcut.change}
-              disabled={busy || readOnly}
-            />
-          </DialogForm>
-        </DialogContent>
 
-        <DialogActions>
-          {!isAdding && feed && (
-            <Button
-              data-testid="delete"
-              onClick={handleDelete}
-              variant="destructive"
-              disabled={busy || readOnly}
-              sx={{ mr: "auto" }}
-            >
-              Delete
+              {isAdding ? (
+                <>
+                  <FormRow label="URL">
+                    {({ id }) => (
+                      <TextField
+                        id={id}
+                        data-testid="feed-url"
+                        disabled={
+                          busy ||
+                          readOnly ||
+                          refreshId !== undefined ||
+                          feedAdded
+                        }
+                        value={url}
+                        onChange={(e) => setUrl(e.target.value)}
+                        required
+                        autoFocus
+                        fullWidth
+                        placeholder="https://example.com/feed.xml"
+                        slotProps={{ htmlInput: LITERAL_INPUT }}
+                      />
+                    )}
+                  </FormRow>
+
+                  <FormRow label="Name">
+                    {({ id }) => (
+                      <TextField
+                        id={id}
+                        placeholder="Optional"
+                        data-testid="collection-name"
+                        disabled={busy || readOnly || entitySaved}
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        fullWidth
+                      />
+                    )}
+                  </FormRow>
+                </>
+              ) : (
+                <>
+                  <FormRow label="Name">
+                    {({ id }) => (
+                      <TextField
+                        id={id}
+                        disabled={busy || readOnly || entitySaved}
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        required
+                        autoFocus
+                        fullWidth
+                      />
+                    )}
+                  </FormRow>
+
+                  <FormRow label="URL">
+                    {({ id }) => (
+                      <TextField
+                        id={id}
+                        data-testid="feed-url"
+                        value={url}
+                        fullWidth
+                        disabled
+                        slotProps={{ input: { readOnly: true } }}
+                      />
+                    )}
+                  </FormRow>
+                </>
+              )}
+
+              {saveError && <Alert severity="error">{saveError}</Alert>}
+              <FormRow label="Default article view">
+                {({ labelId }) => (
+                  <Dropdown
+                    name="feed-article-view"
+                    data-testid="feed-article-view"
+                    labelId={labelId}
+                    value={articleView ?? ""}
+                    displayEmpty
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setArticleView(
+                        value === "summary" || value === "reader"
+                          ? value
+                          : undefined
+                      );
+                    }}
+                    disabled={busy || readOnly || entitySaved}
+                  >
+                    <MenuItem value="">Use Global Default</MenuItem>
+                    <MenuItem value="summary">Summary</MenuItem>
+                    <MenuItem value="reader">Reader</MenuItem>
+                  </Dropdown>
+                )}
+              </FormRow>
+              <ShortcutDestination
+                value={shortcut.value}
+                favorited={shortcut.favorited}
+                onChange={shortcut.change}
+                disabled={busy || readOnly}
+              />
+            </DialogForm>
+          </DialogContent>
+
+          <DialogActions>
+            {!isAdding && feed && (
+              <Button
+                data-testid="delete"
+                onClick={() => setConfirmingDelete(true)}
+                variant="destructive"
+                disabled={busy || readOnly}
+                sx={{ mr: "auto" }}
+              >
+                Delete Feed…
+              </Button>
+            )}
+
+            <Button data-testid="cancel" onClick={onClose} disabled={busy}>
+              Cancel
             </Button>
-          )}
 
-          <Button data-testid="cancel" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-
-          <Button
-            data-testid={feed ? "save" : "add"}
-            type="submit"
-            variant="primary"
-            disabled={!canSubmit || busy || readOnly}
-          >
-            {isAdding ? "Add" : "Save"}
-          </Button>
-        </DialogActions>
-      </form>
-    </Sheet>
+            <Button
+              data-testid={feed ? "save" : "add"}
+              type="submit"
+              variant="primary"
+              disabled={!canSubmit || busy || readOnly}
+            >
+              {isAdding ? "Add" : "Save"}
+            </Button>
+          </DialogActions>
+        </form>
+      </Sheet>
+    </>
   );
 }

@@ -67,7 +67,7 @@ restore the complete backup you made before upgrading.
 
 1. Close other Xaga windows using the library.
 2. Open the library and read the target version. The dialog appears before model
-   initialization or download. **Continue read-only** lets you browse supported
+   initialization or download. **Continue Read-Only** lets you browse supported
    libraries. The sidebar’s **Read-only** button reopens the dialog.
 3. Choose **Backup and Upgrade** to create a backup before conversion, or choose
    **Upgrade** if you have already made a backup.

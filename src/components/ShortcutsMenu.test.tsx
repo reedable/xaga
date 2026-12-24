@@ -256,7 +256,7 @@ it("routes every target through sidebar navigation, including article scope and 
   expect(router.state.shortcutId).toBe(ALL_ENTITIES.id);
 });
 
-it("keeps All items navigation with no pins and ignores delayed clicks after removal", async () => {
+it("keeps All Items navigation with no pins and ignores delayed clicks after removal", async () => {
   await render();
   const stale = items()[0].key;
   feeds = [];

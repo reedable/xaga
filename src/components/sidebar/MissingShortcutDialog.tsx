@@ -107,7 +107,7 @@ export default function MissingShortcutDialog({
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
     >
-      <DialogTitle id={titleId}>Favorite unavailable</DialogTitle>
+      <DialogTitle id={titleId}>Favorite Unavailable</DialogTitle>
       <DialogContent>
         <DialogContentText id={descriptionId}>
           {cannotFind} Retry to check again. Removing the favorite leaves the
@@ -129,7 +129,7 @@ export default function MissingShortcutDialog({
           disabled={busy || readOnly}
           onClick={() => void remove()}
         >
-          Remove favorite
+          Remove from Favorites
         </Button>
         <Button
           data-testid="retry"

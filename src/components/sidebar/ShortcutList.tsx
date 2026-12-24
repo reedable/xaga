@@ -32,8 +32,6 @@ type ShortcutListProps = {
   hierarchy?: ShortcutNode[];
   filter?: string;
   isExpanded?: boolean;
-  /** Each new number asks for a new folder. */
-  createRequest?: number;
   shortcuts: ShortcutTarget[];
   onClickHeader: () => void;
   /** What the context menu of the section header offers. */
@@ -48,7 +46,6 @@ export default function ShortcutList({
   hierarchy,
   filter = "",
   isExpanded = false,
-  createRequest = 0,
   shortcuts,
   onClickHeader,
   addActions,
@@ -110,7 +107,6 @@ export default function ShortcutList({
       <ShortcutTree
         nodes={nodes}
         filter={filter}
-        createRequest={createRequest}
         editAction={editAction}
         renderTarget={(node, count) => {
           const shortcut = node.target;

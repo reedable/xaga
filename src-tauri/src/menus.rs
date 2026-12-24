@@ -63,7 +63,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         &[
             &PredefinedMenuItem::about(app, None, None)?,
             &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, "open_settings", "Settings...", true, Some("cmd+,"))?,
+            &MenuItem::with_id(app, "open_settings", "Settings…", true, Some("cmd+,"))?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::services(app, None)?,
             &PredefinedMenuItem::separator(app)?,
@@ -97,7 +97,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(
                 app,
                 "export_feeds",
-                "Export Feeds As OPML\u{2026}",
+                "Export Feeds as OPML\u{2026}",
                 true,
                 None::<&str>,
             )?,
@@ -198,7 +198,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(
                 app,
                 "open_error_console",
-                "Error console",
+                "Error Console",
                 true,
                 None::<&str>,
             )?,
@@ -231,7 +231,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(
                 app,
                 "clear_history",
-                "Clear Website Data",
+                "Clear Website Data…",
                 true,
                 None::<&str>,
             )?,

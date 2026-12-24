@@ -88,7 +88,7 @@ export default function App({ entryPoint }: { entryPoint: string }) {
             data-testid="close-error-console"
             onClick={() => setCaptureConsole(false)}
           >
-            Close error console
+            Close Error Console
           </Button>
           <ErrorConsole />
         </Dialog>
