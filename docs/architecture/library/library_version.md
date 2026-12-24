@@ -217,6 +217,15 @@ the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
 index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).
 
+## Article view in saved history in 0.31
+
+A saved Back/Forward destination in `metadata/reading-history/navigation/` gains
+the optional `articleView`, `"summary"` or `"reader"`. A destination without it
+opens in the current default for its Feed, then the global default, so the
+explicit upgrade advances the manifest without rewriting saved history. Earlier
+versions reject a destination that has the field; their version mismatch selects
+read-only mode.
+
 ## Smart Folder match choices in 0.30
 
 Each Smart Folder's criteria gain `topicMatch` and `tagMatch`, `"all"` or `"any"`. A

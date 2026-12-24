@@ -62,7 +62,8 @@ export default function useRouter() {
   const savedHistory = useHistoryNavigation();
   const readingPane = useReadingPane();
   const activateContent = readingPane?.activate;
-  const { state, selectCollectionState } = useNavigationState();
+  const { state, selectCollectionState, replaceArticleView } =
+    useNavigationState();
   const [searchParams] = useSearchParams();
   const rawSearch = searchParams.get("search");
   const search = useMemo(() => validateSearchInput(rawSearch), [rawSearch]);
@@ -132,6 +133,7 @@ export default function useRouter() {
           openingRevision: state.openingRevision,
           localHistoryReplay: state.localHistoryReplay,
           savedArticleOnly: state.savedArticleOnly,
+          articleView: state.articleView,
         }),
         ...(collection.__kind === "feed"
           ? { feedId: collection.id }
@@ -264,6 +266,7 @@ export default function useRouter() {
         entryResourceReference: entry.reference,
         url: entry.url,
         annotationId: undefined,
+        articleView: undefined,
         mimeType: undefined, // article_loader to determine mimeType
       };
       if (isSameNavigation(state, next)) return;
@@ -283,6 +286,7 @@ export default function useRouter() {
           annotationId,
           openingFeedId,
           savedArticleOnly: true,
+          articleView: undefined,
           url: undefined,
           mimeType: undefined,
           openingOrigin: state.historyPeriod ? "history" : "ordinary",
@@ -312,6 +316,7 @@ export default function useRouter() {
           ? state.entryResourceReference
           : undefined,
         savedArticleOnly: sameArticle ? state.savedArticleOnly : undefined,
+        articleView: sameArticle ? state.articleView : undefined,
         // Keep the resolved presentation when only the passage changes.
         // Clearing it makes the reader backfill the URL and render again.
         url: (sameArticle ? state.url : undefined) || annotation.url,
@@ -349,6 +354,7 @@ export default function useRouter() {
         annotationId: undefined,
         url: undefined,
         mimeType: undefined,
+        articleView: undefined,
       };
       stateRef.current = next;
       return navigate(`/?${searchParams.toString()}`, {
@@ -373,6 +379,7 @@ export default function useRouter() {
         savedArticleOnly: undefined,
         openingFeedId: undefined,
         annotationId: undefined,
+        articleView: undefined,
         mimeType: undefined, // article_loader to determine mimeType
       };
       if (isSameNavigation(state, next)) return;
@@ -380,6 +387,9 @@ export default function useRouter() {
     },
     [navigate, searchParams, state, activateContent]
   );
+
+  // The replace functions below run after asynchronous work, so they take the
+  // article view from the latest route in case the user has switched it since.
 
   // History-replaces the current route so it points at a saved Entry, without
   // pushing a new history entry. Used after a link followed within the reader
@@ -394,6 +404,7 @@ export default function useRouter() {
           entryId: entry.id,
           entryResourceReference: entry.reference,
           mimeType: undefined,
+          articleView: stateRef.current.articleView,
         },
       }),
     [navigate, searchParams, state]
@@ -407,7 +418,7 @@ export default function useRouter() {
     (url: string) =>
       navigate(`/?${searchParams.toString()}`, {
         replace: true,
-        state: { ...state, url },
+        state: { ...state, url, articleView: stateRef.current.articleView },
       }),
     [navigate, searchParams, state]
   );
@@ -426,6 +437,7 @@ export default function useRouter() {
               ? state.entryResourceReference
               : undefined,
           annotationId: undefined,
+          articleView: stateRef.current.articleView,
         },
       });
     },
@@ -493,6 +505,7 @@ export default function useRouter() {
     replaceUrl,
     selectAnnotation,
     replaceAnnotationSelection,
+    replaceArticleView,
     selectArticleScope,
     selectEntity,
     selectSavedArticle,

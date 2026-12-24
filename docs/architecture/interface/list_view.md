@@ -42,8 +42,22 @@ Feed's ID as the opening context. The reader resolves the current saved Feed
 preference using that ID and inherits the global default if the Feed has no
 override or is unavailable. Opening through **All items**, search, a shortcut,
 or a URL uses the global default. The reading pane passes one effective article
-view to content loading and presentation. Its temporary view is held in
-presentation state and resets when the article or opening Feed changes.
+view to content loading and presentation.
+
+The history entry also records the article view last shown, as `articleView` in
+route state and in the saved history destination. Opening an article records its
+default once its content is resolved, unless it is a PDF. The open article follows
+changes to that default until the user switches views. Switching replaces the
+current entry, so it adds no Back step and records no visit, and it keeps both the
+entry's collection snapshot and the current browsing selection. Back/Forward
+restores the recorded view ahead of the current defaults. A saved destination
+without a view uses the opening Feed's preference, then the global default, and
+stays unrecorded until the user switches views.
+
+Whenever the effective view is Reader and the article has no body, the reading
+pane downloads it, including after Back/Forward and from the saved startup list.
+The pane reports loading until the download ends. An article in Trash or in a
+read-only library shows the downloaded body without saving it.
 
 When Back/Forward restores a selection present in the filtered ListView, scroll
 that entity into view once, after the restored collection has loaded. Scrolling does not

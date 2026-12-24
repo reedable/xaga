@@ -38,6 +38,7 @@ function destination(
     shortcutId: state.shortcutId,
     tagIds: state.tagIds,
     historyPeriod: state.historyPeriod,
+    articleView: entryId ? state.articleView : undefined,
     openedFromHistory: state.openingOrigin === "history",
   };
 }
@@ -210,16 +211,18 @@ export function HistoryNavigationProvider({
         if (!value || revision !== generation.current) return;
         publish(value);
         const { openedFromHistory, ...route } = target.route;
-        await navigate("/", {
-          replace: true,
-          state: {
-            ...route,
-            url: target.url ?? undefined,
-            openingOrigin: openedFromHistory ? "history" : "ordinary",
-            openingRevision: --replay.current,
-            localHistoryReplay: true,
-          } satisfies NavigationState,
-        });
+        const opening = --replay.current;
+        const state: NavigationState = {
+          ...route,
+          url: target.url ?? undefined,
+          openingOrigin: openedFromHistory ? "history" : "ordinary",
+          openingRevision: opening,
+          localHistoryReplay: true,
+        };
+        // This destination is already saved, so a view switched before the
+        // article finishes opening can update it.
+        recorded.current = { opening, route: destination(state) };
+        await navigate("/", { replace: true, state });
       } catch (error) {
         pushError(error);
       } finally {

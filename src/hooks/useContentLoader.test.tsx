@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     readStoredPdf: vi.fn(),
     readStoredPdfById: vi.fn(),
     openStoredPdf: vi.fn(),
+    isLibraryReadOnly: vi.fn(),
   },
   articles: { findArticleByUrl: vi.fn(), loadArticleByUrl: vi.fn() },
   router: { replaceEntry: vi.fn(), replaceMimeType: vi.fn() },
@@ -47,6 +48,7 @@ beforeEach(async () => {
   mocks.platform.readStoredPdf.mockResolvedValue(null);
   mocks.platform.readStoredPdfById.mockResolvedValue(null);
   mocks.platform.openStoredPdf.mockResolvedValue(undefined);
+  mocks.platform.isLibraryReadOnly.mockResolvedValue(false);
   mocks.articles.findArticleByUrl.mockResolvedValue(null);
   mocks.articles.loadArticleByUrl.mockResolvedValue({
     mimeType: "application/pdf",
@@ -216,5 +218,31 @@ it.each(["failure", "unsupported"])(
     expect(hook.pdfBlobUrl).toBe(blob);
     expect(hook.blockedUrl).toBeNull();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  }
+);
+
+it.each(["Trash", "a read-only library"])(
+  "shows a downloaded body without saving it in %s",
+  async (place) => {
+    const article = {
+      id: "saved",
+      url: "https://example.org/article",
+      content: "",
+      isTrashed: place === "Trash",
+    };
+    mocks.platform.isLibraryReadOnly.mockResolvedValue(place !== "Trash");
+    mocks.articles.findArticleByUrl.mockResolvedValue(article);
+    mocks.articles.loadArticleByUrl.mockResolvedValue({
+      article: null,
+      mimeType: "text/html",
+      unsaved: { markdown: "Downloaded body" },
+    });
+    let result: unknown;
+    await act(async () => {
+      result = await hook.resolve(article.url);
+    });
+    expect(result).toBe(true);
+    expect(mocks.articles.loadArticleByUrl.mock.lastCall?.[3]).toBe(false);
+    expect(hook.unsavedArticle?.content).toBe("Downloaded body");
   }
 );

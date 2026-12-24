@@ -48,6 +48,8 @@ export interface ArticleReaderHandle {
 interface ArticleReaderProps {
   htmlReaderView: import("../../types").HtmlReaderView;
   savedArticle?: import("../../types").Article;
+  /** Supplies a downloaded body that could not be saved. */
+  unsavedArticle?: import("../../types").Article;
   className?: string;
   onOpenInspector?: (
     annotation: Pick<Annotation, "id" | "reference">,
@@ -63,6 +65,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       className,
       htmlReaderView,
       savedArticle,
+      unsavedArticle,
       onOpenInspector,
       inspectedAnnotationId,
       onArticleOpened,
@@ -196,6 +199,9 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
               (url ? await findArticleByUrl(url, attempt) : undefined));
           if (!article) return;
           signal.throwIfAborted();
+          const isUnsaved =
+            !article.content && unsavedArticle?.id === article.id;
+          if (isUnsaved) article.content = unsavedArticle.content;
 
           const title = article.title ?? "Untitled";
           const byline = {
@@ -243,7 +249,12 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           setContentHtml(contentHtml);
           if (conflictedId) return;
           onArticleOpened?.(article.id);
-          if (savedArticle || article.isTrashed || state.localHistoryReplay)
+          if (
+            isUnsaved ||
+            savedArticle ||
+            article.isTrashed ||
+            state.localHistoryReplay
+          )
             return;
           const enabled = await platform.getLoadRemoteImage();
           signal.throwIfAborted();
@@ -301,6 +312,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         loadArticle,
         onArticleOpened,
         savedArticle,
+        unsavedArticle,
         state.localHistoryReplay,
         state.openingOrigin,
         setAnnotationsFromArticle,

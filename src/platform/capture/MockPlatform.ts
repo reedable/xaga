@@ -116,6 +116,10 @@ export class MockPlatform implements Platform {
   private importMaxBytes = 64 * 1024 * 1024;
   private refreshOnStartup = false;
   private settingsAttempts = 0;
+  private failsNextDownload = this.scenario === "missing-body-failure";
+  private get hasMissingBody() {
+    return !!this.scenario?.includes("missing-body");
+  }
   private theme = "light";
 
   constructor(theme: "light" | "dark" = "light") {
@@ -146,6 +150,10 @@ export class MockPlatform implements Platform {
       this.article("garden").title =
         "The Brooklyn Bridge Should Have Been Impossible in 1870: The Extraordinary Engineering Feat That Changed New York";
       this.article("garden").content = "<p>Short article body.</p>";
+    }
+    if (this.hasMissingBody) {
+      this.view = "summary";
+      this.article("garden").content = "";
     }
     if (this.scenario === "favicon-placement") {
       this.view = "reader";
@@ -468,6 +476,7 @@ export class MockPlatform implements Platform {
     return (
       this.scenario === "read-only" ||
       this.scenario === "read-only-delayed" ||
+      this.scenario === "missing-body-read-only" ||
       this.scenario === "model-download-read-only" ||
       this.scenario === "startup-view-read-only" ||
       this.scenario === "pdf-bookmarks-read-only" ||
@@ -1124,6 +1133,7 @@ export class MockPlatform implements Platform {
     this.article(id).isTrashed ||
     this.scenario === "read-only" ||
     this.scenario === "read-only-delayed" ||
+    this.scenario === "missing-body-read-only" ||
     this.scenario === "pdf-bookmarks-read-only" ||
     !!this.scenario?.startsWith("upgrade-")
       ? this.project(this.article(id))
@@ -2020,6 +2030,23 @@ export class MockPlatform implements Platform {
     return article ? this.readStoredPdf(signal, article.url) : null;
   };
   loadArticle: Platform["loadArticle"] = async (_signal, url) => {
+    if (this.hasMissingBody && url === this.article("garden").url) {
+      // Long enough for the reading pane to show that a download is running.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (this.failsNextDownload) {
+        this.failsNextDownload = false;
+        throw new Error("Fixture download failure");
+      }
+      return {
+        mimeType: "text/html",
+        article: {
+          title: this.article("garden").title,
+          markdown: "Downloaded garden body.",
+          favicon: null,
+          imageData: {},
+        },
+      };
+    }
     if (
       this.scenario === "reading-time" &&
       url === this.article("garden").url
@@ -2045,7 +2072,11 @@ export class MockPlatform implements Platform {
     };
   };
   createArticle: Platform["createArticle"] = async (signal, article) => {
-    if (this.scenario === "reading-time") {
+    if (await this.isLibraryReadOnly())
+      throw new Error("Fixture library is read-only.");
+    if (this.article("garden").isTrashed)
+      throw new Error("Fixture article is in Trash.");
+    if (this.scenario === "reading-time" || this.hasMissingBody) {
       const garden = this.article("garden");
       if (article.url === garden.url) {
         return this.saveArticle(signal, {

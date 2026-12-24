@@ -604,6 +604,10 @@ export const SavedHistoryDestinationSchema = z.object({
     historyPeriod: HistoryPeriodSchema.nullish().transform(
       (value) => value ?? undefined
     ),
+    articleView: z
+      .enum(["summary", "reader"])
+      .nullish()
+      .transform((value) => value ?? undefined),
     openedFromHistory: z.boolean(),
   }),
 });
