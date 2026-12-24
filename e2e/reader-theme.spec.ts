@@ -55,28 +55,3 @@ test("increased contrast keeps lliwio's black background in the dark theme", asy
     "oklch(0 0 0)"
   );
 });
-
-for (const theme of ["light", "dark"] as const) {
-  test(`the reading progress line uses the app's accent in the ${theme} theme`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({
-      colorScheme: theme,
-      reducedMotion: "no-preference",
-    });
-    await startCapture(page, theme);
-    await openArticle(page, garden);
-    const accent = await page.evaluate(() => {
-      const probe = document.createElement("div");
-      probe.style.color = "var(--accent)";
-      document.body.append(probe);
-      const { color } = getComputedStyle(probe);
-      probe.remove();
-      return color;
-    });
-    const line = await reader(page)
-      .locator(".xaga-reader-heading > h1")
-      .evaluate((node) => getComputedStyle(node, "::after").borderTopColor);
-    expect(line).toBe(accent);
-  });
-}

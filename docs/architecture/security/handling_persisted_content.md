@@ -31,20 +31,11 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
   `<article>`. It is never interpolated as trusted HTML. A publisher-supplied
   heading already present in the saved body is left unchanged, so duplicate
   headings are possible by design.
-- **Compact-title presentation belongs to Xaga's reading pane builder.** It is tied to
-  the iframe's scroll container and is not a general lliwio-css typography
-  primitive. Without a reduced-motion preference, the header stays sticky and
-  its heading compacts over the initial scroll range; the opaque theme
-  background keeps article text from showing through, and a scroll-linked rule
-  shows reading progress. With reduced motion, or in a frame `20rem` tall
-  or shorter, the title remains in normal document flow and the hidden layout
-  spacer is not rendered. The visible title text is capped at `20vh`, or at `20rem`
-  in a short frame, rounded to a complete line; exceptionally malformed
-  titles may therefore end with a hard visual cutoff, while their complete text
-  remains in the document for assistive technology. The duplicate layout spacer
-  is `aria-hidden` and excluded from the reading pane's Find traversal. It has
-  the heading's width and progress-rule height, so it wraps the title to the
-  same lines and reserves the heading's full height at any pane width.
+- **The title scrolls with the article.** The heading stays in normal document
+  flow. The visible title text is capped at `20rem`, rounded to a complete line;
+  exceptionally malformed titles may therefore end with a hard visual cutoff,
+  while their complete text remains in the document for assistive technology.
+  Text marked `aria-hidden` is excluded from the reading pane's Find traversal.
 - **Estimated reading time is computed inside the reader document.** When
   rendering the article body, the builder enables the estimate. The iframe
   script segments the body's rendered text with `Intl.Segmenter` in word mode

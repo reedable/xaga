@@ -145,9 +145,8 @@ its button moves, and that Restore takes their place in Trash.
 
 `e2e/reader-theme.spec.ts` checks that an explicit Light or Dark setting gives the
 article the same colors under either system appearance, that its background
-matches the surrounding panes, that increased contrast keeps lliwio's black
-background in the dark theme, and that the reading progress line uses the app's
-accent.
+matches the surrounding panes, and that increased contrast keeps lliwio's black
+background in the dark theme.
 
 `e2e/palette.spec.ts` checks that the Appearance setting turns Xaga's palette layer
 off and on.
