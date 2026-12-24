@@ -147,8 +147,9 @@ Recent**. A heading shows the local calendar day, with the year when it is not
 the current year, and stays at the top of the list until the next day's heading
 replaces it. Items without a usable date appear last under **Undated**. Sorting
 a Topic by **Most Relevant** removes the headings, and sorting it by **Most
-Recent** restores them. Reading History, Trash, and an article's own list
-keep their usual presentation. Screen readers announce each date heading in
+Recent** restores them. **History** Collections use the day you last
+[visited each article](#revisit-articles-with-history). Trash and an article's
+own list have no headings. Screen readers announce each date heading in
 reading order, and keyboard focus moves between items only.
 
 Use **↑** and **↓** while an article in the list has keyboard focus to move
@@ -159,7 +160,9 @@ the list to navigate when the sidebar is hidden.
 
 In **Settings → General**, turn on **Record reading history** for the open
 library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
-**Last 30 days**, **YTD**, and prior years with visits. Opening an article from
+**Last 30 days**, **YTD**, and prior years with visits. Articles are grouped
+under **Today**, **Yesterday**, and then calendar dates, by when you last visited
+them in that period. Each article still shows its own date. Opening an article from
 one of these Collections keeps its previous visit time. It opens in the view you
 last used on that visit, **Summary** or **Reader**. Switching views there does not
 change the saved visit. Visits saved by Xaga 0.30 or earlier open in the article's

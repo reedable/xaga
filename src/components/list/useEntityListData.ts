@@ -326,6 +326,11 @@ export function useEntityListData({
     new Map()
   );
   const findSavedVisitView = savedHistory?.findVisitView;
+  /** When the visit that lists an article in this History Collection was made. */
+  const findVisitedAt = useCallback(
+    (entryId: string) => visits.get(entryId)?.visitedAt,
+    [visits]
+  );
   /** The view recorded for the visit that lists an article in this History Collection. */
   const findVisitView = useCallback(
     (entryId: string) => {
@@ -455,6 +460,7 @@ export function useEntityListData({
         article.isSaved = latest.entry.isSaved;
       }
       setScopedArticle(article);
+      setVisits(new Map());
       setEntities(next);
       setSnapshotResult({
         key: resultKey,
@@ -520,6 +526,7 @@ export function useEntityListData({
       const request = ++listRequestRef.current;
       const commit = (entries: ListEntity[], collection: StartupCollection) => {
         if (signal.aborted || request !== listRequestRef.current) return;
+        setVisits(new Map());
         setEntities(entries);
         setSnapshotResult({
           key: resultKey,
@@ -951,6 +958,7 @@ export function useEntityListData({
     },
     tagIds,
     historyPeriod,
+    findVisitedAt,
     findVisitView,
     historyOptions,
     filter,

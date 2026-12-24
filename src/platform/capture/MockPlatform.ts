@@ -984,7 +984,13 @@ export class MockPlatform implements Platform {
         collection: { kind: "history", id: "today" },
         filter: "all",
         anchor: row.id,
-        rows: [{ ...row, articleView: "summary" }],
+        rows: [
+          {
+            ...row,
+            visitedAt: new Date().toISOString(),
+            articleView: "summary",
+          },
+        ],
       });
       return;
     }

@@ -28,7 +28,8 @@ const row = z.object({
   color: z.string().optional(),
   unread: z.boolean().optional(),
   trashed: z.boolean().optional(),
-  /** The view recorded for the visit that lists the article in History. */
+  /** The visit that lists the article in History, and the view it recorded. */
+  visitedAt: z.iso.datetime().optional(),
   articleView: z
     .custom<HtmlReaderView>(
       (value) => typeof value === "string" && isHtmlReaderView(value)

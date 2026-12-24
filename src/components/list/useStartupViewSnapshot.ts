@@ -47,6 +47,7 @@ export function useStartupViewSnapshot(
     topicSort,
     loading,
     libraryPending,
+    findVisitedAt,
     findVisitView,
   } = data;
   useEffect(() => {
@@ -65,8 +66,10 @@ export function useStartupViewSnapshot(
       const { collection } = snapshotResult;
       const rows = displayEntities.slice(start, end).map((entity) => ({
         ...summarizeStartupRow(entity),
-        articleView:
-          collection.kind === "history" ? findVisitView(entity.id) : undefined,
+        ...(collection.kind === "history" && {
+          visitedAt: findVisitedAt(entity.id),
+          articleView: findVisitView(entity.id),
+        }),
       }));
       void saveStartupView(path, {
         collection,
@@ -93,6 +96,7 @@ export function useStartupViewSnapshot(
     annotationId,
     libraryFilter,
     libraryPending,
+    findVisitedAt,
     findVisitView,
   ]);
 

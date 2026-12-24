@@ -200,6 +200,7 @@ test("a History Collection in the saved startup list opens the visit's view", as
   await recordHistory(page);
   await page.goto("/?scenario=startup-view-history");
   await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText("Today");
   await page.getByRole("button", { name: garden }).click();
   await expect(heading(page)).toHaveText(garden);
   await expect(view(page)).toHaveValue("summary");

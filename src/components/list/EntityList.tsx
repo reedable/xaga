@@ -12,8 +12,9 @@ import { EditTagDialogs } from "../EditTagDialogs";
 import EditHistoryDialog from "../dialogs/EditHistoryDialog";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { EntityListRow } from "./EntityListRow";
+import { useLocalDay } from "../../hooks/useLocalDay";
 import { DateHeading } from "./DateHeading";
-import { groupByLocalDay, isDateOrdered } from "./dateGroups";
+import { groupByLocalDay, groupByVisitDay, isDateOrdered } from "./dateGroups";
 import { getEntityDate } from "../../utils/formatDate";
 import { useReadingPane } from "../../providers/ReadingPaneContext";
 import { pinKey } from "../../pins";
@@ -285,6 +286,7 @@ export function EntityList({
     listLoading,
     handleMarkEntriesRead,
     historyPeriod,
+    findVisitedAt,
     findVisitView,
     historyOptions,
   } = data;
@@ -537,26 +539,32 @@ export function EntityList({
     loading,
   ]);
 
-  const dateGroups = useMemo(
-    () =>
-      isDateOrdered({
-        history: !!historyPeriod,
-        article: !!articleScopeId,
-        trash: selectedScope.id === TRASH.id,
-        topic: !!topicId || isTopic(selectedScope),
-        topicSort: data.topicSort,
-      })
-        ? groupByLocalDay(displayEntities, getEntityDate)
-        : undefined,
-    [
-      historyPeriod,
-      articleScopeId,
-      selectedScope,
-      topicId,
-      data.topicSort,
-      displayEntities,
-    ]
-  );
+  const today = useLocalDay();
+  const dateGroups = useMemo(() => {
+    if (historyPeriod)
+      return groupByVisitDay(
+        displayEntities,
+        ({ id }) => findVisitedAt(id),
+        today
+      );
+    return isDateOrdered({
+      article: !!articleScopeId,
+      trash: selectedScope.id === TRASH.id,
+      topic: !!topicId || isTopic(selectedScope),
+      topicSort: data.topicSort,
+    })
+      ? groupByLocalDay(displayEntities, getEntityDate, today)
+      : undefined;
+  }, [
+    today,
+    findVisitedAt,
+    historyPeriod,
+    articleScopeId,
+    selectedScope,
+    topicId,
+    data.topicSort,
+    displayEntities,
+  ]);
   const liveAnchorProps = liveAnchor
     ? {
         initialTopMostItemIndex: Math.max(

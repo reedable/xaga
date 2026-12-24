@@ -114,8 +114,9 @@ list is empty or loading. Add later bulk actions to the footer.
 A ListView ordered newest first by effective date groups its rows by calendar
 day: Feeds, Sites, All items, Tags, Smart Folders, and Topics sorted by **Most
 Recent**, including when it is the fallback while relevance ranking is
-unavailable. Reading History (visit order), Trash, and article-scoped lists
-(passage order) and a Topic sorted by **Most Relevant** show no headings.
+unavailable. A History Collection groups its rows by the day of the visit that
+lists each one. Trash, article-scoped lists (passage order), and a Topic sorted by
+**Most Relevant** show no headings.
 `isDateOrdered` in `src/components/list/dateGroups.ts` decides this for both the
 live and the saved startup list.
 
@@ -128,6 +129,12 @@ changes neither order nor membership; it recomputes from the displayed rows when
 the collection, filter, or sort changes, so a filter that removes every row of a
 day removes its heading.
 
+`groupByVisitDay` groups a History Collection. It labels visits made today or
+yesterday **Today** and **Yesterday**, and earlier ones with the calendar date.
+Rows keep showing the article's own date. The labels update when the local day
+changes while the list stays open. The rows of the previous list, displayed until
+the Collection loads, have no visits and show no headings.
+
 The list renders with `GroupedVirtuoso`, which keeps virtualization and pins the
 current heading until the next group replaces it. A heading is an `h3` in the
 secondary text color, semibold at the macOS regular size (`0.8125rem`), with the
@@ -136,8 +143,9 @@ titles. A screen reader finds it in reading order. It is not a focus stop: Up/Do
 between rows across day boundaries, and rows reserve `scroll-margin-top` for the
 pinned heading so a focused row stays visible. Selection, keyboard navigation,
 and scroll restoration continue to use row identity, which the heading does not
-change. The saved startup list groups its rows by their saved date with the same
-functions, so a restored view shows the headings of the live view.
+change. The saved startup list groups its rows by their saved date, or their saved visit
+in a History Collection, with the same functions, so a restored view shows the
+headings of the live view.
 
 ## Annotation selection after edits
 
