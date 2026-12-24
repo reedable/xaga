@@ -1,10 +1,4 @@
-import {
-  ArticleOutlined,
-  Circle,
-  CircleOutlined,
-  OpenInNew,
-  QrCode2,
-} from "@mui/icons-material";
+import { ArticleOutlined } from "@mui/icons-material";
 import {
   Alert,
   Collapse,
@@ -56,7 +50,10 @@ import { AddressBar } from "../AddressBar";
 import { LeftChevron, RightChevron } from "../icons/Chevrons";
 import { SiteIcon, TrashIcon } from "../collectionIcons";
 import { BookmarkIcon } from "../icons/BookmarkIcon";
+import { CircleIcon } from "../icons/CircleIcon";
 import { InfoIcon } from "../icons/InfoIcon";
+import { OpenInBrowserIcon } from "../icons/OpenInBrowserIcon";
+import { QrCodeIcon } from "../icons/QrCodeIcon";
 import { RefreshIcon } from "../icons/RefreshIcon";
 import { SearchIcon } from "../icons/SearchIcon";
 import { ShareIcon } from "../icons/ShareIcon";
@@ -622,11 +619,11 @@ export function Toolbar({
                     data-testid="open-browser"
                     onClick={handleOpenInBrowser}
                   >
-                    <OpenInNew fontSize="small" sx={{ mr: 1 }} />
+                    <OpenInBrowserIcon className={css.MenuIcon} />
                     Open in default browser
                   </MenuItem>
                   <MenuItem data-testid="show-qr" onClick={handleQrOpen}>
-                    <QrCode2 fontSize="small" sx={{ mr: 1 }} />
+                    <QrCodeIcon className={css.MenuIcon} />
                     Show QR code
                   </MenuItem>
                   <Divider />
@@ -666,11 +663,10 @@ export function Toolbar({
                       void toggleRead();
                     }}
                   >
-                    {entry?.isUnread ? (
-                      <Circle fontSize="small" color="primary" sx={{ mr: 1 }} />
-                    ) : (
-                      <CircleOutlined fontSize="small" sx={{ mr: 1 }} />
-                    )}
+                    <CircleIcon
+                      filled={entry?.isUnread}
+                      className={css.MenuIcon}
+                    />
                     {entry?.isUnread ? "Mark as read" : "Mark as unread"}
                   </MenuItem>
                   {entry && !inTrash && <Divider />}

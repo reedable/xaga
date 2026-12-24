@@ -1,4 +1,4 @@
-import { BackHand, Contrast, Lock } from "@mui/icons-material";
+import { Contrast, Lock } from "@mui/icons-material";
 import { useEffect } from "react";
 import {
   Navigate,
@@ -11,6 +11,7 @@ import { usePlatform } from "../../platform/Platform";
 import { useWindowDrag } from "../../hooks/useWindowDrag";
 import { ToolbarTabs } from "../controls/ToolbarTabs";
 import { GearIcon } from "../icons/GearIcon";
+import { HandIcon } from "../icons/HandIcon";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { PrivacySettings } from "./PrivacySettings";
@@ -23,7 +24,7 @@ import { FetchSettingsProvider } from "./FetchSettingsProvider";
 const PANES = [
   { id: "general", label: "General", Icon: GearIcon },
   { id: "appearance", label: "Appearance", Icon: Contrast },
-  { id: "privacy", label: "Privacy", Icon: BackHand },
+  { id: "privacy", label: "Privacy", Icon: HandIcon },
   { id: "security", label: "Security", Icon: Lock },
 ].map((pane) => ({ ...pane, testId: `settings-${pane.id}` }));
 
