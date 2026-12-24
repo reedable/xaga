@@ -285,6 +285,7 @@ export function EntityList({
     listLoading,
     handleMarkEntriesRead,
     historyPeriod,
+    findVisitView,
     historyOptions,
   } = data;
 
@@ -472,7 +473,8 @@ export function EntityList({
 
       e.preventDefault();
       const next = displayEntities[nextIndex];
-      if (historyPeriod) selectEntity(next, state.feedId, true);
+      if (historyPeriod)
+        selectEntity(next, state.feedId, true, findVisitView(next.id));
       else selectEntity(next, state.feedId);
       virtuosoRef.current?.scrollIntoView({
         index: nextIndex,
@@ -480,7 +482,7 @@ export function EntityList({
         done: () => itemRefs.current.get(next.id)?.focus(),
       });
     },
-    [displayEntities, selectEntity, state.feedId, historyPeriod]
+    [displayEntities, selectEntity, state.feedId, historyPeriod, findVisitView]
   );
 
   const historyIndex = useRef(0);
@@ -586,7 +588,7 @@ export function EntityList({
       onKeyDown={handleEntityKeyDown}
       onClick={() =>
         historyPeriod
-          ? selectEntity(entity, state.feedId, true)
+          ? selectEntity(entity, state.feedId, true, findVisitView(entity.id))
           : selectEntity(entity, state.feedId)
       }
     />
@@ -645,7 +647,8 @@ export function EntityList({
                 row.kind === "annotation" ? row.id : undefined,
                 savedView.collection.kind === "feed"
                   ? savedView.collection.id
-                  : undefined
+                  : undefined,
+                row.articleView
               )
             }
           />

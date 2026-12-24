@@ -445,7 +445,7 @@ it("opens the article before its authors are known and adds them later", async (
     )
   );
   expectReaderTitle("Comic");
-  expect(opened).toHaveBeenCalledWith("entry");
+  expect(opened).toHaveBeenCalledWith("entry", "reader");
   const html = mocks.html;
 
   await act(async () => finish(["Jane Doe"]));

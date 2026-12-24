@@ -160,7 +160,10 @@ the list to navigate when the sidebar is hidden.
 In **Settings → General**, turn on **Record reading history** for the open
 library. Open **History** in the sidebar to browse **Today**, **Last 7 days**,
 **Last 30 days**, **YTD**, and prior years with visits. Opening an article from
-one of these Collections keeps its previous visit time. With document indexing
+one of these Collections keeps its previous visit time. It opens in the view you
+last used on that visit, **Summary** or **Reader**. Switching views there does not
+change the saved visit. Visits saved by Xaga 0.30 or earlier open in the article's
+default view. With document indexing
 on, open a Collection's context menu and choose **Add to Favorites…** to
 keep it in Favorites. To remove it, choose **Move in Favorites…**, then
 **Remove from Favorites**, and save. You can also choose the Collection's **Edit** button above the
@@ -582,7 +585,8 @@ Use the selector to the left of **Reload this page** in the article toolbar to s
 for the current view. **Back** and **Forward** return to each article in the view
 you last used there, even if a default has changed since. Articles in history
 saved by Xaga 0.30 or earlier use the current default. Opening an article again
-from a list starts in its default view.
+from a list starts in its default view, except from a **History** Collection, which
+[opens it in the view you last used on that visit](#revisit-articles-with-history).
 
 If an article has no saved body, Xaga downloads it whenever the article is shown
 in **Reader**. In Trash and in a read-only library, Xaga shows the downloaded body

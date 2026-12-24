@@ -17,8 +17,6 @@ import { useArticleLoads } from "../../hooks/useArticleLoads";
 import { useContentLoader } from "../../hooks/useContentLoader";
 import { useReadingPane } from "../../providers/ReadingPaneContext";
 import useRouter from "../../hooks/useRouter";
-import { usePlatform } from "../../platform/Platform";
-import { useErrorSink } from "../../hooks/useErrorSink";
 import { useHistoryNavigation } from "../../providers/HistoryNavigationContext";
 import cx from "../../utils/cx";
 import Logger from "../../utils/Logger";
@@ -46,17 +44,15 @@ const logger = Logger.getLogger("EntityView");
 export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
   const { state, selectTopic, replaceArticleView } = useRouter();
-  const platform = usePlatform();
-  const { pushError } = useErrorSink();
   const savedHistory = useHistoryNavigation();
   const historyEnabled = savedHistory?.enabled;
   const rememberOpened = savedHistory?.opened;
   const latestHistoryState = useRef(state);
   latestHistoryState.current = state;
   const recordedOpening = useRef<number | undefined>(undefined);
-  const { openingOrigin, openingRevision, localHistoryReplay } = state;
+  const { openingRevision, localHistoryReplay } = state;
   const onArticleOpened = useCallback(
-    (id: string) => {
+    (id: string, shownView?: HtmlReaderView) => {
       if (
         openingRevision === undefined ||
         recordedOpening.current === openingRevision
@@ -66,19 +62,9 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
         return;
       recordedOpening.current = openingRevision;
       if (!historyEnabled) return;
-      rememberOpened?.(latestHistoryState.current, id);
-      if (localHistoryReplay && openingOrigin === "ordinary")
-        void platform.recordHistoryVisit(id).catch(pushError);
+      rememberOpened?.(latestHistoryState.current, id, shownView);
     },
-    [
-      openingOrigin,
-      openingRevision,
-      platform,
-      pushError,
-      historyEnabled,
-      rememberOpened,
-      localHistoryReplay,
-    ]
+    [openingRevision, historyEnabled, rememberOpened]
   );
   const { htmlReaderView: globalView, htmlReaderViewReady } = useAppearance();
   const {

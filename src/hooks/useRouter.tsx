@@ -18,6 +18,7 @@ import {
   type Collection,
   type Entry,
   type Feed,
+  type HtmlReaderView,
   type ManagedEntity,
   type NavigationState,
   type Site,
@@ -254,7 +255,12 @@ export default function useRouter() {
   );
 
   const selectEntry = useCallback(
-    (entry: Entry, openingFeedId?: string, fromHistory = false) => {
+    (
+      entry: Entry,
+      openingFeedId?: string,
+      fromHistory = false,
+      articleView?: HtmlReaderView
+    ) => {
       activateContent?.();
       const next: NavigationState = {
         ...state,
@@ -266,7 +272,7 @@ export default function useRouter() {
         entryResourceReference: entry.reference,
         url: entry.url,
         annotationId: undefined,
-        articleView: undefined,
+        articleView,
         mimeType: undefined, // article_loader to determine mimeType
       };
       if (isSameNavigation(state, next)) return;
@@ -276,7 +282,12 @@ export default function useRouter() {
   );
 
   const selectSavedArticle = useCallback(
-    (entryId: string, annotationId?: string, openingFeedId?: string) => {
+    (
+      entryId: string,
+      annotationId?: string,
+      openingFeedId?: string,
+      articleView?: HtmlReaderView
+    ) => {
       activateContent?.();
       return navigate(`/?${searchParams.toString()}`, {
         state: {
@@ -286,7 +297,7 @@ export default function useRouter() {
           annotationId,
           openingFeedId,
           savedArticleOnly: true,
-          articleView: undefined,
+          articleView,
           url: undefined,
           mimeType: undefined,
           openingOrigin: state.historyPeriod ? "history" : "ordinary",
@@ -448,12 +459,13 @@ export default function useRouter() {
     (
       entity: ManagedEntity | Collection,
       openingFeedId?: string,
-      fromHistory = false
+      fromHistory = false,
+      articleView?: HtmlReaderView
     ) => {
       if (isCollection(entity)) return selectCollection(entity);
       if (isShortcut(entity)) return selectShortcut(entity);
       if (isEntry(entity))
-        return selectEntry(entity, openingFeedId, fromHistory);
+        return selectEntry(entity, openingFeedId, fromHistory, articleView);
       if (isAnnotation(entity) || isPartialAnnotation(entity))
         return selectAnnotation(entity);
       logger.error("Unknown entity type", entity);

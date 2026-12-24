@@ -52,7 +52,8 @@ current entry, so it adds no Back step and records no visit, and it keeps both t
 entry's collection snapshot and the current browsing selection. Back/Forward
 restores the recorded view ahead of the current defaults. A saved destination
 without a view uses the opening Feed's preference, then the global default, and
-stays unrecorded until the user switches views.
+stays unrecorded until the user switches views. Opening an article from a list starts
+in its default view, except from a [History Collection](#reading-history-collections).
 
 Whenever the effective view is Reader and the article has no body, the reading
 pane downloads it, including after Back/Forward and from the saved startup list.
@@ -283,6 +284,15 @@ Back/Forward traversal. That origin suppresses recording even if the sidebar
 selection changes before the article finishes opening. An in-article link opens
 its destination as an ordinary visit. Saved traversal resolves local identities
 and skips missing or trashed targets. The saved cursor carries across launches.
+
+Each visit records the article view last shown during it. Switching views updates
+the visit recorded for the open article. An article opened from a History
+Collection, including from its saved startup list, starts in the view of the visit
+that places it there, so two Collections can open it in different views. A visit
+without a view uses the default. Switching views in an article opened from History
+changes its Back/Forward destination and leaves the saved visit unchanged. A
+displayed Collection keeps its rows; opening one uses a view saved since the list
+was read.
 
 Settings **Clear History** clears saved visits and Back/Forward destinations and
 keeps the current view open. **Clear Website Data** clears the separate browser

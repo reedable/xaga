@@ -41,13 +41,15 @@ impl LibraryWriter {
         &self,
         entry_id: String,
         visited_at: Option<chrono::DateTime<chrono::Utc>>,
-    ) -> Result<(), WriterError> {
+        article_view: Option<crate::types::ArticleView>,
+    ) -> Result<Option<crate::library::reading_history::VisitTime>, WriterError> {
         let (resp, rx) = oneshot::channel();
         self.submit(
             Tier::Interactive,
             Op::RecordHistoryVisit {
                 entry_id,
                 visited_at: visited_at.unwrap_or_else(chrono::Utc::now),
+                article_view,
                 resp,
             },
             rx,
@@ -64,7 +66,7 @@ impl LibraryWriter {
     pub async fn edit_history_navigation(
         &self,
         edit: crate::library::reading_history::navigation::NavigationEdit,
-    ) -> Result<Option<crate::library::reading_history::navigation::NavigationPosition>, WriterError>
+    ) -> Result<Option<crate::library::reading_history::navigation::NavigationResult>, WriterError>
     {
         let (resp, rx) = oneshot::channel();
         self.submit(

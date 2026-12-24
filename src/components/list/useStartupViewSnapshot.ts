@@ -47,6 +47,7 @@ export function useStartupViewSnapshot(
     topicSort,
     loading,
     libraryPending,
+    findVisitView,
   } = data;
   useEffect(() => {
     if (!enabled || !path || !snapshotResult || loading || libraryPending)
@@ -61,8 +62,12 @@ export function useStartupViewSnapshot(
     const timer = setTimeout(() => {
       const start = range?.startIndex ?? 0;
       const end = Math.min((range?.endIndex ?? -1) + 1, start + maxStartupRows);
-      const rows = displayEntities.slice(start, end).map(summarizeStartupRow);
       const { collection } = snapshotResult;
+      const rows = displayEntities.slice(start, end).map((entity) => ({
+        ...summarizeStartupRow(entity),
+        articleView:
+          collection.kind === "history" ? findVisitView(entity.id) : undefined,
+      }));
       void saveStartupView(path, {
         collection,
         // The filter also applies to the Sidebar, so save it for every list.
@@ -88,6 +93,7 @@ export function useStartupViewSnapshot(
     annotationId,
     libraryFilter,
     libraryPending,
+    findVisitView,
   ]);
 
   return setRange;

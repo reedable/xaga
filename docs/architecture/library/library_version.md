@@ -226,6 +226,11 @@ explicit upgrade advances the manifest without rewriting saved history. Earlier
 versions reject a destination that has the field; their version mismatch selects
 read-only mode.
 
+A visit file in `metadata/reading-history/visits/` gains the same optional
+`articleView` as its JSON contents. Its name still holds its time. A visit without a
+view stays an empty file, as every earlier visit is, so the upgrade does not rewrite
+visits. Earlier versions ignore the contents.
+
 ## Smart Folder match choices in 0.30
 
 Each Smart Folder's criteria gain `topicMatch` and `tagMatch`, `"all"` or `"any"`. A
