@@ -1,11 +1,11 @@
-import { SvgIcon, type SvgIconProps } from "@mui/material";
+import { Icon, type IconProps } from "./Icon";
 
 /** A thin-stroke trash can with a handle and three slats, traced from the
  *  system toolbar's trash glyph. The viewBox leaves the margin of a Material
  *  icon around the glyph, so both look the same size at one font size. */
-export function TrashSymbol(props: SvgIconProps) {
+export function TrashSymbol(props: IconProps) {
   return (
-    <SvgIcon viewBox="26 16 395 395" {...props}>
+    <Icon {...props} viewBox="26 16 395 395">
       <g
         fill="none"
         stroke="currentColor"
@@ -18,6 +18,6 @@ export function TrashSymbol(props: SvgIconProps) {
         <path d="M134 125L144.4 333a20 20 0 0 0 20 20h118.2a20 20 0 0 0 20-20L313 125" />
         <path d="M181.5 160v158M223.5 160v158M265.5 160v158" />
       </g>
-    </SvgIcon>
+    </Icon>
   );
 }

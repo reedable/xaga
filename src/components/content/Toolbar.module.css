@@ -62,6 +62,10 @@
   font-size: 0.8125rem;
 }
 
+.MenuIcon {
+  margin-right: 0.5rem;
+}
+
 .ReloadAndView {
   align-items: center;
   display: flex;

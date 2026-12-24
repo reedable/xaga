@@ -16,7 +16,7 @@ import {
   tagGroupLabel,
   textBeforeTag,
 } from "../utils/tags";
-import { DownChevron } from "./Chevrons";
+import { DownChevron } from "./icons/Chevrons";
 import { Button } from "./controls/Button";
 import { IconButton } from "./controls/IconButton";
 import { TagChip } from "./TagChip";

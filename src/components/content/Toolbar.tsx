@@ -62,7 +62,7 @@ import { isArticle, type Entry, type HtmlReaderView } from "../../types";
 import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
 import { AddressBar } from "../AddressBar";
-import { LeftChevron, RightChevron } from "../Chevrons";
+import { LeftChevron, RightChevron } from "../icons/Chevrons";
 import { TrashIcon } from "../collectionIcons";
 import { ArticleLoadProgress } from "./ArticleLoadProgress";
 import {
@@ -691,7 +691,7 @@ export function Toolbar({
                         if (!moved) focusRestoreAfterMove.current = false;
                       }}
                     >
-                      <TrashIcon fontSize="small" sx={{ mr: 1 }} />
+                      <TrashIcon className={css.MenuIcon} />
                       Move to Trash
                     </MenuItem>
                   )}

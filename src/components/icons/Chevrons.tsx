@@ -1,11 +1,11 @@
-import { SvgIcon, type SvgIconProps } from "@mui/material";
+import { Icon, type IconProps } from "./Icon";
 
 // Every chevron here is one of these two, moved or turned. An icon's size comes
 // from its font size, so a new size needs no new icon.
 const UP = "m7.5 14 4.5-4 4.5 4";
 const DOWN = "m7.5 10 4.5 4 4.5-4";
 
-type ChevronProps = SvgIconProps & {
+type ChevronProps = IconProps & {
   /** A lighter line, for a chevron drawn large, as on Safari's Back button. */
   thin?: boolean;
 };
@@ -20,7 +20,7 @@ function Chevrons({
   // Together, they move apart by the same distance from the center.
   const offset = up && down ? 4.5 : 0;
   return (
-    <SvgIcon {...props} viewBox="0 0 24 24">
+    <Icon {...props} viewBox="0 0 24 24">
       <g
         transform={turn}
         fill="none"
@@ -32,16 +32,16 @@ function Chevrons({
         {up && <path d={UP} transform={`translate(0 ${-offset})`} />}
         {down && <path d={DOWN} transform={`translate(0 ${offset})`} />}
       </g>
-    </SvgIcon>
+    </Icon>
   );
 }
 
-export function UpChevron(props: SvgIconProps) {
+export function UpChevron(props: IconProps) {
   return <Chevrons {...props} up />;
 }
 
 /** The macOS pull-down button's indicator: a menu that opens below its button. */
-export function DownChevron(props: SvgIconProps) {
+export function DownChevron(props: IconProps) {
   return <Chevrons {...props} down />;
 }
 
@@ -57,6 +57,6 @@ export function LeftChevron(props: ChevronProps) {
 
 /** The macOS pop-up button's indicator: a choice among values, not a menu of
  *  actions, which uses `DownChevron`. */
-export function UpDownChevron(props: SvgIconProps) {
+export function UpDownChevron(props: IconProps) {
   return <Chevrons {...props} up down />;
 }

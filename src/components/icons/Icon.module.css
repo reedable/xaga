@@ -1,0 +1,14 @@
+/* `:where` adds no specificity, so any class at a call site can change the size. */
+:where(.Icon) {
+  display: inline-block;
+  fill: currentColor;
+  flex-shrink: 0;
+  font-size: 1.5rem;
+  height: 1em;
+  user-select: none;
+  width: 1em;
+}
+
+:where(.Small) {
+  font-size: 1.25rem;
+}

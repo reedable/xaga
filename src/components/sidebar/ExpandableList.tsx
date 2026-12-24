@@ -1,5 +1,5 @@
 import { Collapse, List, Menu, MenuItem, Typography } from "@mui/material";
-import { RightChevron } from "../Chevrons";
+import { RightChevron } from "../icons/Chevrons";
 import { ToggleButton } from "../controls/ToggleButton";
 import {
   Children,

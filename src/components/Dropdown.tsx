@@ -2,7 +2,7 @@ import { InputLabel, Select, type SelectProps } from "@mui/material";
 import { useId } from "react";
 import cx from "../utils/cx";
 import capsule from "./CapsuleField.module.css";
-import { UpDownChevron } from "./Chevrons";
+import { UpDownChevron } from "./icons/Chevrons";
 import css from "./Dropdown.module.css";
 
 export type DropdownProps<T> = Omit<

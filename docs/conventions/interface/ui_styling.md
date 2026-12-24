@@ -193,6 +193,17 @@ component builds its own `Select`, `NativeSelect`, or `TextField select`.
 `Autocomplete` fields are text-filtered comboboxes, not dropdowns, and are
 outside this rule.
 
+## Icons
+
+The icons Xaga draws are in `src/components/icons`. Each one draws inside
+`Icon`, which does not depend on MUI.
+
+- Draw a symbol once. If two icons share a shape, build both from it.
+- An icon is as large as its font size and has the color of the text around it.
+  Set the size with `small` or a class at the call site. A new size does not
+  need a new icon.
+- `Icon` is hidden from assistive technology. Name the control that holds it.
+
 ## Buttons
 
 Every button comes from `src/components/controls`: `Button`, `IconButton`,

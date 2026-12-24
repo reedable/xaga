@@ -12,7 +12,7 @@ import {
 } from "@mui/icons-material";
 import type { ElementType } from "react";
 import { isEntry, isFeed, isSite, isTopic } from "../types";
-import { TrashSymbol } from "./TrashSymbol";
+import { TrashSymbol } from "./icons/TrashSymbol";
 import type { ShortcutTarget } from "../utils/projectPinTree";
 
 /** The icon of each kind of collection, shared by the Sidebar and the

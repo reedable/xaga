@@ -35,6 +35,14 @@
         }
       }
 
+      .GroupChevron {
+        font-size: 1rem;
+      }
+
+      .GroupButton[aria-expanded="true"] .GroupChevron {
+        transform: rotate(90deg);
+      }
+
       .GroupTitle {
         flex: 1;
         font-size: 0.8125rem;

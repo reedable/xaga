@@ -5,8 +5,8 @@ import {
   CheckboxMixedIcon,
   CheckboxOffIcon,
   CheckboxOnIcon,
-} from "../components/controls/CheckboxIcons";
-import { checkmarkMask } from "../components/controls/checkmark";
+} from "../components/icons/CheckboxIcons";
+import { checkmarkMask } from "../components/icons/checkmark";
 import { buttonVariantStyles } from "./buttonVariants";
 
 /**
@@ -123,7 +123,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
             "&&:hover, &&.Mui-focusVisible": {
               backgroundColor: "var(--control-accent)",
               color: "var(--on-accent)",
-              "& .MuiListItemIcon-root.MuiListItemIcon-root.MuiListItemIcon-root, & .MuiSvgIcon-root.MuiSvgIcon-root.MuiSvgIcon-root":
+              "& .MuiListItemIcon-root.MuiListItemIcon-root.MuiListItemIcon-root, & svg":
                 { color: "inherit" },
             },
             ".MuiList-root:has(> .Mui-focusVisible) > &&:hover:not(.Mui-focusVisible)":
@@ -338,7 +338,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
             padding: "0.25rem",
             "&:hover": { backgroundColor: "transparent" },
             "&.Mui-disabled": { opacity: 0.5 },
-            "&.Mui-focusVisible .MuiSvgIcon-root": {
+            "&.Mui-focusVisible svg": {
               borderRadius: "0.25rem",
               outline: "0.1875rem solid var(--focus-ring)",
             },
