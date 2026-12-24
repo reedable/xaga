@@ -214,7 +214,7 @@ the articles and their annotations.
 
 ## Adjust the columns and Search
 
-Select **Sidebar…**, the last button in the group after **New** and **Refresh library**, to hide or show the sidebar. It does the
+Select **Sidebar**, the last button in the group after **New** and **Refresh library**, to hide or show the sidebar. It does the
 same as **Show Sidebar** in the **View** menu on macOS. With the sidebar hidden,
 the group appears above the article list, at its right edge. The collection's own buttons, **Sort** for a Topic and **Edit** when it has one, are to the right of the group. The **Edit** button's tooltip
 is the name of the form it opens, such as **Edit Topic…** or **Site Settings…**.

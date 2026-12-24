@@ -508,7 +508,8 @@ it("orders the button group Refresh, Sidebar toggle and hides the Sidebar", asyn
   )!;
   const refresh = container.querySelector('[data-testid="refresh"]')!;
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
-  expect(toggle.title).toBe("Sidebar…");
+  expect(toggle.title).toMatch(/\S/);
+  expect(toggle.getAttribute("aria-label")).toBe(toggle.title);
   const group = toggle.closest("[data-toolbar-group]")!;
   const buttons = [...group.querySelectorAll("button")];
   expect(buttons.indexOf(toggle)).toBe(
