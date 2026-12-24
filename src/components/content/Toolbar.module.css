@@ -103,7 +103,6 @@ button.Restore {
 .ArticleView .ArticleViewIcon {
   display: none;
   font-size: 1rem;
-  vertical-align: middle;
 }
 
 /* The menu is as wide as its widest option, not the narrow field it opens from. */
@@ -112,8 +111,13 @@ button.Restore {
 }
 
 @container item-view (width < 32rem) {
+  /* As tall as the line of text it replaces, so it is level with the chevrons.
+     The margins take back the blank sides of the icon, so it starts and ends
+     where the text would. */
   .ArticleView .ArticleViewIcon {
-    display: inline-block;
+    display: block;
+    height: 1.25rem;
+    margin-inline: -0.1875rem;
   }
 
   .ArticleViewLabel {
