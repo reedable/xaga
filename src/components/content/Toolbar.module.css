@@ -125,6 +125,19 @@ button.Restore {
   }
 }
 
+/* Beside the window buttons, only the smallest windows are short of room. */
+@container drawer-actions (width < 16rem) {
+  .ArticleView .ArticleViewIcon {
+    display: block;
+    height: 1.25rem;
+    margin-inline: -0.1875rem -0.0625rem;
+  }
+
+  .ArticleViewLabel {
+    display: none;
+  }
+}
+
 /* The view and the article's actions have a row of their own, as wide as the
    whole toolbar. */
 .TwoRows {

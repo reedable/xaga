@@ -132,9 +132,12 @@ The article toolbar is one row: Back and Forward, the address bar, and Search. T
 address bar also holds the view selector and the article's buttons. When the toolbar is
 narrower than `25rem`, `Toolbar.tsx` moves these to a capsule in a second row, as wide
 as the toolbar: the selector at its start and the buttons at its end. Reload stays in the
-address bar, because it acts on the address and the load progress shows there. The
+address bar, because it acts on the address and the load progress shows there. In a
+drawer of any width, they are instead at the end of the row that holds the window
+buttons, before Close and without a capsule. `AppLayout` renders this row and provides
+the place for them through `ReadingPaneContext`. The
 moved buttons are new elements, so an open menu or popover closes.
-`e2e/toolbar-rows.spec.ts` checks both layouts.
+`e2e/toolbar-rows.spec.ts` checks each layout.
 
 ## Titlebar pointer access
 

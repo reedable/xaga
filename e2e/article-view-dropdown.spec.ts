@@ -21,7 +21,7 @@ for (const width of [1400, 520]) {
     });
     expect(box.height).toBeCloseTo(1.5 * box.rem, 1);
     expect(box.ruleWidth).toBe("0px");
-    const refresh = view.locator("xpath=../..").getByTestId("refresh");
+    const refresh = page.getByTestId("article-pane").getByTestId("refresh");
     await expect(refresh).toBeVisible();
     const refreshBox = await refresh.boundingBox();
     expect(refreshBox!.height).toBeGreaterThan(box.height);

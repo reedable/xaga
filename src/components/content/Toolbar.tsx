@@ -8,6 +8,7 @@ import {
   MenuItem,
   Popover,
 } from "@mui/material";
+import { createPortal } from "react-dom";
 import { Alert } from "../controls/Alert";
 import { Sheet } from "../controls/Sheet";
 import { AlertDialog } from "../controls/AlertDialog";
@@ -46,6 +47,7 @@ import ShortcutDestination, {
 import { isArticle, type Entry, type HtmlReaderView } from "../../types";
 import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
+import { useReadingPane } from "../../providers/ReadingPaneContext";
 import { AddressBar } from "../AddressBar";
 import { LeftChevron, RightChevron } from "../icons/Chevrons";
 import { SiteIcon, TrashIcon } from "../collectionIcons";
@@ -222,8 +224,10 @@ export function Toolbar({
   const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
 
-  // In a narrow pane, the view and the article's actions leave the address bar
-  // for a row of their own. Reload stays, because it acts on the address.
+  // In a drawer, the view and the article's actions are beside the window
+  // buttons. In a narrow pane, they have a row of their own. Reload stays in the
+  // address bar, because it acts on the address.
+  const drawerActions = useReadingPane()?.drawerActions;
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [twoRows, setTwoRows] = useState(false);
   useLayoutEffect(() => {
@@ -243,11 +247,16 @@ export function Toolbar({
     observer.observe(toolbar);
     return () => observer.disconnect();
   }, []);
-  // The buttons that these opened from are replaced when the rows change, so
-  // they close in the same render.
-  const [rowsBefore, setRowsBefore] = useState(twoRows);
-  if (twoRows !== rowsBefore) {
-    setRowsBefore(twoRows);
+  const actionsPlace = drawerActions
+    ? "drawer"
+    : twoRows
+      ? "row"
+      : "address bar";
+  // The buttons that these opened from are replaced when they move, so they
+  // close in the same render.
+  const [placeBefore, setPlaceBefore] = useState(actionsPlace);
+  if (actionsPlace !== placeBefore) {
+    setPlaceBefore(actionsPlace);
     setShareAnchor(null);
     setBookmarkAnchor(null);
     setQrOpen(false);
@@ -786,10 +795,10 @@ export function Toolbar({
               </DialogActions>
             </AlertDialog>
 
-            {!twoRows && viewSelect}
-            {!twoRows && trashStatus}
+            {actionsPlace === "address bar" && viewSelect}
+            {actionsPlace === "address bar" && trashStatus}
             {reloadButton}
-            {!twoRows && articleActions}
+            {actionsPlace === "address bar" && articleActions}
             {articleLoad && <ArticleLoadProgress load={articleLoad} />}
           </ToolbarCapsule>
 
@@ -891,7 +900,17 @@ export function Toolbar({
         </Collapse>
       )}
 
-      {twoRows && (
+      {drawerActions &&
+        createPortal(
+          <>
+            {viewSelect}
+            {trashStatus}
+            {articleActions}
+          </>,
+          drawerActions
+        )}
+
+      {actionsPlace === "row" && (
         <ToolbarCapsule
           className={css.ArticleActions}
           data-testid="article-actions"
