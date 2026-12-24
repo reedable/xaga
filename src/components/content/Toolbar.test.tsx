@@ -260,26 +260,46 @@ vi.mock("../../providers/PinsContext", () => ({
   usePins: () => ({ pins: mocks.pins, tree: [], setPin: mocks.setPin }),
 }));
 
-it("keeps Refresh visible before Share and focusable while reporting reload progress", async () => {
+it("stops a running reload with the button that started it", async () => {
   const reload = vi.fn();
-  await act(async () =>
-    root.render(<Toolbar trackLoad={trackLoad} reload={reload} reloading />)
-  );
-  const refresh = button("refresh");
-  expect(refresh.disabled).toBe(false);
-  expect(refresh.title).toMatch(/\S/);
-  expect(refresh.className).not.toContain("RevealOnHover");
-  expect(refresh.parentElement?.nextElementSibling?.getAttribute("role")).toBe(
-    "status"
-  );
-  expect(container.querySelector('[role="status"]')?.textContent).toMatch(/\S/);
-  await act(() => refresh.click());
-  expect(reload).not.toHaveBeenCalled();
+  const stopLoading = vi.fn();
   await act(async () =>
     root.render(<Toolbar trackLoad={trackLoad} reload={reload} />)
   );
+  const refresh = button("refresh");
+  const reloadIcon = refresh.innerHTML;
+  const reloadTitle = refresh.title;
+  expect(refresh.parentElement?.nextElementSibling?.getAttribute("role")).toBe(
+    "status"
+  );
   expect(container.querySelector('[role="status"]')?.textContent).toBe("");
-  await act(() => button("refresh").click());
+  await act(() => refresh.click());
+  expect(reload).toHaveBeenCalledOnce();
+
+  await act(async () =>
+    root.render(
+      <Toolbar
+        trackLoad={trackLoad}
+        reload={reload}
+        reloading
+        stopLoading={stopLoading}
+      />
+    )
+  );
+  // The same element, so it keeps the focus.
+  expect(button("refresh")).toBe(refresh);
+  expect(refresh.disabled).toBe(false);
+  expect(refresh.innerHTML).not.toBe(reloadIcon);
+  expect(refresh.title).not.toBe(reloadTitle);
+  expect(refresh.getAttribute("aria-label")).toBe(refresh.title);
+  expect(container.querySelector('[role="status"]')?.textContent).toMatch(/\S/);
+  // The second click of a double-click on Reload does not stop it.
+  await act(() =>
+    refresh.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }))
+  );
+  expect(stopLoading).not.toHaveBeenCalled();
+  await act(() => refresh.click());
+  expect(stopLoading).toHaveBeenCalledOnce();
   expect(reload).toHaveBeenCalledOnce();
 });
 

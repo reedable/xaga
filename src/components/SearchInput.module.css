@@ -10,3 +10,8 @@
     border-radius: 21px;
   }
 }
+
+.ClearIcon {
+  color: var(--text-secondary);
+  font-size: 1.125rem;
+}

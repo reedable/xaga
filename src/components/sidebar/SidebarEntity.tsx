@@ -1,4 +1,3 @@
-import { RssFeed } from "@mui/icons-material";
 import {
   ListItem,
   ListItemButton,
@@ -30,7 +29,7 @@ export interface SidebarEntityProps<T extends SidebarSummary> {
   className?: string;
   testId?: string;
   collection: T;
-  icon?: ElementType;
+  icon: ElementType;
   /** Progress shown beneath the title, such as a pending rename. */
   status?: string;
   selected?: boolean;
@@ -43,7 +42,7 @@ export default function SidebarEntity<T extends SidebarSummary>({
   className,
   testId,
   collection,
-  icon: Icon = RssFeed,
+  icon: Icon,
   status,
   selected = false,
   onSelectCollection,

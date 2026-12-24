@@ -57,7 +57,7 @@ in its default view, except from a [History Collection](#reading-history-collect
 
 Whenever the effective view is Reader and the article has no body, the reading
 pane downloads it, including after Back/Forward and from the saved startup list.
-The pane reports loading until the download ends. An article in Trash or in a
+The pane reports loading until the download ends or the user stops it. An article in Trash or in a
 read-only library shows the downloaded body without saving it.
 
 When Back/Forward restores a selection present in the filtered ListView, scroll

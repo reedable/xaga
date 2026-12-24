@@ -191,7 +191,7 @@ test("address editing, iframe Find, Search and details dismiss before the articl
   await startCapture(page);
   await openArticle(page, garden);
   const selected = await history(page);
-  const address = pane(page).locator("input").first();
+  const address = pane(page).locator('input[name="article-url"]');
   await address.fill("unfinished.invalid");
   await page.keyboard.press("Escape");
   await expect(pane(page)).toBeVisible();
@@ -289,10 +289,12 @@ test("URL actions display their destination inside the article drawer", async ({
   await startCapture(page);
   await selectFilter(page, "all");
   await openArticle(page, water);
-  const destination = await pane(page).locator("input").first().inputValue();
+  const destination = await pane(page)
+    .locator('input[name="article-url"]')
+    .inputValue();
   await openArticle(page, garden);
   await page.setViewportSize({ width: 800, height: 800 });
-  const address = pane(page).locator("input").first();
+  const address = pane(page).locator('input[name="article-url"]');
   await address.fill(destination);
   await address.press("Enter");
   await expect(heading(page)).toHaveText(water);

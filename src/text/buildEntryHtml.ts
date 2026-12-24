@@ -148,6 +148,12 @@ function bylineHtml(byline: ReaderByline | null): string {
     : "";
 }
 
+/** When the heading stays at the top and shrinks as the article scrolls. In a
+ *  short frame it would cover too much of the article, so it scrolls away, as it
+ *  does with reduced motion. */
+const STICKY_HEADING =
+  "(prefers-reduced-motion: no-preference) and (height > 20rem)";
+
 export function buildEntryHtml(
   bodyHtml: string,
   title: string,
@@ -231,7 +237,7 @@ export function buildEntryHtml(
         margin: 0 auto;
       }
       body>header>.xaga-reader-heading {
-        @media (prefers-reduced-motion: no-preference) {
+        @media ${STICKY_HEADING} {
           position: sticky;
           top: 0;
         }
@@ -241,9 +247,14 @@ export function buildEntryHtml(
         line-height: max(round(up, 1em / 1rlh, 1px), 1em);
         max-height: round(up, 20vh, 1lh);
         overflow-y: hidden;
+
+        /* The heading scrolls away here, so it can take more than the screen. */
+        @media (height <= 20rem) {
+          max-height: round(up, 20rem, 1lh);
+        }
       }
       /* The progress rule takes height below the heading; the spacer reserves it. */
-      @media (prefers-reduced-motion: no-preference) {
+      @media ${STICKY_HEADING} {
         body>header>.xaga-reader-heading>h1::after,
         body>header>h1[aria-hidden]::after {
           border-top: 2px solid transparent;
@@ -262,7 +273,7 @@ export function buildEntryHtml(
           background-color: oklch(from var(--lliw-semanticColor__background-color--primary) l c h / 0.8125);
         }
 
-        @media (prefers-reduced-motion: no-preference) {
+        @media ${STICKY_HEADING} {
           animation-name: header__h1--scale;
           animation-timeline: scroll(nearest);
           animation-fill-mode: both;
@@ -282,7 +293,7 @@ export function buildEntryHtml(
       body>header>h1[aria-hidden] {
         display: none;
 
-        @media (prefers-reduced-motion: no-preference) {
+        @media ${STICKY_HEADING} {
           display: block;
           pointer-events: none;
           top: 0;

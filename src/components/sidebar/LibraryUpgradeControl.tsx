@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  Alert,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
   useMediaQuery,
 } from "@mui/material";
+import { Alert } from "../controls/Alert";
 import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
 import {

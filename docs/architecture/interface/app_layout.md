@@ -135,6 +135,20 @@ access, Search transitions, results and reading context, alignment, and dismissa
 Capture Search uses fixture title matches; browser checks do not verify native
 IPC, embedding ranking, or native WebKit focus and pointer behavior.
 
+## Article toolbar rows
+
+The article toolbar is one row: Back and Forward, the address bar, and Search. The
+address bar also holds the view selector and the article's buttons. When the toolbar is
+narrower than `31rem`, `Toolbar.tsx` moves these to a capsule in a second row, as wide
+as the toolbar: the selector at its start and the buttons at its end. Reload stays in the
+address bar, because it acts on the address and the load progress shows there. In a
+drawer of any width, they are instead at the end of the row that holds the window
+buttons, before Close and without a capsule. `AppLayout` renders this row and provides
+the place for them through `ReadingPaneContext`. The
+selector shows its name or an icon by the width of what holds it, through the `address-bar` and `article-actions` container queries. In the address bar, it becomes an icon before the toolbar takes two rows. The
+moved buttons are new elements, so an open menu or popover closes.
+`e2e/toolbar-rows.spec.ts` checks each layout.
+
 ## Titlebar pointer access
 
 The titlebar is the window's drag surface. It is as tall as a toolbar row: the

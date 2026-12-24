@@ -111,7 +111,25 @@
   box-shadow: -0.25rem 0 1rem rgb(0 0 0 / 0.2);
 }
 
-.DrawerClose {
+/* The window buttons' row above the drawer's toolbar, with the article's actions
+   and Close at its end. Its controls center on the window buttons, which it
+   leaves room for as TitleBar does. */
+.DrawerTitlebar:not([hidden]) {
+  align-items: center;
+  background-color: var(--system-titlebar-background);
+  display: flex;
   flex-shrink: 0;
-  text-align: end;
+  gap: 0.5rem;
+  padding: var(--toolbar-inset-top) 0.75rem 0 82px;
+  user-select: none;
+}
+
+.DrawerActions {
+  align-items: center;
+  container: article-actions / inline-size;
+  display: flex;
+  flex: 1;
+  height: var(--toolbar-control-size);
+  justify-content: flex-end;
+  min-width: 0;
 }

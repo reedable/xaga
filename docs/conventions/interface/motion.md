@@ -1,10 +1,15 @@
 # Xaga motion and progress feedback
 
-While Refresh reloads an article, the button title and screen-reader-only
-status report progress. The reload icon rotates when
-`prefers-reduced-motion: no-preference` matches. The title and status still
-report progress when the icon stays static.
-[Toolbar styles](../../../src/components/content/Toolbar.module.css) ·
+While something refreshes, the icon of `RefreshButton` turns when
+`prefers-reduced-motion: no-preference` matches. Its circle moves to the middle of
+the button to turn there, and the icon completes its turn before it moves back.
+Set `refreshingColor` to give the icon another color until then. The color does not
+depend on motion. `RefreshLibraryButton` uses the accent color, and its title
+reports the refresh.
+[Refresh button](../../../src/components/controls/RefreshButton.tsx)
+
+Reloading an article has no motion of its own. The button becomes Stop, and the
+address bar shows a progress bar.
 [Article loading behavior](../../architecture/runtime/article_loading_diagnostics.md)
 
 A progress bar inside the address bar shows that a page is loading. It fills in

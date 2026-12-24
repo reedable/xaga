@@ -1,4 +1,3 @@
-import { Cancel, Search as SearchIcon } from "@mui/icons-material";
 import {
   CircularProgress,
   InputAdornment,
@@ -7,9 +6,12 @@ import {
   TextField,
 } from "@mui/material";
 import { IconButton } from "./controls/IconButton";
+import { ClearIcon } from "./icons/ClearIcon";
+import { SearchIcon } from "./icons/SearchIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useRouter from "../hooks/useRouter";
 import cx from "../utils/cx";
+import { LITERAL_INPUT } from "../utils/literalInput";
 import css from "./SearchInput.module.css";
 
 const DEBOUNCE_MS = 300;
@@ -106,14 +108,13 @@ export function SearchInput({
         disabled={disabled}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
-        autoComplete="off"
         slotProps={{
-          htmlInput: { "aria-label": "Search library", name: "search-query" },
+          htmlInput: {
+            ...LITERAL_INPUT,
+            "aria-label": "Search library",
+            name: "search-query",
+          },
           input: {
-            autoComplete: "off",
-            autoCorrect: "off",
-            autoCapitalize: "off",
-            spellCheck: false,
             startAdornment: (
               <InputAdornment position="start">
                 {isPending ? (
@@ -126,7 +127,7 @@ export function SearchInput({
                     onClick={handleMenuOpen}
                     aria-label="Search menu"
                   >
-                    <SearchIcon fontSize="small" />
+                    <SearchIcon small />
                   </IconButton>
                 )}
               </InputAdornment>
@@ -140,9 +141,7 @@ export function SearchInput({
                   edge="end"
                   aria-label="Clear"
                 >
-                  <Cancel
-                    sx={{ color: "text.secondary", fontSize: "1.125rem" }}
-                  />
+                  <ClearIcon className={css.ClearIcon} />
                 </IconButton>
               </InputAdornment>
             ),

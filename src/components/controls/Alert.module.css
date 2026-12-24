@@ -1,0 +1,61 @@
+.Alert {
+  align-items: flex-start;
+  color: var(--text-primary);
+  display: flex;
+  font-size: 0.8125rem;
+  gap: var(--space-related);
+  line-height: 1.25;
+  text-align: start;
+
+  /* A small button, level with the first line of the message. */
+  > button {
+    flex-shrink: 0;
+    margin-block: -0.25rem;
+  }
+
+  ul {
+    margin: 0.25rem 0 0;
+    padding-inline-start: 1.25rem;
+  }
+}
+
+/* As tall as the first line, so that the two are level. */
+.Icon {
+  color: var(--accent);
+  font-size: 1.25rem;
+  margin-block: -0.125rem;
+
+  [data-severity="error"] > & {
+    color: var(--destructive);
+  }
+
+  [data-severity="warning"] > & {
+    color: var(--warning);
+  }
+}
+
+.Message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.Heading {
+  font-weight: 600;
+}
+
+/* Drawn as a macOS notification. */
+.Notification {
+  background-color: var(--system-alert-background);
+  border-radius: 1rem;
+  box-shadow: var(--popover-shadow);
+  box-sizing: border-box;
+  gap: 0.75rem;
+  padding: var(--space-title);
+  width: min(var(--width-notification), 100vw - 2 * var(--space-inset));
+
+  .Icon {
+    font-size: 1.5rem;
+    margin-block: -0.25rem;
+  }
+}

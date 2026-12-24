@@ -1,8 +1,9 @@
 import { ALL_ENTITIES } from "./Shortcuts";
 import { useEmbeddingStartupState } from "./hooks/useEmbeddingStartupState";
 import { onDocumentConflict } from "./events/documentConflict";
-import { Close } from "@mui/icons-material";
+import { CloseIcon } from "./components/icons/CloseIcon";
 import { ReadingPaneContext } from "./providers/ReadingPaneContext";
+import { useWindowDrag } from "./hooks/useWindowDrag";
 import ExpandedListContext from "./providers/ExpandedListContext";
 import { getLayoutWidth } from "./utils/layoutWidth";
 import {
@@ -109,6 +110,8 @@ export function AppLayout({
   const listWidth = useRef(0);
   const [searchDrawer, setSearchDrawer] = useState(false);
   const [articleDrawer, setArticleDrawer] = useState(false);
+  const [drawerActions, setDrawerActions] = useState<HTMLElement | null>(null);
+  const drag = useWindowDrag();
   const [articleOpen, setArticleOpen] = useState(false);
   const returnArticleFocus = useRef<(() => void) | null>(null);
   const restoreArticleFocus = useRef(false);
@@ -138,8 +141,9 @@ export function AppLayout({
       activate: activateContent,
       returnFocus: returnArticleFocus,
       showTagsInSidebar,
+      drawerActions: articleDrawer ? drawerActions : null,
     }),
-    [activateContent, showTagsInSidebar]
+    [activateContent, showTagsInSidebar, articleDrawer, drawerActions]
   );
   const dismissArticle = useCallback(() => {
     restoreArticleFocus.current = true;
@@ -467,14 +471,20 @@ export function AppLayout({
                 inert={articleDrawer && !articleModalOpen}
                 tabIndex={-1}
               >
-                <div className={css.DrawerClose} hidden={!articleDrawer}>
+                <div
+                  {...drag}
+                  className={css.DrawerTitlebar}
+                  hidden={!articleDrawer}
+                >
+                  <div ref={setDrawerActions} className={css.DrawerActions} />
                   <IconButton
+                    size="large"
                     title="Close article"
                     data-testid="close-article"
                     aria-label="Close article"
                     onClick={dismissArticle}
                   >
-                    <Close />
+                    <CloseIcon small />
                   </IconButton>
                 </div>
                 <EntityView className={css.EntityView} />

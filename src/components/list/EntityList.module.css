@@ -2,16 +2,6 @@
   padding: 0.25rem 1rem;
 }
 
-@keyframes rotate {
-  0% {
-    transform: rotate(0deg);
-  }
-
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
 .EntityList {
   --width: var(--list-width, var(--list-width-default));
 
@@ -92,7 +82,6 @@
       .SortButton,
       .EditButton,
       .AddButton,
-      .RefreshControl,
       .ToggleButton,
       .CollectionSelect {
         position: relative;
@@ -148,14 +137,6 @@
         /* The list's content edges: the wrapper's 1.25rem left padding and
            0.75rem right padding plus this margin, as for the rows. */
         margin-right: 0.5rem;
-      }
-
-      .RefreshButton {
-        flex-shrink: 0;
-
-        &.RefreshLoading {
-          animation: rotate 1s linear infinite;
-        }
       }
     }
 

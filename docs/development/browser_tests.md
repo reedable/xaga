@@ -137,6 +137,12 @@ stays with its article, and that it follows the motion preference. Component tes
 cover its timing, failure, and cancellation. The browser mock does not verify
 native page loads.
 
+`e2e/toolbar-rows.spec.ts` checks where the article view selector and the article's
+buttons are: inside the address bar, in a second row in a narrow pane, and beside the
+window buttons in a drawer down to 320 pixels. It checks that they clear the reserved
+window-button space, that Reload stays with the address, that an open menu closes when
+its button moves, and that Restore takes their place in Trash.
+
 `e2e/focus-rings.spec.ts` moves focus by keyboard to a Sidebar section header, a
 chosen tag in the library filter, and an article's tags, and checks that each draws
 the focus ring. It covers both themes in the Sidebar, checks that a click draws no

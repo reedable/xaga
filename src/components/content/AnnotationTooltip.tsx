@@ -1,8 +1,8 @@
 import type { useCommentEditor } from "./useCommentEditor";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
-import { InfoOutlined } from "@mui/icons-material";
 import { ClickAwayListener, Paper, TextField } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
+import { InfoIcon } from "../icons/InfoIcon";
 import { useEffect } from "react";
 import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";
@@ -103,7 +103,7 @@ export function AnnotationTooltip({
                   aria-label="Show annotation details"
                   onClick={(event) => void onOpenInspector(event.currentTarget)}
                 >
-                  <InfoOutlined fontSize="small" />
+                  <InfoIcon small />
                 </IconButton>
               </div>
             )}

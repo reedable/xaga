@@ -1,8 +1,8 @@
-import { LinkOff } from "@mui/icons-material";
 import { DialogActions, DialogTitle, List } from "@mui/material";
 import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { IconButton } from "../controls/IconButton";
+import { BrokenLinkIcon } from "../icons/BrokenLinkIcon";
 import { useState } from "react";
 import { pinKey, type PinTarget } from "../../pins";
 import MissingShortcut from "./MissingShortcut";
@@ -22,7 +22,7 @@ export default function MissingShortcutsButton({
         onClick={() => setOpen(true)}
         size="small"
       >
-        <LinkOff fontSize="small" />
+        <BrokenLinkIcon small />
       </IconButton>
 
       <Sheet
