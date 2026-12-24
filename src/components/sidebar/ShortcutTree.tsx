@@ -1,4 +1,3 @@
-import { ChevronRight } from "@mui/icons-material";
 import {
   Alert,
   Collapse,
@@ -11,6 +10,7 @@ import {
   MenuItem,
   TextField,
 } from "@mui/material";
+import { RightChevron } from "../Chevrons";
 import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { DialogForm, FormRow } from "../controls/DialogForm";
@@ -308,7 +308,7 @@ export default function ShortcutTree({
                 aria-disabled={!!filter.trim()}
                 aria-expanded={!!isOpen}
               >
-                <ChevronRight
+                <RightChevron
                   sx={{
                     transform: isOpen ? "rotate(90deg)" : undefined,
                     fontSize: "1rem",
