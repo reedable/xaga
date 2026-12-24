@@ -270,7 +270,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
       MuiButton: {
         styleOverrides: {
           // As in macOS 27, small and regular buttons are rounded rectangles
-          // and large ones are capsules.
+          // and large ones are capsules. `capsule` rounds the others.
           root: {
             borderRadius: "var(--radius-control)",
             lineHeight: 1.25,
@@ -279,6 +279,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
             border: "0.0625rem solid transparent",
             boxShadow: "none",
             ...buttonVariantStyles,
+            "&[data-capsule]": { borderRadius: "var(--radius-capsule)" },
           },
           sizeSmall: buttonPadding.small,
           sizeMedium: buttonPadding.medium,

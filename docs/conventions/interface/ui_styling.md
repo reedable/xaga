@@ -230,7 +230,9 @@ module.
 - `IconButton` is square at `1.5rem` (`small`), `1.75rem` (`medium`), and
   `2.25rem` (`large`). Toolbar buttons use `large`, which is `--toolbar-control-size`.
 - Small and regular buttons are rounded rectangles and large ones are capsules,
-  as in macOS 27.
+  as in macOS 27. Set `capsule` to round the ends of a small or regular
+  `Button` that is inside a capsule or beside chips, such as Restore in the
+  address bar. Do not set a button's radius at the call site.
 - A button has a flat fill and no ripple, hover change, or bold text. It darkens
   while pressed, turns neutral while disabled, and shows an accent ring when the keyboard
   focuses it. Buttons and dropdowns have an outline only with increased contrast.

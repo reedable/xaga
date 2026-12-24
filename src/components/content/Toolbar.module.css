@@ -80,10 +80,8 @@
 
 /* The capsule is 2.25rem tall and Restore 1.5rem, which leaves 0.375rem above and
    below; the end gets the same. The element selector outranks MUI's own
-   `margin: 0` on the button, whatever order the stylesheets load in. Its ends are
-   round, as the address bar's and the Reader menu's are. */
+   `margin: 0` on the button, whatever order the stylesheets load in. */
 button.Restore {
-  border-radius: var(--radius-capsule);
   margin-inline-end: 0.375rem;
 }
 

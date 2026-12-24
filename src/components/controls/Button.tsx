@@ -9,6 +9,9 @@ import type { ButtonVariant } from "../../theme/buttonVariants";
 export interface ButtonProps extends Omit<MuiButtonProps, "variant" | "color"> {
   /** What the button means. Defaults to `normal`, or `plain` for an icon. */
   variant?: ButtonVariant;
+  /** Rounds the ends of a small or regular button, for one that is inside a
+   *  capsule or beside chips. A large button always has round ends. */
+  capsule?: boolean;
   /** Shows only an icon, in a round button. Name it with `aria-label`. */
   iconOnly?: boolean;
   /** Offsets an icon at the edge of a field. Icon-only buttons only. */
@@ -23,6 +26,7 @@ export function Button({
   iconOnly = false,
   variant = iconOnly ? "plain" : "normal",
   selected = false,
+  capsule = false,
   edge,
   ...props
 }: ButtonProps) {
@@ -31,5 +35,7 @@ export function Button({
     "data-selected": selected || undefined,
   };
   if (iconOnly) return <MuiIconButton {...props} {...state} edge={edge} />;
-  return <MuiButton {...props} {...state} />;
+  return (
+    <MuiButton {...props} {...state} data-capsule={capsule || undefined} />
+  );
 }

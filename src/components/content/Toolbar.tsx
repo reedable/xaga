@@ -547,6 +547,7 @@ export function Toolbar({
                   </span>
                   <Button
                     variant="primary"
+                    capsule
                     className={css.Restore}
                     ref={restoreButtonRef}
                     data-testid="restore-article"

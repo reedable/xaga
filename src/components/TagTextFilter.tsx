@@ -225,6 +225,7 @@ export default function TagTextFilter({
           <Button
             data-testid="clear-filter-tags"
             size="small"
+            capsule
             className={css.ClearTags}
             onClick={() => {
               onTagIdsChange([]);
