@@ -77,8 +77,8 @@ import css from "./Toolbar.module.css";
 import Dropdown from "../Dropdown";
 
 /** The toolbar takes two rows when it is narrower than this. In one row, it
- *  leaves about 7rem for the address beside the view and four buttons. */
-const TWO_ROWS_BELOW_REM = 34;
+ *  leaves about 7rem for the address beside the view's icon and four buttons. */
+const TWO_ROWS_BELOW_REM = 31;
 
 interface ToolbarProps {
   reload: (() => void) | null;

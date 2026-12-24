@@ -129,7 +129,8 @@ test("the view selector shows its name wherever there is room", async ({
   const icon = view.getByRole("combobox").locator("svg");
   for (const [width, named] of [
     [1440, true], // In a wide address bar.
-    [1100, true], // In a row of its own.
+    [1100, false], // In a short address bar.
+    [1040, true], // In a row of its own.
     [900, true], // In a shorter one.
     [623, true], // Beside the window buttons.
     [320, false], // Beside them in the smallest window.
