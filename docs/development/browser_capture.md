@@ -73,7 +73,7 @@ For automated workflows and CI execution, see
 ## Example data and workflows
 
 Fixtures live in `src/platform/capture/fixtures.ts`. They contain three articles,
-two derived Sites, an annotation, two tags, a Topic, and a pinned Topic shortcut.
+two derived Sites, an annotation, two tags, two Topics, and a pinned Topic shortcut.
 Article dates are fixed at `2026-01-15T12:00:00.000Z`. New mock records use that
 same timestamp and repeatable identities; passage selection IDs also restart on
 reload. Each article uses its own local PNG photo (`garden.png`, `water.png`,
@@ -90,11 +90,11 @@ Supported workflows include:
 - Change read status through **Share**, choose a bookmark color, and revisit
   bookmarked articles and annotations in **Saved**.
 - Select a passage, choose a highlight color, add a comment, revisit the
-  annotation, change its color, or remove it.
+  annotation, change its color, or delete it.
 - Create Topics and browse semantic matches.
 - Create, assign, rename, merge, and delete tags.
 - Pin or unpin articles and collections through their existing controls and
-  observe **Shortcuts** while keeping the reading context.
+  observe **Favorites** while keeping the reading context.
 - Change the supported appearance preferences and use the existing keyboard
   navigation. All edits last only until reload.
 
@@ -117,7 +117,7 @@ behavior or backend correctness.
 
 ## User Guide images
 
-The [User Guide](../user_guide.md) uses seven screenshots of the shared fictional
+The [User Guide](../user_guide.md) uses six screenshots of the shared fictional
 library, each captured in light and dark mode. Start capture mode as described
 above and run these commands in a second terminal.
 
@@ -127,14 +127,14 @@ npm run guide:capture
 ```
 
 `scripts/capture-user-guide.mjs` captures reading, bookmarks, annotations,
-Topics, tags, the compact sidebar, and shortcut groups. It writes the PNGs to
+tags, the compact sidebar, and folders of favorites. It writes the PNGs to
 `docs/images/user-guide/`. Light images retain the plain filenames, and dark
 images use a `-dark` suffix. The guide uses `<picture>` with a dark color-scheme
 source and a light `<img>` fallback.
 
-The five reading and organization examples use a 1440 × 900 viewport and add a
+The four reading and organization examples use a 1440 × 900 viewport and add a
 border, shadow, and transparent padding to produce 1520 × 980 PNGs. The compact
-sidebar example uses a 1440 × 480 viewport, and the shortcut groups image crops
+sidebar example uses a 1440 × 480 viewport, and the image of favorites folders crops
 the sidebar from that viewport. The script uses the appearance, locale, timezone,
 fonts, and motion preference described above and waits for visible results.
 It also visits the example Site using the fictional library.

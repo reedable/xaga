@@ -39,7 +39,7 @@ but not yet in the atom_. This is **benign and self-healing**:
 
 - The content is on disk — nothing is lost.
 - The next refresh of that feed re-adds the entries to the atom from the live
-  feed; `save_new_entries` skips the already-written `.md`, so membership catches
+  feed; the commit leaves the already-written `.md` untouched, so membership catches
   up with no duplicate work, and the entry opens instantly (its content was
   written on the interrupted attempt).
 - The index layer catches the orphan `.md` independently:

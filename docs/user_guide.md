@@ -45,7 +45,8 @@ latest rows. If the sidebar is hidden or shows **Read-only**, look for
 
 ## Download the search model
 
-On a launch with no complete model installed, Xaga asks whether to download it.
+On a launch with no complete model installed, Xaga asks whether to download it,
+unless **Settings → General → Ask to download the search model at launch** is off.
 Choose **Download** to get the approximately 91 MB model from Hugging Face.
 The model runs on your Mac. Hugging Face sees your IP address and when you
 attempt the download.
@@ -84,7 +85,7 @@ reconciles its index from the library when you turn indexing back on.
    sidebar hidden, **New** is above the article list.
 2. Enter the feed's address in **URL**. Use the RSS or Atom feed address supplied
    by the website.
-3. Optionally enter **Name (optional)**. To keep a favorite, choose **Top Level**
+3. Optionally enter a **Name**. To keep a favorite, choose **Top Level**
    or a folder in **Favorite destination**.
 4. Click **Add**, then select the feed to browse its articles.
 
@@ -193,8 +194,7 @@ Turn off **Record reading history** to pause recording and hide the History
 Collections and favorites. Turn it back on to use the retained history again.
 
 Use **Settings → General → Clear History…** to remove the library’s saved visits
-and Back/Forward history while keeping the current view open. **History → Clear
-Website Data** clears cookies and other website data.
+and Back/Forward history while keeping the current view open. **History → Clear Website Data…** clears cookies and other website data.
 
 ## Delete or restore articles
 
@@ -319,7 +319,7 @@ Tags give articles, stored PDFs, and annotations labels you choose:
    and select **Tags** in **Annotation details**.
 2. Tags are grouped by what they start with, which is shown above each group: a
    symbol, a digit (**0–9**), or anything else (**A–Z**). Assigned tags are
-   filled with a heavier border. Click a tag to assign it; click it again to remove that assignment.
+   filled, and the others are outlined. Click a tag to assign it; click it again to remove that assignment.
 3. To tag from the keyboard, type in **Find or create a tag**. Press **Return** to
    assign the tag that has an accent outline: the one with exactly that name, or
    the only one that contains what you typed. Press **⌘Return**, or click
@@ -428,7 +428,7 @@ also at their names.
 - To read something you tagged, type the tag name in **Filter library** and
   choose it. For example, choose `funny`, open the Topic that looks right, and
   read only its `funny` items. To pick from all your tags instead, click
-  **Filter by tags**, the triangle beside the box.
+  **Filter by tags**, the arrow button beside the box.
 - To find an article you remember, type a word such as `Citicorp`. Xaga matches
   an item’s title, address, and summary, not the article’s full text. An
   annotation matches by its own title.
@@ -578,8 +578,13 @@ MiB that equal a whole number of bytes; timeouts accept whole seconds.
 
 While Xaga loads a page, a bar inside the address bar fills over the **Article load
 timeout**. It fills completely when the page is ready, which is usually sooner.
+Meanwhile, **Reload this page** becomes **Stop loading this page**. If you stop a page
+or it cannot load, Xaga keeps showing the saved article. If the article has no saved
+body, **Reader** shows its summary instead.
 
 ### Appearance
+
+**Theme** sets a light or dark appearance, or follows macOS.
 
 **Improve color contrast** adjusts the macOS colors that are hard to read, such
 as secondary text and red buttons. It is on by default. Turn it off to use the

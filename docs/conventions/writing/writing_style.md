@@ -24,7 +24,7 @@
 ## UI copy
 
 Distinguish operations as well as nouns. [Destructive actions](../interface/destructive_actions.md)
-defines Delete, Remove, and Move. Removing a shortcut does not delete its
+defines Delete, Remove, and Move. Removing a favorite does not delete its
 destination. Removing a tag from one article does not delete the tag definition.
 Saved includes tagged, bookmarked, and annotated articles, plus annotations as
 independent results within the current list. Name the specific Xaga object the

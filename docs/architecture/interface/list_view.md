@@ -246,7 +246,7 @@ Opening a tag shortcut, from the sidebar, the selectable header, or the native
 menu, opens Tags browsing with only that tag selected, as choosing its sidebar
 row does. It uses the typed target identity and existing navigation behavior. A
 shortcut whose tag is retired stays as a
-"Shortcut unavailable" row until the user removes it. See
+"Favorite Unavailable" row until the user removes it. See
 [Tag shortcuts](../library/pins.md#tag-shortcuts-025).
 
 ## Narrowing a collection
@@ -289,7 +289,7 @@ The sidebar and hidden-sidebar selectable header project the central pin tree.
 Group headings retain hierarchy in the header; selecting a descendant uses its
 typed target identity and existing navigation behavior. The header provides
 navigation, while group creation and organization use the sidebar. Unavailable
-references retain the existing Retry/Remove shortcut access. See
+references keep **Retry** and **Remove from Favorites**. See
 [nested pin groups](../library/pins.md#nested-groups-015) for filtering, counts, and sorting.
 
 ## Smart Folders
@@ -354,7 +354,7 @@ index read, with the current filter; Saved matches none of them. Selecting anoth
 collection, changing the filter, or refreshing ends this display and reads the
 list from the index, with the saved articles below filling in for any it lacks.
 Opening one of these articles works before it is indexed because it opens by its
-saved Entry ID. When tag pills are active, the feed list reads the index for
+saved Entry ID. When the library filter has tags, the feed list reads the index for
 article tag IDs.
 
 `AppLayout` also saves the returned articles in the IndexedDB view-state store,
