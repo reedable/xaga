@@ -45,6 +45,33 @@ test("Reader reserves the full height of a wrapped title so nothing overlaps it"
   );
 });
 
+for (const width of [2560, 1000]) {
+  test(`the heading lines up with the article in a ${width}px window`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/?scenario=reader-long-title");
+    await openArticle(page, title);
+    const edges = await reader(page)
+      .locator("body")
+      .evaluate(() =>
+        [
+          "header > .xaga-reader-heading > h1",
+          "header > .xaga-reading-time",
+          "article",
+        ].map((selector) => {
+          const box = document.querySelector(selector)!.getBoundingClientRect();
+          return { left: box.left, right: box.right };
+        })
+      );
+    const [heading, ...others] = edges;
+    for (const other of others) {
+      expect(heading!.left).toBeCloseTo(other.left, 0);
+      expect(heading!.right).toBeCloseTo(other.right, 0);
+    }
+  });
+}
+
 // A frame's title attribute is shown by WebKit as a native tooltip that hovers
 // over the article. The frame's accessible name comes from aria-label instead.
 test("the reader frame is named without a hover tooltip", async ({ page }) => {
