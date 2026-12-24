@@ -1,5 +1,4 @@
 import {
-  DeleteOutlined,
   ErrorOutlined,
   Feed,
   FolderOutlined,
@@ -13,6 +12,7 @@ import {
 } from "@mui/icons-material";
 import type { ElementType } from "react";
 import { isEntry, isFeed, isSite, isTopic } from "../types";
+import { TrashSymbol } from "./TrashSymbol";
 import type { ShortcutTarget } from "../utils/projectPinTree";
 
 /** The icon of each kind of collection, shared by the Sidebar and the
@@ -26,7 +26,7 @@ export const MissingIcon = WarningAmberOutlined;
 export const SiteIcon = Language;
 export const TagIcon = LocalOffer;
 export const TopicIcon = Feed;
-export const TrashIcon = DeleteOutlined;
+export const TrashIcon = TrashSymbol;
 
 export function shortcutIcon(target: ShortcutTarget): ElementType {
   if (target.__kind === "smart-folder")

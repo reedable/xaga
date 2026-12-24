@@ -5,12 +5,18 @@ import { SvgIcon, type SvgIconProps } from "@mui/material";
 const UP = "m7.5 14 4.5-4 4.5 4";
 const DOWN = "m7.5 10 4.5 4 4.5-4";
 
+type ChevronProps = SvgIconProps & {
+  /** A lighter line, for a chevron drawn large, as on Safari's Back button. */
+  thin?: boolean;
+};
+
 function Chevrons({
   up,
   down,
   turn,
+  thin,
   ...props
-}: SvgIconProps & { up?: boolean; down?: boolean; turn?: string }) {
+}: ChevronProps & { up?: boolean; down?: boolean; turn?: string }) {
   // Together, they move apart by the same distance from the center.
   const offset = up && down ? 4.5 : 0;
   return (
@@ -19,7 +25,7 @@ function Chevrons({
         transform={turn}
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth={thin ? 1.2 : 2}
         strokeLinecap="round"
         strokeLinejoin="round"
       >
@@ -39,10 +45,14 @@ export function DownChevron(props: SvgIconProps) {
   return <Chevrons {...props} down />;
 }
 
-/** The disclosure indicator of a closed group. Turned a quarter clockwise when
+/** Forward, and the disclosure indicator of a closed group. Turned a quarter clockwise when
  *  the group opens, it is `DownChevron`. */
-export function RightChevron(props: SvgIconProps) {
+export function RightChevron(props: ChevronProps) {
   return <Chevrons {...props} down turn="rotate(-90 12 12)" />;
+}
+
+export function LeftChevron(props: ChevronProps) {
+  return <Chevrons {...props} down turn="rotate(90 12 12)" />;
 }
 
 /** The macOS pop-up button's indicator: a choice among values, not a menu of

@@ -1,4 +1,5 @@
 import { SvgIcon, type SvgIconProps } from "@mui/material";
+import { CHECKMARK } from "./checkmark";
 import css from "./CheckboxIcons.module.css";
 
 /** The macOS checkbox: a 16 pt rounded square, filled in every state. The theme
@@ -24,7 +25,7 @@ export function CheckboxOffIcon(props: SvgIconProps) {
 }
 
 export function CheckboxOnIcon(props: SvgIconProps) {
-  return <Box {...props} mark="M4.5 8.5 7 11l4.5-6" />;
+  return <Box {...props} mark={CHECKMARK} />;
 }
 
 export function CheckboxMixedIcon(props: SvgIconProps) {

@@ -3,7 +3,6 @@ import {
   Bookmark,
   Circle,
   CircleOutlined,
-  DeleteOutlined,
   InfoOutlined,
   IosShare,
   Language,
@@ -63,10 +62,10 @@ import { isArticle, type Entry, type HtmlReaderView } from "../../types";
 import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
 import { AddressBar } from "../AddressBar";
+import { LeftChevron, RightChevron } from "../Chevrons";
+import { TrashIcon } from "../collectionIcons";
 import { ArticleLoadProgress } from "./ArticleLoadProgress";
 import {
-  BackChevron,
-  ForwardChevron,
   ToolbarCapsule,
   ToolbarCircleButton,
   ToolbarDivider,
@@ -437,7 +436,7 @@ export function Toolbar({
           disabled={!canGoBack}
           aria-label="Back"
         >
-          <BackChevron fontSize="small" />
+          <LeftChevron thin className={css.HistoryIcon} />
         </IconButton>
 
         <ToolbarDivider />
@@ -450,7 +449,7 @@ export function Toolbar({
           disabled={!canGoForward}
           aria-label="Forward"
         >
-          <ForwardChevron fontSize="small" />
+          <RightChevron thin className={css.HistoryIcon} />
         </IconButton>
       </ToolbarCapsule>
 
@@ -692,7 +691,7 @@ export function Toolbar({
                         if (!moved) focusRestoreAfterMove.current = false;
                       }}
                     >
-                      <DeleteOutlined fontSize="small" sx={{ mr: 1 }} />
+                      <TrashIcon fontSize="small" sx={{ mr: 1 }} />
                       Move to Trash
                     </MenuItem>
                   )}

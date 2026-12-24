@@ -129,15 +129,14 @@
 
     &:global(.Mui-selected) {
       &::before {
-        border: solid currentColor;
-        border-width: 0 0.09375rem 0.09375rem 0;
+        background-color: currentColor;
         content: "";
-        height: 0.5625rem;
-        left: 0.6875rem;
+        height: 1rem;
+        left: 0.375rem;
+        mask: var(--checkmark) center / contain no-repeat;
         position: absolute;
-        top: calc(50% - 0.375rem);
-        transform: rotate(40deg);
-        width: 0.25rem;
+        top: calc(50% - 0.5rem);
+        width: 1rem;
       }
     }
   }

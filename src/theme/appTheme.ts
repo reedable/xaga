@@ -6,6 +6,7 @@ import {
   CheckboxOffIcon,
   CheckboxOnIcon,
 } from "../components/controls/CheckboxIcons";
+import { checkmarkMask } from "../components/controls/checkmark";
 import { buttonVariantStyles } from "./buttonVariants";
 
 /**
@@ -78,7 +79,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
       MuiCssBaseline: {
         styleOverrides: {
           // MUI's `antialiased` draws text about 25% thinner than macOS does.
-          html: { WebkitFontSmoothing: "auto" },
+          html: { WebkitFontSmoothing: "auto", "--checkmark": checkmarkMask },
         },
       },
       MuiPaper: {

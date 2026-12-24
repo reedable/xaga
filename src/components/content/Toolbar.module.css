@@ -25,6 +25,11 @@
   flex-shrink: 0;
 }
 
+/* Back and Forward are taller than the other toolbar icons, as in Safari. */
+.HistoryIcon.HistoryIcon {
+  font-size: 1.8125rem;
+}
+
 /* The address bar is a capsule holding the site, the URL, and the actions. */
 .AddressBar {
   display: flex;
