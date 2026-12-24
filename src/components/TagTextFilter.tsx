@@ -1,4 +1,4 @@
-import { ArrowDropDown, Close } from "@mui/icons-material";
+import { Close } from "@mui/icons-material";
 import {
   Autocomplete,
   InputAdornment,
@@ -18,6 +18,7 @@ import {
 } from "../utils/tags";
 import { Button } from "./controls/Button";
 import { IconButton } from "./controls/IconButton";
+import { PullDownChevron } from "./Dropdown";
 import { TagChip } from "./TagChip";
 import css from "./TagTextFilter.module.css";
 
@@ -170,7 +171,7 @@ export default function TagTextFilter({
               disabled={!groups.length}
               onClick={() => setMenuAnchor(field.current)}
             >
-              <ArrowDropDown />
+              <PullDownChevron fontSize="small" />
             </IconButton>
             <Menu
               id={menuId}
