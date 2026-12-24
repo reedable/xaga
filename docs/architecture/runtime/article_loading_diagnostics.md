@@ -25,14 +25,17 @@ Console summaries outlive toast dismissal and can outlive the bounded diagnostic
 records they reference.
 
 **Reload this page** is always visible beside Bookmark. As in Safari, it becomes
-**Stop loading this page**, with a cross for its icon, while a reload downloads
-the page, and an SR-only status reports “Reload in progress…”. The second click of a
-double-click is ignored, so it does not stop the reload that the first one
-started. Saved content stays displayed during retrieval, after a stop, and on
-retrieval failure, including unsupported replacement downloads. A stop and
-navigation both cancel the frontend attempt; its completion cannot reset a later
-reload or another article's reload status. Without a URL, a reload reads the saved
-article and offers no stop.
+**Stop loading this page**, with a cross for its icon, while a page is downloaded to
+open or reload the article. Reading a saved article offers no stop. The second click
+of a double-click is ignored, so it does not stop the reload that the first one
+started. An SR-only status reports “Reload in progress…” during a reload.
+
+Saved content stays displayed while a reload retrieves the page, after a stop, and
+on retrieval failure, including unsupported replacement downloads. Stopping the
+download that opens an article shows its summary, or “Loading stopped.” without one.
+Reload then opens the article again. In a read-only library, Stop is available
+although Reload is not. A stop and navigation both cancel the frontend attempt; its
+completion cannot reset a later load or another article's status.
 
 ## Address bar progress
 

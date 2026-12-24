@@ -141,6 +141,48 @@ test("Reload becomes Stop while the page loads", async ({ page }) => {
   expect(await button.innerHTML()).toBe(reloadIcon);
 });
 
+test("Stop ends the download that opens an article, and Reload starts it again", async ({
+  page,
+}) => {
+  await startCapture(page, "light", "article-load");
+  const button = control(pane(page), "button", "refresh");
+  await openArticle(page, saved);
+  await expect(pane(page).locator("iframe")).toBeVisible();
+  const reloadIcon = await button.innerHTML();
+
+  await articleButton(page, unsaved).click();
+  await expect(bar(page)).toBeVisible();
+  await expect.poll(() => button.innerHTML()).not.toBe(reloadIcon);
+  await button.click();
+  await expect(bar(page)).toHaveCount(0);
+  expect(await button.innerHTML()).toBe(reloadIcon);
+  // The summary takes the place of the body.
+  await expect(reader(page).locator("article")).toContainText(/\S/);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await button.click();
+  await expect(bar(page)).toBeVisible();
+  await finishLoad(page);
+  await expect(reader(page).locator("article")).toContainText(
+    "Downloaded article body."
+  );
+  expect(await button.innerHTML()).toBe(reloadIcon);
+});
+
+test("a stopped page that is not in the library says so", async ({ page }) => {
+  await startCapture(page, "light", "article-load");
+  await openArticle(page, saved);
+  const address = control(pane(page), "textbox", "article-url").or(
+    pane(page).locator('input[name="article-url"]')
+  );
+  await address.fill("https://unsaved.example/page");
+  await address.press("Enter");
+  await expect(bar(page)).toBeVisible();
+  await control(pane(page), "button", "refresh").click();
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.getByTestId("reader-empty")).toHaveRole("status");
+});
+
 test("the bar for Show original site stays with its article", async ({
   page,
 }) => {

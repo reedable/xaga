@@ -74,8 +74,9 @@ import Dropdown from "../Dropdown";
 
 interface ToolbarProps {
   reload: (() => void) | null;
-  /** Stops the reload that is running, if any. */
-  stopReload?: (() => void) | null;
+  /** Stops the page load that is running to open or reload the article, if any. */
+  stopLoading?: (() => void) | null;
+  reloading?: boolean;
   /** The page load to show in the address bar, if any. */
   articleLoad?: ArticleLoad;
   trackLoad: TrackLoad;
@@ -90,7 +91,8 @@ interface ToolbarProps {
 
 export function Toolbar({
   reload,
-  stopReload,
+  stopLoading,
+  reloading = false,
   articleLoad,
   trackLoad,
   inspectorOpener,
@@ -558,7 +560,7 @@ export function Toolbar({
               )}
               {!inTrash && (
                 <>
-                  {/* As in Safari, one button reloads the page and stops the reload.
+                  {/* As in Safari, one button reloads the page and stops its load.
                       The native macOS tooltip is the only one. A MUI Tooltip here
                       would stack a second one on top of it. */}
                   <span>
@@ -568,27 +570,31 @@ export function Toolbar({
                       onClick={(event) => {
                         // The second click of a double-click would undo the first.
                         if (event.detail > 1) return;
-                        (stopReload ?? reload)?.();
+                        (stopLoading ?? reload)?.();
                       }}
-                      disabled={!reload || isLibraryReadOnly}
+                      disabled={!stopLoading && (!reload || isLibraryReadOnly)}
                       title={
-                        isLibraryReadOnly
-                          ? "This library is read-only"
-                          : stopReload
-                            ? "Stop loading this page"
+                        stopLoading
+                          ? "Stop loading this page"
+                          : isLibraryReadOnly
+                            ? "This library is read-only"
                             : "Reload this page"
                       }
                       aria-label={
-                        stopReload
+                        stopLoading
                           ? "Stop loading this page"
                           : "Reload this page"
                       }
                     >
-                      {stopReload ? <CloseIcon small /> : <RefreshIcon small />}
+                      {stopLoading ? (
+                        <CloseIcon small />
+                      ) : (
+                        <RefreshIcon small />
+                      )}
                     </IconButton>
                   </span>
                   <span role="status" className={css.ScreenReaderOnly}>
-                    {stopReload ? "Reload in progress…" : ""}
+                    {reloading ? "Reload in progress…" : ""}
                   </span>
                 </>
               )}

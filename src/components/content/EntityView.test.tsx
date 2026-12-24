@@ -77,14 +77,14 @@ vi.mock("./PdfReader", () => ({ PdfReader: () => <div>PDF reader</div> }));
 vi.mock("./Toolbar", () => ({
   Toolbar: ({
     reload,
-    stopReload,
+    stopLoading,
   }: {
     reload: () => void;
-    stopReload: (() => void) | null;
+    stopLoading: (() => void) | null;
   }) => (
     <>
-      <button onClick={reload}>{stopReload ? "busy" : "refresh"}</button>
-      {stopReload && <button data-stop onClick={stopReload} />}
+      <button onClick={reload}>{stopLoading ? "busy" : "refresh"}</button>
+      {stopLoading && <button data-stop onClick={stopLoading} />}
     </>
   ),
 }));

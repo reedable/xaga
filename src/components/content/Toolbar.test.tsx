@@ -262,7 +262,7 @@ vi.mock("../../providers/PinsContext", () => ({
 
 it("stops a running reload with the button that started it", async () => {
   const reload = vi.fn();
-  const stopReload = vi.fn();
+  const stopLoading = vi.fn();
   await act(async () =>
     root.render(<Toolbar trackLoad={trackLoad} reload={reload} />)
   );
@@ -278,7 +278,12 @@ it("stops a running reload with the button that started it", async () => {
 
   await act(async () =>
     root.render(
-      <Toolbar trackLoad={trackLoad} reload={reload} stopReload={stopReload} />
+      <Toolbar
+        trackLoad={trackLoad}
+        reload={reload}
+        reloading
+        stopLoading={stopLoading}
+      />
     )
   );
   // The same element, so it keeps the focus.
@@ -292,9 +297,9 @@ it("stops a running reload with the button that started it", async () => {
   await act(() =>
     refresh.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }))
   );
-  expect(stopReload).not.toHaveBeenCalled();
+  expect(stopLoading).not.toHaveBeenCalled();
   await act(() => refresh.click());
-  expect(stopReload).toHaveBeenCalledOnce();
+  expect(stopLoading).toHaveBeenCalledOnce();
   expect(reload).toHaveBeenCalledOnce();
 });
 
