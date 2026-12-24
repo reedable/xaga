@@ -9,7 +9,6 @@ import {
   ListItemButton,
   Menu,
   MenuItem,
-  TextField,
 } from "@mui/material";
 import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
@@ -44,6 +43,7 @@ import cx from "../../utils/cx";
 import css from "./ShortcutTree.module.css";
 import HighlightedName from "./HighlightedName";
 import Dropdown from "../Dropdown";
+import FolderDialog, { type FolderDraft } from "../dialogs/FolderDialog";
 import { useRowContextMenu } from "./useRowContextMenu";
 
 const DRAG_TYPE = "application/x-xaga-pin";
@@ -51,7 +51,6 @@ const DRAG_TYPE = "application/x-xaga-pin";
 type Props = {
   nodes: ShortcutNode[];
   filter: string;
-  createRequest: number;
   renderTarget: (node: ShortcutNode, count: ReactNode) => ReactNode;
   /** The menu's Edit item for a shortcut whose target has a form. */
   editAction?: (
@@ -62,7 +61,6 @@ type Props = {
 export default function ShortcutTree({
   nodes,
   filter,
-  createRequest,
   renderTarget,
   editAction,
 }: Props) {
@@ -83,24 +81,13 @@ export default function ShortcutTree({
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const [titleDialog, setTitleDialog] = useState<{
-    id?: string;
-    parent: string | null;
-    title: string;
-  }>();
+  const [folderDraft, setFolderDraft] = useState<FolderDraft>();
 
   const [moveDialog, setMoveDialog] = useState<ShortcutNode>();
   const [conflict, setConflict] = useState<string>();
   const [destination, setDestination] = useState("");
   const rowMenu = useRowContextMenu<ShortcutNode>();
   const actionMenu = rowMenu.opened?.value;
-
-  useEffect(() => {
-    if (createRequest) {
-      setConflict(undefined);
-      setTitleDialog({ parent: null, title: "" });
-    }
-  }, [createRequest]);
 
   useEffect(() => {
     let active = true;
@@ -382,8 +369,7 @@ export default function ShortcutTree({
             disabled={readOnly || busy}
             onClick={() => {
               if (actionMenu?.reference.type !== "group") return;
-              setConflict(undefined);
-              setTitleDialog({
+              setFolderDraft({
                 parent: actionMenu.reference.id,
                 title: "",
               });
@@ -398,8 +384,7 @@ export default function ShortcutTree({
             disabled={readOnly || busy}
             onClick={() => {
               if (actionMenu?.reference.type !== "group") return;
-              setConflict(undefined);
-              setTitleDialog({
+              setFolderDraft({
                 id: actionMenu.reference.id,
                 parent: null,
                 title: actionMenu.title,
@@ -473,82 +458,7 @@ export default function ShortcutTree({
         </MenuItem>
       </Menu>
 
-      <Sheet
-        kind="prompt"
-        open={!!titleDialog}
-        onClose={() => !busy && setTitleDialog(undefined)}
-      >
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!titleDialog?.title.trim()) return;
-            const dialog = titleDialog;
-            void edit(
-              dialog.id
-                ? {
-                    action: "renameGroup",
-                    id: dialog.id,
-                    title: dialog.title.trim(),
-                  }
-                : {
-                    action: "createGroup",
-                    id: crypto.randomUUID(),
-                    title: dialog.title.trim(),
-                    parent: dialog.parent,
-                  },
-              true
-            ).then((saved) => {
-              if (saved) setTitleDialog(undefined);
-            });
-          }}
-        >
-          <DialogTitle>
-            {titleDialog?.id ? "Rename Folder" : "Create Folder"}
-          </DialogTitle>
-          <DialogContent>
-            <DialogForm>
-              <FormRow label="Title">
-                {({ id }) => (
-                  <TextField
-                    id={id}
-                    autoFocus
-                    name="group-title"
-                    value={titleDialog?.title ?? ""}
-                    disabled={busy}
-                    onChange={(event) => {
-                      setConflict(undefined);
-                      setTitleDialog(
-                        (current) =>
-                          current && { ...current, title: event.target.value }
-                      );
-                    }}
-                  />
-                )}
-              </FormRow>
-              {titleDialog && conflict && (
-                <Alert severity="error">{conflict}</Alert>
-              )}
-            </DialogForm>
-          </DialogContent>
-          <DialogActions>
-            <Button
-              data-testid="cancel"
-              onClick={() => setTitleDialog(undefined)}
-              disabled={busy}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              data-testid="save"
-              type="submit"
-              disabled={readOnly || busy || !titleDialog?.title.trim()}
-            >
-              {titleDialog?.id ? "Save" : "Create Folder"}
-            </Button>
-          </DialogActions>
-        </form>
-      </Sheet>
+      <FolderDialog draft={folderDraft} onChange={setFolderDraft} />
 
       <Sheet
         kind="prompt"

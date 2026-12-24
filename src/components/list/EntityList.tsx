@@ -14,6 +14,7 @@ import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { ArticleContextMenu } from "./ArticleContextMenu";
 import { EntityListRow } from "./EntityListRow";
 import { useRowContextMenu } from "../sidebar/useRowContextMenu";
+import type { AddActions } from "../sidebar/SidebarAddControl";
 import { useLocalDay } from "../../hooks/useLocalDay";
 import { DateGroupContextMenu } from "./DateGroupContextMenu";
 import { DateHeading } from "./DateHeading";
@@ -98,6 +99,7 @@ type EntityListProps = {
   /** Saved with the startup view; the Sidebar renders the panel. */
   className?: string;
   isSelectableHeader: boolean;
+  addActions: AddActions;
   onEditFeed: (feed: Feed) => void;
   onEditTopic: (topic: Topic) => void;
   onEditSite?: (site: Site) => void;
@@ -110,6 +112,7 @@ export function EntityList({
   filter,
   className,
   isSelectableHeader,
+  addActions,
   onEditFeed,
   onEditTopic,
   onEditSite,
@@ -650,6 +653,7 @@ export function EntityList({
         headerRef={headerRef}
         readOnly={readOnly}
         isSelectableHeader={isSelectableHeader}
+        addActions={addActions}
         edit={edit}
         headerOpen={headerOpen}
         setHeaderOpen={setHeaderOpen}

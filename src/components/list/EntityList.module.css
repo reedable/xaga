@@ -55,11 +55,11 @@
         var(--titlebar-height) no-repeat;
 
     .HeadingWrapper {
-      /* The heading and the selector stack while one collapses over the other. */
       display: flex;
       flex-direction: column;
       min-height: calc(var(--toolbar-control-size) + var(--strip-end));
       padding: 0 0.75rem 0 1.25rem;
+      position: relative;
       width: 100%;
 
       .HeadingRow {
@@ -71,15 +71,27 @@
         min-height: var(--toolbar-control-size);
         padding-bottom: var(--strip-end);
 
-        /* Sort and Edit share one ToolbarCapsule. A long title gives way to it. */
-        .HeadingButtons {
-          flex-shrink: 0;
+        /* Sort and Edit share one ToolbarButtonGroup, set apart from what is before it. */
+        .CollectionButtons {
+          margin-left: 0.5rem;
+        }
+
+        .ButtonGroup {
+          /* Over the titlebar's drag surface. */
+          z-index: 10;
+        }
+
+        /* Keeps the buttons at the end of the row. */
+        .HeadingSpace {
+          flex: 1;
+          min-width: 0;
         }
       }
 
       /* Keep interactive controls above the overlapping titlebar drag surface. */
       .SortButton,
       .EditButton,
+      .AddButton,
       .RefreshControl,
       .ToggleButton,
       .CollectionSelect {
@@ -90,7 +102,6 @@
       /* With Sidebar */
       .Heading {
         color: inherit;
-        flex-grow: 1;
         font-size: 1.0625rem;
         font-weight: 700;
         letter-spacing: normal;
@@ -103,21 +114,33 @@
         white-space: nowrap;
       }
 
+      /* On its way between the heading and the selector. TravelingTitle sets its
+         place and font. */
+      .TravelingTitle {
+        left: 0;
+        overflow: hidden;
+        pointer-events: none;
+        position: absolute;
+        text-overflow: ellipsis;
+        top: 0;
+        white-space: nowrap;
+        z-index: 10;
+      }
+
+      &.Traveling {
+        .Heading,
+        .CollectionSelect :global(.MuiSelect-select) {
+          color: transparent;
+        }
+      }
+
       /* No Sidebar */
       .HeadingControl {
         display: flex;
         flex-direction: column;
         gap: var(--space-row);
-        padding-bottom: var(--space-row);
+        padding: var(--space-row) 0;
         width: 100%;
-
-        /* Sort, Edit, Refresh and the Sidebar toggle share one ToolbarCapsule, over
-           the titlebar's drag surface. */
-        .ButtonGroup {
-          align-self: flex-end;
-          margin: 0 0.25rem var(--strip-end) 0;
-          z-index: 10;
-        }
       }
 
       .CollectionSelect {

@@ -80,7 +80,8 @@ reconciles its index from the library when you turn indexing back on.
 
 ## Add a feed
 
-1. Click **New**, the **+** at the top of the sidebar, and choose **New Feed…**.
+1. Click **New**, the **+** at the top of the sidebar, and choose **New Feed…**. With the
+   sidebar hidden, **New** is above the article list.
 2. Enter the feed's address in **URL**. Use the RSS or Atom feed address supplied
    by the website.
 3. Optionally enter **Name (optional)**. To keep a favorite, choose **Top Level**
@@ -215,7 +216,7 @@ the articles and their annotations.
 
 Select **Sidebar…**, the last button in the group after **New** and **Refresh library**, to hide or show the sidebar. It does the
 same as **Show Sidebar** in the **View** menu on macOS. With the sidebar hidden,
-the group appears above the article list without **New**, and with the collection's **Edit** button when it has one. The button's tooltip
+the group appears above the article list, at its right edge. The collection's own buttons, **Sort** for a Topic and **Edit** when it has one, are to the right of the group. The **Edit** button's tooltip
 is the name of the form it opens, such as **Edit Topic…** or **Site Settings…**.
 
 Drag the right edge of the sidebar or article list to change its width. Each

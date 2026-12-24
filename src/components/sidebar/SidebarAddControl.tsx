@@ -1,6 +1,7 @@
 import { Add } from "@mui/icons-material";
 import { Menu, MenuItem } from "@mui/material";
 import { useId, useState } from "react";
+import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { IconButton } from "../controls/IconButton";
 
@@ -8,17 +9,26 @@ import { IconButton } from "../controls/IconButton";
  *  context menu of the section it appears in. */
 export type AddAction = { testId: string; label: string; run: () => void };
 
-/** The toolbar's plus button: a menu of everything the Sidebar can add. */
+/** The add actions by the Sidebar section they belong to. */
+export type AddActions = Record<"feeds" | "topics" | "favorites", AddAction[]>;
+
+/** The plus button of the Sidebar button group and of the List View button group
+ *  that replaces it: a menu of everything the Sidebar can add. */
 export default function SidebarAddControl({
   className,
   actions,
 }: {
   className?: string;
-  actions: AddAction[];
+  actions: AddActions;
 }) {
   const menuId = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const readOnly = useLibraryReadOnly();
+  const indexing = useEmbeddingStartupState() !== "disabled";
+  // Without the index there are only Feeds.
+  const offered = indexing
+    ? [...actions.feeds, ...actions.topics, ...actions.favorites]
+    : actions.feeds;
   const open = !!anchor;
 
   return (
@@ -43,7 +53,7 @@ export default function SidebarAddControl({
         transitionDuration={0}
         onClose={() => setAnchor(null)}
       >
-        {actions.map(({ testId, label, run }) => (
+        {offered.map(({ testId, label, run }) => (
           <MenuItem
             key={testId}
             data-testid={testId}

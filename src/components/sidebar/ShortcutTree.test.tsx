@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ShortcutTree from "./ShortcutTree";
+import FolderDialog from "../dialogs/FolderDialog";
 import type { PinNode, PinTarget } from "../../pins";
 import type { ShortcutNode } from "../../utils/projectPinTree";
 
@@ -52,7 +53,6 @@ const nodes: ShortcutNode[] = [
 let root: ReturnType<typeof createRoot>;
 let container: HTMLDivElement;
 let filter: string;
-let createRequest: number;
 const render = (items: ShortcutNode[] = nodes) => {
   const pinNodes = (items: ShortcutNode[]): PinNode[] =>
     items.map(({ reference, title, children }) =>
@@ -66,7 +66,6 @@ const render = (items: ShortcutNode[] = nodes) => {
       <ShortcutTree
         nodes={items}
         filter={filter}
-        createRequest={createRequest}
         renderTarget={(node) => <button>{node.title}</button>}
       />
     )
@@ -104,7 +103,6 @@ beforeEach(() => {
   mocks.setViewState.mockResolvedValue(undefined);
   mocks.organizePins.mockResolvedValue(undefined);
   filter = "";
-  createRequest = 0;
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -184,18 +182,15 @@ it("keeps failed mutations visible and disables organization in read-only mode",
     container.querySelector("[aria-expanded]")?.getAttribute("aria-expanded")
   ).toBe("false");
 });
-it("opens root creation and saves a trimmed title with stable identity", async () => {
-  await render();
-  createRequest = 1;
-  await render();
-  const input = document.querySelector<HTMLInputElement>("input")!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )!.set!.call(input, " Research ");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+it("saves a new root folder with a trimmed title and stable identity", async () => {
+  await act(async () =>
+    root.render(
+      <FolderDialog
+        draft={{ parent: null, title: " Research " }}
+        onChange={vi.fn()}
+      />
+    )
+  );
   const form = document.querySelector("form")!;
   await act(async () =>
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))

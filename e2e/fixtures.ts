@@ -192,7 +192,8 @@ export async function chooseLibraryTag(
   return library;
 }
 
-/** Choose what to add in the menu of the Sidebar toolbar's plus button. */
+/** Choose what to add in the plus button's menu, in the Sidebar's toolbar or, while
+ *  it is hidden, in the List View's. */
 export async function addFromSidebar(
   page: Page,
   item: "add-feed" | "add-topic" | "create-folder" | "create-smart-folder"

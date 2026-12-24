@@ -71,6 +71,7 @@ import {
   ToolbarCircleButton,
   ToolbarDivider,
 } from "../ToolbarControls";
+import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import { ArticleComment } from "./ArticleComment";
 import { ColorSwatches } from "./ColorSwatches";
 import cx from "../../utils/cx";
@@ -428,7 +429,7 @@ export function Toolbar({
 
   return (
     <div className={css.Toolbar}>
-      <ToolbarCapsule className={css.History}>
+      <ToolbarButtonGroup className={css.History}>
         <IconButton
           title="Back"
           data-testid="back"
@@ -452,7 +453,7 @@ export function Toolbar({
         >
           <ForwardChevron fontSize="small" />
         </IconButton>
-      </ToolbarCapsule>
+      </ToolbarButtonGroup>
 
       <div className={css.AddressBarContainer}>
         <div>
