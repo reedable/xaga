@@ -1,6 +1,7 @@
 import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { TrackLoad } from "./useArticleLoads";
 import { useContentLoader } from "./useContentLoader";
 
 const mocks = vi.hoisted(() => ({
@@ -31,11 +32,16 @@ vi.mock("../utils/ArticleLoadAttempt", () => ({
   },
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+const tracked = vi.fn();
+const trackLoad: TrackLoad = (url, signal, load) => {
+  tracked(url, signal);
+  return load();
+};
 let root: ReturnType<typeof createRoot>;
 let hook: ReturnType<typeof useContentLoader>;
 let controller: { current: AbortController };
 function Host() {
-  const value = useContentLoader(controller);
+  const value = useContentLoader(controller, trackLoad);
   useEffect(() => {
     hook = value;
   }, [value]);
@@ -218,3 +224,24 @@ it.each(["failure", "unsupported"])(
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   }
 );
+
+it.each([
+  ["a page downloaded to open it", false],
+  ["a reload", true],
+])("tracks %s as a load", async (_name, refresh) => {
+  const url = "https://example.org/article";
+  await act(() => hook.resolve(url, refresh));
+  expect(tracked).toHaveBeenCalledExactlyOnceWith(
+    url,
+    controller.current.signal
+  );
+});
+
+it("does not track an article opened from its saved copy", async () => {
+  mocks.articles.findArticleByUrl.mockResolvedValue({
+    id: "saved",
+    content: "saved body",
+  });
+  await act(() => hook.resolve("https://example.org/article"));
+  expect(tracked).not.toHaveBeenCalled();
+});

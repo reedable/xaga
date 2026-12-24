@@ -13,6 +13,7 @@ import {
 } from "react";
 import useAbortController from "../../hooks/useAbortController";
 import { useAppearance } from "../../hooks/useAppearance";
+import { useArticleLoads } from "../../hooks/useArticleLoads";
 import { useContentLoader } from "../../hooks/useContentLoader";
 import { useReadingPane } from "../../providers/ReadingPaneContext";
 import useRouter from "../../hooks/useRouter";
@@ -259,11 +260,13 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   }, [useInspectorDrawer, inspectorOpen]);
 
   const [abort, abortControllerRef] = useAbortController();
+  const { articleLoad, trackLoad } = useArticleLoads(url);
   // Resolves a bare URL (link / URL bar) into a presentation and writes the
   // result back onto the route. Returns the inline-PDF blob URL, and the URL
   // (if any) whose downloaded content was rejected.
   const { pdfBlobUrl, blockedUrl, savedArticle, resolve } = useContentLoader(
     abortControllerRef,
+    trackLoad,
     onArticleOpened
   );
 
@@ -396,6 +399,8 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
         <Toolbar
           reload={entryId || url ? handleReload : null}
           reloading={reloading}
+          articleLoad={articleLoad}
+          trackLoad={trackLoad}
           inspectorOpener={inspectorOpener}
           onOpenInspector={
             indexing && inspectorHidden && entryId && !blocked

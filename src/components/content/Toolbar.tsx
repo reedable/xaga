@@ -22,7 +22,6 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  LinearProgress,
   Menu,
   MenuItem,
   Popover,
@@ -43,6 +42,7 @@ import {
 import QRCode from "react-qr-code";
 import colorCss from "../../colors.module.css";
 import useAbortController from "../../hooks/useAbortController";
+import type { ArticleLoad, TrackLoad } from "../../hooks/useArticleLoads";
 import { useArticles } from "../../hooks/useArticles";
 import { useBookmarks } from "../../hooks/useBookmarks";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
@@ -63,6 +63,7 @@ import { isArticle, type Entry, type HtmlReaderView } from "../../types";
 import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
 import { AddressBar } from "../AddressBar";
+import { ArticleLoadProgress } from "./ArticleLoadProgress";
 import {
   BackChevron,
   ForwardChevron,
@@ -79,6 +80,9 @@ import Dropdown from "../Dropdown";
 interface ToolbarProps {
   reload: (() => void) | null;
   reloading?: boolean;
+  /** The page load to show in the address bar, if any. */
+  articleLoad?: ArticleLoad;
+  trackLoad: TrackLoad;
   inspectorOpener?: RefObject<HTMLButtonElement | null>;
   onOpenInspector?: () => void;
   inspectorOpen?: boolean;
@@ -91,6 +95,8 @@ interface ToolbarProps {
 export function Toolbar({
   reload,
   reloading = false,
+  articleLoad,
+  trackLoad,
   inspectorOpener,
   onOpenInspector,
   inspectorOpen,
@@ -129,7 +135,7 @@ export function Toolbar({
   } | null>(null);
   const { markEntryRead, markEntryUnread } = useEntries(abortControllerRef);
   const { onBookmarkChanged, onUnreadChanged, onFaviconChanged } = useEvents();
-  const { loadArticleByUrl, loading } = useArticles(abortControllerRef);
+  const { loadArticleByUrl } = useArticles(abortControllerRef);
 
   const { url, entryId } = state;
   const [pendingRemovalEntryId, setPendingRemovalEntryId] = useState<string>();
@@ -330,8 +336,10 @@ export function Toolbar({
 
   const handleShowOriginalSite = useCallback(async () => {
     if (!url) return;
-    await loadArticleByUrl(url, true);
-  }, [url, loadArticleByUrl]);
+    await trackLoad(url, abortControllerRef.current.signal, () =>
+      loadArticleByUrl(url, true)
+    );
+  }, [abortControllerRef, url, loadArticleByUrl, trackLoad]);
 
   const handleOpenInBrowser = useCallback(() => {
     if (!url) return;
@@ -765,6 +773,7 @@ export function Toolbar({
                 <InfoOutlined fontSize="small" />
               </IconButton>
             )}
+            {articleLoad && <ArticleLoadProgress load={articleLoad} />}
           </ToolbarCapsule>
 
           <Sheet
@@ -838,10 +847,6 @@ export function Toolbar({
             )}
           </Popover>
         </div>
-
-        <Collapse in={loading} unmountOnExit>
-          <LinearProgress />
-        </Collapse>
       </div>
 
       {embeddingStartupState !== "disabled" && (
