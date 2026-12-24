@@ -96,6 +96,7 @@ button.Restore {
   :global(.MuiInputBase-input.MuiSelect-select) {
     line-height: 1.25rem;
     min-height: 0;
+    min-width: 0;
     padding-block: 0;
   }
 }
