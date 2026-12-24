@@ -415,6 +415,12 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     }
   }, [entryId, url, abort, resolve, abortControllerRef, openingRevision]);
 
+  const handleStopReload = useCallback(() => {
+    reloadAttempt.current = null;
+    setReloading(false);
+    abort();
+  }, [abort]);
+
   // The current URL's downloaded content was rejected.
   const blocked = !!url && blockedUrl === url;
   const isPdf = mimeType === "application/pdf" && (!!url || savedArticleOnly);
@@ -455,7 +461,8 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
       <div className={css.Layout}>
         <Toolbar
           reload={entryId || url ? handleReload : null}
-          reloading={reloading}
+          // Without a URL, a reload reads the saved article, which ends at once.
+          stopReload={reloading && url ? handleStopReload : null}
           articleLoad={articleLoad}
           trackLoad={trackLoad}
           inspectorOpener={inspectorOpener}

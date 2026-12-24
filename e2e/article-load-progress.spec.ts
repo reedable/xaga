@@ -119,6 +119,28 @@ test("the bar shows while a page is downloaded to open it, and not for a saved a
   await expect(bar(page)).toHaveCount(0);
 });
 
+test("Reload becomes Stop while the page loads", async ({ page }) => {
+  await startCapture(page, "light", "article-load");
+  await openArticle(page, saved);
+  const button = control(pane(page), "button", "refresh");
+  const reloadIcon = await button.innerHTML();
+  await button.click();
+  await expect(bar(page)).toBeVisible();
+  expect(await button.innerHTML()).not.toBe(reloadIcon);
+
+  await button.click();
+  await expect(bar(page)).toHaveCount(0);
+  expect(await button.innerHTML()).toBe(reloadIcon);
+  await expect(pane(page).locator("iframe")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await button.click();
+  await expect(bar(page)).toBeVisible();
+  await finishLoad(page);
+  await expect(bar(page)).toHaveCount(0);
+  expect(await button.innerHTML()).toBe(reloadIcon);
+});
+
 test("the bar for Show original site stays with its article", async ({
   page,
 }) => {

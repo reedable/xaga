@@ -33,7 +33,7 @@ import {
 } from "../collectionIcons";
 import Dropdown from "../Dropdown";
 import { GearIcon } from "../icons/GearIcon";
-import { RefreshIcon } from "../icons/RefreshIcon";
+import { RefreshLibraryButton } from "../RefreshLibraryButton";
 import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
 import css from "./EntityList.module.css";
 import TopicSortButton from "./TopicSortButton";
@@ -227,33 +227,14 @@ export function EntityListHeader({
               {sortButton}
               {capsuleEditButton}
 
-              <span
-                title={
-                  readOnly && tagIds === undefined && !smartFolderId
-                    ? "This library is read-only"
-                    : "Refresh library"
-                }
-                className={css.RefreshControl}
-              >
-                <IconButton
-                  className={cx(
-                    css.RefreshButton,
-                    refreshSpin && css.RefreshLoading
-                  )}
-                  size="large"
-                  data-testid="refresh-collection"
-                  aria-label="Refresh library"
-                  disabled={
-                    tagIds === undefined &&
-                    ((readOnly && !smartFolderId) ||
-                      refreshSpin ||
-                      loadingFeeds)
-                  }
-                  onClick={handleRefresh}
-                >
-                  <RefreshIcon small />
-                </IconButton>
-              </span>
+              <RefreshLibraryButton
+                data-testid="refresh-collection"
+                refreshing={refreshSpin}
+                readOnly={readOnly && tagIds === undefined && !smartFolderId}
+                // A Tag list reads the library again without a refresh.
+                disabled={tagIds === undefined && (refreshSpin || loadingFeeds)}
+                onClick={() => void handleRefresh()}
+              />
 
               <SidebarToggle className={css.ToggleButton} />
             </ToolbarCapsule>

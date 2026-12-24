@@ -5,10 +5,9 @@ import SidebarFilterPanel from "./SidebarFilterPanel";
 import SidebarToggle from "./SidebarToggle";
 import { NameHighlightContext } from "./NameHighlightContext";
 import { AllItemsIcon, TrashIcon } from "../collectionIcons";
-import { RefreshIcon } from "../icons/RefreshIcon";
+import { RefreshLibraryButton } from "../RefreshLibraryButton";
 import { List, MenuItem } from "@mui/material";
 import { Button } from "../controls/Button";
-import { IconButton } from "../controls/IconButton";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ALL_ENTITIES, TRASH } from "../../Shortcuts";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
@@ -300,27 +299,13 @@ export function Sidebar({
             }
           />
 
-          <span
-            title={
-              isLibraryReadOnly
-                ? "This library is read-only"
-                : refreshing || loading
-                  ? "Refresh in progress…"
-                  : "Refresh library"
-            }
-            className={css.RefreshWrap}
-          >
-            <IconButton
-              data-testid="refresh"
-              className={cx(css.ToolbarButton, refreshing && css.Loading)}
-              size="large"
-              aria-label="Refresh library"
-              disabled={isLibraryReadOnly || refreshing || loading}
-              onClick={() => handleRefreshAllFeeds()}
-            >
-              <RefreshIcon small />
-            </IconButton>
-          </span>
+          <RefreshLibraryButton
+            data-testid="refresh"
+            refreshing={refreshing}
+            readOnly={isLibraryReadOnly}
+            disabled={refreshing || loading}
+            onClick={() => void handleRefreshAllFeeds()}
+          />
 
           <SidebarToggle className={css.ToolbarButton} />
         </ToolbarCapsule>

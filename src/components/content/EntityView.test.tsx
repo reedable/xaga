@@ -77,11 +77,16 @@ vi.mock("./PdfReader", () => ({ PdfReader: () => <div>PDF reader</div> }));
 vi.mock("./Toolbar", () => ({
   Toolbar: ({
     reload,
-    reloading,
+    stopReload,
   }: {
     reload: () => void;
-    reloading: boolean;
-  }) => <button onClick={reload}>{reloading ? "busy" : "refresh"}</button>,
+    stopReload: (() => void) | null;
+  }) => (
+    <>
+      <button onClick={reload}>{stopReload ? "busy" : "refresh"}</button>
+      {stopReload && <button data-stop onClick={stopReload} />}
+    </>
+  ),
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let root: ReturnType<typeof createRoot>;
@@ -154,6 +159,33 @@ it("ignores repeated activations and clears progress after a failed reload", asy
   expect(button.textContent).toBe("refresh");
   expect(container.textContent).toContain("HTML reader");
   expect(mocks.readerMounted).toHaveBeenCalledOnce();
+});
+
+it("keeps the open article when a reload is stopped, and can reload again", async () => {
+  await act(() => root.render(<EntityView />));
+  await act(async () => {
+    finish(true);
+  });
+  const button = container.querySelector("button")!;
+  await act(() => button.click());
+  const stopped = finish;
+  await act(() =>
+    container.querySelector<HTMLButtonElement>("[data-stop]")!.click()
+  );
+  expect(button.textContent).toBe("refresh");
+  await act(() => button.click());
+  expect(mocks.resolve).toHaveBeenCalledTimes(3);
+  // The stopped reload ends late. It changes neither the article nor the new one.
+  await act(async () => {
+    stopped(true);
+  });
+  expect(button.textContent).toBe("busy");
+  expect(mocks.readerMounted).toHaveBeenCalledOnce();
+  await act(async () => {
+    finish(true);
+  });
+  expect(button.textContent).toBe("refresh");
+  expect(mocks.readerMounted).toHaveBeenCalledTimes(2);
 });
 
 it("does not let an old reload clear a newer article's progress", async () => {
