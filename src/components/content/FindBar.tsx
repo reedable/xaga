@@ -4,6 +4,7 @@ import { IconButton } from "../controls/IconButton";
 import { LeftChevron, RightChevron } from "../icons/Chevrons";
 import { useEffect, useRef } from "react";
 import cx from "../../utils/cx";
+import { LITERAL_INPUT } from "../../utils/literalInput";
 import css from "./FindBar.module.css";
 
 interface FindBarProps {
@@ -50,7 +51,11 @@ export function FindBar({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder="Find in article…"
-        inputProps={{ "aria-label": "Find in article", name: "article-find" }}
+        inputProps={{
+          ...LITERAL_INPUT,
+          "aria-label": "Find in article",
+          name: "article-find",
+        }}
         className={cx(css.Input, noResults && css.InputNoResults)}
       />
 

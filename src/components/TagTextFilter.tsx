@@ -11,11 +11,11 @@ import {
 import { useId, useRef, useState, type Ref } from "react";
 import type { Tag } from "../domain";
 import {
-  TAG_NAME_INPUT,
   groupTagsByFirstCharacter,
   tagGroupLabel,
   textBeforeTag,
 } from "../utils/tags";
+import { LITERAL_INPUT } from "../utils/literalInput";
 import { DownChevron } from "./icons/Chevrons";
 import { Button } from "./controls/Button";
 import { IconButton } from "./controls/IconButton";
@@ -92,7 +92,7 @@ export default function TagTextFilter({
         ...params?.slotProps,
         htmlInput: {
           ...params?.slotProps.htmlInput,
-          ...TAG_NAME_INPUT,
+          ...LITERAL_INPUT,
           "aria-label": label,
           name,
         },

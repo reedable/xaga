@@ -21,7 +21,8 @@ import ShortcutDestination, {
   useShortcutSelection,
 } from "./dialogs/ShortcutDestination";
 import { isAppError } from "../platform/errors";
-import { TAG_NAME_INPUT, tagNameComparison } from "../utils/tags";
+import { tagNameComparison } from "../utils/tags";
+import { LITERAL_INPUT } from "../utils/literalInput";
 import SmartFolderImpact from "./SmartFolderImpact";
 import type { SmartFolder } from "../smartFolders";
 
@@ -317,7 +318,7 @@ export function EditTagDialogs({
                       id={id}
                       autoFocus
                       fullWidth
-                      slotProps={{ htmlInput: TAG_NAME_INPUT }}
+                      slotProps={{ htmlInput: LITERAL_INPUT }}
                       value={name}
                       disabled={saving}
                       error={!!error}

@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { LITERAL_INPUT } from "../utils/literalInput";
 import css from "./AddressBar.module.css";
 
 interface AddressBarProps {
@@ -51,10 +52,7 @@ export function AddressBar({ url, onNavigate }: AddressBarProps) {
       onFocus={handleFocus}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
-      autoComplete="off"
-      autoCorrect="off"
-      autoCapitalize="off"
-      spellCheck={false}
+      {...LITERAL_INPUT}
     />
   );
 }

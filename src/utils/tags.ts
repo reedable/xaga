@@ -1,14 +1,5 @@
 import type { Tag, TagMerge } from "../domain";
 
-/** Attributes for an input that takes a tag name. The system must not complete,
- *  correct, capitalize, or mark what the user types. */
-export const TAG_NAME_INPUT = {
-  autoComplete: "off",
-  autoCorrect: "off",
-  autoCapitalize: "off",
-  spellCheck: false,
-} as const;
-
 // Match Rust's per-character Unicode lowercase conversion for tag identity.
 export function tagNameComparison(name: string) {
   return Array.from(name.trim(), (character) => character.toLowerCase()).join(

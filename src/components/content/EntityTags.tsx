@@ -13,7 +13,6 @@ import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import {
-  TAG_NAME_INPUT,
   groupTagsByFirstCharacter,
   tagChosenByName,
   tagGroupLabel,
@@ -21,6 +20,7 @@ import {
   resolveMergedTagIds,
   retainTagMerges,
 } from "../../utils/tags";
+import { LITERAL_INPUT } from "../../utils/literalInput";
 import cx from "../../utils/cx";
 import { TagActions } from "../TagActions";
 import { TagChip } from "../TagChip";
@@ -313,7 +313,7 @@ export function EntityTags({
         inputRef={input}
         placeholder="Find or create a tag"
         size="small"
-        slotProps={{ htmlInput: TAG_NAME_INPUT }}
+        slotProps={{ htmlInput: LITERAL_INPUT }}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={handleKeyDown}

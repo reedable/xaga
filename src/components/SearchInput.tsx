@@ -11,6 +11,7 @@ import { SearchIcon } from "./icons/SearchIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useRouter from "../hooks/useRouter";
 import cx from "../utils/cx";
+import { LITERAL_INPUT } from "../utils/literalInput";
 import css from "./SearchInput.module.css";
 
 const DEBOUNCE_MS = 300;
@@ -107,14 +108,13 @@ export function SearchInput({
         disabled={disabled}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
-        autoComplete="off"
         slotProps={{
-          htmlInput: { "aria-label": "Search library", name: "search-query" },
+          htmlInput: {
+            ...LITERAL_INPUT,
+            "aria-label": "Search library",
+            name: "search-query",
+          },
           input: {
-            autoComplete: "off",
-            autoCorrect: "off",
-            autoCapitalize: "off",
-            spellCheck: false,
             startAdornment: (
               <InputAdornment position="start">
                 {isPending ? (
