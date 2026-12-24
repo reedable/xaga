@@ -1,4 +1,3 @@
-import { Cancel } from "@mui/icons-material";
 import {
   CircularProgress,
   InputAdornment,
@@ -7,6 +6,7 @@ import {
   TextField,
 } from "@mui/material";
 import { IconButton } from "./controls/IconButton";
+import { ClearIcon } from "./icons/ClearIcon";
 import { SearchIcon } from "./icons/SearchIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useRouter from "../hooks/useRouter";
@@ -141,9 +141,7 @@ export function SearchInput({
                   edge="end"
                   aria-label="Clear"
                 >
-                  <Cancel
-                    sx={{ color: "text.secondary", fontSize: "1.125rem" }}
-                  />
+                  <ClearIcon className={css.ClearIcon} />
                 </IconButton>
               </InputAdornment>
             ),

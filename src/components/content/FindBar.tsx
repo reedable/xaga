@@ -1,6 +1,7 @@
-import { ArrowDownward, ArrowUpward, Close } from "@mui/icons-material";
+import { Close } from "@mui/icons-material";
 import { InputBase, Paper, Typography } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
+import { LeftChevron, RightChevron } from "../icons/Chevrons";
 import { useEffect, useRef } from "react";
 import cx from "../../utils/cx";
 import css from "./FindBar.module.css";
@@ -68,7 +69,7 @@ export function FindBar({
         disabled={total === 0}
         aria-label="Previous match"
       >
-        <ArrowUpward fontSize="inherit" />
+        <LeftChevron small />
       </IconButton>
 
       <IconButton
@@ -78,7 +79,7 @@ export function FindBar({
         disabled={total === 0}
         aria-label="Next match"
       >
-        <ArrowDownward fontSize="inherit" />
+        <RightChevron small />
       </IconButton>
 
       <IconButton

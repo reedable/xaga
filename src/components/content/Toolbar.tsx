@@ -1,4 +1,3 @@
-import { ArticleOutlined } from "@mui/icons-material";
 import {
   Alert,
   Collapse,
@@ -53,6 +52,7 @@ import { BookmarkIcon } from "../icons/BookmarkIcon";
 import { CircleIcon } from "../icons/CircleIcon";
 import { InfoIcon } from "../icons/InfoIcon";
 import { OpenInBrowserIcon } from "../icons/OpenInBrowserIcon";
+import { PageIcon } from "../icons/PageIcons";
 import { QrCodeIcon } from "../icons/QrCodeIcon";
 import { RefreshIcon } from "../icons/RefreshIcon";
 import { SearchIcon } from "../icons/SearchIcon";
@@ -516,7 +516,7 @@ export function Toolbar({
                   renderValue={(value) => (
                     <>
                       {value === "reader" ? (
-                        <ArticleOutlined className={css.ArticleViewIcon} />
+                        <PageIcon className={css.ArticleViewIcon} />
                       ) : (
                         <SummaryIcon className={css.ArticleViewIcon} />
                       )}
