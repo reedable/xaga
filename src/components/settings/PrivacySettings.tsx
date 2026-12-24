@@ -1,4 +1,5 @@
-import { Close } from "@mui/icons-material";
+import { CloseIcon } from "../icons/CloseIcon";
+import { LITERAL_INPUT } from "../../utils/literalInput";
 import { Alert, TextField } from "@mui/material";
 import { Button } from "../controls/Button";
 import { IconButton } from "../controls/IconButton";
@@ -138,7 +139,7 @@ export function PrivacySettings() {
               size="small"
               onClick={() => handleRemove(domain)}
             >
-              <Close fontSize="inherit" />
+              <CloseIcon small />
             </IconButton>
           </SettingsRow>
         ))}
@@ -161,6 +162,7 @@ export function PrivacySettings() {
             error={inputError}
             slotProps={{
               htmlInput: {
+                ...LITERAL_INPUT,
                 "aria-describedby": inputError
                   ? `${id}-domain-error`
                   : undefined,

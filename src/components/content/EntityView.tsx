@@ -1,6 +1,6 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { getLayoutWidth } from "../../utils/layoutWidth";
-import { Close } from "@mui/icons-material";
+import { CloseIcon } from "../icons/CloseIcon";
 import { Drawer, Typography, useMediaQuery } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
 import {
@@ -582,7 +582,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
                 aria-label="Close details"
                 onClick={closeInspector}
               >
-                <Close />
+                <CloseIcon />
               </IconButton>
             </div>
             {entryId && drawerTarget && useInspectorDrawer && inspectorOpen && (

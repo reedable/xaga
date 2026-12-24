@@ -1,4 +1,5 @@
-import { Contrast, Lock } from "@mui/icons-material";
+import { ContrastIcon } from "../icons/ContrastIcon";
+import { LockIcon } from "../icons/LockIcon";
 import { useEffect } from "react";
 import {
   Navigate,
@@ -23,9 +24,9 @@ import { FetchSettingsProvider } from "./FetchSettingsProvider";
 
 const PANES = [
   { id: "general", label: "General", Icon: GearIcon },
-  { id: "appearance", label: "Appearance", Icon: Contrast },
+  { id: "appearance", label: "Appearance", Icon: ContrastIcon },
   { id: "privacy", label: "Privacy", Icon: HandIcon },
-  { id: "security", label: "Security", Icon: Lock },
+  { id: "security", label: "Security", Icon: LockIcon },
 ].map((pane) => ({ ...pane, testId: `settings-${pane.id}` }));
 
 export function Settings() {

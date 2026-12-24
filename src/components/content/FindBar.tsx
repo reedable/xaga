@@ -1,7 +1,7 @@
-import { Close } from "@mui/icons-material";
 import { InputBase, Paper, Typography } from "@mui/material";
 import { IconButton } from "../controls/IconButton";
 import { LeftChevron, RightChevron } from "../icons/Chevrons";
+import { CloseIcon } from "../icons/CloseIcon";
 import { useEffect, useRef } from "react";
 import cx from "../../utils/cx";
 import { LITERAL_INPUT } from "../../utils/literalInput";
@@ -93,7 +93,7 @@ export function FindBar({
         onClick={onClose}
         aria-label="Close find bar"
       >
-        <Close fontSize="inherit" />
+        <CloseIcon small />
       </IconButton>
     </Paper>
   );

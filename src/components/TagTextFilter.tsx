@@ -1,4 +1,4 @@
-import { Close } from "@mui/icons-material";
+import { ClearIcon } from "./icons/ClearIcon";
 import {
   Autocomplete,
   InputAdornment,
@@ -110,7 +110,7 @@ export default function TagTextFilter({
                 }}
                 edge="end"
               >
-                <Close className={css.ClearIcon} />
+                <ClearIcon className={css.ClearIcon} />
               </IconButton>
             </InputAdornment>
           ) : null,

@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components -- the form hook and fields are one shared unit */
-import { Remove } from "@mui/icons-material";
+import { MinusIcon } from "../icons/MinusIcon";
 import { Box, TextField } from "@mui/material";
 import { FormRow } from "../controls/DialogForm";
 import { IconButton } from "../controls/IconButton";
@@ -128,7 +128,7 @@ export function TopicFormFields({
               disabled={busy || entitySaved}
               aria-label="Decrease threshold"
             >
-              <Remove fontSize="small" />
+              <MinusIcon small />
             </IconButton>
 
             <TextField

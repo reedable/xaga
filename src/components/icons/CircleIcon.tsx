@@ -1,7 +1,7 @@
 import type { IconProps } from "./Icon";
 import { Outline } from "./Outline";
 
-/** The unread mark. It is filled to mark as read, and empty to mark as unread. */
+/** The unread mark. In a menu, it is filled to mark as read, and empty to mark as unread. */
 export function CircleIcon({
   filled,
   ...props

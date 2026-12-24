@@ -1,7 +1,7 @@
 import { ALL_ENTITIES } from "./Shortcuts";
 import { useEmbeddingStartupState } from "./hooks/useEmbeddingStartupState";
 import { onDocumentConflict } from "./events/documentConflict";
-import { Close } from "@mui/icons-material";
+import { CloseIcon } from "./components/icons/CloseIcon";
 import { ReadingPaneContext } from "./providers/ReadingPaneContext";
 import ExpandedListContext from "./providers/ExpandedListContext";
 import { getLayoutWidth } from "./utils/layoutWidth";
@@ -433,7 +433,7 @@ export function AppLayout({
                     aria-label="Close article"
                     onClick={dismissArticle}
                   >
-                    <Close />
+                    <CloseIcon />
                   </IconButton>
                 </div>
                 <EntityView className={css.EntityView} />

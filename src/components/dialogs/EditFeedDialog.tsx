@@ -1,3 +1,4 @@
+import { LITERAL_INPUT } from "../../utils/literalInput";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import {
@@ -222,6 +223,7 @@ export default function EditFeedDialog({
                       autoFocus
                       fullWidth
                       placeholder="https://example.com/feed.xml"
+                      slotProps={{ htmlInput: LITERAL_INPUT }}
                     />
                   )}
                 </FormRow>
