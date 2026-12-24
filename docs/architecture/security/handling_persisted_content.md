@@ -36,9 +36,10 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
   primitive. Without a reduced-motion preference, the header stays sticky and
   its heading compacts over the initial scroll range; the opaque theme
   background keeps article text from showing through, and a scroll-linked rule
-  shows reading progress. With reduced motion, the title remains in normal
-  document flow and the hidden layout spacer is not rendered. The visible title
-  text is capped at `20vh`, rounded to a complete line; exceptionally malformed
+  shows reading progress. With reduced motion, or in a frame `20rem` tall
+  or shorter, the title remains in normal document flow and the hidden layout
+  spacer is not rendered. The visible title text is capped at `20vh`, or at `20rem`
+  in a short frame, rounded to a complete line; exceptionally malformed
   titles may therefore end with a hard visual cutoff, while their complete text
   remains in the document for assistive technology. The duplicate layout spacer
   is `aria-hidden` and excluded from the reading pane's Find traversal. It has

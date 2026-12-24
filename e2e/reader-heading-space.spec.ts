@@ -54,3 +54,33 @@ test("the reader frame is named without a hover tooltip", async ({ page }) => {
   await expect(frame).toHaveAttribute("aria-label", "Entry reader");
   await expect(frame).not.toHaveAttribute("title");
 });
+
+test("the heading scrolls away with the article in a short pane", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?scenario=reader-long-title");
+  await openArticle(page, title);
+  const scrolled = () =>
+    reader(page)
+      .locator("body")
+      .evaluate(async () => {
+        const text = document.querySelector(".xaga-reader-title")!;
+        const cut = text.scrollHeight - text.clientHeight;
+        // The fixture is too short to scroll far.
+        document.querySelector("article")!.style.minHeight = "2000px";
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        await new Promise(requestAnimationFrame);
+        const heading = document
+          .querySelector("header > .xaga-reader-heading > h1")!
+          .getBoundingClientRect();
+        window.scrollTo(0, 0);
+        return { cut, visible: heading.bottom > 0 };
+      });
+  await page.setViewportSize({ width: 1100, height: 600 });
+  await expect.poll(async () => (await scrolled()).visible).toBe(true);
+  await page.setViewportSize({ width: 1100, height: 300 });
+  await expect.poll(async () => (await scrolled()).visible).toBe(false);
+  // The whole title shows, not only its first line.
+  expect((await scrolled()).cut).toBeLessThanOrEqual(1);
+});
