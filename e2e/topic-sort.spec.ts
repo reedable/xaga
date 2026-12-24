@@ -92,7 +92,7 @@ for (const sidebar of [true, false]) {
       expect(edit.x).toBeCloseTo(sort.x + sort.width, 0);
       const group = sortButton(page).locator("..");
       await expect(group.getByTestId("edit-collection")).toHaveCount(1);
-      await expect(group.getByRole("button")).toHaveCount(sidebar ? 2 : 4);
+      await expect(group.getByRole("button")).toHaveCount(2);
       expect(sort.y).toBeCloseTo(edit.y, 0);
       expect(sort.width).toBeCloseTo(edit.width, 0);
 
@@ -113,6 +113,14 @@ for (const sidebar of [true, false]) {
           .getByTestId("traffic-light-spacer")
           .boundingBox())!;
         expect(sort.x).toBeGreaterThanOrEqual(reserved.x + reserved.width);
+        // The library's buttons follow in a capsule of their own.
+        const add = (await control(
+          page,
+          "button",
+          "sidebar-add"
+        ).boundingBox())!;
+        expect(add.x).toBeGreaterThan(edit.x + edit.width);
+        expect(add.y).toBeCloseTo(edit.y, 0);
       }
 
       // Nothing covers the button, including the titlebar's drag surface.

@@ -246,13 +246,14 @@ afterEach(async () => {
   await act(async () => root.unmount());
 });
 
+const addActions = { feeds: [], topics: [], favorites: [] };
+
 it("also keeps collections whose names contain the trimmed, case-insensitive library text", async () => {
   selectFilter("all", "  ALPHA  ");
   await act(async () => {
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -288,8 +289,7 @@ it("keeps All items and every section available with zero matches", async () => 
   await act(async () => {
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -334,8 +334,7 @@ it("preserves All items selection and shows no per-row progress while feeds load
   const render = () =>
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -361,8 +360,7 @@ it("disables refresh in a read-only library", async () => {
   await act(async () =>
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -391,8 +389,7 @@ it.each([
     await act(async () =>
       root.render(
         <Sidebar
-          onAddFeed={vi.fn()}
-          onAddTopic={vi.fn()}
+          addActions={addActions}
           onEditFeed={vi.fn()}
           onEditTopic={vi.fn()}
           onEditSite={vi.fn()}
@@ -423,8 +420,7 @@ it("shows the filter panel without taking focus", async () => {
   await act(async () =>
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -442,8 +438,7 @@ async function renderSidebar() {
   await act(async () => {
     root.render(
       <Sidebar
-        onAddFeed={vi.fn()}
-        onAddTopic={vi.fn()}
+        addActions={addActions}
         onEditFeed={vi.fn()}
         onEditTopic={vi.fn()}
         onEditSite={vi.fn()}
@@ -481,8 +476,7 @@ it("lists History after Tags, and after Feeds when indexing is off", async () =>
       root.render(
         <Sidebar
           historyYears={[2025]}
-          onAddFeed={vi.fn()}
-          onAddTopic={vi.fn()}
+          addActions={addActions}
           onEditFeed={vi.fn()}
           onEditTopic={vi.fn()}
           onEditSite={vi.fn()}

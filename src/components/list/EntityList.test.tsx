@@ -269,6 +269,7 @@ function ListHost({
     <EntityList
       filter={filter}
       isSelectableHeader={selectable}
+      addActions={{ feeds: [], topics: [], favorites: [] }}
       onEditFeed={mocks.editFeed}
       onEditTopic={mocks.editTopic}
       onEditSite={mocks.editSite}
@@ -1422,7 +1423,7 @@ it("shows the Sidebar toggle in the hidden-Sidebar header and shows the Sidebar"
   appearance.showSidebar = true;
 });
 
-it("keeps the collection Edit button in the hidden-Sidebar button group", async () => {
+it("keeps the collection Edit button apart from the hidden-Sidebar button group", async () => {
   const site = emptySite("edit.example");
   mocks.sites.pinnedSites = [site];
   mocks.sites.listSiteEntries.mockResolvedValue([]);
@@ -1433,7 +1434,9 @@ it("keeps the collection Edit button in the hidden-Sidebar button group", async 
   const refresh = container.querySelector(
     '[data-testid="refresh-collection"]'
   )!;
-  expect(edit.closest("div")).toBe(refresh.closest("div"));
+  const add = container.querySelector('[data-testid="sidebar-add"]')!;
+  expect(add.closest("div")).toBe(refresh.closest("div"));
+  expect(edit.closest("div")).not.toBe(refresh.closest("div"));
   await act(async () => edit.click());
   expect(mocks.editSite).toHaveBeenCalledWith(site);
 });

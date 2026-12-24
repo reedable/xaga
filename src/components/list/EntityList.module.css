@@ -72,7 +72,7 @@
         padding-bottom: var(--strip-end);
 
         /* Sort and Edit share one ToolbarCapsule. A long title gives way to it. */
-        .HeadingButtons {
+        .CollectionButtons {
           flex-shrink: 0;
         }
       }
@@ -80,6 +80,7 @@
       /* Keep interactive controls above the overlapping titlebar drag surface. */
       .SortButton,
       .EditButton,
+      .AddButton,
       .RefreshControl,
       .ToggleButton,
       .CollectionSelect {
@@ -111,11 +112,16 @@
         padding-bottom: var(--space-row);
         width: 100%;
 
-        /* Sort, Edit, Refresh and the Sidebar toggle share one ToolbarCapsule, over
-           the titlebar's drag surface. */
-        .ButtonGroup {
+        /* The collection's own buttons, then New, Refresh and the Sidebar toggle in
+           one ToolbarCapsule, over the titlebar's drag surface. */
+        .ButtonGroups {
           align-self: flex-end;
+          display: flex;
+          gap: 0.5rem;
           margin: 0 0.25rem var(--strip-end) 0;
+        }
+
+        .ButtonGroup {
           z-index: 10;
         }
       }

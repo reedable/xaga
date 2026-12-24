@@ -17,6 +17,9 @@ import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import { isEntry, isTopic } from "../../types";
 import cx from "../../utils/cx";
 import MissingShortcutsButton from "../sidebar/MissingShortcutsButton";
+import SidebarAddControl, {
+  type AddActions,
+} from "../sidebar/SidebarAddControl";
 import SidebarToggle from "../sidebar/SidebarToggle";
 import { TagActions } from "../TagActions";
 import { useRowContextMenu } from "../sidebar/useRowContextMenu";
@@ -48,6 +51,7 @@ type HeaderProps = {
   headerRef: React.Ref<HTMLDivElement>;
   readOnly: boolean;
   isSelectableHeader: boolean;
+  addActions: AddActions;
   /** The Edit button's name and action; none when nothing can be edited. */
   edit: { label: string; run: () => void } | undefined;
   headerOpen: boolean;
@@ -61,6 +65,7 @@ export function EntityListHeader({
   headerRef,
   readOnly,
   isSelectableHeader,
+  addActions,
   edit,
   headerOpen,
   setHeaderOpen,
@@ -125,17 +130,35 @@ export function EntityListHeader({
     />
   );
 
-  const capsuleEditButton = edit && (
-    <IconButton
-      title={edit.label}
-      aria-label={edit.label}
-      className={css.EditButton}
-      data-testid="edit-collection"
-      size="large"
-      onClick={edit.run}
-    >
-      <SettingsOutlined fontSize="small" />
-    </IconButton>
+  // What acts on the open collection. The circle draws its own fill.
+  const collectionButtons = sortButton ? (
+    <ToolbarCapsule className={css.CollectionButtons}>
+      {sortButton}
+      {edit && (
+        <IconButton
+          title={edit.label}
+          aria-label={edit.label}
+          className={css.EditButton}
+          data-testid="edit-collection"
+          size="large"
+          onClick={edit.run}
+        >
+          <SettingsOutlined fontSize="small" />
+        </IconButton>
+      )}
+    </ToolbarCapsule>
+  ) : (
+    edit && (
+      <ToolbarCircleButton
+        title={edit.label}
+        aria-label={edit.label}
+        className={css.EditButton}
+        data-testid="edit-collection"
+        onClick={edit.run}
+      >
+        <SettingsOutlined fontSize="small" />
+      </ToolbarCircleButton>
+    )
   );
 
   function shortcutOptions(
@@ -199,63 +222,51 @@ export function EntityListHeader({
               {selectedScope?.title ?? "All items"}
             </Typography>
 
-            {sortButton ? (
-              <ToolbarCapsule className={css.HeadingButtons}>
-                {sortButton}
-                {capsuleEditButton}
-              </ToolbarCapsule>
-            ) : (
-              edit && (
-                <ToolbarCircleButton
-                  title={edit.label}
-                  aria-label={edit.label}
-                  className={css.EditButton}
-                  data-testid="edit-collection"
-                  onClick={edit.run}
-                >
-                  <SettingsOutlined fontSize="small" />
-                </ToolbarCircleButton>
-              )
-            )}
+            {collectionButtons}
           </div>
         </Collapse>
 
         <Collapse {...collapse} in={isSelectableHeader}>
           <div className={css.HeadingControl} inert={!isSelectableHeader}>
-            <ToolbarCapsule className={css.ButtonGroup}>
-              {sortButton}
-              {capsuleEditButton}
+            <div className={css.ButtonGroups}>
+              {collectionButtons}
+              <ToolbarCapsule className={css.ButtonGroup}>
+                <SidebarAddControl
+                  className={css.AddButton}
+                  actions={addActions}
+                />
 
-              <span
-                title={
-                  readOnly && tagIds === undefined && !smartFolderId
-                    ? "This library is read-only"
-                    : "Refresh library"
-                }
-                className={css.RefreshControl}
-              >
-                <IconButton
-                  className={cx(
-                    css.RefreshButton,
-                    refreshSpin && css.RefreshLoading
-                  )}
-                  size="large"
-                  data-testid="refresh-collection"
-                  aria-label="Refresh library"
-                  disabled={
-                    tagIds === undefined &&
-                    ((readOnly && !smartFolderId) ||
-                      refreshSpin ||
-                      loadingFeeds)
+                <span
+                  title={
+                    readOnly && tagIds === undefined && !smartFolderId
+                      ? "This library is read-only"
+                      : "Refresh library"
                   }
-                  onClick={handleRefresh}
+                  className={css.RefreshControl}
                 >
-                  <Refresh fontSize="small" />
-                </IconButton>
-              </span>
+                  <IconButton
+                    className={cx(
+                      css.RefreshButton,
+                      refreshSpin && css.RefreshLoading
+                    )}
+                    size="large"
+                    data-testid="refresh-collection"
+                    aria-label="Refresh library"
+                    disabled={
+                      tagIds === undefined &&
+                      ((readOnly && !smartFolderId) ||
+                        refreshSpin ||
+                        loadingFeeds)
+                    }
+                    onClick={handleRefresh}
+                  >
+                    <Refresh fontSize="small" />
+                  </IconButton>
+                </span>
 
-              <SidebarToggle className={css.ToggleButton} />
-            </ToolbarCapsule>
+                <SidebarToggle className={css.ToggleButton} />
+              </ToolbarCapsule>
+            </div>
 
             <Dropdown<string[]>
               large

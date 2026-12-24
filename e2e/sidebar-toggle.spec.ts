@@ -1,4 +1,5 @@
 import {
+  addFromSidebar,
   control,
   expect,
   setSidebarVisible,
@@ -37,13 +38,15 @@ test("the Sidebar toggle hides and shows the Sidebar from either button group", 
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(libraryFilter(page)).toHaveCount(0);
 
-  // In the List View's group it follows Refresh, and Filter is absent.
+  // In the List View's group it follows New and Refresh, and Filter is absent.
   const listRefresh = control(page, "button", "refresh-collection");
   const listRefreshBox = (await listRefresh.boundingBox())!;
   const listToggleBox = (await toggle.boundingBox())!;
   expect(listToggleBox.x).toBeGreaterThanOrEqual(
     listRefreshBox.x + listRefreshBox.width
   );
+  const addBox = (await control(page, "button", "sidebar-add").boundingBox())!;
+  expect(addBox.x + addBox.width).toBeLessThanOrEqual(listRefreshBox.x + 0.5);
 
   await toggle.click();
   await expect(resize).toHaveCount(1);
@@ -69,7 +72,39 @@ test("the Sidebar toggle works from the keyboard and follows the menu item", asy
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
 });
 
-test("the hidden-Sidebar button group keeps the collection Edit button", async ({
+test("New offers everything the Sidebar can add while the Sidebar stays hidden", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await setSidebarVisible(page, false);
+  const add = control(page, "button", "sidebar-add");
+  await expect(add).toHaveCount(1);
+  const dialog = page.getByRole("dialog");
+  for (const item of [
+    "add-feed",
+    "add-topic",
+    "create-folder",
+    "create-smart-folder",
+  ] as const) {
+    await addFromSidebar(page, item);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+
+  await addFromSidebar(page, "create-folder");
+  await control(dialog, "textbox", "group-title").fill("Reading plan");
+  await control(dialog, "button", "save").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("#sidebar-column")).toHaveCount(0);
+
+  await setSidebarVisible(page, true);
+  await expect(
+    page.getByRole("button", { name: "Reading plan" }).first()
+  ).toBeVisible();
+});
+
+test("the hidden-Sidebar header keeps the collection Edit button in its own group", async ({
   page,
 }) => {
   await startCapture(page);
@@ -85,6 +120,8 @@ test("the hidden-Sidebar button group keeps the collection Edit button", async (
   const editBox = (await edit.boundingBox())!;
   const toggleBox = (await toggle.boundingBox())!;
   expect(editBox.x + editBox.width).toBeLessThanOrEqual(toggleBox.x);
+  const addBox = (await control(page, "button", "sidebar-add").boundingBox())!;
+  expect(addBox.x).toBeGreaterThan(editBox.x + editBox.width);
 });
 
 test("the Sidebar slides its width when motion is allowed, and the List View header changes at once", async ({
