@@ -1,13 +1,16 @@
+import cx from "../../utils/cx";
 import type { IconProps } from "./Icon";
+import css from "./Icon.module.css";
 import { Outline } from "./Outline";
 
-/** The reload arrow of Safari's address bar. The arc is centered on the grid, so
- *  the icon can spin in place. */
-export function RefreshIcon(props: IconProps) {
+/** The reload arrow of Safari's address bar. The arrowhead rides on the circle,
+ *  a little past its top. The symbol is centered with its arrowhead, so the
+ *  circle is lower than the middle, and the icon turns around the circle. */
+export function RefreshIcon({ className, ...props }: IconProps) {
   return (
-    <Outline {...props}>
-      <path d="M19.75 12A7.75 7.75 0 1 1 12 4.25h1.5" />
-      <path d="m10.75 1.25 3 3-3 3" />
+    <Outline {...props} className={cx(css.Refresh, className)}>
+      <path d="M18.5 13.2A6.5 6.5 0 1 1 14.86 7.36" />
+      <path d="m11.76 4.26 3.1 3.1-3.1 3.1" />
     </Outline>
   );
 }

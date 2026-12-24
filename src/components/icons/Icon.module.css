@@ -13,6 +13,11 @@
   font-size: 1.25rem;
 }
 
+/* The center of the circle in `RefreshIcon`: 13.2 of 24 units down. */
+:where(.Refresh) {
+  transform-origin: 50% 55%;
+}
+
 /* The line of every icon. It is as heavy as the text around it: `--line` is the
    width beside regular text (400), and it grows by half beside bold text (700).
    The build provides `--font-weight` wherever a `font-weight` is set. */
