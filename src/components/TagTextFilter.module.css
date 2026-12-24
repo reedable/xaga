@@ -26,6 +26,11 @@
     font-size: 0.875rem;
   }
 
+  /* The size of the chevrons in a regular Dropdown. */
+  .MenuIcon {
+    font-size: 1rem;
+  }
+
   .Tags {
     display: flex;
     flex-wrap: wrap;

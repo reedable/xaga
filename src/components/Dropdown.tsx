@@ -27,12 +27,13 @@ export function PopUpChevrons(props: SvgIconProps) {
   );
 }
 
-/** The macOS pull-down button's indicator: a menu that opens below its button. */
+/** The macOS pull-down button's indicator: a menu that opens below its button.
+ *  The same chevron as each of `PopUpChevrons`. */
 export function PullDownChevron(props: SvgIconProps) {
   return (
     <SvgIcon {...props} viewBox="0 0 24 24">
       <path
-        d="M6.5 9.5 12 15l5.5-5.5"
+        d="M7.5 10l4.5 4 4.5-4"
         fill="none"
         stroke="currentColor"
         strokeWidth="2"

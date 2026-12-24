@@ -171,7 +171,7 @@ export default function TagTextFilter({
               disabled={!groups.length}
               onClick={() => setMenuAnchor(field.current)}
             >
-              <PullDownChevron fontSize="small" />
+              <PullDownChevron className={css.MenuIcon} />
             </IconButton>
             <Menu
               id={menuId}
