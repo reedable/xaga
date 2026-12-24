@@ -574,11 +574,11 @@ export function Toolbar({
                         isLibraryReadOnly
                           ? "This library is read-only"
                           : reloading
-                            ? "Reload in progress..."
+                            ? "Reload in progress…"
                             : "Reload this page"
                       }
                       aria-label={
-                        reloading ? "Reload in progress..." : "Reload this page"
+                        reloading ? "Reload in progress…" : "Reload this page"
                       }
                     >
                       <Refresh
@@ -590,7 +590,7 @@ export function Toolbar({
                     </IconButton>
                   </span>
                   <span role="status" className={css.ScreenReaderOnly}>
-                    {reloading ? "Reload in progress..." : ""}
+                    {reloading ? "Reload in progress…" : ""}
                   </span>
                 </>
               )}

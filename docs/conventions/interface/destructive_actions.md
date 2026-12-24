@@ -26,10 +26,9 @@ Choose the verb by what the action destroys.
 
 ## Ellipsis
 
-- **Apple:** a label ends with an ellipsis when the action needs more information or
-  another choice before it can complete. An immediate action has none.
-- **Xaga:** a confirmation counts as another choice, as in Finder's **Empty
-  Trash…**. The button that completes the action has no ellipsis.
+A confirmation is another step, so a command that always asks first ends with an
+ellipsis, as in Finder's **Empty Trash…**. The button that completes the action does
+not. See [Ellipses](../writing/writing_style.md#ellipses) for the general rule.
 
 ## When to ask
 

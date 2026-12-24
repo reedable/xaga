@@ -37,6 +37,23 @@ tooltips and other labels. “library” is a common noun, so sentence-case text
 it lowercase except at the start: **Refresh library**, **Search library…**. In
 title case it is capitalized like any noun: **Switch Library**.
 
+### Ellipses
+
+An ellipsis says that something is still to come.
+
+| Text                                                | Ellipsis | Example           |
+| --------------------------------------------------- | -------- | ----------------- |
+| A command that needs another step before it acts    | Yes      | **Edit Feed…**    |
+| A command that acts immediately                     | No       | **Move to Trash** |
+| Progress that is still under way                    | Yes      | “Loading tags…”   |
+| A placeholder, which describes what a field accepts | No       | “Enter URL”       |
+
+The rule for commands is
+[Apple's](https://developer.apple.com/design/human-interface-guidelines/menus). Apple
+states none for placeholders, but nearly all of those in its apps have no ellipsis.
+
+Type the ellipsis character (…), not three periods.
+
 ## Related conventions
 
 - [Xaga documentation](documentation.md) describes the documentation and training layout.

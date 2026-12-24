@@ -260,7 +260,7 @@ bookmark, click the trash can, then **Delete Bookmark**. The article or PDF and 
 comment stay in your library. For a PDF open in your default viewer, use the
 toolbar in Xaga. Some legacy PDFs open without these controls.
 
-To add a whole-article comment, type in the comment field (**Add a comment…**) in the same pop-up. You can
+To add a whole-article comment, type in the comment field (**Add a comment**) in the same pop-up. You can
 do this before choosing a bookmark color. Xaga saves when you leave the field or
 close the pop-up. Clear the field to remove the comment, or press Esc while
 editing to restore its opening value. In a read-only library, you can view

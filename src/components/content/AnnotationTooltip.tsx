@@ -79,7 +79,7 @@ export function AnnotationTooltip({
               size="small"
               variant="standard"
               {...comment}
-              placeholder="Add a comment…"
+              placeholder="Add a comment"
               label="Comment"
               className={css.NoteField}
             />

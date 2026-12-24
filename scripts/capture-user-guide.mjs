@@ -122,7 +122,7 @@ try {
     await reader(page).locator("article p").first().click({ clickCount: 3 });
     await page.getByRole("button", { name: "violet", exact: true }).click();
     await page
-      .getByPlaceholder("Add a comment…")
+      .getByPlaceholder("Add a comment")
       .fill("Try this on my next walk.");
     await expect(
       reader(page).locator("mark").filter({ hasText: "Small changes" })

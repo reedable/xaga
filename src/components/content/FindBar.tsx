@@ -48,7 +48,7 @@ export function FindBar({
         value={query}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="Find in article…"
+        placeholder="Find in article"
         inputProps={{ "aria-label": "Find in article", name: "article-find" }}
         className={cx(css.Input, noResults && css.InputNoResults)}
       />

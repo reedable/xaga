@@ -56,8 +56,8 @@ export default function SidebarToggle({ className }: { className?: string }) {
       className={className}
       selected={showSidebar}
       size="large"
-      title="Sidebar…"
-      aria-label="Sidebar…"
+      title="Sidebar"
+      aria-label="Sidebar"
       aria-pressed={showSidebar}
       onClick={(event) => {
         focusHandoff =

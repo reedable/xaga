@@ -25,7 +25,7 @@ Console summaries outlive toast dismissal and can outlive the bounded diagnostic
 records they reference.
 
 **Reload this page** is always visible beside Bookmark. During reload, its title and SR-only
-status report “Reload in progress...”; its icon rotates only when the motion
+status report “Reload in progress…”; its icon rotates only when the motion
 preference permits it, following the [motion convention](../../conventions/interface/motion.md).
 The button remains enabled and additional activations are ignored until the
 attempt ends. Saved content stays displayed during retrieval and on retrieval
