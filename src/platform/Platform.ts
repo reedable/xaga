@@ -2,6 +2,8 @@ import type {
   HistoryPeriod,
   HistoryNavigationEdit,
   HistoryNavigationPosition,
+  HistoryNavigationResult,
+  VisitedEntry,
   SavedHistoryDestination,
 } from "../readingHistory";
 import type { LibraryFilter, LibraryMatches } from "../libraryFilter";
@@ -213,7 +215,11 @@ export interface Platform {
     callback: (enabled: boolean) => void
   ): Promise<UnlistenFn>;
   onReadingHistoryCleared(callback: () => void): Promise<UnlistenFn>;
-  recordHistoryVisit(entryId: string): Promise<void>;
+  /** Resolves to the recorded visit's time, or null when nothing was recorded. */
+  recordHistoryVisit(
+    entryId: string,
+    articleView?: HtmlReaderView
+  ): Promise<string | null>;
   getHistoryNavigation(): Promise<HistoryNavigationPosition>;
   findHistoryDestination(
     cursor: number,
@@ -221,7 +227,7 @@ export interface Platform {
   ): Promise<SavedHistoryDestination | null>;
   editHistoryNavigation(
     edit: HistoryNavigationEdit
-  ): Promise<HistoryNavigationPosition | null>;
+  ): Promise<HistoryNavigationResult | null>;
   listHistoryYears(): Promise<number[]>;
   listHistoryEntries(
     signal: AbortSignal,
@@ -230,7 +236,7 @@ export interface Platform {
     filter: CollectionFilter,
     text: string,
     libraryFilter?: LibraryFilter
-  ): Promise<Entry[]>;
+  ): Promise<VisitedEntry[]>;
   /** The items a library filter matches, and how many each Collection lists. */
   matchLibrary(
     signal: AbortSignal,

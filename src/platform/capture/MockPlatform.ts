@@ -8,7 +8,14 @@ import { emitDocumentConflict } from "../../events/documentConflict";
 import type { FetchSettings } from "../fetchSettings";
 import type { CollectionFilter } from "../../collectionFilter";
 import type { Platform } from "../Platform";
-import type { Entry, Filter, ListEntity, Topic, Annotation } from "../../types";
+import type {
+  Annotation,
+  Entry,
+  Filter,
+  HtmlReaderView,
+  ListEntity,
+  Topic,
+} from "../../types";
 import { pinKey, pinTargets, type PinNode, type PinNodeRef } from "../../pins";
 import {
   createFixtures,
@@ -33,7 +40,11 @@ type EventValue<K extends EventName> = Parameters<
 >[0];
 
 /** A recorded visit to an article. */
-type HistoryVisit = { entryId: string; visitedAt: string };
+type HistoryVisit = {
+  entryId: string;
+  visitedAt: string;
+  articleView?: HtmlReaderView;
+};
 
 export class MockPlatform implements Platform {
   private errorConsole: import("../../errorConsole").ErrorConsoleSnapshot = {
@@ -613,18 +624,26 @@ export class MockPlatform implements Platform {
     );
     this.emit("onReadingHistoryCleared", undefined);
   };
-  recordHistoryVisit: Platform["recordHistoryVisit"] = async (entryId) => {
+  recordHistoryVisit: Platform["recordHistoryVisit"] = async (
+    entryId,
+    articleView
+  ) => {
     if (
-      (await this.getReadingHistoryEnabled()) &&
-      !(await this.isLibraryReadOnly())
-    ) {
-      this.historyVisits.push({ entryId, visitedAt: new Date().toISOString() });
-      globalThis.localStorage?.setItem(
-        "capture-history-visits",
-        JSON.stringify(this.historyVisits)
-      );
-    }
+      !(await this.getReadingHistoryEnabled()) ||
+      (await this.isLibraryReadOnly())
+    )
+      return null;
+    const visitedAt = new Date().toISOString();
+    this.historyVisits.push({ entryId, visitedAt, articleView });
+    this.saveHistoryVisits();
+    return visitedAt;
   };
+  private saveHistoryVisits() {
+    globalThis.localStorage?.setItem(
+      "capture-history-visits",
+      JSON.stringify(this.historyVisits)
+    );
+  }
   getHistoryNavigation: Platform["getHistoryNavigation"] = async () =>
     this.historyPosition;
   findHistoryDestination: Platform["findHistoryDestination"] = async (
@@ -651,6 +670,7 @@ export class MockPlatform implements Platform {
       (await this.isLibraryReadOnly())
     )
       return null;
+    let visitedAt: string | null = null;
     if (edit.action === "move") {
       this.historyPosition = { ...this.historyPosition, current: edit.index };
     } else {
@@ -662,12 +682,21 @@ export class MockPlatform implements Platform {
         ? Math.max(this.historyPosition.last, current)
         : current;
       this.historyDestinations.set(current, edit.destination);
-      if (
-        edit.recordVisit &&
-        edit.destination.entryId &&
-        !edit.destination.openedFromHistory
-      ) {
-        await this.recordHistoryVisit(edit.destination.entryId);
+      const { entryId, articleView, openedFromHistory } = edit.destination;
+      if (entryId && !openedFromHistory) {
+        if (edit.recordVisit) {
+          visitedAt = await this.recordHistoryVisit(entryId, articleView);
+        } else if (articleView) {
+          const visit = this.historyVisits.find(
+            (value) =>
+              value.entryId === entryId && value.visitedAt === edit.visitedAt
+          );
+          if (visit) {
+            visit.articleView = articleView;
+            visitedAt = visit.visitedAt;
+            this.saveHistoryVisits();
+          }
+        }
       }
       for (const index of this.historyDestinations.keys())
         if (index > last) this.historyDestinations.delete(index);
@@ -681,7 +710,7 @@ export class MockPlatform implements Platform {
       "capture-history-navigation",
       JSON.stringify([...this.historyDestinations])
     );
-    return this.historyPosition;
+    return { ...this.historyPosition, visitedAt: visitedAt ?? undefined };
   };
   listHistoryYears: Platform["listHistoryYears"] = async () => {
     const current = new Date().getFullYear();
@@ -857,7 +886,11 @@ export class MockPlatform implements Platform {
           value?.toLowerCase().includes(lower)
         )
     );
-    return rows.map(({ article }) => this.project(article));
+    return rows.map(({ article, visit: { visitedAt, articleView } }) => ({
+      entry: this.project(article),
+      visitedAt,
+      articleView,
+    }));
   };
 
   private applyDocumentIndexing(enabled: boolean) {
@@ -942,6 +975,22 @@ export class MockPlatform implements Platform {
         topicSort: "timestamp",
         anchor: rows[0].id,
         rows,
+      });
+      return;
+    }
+    if (this.scenario === "startup-view-history") {
+      const row = summarizeStartupRow(this.project(this.article("garden")));
+      await saveStartupView(await this.getLibrary(), {
+        collection: { kind: "history", id: "today" },
+        filter: "all",
+        anchor: row.id,
+        rows: [
+          {
+            ...row,
+            visitedAt: new Date().toISOString(),
+            articleView: "summary",
+          },
+        ],
       });
       return;
     }

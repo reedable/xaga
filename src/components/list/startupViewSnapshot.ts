@@ -4,9 +4,11 @@ import { getViewState, setViewState } from "../../storage/viewState";
 import {
   isEntry,
   isFilter,
+  isHtmlReaderView,
   isPartialAnnotation,
   isTopicSort,
   type Filter,
+  type HtmlReaderView,
   type ManagedEntity,
   type TopicSort,
 } from "../../types";
@@ -26,6 +28,13 @@ const row = z.object({
   color: z.string().optional(),
   unread: z.boolean().optional(),
   trashed: z.boolean().optional(),
+  /** The visit that lists the article in History, and the view it recorded. */
+  visitedAt: z.iso.datetime().optional(),
+  articleView: z
+    .custom<HtmlReaderView>(
+      (value) => typeof value === "string" && isHtmlReaderView(value)
+    )
+    .optional(),
 });
 const snapshot = z
   .object({

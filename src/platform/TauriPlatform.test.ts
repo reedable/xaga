@@ -670,8 +670,36 @@ it("reads one count per History period and lists a period under the filter", asy
     platform.countHistoryEntries(signal, periods, asOf)
   ).rejects.toThrow();
 
-  invokeMock.mockResolvedValueOnce([]);
-  await platform.listHistoryEntries(signal, periods[0], asOf, "unread", "");
+  const entry = {
+    id: "article",
+    title: "Article",
+    created_at: asOf,
+    updated_at: null,
+    published_at: null,
+    url: "https://example.org/article",
+    summary: null,
+    is_unread: true,
+    is_saved: false,
+  };
+  invokeMock.mockResolvedValueOnce([
+    { entry, visited_at: asOf, article_view: "reader" },
+    { entry, visited_at: asOf, article_view: null },
+  ]);
+  const visited = await platform.listHistoryEntries(
+    signal,
+    periods[0],
+    asOf,
+    "unread",
+    ""
+  );
+  expect(visited.map(({ articleView }) => articleView)).toEqual([
+    "reader",
+    undefined,
+  ]);
+  expect(visited[0]).toMatchObject({
+    entry: { id: "article" },
+    visitedAt: asOf,
+  });
   expect(invokeMock).toHaveBeenLastCalledWith("list_history_entries", {
     period: periods[0],
     asOf,

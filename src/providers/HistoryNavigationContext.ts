@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { NavigationState } from "../types";
+import type { HtmlReaderView, NavigationState } from "../types";
 
 export type HistoryNavigation = {
   enabled: boolean;
@@ -9,7 +9,16 @@ export type HistoryNavigation = {
   canGoBack: boolean;
   canGoForward: boolean;
   go: (forward: boolean) => Promise<void>;
-  opened: (state: NavigationState, entryId: string) => void;
+  opened: (
+    state: NavigationState,
+    entryId: string,
+    shownView?: HtmlReaderView
+  ) => void;
+  /** The view saved with a visit after a displayed History list was read. */
+  findVisitView: (
+    entryId: string,
+    visitedAt: string
+  ) => HtmlReaderView | undefined;
 };
 
 export const HistoryNavigationContext = createContext<HistoryNavigation | null>(

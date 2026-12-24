@@ -122,6 +122,128 @@ test("a fresh window restores the recorded view, and an entry without one uses t
   await expect(view(older)).toHaveValue("reader");
 });
 
+async function chooseToday(page: Page) {
+  const today = control(page, "button", "history:today");
+  if (!(await today.isVisible()))
+    await control(page, "button", "sidebar-history-toggle").click();
+  await today.click();
+}
+
+async function openAddress(page: Page, url: string) {
+  const address = page.locator('input[name="article-url"]');
+  await address.fill(url);
+  await address.press("Enter");
+}
+
+const heading = (page: Page) => reader(page).getByRole("heading", { level: 1 });
+
+test("a History Collection opens each article in the view of its visit", async ({
+  page,
+}) => {
+  await recordHistory(page);
+  await open(page);
+  await openArticle(page, garden);
+  await chooseView(page, "summary");
+  await openArticle(page, water);
+  await expect(view(page)).toHaveValue("reader");
+
+  await chooseToday(page);
+  await openArticle(page, garden);
+  await expect(view(page)).toHaveValue("summary");
+  // The arrow keys open articles the same way.
+  await articleButton(page, garden).press("ArrowUp");
+  await expect(heading(page)).toHaveText(water);
+  await expect(view(page)).toHaveValue("reader");
+  await articleButton(page, water).press("ArrowDown");
+  await expect(heading(page)).toHaveText(garden);
+  await expect(view(page)).toHaveValue("summary");
+
+  // A switch while browsing History leaves the visit and its position unchanged.
+  await chooseView(page, "reader");
+  await openArticle(page, water);
+  await openArticle(page, garden);
+  await expect(view(page)).toHaveValue("summary");
+  await expect(
+    page.getByTestId("entity-list-scroller").getByRole("button").first()
+  ).toHaveAccessibleName(new RegExp(`^${water} `));
+
+  // Any other list still opens the default view.
+  await openArticle(page, water);
+  await control(page, "button", "all-items").click();
+  await openArticle(page, garden);
+  await expect(view(page)).toHaveValue("reader");
+});
+
+test("a displayed History Collection uses a view switched after it was listed", async ({
+  page,
+}) => {
+  await recordHistory(page);
+  await open(page);
+  await openArticle(page, water);
+  await openArticle(page, garden);
+  await chooseToday(page);
+  // Opening an address keeps History displayed and records an ordinary visit.
+  await openAddress(page, "https://fieldnotes.example/garden");
+  await expect(heading(page)).toHaveText(garden);
+  await expect(view(page)).toHaveValue("reader");
+  await control(page, "button", "refresh").first().click();
+  await expect(articleButton(page, garden)).toBeVisible();
+  await chooseView(page, "summary");
+  await openArticle(page, water);
+  await openArticle(page, garden);
+  await expect(view(page)).toHaveValue("summary");
+});
+
+test("a History Collection in the saved startup list opens the visit's view", async ({
+  page,
+}) => {
+  await recordHistory(page);
+  await page.goto("/?scenario=startup-view-history");
+  await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText("Today");
+  await page.getByRole("button", { name: garden }).click();
+  await expect(heading(page)).toHaveText(garden);
+  await expect(view(page)).toHaveValue("summary");
+});
+
+test("returning with Back records a visit that keeps a later switch", async ({
+  page,
+}) => {
+  await recordHistory(page);
+  await open(page);
+  await openArticle(page, garden);
+  await openArticle(page, water);
+  await control(page, "button", "back").click();
+  await expect(heading(page)).toHaveText(garden);
+  await chooseView(page, "summary");
+  await chooseToday(page);
+  await openArticle(page, water);
+  await openArticle(page, garden);
+  await expect(view(page)).toHaveValue("summary");
+});
+
+test("a visit saved without a view opens in the default view", async ({
+  page,
+}) => {
+  await recordHistory(page);
+  await open(page);
+  await openArticle(page, garden);
+  await chooseView(page, "summary");
+  await openArticle(page, water);
+  // Reproduce visits saved before views were recorded.
+  await page.evaluate(() => {
+    const key = "capture-history-visits";
+    const visits = JSON.parse(localStorage.getItem(key)!);
+    for (const visit of visits) delete visit.articleView;
+    localStorage.setItem(key, JSON.stringify(visits));
+  });
+  const restarted = await page.context().newPage();
+  await startCapture(restarted);
+  await chooseToday(restarted);
+  await openArticle(restarted, garden);
+  await expect(view(restarted)).toHaveValue("reader");
+});
+
 test("switching to Reader downloads a missing body and shows progress", async ({
   page,
 }) => {

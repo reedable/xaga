@@ -1,16 +1,14 @@
 use std::{
     fs::{self, File},
-    io::{self, ErrorKind, Read},
+    io::{self, ErrorKind},
     path::{Path, PathBuf},
 };
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, SubsecRound, Utc};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use super::{HistoryPeriod, LibraryManifest, check_parents, ensure_parents, history_dir};
+use super::{HistoryPeriod, LibraryManifest, MAX_RECORD_BYTES, ensure_parents, history_dir};
 use crate::{persistence::entries::is_safe_id, types::ArticleView};
-
-const MAX_RECORD_BYTES: u64 = 64 * 1024;
 
 /// Identities sufficient to reopen an eligible route from saved local content.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -63,6 +61,16 @@ pub struct NavigationPosition {
     last: u64,
 }
 
+/// The result of an edit to Back/Forward history.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NavigationResult {
+    #[serde(flatten)]
+    position: NavigationPosition,
+    /// The visit this edit recorded or updated.
+    visited_at: Option<DateTime<Utc>>,
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct PendingWrite {
@@ -88,6 +96,9 @@ pub enum NavigationEdit {
         replace: bool,
         #[serde(rename = "recordVisit", default)]
         record_visit: bool,
+        /// The visit already recorded for this opening. It takes the destination's view.
+        #[serde(rename = "visitedAt", default)]
+        visited_at: Option<DateTime<Utc>>,
     },
     Move {
         index: u64,
@@ -98,7 +109,7 @@ pub(crate) fn edit(
     library: &Path,
     edit: NavigationEdit,
     token: crate::library_writer::WriteToken,
-) -> Result<Option<NavigationPosition>, crate::library_writer::WriterError> {
+) -> Result<Option<NavigationResult>, crate::library_writer::WriterError> {
     use crate::persistence::entries::EntryError;
     if !LibraryManifest::read(library)?.is_some_and(|manifest| manifest.reading_history()) {
         return Ok(None);
@@ -108,6 +119,7 @@ pub(crate) fn edit(
             destination,
             replace,
             record_visit,
+            visited_at,
         } => {
             destination.validate().map_err(EntryError::from)?;
             if let Some(entry_id) = &destination.entry_id
@@ -123,9 +135,19 @@ pub(crate) fn edit(
             {
                 return Ok(None);
             }
-            save_destination(library, destination, replace, record_visit, token)
+            let visit = if record_visit {
+                Visit::Record
+            } else {
+                visited_at.map_or(Visit::Keep, Visit::Update)
+            };
+            save_destination(library, destination, replace, visit, token)
         }
-        NavigationEdit::Move { index } => set_cursor(library, index, token),
+        NavigationEdit::Move { index } => {
+            set_cursor(library, index, token).map(|position| NavigationResult {
+                position,
+                visited_at: None,
+            })
+        }
     };
     Ok(Some(result.map_err(EntryError::from)?))
 }
@@ -139,20 +161,9 @@ fn destination_path(dir: &Path, index: u64) -> PathBuf {
 }
 
 fn read<T: DeserializeOwned>(library: &Path, path: &Path) -> io::Result<Option<T>> {
-    check_parents(library, path)?;
-    match fs::symlink_metadata(path) {
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-        Ok(metadata) if !metadata.is_file() => return Err(io::Error::from(ErrorKind::InvalidData)),
-        Ok(_) => {}
-    }
-    let mut data = Vec::new();
-    File::open(path)?
-        .take(MAX_RECORD_BYTES + 1)
-        .read_to_end(&mut data)?;
-    if data.len() as u64 > MAX_RECORD_BYTES {
-        return Err(io::Error::from(ErrorKind::InvalidData));
-    }
+    let Some(data) = super::read_record(library, path)? else {
+        return Ok(None);
+    };
     serde_json::from_slice(&data)
         .map(Some)
         .map_err(|_| io::Error::from(ErrorKind::InvalidData))
@@ -201,7 +212,12 @@ pub(in crate::library) fn finish_pending(library: &Path) -> io::Result<()> {
     };
     pending.destination.validate()?;
     if let (Some(entry_id), Some(visited_at)) = (&pending.destination.entry_id, pending.visit_at) {
-        super::write_visit_marker(library, entry_id, visited_at)?;
+        super::write_visit_marker(
+            library,
+            entry_id,
+            visited_at,
+            pending.destination.article_view,
+        )?;
     }
     save(
         library,
@@ -223,13 +239,21 @@ pub(in crate::library) fn finish_pending(library: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
+/// What saving a destination does to the visits of its article.
+enum Visit {
+    Keep,
+    Record,
+    /// Give the visit recorded at this time the destination's view.
+    Update(DateTime<Utc>),
+}
+
 fn save_destination(
     library: &Path,
     destination: HistoryDestination,
     replace: bool,
-    record_visit: bool,
+    visit: Visit,
     _token: crate::library_writer::WriteToken,
-) -> io::Result<NavigationPosition> {
+) -> io::Result<NavigationResult> {
     destination.validate()?;
     finish_pending(library)?;
     let previous = read_position(library)?;
@@ -249,13 +273,21 @@ fn save_destination(
             index
         },
     };
+    let visited_at = match (&destination.entry_id, visit) {
+        // Opening an article from History leaves its visits unchanged.
+        _ if destination.opened_from_history => None,
+        (Some(_), Visit::Record) => Some(Utc::now().trunc_subsecs(6)),
+        // A visit cleared since it was recorded must not come back.
+        (Some(entry_id), Visit::Update(visited_at)) if destination.article_view.is_some() => {
+            super::read_record(library, &super::visit_path(library, entry_id, visited_at))?
+                .map(|_| visited_at)
+        }
+        _ => None,
+    };
     let pending = PendingWrite {
         position,
         truncate: position.last < previous.last,
-        visit_at: (record_visit
-            && !destination.opened_from_history
-            && destination.entry_id.is_some())
-        .then(Utc::now),
+        visit_at: visited_at,
         destination,
     };
     save(
@@ -264,7 +296,10 @@ fn save_destination(
         &pending,
     )?;
     finish_pending(library)?;
-    Ok(position)
+    Ok(NavigationResult {
+        position,
+        visited_at,
+    })
 }
 
 fn set_cursor(
@@ -512,6 +547,7 @@ mod tests {
                     destination: selected_tag(tag),
                     replace: false,
                     record_visit: false,
+                    visited_at: None,
                 })
                 .await
                 .unwrap();
@@ -539,6 +575,7 @@ mod tests {
                 destination: selected_tag("D"),
                 replace: false,
                 record_visit: false,
+                visited_at: None,
             })
             .await
             .unwrap();

@@ -4,6 +4,7 @@ import {
   historyPeriodId,
   standardHistoryPeriods,
   type HistoryPeriod,
+  type VisitedEntry,
 } from "../../readingHistory";
 import {
   useLibraryMatches,
@@ -320,6 +321,27 @@ export function useEntityListData({
     entities?: ManagedEntity[];
   }>();
   const [entities, setEntities] = useState<ManagedEntity[]>([]);
+  // Kept apart from the entities, which change events replace.
+  const [visits, setVisits] = useState<ReadonlyMap<string, VisitedEntry>>(
+    new Map()
+  );
+  const findSavedVisitView = savedHistory?.findVisitView;
+  /** When the visit that lists an article in this History Collection was made. */
+  const findVisitedAt = useCallback(
+    (entryId: string) => visits.get(entryId)?.visitedAt,
+    [visits]
+  );
+  /** The view recorded for the visit that lists an article in this History Collection. */
+  const findVisitView = useCallback(
+    (entryId: string) => {
+      const visit = visits.get(entryId);
+      return (
+        visit &&
+        (findSavedVisitView?.(entryId, visit.visitedAt) ?? visit.articleView)
+      );
+    },
+    [visits, findSavedVisitView]
+  );
   // Without the index, words filter the listed rows and Tags are unavailable.
   const libraryText = libraryFiltering ? "" : libraryFilter.text.trim();
   const historyLibraryKey =
@@ -438,6 +460,7 @@ export function useEntityListData({
         article.isSaved = latest.entry.isSaved;
       }
       setScopedArticle(article);
+      setVisits(new Map());
       setEntities(next);
       setSnapshotResult({
         key: resultKey,
@@ -503,6 +526,7 @@ export function useEntityListData({
       const request = ++listRequestRef.current;
       const commit = (entries: ListEntity[], collection: StartupCollection) => {
         if (signal.aborted || request !== listRequestRef.current) return;
+        setVisits(new Map());
         setEntities(entries);
         setSnapshotResult({
           key: resultKey,
@@ -516,7 +540,7 @@ export function useEntityListData({
 
       try {
         if (historyPeriod) {
-          const historyEntries = await platform.listHistoryEntries(
+          const visited = await platform.listHistoryEntries(
             signal,
             historyPeriod,
             new Date().toISOString(),
@@ -525,6 +549,8 @@ export function useEntityListData({
             libraryFiltering ? libraryFilter : undefined
           );
           if (!signal.aborted && request === listRequestRef.current) {
+            const historyEntries = visited.map(({ entry }) => entry);
+            setVisits(new Map(visited.map((value) => [value.entry.id, value])));
             setEntities(historyEntries);
             setSnapshotResult({
               key: resultKey,
@@ -932,6 +958,8 @@ export function useEntityListData({
     },
     tagIds,
     historyPeriod,
+    findVisitedAt,
+    findVisitView,
     historyOptions,
     filter,
     tags,

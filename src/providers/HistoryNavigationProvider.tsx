@@ -16,12 +16,23 @@ import type {
   HistoryNavigationEdit,
   HistoryNavigationPosition,
 } from "../readingHistory";
-import type { NavigationState } from "../types";
+import type { HtmlReaderView, NavigationState } from "../types";
 import { useNavigationState } from "./NavigationContext";
 import { ALL_ENTITIES } from "../Shortcuts";
 import { HistoryNavigationContext } from "./HistoryNavigationContext";
 
 const empty = { current: 0, last: 0 };
+
+/** The article open now, as last saved. */
+type RecordedOpening = {
+  opening: number;
+  route: HistoryDestination;
+  /** The visit recorded for it. An article opened from History records none. */
+  visitedAt?: string;
+};
+
+const visitKey = (entryId: string, visitedAt: string) =>
+  JSON.stringify([entryId, visitedAt]);
 
 function destination(
   state: NavigationState,
@@ -68,9 +79,9 @@ export function HistoryNavigationProvider({
   const [position, setPosition] = useState(empty);
   const [exhausted, setExhausted] = useState<boolean>();
   const [visitRevision, setVisitRevision] = useState(0);
-  const recorded = useRef<
-    { opening: number; route: HistoryDestination } | undefined
-  >(undefined);
+  const recorded = useRef<RecordedOpening | undefined>(undefined);
+  // Views saved since a displayed History list was read, which keeps its rows.
+  const visitViews = useRef(new Map<string, HtmlReaderView>());
   const lastLocation = useRef<
     { key: string; state: NavigationState | null } | undefined
   >(undefined);
@@ -90,10 +101,12 @@ export function HistoryNavigationProvider({
   useEffect(() => {
     const revision = invalidate();
     recorded.current = undefined;
+    visitViews.current.clear();
     if (!enabled) return;
     const subscribed = platform.onReadingHistoryCleared(() => {
       invalidate();
       recorded.current = undefined;
+      visitViews.current.clear();
       publish(empty);
       setVisitRevision((value) => value + 1);
     });
@@ -110,39 +123,86 @@ export function HistoryNavigationProvider({
     };
   }, [enabled, platform, publish, pushError, invalidate]);
 
-  const save = useCallback(
-    (edit: HistoryNavigationEdit) => {
+  // Run history writes one at a time, so a view reaches the visit recorded before it.
+  const enqueueWrite = useCallback(
+    (write: (isCurrent: () => boolean) => Promise<void>) => {
       if (!enabled || readOnly) return;
       const revision = generation.current;
+      const isCurrent = () => revision === generation.current;
       writes.current = writes.current
         .then(async () => {
-          if (revision !== generation.current) return;
-          const result = await platform.editHistoryNavigation(edit);
-          if (!result) return;
-          if (edit.action === "save" && edit.recordVisit)
-            setVisitRevision((value) => value + 1);
-          if (revision === generation.current) publish(result);
+          if (isCurrent()) await write(isCurrent);
         })
         .catch(pushError);
     },
-    [enabled, platform, publish, pushError, readOnly]
+    [enabled, pushError, readOnly]
+  );
+
+  const save = useCallback(
+    (
+      edit: Extract<HistoryNavigationEdit, { action: "save" }>,
+      opening?: RecordedOpening
+    ) =>
+      enqueueWrite(async (isCurrent) => {
+        const { entryId, articleView } = edit.destination;
+        const result = await platform.editHistoryNavigation({
+          ...edit,
+          visitedAt: opening?.visitedAt,
+        });
+        if (!result) return;
+        const { current, last, visitedAt } = result;
+        if (edit.recordVisit) setVisitRevision((value) => value + 1);
+        if (!isCurrent()) return;
+        if (opening && visitedAt) {
+          opening.visitedAt = visitedAt;
+          if (entryId && articleView)
+            visitViews.current.set(visitKey(entryId, visitedAt), articleView);
+        }
+        publish({ current, last });
+      }),
+    [enqueueWrite, platform, publish]
+  );
+
+  const findVisitView = useCallback(
+    (entryId: string, visitedAt: string) =>
+      visitViews.current.get(visitKey(entryId, visitedAt)),
+    []
   );
 
   const opened = useCallback(
-    (state: NavigationState, entryId: string) => {
+    (state: NavigationState, entryId: string, shownView?: HtmlReaderView) => {
       if (!enabled || state.openingRevision === undefined) return;
+      const ordinary = state.openingOrigin === "ordinary";
+      if (state.localHistoryReplay) {
+        // The destination is already saved, but returning to it is a new visit.
+        const opening = recorded.current;
+        if (ordinary && opening?.opening === state.openingRevision)
+          enqueueWrite(async (isCurrent) => {
+            const visitedAt = await platform.recordHistoryVisit(
+              entryId,
+              opening.route.articleView ?? shownView
+            );
+            if (visitedAt && isCurrent()) opening.visitedAt = visitedAt;
+          });
+        return;
+      }
       if (recorded.current?.opening === state.openingRevision) return;
-      const route = destination(state, entryId);
-      recorded.current = { opening: state.openingRevision, route };
-      if (!state.localHistoryReplay)
-        save({
+      const opening: RecordedOpening = {
+        opening: state.openingRevision,
+        route: destination(state, entryId),
+      };
+      recorded.current = opening;
+      save(
+        {
           action: "save",
-          destination: route,
+          destination: opening.route,
           replace: false,
-          recordVisit: state.openingOrigin === "ordinary",
-        });
+          recordVisit: ordinary,
+        },
+        opening
+      );
     },
-    [enabled, save]
+    [enabled, enqueueWrite, platform, save]
   );
 
   // Tag navigation creates router destinations without opening an article.
@@ -161,11 +221,14 @@ export function HistoryNavigationProvider({
       const route = destination(state);
       if (JSON.stringify(route) !== JSON.stringify(recorded.current.route)) {
         recorded.current.route = route;
-        save({
-          action: "save",
-          destination: route,
-          replace: navigationType === "REPLACE",
-        });
+        save(
+          {
+            action: "save",
+            destination: route,
+            replace: navigationType === "REPLACE",
+          },
+          recorded.current
+        );
       }
     } else if (
       !state.localHistoryReplay &&
@@ -241,8 +304,18 @@ export function HistoryNavigationProvider({
       canGoForward: position.current < position.last && exhausted !== true,
       go,
       opened,
+      findVisitView,
     }),
-    [enabled, years, visitRevision, position, exhausted, go, opened]
+    [
+      enabled,
+      years,
+      visitRevision,
+      position,
+      exhausted,
+      go,
+      opened,
+      findVisitView,
+    ]
   );
   return (
     <HistoryNavigationContext.Provider value={value}>
