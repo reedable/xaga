@@ -34,7 +34,7 @@ import {
   sortTagsByName,
   tagNameComparison,
 } from "../../utils/tags";
-import { PopUpChevrons } from "../Dropdown";
+import { UpDownChevron } from "../Chevrons";
 import SegmentedControl from "../SegmentedControl";
 import ShortcutDestination, {
   useShortcutSelection,
@@ -161,7 +161,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
         // Its clear button would sit against the arrows; `match` has one.
         disableClearable
         id={id}
-        popupIcon={<PopUpChevrons fontSize="small" />}
+        popupIcon={<UpDownChevron fontSize="small" />}
         fullWidth
         size="small"
         disabled={disabled}

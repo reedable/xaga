@@ -1,48 +1,9 @@
-import {
-  InputLabel,
-  Select,
-  SvgIcon,
-  type SelectProps,
-  type SvgIconProps,
-} from "@mui/material";
+import { InputLabel, Select, type SelectProps } from "@mui/material";
 import { useId } from "react";
 import cx from "../utils/cx";
 import capsule from "./CapsuleField.module.css";
+import { UpDownChevron } from "./Chevrons";
 import css from "./Dropdown.module.css";
-
-/** The macOS pop-up button's indicator: a choice among values, not a menu of
- *  actions, which uses `PullDownChevron`. */
-export function PopUpChevrons(props: SvgIconProps) {
-  return (
-    <SvgIcon {...props} viewBox="0 0 24 24">
-      <path
-        d="M7.5 9.5 12 5.5l4.5 4M7.5 14.5l4.5 4 4.5-4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </SvgIcon>
-  );
-}
-
-/** The macOS pull-down button's indicator: a menu that opens below its button.
- *  The same chevron as each of `PopUpChevrons`. */
-export function PullDownChevron(props: SvgIconProps) {
-  return (
-    <SvgIcon {...props} viewBox="0 0 24 24">
-      <path
-        d="M7.5 10l4.5 4 4.5-4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </SvgIcon>
-  );
-}
 
 export type DropdownProps<T> = Omit<
   SelectProps<T>,
@@ -103,7 +64,7 @@ export default function Dropdown<T = unknown>({
       )}
       <Select<T>
         fullWidth
-        IconComponent={PopUpChevrons}
+        IconComponent={UpDownChevron}
         size="small"
         variant="standard"
         native={native}

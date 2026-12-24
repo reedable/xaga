@@ -1,0 +1,44 @@
+import { SvgIcon, type SvgIconProps } from "@mui/material";
+
+// Every chevron here is one of these two, moved up or down. An icon's size comes
+// from its font size, so a new size needs no new icon.
+const UP = "m7.5 14 4.5-4 4.5 4";
+const DOWN = "m7.5 10 4.5 4 4.5-4";
+
+function Chevrons({
+  up,
+  down,
+  ...props
+}: SvgIconProps & { up?: boolean; down?: boolean }) {
+  // Together, they move apart by the same distance from the center.
+  const offset = up && down ? 4.5 : 0;
+  return (
+    <SvgIcon {...props} viewBox="0 0 24 24">
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {up && <path d={UP} transform={`translate(0 ${-offset})`} />}
+        {down && <path d={DOWN} transform={`translate(0 ${offset})`} />}
+      </g>
+    </SvgIcon>
+  );
+}
+
+export function UpChevron(props: SvgIconProps) {
+  return <Chevrons {...props} up />;
+}
+
+/** The macOS pull-down button's indicator: a menu that opens below its button. */
+export function DownChevron(props: SvgIconProps) {
+  return <Chevrons {...props} down />;
+}
+
+/** The macOS pop-up button's indicator: a choice among values, not a menu of
+ *  actions, which uses `DownChevron`. */
+export function UpDownChevron(props: SvgIconProps) {
+  return <Chevrons {...props} up down />;
+}

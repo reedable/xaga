@@ -16,9 +16,9 @@ import {
   tagGroupLabel,
   textBeforeTag,
 } from "../utils/tags";
+import { DownChevron } from "./Chevrons";
 import { Button } from "./controls/Button";
 import { IconButton } from "./controls/IconButton";
-import { PullDownChevron } from "./Dropdown";
 import { TagChip } from "./TagChip";
 import css from "./TagTextFilter.module.css";
 
@@ -171,7 +171,7 @@ export default function TagTextFilter({
               disabled={!groups.length}
               onClick={() => setMenuAnchor(field.current)}
             >
-              <PullDownChevron className={css.MenuIcon} />
+              <DownChevron className={css.MenuIcon} />
             </IconButton>
             <Menu
               id={menuId}
