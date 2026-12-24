@@ -137,6 +137,11 @@ stays with its article, and that it follows the motion preference. Component tes
 cover its timing, failure, and cancellation. The browser mock does not verify
 native page loads.
 
+`e2e/focus-rings.spec.ts` moves focus by keyboard to a Sidebar section header, a
+chosen tag in the library filter, and an article's tags, and checks that each draws
+the focus ring. It covers both themes in the Sidebar, checks that a click draws no
+ring, and attaches screenshots.
+
 `e2e/reader-theme.spec.ts` checks that an explicit Light or Dark setting gives the
 article the same colors under either system appearance, that its background
 matches the surrounding panes, that increased contrast keeps lliwio's black
