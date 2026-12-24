@@ -261,4 +261,5 @@ Calendar.
 `src/theme/buttonVariants.ts` defines the look of each variant.
 
 - The sidebar section header is a `ToggleButton` styled as a list row; it keeps
-  its own size.
+  its own size, and draws its focus ring inside its edges because it fills the
+  Sidebar's width.

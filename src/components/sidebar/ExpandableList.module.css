@@ -88,6 +88,12 @@
       background-color: transparent;
     }
 
+    /* Inside the header, which fills the Sidebar's width and touches the next one. */
+    &:focus-visible {
+      outline: 0.1875rem solid var(--focus-ring);
+      outline-offset: -0.1875rem;
+    }
+
     &[aria-pressed="true"] {
       background-color: transparent;
 

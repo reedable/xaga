@@ -143,6 +143,11 @@ window buttons in a drawer down to 320 pixels. It checks that they clear the res
 window-button space, that Reload stays with the address, that an open menu closes when
 its button moves, and that Restore takes their place in Trash.
 
+`e2e/focus-rings.spec.ts` moves focus by keyboard to a Sidebar section header, a
+chosen tag in the library filter, and an article's tags, and checks that each draws
+the focus ring. It covers both themes in the Sidebar, checks that a click draws no
+ring, and attaches screenshots.
+
 `e2e/reader-theme.spec.ts` checks that an explicit Light or Dark setting gives the
 article the same colors under either system appearance, that its background
 matches the surrounding panes, that increased contrast keeps lliwio's black

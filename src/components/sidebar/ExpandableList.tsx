@@ -180,8 +180,6 @@ export default function ExpandableList({
           selected={isExpanded}
           value="checked"
           onClick={onClickHeader}
-          disableTouchRipple
-          focusRipple
         >
           <Typography className={css.Label} component="div" variant="overline">
             {label}
