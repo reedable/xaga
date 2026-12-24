@@ -3,8 +3,6 @@ import {
   Circle,
   CircleOutlined,
   OpenInNew,
-  PushPin,
-  PushPinOutlined,
   QrCode2,
 } from "@mui/icons-material";
 import {
@@ -57,6 +55,7 @@ import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
 import { AddressBar } from "../AddressBar";
 import { LeftChevron, RightChevron } from "../icons/Chevrons";
 import { SiteIcon, TrashIcon } from "../collectionIcons";
+import { BookmarkIcon } from "../icons/BookmarkIcon";
 import { InfoIcon } from "../icons/InfoIcon";
 import { RefreshIcon } from "../icons/RefreshIcon";
 import { SearchIcon } from "../icons/SearchIcon";
@@ -645,15 +644,10 @@ export function Toolbar({
                         }
                       }}
                     >
-                      {entry?.isPinned ? (
-                        <PushPin
-                          fontSize="small"
-                          color="primary"
-                          sx={{ mr: 1 }}
-                        />
-                      ) : (
-                        <PushPinOutlined fontSize="small" sx={{ mr: 1 }} />
-                      )}
+                      <StarIcon
+                        filled={entry?.isPinned}
+                        className={css.MenuIcon}
+                      />
                       {entry?.isPinned
                         ? "Remove from Favorites"
                         : "Add to Favorites"}
@@ -719,7 +713,7 @@ export function Toolbar({
                     )}
                     data-bookmark-color={entry?.color ?? undefined}
                   >
-                    <StarIcon small filled={!!entry?.color} />
+                    <BookmarkIcon small filled={!!entry?.color} />
                   </IconButton>
                 </span>
 

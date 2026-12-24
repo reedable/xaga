@@ -1,7 +1,7 @@
 import type { IconProps } from "./Icon";
 import { Outline } from "./Outline";
 
-/** A bookmark, as in Safari. It is filled on a bookmarked article. */
+/** Favorites. It is filled on an article that is one. */
 export function StarIcon({
   filled,
   ...props
