@@ -1,10 +1,10 @@
-import { Sort } from "@mui/icons-material";
 import { Menu, MenuItem, Typography } from "@mui/material";
 import { useId, useState } from "react";
 import type { TopicSort } from "../../types";
 import cx from "../../utils/cx";
 import { IconButton } from "../controls/IconButton";
 import dropdownCss from "../Dropdown.module.css";
+import { SortIcon } from "../icons/SortIcon";
 import css from "./TopicSortButton.module.css";
 
 type TopicSortButtonProps = {
@@ -53,7 +53,7 @@ export default function TopicSortButton({
         size="large"
         onClick={(event) => setAnchor(event.currentTarget)}
       >
-        <Sort fontSize="small" />
+        <SortIcon small />
       </IconButton>
       <Menu
         id={menuId}
