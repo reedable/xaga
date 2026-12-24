@@ -1,0 +1,68 @@
+import type { Page } from "@playwright/test";
+import {
+  control,
+  expect,
+  openArticle,
+  selectFilter,
+  startCapture,
+  test,
+} from "./fixtures";
+
+const garden = "A garden for every season";
+const box = async (page: Page, name: string) =>
+  (await control(
+    page.getByTestId("article-pane"),
+    "button",
+    name
+  ).boundingBox())!;
+
+test("the article's actions have a row of their own in a narrow pane", async ({
+  page,
+}, testInfo) => {
+  await startCapture(page);
+  await selectFilter(page, "all");
+  await openArticle(page, garden);
+  const row = page.getByTestId("article-actions");
+  await expect(row).toHaveCount(0);
+  expect((await box(page, "share")).y).toBe((await box(page, "refresh")).y);
+
+  for (const width of [400, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(row).toBeVisible();
+    const actions = (await row.boundingBox())!;
+    const back = await box(page, "back");
+    const search = await box(page, "search");
+    // Reload stays beside the address, between Back and Search.
+    expect((await box(page, "refresh")).y).toBe(back.y);
+    expect(actions.y).toBeGreaterThan(back.y + back.height);
+    expect(actions.height).toBe(back.height);
+    expect(actions.x).toBeCloseTo(back.x, 0);
+    expect(actions.x + actions.width).toBeCloseTo(search.x + search.width, 0);
+    // The buttons are at the end of the row, and the view is at its start.
+    const view = (await page.getByTestId("article-view").boundingBox())!;
+    const details = await box(page, "article-details");
+    expect(view.x - actions.x).toBeLessThan(10);
+    expect(details.x + details.width).toBeCloseTo(actions.x + actions.width, 0);
+    for (const name of ["share", "bookmark-toggle", "article-details"])
+      expect((await box(page, name)).y).toBe(actions.y);
+  }
+  await testInfo.attach("two-rows", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+
+  // An open menu closes when its button moves.
+  await control(page, "button", "share").click();
+  await expect(control(page, "menuitem", "show-qr")).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(row).toHaveCount(0);
+  await expect(page.getByTestId("show-qr")).toHaveCount(0);
+  await expect(control(page, "button", "share")).toBeVisible();
+
+  // In Trash, Restore takes the place of the actions.
+  await control(page, "button", "share").click();
+  await control(page, "menuitem", "move-article-to-trash").click();
+  await page.setViewportSize({ width: 400, height: 900 });
+  await expect(row.getByTestId("restore-article")).toBeVisible();
+  await expect(page.getByTestId("share")).toHaveCount(0);
+});

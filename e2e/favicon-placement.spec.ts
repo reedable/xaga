@@ -9,14 +9,11 @@ async function placement(page: import("@playwright/test").Page) {
       .closest("[class*='Capsule']")!
       .getBoundingClientRect();
     const icon = button.querySelector("img, svg")!.getBoundingClientRect();
-    // In a narrow reading pane the capsule wraps onto a second row of buttons,
-    // so the icon is centered on its own row, the one the button occupies.
-    const row = button.getBoundingClientRect();
     return {
       iconCenter: icon.top + icon.height / 2,
-      capsuleCenter: row.top + row.height / 2,
+      capsuleCenter: capsule.top + capsule.height / 2,
       insideTop: icon.top - capsule.top,
-      insideBottom: row.bottom - icon.bottom,
+      insideBottom: capsule.bottom - icon.bottom,
       insideLeft: icon.left - capsule.left,
     };
   });

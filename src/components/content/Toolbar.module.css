@@ -66,12 +66,6 @@
   margin-right: 0.5rem;
 }
 
-.ReloadAndView {
-  align-items: center;
-  display: flex;
-  flex-shrink: 0;
-}
-
 .TrashStatus {
   font-size: 0.8125rem;
   margin-inline: 0.375rem 0.25rem;
@@ -86,10 +80,11 @@ button.Restore {
 }
 
 /* The macOS regular pop-up button: 1.5rem including the capsule's outline. */
-.AddressBar .ArticleView {
+.ArticleView.ArticleView {
   /* Not a line of text, which would leave space below the field when it shows
      an icon. */
   display: flex;
+  flex-shrink: 0;
   font-size: 0.8125rem;
 
   :global(.MuiInputBase-root) {
@@ -130,36 +125,27 @@ button.Restore {
   }
 }
 
-@container item-view (width < 25rem) {
-  .Toolbar {
-    padding-inline: 0.5rem;
-    align-items: flex-start;
-  }
+/* The view and the article's actions have a row of their own, as wide as the
+   whole toolbar. */
+.TwoRows {
+  flex-wrap: wrap;
+  padding-inline: 0.5rem;
+}
 
-  .AddressBar {
-    flex-wrap: wrap;
-  }
+.ArticleActions {
+  flex-basis: 100%;
 
-  .AddressBar > input[name="article-url"] {
-    flex-basis: 75%;
-    min-height: 1.75rem;
-  }
-
-  /* It starts the second row. The same space as below it makes its end
-     concentric with the corner of the address bar. */
-  .AddressBar .ArticleView {
+  /* The same space as above and below it makes its end concentric with the
+     capsule. */
+  .ArticleView {
     margin-inline-start: 0.375rem;
   }
 }
 
-/* The buttons of the second row move closer together, so that the last one does
-   not start a third row as soon. */
-@container item-view (width < 22rem) {
-  .ReloadAndView button:not(.Restore),
-  .ReloadAndView ~ button,
-  .ReloadAndView ~ span button {
-    margin-inline: -0.0625rem;
-  }
+.ArticleActionsEnd {
+  align-items: center;
+  display: flex;
+  margin-inline-start: auto;
 }
 
 /* The icon is a block, centered in its tile, so no line box offsets it from the
