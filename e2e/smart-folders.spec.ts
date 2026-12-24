@@ -269,3 +269,29 @@ test("the unread count follows reading status", async ({ page }) => {
     .click();
   await expect.poll(() => count.textContent()).not.toBe(before);
 });
+
+test("a favorite's menu keeps its items as it fades out", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await control(await openCreation(page), "button", "save").click();
+  await folderShortcut(page).click({ button: "right" });
+  await expect(page.getByTestId("remove-node")).toBeVisible();
+  const { open, fading } = await page.evaluate(async () => {
+    const items = () =>
+      [...document.querySelectorAll('[role="menuitem"]')]
+        .map((item) => item.textContent)
+        .join("|");
+    const open = items();
+    document.querySelector<HTMLElement>('[data-testid="remove-node"]')!.click();
+    const fading: string[] = [];
+    for (;;) {
+      await new Promise(requestAnimationFrame);
+      const now = items();
+      if (!now) return { open, fading };
+      fading.push(now);
+    }
+  });
+  // At least one frame shows the closing menu, and none shows other items.
+  expect(fading.length).toBeGreaterThan(0);
+  expect(new Set(fading)).toEqual(new Set([open]));
+  await expect(control(page, "button", "confirm-delete")).toBeVisible();
+});

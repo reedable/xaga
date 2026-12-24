@@ -31,6 +31,9 @@ export type RowContextMenu<T = undefined> = ReturnType<
 
 export function useRowContextMenu<T = undefined>() {
   const [opened, setOpened] = useState<Opened<T>>();
+  // The menu fades out after it closes, and its dialogs outlive it.
+  const [latest, setLatest] = useState<Opened<T>>();
+  if (opened && opened !== latest) setLatest(opened);
 
   /** `disabled` leaves the row's browser behavior alone. */
   function bind(value: T, disabled = false) {
@@ -84,7 +87,7 @@ export function useRowContextMenu<T = undefined>() {
   const menuProps = {
     open: !!opened,
     anchorReference: "anchorPosition" as const,
-    anchorPosition: opened?.position,
+    anchorPosition: latest?.position,
     disableRestoreFocus: true,
     onClose: close,
     slotProps: {
@@ -98,5 +101,12 @@ export function useRowContextMenu<T = undefined>() {
     },
   };
 
-  return { bind, opened, close, menuProps };
+  return {
+    bind,
+    opened,
+    /** What the menu last opened for, kept after it closes. Render from this. */
+    latestValue: latest?.value,
+    close,
+    menuProps,
+  };
 }

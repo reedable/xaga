@@ -89,7 +89,9 @@ export default function ShortcutTree({
   const [conflict, setConflict] = useState<string>();
   const [destination, setDestination] = useState("");
   const rowMenu = useRowContextMenu<ShortcutNode>();
+  // Undefined once the menu closes, so a second click as it fades does nothing.
   const actionMenu = rowMenu.opened?.value;
+  const menuNode = rowMenu.latestValue;
 
   useEffect(() => {
     let active = true;
@@ -354,7 +356,7 @@ export default function ShortcutTree({
     });
   }
 
-  const targetEdit = actionMenu && editAction?.(actionMenu);
+  const targetEdit = menuNode && editAction?.(menuNode);
 
   return (
     <>
@@ -373,7 +375,7 @@ export default function ShortcutTree({
       </div>
 
       <Menu {...rowMenu.menuProps}>
-        {actionMenu?.reference.type === "group" && [
+        {menuNode?.reference.type === "group" && [
           <MenuItem
             data-testid="add-group"
             key="add"
@@ -406,11 +408,12 @@ export default function ShortcutTree({
             Rename Folder…
           </MenuItem>,
         ]}
-        {actionMenu?.reference.type === "smart-folder" && (
+        {menuNode?.reference.type === "smart-folder" && (
           <MenuItem
             data-testid="edit-smart-folder"
             disabled={busy}
             onClick={() => {
+              if (!actionMenu) return;
               const reference = actionMenu.reference;
               const folder = folders.find(
                 (value) =>
@@ -428,6 +431,7 @@ export default function ShortcutTree({
             data-testid="edit-shortcut-target"
             disabled={busy}
             onClick={() => {
+              if (!actionMenu) return;
               // The dialog returns focus to whatever holds it as it opens.
               rowMenu.close();
               targetEdit.run();
@@ -461,9 +465,9 @@ export default function ShortcutTree({
             else void execute(() => setPin(reference, false));
           }}
         >
-          {actionMenu?.reference.type === "group"
+          {menuNode?.reference.type === "group"
             ? "Delete Folder…"
-            : actionMenu?.reference.type === "smart-folder"
+            : menuNode?.reference.type === "smart-folder"
               ? "Delete Smart Folder…"
               : "Remove from Favorites"}
         </MenuItem>

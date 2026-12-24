@@ -593,9 +593,7 @@ export function EntityList({
     selectedScope.id === TRASH.id;
 
   const articleMenu = useRowContextMenu<Entry>();
-  const [menuEntry, setMenuEntry] = useState<Entry>();
-  const openedEntry = articleMenu.opened?.value;
-  if (openedEntry && openedEntry !== menuEntry) setMenuEntry(openedEntry);
+  const menuEntry = articleMenu.latestValue;
   // The menu of a date heading opens for the first row below the heading.
   const dateMenu = useRowContextMenu<string>();
   const firstRowOfGroup = (index: number) =>
@@ -819,7 +817,7 @@ export function EntityList({
 
       <DateGroupContextMenu
         menu={dateMenu}
-        unreadAbove={unreadAbove(dateMenu.opened?.value)}
+        unreadAbove={unreadAbove(dateMenu.latestValue)}
         onMarkRead={(ids) => void markEntriesRead(ids)}
       />
       {menuEntry && (
