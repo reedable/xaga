@@ -24,9 +24,9 @@ Every accepted notification also enters the shared [Error Console](../interface/
 Console summaries outlive toast dismissal and can outlive the bounded diagnostic
 records they reference.
 
-**Reload this page** is always visible beside Bookmark. As in Safari, it becomes
-**Stop loading this page**, with a cross for its icon, while a page is downloaded to
-open or reload the article. Reading a saved article offers no stop. The second click
+**Reload this page** is in the address bar at every width, except for an article in
+Trash. As in Safari, it becomes **Stop loading this page**, with a cross for its icon,
+while a page is downloaded to open or reload the article. Reading a saved article offers no stop. The second click
 of a double-click is ignored, so it does not stop the reload that the first one
 started. An SR-only status reports “Reload in progress…” during a reload.
 
