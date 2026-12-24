@@ -75,7 +75,8 @@ test("Feed defaults follow the opening context and temporary choices stay in the
     "data-presentation",
     "inline"
   );
-  await expect(modeIcon).toBeVisible();
+  await expect(page.getByTestId("article-actions")).toBeVisible();
+  await expect(modeIcon).toBeHidden();
 
   await page.setViewportSize({ width: 320, height: 600 });
   const address = page.locator('input[name="article-url"]');
