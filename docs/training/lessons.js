@@ -1169,8 +1169,8 @@ const TRAINING = {
             path: "../conventions/interface/motion.md",
           },
           {
-            title: "Library refresh button",
-            path: "../../src/components/RefreshLibraryButton.tsx",
+            title: "Refresh button",
+            path: "../../src/components/controls/RefreshButton.tsx",
           },
           {
             title: "Inspector motion and focus",

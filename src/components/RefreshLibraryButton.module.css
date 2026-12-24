@@ -1,32 +1,5 @@
+/* The window title bar overlaps the toolbar. Keep the button above it. */
 .RefreshLibrary {
-  display: inline-flex;
-  flex-shrink: 0;
-  /* The window title bar overlaps the toolbar. Keep the button above it. */
   position: relative;
   z-index: 10;
-}
-
-/* The icon is centered with its arrowhead, so the circle that it turns around is
-   lower than the middle: 13.56 of 24 units down. */
-.Icon {
-  transform-origin: 50% 56.5%;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes turn {
-    to {
-      rotate: 360deg;
-    }
-  }
-
-  .Icon {
-    transition: translate 0.25s ease-in-out;
-  }
-
-  /* The circle moves to the middle and turns there. `translate` applies outside
-     `rotate`, so it moves straight up. */
-  .Turning {
-    animation: turn 1s linear infinite;
-    translate: 0 -6.5%;
-  }
 }

@@ -1,10 +1,12 @@
 # Xaga motion and progress feedback
 
-While the library refreshes, the icon of `RefreshLibraryButton` turns when
+While something refreshes, the icon of `RefreshButton` turns when
 `prefers-reduced-motion: no-preference` matches. Its circle moves to the middle of
 the button to turn there, and the icon completes its turn before it moves back.
-The button is disabled and its title reports progress with or without the motion.
-[Library refresh button](../../../src/components/RefreshLibraryButton.tsx)
+Set `refreshingColor` to give the icon another color until then. The color does not
+depend on motion. `RefreshLibraryButton` uses the accent color, and its title
+reports the refresh.
+[Refresh button](../../../src/components/controls/RefreshButton.tsx)
 
 Reloading an article has no motion of its own. The button becomes Stop, and the
 address bar shows a progress bar.

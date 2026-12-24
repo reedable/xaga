@@ -1,0 +1,35 @@
+.RefreshButton {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+/* The icon is centered with its arrowhead, so the circle that it turns around is
+   lower than the middle: 13.56 of 24 units down. */
+.Icon {
+  transform-origin: 50% 56.5%;
+}
+
+.Turning {
+  color: var(--refreshing-color, inherit);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes turn {
+    to {
+      rotate: 360deg;
+    }
+  }
+
+  .Icon {
+    transition:
+      color 0.25s ease-in-out,
+      translate 0.25s ease-in-out;
+  }
+
+  /* The circle moves to the middle and turns there. `translate` applies outside
+     `rotate`, so it moves straight up. */
+  .Turning {
+    animation: turn 1s linear infinite;
+    translate: 0 -6.5%;
+  }
+}
