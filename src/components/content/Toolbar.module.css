@@ -87,6 +87,9 @@ button.Restore {
 
 /* The macOS regular pop-up button: 1.5rem including the capsule's outline. */
 .AddressBar .ArticleView {
+  /* Not a line of text, which would leave space below the field when it shows
+     an icon. */
+  display: flex;
   font-size: 0.8125rem;
 
   :global(.MuiInputBase-root) {
