@@ -306,6 +306,7 @@ test("sticky group actions support creation, moving, drag and drop, and removal"
   ).toHaveCount(0);
   await heading(page, "work").scrollIntoViewIfNeeded();
   await action(page, "work", "remove-node");
+  await control(page, "button", "confirm-delete").click();
   await expect(node(page, "work")).toHaveCount(0);
   await expect(node(page, "methods")).toHaveCount(1);
 });

@@ -749,6 +749,7 @@ export function Toolbar({
                         readOnly={isLibraryReadOnly}
                       />
                       <ColorSwatches
+                        record="Bookmark"
                         color={entry.color ?? null}
                         onChange={changeBookmark}
                         disabled={marking || isLibraryReadOnly}

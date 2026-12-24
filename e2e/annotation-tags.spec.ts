@@ -154,7 +154,7 @@ test("renames and deletes a tag from its chip's context menu", async ({
   await tag("Garden").click({ button: "right" });
   await page.getByTestId("edit-tag").click();
   await page.getByTestId("delete-tag").click();
-  await page.getByTestId("delete").click();
+  await page.getByTestId("confirm-delete").click();
   await expect(tag("Garden")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

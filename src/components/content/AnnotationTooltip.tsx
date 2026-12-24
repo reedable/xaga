@@ -87,6 +87,8 @@ export function AnnotationTooltip({
 
           <div className={css.ColorRow}>
             <ColorSwatches
+              record="Highlight"
+              hasComment={!!comment.value.trim()}
               disabled={readOnly}
               color={color}
               onChange={(next) => onChange(next, comment.value)}

@@ -12,6 +12,7 @@
 
 ## Interface
 
+- [Destructive actions](interface/destructive_actions.md)
 - [Motion](interface/motion.md)
 - [UI styling](interface/ui_styling.md)
 

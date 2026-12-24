@@ -36,6 +36,7 @@ import {
 } from "../../utils/tags";
 import { PopUpChevrons } from "../Dropdown";
 import SegmentedControl from "../SegmentedControl";
+import DeleteAlert from "./DeleteAlert";
 import ShortcutDestination, {
   useShortcutSelection,
 } from "./ShortcutDestination";
@@ -79,6 +80,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
     ...folder?.criteria,
   });
   const [busy, setBusy] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const disabled = busy || readOnly;
   const { setPin } = usePins();
   const target = folder
@@ -256,198 +258,211 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   );
 
   return (
-    <Sheet
-      kind="editor"
-      open
-      onClose={close}
-      transitionDuration={animate ? undefined : 0}
-      aria-labelledby="smart-folder-title"
-      aria-describedby="smart-folder-help"
-    >
-      <form onSubmit={submit} data-testid="smart-folder-form">
-        <DialogTitle id="smart-folder-title">
-          {folder ? "Edit Smart Folder" : "Create Smart Folder"}
-        </DialogTitle>
-        <DialogContent>
-          <DialogForm>
-            <DialogContentText id="smart-folder-help">
-              Lists the articles and annotations that match every criterion you
-              set. Leave a criterion empty to skip it.
-            </DialogContentText>
-            {unavailable && (
-              <Alert severity="info" data-testid="smart-folder-unavailable">
-                A saved Topic or Tag is unavailable. Remove it from the criteria
-                to use this folder.
-              </Alert>
-            )}
-            <FormRow label="Name">
-              {({ id }) => (
-                <TextField
-                  id={id}
-                  autoFocus
-                  required
-                  fullWidth
-                  size="small"
-                  name="smart-folder-name"
-                  placeholder="e.g. Design reading"
-                  value={name}
+    <>
+      {folder && confirmingDelete && (
+        <DeleteAlert
+          open
+          kind="Smart Folder"
+          name={folder.name}
+          busy={busy}
+          disabled={readOnly}
+          onCancel={() => setConfirmingDelete(false)}
+          onDelete={() => void remove()}
+        />
+      )}
+      <Sheet
+        kind="editor"
+        open
+        onClose={close}
+        transitionDuration={animate ? undefined : 0}
+        aria-labelledby="smart-folder-title"
+        aria-describedby="smart-folder-help"
+      >
+        <form onSubmit={submit} data-testid="smart-folder-form">
+          <DialogTitle id="smart-folder-title">
+            {folder ? "Edit Smart Folder" : "Create Smart Folder"}
+          </DialogTitle>
+          <DialogContent>
+            <DialogForm>
+              <DialogContentText id="smart-folder-help">
+                Lists the articles and annotations that match every criterion
+                you set. Leave a criterion empty to skip it.
+              </DialogContentText>
+              {unavailable && (
+                <Alert severity="info" data-testid="smart-folder-unavailable">
+                  A saved Topic or Tag is unavailable. Remove it from the
+                  criteria to use this folder.
+                </Alert>
+              )}
+              <FormRow label="Name">
+                {({ id }) => (
+                  <TextField
+                    id={id}
+                    autoFocus
+                    required
+                    fullWidth
+                    size="small"
+                    name="smart-folder-name"
+                    placeholder="e.g. Design reading"
+                    value={name}
+                    disabled={disabled}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                )}
+              </FormRow>
+              <FormRow label="Topics" startsGroup>
+                {({ id }) => (
+                  <>
+                    {multiple(
+                      "topicIds",
+                      id,
+                      "Any Topic",
+                      topics.map((topic) => ({
+                        id: topic.id,
+                        title: topic.title,
+                      })),
+                      (id) =>
+                        topicsContext?.hasLoaded === false
+                          ? `Topic (${id})`
+                          : `Unavailable Topic (${id})`
+                    )}
+                    {match(
+                      "topicMatch",
+                      "topicIds",
+                      id,
+                      "Clear Topics",
+                      "Match",
+                      "of these",
+                      "Topics an item must be in"
+                    )}
+                  </>
+                )}
+              </FormRow>
+              <FormRow label="Tags" startsGroup>
+                {({ id }) => (
+                  <>
+                    {multiple(
+                      "tagIds",
+                      id,
+                      "Any Tag",
+                      sortTagsByName(tags).map((tag) => ({
+                        id: tag.id,
+                        title: tag.title,
+                      })),
+                      (id) =>
+                        tagsContext?.hasLoaded
+                          ? `Unavailable Tag (${id})`
+                          : `Tag (${id})`
+                    )}
+                    {match(
+                      "tagMatch",
+                      "tagIds",
+                      id,
+                      "Clear Tags",
+                      "Match",
+                      "of these",
+                      "Tags an item must have"
+                    )}
+                  </>
+                )}
+              </FormRow>
+              <FormRow label="Read status" startsGroup>
+                {({ labelId }) => (
+                  <SegmentedControl<"" | "unread" | "read">
+                    variant="primary"
+                    size="compact"
+                    inline
+                    testId="smart-folder-read-status"
+                    name="read-status"
+                    labelledBy={labelId}
+                    value={criteria.readStatus ?? ""}
+                    disabled={disabled}
+                    onChange={(value) => change({ readStatus: value || null })}
+                    options={[
+                      { value: "", label: "Any" },
+                      { value: "unread", label: "Unread" },
+                      { value: "read", label: "Read" },
+                    ]}
+                  />
+                )}
+              </FormRow>
+              <FormRow label="Color" startsGroup>
+                {({ id, labelId }) => (
+                  <>
+                    <div
+                      role="group"
+                      aria-labelledby={labelId}
+                      aria-describedby={`${id}-help`}
+                      data-testid="smart-folder-colors"
+                      className={css.Swatches}
+                    >
+                      {COLOR_NAMES.map((color) => {
+                        const chosen = criteria.colors.includes(color);
+                        return (
+                          <SwatchButton
+                            key={color}
+                            aria-label={colorTitle(color)}
+                            aria-pressed={chosen}
+                            data-color={color}
+                            disabled={disabled}
+                            className={css.SwatchButton}
+                            onClick={() =>
+                              change({
+                                colors: chosen
+                                  ? criteria.colors.filter((c) => c !== color)
+                                  : [...criteria.colors, color],
+                              })
+                            }
+                          >
+                            <span
+                              className={`${css.Swatch} ${colorCss[color]}`}
+                            />
+                          </SwatchButton>
+                        );
+                      })}
+                    </div>
+                    <FormHelp id={`${id}-help`}>
+                      {describeColors(criteria.colors)}
+                    </FormHelp>
+                  </>
+                )}
+              </FormRow>
+              {target && (
+                <ShortcutDestination
+                  allowNone={false}
+                  value={shortcut.value}
+                  onChange={shortcut.change}
                   disabled={disabled}
-                  onChange={(event) => setName(event.target.value)}
                 />
               )}
-            </FormRow>
-            <FormRow label="Topics" startsGroup>
-              {({ id }) => (
-                <>
-                  {multiple(
-                    "topicIds",
-                    id,
-                    "Any Topic",
-                    topics.map((topic) => ({
-                      id: topic.id,
-                      title: topic.title,
-                    })),
-                    (id) =>
-                      topicsContext?.hasLoaded === false
-                        ? `Topic (${id})`
-                        : `Unavailable Topic (${id})`
-                  )}
-                  {match(
-                    "topicMatch",
-                    "topicIds",
-                    id,
-                    "Clear Topics",
-                    "Match",
-                    "of these",
-                    "Topics an item must be in"
-                  )}
-                </>
-              )}
-            </FormRow>
-            <FormRow label="Tags" startsGroup>
-              {({ id }) => (
-                <>
-                  {multiple(
-                    "tagIds",
-                    id,
-                    "Any Tag",
-                    sortTagsByName(tags).map((tag) => ({
-                      id: tag.id,
-                      title: tag.title,
-                    })),
-                    (id) =>
-                      tagsContext?.hasLoaded
-                        ? `Unavailable Tag (${id})`
-                        : `Tag (${id})`
-                  )}
-                  {match(
-                    "tagMatch",
-                    "tagIds",
-                    id,
-                    "Clear Tags",
-                    "Match",
-                    "of these",
-                    "Tags an item must have"
-                  )}
-                </>
-              )}
-            </FormRow>
-            <FormRow label="Read status" startsGroup>
-              {({ labelId }) => (
-                <SegmentedControl<"" | "unread" | "read">
-                  variant="primary"
-                  size="compact"
-                  inline
-                  testId="smart-folder-read-status"
-                  name="read-status"
-                  labelledBy={labelId}
-                  value={criteria.readStatus ?? ""}
-                  disabled={disabled}
-                  onChange={(value) => change({ readStatus: value || null })}
-                  options={[
-                    { value: "", label: "Any" },
-                    { value: "unread", label: "Unread" },
-                    { value: "read", label: "Read" },
-                  ]}
-                />
-              )}
-            </FormRow>
-            <FormRow label="Color" startsGroup>
-              {({ id, labelId }) => (
-                <>
-                  <div
-                    role="group"
-                    aria-labelledby={labelId}
-                    aria-describedby={`${id}-help`}
-                    data-testid="smart-folder-colors"
-                    className={css.Swatches}
-                  >
-                    {COLOR_NAMES.map((color) => {
-                      const chosen = criteria.colors.includes(color);
-                      return (
-                        <SwatchButton
-                          key={color}
-                          aria-label={colorTitle(color)}
-                          aria-pressed={chosen}
-                          data-color={color}
-                          disabled={disabled}
-                          className={css.SwatchButton}
-                          onClick={() =>
-                            change({
-                              colors: chosen
-                                ? criteria.colors.filter((c) => c !== color)
-                                : [...criteria.colors, color],
-                            })
-                          }
-                        >
-                          <span
-                            className={`${css.Swatch} ${colorCss[color]}`}
-                          />
-                        </SwatchButton>
-                      );
-                    })}
-                  </div>
-                  <FormHelp id={`${id}-help`}>
-                    {describeColors(criteria.colors)}
-                  </FormHelp>
-                </>
-              )}
-            </FormRow>
+            </DialogForm>
+          </DialogContent>
+          <DialogActions>
             {target && (
-              <ShortcutDestination
-                allowNone={false}
-                value={shortcut.value}
-                onChange={shortcut.change}
+              <Button
+                data-testid="delete"
+                variant="destructive"
+                sx={{ mr: "auto" }}
                 disabled={disabled}
-              />
+                onClick={() => setConfirmingDelete(true)}
+              >
+                Delete Smart Folder…
+              </Button>
             )}
-          </DialogForm>
-        </DialogContent>
-        <DialogActions>
-          {target && (
-            <Button
-              data-testid="delete"
-              variant="destructive"
-              sx={{ mr: "auto" }}
-              disabled={disabled}
-              onClick={() => void remove()}
-            >
-              Delete
+            <Button data-testid="cancel" onClick={close} disabled={busy}>
+              {readOnly ? "Close" : "Cancel"}
             </Button>
-          )}
-          <Button data-testid="cancel" onClick={close} disabled={busy}>
-            {readOnly ? "Close" : "Cancel"}
-          </Button>
-          <Button
-            variant="primary"
-            data-testid="save"
-            type="submit"
-            disabled={disabled || !name.trim()}
-          >
-            {folder ? "Save" : "Create Smart Folder"}
-          </Button>
-        </DialogActions>
-      </form>
-    </Sheet>
+            <Button
+              variant="primary"
+              data-testid="save"
+              type="submit"
+              disabled={disabled || !name.trim()}
+            >
+              {folder ? "Save" : "Create Smart Folder"}
+            </Button>
+          </DialogActions>
+        </form>
+      </Sheet>
+    </>
   );
 }

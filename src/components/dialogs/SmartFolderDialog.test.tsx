@@ -364,6 +364,12 @@ it("deletes the folder through its shortcut and closes", async () => {
   await act(async () =>
     document.querySelector<HTMLButtonElement>('[data-testid="delete"]')!.click()
   );
+  expect(state.setPin).not.toHaveBeenCalled();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="confirm-delete"]')!
+      .click()
+  );
   expect(state.setPin).toHaveBeenCalledWith(
     { type: "smart-folder", id: "folder" },
     false

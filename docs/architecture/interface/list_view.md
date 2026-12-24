@@ -106,7 +106,7 @@ Read-only libraries disable every change.
 ## Footer bulk actions
 
 The ListView footer holds the actions that apply to the whole list. In Trash it
-shows **Empty Trash**, styled as destructive, where other lists show **Mark All
+shows **Empty Trash…**, styled as destructive, where other lists show **Mark All
 Read**. An article-scoped list has no footer. The footer stays at the bottom while the
 list is empty or loading. Add later bulk actions to the footer.
 
@@ -333,8 +333,8 @@ changes its Back/Forward destination and leaves the saved visit unchanged. A
 displayed Collection keeps its rows; opening one uses a view saved since the list
 was read.
 
-Settings **Clear History** clears saved visits and Back/Forward destinations and
-keeps the current view open. **Clear Website Data** clears the separate browser
+Settings **Clear History…** clears saved visits and Back/Forward destinations and
+keeps the current view open. **Clear Website Data…** clears the separate browser
 session data. Turning recording off retains saved History and hides the sidebar
 section and its shortcut targets.
 

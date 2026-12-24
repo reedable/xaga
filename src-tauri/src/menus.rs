@@ -231,7 +231,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(
                 app,
                 "clear_history",
-                "Clear Website Data",
+                "Clear Website Data…",
                 true,
                 None::<&str>,
             )?,

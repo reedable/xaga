@@ -7,7 +7,7 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { Sheet } from "./controls/Sheet";
-import { AlertDialog } from "./controls/AlertDialog";
+import DeleteAlert from "./dialogs/DeleteAlert";
 import { Button } from "./controls/Button";
 import { DialogForm, FormRow } from "./controls/DialogForm";
 import { useContext, useRef, useState } from "react";
@@ -208,52 +208,30 @@ export function EditTagDialogs({
   }
   return (
     <>
-      <AlertDialog
+      <DeleteAlert
+        kind="Tag"
+        name={tag.title}
+        busy={saving}
+        disabled={busy || readOnly || !impact}
+        onCancel={close}
+        onDelete={() => void confirmDelete()}
         transitionDuration={animate ? undefined : 0}
         open={open && phase === "delete"}
-        onClose={close}
         disableRestoreFocus
         slotProps={{ transition: { onExited } }}
         onClick={(event) => event.stopPropagation()}
-        aria-labelledby={`delete-${tag.id}`}
-        aria-describedby={`delete-description-${tag.id}`}
       >
-        <DialogTitle id={`delete-${tag.id}`}>Delete Tag?</DialogTitle>
-        <DialogContent>
-          <DialogContentText id={`delete-description-${tag.id}`}>
-            Delete “{tag.title}” and its article and annotation assignments?
-            Articles and annotations will remain intact.
+        {pinned && (
+          <DialogContentText sx={{ mt: 2 }} data-testid="pinned-warning">
+            “{tag.title}” is in Favorites. Its favorite will stay as “Favorite
+            Unavailable” until you remove it.
           </DialogContentText>
-          {pinned && (
-            <DialogContentText sx={{ mt: 2 }} data-testid="pinned-warning">
-              “{tag.title}” is pinned to Favorites. Its favorite will stay as
-              “Favorite Unavailable” until you remove it.
-            </DialogContentText>
-          )}
-          <SmartFolderImpact
-            folders={impact?.folders ?? []}
-            retirement={{ kind: "delete", tagId: tag.id, tagName: tag.title }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button
-            data-testid="cancel"
-            autoFocus
-            disabled={saving}
-            onClick={close}
-          >
-            Cancel
-          </Button>
-          <Button
-            data-testid="delete"
-            variant="destructive"
-            disabled={saving || busy || readOnly || !impact}
-            onClick={() => void confirmDelete()}
-          >
-            Delete
-          </Button>
-        </DialogActions>
-      </AlertDialog>
+        )}
+        <SmartFolderImpact
+          folders={impact?.folders ?? []}
+          retirement={{ kind: "delete", tagId: tag.id, tagName: tag.title }}
+        />
+      </DeleteAlert>
       <Sheet
         kind="editor"
         transitionDuration={animate ? undefined : 0}
@@ -351,7 +329,7 @@ export function EditTagDialogs({
                   void deleteImpact().catch(pushError);
                 }}
               >
-                Delete
+                Delete Tag…
               </Button>
             )}
             <Button
