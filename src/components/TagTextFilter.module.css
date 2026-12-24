@@ -26,9 +26,9 @@
     font-size: 0.875rem;
   }
 
-  /* The size of the chevrons in a regular Dropdown. */
+  /* The size of the chevrons in a large Dropdown. */
   .MenuIcon {
-    font-size: 1rem;
+    font-size: 1.25rem;
   }
 
   .Tags {
