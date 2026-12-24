@@ -575,14 +575,20 @@ fetches it if the body is missing. You can also request the page with
 To set a preference for one Feed, open **Edit Feed** and select **Summary** or
 **Reader** under **Default article view**. Choose **Use global default** to
 inherit the setting in Appearance. Xaga uses the preference of the Feed you
-opened the article from, including when you return with **Back** or **Forward**.
+opened the article from.
 Articles opened from **All items** use the global default.
 
 Use the selector to the left of **Reload this page** in the article toolbar to switch between
 **Summary** and **Reader**. In narrow reading panes, the selector shows an icon
-for the current view. Your choice lasts until you open another article or open
-the same article from a different Feed. You can switch views in a read-only
-library. Editing a Feed's default requires write access.
+for the current view. **Back** and **Forward** return to each article in the view
+you last used there, even if a default has changed since. Articles in history
+saved by Xaga 0.30 or earlier use the current default. Opening an article again
+from a list starts in its default view.
+
+If an article has no saved body, Xaga downloads it whenever the article is shown
+in **Reader**. In Trash and in a read-only library, Xaga shows the downloaded body
+without saving it. You can switch views in a read-only library. Editing a Feed's
+default requires write access.
 
 The font, font size, and line height controls adjust the reading presentation.
 

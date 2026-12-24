@@ -78,6 +78,9 @@ export const SCROLL_TO_ANNOTATION = "scroll-to-annotation";
 /** Parent → iframe: use the user's system accent, or the default when null. */
 export const SET_ACCENT = "set-accent";
 
+/** Parent → iframe: add author names that arrived after the document was built. */
+export const SET_AUTHORS = "set-authors";
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface HtmlReaderStyle {
@@ -112,6 +115,14 @@ export interface ReaderByline {
   publishedAt?: string | null;
 }
 
+/** The byline's credit, such as "By A and B", or an empty string. Plain text. */
+export function authorCredit(authors: string[]): string {
+  const names = authors.map((name) => name.trim()).filter(Boolean);
+  if (!names.length) return "";
+  const list = new Intl.ListFormat(undefined, { type: "conjunction" });
+  return `By ${list.format(names)}`;
+}
+
 /**
  * The byline paragraph, or an empty string when there are neither authors nor a
  * valid publication date. Author names are publisher text: they are escaped, never
@@ -119,15 +130,12 @@ export interface ReaderByline {
  */
 function bylineHtml(byline: ReaderByline | null): string {
   if (!byline) return "";
-  const authors = byline.authors.map((name) => name.trim()).filter(Boolean);
+  const credit = authorCredit(byline.authors);
   const published = byline.publishedAt ? new Date(byline.publishedAt) : null;
   // The Unix epoch is unset, as in `getEntityDate`.
   const date = published && published.getTime() ? published : null;
   const parts: string[] = [];
-  if (authors.length) {
-    const names = new Intl.ListFormat(undefined, { type: "conjunction" });
-    parts.push(`By ${escapeText(names.format(authors))}`);
-  }
+  if (credit) parts.push(escapeText(credit));
   if (date) {
     parts.push(
       `<time datetime="${date.toISOString()}">${escapeText(
@@ -136,7 +144,7 @@ function bylineHtml(byline: ReaderByline | null): string {
     );
   }
   return parts.length
-    ? `<p class="xaga-reader-byline">${parts.join(" · ")}</p>`
+    ? `<p class="xaga-reader-byline"${credit ? " data-xaga-authors" : ""}>${parts.join(" · ")}</p>`
     : "";
 }
 
@@ -715,6 +723,29 @@ export function buildEntryHtml(
       }
     });
 
+    // ── Late author names ──────────────────────────────────────────────────────
+
+    // Adds the credit as text, once, and keeps the reader's place in the article.
+    function setAuthors(credit) {
+      var header = document.querySelector('body > header');
+      var byline = header.querySelector('.xaga-reader-byline');
+      if (!credit || (byline && byline.hasAttribute('data-xaga-authors'))) return;
+      var scrolled = window.scrollY;
+      var top = __ARTICLE__.getBoundingClientRect().top;
+      if (byline) {
+        byline.prepend(credit + ' · ');
+      } else {
+        byline = document.createElement('p');
+        byline.className = 'xaga-reader-byline';
+        byline.textContent = credit;
+        header.insertBefore(byline, readingTime || null);
+      }
+      byline.setAttribute('data-xaga-authors', '');
+      if (!scrolled) return;
+      var moved = __ARTICLE__.getBoundingClientRect().top - top;
+      if (moved) window.scrollTo({ top: scrolled + moved, behavior: 'instant' });
+    }
+
     // ── Parent → iframe messages ───────────────────────────────────────────────
 
     window.addEventListener('message', function(e) {
@@ -739,6 +770,8 @@ export function buildEntryHtml(
       } else if (msg.type === '${SET_ACCENT}') {
         if (msg.accent) document.documentElement.style.setProperty('--accent', msg.accent);
         else document.documentElement.style.removeProperty('--accent');
+      } else if (msg.type === '${SET_AUTHORS}') {
+        setAuthors(msg.credit);
       }
     });
   </script>

@@ -66,9 +66,17 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
    *
    * URL ingestion also supports refresh; native persistence preserves existing
    * annotations when the URL already has a Markdown entry.
+   *
+   * With `save` false, returns the extracted page as `unsaved` instead, for an
+   * article whose library or Trash state does not permit writing its body.
    */
   const loadArticleByUrl = useCallback(
-    async (url: string, keepOpen = false, parent?: ArticleLoadAttempt) => {
+    async (
+      url: string,
+      keepOpen = false,
+      parent?: ArticleLoadAttempt,
+      save = true
+    ) => {
       const signal = abortControllerRef.current.signal;
       setError(null);
       setLoading(true);
@@ -104,6 +112,7 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
 
         if (!processed)
           throw new Error("The article processor returned no content.");
+        if (!save) return { article: null, mimeType, unsaved: processed };
         const { title, markdown, favicon, imageData } = processed;
 
         const article = await attempt.runStep("create", () =>

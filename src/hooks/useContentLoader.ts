@@ -40,7 +40,13 @@ export function useContentLoader(
   // The URL whose downloaded content was rejected.
   const [savedArticle, setSavedArticle] = useState<Article>();
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
+  // A downloaded body that this library or the article's Trash state cannot save.
+  const [unsavedArticle, setUnsavedArticle] = useState<Article>();
 
+  /**
+   * Returns true once content is ready, null when the article has no body to
+   * show, and false when the lookup or load failed.
+   */
   const resolve = useCallback(
     async (
       url: string,
@@ -54,6 +60,7 @@ export function useContentLoader(
         setPdfBlobUrl(null);
         setBlockedUrl(null);
         setSavedArticle(undefined);
+        setUnsavedArticle(undefined);
       }
 
       const attempt =
@@ -66,6 +73,7 @@ export function useContentLoader(
               url
             );
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
+      let known: Article | null | undefined;
       try {
         const byId = savedId
           ? await platform.readArticle(signal, savedId)
@@ -102,33 +110,43 @@ export function useContentLoader(
             if (stored.pdfEntryId) onPdfOpened?.(stored.pdfEntryId);
             return true;
           }
-          if (byId) {
-            setSavedArticle(byId);
-            return true;
-          }
-          const existing = await findArticleByUrl(url, attempt);
+          known = byId ?? (await findArticleByUrl(url, attempt));
           signal.throwIfAborted();
-          if (
-            existing &&
-            (existing.content || existing.isTrashed || !allowLiveLoad)
-          ) {
-            replaceEntry(existing);
-            if (existing.content || existing.isTrashed) return true;
-          }
+          if (byId) setSavedArticle(byId);
+          else if (
+            known &&
+            (known.content || known.isTrashed || !allowLiveLoad)
+          )
+            replaceEntry(known);
+          if (known?.content) return true;
           if (!allowLiveLoad) return null;
         }
 
-        const result = await trackLoad(url, signal, () =>
-          loadArticleByUrl(url, false, attempt)
+        const save =
+          !known || (!known.isTrashed && !(await platform.isLibraryReadOnly()));
+        const loadUrl = known?.url ?? url;
+        // An article from the saved list has no URL on its route, only its ID.
+        const result = await trackLoad(savedId ?? url, signal, () =>
+          loadArticleByUrl(loadUrl, false, attempt, save)
         );
         signal.throwIfAborted();
         if (!result) return false;
+
+        if ("unsaved" in result && result.unsaved && known) {
+          const article = { ...known, content: result.unsaved.markdown };
+          if (savedId) setSavedArticle(article);
+          else {
+            setUnsavedArticle(article);
+            replaceEntry(known);
+          }
+          return true;
+        }
 
         // Show a neutral rejection message for this URL.
         if ("blockedDownload" in result) {
           outcome = "failed";
           if (refresh) return false;
-          setBlockedUrl(url);
+          setBlockedUrl(loadUrl);
           replaceMimeType("text/html"); // clear the loading placeholder
           return false;
         }
@@ -145,7 +163,7 @@ export function useContentLoader(
             );
           } else {
             // Open only the native URL-derived, validated local PDF.
-            await platform.openStoredPdf(url);
+            await platform.openStoredPdf(loadUrl);
             signal.throwIfAborted();
             setPdfBlobUrl(null);
           }
@@ -158,7 +176,8 @@ export function useContentLoader(
         if (result.article) {
           setPdfBlobUrl(null);
           setBlockedUrl(null);
-          replaceEntry(result.article);
+          if (savedId) setSavedArticle(result.article);
+          else replaceEntry(result.article);
         }
         return true;
       } catch (error) {
@@ -168,7 +187,8 @@ export function useContentLoader(
           !(savedId && errorCode(error) === "entry:not-found")
         )
           pushError(error);
-        return false;
+        // A saved article stays open when only its download failed.
+        return savedId && known ? null : false;
       } finally {
         await attempt.complete(outcome);
       }
@@ -188,5 +208,5 @@ export function useContentLoader(
     ]
   );
 
-  return { pdfBlobUrl, blockedUrl, savedArticle, resolve };
+  return { pdfBlobUrl, blockedUrl, savedArticle, unsavedArticle, resolve };
 }

@@ -52,7 +52,8 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
   without word-like text omit the estimate.
 - **The byline renders author names as text.** `buildEntryHtml` places the
   byline between the title and `<article>`. It escapes every author name from the
-  saved Feed, so markup in a name displays literally and creates no element. The
+  saved Feed, so markup in a name displays literally and creates no element.
+  Names that arrive after the document is built are inserted as text nodes. The
   byline sits outside `<article>`, so it takes no part in annotation identity.
 - **Annotation identity is scoped to `<article>`.** Stored-highlight traversal,
   occurrence counting, and new-selection lookup exclude the sibling header.

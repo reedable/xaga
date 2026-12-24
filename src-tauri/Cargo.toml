@@ -1,6 +1,6 @@
 [package]
 name = "xaga"
-version = "0.30.3"
+version = "0.31.0-dev"
 description = "Privacy-Focused Personal Knowledge Management"
 edition = "2024"
 

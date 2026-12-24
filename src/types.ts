@@ -183,6 +183,8 @@ export type NavigationState = {
   annotationId?: Annotation["id"];
   url?: Entry["url"];
   mimeType?: string;
+  /** The article view last shown for this history entry. Undefined: use the current default. */
+  articleView?: HtmlReaderView;
 };
 
 // ── Article diagnostics ──────────────────────────────────────────────────────

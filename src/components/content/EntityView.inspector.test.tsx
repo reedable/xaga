@@ -10,6 +10,7 @@ import { EntityView } from "./EntityView";
 const layoutCss = readFileSync("src/layout.css", "utf8");
 
 const mocks = vi.hoisted(() => ({
+  replaceArticleView: vi.fn(),
   state: {
     entryId: "article",
     annotationId: undefined as string | undefined,
@@ -46,7 +47,11 @@ vi.mock("../../hooks/useAppearance", () => ({
   }),
 }));
 vi.mock("../../hooks/useRouter", () => ({
-  default: () => ({ state: mocks.state, search: mocks.search }),
+  default: () => ({
+    state: mocks.state,
+    search: mocks.search,
+    replaceArticleView: mocks.replaceArticleView,
+  }),
 }));
 vi.mock("../../platform/Platform", () => ({ usePlatform: () => ({}) }));
 vi.mock("../../hooks/useErrorSink", () => ({

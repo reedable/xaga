@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     mimeType: undefined as string | undefined,
   },
   resolve: vi.fn(),
+  replaceArticleView: vi.fn(),
   readerMounted: vi.fn(),
   appearance: { htmlReaderView: "reader", htmlReaderViewReady: true },
 }));
@@ -17,7 +18,10 @@ vi.mock("../../hooks/useAppearance", () => ({
   useAppearance: () => mocks.appearance,
 }));
 vi.mock("../../hooks/useRouter", () => ({
-  default: () => ({ state: mocks.state }),
+  default: () => ({
+    state: mocks.state,
+    replaceArticleView: mocks.replaceArticleView,
+  }),
 }));
 vi.mock("../../platform/Platform", () => ({ usePlatform: () => ({}) }));
 vi.mock("../../hooks/useErrorSink", () => ({
@@ -26,7 +30,7 @@ vi.mock("../../hooks/useErrorSink", () => ({
 vi.mock("../../hooks/useContentLoader", () => ({
   useContentLoader: () => ({
     resolve: mocks.resolve,
-    pdfBlobUrl: "blob:validated",
+    pdfBlobUrl: mocks.state.mimeType ? "blob:validated" : null,
     blockedUrl: null,
   }),
 }));
@@ -224,5 +228,36 @@ it("waits for the saved view and starts a deferred live load when switching to R
     undefined,
     { id: mocks.state.entryId, reference: undefined }
   );
-  expect(mocks.readerMounted).toHaveBeenCalledOnce();
+  // The reader mounts again so that it reads the downloaded body.
+  expect(mocks.readerMounted).toHaveBeenCalledTimes(2);
+});
+
+it("records the default view an article opens in", async () => {
+  await act(() => root.render(<EntityView />));
+  expect(mocks.replaceArticleView).not.toHaveBeenCalled();
+  await act(async () => finish(true));
+  expect(mocks.replaceArticleView).toHaveBeenCalledExactlyOnceWith("reader");
+});
+
+it("restores a recorded view over the current default", async () => {
+  Object.assign(mocks.state, { articleView: "summary" });
+  await act(() => root.render(<EntityView />));
+  expect(mocks.resolve.mock.lastCall?.[2]).toBe(false);
+  await act(async () => finish(true));
+  expect(mocks.replaceArticleView).not.toHaveBeenCalled();
+});
+
+it("uses the current default for replayed history without a view and leaves it unrecorded", async () => {
+  Object.assign(mocks.state, { localHistoryReplay: true });
+  await act(() => root.render(<EntityView />));
+  expect(mocks.resolve.mock.lastCall?.[2]).toBe(true);
+  await act(async () => finish(true));
+  expect(mocks.replaceArticleView).not.toHaveBeenCalled();
+});
+
+it("does not record a view for a PDF", async () => {
+  mocks.state.mimeType = "application/pdf";
+  await act(() => root.render(<EntityView />));
+  await act(async () => finish(true));
+  expect(mocks.replaceArticleView).not.toHaveBeenCalled();
 });

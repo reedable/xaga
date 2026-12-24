@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::{HistoryPeriod, LibraryManifest, check_parents, ensure_parents, history_dir};
-use crate::persistence::entries::is_safe_id;
+use crate::{persistence::entries::is_safe_id, types::ArticleView};
 
 const MAX_RECORD_BYTES: u64 = 64 * 1024;
 
@@ -26,6 +26,8 @@ pub struct HistoryDestination {
     shortcut_id: Option<String>,
     tag_ids: Option<Vec<String>>,
     history_period: Option<HistoryPeriod>,
+    /// Absent in records saved before 0.31; readers use the current default.
+    article_view: Option<ArticleView>,
     opened_from_history: bool,
 }
 
@@ -470,6 +472,29 @@ mod tests {
         assert_eq!(
             read_route(library, 1).unwrap().unwrap().tag_ids.unwrap(),
             ["A"]
+        );
+    }
+
+    #[test]
+    fn article_view_round_trips_and_older_records_have_none() {
+        let temp = tempfile::tempdir().unwrap();
+        let library = temp.path();
+        let _lock = library::open(library, library::LibraryVersion::new(0, 31))
+            .unwrap()
+            .unwrap();
+        let path = destination_path(&navigation_dir(library), 1);
+        let mut record = serde_json::json!({
+            "entryId": "0123456789ab", "openedFromHistory": false,
+        });
+        save(library, &path, &record).unwrap();
+        assert_eq!(read_route(library, 1).unwrap().unwrap().article_view, None);
+
+        record["articleView"] = "reader".into();
+        let route: HistoryDestination = serde_json::from_value(record).unwrap();
+        save(library, &path, &route).unwrap();
+        assert_eq!(
+            read_route(library, 1).unwrap().unwrap().article_view,
+            Some(ArticleView::Reader)
         );
     }
 

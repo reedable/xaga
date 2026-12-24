@@ -48,6 +48,8 @@ export interface ArticleReaderHandle {
 interface ArticleReaderProps {
   htmlReaderView: import("../../types").HtmlReaderView;
   savedArticle?: import("../../types").Article;
+  /** Supplies a downloaded body that could not be saved. */
+  unsavedArticle?: import("../../types").Article;
   className?: string;
   onOpenInspector?: (
     annotation: Pick<Annotation, "id" | "reference">,
@@ -63,6 +65,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       className,
       htmlReaderView,
       savedArticle,
+      unsavedArticle,
       onOpenInspector,
       inspectedAnnotationId,
       onArticleOpened,
@@ -88,7 +91,10 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     const [inTrash, setInTrash] = useState(false);
     const [contentHtml, setContentHtml] = useState<string | null>(null);
     const contentRevision = useRef(0);
-    const bylineRef = useRef<ReaderByline | null>(null);
+    const bylineRef = useRef<(ReaderByline & { articleId: string }) | null>(
+      null
+    );
+    const [authors, setAuthors] = useState<string[]>([]);
 
     const html = useMemo(() => {
       if (htmlReaderView === "summary") {
@@ -196,19 +202,31 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
               (url ? await findArticleByUrl(url, attempt) : undefined));
           if (!article) return;
           signal.throwIfAborted();
+          const isUnsaved =
+            !article.content && unsavedArticle?.id === article.id;
+          if (isUnsaved) article.content = unsavedArticle.content;
 
           const title = article.title ?? "Untitled";
+          const previous = bylineRef.current;
           const byline = {
-            authors: await platform
-              .readArticleAuthors(signal, article.id)
-              .catch((error) => {
-                if (isAbortError(error)) throw error;
-                pushError(error);
-                return [];
-              }),
+            articleId: article.id,
+            authors: previous?.articleId === article.id ? previous.authors : [],
             publishedAt: article.publishedAt,
           };
           bylineRef.current = byline;
+          setAuthors(byline.authors);
+          // The lookup reads every saved Feed, so the article never waits for it.
+          // Names that miss the render are added to the open document.
+          void platform.readArticleAuthors(signal, article.id).then(
+            (names) => {
+              if (signal.aborted || bylineRef.current !== byline) return;
+              byline.authors = names;
+              setAuthors(names);
+            },
+            (error) => {
+              if (!signal.aborted && !isAbortError(error)) pushError(error);
+            }
+          );
 
           if (reload && !article.isTrashed && !savedArticle) {
             const content = (await loadArticle(article, false, attempt))
@@ -243,7 +261,12 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           setContentHtml(contentHtml);
           if (conflictedId) return;
           onArticleOpened?.(article.id);
-          if (savedArticle || article.isTrashed || state.localHistoryReplay)
+          if (
+            isUnsaved ||
+            savedArticle ||
+            article.isTrashed ||
+            state.localHistoryReplay
+          )
             return;
           const enabled = await platform.getLoadRemoteImage();
           signal.throwIfAborted();
@@ -301,6 +324,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         loadArticle,
         onArticleOpened,
         savedArticle,
+        unsavedArticle,
         state.localHistoryReplay,
         state.openingOrigin,
         setAnnotationsFromArticle,
@@ -450,6 +474,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
               <HtmlReader
                 className={cx(className)}
                 html={html}
+                authors={authors}
                 readOnly={inTrash}
                 entryId={entryId}
                 annotations={annotations}

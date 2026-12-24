@@ -160,6 +160,15 @@ clearing, and resumes Back and Forward in fresh windows. The resume workflow
 loads four pages and has a 60-second total test budget; individual assertion
 deadlines and the suite's no-retry policy remain unchanged.
 
+`e2e/article-view-history.spec.ts` checks that Back and Forward restore each
+article's view with recording on and off, including in a fresh window, and that an
+older destination without a view uses the default. With the `missing-body` capture
+scenarios it checks that Reader downloads and shows a missing body after a
+switch, after Back, in Trash, in a read-only library, and from the saved startup
+list. With `slow-authors` it checks that Back and Forward show each article before
+its author names arrive. The mock does not verify native page loading or saved
+history files.
+
 `e2e/filter-history.spec.ts` checks Topic/article Back and Forward after filter
 changes and read-status updates. It verifies that filters do not add history
 entries, that the current filter survives history and collection navigation, and

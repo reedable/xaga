@@ -1,9 +1,10 @@
 import { createContext, useContext } from "react";
-import type { NavigationState } from "../types";
+import type { HtmlReaderView, NavigationState } from "../types";
 
 export const NavigationContext = createContext<{
   state: NavigationState;
   selectCollectionState: (state: NavigationState) => void;
+  replaceArticleView: (articleView: HtmlReaderView) => void;
 } | null>(null);
 
 export function useNavigationState() {

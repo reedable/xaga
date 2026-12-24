@@ -6,9 +6,11 @@ import { useContentLoader } from "./useContentLoader";
 
 const mocks = vi.hoisted(() => ({
   platform: {
+    readArticle: vi.fn(),
     readStoredPdf: vi.fn(),
     readStoredPdfById: vi.fn(),
     openStoredPdf: vi.fn(),
+    isLibraryReadOnly: vi.fn(),
   },
   articles: { findArticleByUrl: vi.fn(), loadArticleByUrl: vi.fn() },
   router: { replaceEntry: vi.fn(), replaceMimeType: vi.fn() },
@@ -26,6 +28,10 @@ vi.mock("./useSettings", () => ({ useSettings: () => mocks.settings }));
 vi.mock("../utils/ArticleLoadAttempt", () => ({
   default: {
     create: async () => ({
+      runStep: async (_: string, fn: () => unknown) => fn(),
+      complete: async () => {},
+    }),
+    localHistory: () => ({
       runStep: async (_: string, fn: () => unknown) => fn(),
       complete: async () => {},
     }),
@@ -53,6 +59,7 @@ beforeEach(async () => {
   mocks.platform.readStoredPdf.mockResolvedValue(null);
   mocks.platform.readStoredPdfById.mockResolvedValue(null);
   mocks.platform.openStoredPdf.mockResolvedValue(undefined);
+  mocks.platform.isLibraryReadOnly.mockResolvedValue(false);
   mocks.articles.findArticleByUrl.mockResolvedValue(null);
   mocks.articles.loadArticleByUrl.mockResolvedValue({
     mimeType: "application/pdf",
@@ -225,6 +232,32 @@ it.each(["failure", "unsupported"])(
   }
 );
 
+it.each(["Trash", "a read-only library"])(
+  "shows a downloaded body without saving it in %s",
+  async (place) => {
+    const article = {
+      id: "saved",
+      url: "https://example.org/article",
+      content: "",
+      isTrashed: place === "Trash",
+    };
+    mocks.platform.isLibraryReadOnly.mockResolvedValue(place !== "Trash");
+    mocks.articles.findArticleByUrl.mockResolvedValue(article);
+    mocks.articles.loadArticleByUrl.mockResolvedValue({
+      article: null,
+      mimeType: "text/html",
+      unsaved: { markdown: "Downloaded body" },
+    });
+    let result: unknown;
+    await act(async () => {
+      result = await hook.resolve(article.url);
+    });
+    expect(result).toBe(true);
+    expect(mocks.articles.loadArticleByUrl.mock.lastCall?.[3]).toBe(false);
+    expect(hook.unsavedArticle?.content).toBe("Downloaded body");
+  }
+);
+
 it.each([
   ["a page downloaded to open it", false],
   ["a reload", true],
@@ -244,4 +277,17 @@ it("does not track an article opened from its saved copy", async () => {
   });
   await act(() => hook.resolve("https://example.org/article"));
   expect(tracked).not.toHaveBeenCalled();
+});
+
+it("tracks the missing body of a saved-list article by its Entry ID", async () => {
+  mocks.platform.readArticle.mockResolvedValue({
+    id: "saved",
+    url: "https://example.org/article",
+    content: "",
+  });
+  await act(() => hook.resolve("", false, true, "saved"));
+  expect(tracked).toHaveBeenCalledExactlyOnceWith(
+    "saved",
+    controller.current.signal
+  );
 });

@@ -213,3 +213,56 @@ it("keeps collection browsing out of history and preserves article collection sn
   await act(async () => router.goBack());
   expect(router.state).toEqual(aSnapshot);
 });
+
+it("records a switched view without adding history or changing the entry's collection", async () => {
+  await render({
+    feedId: "feed",
+    entryId: "article",
+    url: "https://a.example/",
+  });
+  const length = window.history.length;
+  await act(async () =>
+    router.selectTopic({ __kind: "topic", id: "topic" }, true)
+  );
+  await act(async () => router.replaceArticleView("reader"));
+  // Browsing continues in the Topic, while the entry keeps its Feed.
+  expect(router.state).toMatchObject({
+    topicId: "topic",
+    entryId: "article",
+    articleView: "reader",
+  });
+  expect(currentLocation.state).toMatchObject({
+    feedId: "feed",
+    articleView: "reader",
+  });
+  expect(currentLocation.state.topicId).toBeUndefined();
+  expect(window.history.length).toBe(length);
+});
+
+it("starts another article without the previous article's view", async () => {
+  await render({ entryId: "article", url: "https://a.example/" });
+  await act(async () => router.replaceArticleView("reader"));
+  await act(async () => router.selectUrl("https://b.example/"));
+  expect(router.state.articleView).toBeUndefined();
+});
+
+it("keeps a resolved type that browser history has and React has not rendered", async () => {
+  await render({ entryId: "article", url: "https://a.example/" });
+  const previous = window.history.state;
+  window.history.replaceState(
+    {
+      usr: {
+        entryId: "article",
+        url: "https://a.example/",
+        mimeType: "application/pdf",
+      },
+    },
+    ""
+  );
+  try {
+    await act(async () => router.replaceArticleView("reader"));
+    expect(router.state.mimeType).toBe("application/pdf");
+  } finally {
+    window.history.replaceState(previous, "");
+  }
+});

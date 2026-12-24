@@ -45,7 +45,7 @@ const logger = Logger.getLogger("EntityView");
 
 export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
-  const { state, selectTopic } = useRouter();
+  const { state, selectTopic, replaceArticleView } = useRouter();
   const platform = usePlatform();
   const { pushError } = useErrorSink();
   const savedHistory = useHistoryNavigation();
@@ -88,26 +88,39 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     mimeType,
     openingFeedId,
     savedArticleOnly,
+    articleView,
   } = state;
   const feeds = useContext(FeedsContext);
   const feedView = feeds?.feeds.find(
     (feed) => feed.id === openingFeedId
   )?.articleView;
-  const viewReady =
-    (savedArticleOnly || !openingFeedId || !feeds || feeds.hasLoaded) &&
+  const defaultView = feedView ?? globalView;
+  const defaultViewReady =
+    (!openingFeedId || !feeds || feeds.hasLoaded) &&
     (feedView !== undefined || htmlReaderViewReady);
   const target = url ?? entryId;
-  const [presentation, setPresentation] = useState<{
+  // The default this opening recorded. The open article keeps following its
+  // default until the user switches views.
+  const [recordedDefault, setRecordedDefault] = useState<{
     target: string | undefined;
-    openingFeedId: string | undefined;
-    view?: HtmlReaderView;
-  }>({ target, openingFeedId });
-  const sameTarget =
-    presentation.target === target &&
-    presentation.openingFeedId === openingFeedId;
-  if (!sameTarget) setPresentation({ target, openingFeedId });
-  const htmlReaderView =
-    (sameTarget ? presentation.view : undefined) ?? feedView ?? globalView;
+    openingRevision: number | undefined;
+    view: HtmlReaderView;
+  }>();
+  if (
+    recordedDefault &&
+    (recordedDefault.target !== target ||
+      recordedDefault.openingRevision !== openingRevision)
+  )
+    setRecordedDefault(undefined);
+  const followsDefault =
+    articleView === undefined ||
+    (recordedDefault?.target === target &&
+      recordedDefault?.openingRevision === openingRevision &&
+      recordedDefault?.view === articleView);
+  const htmlReaderView = followsDefault ? defaultView : articleView;
+  // The view is settled, so it can be recorded and can start a download.
+  const viewSettled = !followsDefault || defaultViewReady;
+  const viewReady = viewSettled || (!!savedArticleOnly && htmlReaderViewReady);
 
   const currentRouteTarget = useRef({ entryId, annotationId });
   currentRouteTarget.current = { entryId, annotationId };
@@ -260,15 +273,14 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   }, [useInspectorDrawer, inspectorOpen]);
 
   const [abort, abortControllerRef] = useAbortController();
-  const { articleLoad, trackLoad } = useArticleLoads(url);
+  const { articleLoad, trackLoad } = useArticleLoads(
+    savedArticleOnly ? entryId : url
+  );
   // Resolves a bare URL (link / URL bar) into a presentation and writes the
   // result back onto the route. Returns the inline-PDF blob URL, and the URL
   // (if any) whose downloaded content was rejected.
-  const { pdfBlobUrl, blockedUrl, savedArticle, resolve } = useContentLoader(
-    abortControllerRef,
-    trackLoad,
-    onArticleOpened
-  );
+  const { pdfBlobUrl, blockedUrl, savedArticle, unsavedArticle, resolve } =
+    useContentLoader(abortControllerRef, trackLoad, onArticleOpened);
 
   // Resolve each selected URL before mounting the HTML reader: even a saved
   // feed entry may need ingestion, or may have a persisted PDF representation.
@@ -287,6 +299,8 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   const completedLookup = useRef<{ url: string; revision?: number } | null>(
     null
   );
+  // The lookup that ended without a body, which switching to Reader downloads.
+  const missingBody = useRef<{ url: string; revision?: number } | null>(null);
   useEffect(() => {
     if (!viewReady || savedArticleOnly) return;
     if (
@@ -297,12 +311,19 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     completedLookup.current = null;
     abort();
     if (!url) return;
+    // Show progress during the download, then mount the reader on its result.
+    if (
+      htmlReaderView === "reader" &&
+      missingBody.current?.url === url &&
+      missingBody.current?.revision === openingRevision
+    )
+      setResolvedUrl(null);
     const signal = abortControllerRef.current.signal;
     void resolveRef
       .current(
         url,
         false,
-        htmlReaderView === "reader" && !localHistoryReplay,
+        htmlReaderView === "reader",
         undefined,
         selectedEntryRef.current
       )
@@ -310,6 +331,8 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
         if (signal.aborted) return;
         if (result === true)
           completedLookup.current = { url, revision: openingRevision };
+        missingBody.current =
+          result === true ? null : { url, revision: openingRevision };
         setResolvedUrl(url);
       });
     return abort;
@@ -317,7 +340,6 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     url,
     openingRevision,
     htmlReaderView,
-    localHistoryReplay,
     viewReady,
     savedArticleOnly,
     abort,
@@ -329,20 +351,40 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     id: string;
     available: boolean;
   }>();
+  const downloadsSaved = htmlReaderView === "reader" && viewSettled;
+  const completedSaved = useRef<{ id: string; revision?: number } | null>(null);
   useEffect(() => {
     if (!savedArticleOnly || !entryId) return;
+    if (
+      completedSaved.current?.id === entryId &&
+      completedSaved.current?.revision === openingRevision
+    )
+      return;
+    completedSaved.current = null;
     abort();
     const { signal } = abortControllerRef.current;
-    void resolveRef.current("", false, false, entryId).then((result) => {
-      if (!signal.aborted)
+    if (downloadsSaved) setSavedResolution(undefined);
+    void resolveRef
+      .current("", false, downloadsSaved, entryId)
+      .then((result) => {
+        if (signal.aborted) return;
+        if (result === true)
+          completedSaved.current = { id: entryId, revision: openingRevision };
         setSavedResolution({
           revision: openingRevision,
           id: entryId,
-          available: result === true,
+          available: result !== false,
         });
-    });
+      });
     return abort;
-  }, [abort, abortControllerRef, entryId, openingRevision, savedArticleOnly]);
+  }, [
+    abort,
+    abortControllerRef,
+    downloadsSaved,
+    entryId,
+    openingRevision,
+    savedArticleOnly,
+  ]);
   const savedResult =
     savedArticleOnly &&
     savedResolution?.id === entryId &&
@@ -393,6 +435,35 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   // Wait for local lookup or ingestion before mounting a content reader.
   const isResolving = !savedArticleOnly && !!url && resolvedUrl !== url;
 
+  // Record the view each article opens in, so Back and Forward restore it after
+  // a default changes. An entry saved without a view keeps using the default.
+  const recordsDefault =
+    !!target &&
+    followsDefault &&
+    viewSettled &&
+    articleView !== defaultView &&
+    !(localHistoryReplay && articleView === undefined) &&
+    !isResolving &&
+    !(savedArticleOnly && !savedResult) &&
+    !isPdf &&
+    !pdfBlobUrl &&
+    !blocked;
+  useEffect(() => {
+    if (!recordsDefault) return;
+    setRecordedDefault((current) =>
+      current?.view === defaultView
+        ? current
+        : { target, openingRevision, view: defaultView }
+    );
+    replaceArticleView(defaultView);
+  }, [
+    recordsDefault,
+    target,
+    openingRevision,
+    defaultView,
+    replaceArticleView,
+  ]);
+
   return (
     <div ref={containerRef} className={cx(className, css.LayoutContainer)}>
       <div className={css.Layout}>
@@ -415,8 +486,10 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
             (url || entryId) && !isPdf && !blocked && viewReady
               ? {
                   value: htmlReaderView,
-                  onChange: (view) =>
-                    setPresentation({ target, openingFeedId, view }),
+                  onChange: (view) => {
+                    setRecordedDefault(undefined);
+                    replaceArticleView(view);
+                  },
                 }
               : undefined
           }
@@ -446,6 +519,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               key={readerRevision}
               htmlReaderView={htmlReaderView}
               savedArticle={savedArticleOnly ? savedArticle : undefined}
+              unsavedArticle={unsavedArticle}
               ref={articleReaderRef}
               onArticleOpened={onArticleOpened}
               onOpenInspector={indexing ? openAnnotationInspector : undefined}
