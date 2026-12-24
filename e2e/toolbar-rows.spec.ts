@@ -108,5 +108,34 @@ test("the article's actions are beside the window buttons in a drawer", async ({
   expect(
     (await page.getByTestId("article-view").boundingBox())!.x
   ).toBeGreaterThanOrEqual(82);
+  // Wider text, as with another font, shortens the status instead.
+  await page.addStyleTag({
+    content: "[data-testid=article-pane] * { letter-spacing: 0.06em; }",
+  });
+  expect(
+    (await page.getByTestId("article-view").boundingBox())!.x
+  ).toBeGreaterThanOrEqual(82);
   await expect(page.getByTestId("share")).toHaveCount(0);
+});
+
+test("the view selector shows its name wherever there is room", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await selectFilter(page, "all");
+  await openArticle(page, garden);
+  const view = page.getByTestId("article-view");
+  const name = view.getByText("Reader", { exact: true });
+  const icon = view.getByRole("combobox").locator("svg");
+  for (const [width, named] of [
+    [1440, true], // In a wide address bar.
+    [1100, true], // In a row of its own.
+    [900, true], // In a shorter one.
+    [623, true], // Beside the window buttons.
+    [320, false], // Beside them in the smallest window.
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(name, `${width}px`).toBeVisible({ visible: named });
+    await expect(icon, `${width}px`).toBeVisible({ visible: !named });
+  }
 });

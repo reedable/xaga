@@ -69,13 +69,17 @@
 .TrashStatus {
   font-size: 0.8125rem;
   margin-inline: 0.375rem 0.25rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* The capsule is 2.25rem tall and Restore 1.5rem, which leaves 0.375rem above and
    below; the end gets the same. The element selector outranks MUI's own
    `margin: 0` on the button, whatever order the stylesheets load in. */
-button.Restore {
+.AddressBar button.Restore,
+.ArticleActions button.Restore {
   margin-inline-end: 0.375rem;
 }
 
@@ -99,9 +103,19 @@ button.Restore {
   }
 }
 
+/* As tall as the line of text it replaces, so it is level with the chevrons. The
+   margins take back the blank sides of the icon, so it starts where the text
+   would. It ends a little earlier, because its straight edge looks closer to the
+   chevrons than a letter does. */
 .ArticleView .ArticleViewIcon {
-  display: none;
+  display: var(--view-icon, none);
   font-size: 1rem;
+  height: 1.25rem;
+  margin-inline: -0.1875rem -0.0625rem;
+}
+
+.ArticleViewLabel {
+  display: var(--view-name, inline);
 }
 
 /* The menu is as wide as its widest option, not the narrow field it opens from. */
@@ -109,32 +123,12 @@ button.Restore {
   width: max-content;
 }
 
-@container item-view (width < 32rem) {
-  /* As tall as the line of text it replaces, so it is level with the chevrons.
-     The margins take back the blank sides of the icon, so it starts where the
-     text would. It ends a little earlier, because its straight edge looks closer
-     to the chevrons than a letter does. */
-  .ArticleView .ArticleViewIcon {
-    display: block;
-    height: 1.25rem;
-    margin-inline: -0.1875rem -0.0625rem;
-  }
-
-  .ArticleViewLabel {
-    display: none;
-  }
-}
-
-/* Beside the window buttons, only the smallest windows are short of room. */
-@container drawer-actions (width < 16rem) {
-  .ArticleView .ArticleViewIcon {
-    display: block;
-    height: 1.25rem;
-    margin-inline: -0.1875rem -0.0625rem;
-  }
-
-  .ArticleViewLabel {
-    display: none;
+/* The view shows its name, or an icon when the row that holds it is short of
+   room. The address bar never is: the toolbar takes two rows first. */
+@container article-actions (width < 16rem) {
+  .ArticleView {
+    --view-icon: block;
+    --view-name: none;
   }
 }
 
@@ -146,6 +140,7 @@ button.Restore {
 }
 
 .ArticleActions {
+  container: article-actions / inline-size;
   flex-basis: 100%;
 
   /* The same space as above and below it makes its end concentric with the

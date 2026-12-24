@@ -598,8 +598,7 @@ opened the article from.
 Articles opened from **All Items** use the global default.
 
 Use the selector to the left of **Reload this page** in the article toolbar to switch between
-**Summary** and **Reader**. In narrow reading panes, the selector shows an icon
-for the current view. In the narrowest, the selector and the article's buttons move to a
+**Summary** and **Reader**. In the smallest windows, the selector shows an icon for the current view. In a narrow reading pane, the selector and the article's buttons move to a
 row below the address bar. When the article covers the list, they are at the top of the
 window, beside **Close article**. **Back** and **Forward** return to each article in the view
 you last used there, even if a default has changed since. Articles in history
