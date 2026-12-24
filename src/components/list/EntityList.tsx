@@ -15,6 +15,7 @@ import { ArticleContextMenu } from "./ArticleContextMenu";
 import { EntityListRow } from "./EntityListRow";
 import { useRowContextMenu } from "../sidebar/useRowContextMenu";
 import { useLocalDay } from "../../hooks/useLocalDay";
+import { DateGroupContextMenu } from "./DateGroupContextMenu";
 import { DateHeading } from "./DateHeading";
 import { groupByLocalDay, groupByVisitDay, isDateOrdered } from "./dateGroups";
 import { getEntityDate } from "../../utils/formatDate";
@@ -81,6 +82,11 @@ function getEmptyMessage(filter: CollectionFilter): string {
 export type StartupListStatus =
   | { kind: "checking" }
   | { kind: "update"; apply: () => void };
+
+/** Keeps the browser's own menu from opening where Xaga offers none. */
+const noContextMenu = {
+  onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
+};
 
 const checkingStartupList: StartupListStatus = { kind: "checking" };
 
@@ -587,17 +593,25 @@ export function EntityList({
   const [menuEntry, setMenuEntry] = useState<Entry>();
   const openedEntry = articleMenu.opened?.value;
   if (openedEntry && openedEntry !== menuEntry) setMenuEntry(openedEntry);
-  // Annotations have no read status, and an article in Trash cannot change.
-  const unreadThroughEntry = menuEntry
-    ? displayEntities
-        .slice(
-          0,
-          displayEntities.findIndex(({ id }) => id === menuEntry.id) + 1
-        )
-        .filter(isEntry)
-        .filter((entry) => entry.isUnread && !isInTrash(entry))
-        .map(({ id }) => id)
-    : [];
+  // The menu of a date heading opens for the first row below the heading.
+  const dateMenu = useRowContextMenu<string>();
+  const firstRowOfGroup = (index: number) =>
+    displayEntities[
+      dateGroups!.slice(0, index).reduce((sum, { count }) => sum + count, 0)
+    ].id;
+  /**
+   * The unread articles above a row, and the row's own when `inclusive`.
+   * Annotations have no read status, and an article in Trash cannot change.
+   */
+  const unreadAbove = (id: string | undefined, inclusive = false) => {
+    const index = displayEntities.findIndex((entity) => entity.id === id);
+    if (index < 0) return [];
+    return displayEntities
+      .slice(0, inclusive ? index + 1 : index)
+      .filter(isEntry)
+      .filter((entry) => entry.isUnread && !isInTrash(entry))
+      .map((entry) => entry.id);
+  };
 
   const renderRow = (entity: (typeof displayEntities)[number]) => (
     <EntityListRow
@@ -606,7 +620,7 @@ export function EntityList({
       contextMenu={
         isEntry(entity) && !isInTrash(entity)
           ? articleMenu.bind(entity)
-          : undefined
+          : noContextMenu
       }
       selected={selectedEntityId === entity.id}
       rowRef={(node) => {
@@ -765,7 +779,14 @@ export function EntityList({
             className={css.List}
             groupCounts={dateGroups.map(({ count }) => count)}
             groupContent={(index) => (
-              <DateHeading label={dateGroups[index].label} />
+              <DateHeading
+                label={dateGroups[index].label}
+                contextMenu={
+                  index > 0
+                    ? dateMenu.bind(firstRowOfGroup(index))
+                    : noContextMenu
+                }
+              />
             )}
             {...liveAnchorProps}
             rangeChanged={handleLiveRange}
@@ -792,11 +813,16 @@ export function EntityList({
         </div>
       )}
 
+      <DateGroupContextMenu
+        menu={dateMenu}
+        unreadAbove={unreadAbove(dateMenu.opened?.value)}
+        onMarkRead={(ids) => void markEntriesRead(ids)}
+      />
       {menuEntry && (
         <ArticleContextMenu
           entry={menuEntry}
           menu={articleMenu}
-          unreadThroughEntry={unreadThroughEntry}
+          unreadThroughEntry={unreadAbove(menuEntry.id, true)}
           onMarkRead={(ids) => void markEntriesRead(ids)}
           onMarkUnread={(id) => void markEntryUnread(id)}
         />

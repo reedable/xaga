@@ -151,3 +151,64 @@ test("indexing off leaves out Favorites", async ({ page, context }) => {
   await expect(page.getByRole("menuitem")).toHaveCount(2);
   await expect(item(page, "article-favorite")).toHaveCount(0);
 });
+
+test("a date heading marks only what is above it, and the first has no menu", async ({
+  page,
+  context,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-24T12:00:00Z") });
+  const settings = await context.newPage();
+  await settings.goto("/?window=settings");
+  await waitForCaptureReady(settings);
+  await control(settings, "switch", "reading-history").check();
+  await settings.evaluate(
+    (visits) =>
+      localStorage.setItem("capture-history-visits", JSON.stringify(visits)),
+    [
+      { entryId: "garden", visitedAt: "2026-12-24T09:00:00.000Z" },
+      { entryId: "water", visitedAt: "2026-12-23T09:00:00.000Z" },
+      { entryId: "wood", visitedAt: "2026-12-22T09:00:00.000Z" },
+    ]
+  );
+  await settings.close();
+  await startCapture(page);
+  await selectFilter(page, "unread");
+  await expect(unreadCount(page)).toHaveAttribute("data-collection-count", "2");
+  await selectFilter(page, "all");
+  await control(page, "button", "sidebar-history-toggle").click();
+  await control(page, "button", "history:lastSevenDays").click();
+  const headings = page
+    .getByTestId("entity-list-scroller")
+    .getByRole("heading", { level: 3 });
+  await expect(headings).toHaveCount(3);
+  const markAbove = item(page, "date-group-mark-above-read");
+  const readLabel = async (title: string) => {
+    await articleButton(page, title).click({ button: "right" });
+    const toggle = item(page, "article-toggle-read");
+    const label = await toggle.textContent();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    return label;
+  };
+  const unreadLabel = await readLabel(garden);
+  expect(await readLabel(water)).toBe(unreadLabel);
+
+  await headings.nth(0).click({ button: "right" });
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  await headings.nth(1).click({ button: "right" });
+  await markAbove.click();
+  await expect.poll(() => readLabel(garden)).not.toBe(unreadLabel);
+  expect(await readLabel(water)).toBe(unreadLabel);
+
+  // Everything above it is read, so there is nothing left to mark.
+  await headings.nth(1).click({ button: "right" });
+  await expect(markAbove).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(headings.nth(1)).toBeFocused();
+
+  await headings.nth(2).click({ button: "right" });
+  await markAbove.click();
+  await expect.poll(() => readLabel(water)).not.toBe(unreadLabel);
+  await expectNothingOpened(page);
+});

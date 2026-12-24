@@ -140,7 +140,9 @@ You can also change an article without opening it. Right-click it in the list,
 Control-click it, or focus it and press the Menu key or **Shift+F10**. Choose **Mark
 as Read** or **Mark as Unread** to change its status. Choose **Mark This and Above as
 Read** when you have caught up to an article: it marks that article and every
-article above it in the list, including those you have scrolled past.
+article above it in the list, including those you have scrolled past. In a list
+grouped by date, right-click a date and choose **Mark Above as Read** to mark
+everything above that date. The first date has nothing above it, so it has no menu.
 
 If another editor changes an article or Topic file while Xaga is saving it,
 Xaga keeps the other editor’s change and tells you the save was rejected. Xaga

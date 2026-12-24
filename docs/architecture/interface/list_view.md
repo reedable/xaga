@@ -125,6 +125,12 @@ Sidebar collection does, without selecting or opening the article. It offers:
 A read-only library disables every item. Annotations, articles in Trash, and the
 saved startup list have no context menu.
 
+A date heading opens a menu with **Mark Above as Read**, which marks the unread
+articles above the heading and none below it (`DateGroupContextMenu.tsx`). The first
+heading has nothing above it and has no menu. The heading is still not a tab stop.
+From the keyboard, **Mark This and Above as Read** on the last article above the
+heading makes the same change.
+
 ## Date groups
 
 A ListView ordered newest first by effective date groups its rows by calendar

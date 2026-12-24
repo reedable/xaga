@@ -233,7 +233,8 @@ rename does.
 
 `e2e/article-context-menu.spec.ts` opens an article's context menu by pointer and
 keyboard and performs each item without opening the article. It covers a partial
-save failure, annotations, Trash, a read-only library, and indexing off.
+save failure, annotations, Trash, a read-only library, and indexing off. It also
+marks the articles above a date heading and checks that the first has no menu.
 
 `e2e/library-filter.spec.ts` sets the library filter to a tag and to a word, and
 checks the Collections that remain, their numbers, the list each opens, and
