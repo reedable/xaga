@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { pinKey } from "../../pins";
 import { type ShortcutNode } from "../../utils/projectPinTree";
 import { Refresh, SettingsOutlined } from "@mui/icons-material";
 import {
   Collapse,
+  Fade,
   ListItemIcon,
   ListSubheader,
   MenuItem,
@@ -17,6 +18,9 @@ import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import { isEntry, isTopic } from "../../types";
 import cx from "../../utils/cx";
 import MissingShortcutsButton from "../sidebar/MissingShortcutsButton";
+import SidebarAddControl, {
+  type AddActions,
+} from "../sidebar/SidebarAddControl";
 import SidebarToggle from "../sidebar/SidebarToggle";
 import { TagActions } from "../TagActions";
 import { useRowContextMenu } from "../sidebar/useRowContextMenu";
@@ -33,9 +37,10 @@ import {
   shortcutIcon,
 } from "../collectionIcons";
 import Dropdown from "../Dropdown";
-import { ToolbarCapsule, ToolbarCircleButton } from "../ToolbarControls";
+import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import css from "./EntityList.module.css";
 import TopicSortButton from "./TopicSortButton";
+import { TravelingTitle } from "./TravelingTitle";
 
 import type { useEntityListData } from "./useEntityListData";
 
@@ -48,6 +53,7 @@ type HeaderProps = {
   headerRef: React.Ref<HTMLDivElement>;
   readOnly: boolean;
   isSelectableHeader: boolean;
+  addActions: AddActions;
   /** The Edit button's name and action; none when nothing can be edited. */
   edit: { label: string; run: () => void } | undefined;
   headerOpen: boolean;
@@ -61,6 +67,7 @@ export function EntityListHeader({
   headerRef,
   readOnly,
   isSelectableHeader,
+  addActions,
   edit,
   headerOpen,
   setHeaderOpen,
@@ -68,9 +75,19 @@ export function EntityListHeader({
   handleCollectionChange,
 }: HeaderProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
-  // The heading and the selector differ in height. One collapses as the other
-  // expands, so the header changes height instead of jumping.
+  // The library's buttons and the selector take the Sidebar's place, so they open
+  // and close with it. The collection's buttons stay at the end of the row.
   const collapse = { ...useLayoutMotion(), unmountOnExit: true };
+  const headingRef = useRef<HTMLDivElement>(null);
+  const selectorRef = useRef<HTMLDivElement>(null);
+  // The title travels between the heading and the selector as they change places.
+  const [wasSelectable, setWasSelectable] = useState(isSelectableHeader);
+  const [traveling, setTraveling] = useState(false);
+  if (wasSelectable !== isSelectableHeader) {
+    setWasSelectable(isSelectableHeader);
+    setTraveling(collapse.timeout > 0);
+  }
+  const arrive = useCallback(() => setTraveling(false), []);
   const {
     selectedScope,
     tagIds,
@@ -110,32 +127,36 @@ export function EntityListHeader({
     </ListItemIcon>
   );
 
-  const sortButton = (isTopic(selectedScope) || data.topicId) && (
-    <TopicSortButton
-      className={css.SortButton}
-      value={topicSort}
-      onChange={setTopicSort}
-      relevanceUnavailable={
-        semanticReady
-          ? undefined
-          : initializing
-            ? "Relevance ranking is initializing."
-            : "Relevance ranking is unavailable."
-      }
-    />
-  );
-
-  const capsuleEditButton = edit && (
-    <IconButton
-      title={edit.label}
-      aria-label={edit.label}
-      className={css.EditButton}
-      data-testid="edit-collection"
-      size="large"
-      onClick={edit.run}
-    >
-      <SettingsOutlined fontSize="small" />
-    </IconButton>
+  // What acts on the open collection.
+  const collectionButtons = (
+    <ToolbarButtonGroup className={css.CollectionButtons}>
+      {(isTopic(selectedScope) || data.topicId) && (
+        <TopicSortButton
+          className={css.SortButton}
+          value={topicSort}
+          onChange={setTopicSort}
+          relevanceUnavailable={
+            semanticReady
+              ? undefined
+              : initializing
+                ? "Relevance ranking is initializing."
+                : "Relevance ranking is unavailable."
+          }
+        />
+      )}
+      {edit && (
+        <IconButton
+          title={edit.label}
+          aria-label={edit.label}
+          className={css.EditButton}
+          data-testid="edit-collection"
+          size="large"
+          onClick={edit.run}
+        >
+          <SettingsOutlined fontSize="small" />
+        </IconButton>
+      )}
+    </ToolbarButtonGroup>
   );
 
   function shortcutOptions(
@@ -185,78 +206,68 @@ export function EntityListHeader({
       tabIndex={-1}
       data-testid="entity-list-header"
     >
-      <div className={cx(css.HeadingWrapper)}>
-        <Collapse {...collapse} in={!isSelectableHeader}>
-          <div className={css.HeadingRow} inert={isSelectableHeader}>
-            <Typography
-              data-testid="all-items"
-              className={css.Heading}
-              component="div"
-              color="text.secondary"
-              variant="overline"
-              sx={{ userSelect: "none" }}
-            >
-              {selectedScope?.title ?? "All items"}
-            </Typography>
-
-            {sortButton ? (
-              <ToolbarCapsule className={css.HeadingButtons}>
-                {sortButton}
-                {capsuleEditButton}
-              </ToolbarCapsule>
-            ) : (
-              edit && (
-                <ToolbarCircleButton
-                  title={edit.label}
-                  aria-label={edit.label}
-                  className={css.EditButton}
-                  data-testid="edit-collection"
-                  onClick={edit.run}
-                >
-                  <SettingsOutlined fontSize="small" />
-                </ToolbarCircleButton>
-              )
-            )}
+      <div className={cx(css.HeadingWrapper, traveling && css.Traveling)}>
+        <div className={css.HeadingRow}>
+          <div className={css.HeadingSpace}>
+            <Fade {...collapse} in={!isSelectableHeader}>
+              <Typography
+                ref={headingRef}
+                data-testid="all-items"
+                className={css.Heading}
+                component="div"
+                color="text.secondary"
+                variant="overline"
+                sx={{ userSelect: "none" }}
+              >
+                {selectedScope?.title ?? "All items"}
+              </Typography>
+            </Fade>
           </div>
-        </Collapse>
+
+          <ToolbarButtonGroup
+            show={isSelectableHeader}
+            className={css.ButtonGroup}
+          >
+            <SidebarAddControl className={css.AddButton} actions={addActions} />
+
+            <span
+              title={
+                readOnly && tagIds === undefined && !smartFolderId
+                  ? "This library is read-only"
+                  : "Refresh library"
+              }
+              className={css.RefreshControl}
+            >
+              <IconButton
+                className={cx(
+                  css.RefreshButton,
+                  refreshSpin && css.RefreshLoading
+                )}
+                size="large"
+                data-testid="refresh-collection"
+                aria-label="Refresh library"
+                disabled={
+                  tagIds === undefined &&
+                  ((readOnly && !smartFolderId) || refreshSpin || loadingFeeds)
+                }
+                onClick={handleRefresh}
+              >
+                <Refresh fontSize="small" />
+              </IconButton>
+            </span>
+
+            <SidebarToggle className={css.ToggleButton} />
+          </ToolbarButtonGroup>
+
+          {collectionButtons}
+        </div>
 
         <Collapse {...collapse} in={isSelectableHeader}>
-          <div className={css.HeadingControl} inert={!isSelectableHeader}>
-            <ToolbarCapsule className={css.ButtonGroup}>
-              {sortButton}
-              {capsuleEditButton}
-
-              <span
-                title={
-                  readOnly && tagIds === undefined && !smartFolderId
-                    ? "This library is read-only"
-                    : "Refresh library"
-                }
-                className={css.RefreshControl}
-              >
-                <IconButton
-                  className={cx(
-                    css.RefreshButton,
-                    refreshSpin && css.RefreshLoading
-                  )}
-                  size="large"
-                  data-testid="refresh-collection"
-                  aria-label="Refresh library"
-                  disabled={
-                    tagIds === undefined &&
-                    ((readOnly && !smartFolderId) ||
-                      refreshSpin ||
-                      loadingFeeds)
-                  }
-                  onClick={handleRefresh}
-                >
-                  <Refresh fontSize="small" />
-                </IconButton>
-              </span>
-
-              <SidebarToggle className={css.ToggleButton} />
-            </ToolbarCapsule>
-
+          <div
+            ref={selectorRef}
+            className={css.HeadingControl}
+            inert={!isSelectableHeader}
+          >
             <Dropdown<string[]>
               large
               className={css.CollectionSelect}
@@ -385,6 +396,17 @@ export function EntityListHeader({
             {indexing && <MissingShortcutsButton targets={missingPins} />}
           </div>
         </Collapse>
+
+        {/* After the texts it measures, which are in place by the time it is. */}
+        {traveling && (
+          <TravelingTitle
+            title={selectedScope?.title ?? "All items"}
+            toSelector={isSelectableHeader}
+            headingRef={headingRef}
+            selectorRef={selectorRef}
+            onArrive={arrive}
+          />
+        )}
       </div>
     </div>
   );

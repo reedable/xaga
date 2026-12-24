@@ -12,6 +12,7 @@ import { EditTagDialogs } from "../EditTagDialogs";
 import EditHistoryDialog from "../dialogs/EditHistoryDialog";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { EntityListRow } from "./EntityListRow";
+import type { AddActions } from "../sidebar/SidebarAddControl";
 import { useLocalDay } from "../../hooks/useLocalDay";
 import { DateHeading } from "./DateHeading";
 import { groupByLocalDay, groupByVisitDay, isDateOrdered } from "./dateGroups";
@@ -88,6 +89,7 @@ type EntityListProps = {
   /** Saved with the startup view; the Sidebar renders the panel. */
   className?: string;
   isSelectableHeader: boolean;
+  addActions: AddActions;
   onEditFeed: (feed: Feed) => void;
   onEditTopic: (topic: Topic) => void;
   onEditSite?: (site: Site) => void;
@@ -100,6 +102,7 @@ export function EntityList({
   filter,
   className,
   isSelectableHeader,
+  addActions,
   onEditFeed,
   onEditTopic,
   onEditSite,
@@ -609,6 +612,7 @@ export function EntityList({
         headerRef={headerRef}
         readOnly={readOnly}
         isSelectableHeader={isSelectableHeader}
+        addActions={addActions}
         edit={edit}
         headerOpen={headerOpen}
         setHeaderOpen={setHeaderOpen}

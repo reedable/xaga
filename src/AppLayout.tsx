@@ -37,7 +37,12 @@ import {
 } from "./components/list/EntityList";
 import { saveNewFeedList } from "./components/list/newFeedList";
 import { useRestoreStartupView } from "./components/list/useRestoreStartupView";
+import FolderDialog, {
+  type FolderDraft,
+} from "./components/dialogs/FolderDialog";
 import SmartFolderDialog from "./components/dialogs/SmartFolderDialog";
+import { useSmartFolders } from "./providers/SmartFoldersContext";
+import type { AddActions } from "./components/sidebar/SidebarAddControl";
 import { useHistoryNavigation } from "./providers/HistoryNavigationContext";
 import { ColumnResizeHandle } from "./components/ColumnResizeHandle";
 import { SearchPanel } from "./components/search/SearchPanel";
@@ -185,6 +190,42 @@ export function AppLayout({
   const [editingSite, setEditingSite] = useState<Site | null>(null);
   const [editingFeed, setEditingFeed] = useState<Feed | null>(null);
   const [isAddingFeed, setIsAddingFeed] = useState(false);
+  const [newFolder, setNewFolder] = useState<FolderDraft>();
+  const { setEditing: setEditingSmartFolder } = useSmartFolders();
+  const addActions: AddActions = {
+    feeds: [
+      {
+        testId: "add-feed",
+        label: "New Feed…",
+        run: () => setIsAddingFeed(true),
+      },
+    ],
+    topics: [
+      {
+        testId: "add-topic",
+        label: "New Topic…",
+        run: () => setIsAddingTopic(true),
+      },
+    ],
+    favorites: [
+      {
+        testId: "create-folder",
+        label: "New Folder…",
+        run: () => {
+          setNewFolder({ parent: null, title: "" });
+          setExpandedList?.("SHORTCUTS");
+        },
+      },
+      {
+        testId: "create-smart-folder",
+        label: "New Smart Folder…",
+        run: () => {
+          setEditingSmartFolder(null);
+          setExpandedList?.("SHORTCUTS");
+        },
+      },
+    ],
+  };
 
   const { requestTopics, createTopic, saveTopic, reloadTopic, deleteTopic } =
     useTopics(abortControllerRef);
@@ -349,8 +390,7 @@ export function AppLayout({
                 historyYears={
                   readingHistory?.enabled ? readingHistory.years : undefined
                 }
-                onAddFeed={() => setIsAddingFeed(true)}
-                onAddTopic={() => setIsAddingTopic(true)}
+                addActions={addActions}
                 onEditFeed={setEditingFeed}
                 onEditTopic={setEditingTopic}
                 onEditSite={setEditingSite}
@@ -380,6 +420,7 @@ export function AppLayout({
               filter={filter}
               className={css.EntityList}
               isSelectableHeader={autoHideSidebar || !showSidebar}
+              addActions={addActions}
               onEditFeed={setEditingFeed}
               onEditTopic={setEditingTopic}
               onEditSite={setEditingSite}
@@ -476,6 +517,8 @@ export function AppLayout({
           site={editingSite}
           onClose={() => setEditingSite(null)}
         />
+
+        <FolderDialog draft={newFolder} onChange={setNewFolder} />
 
         <EditFeedDialog
           open={editingFeed !== null || isAddingFeed}

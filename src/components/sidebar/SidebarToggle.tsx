@@ -44,7 +44,8 @@ export default function SidebarToggle({ className }: { className?: string }) {
       !button.current?.closest("[inert]")
     ) {
       focusHandoff = undefined;
-      button.current?.focus();
+      // The group may still be opening, and scrolling it would shift its buttons.
+      button.current?.focus({ preventScroll: true });
     }
   }, [showSidebar]);
 
