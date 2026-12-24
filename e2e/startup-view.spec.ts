@@ -12,10 +12,14 @@ test("restores a saved viewport and opens the current article before readiness",
   await page.goto("/?scenario=startup-view-saved");
   await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
   await expect(page.getByText("Updating…", { exact: true })).toBeVisible();
-  const sort = page.getByRole("combobox", { name: "Topic sort" });
-  await expect(sort).toHaveText("Sort by most recent");
-  await expect(sort).toHaveAttribute("aria-disabled", "true");
-  await expect(sort).toHaveAccessibleDescription(/initializing/);
+  const sort = control(page, "button", "topic-sort");
+  const relevant = control(page, "menuitemradio", "topic-sort-similarity");
+  const recent = control(page, "menuitemradio", "topic-sort-timestamp");
+  await sort.click();
+  await expect(recent).toBeChecked();
+  await expect(relevant).toBeDisabled();
+  await expect(relevant).toHaveAccessibleDescription(/\S/);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Saved garden row" }).click();
   await expect(page.locator("iframe").first()).toBeVisible();
   await page.getByRole("button", { name: "Stale saved row" }).click();
@@ -23,8 +27,11 @@ test("restores a saved viewport and opens the current article before readiness",
     page.getByText("This saved article is unavailable.")
   ).toBeVisible();
   await finishStartup(page);
-  await expect(sort).toBeEnabled();
-  await expect(sort).toHaveText("Sort by most recent");
+  await sort.click();
+  await expect(relevant).toBeEnabled();
+  await expect(relevant).toHaveAccessibleDescription("");
+  await expect(recent).toBeChecked();
+  await page.keyboard.press("Escape");
   const update = page.getByRole("button", { name: "Show updated list" });
   await expect(update).toBeVisible();
   await expect(page.getByText("Saved view", { exact: true })).toBeVisible();

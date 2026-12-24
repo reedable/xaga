@@ -1,0 +1,6 @@
+/* Under the item it explains, level with the item's label. */
+.Reason {
+  color: var(--text-secondary);
+  display: block;
+  padding: 0 1rem 0.25rem 1.5rem;
+}

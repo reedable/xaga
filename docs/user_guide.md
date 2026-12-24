@@ -54,7 +54,7 @@ Choose **Turn off indexing** to decline for this library. In a read-only
 session, **Not now** dismisses the prompt for the session and keeps the saved
 preference. To offer the download again, turn on **Index documents** in
 **Settings → General**. Semantic search, related items, and the Topic sort
-**Sort by most relevant** become available after installation and initialization
+**Most Relevant** become available after installation and initialization
 succeed. During setup, Xaga shows download bytes when available,
 then reports verification and installation separately. If setup fails, open
 **Details** for the reported error. **Download diagnostics** opens the recent
@@ -142,12 +142,12 @@ tries to reload the affected open view so you can review the saved content
 before trying again.
 
 Lists ordered newest first group their rows under date headings. This covers
-Feeds, Sites, All items, Tags, Smart Folders, and Topics with **Sort by most
-recent**. A heading shows the local calendar day, with the year when it is not
+Feeds, Sites, All items, Tags, Smart Folders, and Topics sorted by **Most
+Recent**. A heading shows the local calendar day, with the year when it is not
 the current year, and stays at the top of the list until the next day's heading
-replaces it. Items without a usable date appear last under **Undated**. Choosing
-**Sort by most relevant** in a Topic removes the headings, and choosing **Sort by
-most recent** restores them. Reading History, Trash, and an article's own list
+replaces it. Items without a usable date appear last under **Undated**. Sorting
+a Topic by **Most Relevant** removes the headings, and sorting it by **Most
+Recent** restores them. Reading History, Trash, and an article's own list
 keep their usual presentation. Screen readers announce each date heading in
 reading order, and keyboard focus moves between items only.
 
@@ -275,8 +275,9 @@ To create a Topic, click **New**, the **+** at the top of the sidebar, and choos
 Topic, you can open it, revise your draft, or create a separate Topic.
 
 Select a Topic in the sidebar to browse articles and annotations that match
-its similarity threshold. Choose **Sort by most relevant** to put the closest
-matches first, or **Sort by most recent** to order them by date. Use tags
+its similarity threshold. Click the **Sort** button at the top of the list, then
+choose **Most Relevant** to put the closest matches first, or **Most Recent** to
+order them by date. A checkmark shows the current order. Use tags
 on articles and annotations you want to retrieve by a label you choose.
 
 To browse from an open article or annotation, choose **Topics** in its
