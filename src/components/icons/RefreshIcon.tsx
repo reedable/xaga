@@ -2,13 +2,14 @@ import type { IconProps } from "./Icon";
 import { Outline } from "./Outline";
 
 /** The reload arrow of Safari's address bar. From the top of the circle, the
- *  line runs straight to the arrowhead. The symbol is centered with its
- *  arrowhead, so the circle is lower than the middle. */
+ *  line runs straight to the arrowhead. The circle is lower than the middle, to
+ *  leave room for the arrowhead, but not so low that it sinks below the icons
+ *  beside it. */
 export function RefreshIcon(props: IconProps) {
   return (
     <Outline {...props}>
-      <path d="M18.5 13.56A6.5 6.5 0 1 1 12 7.06h3.2" />
-      <path d="m12.1 3.96 3.1 3.1-3.1 3.1" />
+      <path d="M18.5 12.96A6.5 6.5 0 1 1 12 6.46h3.2" />
+      <path d="m12.1 3.36 3.1 3.1-3.1 3.1" />
     </Outline>
   );
 }

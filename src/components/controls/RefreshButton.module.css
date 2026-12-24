@@ -3,10 +3,10 @@
   flex-shrink: 0;
 }
 
-/* The icon is centered with its arrowhead, so the circle that it turns around is
-   lower than the middle: 13.56 of 24 units down. */
+/* The arrowhead is above the circle, so the circle that the icon turns around is
+   lower than the middle: 12.96 of 24 units down. */
 .Icon {
-  transform-origin: 50% 56.5%;
+  transform-origin: 50% 54%;
 }
 
 .Turning {
@@ -30,6 +30,6 @@
      `rotate`, so it moves straight up. */
   .Turning {
     animation: turn 1s linear infinite;
-    translate: 0 -6.5%;
+    translate: 0 -4%;
   }
 }
