@@ -129,7 +129,7 @@ export default function MissingShortcutDialog({
           disabled={busy || readOnly}
           onClick={() => void remove()}
         >
-          Remove Favorite
+          Remove from Favorites
         </Button>
         <Button
           data-testid="retry"

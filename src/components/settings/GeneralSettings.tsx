@@ -302,7 +302,7 @@ function ReadingHistorySetting() {
           }
           onClick={() => setConfirmClear(true)}
         >
-          Clear History
+          Clear History…
         </Button>
       </SettingsRow>
       <AlertDialog
@@ -312,7 +312,8 @@ function ReadingHistorySetting() {
         <DialogTitle>Clear reading history?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Remove this library’s saved reading visits and Back/Forward history.
+            This library’s saved reading visits and Back/Forward history will be
+            deleted. You can’t undo this action.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -320,7 +321,6 @@ function ReadingHistorySetting() {
             Cancel
           </Button>
           <Button
-            variant="destructive"
             disabled={pending || readOnly}
             data-testid="confirm-clear-reading-history"
             onClick={() => void clear()}

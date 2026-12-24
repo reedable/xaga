@@ -118,9 +118,7 @@ export function EntityListHeader({
   type TagOption = (typeof tagOptions)[number];
   const tagMenu = useRowContextMenu<TagOption>();
   // The menu's dialogs outlive the menu itself, so keep the tag they act on.
-  const [menuTag, setMenuTag] = useState<TagOption>();
-  if (tagMenu.opened && tagMenu.opened.value !== menuTag)
-    setMenuTag(tagMenu.opened.value);
+  const menuTag = tagMenu.latestValue;
   const withIcon = (Icon: React.ElementType) => (
     <ListItemIcon>
       <Icon />

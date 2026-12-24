@@ -171,6 +171,12 @@ it("keeps failed mutations visible and disables organization in read-only mode",
   const error = new Error("failed save");
   mocks.organizePins.mockRejectedValueOnce(error);
   await groupAction("Research", "remove-node");
+  expect(mocks.organizePins).not.toHaveBeenCalled();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="confirm-delete"]')!
+      .click()
+  );
   expect(mocks.pushError).toHaveBeenCalledWith(error);
   expect(container.textContent).toContain("Research");
   mocks.readOnly = true;
@@ -289,6 +295,12 @@ it.each<PinTarget>([
       "remove-node",
     ]);
     await click(items[1]);
+    if ((reference.type as string) === "smart-folder") {
+      expect(mocks.setPin).not.toHaveBeenCalled();
+      await click(
+        document.querySelector<HTMLElement>('[data-testid="confirm-delete"]')!
+      );
+    }
     expect(mocks.setPin).toHaveBeenCalledWith(reference, false);
     expect(mocks.organizePins).not.toHaveBeenCalled();
   }

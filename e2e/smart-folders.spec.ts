@@ -72,6 +72,7 @@ test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
 
   await folderShortcut(page).click();
   await folderAction(page, "remove-node");
+  await control(page, "button", "confirm-delete").click();
   await expect(folderShortcut(page)).toHaveCount(0);
   await expect(control(page, "button", "all-items")).toHaveAttribute(
     "aria-current",
@@ -124,6 +125,7 @@ test("Topics and Tags match all or at least one of the selected", async ({
     ).toBeChecked();
     await control(page.getByRole("dialog"), "button", "cancel").click();
     await folderAction(page, "remove-node");
+    await control(page, "button", "confirm-delete").click();
     await expect(folderShortcut(page)).toHaveCount(0);
   }
 });
@@ -169,7 +171,7 @@ test("deleting a referenced Tag removes it from the folder's criteria", async ({
   await expect(impact).toContainText(name);
   // The folder's only criterion is the Tag, so the folder will list everything.
   await expect(impact.getByTestId("smart-folder-emptied")).toContainText(name);
-  await control(confirmation, "button", "delete").click();
+  await control(confirmation, "button", "confirm-delete").click();
 
   await expect(page.getByTestId("smart-folder-error")).toHaveCount(0);
   await control(page, "button", "sidebar-shortcuts-toggle").click();
@@ -195,6 +197,7 @@ test("Back skips a history entry for a removed Smart Folder", async ({
   await selectFilter(page, "all");
   await rows.nth(1).click();
   await folderAction(page, "remove-node");
+  await control(page, "button", "confirm-delete").click();
 
   await page.goBack();
   await expect
@@ -216,7 +219,7 @@ test("deleting a referenced Topic warns before removing it", async ({
   await control(page, "button", "edit-collection").click();
   await control(page.getByRole("dialog"), "button", "delete").click();
   await expect(page.getByTestId("smart-folder-impact")).toContainText(name);
-  await control(page, "button", "confirm-delete-topic").click();
+  await control(page, "button", "confirm-delete").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -265,4 +268,30 @@ test("the unread count follows reading status", async ({ page }) => {
     .first()
     .click();
   await expect.poll(() => count.textContent()).not.toBe(before);
+});
+
+test("a favorite's menu keeps its items as it fades out", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await control(await openCreation(page), "button", "save").click();
+  await folderShortcut(page).click({ button: "right" });
+  await expect(page.getByTestId("remove-node")).toBeVisible();
+  const { open, fading } = await page.evaluate(async () => {
+    const items = () =>
+      [...document.querySelectorAll('[role="menuitem"]')]
+        .map((item) => item.textContent)
+        .join("|");
+    const open = items();
+    document.querySelector<HTMLElement>('[data-testid="remove-node"]')!.click();
+    const fading: string[] = [];
+    for (;;) {
+      await new Promise(requestAnimationFrame);
+      const now = items();
+      if (!now) return { open, fading };
+      fading.push(now);
+    }
+  });
+  // At least one frame shows the closing menu, and none shows other items.
+  expect(fading.length).toBeGreaterThan(0);
+  expect(new Set(fading)).toEqual(new Set([open]));
+  await expect(control(page, "button", "confirm-delete")).toBeVisible();
 });

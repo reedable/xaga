@@ -23,7 +23,8 @@
 
 ## UI copy
 
-Distinguish operations as well as nouns. Removing a shortcut does not delete its
+Distinguish operations as well as nouns. [Destructive actions](../interface/destructive_actions.md)
+defines Delete, Remove, and Move. Removing a shortcut does not delete its
 destination. Removing a tag from one article does not delete the tag definition.
 Saved includes tagged, bookmarked, and annotated articles, plus annotations as
 independent results within the current list. Name the specific Xaga object the
@@ -35,6 +36,23 @@ title style for the visible text of buttons and menu items, sentence case for
 tooltips and other labels. “library” is a common noun, so sentence-case text keeps
 it lowercase except at the start: **Refresh library**, **Search library…**. In
 title case it is capitalized like any noun: **Switch Library**.
+
+### Ellipses
+
+An ellipsis says that something is still to come.
+
+| Text                                                | Ellipsis | Example           |
+| --------------------------------------------------- | -------- | ----------------- |
+| A command that needs another step before it acts    | Yes      | **Edit Feed…**    |
+| A command that acts immediately                     | No       | **Move to Trash** |
+| Progress that is still under way                    | Yes      | “Loading tags…”   |
+| A placeholder, which describes what a field accepts | No       | “Enter URL”       |
+
+The rule for commands is
+[Apple's](https://developer.apple.com/design/human-interface-guidelines/menus). Apple
+states none for placeholders, but nearly all of those in its apps have no ellipsis.
+
+Type the ellipsis character (…), not three periods.
 
 ## Related conventions
 

@@ -436,13 +436,13 @@ off it offers only **New Feed…**. The context menus of the Shortcuts, Topics, 
 Feeds headers offer the actions of their own section. The Sites, Tags, and History
 headers have no menu.
 Each group has a context menu with **New Folder…**, **Rename Folder…**,
-**Move to…**, and **Remove Folder**. A secondary click, Control-click, or the
+**Move to…**, and **Delete Folder…**, which asks first. A secondary click, Control-click, or the
 Menu key or Shift+F10 on the focused row opens it at the pointer or the row, and
 closing it returns focus to the row. The row has no actions button, and its
 unread count stays visible. Move to… offers the root and eligible groups
 as a keyboard alternative to drag and drop. Moving by drop into a collapsed
 group expands it. Individual shortcuts use the same menu with **Move
-to…** and **Remove Favorite**. Feed, Topic, and Site shortcuts add **Edit Feed…**, **Edit Topic…**, or **Site Settings…**, which opens that item's form, and a Smart Folder adds **Edit Smart Folder…**, or **View Criteria…** in a read-only library. Removing a shortcut only
+to…** and **Remove from Favorites**. Feed, Topic, and Site shortcuts add **Edit Feed…**, **Edit Topic…**, or **Site Settings…**, which opens that item's form, and a Smart Folder adds **Edit Smart Folder…**, or **View Criteria…** in a read-only library, and has **Delete Smart Folder…** in place of **Remove from Favorites**. Removing a shortcut only
 unpins its target. Organization preserves the
 open list and reading pane; read-only libraries can navigate and expand but
 cannot change the tree.

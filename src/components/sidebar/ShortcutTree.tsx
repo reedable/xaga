@@ -43,6 +43,7 @@ import cx from "../../utils/cx";
 import css from "./ShortcutTree.module.css";
 import HighlightedName from "./HighlightedName";
 import Dropdown from "../Dropdown";
+import DeleteAlert from "../dialogs/DeleteAlert";
 import FolderDialog, { type FolderDraft } from "../dialogs/FolderDialog";
 import { useRowContextMenu } from "./useRowContextMenu";
 
@@ -84,10 +85,13 @@ export default function ShortcutTree({
   const [folderDraft, setFolderDraft] = useState<FolderDraft>();
 
   const [moveDialog, setMoveDialog] = useState<ShortcutNode>();
+  const [deletion, setDeletion] = useState<ShortcutNode>();
   const [conflict, setConflict] = useState<string>();
   const [destination, setDestination] = useState("");
   const rowMenu = useRowContextMenu<ShortcutNode>();
+  // Undefined once the menu closes, so a second click as it fades does nothing.
   const actionMenu = rowMenu.opened?.value;
+  const menuNode = rowMenu.latestValue;
 
   useEffect(() => {
     let active = true;
@@ -218,6 +222,15 @@ export default function ShortcutTree({
     }
   }
 
+  /** A folder or a Smart Folder is a record that exists only in Favorites. */
+  async function deleteNode({ reference }: ShortcutNode) {
+    const deleted =
+      reference.type === "group"
+        ? await edit({ action: "removeGroup", id: reference.id })
+        : await execute(() => setPin(reference, false));
+    if (deleted) setDeletion(undefined);
+  }
+
   function drop(event: DragEvent, parent: string | null) {
     if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
     event.preventDefault();
@@ -343,7 +356,7 @@ export default function ShortcutTree({
     });
   }
 
-  const targetEdit = actionMenu && editAction?.(actionMenu);
+  const targetEdit = menuNode && editAction?.(menuNode);
 
   return (
     <>
@@ -362,7 +375,7 @@ export default function ShortcutTree({
       </div>
 
       <Menu {...rowMenu.menuProps}>
-        {actionMenu?.reference.type === "group" && [
+        {menuNode?.reference.type === "group" && [
           <MenuItem
             data-testid="add-group"
             key="add"
@@ -395,11 +408,12 @@ export default function ShortcutTree({
             Rename Folder…
           </MenuItem>,
         ]}
-        {actionMenu?.reference.type === "smart-folder" && (
+        {menuNode?.reference.type === "smart-folder" && (
           <MenuItem
             data-testid="edit-smart-folder"
             disabled={busy}
             onClick={() => {
+              if (!actionMenu) return;
               const reference = actionMenu.reference;
               const folder = folders.find(
                 (value) =>
@@ -417,6 +431,7 @@ export default function ShortcutTree({
             data-testid="edit-shortcut-target"
             disabled={busy}
             onClick={() => {
+              if (!actionMenu) return;
               // The dialog returns focus to whatever holds it as it opens.
               rowMenu.close();
               targetEdit.run();
@@ -444,19 +459,31 @@ export default function ShortcutTree({
           onClick={() => {
             if (!actionMenu) return;
             const reference = actionMenu.reference;
-            if (reference.type === "group")
-              void edit({ action: "removeGroup", id: reference.id });
-            else void execute(() => setPin(reference, false));
             rowMenu.close();
+            if (reference.type === "group" || reference.type === "smart-folder")
+              setDeletion(actionMenu);
+            else void execute(() => setPin(reference, false));
           }}
         >
-          {actionMenu?.reference.type === "group"
-            ? "Remove Folder"
-            : actionMenu?.reference.type === "smart-folder"
-              ? "Remove Smart Folder"
-              : "Remove Favorite"}
+          {menuNode?.reference.type === "group"
+            ? "Delete Folder…"
+            : menuNode?.reference.type === "smart-folder"
+              ? "Delete Smart Folder…"
+              : "Remove from Favorites"}
         </MenuItem>
       </Menu>
+
+      {deletion && (
+        <DeleteAlert
+          open
+          kind={deletion.reference.type === "group" ? "Folder" : "Smart Folder"}
+          name={deletion.title}
+          busy={busy}
+          disabled={readOnly}
+          onCancel={() => setDeletion(undefined)}
+          onDelete={() => void deleteNode(deletion)}
+        />
+      )}
 
       <FolderDialog draft={folderDraft} onChange={setFolderDraft} />
 

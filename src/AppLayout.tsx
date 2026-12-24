@@ -550,7 +550,6 @@ export function AppLayout({
               Cancel
             </Button>
             <Button
-              variant="destructive"
               onClick={async () => {
                 await platform.clearWebviewHistory();
                 setClearHistoryOpen(false);

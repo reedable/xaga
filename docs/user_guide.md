@@ -192,7 +192,7 @@ move that way, including when Settings has focus.
 Turn off **Record reading history** to pause recording and hide the History
 Collections and favorites. Turn it back on to use the retained history again.
 
-Use **Settings → General → Clear History** to remove the library’s saved visits
+Use **Settings → General → Clear History…** to remove the library’s saved visits
 and Back/Forward history while keeping the current view open. **History → Clear
 Website Data** clears cookies and other website data.
 
@@ -208,13 +208,13 @@ items, **Topics** shows similar Topics, and **Tags** shows the assigned tags wit
 Choose **Trash** in the sidebar to browse articles you've moved there. Open
 one and choose **Restore**, beside **In Trash** to the right of the article view
 menu, to return it to your library.
-Choose **Empty Trash** in the footer of the list, where **Mark All Read** appears
+Choose **Empty Trash…** in the footer of the list, where **Mark All Read** appears
 in other lists, and review the count before confirming permanent deletion of
 the articles and their annotations.
 
 ## Adjust the columns and Search
 
-Select **Sidebar…**, the last button in the group after **New** and **Refresh library**, to hide or show the sidebar. It does the
+Select **Sidebar**, the last button in the group after **New** and **Refresh library**, to hide or show the sidebar. It does the
 same as **Show Sidebar** in the **View** menu on macOS. With the sidebar hidden,
 the group appears above the article list, at its right edge. The collection's own buttons, **Sort** for a Topic and **Edit** when it has one, are to the right of the group. The **Edit** button's tooltip
 is the name of the form it opens, such as **Edit Topic…** or **Site Settings…**.
@@ -255,12 +255,12 @@ buttons. The green button leaves full screen.
   <img src="images/user-guide/bookmark.png" alt="The article bookmark pop-up for A garden for every season, with a comment field above the palette and blue selected.">
 </picture>
 
-To change the color, open **Article comment and bookmark** again. To remove the
-bookmark, click **Remove marking**, then **Remove**. The article or PDF and its
+To change the color, open **Article comment and bookmark** again. To delete the
+bookmark, click the trash can, then **Delete Bookmark**. The article or PDF and its
 comment stay in your library. For a PDF open in your default viewer, use the
 toolbar in Xaga. Some legacy PDFs open without these controls.
 
-To add a whole-article comment, type in the comment field (**Add a comment…**) in the same pop-up. You can
+To add a whole-article comment, type in the comment field (**Add a comment**) in the same pop-up. You can
 do this before choosing a bookmark color. Xaga saves when you leave the field or
 close the pop-up. Clear the field to remove the comment, or press Esc while
 editing to restore its opening value. In a read-only library, you can view
@@ -280,8 +280,9 @@ saved comments and colors.
 
 The highlight and optional comment form an annotation. Choose **All Items**, then
 **Saved** at the top of the sidebar, and click the quoted passage in the list to return to its place in the
-article. Click the highlight to edit its comment or color. **Remove marking**,
-followed by **Remove**, removes the annotation.
+article. Click the highlight to edit its comment or color. To delete the
+annotation, click the trash can, then **Delete Highlight**. If it has a comment, the
+button says **Delete Highlight and Comment**.
 
 ## Discover related material in Topics
 
@@ -355,7 +356,7 @@ to return to All Items with the same choice.
 Deleting a tag removes its assignments from articles and annotations while
 retaining that content; removing one chip assignment only affects its target.
 If the tag has a favorite, the confirmation says so, and the favorite stays as
-**Favorite Unavailable** until you choose **Remove Favorite**. Merging two tags
+**Favorite Unavailable** until you choose **Remove from Favorites**. Merging two tags
 keeps one favorite, for the remaining tag.
 
 ## Use the sidebar in a short window
@@ -488,9 +489,10 @@ keeps its destination and your current reading context.
 To organize favorites, click **New**, the **+** at the top of the sidebar, and choose
 **New Folder…**. Folders can share a title in different locations. For example, you
 can have a **Research** folder under both **Work** and **Personal**. If creating,
-renaming, moving, or removing a folder would cause a path conflict, Xaga shows
+renaming, moving, or deleting a folder would cause a path conflict, Xaga shows
 the conflicting path and keeps the folders in place. You can revise the title or
-choose a different destination. If your library already contains duplicate folder
+choose a different destination. **Delete Folder…** deletes only the folder: the items
+in it stay in Favorites, in its place. If your library already contains duplicate folder
 paths, you can rename or move a folder to resolve them.
 
 As you scroll through grouped favorites, their containing folder headings stay
@@ -530,8 +532,8 @@ A Smart Folder lists the articles and annotations that match criteria you choose
 The folder follows your **All**, **Unread**, or **Saved** choice, as other
 collections do, and shows the matching count beside its name. The list stays as it is while you read; use **Refresh library** to update it.
 Open the folder's context menu to **Edit Smart Folder…**, **Move to…** another
-folder, or **Remove Smart Folder**. Its **Edit** button above the list offers the
-criteria, a **Favorite destination**, and **Delete**. Removing it keeps the matching articles and
+folder, or **Delete Smart Folder…**. Its **Edit** button above the list offers the
+criteria, a **Favorite destination**, and **Delete Smart Folder…**. Deleting it keeps the matching articles and
 annotations.
 
 Xaga names the affected Smart Folders before you delete a Topic or Tag or merge

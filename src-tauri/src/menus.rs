@@ -63,7 +63,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         &[
             &PredefinedMenuItem::about(app, None, None)?,
             &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, "open_settings", "Settings...", true, Some("cmd+,"))?,
+            &MenuItem::with_id(app, "open_settings", "Settings…", true, Some("cmd+,"))?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::services(app, None)?,
             &PredefinedMenuItem::separator(app)?,
@@ -231,7 +231,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(
                 app,
                 "clear_history",
-                "Clear Website Data",
+                "Clear Website Data…",
                 true,
                 None::<&str>,
             )?,

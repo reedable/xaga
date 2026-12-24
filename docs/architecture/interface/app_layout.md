@@ -53,7 +53,7 @@ Keyboard changes apply immediately. Width changes do not update React state or
 rerender the app tree; each column's CSS property controls its own flex width.
 Refs retain widths when Sidebar temporarily unmounts. Sidebar visibility follows
 the Show Sidebar preference; window width does not automatically hide it.
-The Sidebar's button group runs the **New** menu, **Refresh library**, then the **Sidebar…** toggle. With
+The Sidebar's button group runs the **New** menu, **Refresh library**, then the **Sidebar** toggle. With
 the Sidebar hidden, the List View header shows the same three in its own button group.
 To their right, at the end of the header, a separate group holds the buttons of the open
 collection: the sort button for a Topic and the Edit button when the collection has one.

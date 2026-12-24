@@ -72,7 +72,7 @@ export function ArticleComment({
     <TextField
       {...editor.field}
       name="article-comment"
-      placeholder="Add a comment…"
+      placeholder="Add a comment"
       multiline
       minRows={1}
       maxRows={6}

@@ -133,8 +133,8 @@ the pop-ups display saved comments and colors with writes disabled.
 
 ## Color palette layout
 
-The shared Article/Annotation palette uses the filled trash-can icon for
-Remove marking. Its swatches slightly overlap when the Remove confirmation
+The shared Article/Annotation palette uses the filled trash-can icon to
+delete the highlight or bookmark. Its swatches slightly overlap when the confirmation
 label is shown. The label uses its natural content width so the
 full text remains visible. The base layout already uses the compact spacing; it does not depend on animation. Label expansion, swatch spacing transitions,
 and hover scaling animate only under `prefers-reduced-motion: no-preference`;

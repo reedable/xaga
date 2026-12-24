@@ -190,7 +190,7 @@ it("confirms deletion once, preserves the tag on cancellation, and restores focu
   });
   expect(document.activeElement).toBe(container.querySelector("button"));
   await deletion();
-  await act(async () => button("delete").click());
+  await act(async () => button("confirm-delete").click());
   expect(mocks.deleteTag).toHaveBeenCalledExactlyOnceWith(tag.id, []);
 });
 
@@ -214,7 +214,7 @@ it("says what deleting the tag does to each affected folder's criteria", async (
   expect(emptied.textContent).toContain("fixture-only");
   expect(emptied.textContent).not.toContain("fixture-more");
   expect(emptied.textContent).not.toContain("fixture-two");
-  await act(async () => button("delete").click());
+  await act(async () => button("confirm-delete").click());
   expect(mocks.deleteTag).toHaveBeenCalledExactlyOnceWith(tag.id, [
     "only",
     "more",
