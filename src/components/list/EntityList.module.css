@@ -71,8 +71,9 @@
         min-height: var(--toolbar-control-size);
         padding-bottom: var(--strip-end);
 
-        .SortButton + .EditButton {
-          margin-inline-start: var(--space-related);
+        /* Sort and Edit share one ToolbarCapsule. A long title gives way to it. */
+        .HeadingButtons {
+          flex-shrink: 0;
         }
       }
 

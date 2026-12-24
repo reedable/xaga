@@ -62,8 +62,8 @@ of the underlying content.
 ## Topic sort button
 
 A Topic's ListView header has a sort button immediately before the Edit button
-(`TopicSortButton.tsx`). It stands alone while the Sidebar is shown and joins the
-header's button group while the Sidebar is hidden. Its menu offers **Most
+(`TopicSortButton.tsx`). The two share one capsule while the Sidebar is shown, and
+join the header's button group while it is hidden. Its menu offers **Most
 Relevant** and **Most Recent**, with a checkmark on the current sort. Other lists
 have a fixed order and no sort button.
 

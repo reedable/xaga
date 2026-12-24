@@ -110,22 +110,33 @@ export function EntityListHeader({
     </ListItemIcon>
   );
 
-  const sortButton = (inCapsule: boolean) =>
-    (isTopic(selectedScope) || data.topicId) && (
-      <TopicSortButton
-        className={css.SortButton}
-        inCapsule={inCapsule}
-        value={topicSort}
-        onChange={setTopicSort}
-        relevanceUnavailable={
-          semanticReady
-            ? undefined
-            : initializing
-              ? "Relevance ranking is initializing."
-              : "Relevance ranking is unavailable."
-        }
-      />
-    );
+  const sortButton = (isTopic(selectedScope) || data.topicId) && (
+    <TopicSortButton
+      className={css.SortButton}
+      value={topicSort}
+      onChange={setTopicSort}
+      relevanceUnavailable={
+        semanticReady
+          ? undefined
+          : initializing
+            ? "Relevance ranking is initializing."
+            : "Relevance ranking is unavailable."
+      }
+    />
+  );
+
+  const capsuleEditButton = edit && (
+    <IconButton
+      title={edit.label}
+      aria-label={edit.label}
+      className={css.EditButton}
+      data-testid="edit-collection"
+      size="large"
+      onClick={edit.run}
+    >
+      <SettingsOutlined fontSize="small" />
+    </IconButton>
+  );
 
   function shortcutOptions(
     nodes: ShortcutNode[],
@@ -188,17 +199,23 @@ export function EntityListHeader({
               {selectedScope?.title ?? "All items"}
             </Typography>
 
-            {sortButton(false)}
-            {edit && (
-              <ToolbarCircleButton
-                title={edit.label}
-                aria-label={edit.label}
-                className={css.EditButton}
-                data-testid="edit-collection"
-                onClick={edit.run}
-              >
-                <SettingsOutlined fontSize="small" />
-              </ToolbarCircleButton>
+            {sortButton ? (
+              <ToolbarCapsule className={css.HeadingButtons}>
+                {sortButton}
+                {capsuleEditButton}
+              </ToolbarCapsule>
+            ) : (
+              edit && (
+                <ToolbarCircleButton
+                  title={edit.label}
+                  aria-label={edit.label}
+                  className={css.EditButton}
+                  data-testid="edit-collection"
+                  onClick={edit.run}
+                >
+                  <SettingsOutlined fontSize="small" />
+                </ToolbarCircleButton>
+              )
             )}
           </div>
         </Collapse>
@@ -206,19 +223,8 @@ export function EntityListHeader({
         <Collapse {...collapse} in={isSelectableHeader}>
           <div className={css.HeadingControl} inert={!isSelectableHeader}>
             <ToolbarCapsule className={css.ButtonGroup}>
-              {sortButton(true)}
-              {edit && (
-                <IconButton
-                  title={edit.label}
-                  aria-label={edit.label}
-                  className={css.EditButton}
-                  data-testid="edit-collection"
-                  size="large"
-                  onClick={edit.run}
-                >
-                  <SettingsOutlined fontSize="small" />
-                </IconButton>
-              )}
+              {sortButton}
+              {capsuleEditButton}
 
               <span
                 title={

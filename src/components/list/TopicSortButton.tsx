@@ -5,23 +5,20 @@ import type { TopicSort } from "../../types";
 import cx from "../../utils/cx";
 import { IconButton } from "../controls/IconButton";
 import dropdownCss from "../Dropdown.module.css";
-import { ToolbarCircleButton } from "../ToolbarControls";
 import css from "./TopicSortButton.module.css";
 
 type TopicSortButtonProps = {
   className?: string;
-  /** Inside a ToolbarCapsule, which draws the fill for its buttons. */
-  inCapsule?: boolean;
   value: TopicSort;
   onChange: (sort: TopicSort) => void;
   /** Why the relevance sort cannot be chosen; none when it can. */
   relevanceUnavailable?: string;
 };
 
-/** The ListView toolbar's sort button: a menu of the orders a Topic can use. */
+/** The ListView toolbar's sort button: a menu of the orders a Topic can use. It
+ *  belongs in a ToolbarCapsule, which draws its fill. */
 export default function TopicSortButton({
   className,
-  inCapsule,
   value,
   onChange,
   relevanceUnavailable,
@@ -31,7 +28,6 @@ export default function TopicSortButton({
   const reasonId = `${id}-reason`;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const open = !!anchor;
-  const ToolbarButton = inCapsule ? IconButton : ToolbarCircleButton;
 
   const itemProps = (sort: TopicSort) => ({
     role: "menuitemradio",
@@ -46,7 +42,7 @@ export default function TopicSortButton({
 
   return (
     <>
-      <ToolbarButton
+      <IconButton
         title="Sort"
         aria-label="Sort"
         aria-haspopup="menu"
@@ -58,7 +54,7 @@ export default function TopicSortButton({
         onClick={(event) => setAnchor(event.currentTarget)}
       >
         <Sort fontSize="small" />
-      </ToolbarButton>
+      </IconButton>
       <Menu
         id={menuId}
         className={cx(dropdownCss.Menu, dropdownCss.FitMenu)}

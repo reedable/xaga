@@ -88,10 +88,11 @@ for (const sidebar of [true, false]) {
         "button",
         "edit-collection"
       ).boundingBox())!;
-      expect(sort.x + sort.width).toBeLessThanOrEqual(edit.x + 0.5);
-      expect(edit.x - (sort.x + sort.width)).toBeLessThanOrEqual(
-        0.5 * rootSize + 0.5
-      );
+      // The buttons touch inside one capsule, which has only its own buttons.
+      expect(edit.x).toBeCloseTo(sort.x + sort.width, 0);
+      const group = sortButton(page).locator("..");
+      await expect(group.getByTestId("edit-collection")).toHaveCount(1);
+      await expect(group.getByRole("button")).toHaveCount(sidebar ? 2 : 4);
       expect(sort.y).toBeCloseTo(edit.y, 0);
       expect(sort.width).toBeCloseTo(edit.width, 0);
 
