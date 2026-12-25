@@ -1,7 +1,6 @@
 use tauri::State;
 use xaga_core::embeddings::{EntityRef, INDEX_BATCH_SIZE, Message, StatePatch, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
-use xaga_core::persistence::entries;
 use xaga_core::query::entities;
 use xaga_core::types::{Entry, Kind, ListEntity};
 
@@ -298,34 +297,6 @@ pub async fn list_all_entities(
     entities::list_all_entities(&data_dir, entity_filter)
         .await
         .map_err(AppError::from)
-}
-
-#[tauri::command]
-pub async fn set_entry_favorite(
-    id: String,
-    favorited: bool,
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<Entry, AppError> {
-    // Read before committing so a missing article cannot report a failed mutation
-    // after successfully creating a favorite. Generic set_favorite also permits unresolved references.
-    let mut entry =
-        entries::read_entry_with_writer(&state.library_path(), &id, state.writer().as_ref())
-            .await?;
-    super::favorites::set_favorite(
-        xaga_core::favorites::FavoriteTarget::Entry { id },
-        favorited,
-        None,
-        app.clone(),
-        state,
-    )
-    .await?;
-    entry.is_favorite = favorited;
-    crate::events::emit_domain(
-        &app,
-        xaga_core::events::DomainEvent::EntryFavoriteChanged(entry.clone()),
-    );
-    Ok(entry)
 }
 
 #[tauri::command]

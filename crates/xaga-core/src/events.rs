@@ -29,8 +29,6 @@ pub enum DomainEvent {
     UnreadChanged(Vec<Entry>),
     /// An entry's bookmark state (or color) changed.
     BookmarkChanged(Entry),
-    /// An article favorite changed in its authoritative file.
-    EntryFavoriteChanged(Entry),
     FavoritesOrganized(crate::favorites::FavoriteEdit),
     /// A Smart Folder definition was created, edited, or removed.
     SmartFoldersChanged,
@@ -94,7 +92,6 @@ impl DomainEvent {
         DomainEvent::TagCreated(_) => "tag:created",
         DomainEvent::UnreadChanged(_) => "unread:changed",
         DomainEvent::BookmarkChanged(_) => "bookmark:changed",
-        DomainEvent::EntryFavoriteChanged(_) => "entry-favorite:changed",
         DomainEvent::FavoritesOrganized(_) => "favorites:organized",
         DomainEvent::SmartFoldersChanged => "smart-folders:changed",
         DomainEvent::FavoriteChanged { .. } => "favorite:changed",

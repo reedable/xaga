@@ -186,21 +186,23 @@ describe("capture platform", () => {
       id: "recolored",
       color: "blue",
     });
-    expect((await platform.listAnnotations(signal())).map((a) => a.id)).toEqual(
-      ["recolored"]
-    );
+    const savedAnnotationIds = async () =>
+      (await platform.readArticleScope(signal(), "wood")).annotations.map(
+        (a) => a.id
+      );
+    expect(await savedAnnotationIds()).toEqual(["recolored"]);
     await platform.removeAnnotation(signal(), {
       id: "recolored",
       reference: "wood",
     });
-    expect(await platform.listAnnotations(signal())).toEqual([]);
+    expect(await savedAnnotationIds()).toEqual([]);
     await platform.mergeTags("outdoors", "projects", "outdoors", []);
     expect(await platform.readEntryTags(signal(), "garden")).toEqual([
       "projects",
     ]);
-    expect((await platform.listTags(signal())).map((t) => t.id)).toEqual([
-      "projects",
-    ]);
+    expect(
+      (await platform.readTagStatus(signal())).tags.map((t) => t.id)
+    ).toEqual(["projects"]);
     await platform.deleteTag("projects", []);
     expect(await platform.readEntryTags(signal(), "garden")).toEqual([]);
     await platform.removeBookmark(signal(), "wood");

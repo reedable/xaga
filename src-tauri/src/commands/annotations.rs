@@ -1,9 +1,9 @@
 use crate::AppState;
 use crate::error::AppError;
 use tauri::State;
-use xaga_core::embeddings::{EmbeddingsDb, Message, Tier};
+use xaga_core::embeddings::{Message, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
-use xaga_core::types::{Article, PartialAnnotation};
+use xaga_core::types::Article;
 
 #[tauri::command]
 pub(crate) async fn add_annotation(
@@ -146,16 +146,4 @@ pub(crate) async fn remove_annotation(
     );
 
     Ok(article)
-}
-
-#[tauri::command]
-pub(crate) async fn list_annotations(
-    state: State<'_, AppState>,
-) -> Result<Vec<PartialAnnotation>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
-    let data_dir = state.library_path();
-    let db = EmbeddingsDb::open_readonly(&data_dir)
-        .await
-        .map_err(AppError::from)?;
-    db.list_annotations().await.map_err(AppError::from)
 }

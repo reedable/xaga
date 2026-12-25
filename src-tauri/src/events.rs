@@ -64,7 +64,6 @@ pub(crate) enum AppEvent {
     SettingsHtmlReaderLineHeight(f64),
     SettingsHtmlReaderView(String),
     SettingsInlinePdfReader(bool),
-    SettingsAllowedDomains(Vec<String>),
     ReadingHistoryEnabled(bool),
     ReadingHistoryCleared,
     MenuOpenLibrary,
@@ -101,7 +100,6 @@ impl AppEvent {
         AppEvent::SettingsHtmlReaderLineHeight(_) => "settings:html-reader-line-height",
         AppEvent::SettingsHtmlReaderView(_) => "settings:html-reader-view",
         AppEvent::SettingsInlinePdfReader(_) => "settings:inline-pdf-reader",
-        AppEvent::SettingsAllowedDomains(_) => "settings:allowed-domains",
         AppEvent::MenuOpenLibrary => "menu:open-library",
         AppEvent::MenuSetTheme(_) => "menu:set-theme",
         AppEvent::MenuShowSidebar(_) => "menu:show-sidebar",
@@ -134,7 +132,6 @@ pub(crate) fn emit_domain<R: Runtime>(target: &impl Emitter<R>, event: DomainEve
         DomainEvent::TagCreated(tag) => target.emit(name, tag),
         DomainEvent::UnreadChanged(entries) => target.emit(name, entries),
         DomainEvent::BookmarkChanged(entry) => target.emit(name, entry),
-        DomainEvent::EntryFavoriteChanged(entry) => target.emit(name, entry),
         DomainEvent::FavoritesOrganized(edit) => target.emit(name, edit),
         DomainEvent::FavoriteChanged {
             target: favorite,
@@ -184,7 +181,6 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
         AppEvent::SettingsHtmlReaderFontSize(v) | AppEvent::SettingsHtmlReaderLineHeight(v) => {
             target.emit(name, v)
         }
-        AppEvent::SettingsAllowedDomains(v) => target.emit(name, v),
         AppEvent::MenuOpenLibrary
         | AppEvent::MenuClearHistory
         | AppEvent::MenuFind

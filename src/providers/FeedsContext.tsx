@@ -29,7 +29,6 @@ export type FeedsContextType = {
   setLoadingSet: Dispatch<SetStateAction<Set<string>>>;
   setRefreshing: Dispatch<SetStateAction<boolean>>;
   setFeeds: Dispatch<SetStateAction<Feed[]>>;
-  setFeedFavorite: (id: Feed["id"], favorited: boolean) => void;
 };
 
 const FeedsContext = createContext<FeedsContextType | null>(null);

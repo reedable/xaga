@@ -29,7 +29,7 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
       typeof update === "function" ? update(previous ?? []) : update
     );
   }, []);
-  const { favorites, setFavorite } = useFavorites();
+  const { favorites } = useFavorites();
   const topics = useMemo(
     () =>
       (rawTopics ?? []).map((value) => ({
@@ -48,13 +48,6 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
       ),
     [favorites]
   );
-  const setTopicFavorite = useCallback(
-    (id: string, favorited: boolean) => {
-      void setFavorite({ type: "topic", id }, favorited).catch(pushError);
-    },
-    [setFavorite, pushError]
-  );
-
   const refreshTopics = useCallback(async () => {
     const results = await platform.listTopics(new AbortController().signal);
     if (results) setTopics([...results].sort(sortByTitle));
@@ -92,9 +85,8 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
       hasLoaded: rawTopics !== undefined,
       favoriteTopicIds,
       setTopics,
-      setTopicFavorite,
     }),
-    [indexing, topics, rawTopics, favoriteTopicIds, setTopics, setTopicFavorite]
+    [indexing, topics, rawTopics, favoriteTopicIds, setTopics]
   );
 
   return (

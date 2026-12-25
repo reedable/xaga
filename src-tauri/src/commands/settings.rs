@@ -302,12 +302,6 @@ pub async fn set_allowed_domains(
         SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
         SettingsOutcome::Written(_) => {
             *state.allowed_domains.write().unwrap() = domains.clone();
-            if let Some(main) = app.get_webview_window("main") {
-                crate::events::emit_app(
-                    &main,
-                    crate::events::AppEvent::SettingsAllowedDomains(domains.clone()),
-                );
-            }
             crate::website_data_policy::remove_unkept(&app);
             Ok(())
         }

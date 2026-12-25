@@ -444,48 +444,48 @@ rows; the estimates span a linear extrapolation and one following the growth fro
 ## Recovery metadata read
 
 Recovery builds a map of every index row before it walks the library files
-(`crates/xaga-core/src/embeddings/db/queries.rs`, `list_entries_meta`). Its query
-returns every column, including the vectors, although the map records only whether
-a row has one.
+(`crates/xaga-core/src/embeddings/db/queries.rs`, `list_entries_meta`). The map
+records only whether a row has a vector. One query reads the metadata columns and a
+second finds the IDs of the rows without a vector. Both read the same version of the
+table, so a write between them cannot make a row without a vector look embedded.
 
-The `recovery_metadata_at_design_scale` test compares that query with two others
-that give the same map. One query adds `vector IS NOT NULL` to the metadata columns.
-The two-query read selects the metadata columns, then the IDs of the rows without a
-vector. In the synthetic table, 89% of rows are Entries, 10% are annotations, and 1%
-are Feeds and Topics; 2% of rows have no vector.
+The `recovery_metadata_at_design_scale` test compares that read with two single
+queries that give the same map: one returns every column, as recovery did
+before, and one adds `vector IS NOT NULL` to the metadata columns. In the synthetic
+table, 89% of rows are Entries, 10% are annotations, and 1% are Feeds and Topics; 2%
+of rows have no vector.
 
 Release builds on an Apple M1 Max with macOS 27.2.1 measured these medians. Each
-memory sample is the peak physical footprint of its own process. The single
-projection peaked during the query; the other reads peaked once the map was built,
-with the query results still in memory:
+memory sample is the peak physical footprint of its own process. Each time is from 30
+rounds that ran the three reads in turn, and includes building the map:
 
-| Rows    | Read           | Runs | Peak memory | Query results held |
-| ------- | -------------- | ---: | ----------: | -----------------: |
-| 100,000 | Every column   |   30 |     462 MiB |            375 MiB |
-| 100,000 | One projection |   30 |     300 MiB |             91 MiB |
-| 100,000 | Two queries    |   30 |     260 MiB |             18 MiB |
-| 400,000 | Every column   |    5 |   1,484 MiB |          1,491 MiB |
-| 400,000 | Two queries    |    5 |     677 MiB |             74 MiB |
+| Rows    | Read           | Memory runs | Peak memory |   Time |
+| ------- | -------------- | ----------: | ----------: | -----: |
+| 100,000 | Every column   |          10 |     463 MiB |  61 ms |
+| 100,000 | One projection |          30 |     300 MiB | 155 ms |
+| 100,000 | Two queries    |          10 |     262 MiB |  65 ms |
+| 400,000 | Every column   |           5 |   1,479 MiB | 276 ms |
+| 400,000 | One projection |           – |           – | 671 ms |
+| 400,000 | Two queries    |           5 |     675 MiB | 302 ms |
 
-The size of the query results is the sum over batches, which counts a buffer that
-batches share more than once.
+The memory of the single projection is from an earlier run on the same table. Other
+work was running on the machine, and the times of one read varied by up to a factor of
+two. In an earlier run at 400,000 rows, two queries were slightly faster than every
+column, so the times show no clear difference between those two.
 
-Reading only the metadata columns, without vector presence, peaked at 91 MiB and
-339 MiB. Finding the rows without a vector therefore added about 170 MiB at 100,000
-rows and 340 MiB at 400,000.
-
-At 100,000 rows, 30 rounds that ran each read in turn took a median of 136 ms with
-every column, 231 ms with one projection, and 186 ms with two queries, including
-building the map. Other work was running on the machine and the samples varied by
-more than a factor of two. At 400,000 rows, on a quieter machine, every column and
-two queries each took about 0.25 seconds.
+Finding the rows without a vector still reads the vectors, and adds temporary memory:
+about 170 MiB at 100,000 rows and 340 MiB at 400,000. Decoding 8,192 rows at a time,
+Lance's default, raised the peak of the two queries to 326 MiB and 788 MiB. The scan
+therefore decodes 1,024 rows at a time, as LanceDB's own queries do
+(`crates/xaga-core/src/embeddings/db/rows.rs`, `SCAN_BATCH_ROWS`).
 
 At two million rows, extrapolation gives a peak of about 6.8 GiB with every column and
 2.0–2.8 GiB with two queries. The first figure and the upper end of the second
 continue the growth between the two measured sizes. The lower end assumes that
 finding the rows without a vector adds no more memory than at 400,000 rows. No size
 above 400,000 rows was measured. The figures exclude the rest of recovery, such as
-the file walk, and libraries with more tags or annotations on each Entry.
+the file walk, and libraries with more tags or annotations on each Entry. The map
+itself still grows with the table.
 
 [Design-scale benchmarks](../../development/verification.md#design-scale-benchmarks)
 has the commands.
@@ -501,8 +501,10 @@ Feeds read the Saved Entry IDs from LanceDB into a set beside the unread IDs
 (`EmbeddingsDb::saved_ids`, `get_feed_state_ids`). The Feed list reloads after any
 bookmark, annotation, tag, Trash or index drain notification, with a one-second
 debounce (`src/providers/FeedsProvider.tsx`), and each reload parses every Feed's
-Atom file. Topics and Sites reload on the same notifications. These Feed, Topic and
-Site paths have not been measured at the design target.
+Atom file. Topics and Sites reload on the same notifications.
+[Feed, Topic and embedding status counts](#feed-topic-and-embedding-status-counts) has
+measurements of the Feed and Topic paths. The Site path has not been measured at the
+design target.
 
 `count_tags` counts every Tag in one scan of the tagged rows, and
 `all_entities_counts` gives the All Items counts. The `annotation_tag_scaling`
@@ -546,6 +548,58 @@ hardware. The counts run again, debounced, after every visit, change of reading 
 Saved state, and index change. Before 0.32, with one file per visit and a query for
 every 1,024 visited articles, the same four periods took 12 to 13 seconds for 300,000
 visits.
+
+## Feed, Topic and embedding status counts
+
+`collection_counts_at_design_scale` measures the counts behind the Feed list, the Topic
+list and `xaga embeddings status`, and queries that return the same counts another way.
+The fixture has two million index rows with vectors: 1.8 million Entries in 1,000 Feeds
+and 200,000 annotations. One million Entries are unread, 240,000 are Saved and 20,000 are
+bookmarked. A tenth of the rows belong to one of 170 Topics. The Feed files take 523 MB
+and hold titles, links and one-line summaries, without article text.
+
+These are release builds on an Apple M1 Max with macOS 27.2.1 on 2026-12-25. Each read
+ran in its own process, three to seven times. Time is the median, CPU is the process's
+CPU time divided by its runs, and memory is its peak physical footprint. The load average
+was between 30 and 115 from other work, so elapsed times are high and varied by up to a
+factor of seven; CPU time and memory are the better comparison.
+
+| Read                                                                | Results   |   Time |    CPU |  Memory |
+| ------------------------------------------------------------------- | --------- | -----: | -----: | ------: |
+| **Feed list**, `list_feeds`                                         | 1,000     | 22.3 s | 14.0 s | 352 MiB |
+| Of which, unread and Saved ID sets                                  | 1,240,000 |  1.4 s |  0.6 s | 345 MiB |
+| Of which, reading and parsing the Feed files                        | 1,000     |  8.3 s |  7.6 s |  22 MiB |
+| Alternative: scan every row's `feeds`, `is_unread` and `is_saved`   | 1,000     |  0.7 s |  0.3 s |  22 MiB |
+| Alternative: the same columns, for rows found by the state indexes  | 1,000     |  3.8 s |  3.6 s | 224 MiB |
+| Alternative: two count queries for each Feed                        | 1,000     |  6.4 s |  1.5 s |  22 MiB |
+| **Topic counts**, `topic_counts`                                    | 170       |  1.1 s |  2.0 s | 368 MiB |
+| Alternative: the same rows, reading only `topics` and the two flags | 170       |  0.4 s |  0.6 s |  21 MiB |
+| Alternative: three count queries for each Topic                     | 170       |  0.3 s |  0.2 s |  14 MiB |
+| **Embedding status**, `get_embedding_status`                        | 2 kinds   | 11.7 s |  8.8 s | 925 MiB |
+| Of which, the totals for each kind                                  | 4 kinds   |   2 ms |      — |  14 MiB |
+
+- **Feed list:** the ID sets and the files account for 8.2 s of the 14.0 s of CPU time.
+  The rest, about 5.8 s, is matching: `count_feed_entries_in` normalizes and hashes every
+  link, once for the unread count and again for the Saved count. The alternatives replace
+  the ID sets and the matching. The list still needs each Feed's title and settings, which
+  come from its file.
+- **ID sets:** cost follows the number of IDs returned. Counting the million unread
+  Entries took about 1 ms; reading their IDs took 2.2 s and 285 MiB. The 240,000 Saved IDs
+  took 0.3 s, and the 20,000 bookmarked IDs 0.04 s.
+- **Topics:** `topic_counts` reads each member's full summary, and uses three columns.
+- **Embedding status:** the filter `vector IS NOT NULL` reads the vector column. Only the
+  CLI uses this count.
+- **Growth:** from 200,000 to two million rows, with ten times as many Feeds, the Feed
+  list grew from 2.3 s to 22.3 s.
+- **Article text:** in 100 Feed files with 180,000 entries, adding 4 KB of text to each
+  entry raised parsing from 0.8 s to 1.6 s of CPU time and peak memory from 21 MiB to
+  500 MiB.
+
+The Feed alternatives count the Feed IDs saved in each row, and the list counts the
+entries in each file. They agree in the fixture. They can differ while a refresh is still
+being indexed, or for rows whose Feed IDs were never filled. The figures exclude IPC,
+rendering, a cold file cache, concurrent index writes, and articles in several Feeds or
+Topics.
 
 ## Library filter
 

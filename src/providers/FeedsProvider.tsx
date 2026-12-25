@@ -39,7 +39,7 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
       typeof update === "function" ? update(previous ?? []) : update
     );
   }, []);
-  const { favorites, setFavorite } = useFavorites();
+  const { favorites } = useFavorites();
   const feeds = useMemo(
     () =>
       (rawFeeds ?? []).map((value) => ({
@@ -58,13 +58,6 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
       ),
     [favorites]
   );
-  const setFeedFavorite = useCallback(
-    (id: string, favorited: boolean) => {
-      void setFavorite({ type: "feed", id }, favorited).catch(pushError);
-    },
-    [setFavorite, pushError]
-  );
-
   const refreshFeeds = useCallback(async () => {
     const results = await platform.listFeeds(new AbortController().signal);
     if (results) setFeeds([...results].sort(sortByTitle));
@@ -170,7 +163,6 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
       setLoadingSet,
       setRefreshing,
       setFeeds,
-      setFeedFavorite,
     }),
     [
       error,
@@ -182,7 +174,6 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
       favoriteFeedIds,
       refreshAbortRef,
       setFeeds,
-      setFeedFavorite,
     ]
   );
 

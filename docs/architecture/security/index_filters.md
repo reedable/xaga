@@ -21,7 +21,8 @@ Code: `crates/xaga-core/src/embeddings/db/filter.rs`,
   with `Table::delete(&Expr)`. Neither path turns the expression into text.
 - Row counts use the Lance scanner with `filter_expr`, through
   `embeddings::db::rows::count`. LanceDB's `count_rows` accepts only text on a
-  local table.
+  local table. `embeddings::db::rows::scan` uses the same scanner and `filter_expr`
+  to read rows from one version of the table.
 - Updates are a `merge_insert` on `id`, through `embeddings::db::rows::update`.
   It reads the matching rows with an expression filter, computes the new values
   in Rust and writes only the changed columns. LanceDB's and Lance's update

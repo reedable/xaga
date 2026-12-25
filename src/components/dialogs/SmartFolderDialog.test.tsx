@@ -111,7 +111,6 @@ async function open(
           hasLoaded: true,
           favoriteTopicIds: [],
           setTopics: vi.fn(),
-          setTopicFavorite: vi.fn(),
         }}
       >
         <TagsContext

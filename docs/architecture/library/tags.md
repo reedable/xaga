@@ -26,10 +26,11 @@ does not preserve YAML comments or formatting.
 
 ## App creation API
 
-The platform exposes `listTags(signal)`, `createTag(name)`, and `onTagCreated`.
-Native commands are `list_tags` and `create_tag`; both return tag definitions
-with `id` and `name`. Listing reads the current registry, including external
-edits, and is allowed in read-only mode. Creation requires the library writer.
+The platform exposes `readTagStatus(signal)`, `createTag(name)`, and `onTagCreated`.
+Native commands are `read_tag_status` and `create_tag`. The first returns a
+[`TagSnapshot`](#runtime-rename), and the second returns one tag definition with `id`
+and `name`. `read_tag_status` reads the current registry, including external edits, and
+is allowed in read-only mode. Creation requires the library writer.
 
 Creation atomically looks up or creates a definition in the registry writer lane.
 A matching name returns the existing identity and display spelling without
