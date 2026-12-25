@@ -2,6 +2,10 @@ use super::*;
 
 pub(super) const EMBEDDING_DIM: i32 = 384;
 
+/// Whether the row is in Favorites. Tables created before Favorites had its name
+/// use this column name, and it is kept so that they need no conversion.
+pub(super) const FAVORITE_COLUMN: &str = "is_pinned";
+
 pub(super) fn make_schema() -> Arc<Schema> {
     Arc::new(Schema::new(vec![
         Field::new("id", DataType::Utf8, false),
@@ -33,7 +37,7 @@ pub(super) fn make_schema() -> Arc<Schema> {
             true,
         ),
         Field::new("is_unread", DataType::Boolean, false),
-        Field::new("is_pinned", DataType::Boolean, false),
+        Field::new(FAVORITE_COLUMN, DataType::Boolean, false),
         Field::new(
             "vector",
             DataType::FixedSizeList(
@@ -85,7 +89,7 @@ pub(super) fn entries_to_batch(
     let mut colors = Vec::with_capacity(n);
     let mut summaries = Vec::with_capacity(n);
     let mut unread = Vec::with_capacity(n);
-    let mut pinned = Vec::with_capacity(n);
+    let mut favorited = Vec::with_capacity(n);
     let mut trashed = Vec::with_capacity(n);
     let mut saved = Vec::with_capacity(n);
 
@@ -116,7 +120,7 @@ pub(super) fn entries_to_batch(
         colors.push(entry.color);
         summaries.push(entry.summary);
         unread.push(entry.is_unread);
-        pinned.push(entry.is_pinned);
+        favorited.push(entry.is_favorite);
         trashed.push(entry.is_trashed);
 
         for tag in &entry.tags {
@@ -177,7 +181,7 @@ pub(super) fn entries_to_batch(
             Arc::new(topics_builder.finish()),
             Arc::new(entities_builder.finish()),
             Arc::new(BooleanArray::from(unread)),
-            Arc::new(BooleanArray::from(pinned)),
+            Arc::new(BooleanArray::from(favorited)),
             Arc::new(vector_array),
             Arc::new(BooleanArray::from(trashed)),
             Arc::new(BooleanArray::from(saved)),
@@ -215,7 +219,7 @@ pub(super) struct BatchSummaryColumns<'a> {
     colors: Option<&'a StringArray>,
     summaries: Option<&'a StringArray>,
     unread: &'a BooleanArray,
-    pinned: Option<&'a BooleanArray>,
+    favorited: Option<&'a BooleanArray>,
     kinds: Option<&'a StringArray>,
     tags: Option<&'a ListArray>,
     items: Option<&'a ListArray>,
@@ -262,8 +266,8 @@ impl<'a> BatchSummaryColumns<'a> {
             summaries: batch
                 .column_by_name("summary")
                 .and_then(|c| c.as_any().downcast_ref::<StringArray>()),
-            pinned: batch
-                .column_by_name("is_pinned")
+            favorited: batch
+                .column_by_name(FAVORITE_COLUMN)
                 .and_then(|c| c.as_any().downcast_ref::<BooleanArray>()),
             unread: batch
                 .column_by_name("is_unread")?
@@ -327,7 +331,7 @@ impl<'a> BatchSummaryColumns<'a> {
             updated_at: opt_str(self.updated_ats, i).filter(|_| publisher_dated),
             summary: opt_str(self.summaries, i),
             is_unread,
-            is_pinned: self.pinned.is_some_and(|values| values.value(i)),
+            is_favorite: self.favorited.is_some_and(|values| values.value(i)),
             color: opt_str(self.colors, i),
         }
     }

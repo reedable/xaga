@@ -2,13 +2,13 @@ import { Menu, MenuItem, useMediaQuery } from "@mui/material";
 import { Sheet } from "../controls/Sheet";
 import { useId, useState, type ReactNode } from "react";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
-import type { PinTarget } from "../../pins";
-import ShortcutForm from "../dialogs/ShortcutForm";
-import { useShortcutLabel } from "../dialogs/useShortcutLabel";
+import type { FavoriteTarget } from "../../favorites";
+import FavoriteForm from "../dialogs/FavoriteForm";
+import { useFavoriteLabel } from "../dialogs/useFavoriteLabel";
 import { useRowContextMenu } from "./useRowContextMenu";
 
 /** The heading of the dialog that edits each kind of row, with "…". */
-const EDIT_LABELS: Partial<Record<PinTarget["type"], string>> = {
+const EDIT_LABELS: Partial<Record<FavoriteTarget["type"], string>> = {
   topic: "Edit Topic…",
   feed: "Edit Feed…",
   site: "Site Settings…",
@@ -27,7 +27,7 @@ export default function CollectionContextMenu({
   children,
 }: {
   name: string;
-  target: PinTarget;
+  target: FavoriteTarget;
   /** Absent for a row with nothing to edit. */
   onEdit?: () => void;
   /** False for a row that offers no menu. */
@@ -37,10 +37,10 @@ export default function CollectionContextMenu({
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const readOnly = useLibraryReadOnly();
   const { bind, opened, close, menuProps } = useRowContextMenu();
-  const [shortcutDialog, setShortcutDialog] = useState(false);
+  const [favoriteDialog, setFavoriteDialog] = useState(false);
   const [dialogFocus, setDialogFocus] = useState<HTMLElement | null>(null);
   const titleId = useId();
-  const shortcutLabel = useShortcutLabel(name, target);
+  const favoriteLabel = useFavoriteLabel(name, target);
 
   return (
     <>
@@ -60,31 +60,31 @@ export default function CollectionContextMenu({
           </MenuItem>
         )}
         <MenuItem
-          data-testid="collection-shortcut"
+          data-testid="collection-favorite"
           disabled={readOnly}
           onClick={() => {
             setDialogFocus(opened?.focus ?? null);
             close();
-            setShortcutDialog(true);
+            setFavoriteDialog(true);
           }}
         >
-          {shortcutLabel.action}
+          {favoriteLabel.action}
         </MenuItem>
       </Menu>
       <Sheet
         kind="prompt"
         transitionDuration={animate ? undefined : 0}
-        open={shortcutDialog}
-        onClose={() => setShortcutDialog(false)}
+        open={favoriteDialog}
+        onClose={() => setFavoriteDialog(false)}
         disableRestoreFocus
         slotProps={{ transition: { onExited: () => dialogFocus?.focus() } }}
         aria-labelledby={titleId}
       >
-        <ShortcutForm
+        <FavoriteForm
           name={name}
           target={target}
           titleId={titleId}
-          onClose={() => setShortcutDialog(false)}
+          onClose={() => setFavoriteDialog(false)}
         />
       </Sheet>
     </>

@@ -7,7 +7,7 @@ export const captureImages: Readonly<Record<string, string>> = {
   "../images/capture/water.png": waterImage,
   "../images/capture/wood.png": woodImage,
 };
-import type { PinNode } from "../../pins";
+import type { FavoriteNode } from "../../favorites";
 import type { Article, Feed, Topic, Tag } from "../../types";
 
 export const captureDate = "2026-01-15T12:00:00.000Z";
@@ -17,7 +17,7 @@ export const capturePdf: Article = {
   title: "Field notes PDF",
   url: "https://fieldnotes.example/field-notes.pdf",
   createdAt: captureDate,
-  isPinned: false,
+  isFavorite: false,
   isUnread: false,
   content: "",
   annotations: [],
@@ -69,7 +69,7 @@ export function createFixtures() {
     url: `https://${hostname}/${id}`,
     createdAt: captureDate,
     publishedAt: captureDate,
-    isPinned: false,
+    isFavorite: false,
     isUnread: Boolean(unread),
     summary: "Small observations, practical ideas, and time to explore.",
     content: `Small changes give us a new way to notice familiar places.\n\n![${imageAltByArticleId[String(id)]}](../images/capture/${id}.png)\n\nBegin with one question and make time to follow it. Record what you discover, then return to it with fresh eyes.\n\n## Try it yourself\n\nChoose a place you know well. Spend a few minutes observing it and write down three details you had not noticed before.`,
@@ -96,7 +96,7 @@ export function createFixtures() {
       title: "Field notes",
       url: captureFeedUrl,
       createdAt: captureDate,
-      isPinned: false,
+      isFavorite: false,
       entryCount: 2,
       unreadCount: 2,
       savedCount: 1,
@@ -110,7 +110,7 @@ export function createFixtures() {
       title: "Everyday discoveries",
       summary: "Ideas worth revisiting",
       createdAt: captureDate,
-      isPinned: false,
+      isFavorite: false,
       members: [{ __kind: "entry", id: "garden" }],
       entryCount: 1,
       unreadCount: 1,
@@ -122,7 +122,7 @@ export function createFixtures() {
       title: "Making things",
       summary: "Projects in progress",
       createdAt: captureDate,
-      isPinned: false,
+      isFavorite: false,
       members: [{ __kind: "entry", id: "wood" }],
       entryCount: 1,
       unreadCount: 0,
@@ -167,12 +167,12 @@ export function createReaderOverflowFixtures(): Article[] {
   }));
 }
 
-function nestedShortcutGroups(
+function nestedFavoriteGroups(
   depth: number,
   prefix: string,
-  members: PinNode[]
-): PinNode {
-  let node: PinNode = {
+  members: FavoriteNode[]
+): FavoriteNode {
+  let node: FavoriteNode = {
     type: "group",
     id: `${prefix}-${depth}`,
     title: `${prefix} level ${depth}`,
@@ -206,21 +206,21 @@ export function createSidebarHeightFixtures() {
   }));
   return {
     topics,
-    pins: [
-      nestedShortcutGroups(5, "Five", targets.slice(0, 40)),
-      nestedShortcutGroups(24, "Deep", targets.slice(40)),
+    favorites: [
+      nestedFavoriteGroups(5, "Five", targets.slice(0, 40)),
+      nestedFavoriteGroups(24, "Deep", targets.slice(40)),
     ],
   };
 }
 
 /** Sibling boundaries, variable heading heights, counts, and deep stored trees. */
-export function createStickyShortcutFixtures(legacyGroupPaths = false) {
+export function createStickyFavoriteFixtures(legacyGroupPaths = false) {
   const { topics } = createSidebarHeightFixtures();
   const targets = topics.map((topic) => ({
     type: "topic" as const,
     id: topic.id,
   }));
-  const pins: PinNode[] = [
+  const favorites: FavoriteNode[] = [
     {
       type: "group",
       id: "research",
@@ -276,8 +276,8 @@ export function createStickyShortcutFixtures(legacyGroupPaths = false) {
         ...targets.slice(40, 60),
       ],
     },
-    nestedShortcutGroups(5, "Five", targets.slice(60, 70)),
-    nestedShortcutGroups(24, "Deep", targets.slice(70)),
+    nestedFavoriteGroups(5, "Five", targets.slice(60, 70)),
+    nestedFavoriteGroups(24, "Deep", targets.slice(70)),
   ];
-  return { topics, pins };
+  return { topics, favorites };
 }

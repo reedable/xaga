@@ -152,7 +152,7 @@ pub(crate) fn frontmatter_json(raw: &str) -> Result<serde_json::Value, MdError> 
 
 /// Converts .md storage format to Topic domain object
 pub(crate) fn md_to_topic(md: Markdown) -> Topic {
-    let is_pinned = false;
+    let is_favorite = false;
 
     Topic {
         id: md.fm.id.unwrap_or(md.id),
@@ -161,7 +161,7 @@ pub(crate) fn md_to_topic(md: Markdown) -> Topic {
         updated_at: md.fm.updated_at,
         summary: md.fm.summary,
         threshold: md.fm.threshold,
-        is_pinned,
+        is_favorite,
         entry_count: 0,
         unread_count: 0,
         saved_count: 0,
@@ -217,7 +217,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
         updated_at: md.fm.updated_at,
         summary: md.fm.summary,
         is_unread,
-        is_pinned: false,
+        is_favorite: false,
         color: md.fm.color,
         tags: crate::domain::TagValues::Known(md.fm.tags),
     }

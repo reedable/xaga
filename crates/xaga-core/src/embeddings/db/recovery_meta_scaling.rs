@@ -181,7 +181,7 @@ fn fixture_row(i: usize) -> EmbeddingEntry {
             vec![]
         },
         is_unread: is_entry && i.is_multiple_of(2),
-        is_pinned: false,
+        is_favorite: false,
         is_trashed: false,
         vector: (i % 50 != 7).then(|| (0..EMBEDDING_DIM).map(|_| random()).collect()),
     }

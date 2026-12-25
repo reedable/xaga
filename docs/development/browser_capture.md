@@ -73,7 +73,7 @@ For automated workflows and CI execution, see
 ## Example data and workflows
 
 Fixtures live in `src/platform/capture/fixtures.ts`. They contain three articles,
-two derived Sites, an annotation, two tags, two Topics, and a pinned Topic shortcut.
+two derived Sites, an annotation, two tags, two Topics, and a Topic favorite.
 Article dates are fixed at `2026-01-15T12:00:00.000Z`. New mock records use that
 same timestamp and repeatable identities; passage selection IDs also restart on
 reload. Each article uses its own local PNG photo (`garden.png`, `water.png`,
@@ -93,7 +93,7 @@ Supported workflows include:
   annotation, change its color, or delete it.
 - Create Topics and browse semantic matches.
 - Create, assign, rename, merge, and delete tags.
-- Pin or unpin articles and collections through their existing controls and
+- Add articles and collections to Favorites or remove them through their existing controls and
   observe **Favorites** while keeping the reading context.
 - Change the supported appearance preferences and use the existing keyboard
   navigation. All edits last only until reload.
@@ -102,7 +102,7 @@ Supported workflows include:
 
 Real library selection, native menus and windows, operating-system title-bar
 controls, opening external applications, live feed refresh, arbitrary URL
-loading, PDFs, import/export, pin groups, and privacy/download settings are not
+loading, PDFs, import/export, favorite groups, and privacy/download settings are not
 implemented by the mock. Native title-bar gestures are inert in capture mode.
 Calls that attempt unsupported operations reject with a capture-mode explanation;
 native menu synchronization and close subscriptions have no operating-system

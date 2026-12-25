@@ -4,10 +4,10 @@ import type { Topic } from "../types";
 export type TopicsContextType = {
   topics: Topic[];
   hasLoaded?: boolean;
-  /** Derived from `topics` (those with `isPinned`); the shared library pin store owns membership. */
-  pinnedTopicIds: string[];
+  /** Derived from `topics` (those with `isFavorite`); the shared library favorite store owns membership. */
+  favoriteTopicIds: string[];
   setTopics: Dispatch<SetStateAction<Topic[]>>;
-  setTopicPinned: (id: string, pinned: boolean) => void;
+  setTopicFavorite: (id: string, favorited: boolean) => void;
 };
 
 const TopicsContext = createContext<TopicsContextType | null>(null);

@@ -121,7 +121,7 @@ vi.mock("./providers/SmartFoldersProvider", () => ({
   default: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock("./providers/PinsProvider", () => ({
+vi.mock("./providers/FavoritesProvider", () => ({
   default: ({ children }: { children: ReactNode }) => children,
 }));
 

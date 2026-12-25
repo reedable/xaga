@@ -16,13 +16,18 @@ import type {
   ListEntity,
   Topic,
 } from "../../types";
-import { pinKey, pinTargets, type PinNode, type PinNodeRef } from "../../pins";
+import {
+  favoriteKey,
+  favoriteTargets,
+  type FavoriteNode,
+  type FavoriteNodeRef,
+} from "../../favorites";
 import {
   createFeedDescription,
   createFixtures,
   createReaderOverflowFixtures,
   createSidebarHeightFixtures,
-  createStickyShortcutFixtures,
+  createStickyFavoriteFixtures,
   captureDate,
   capturePdf,
   capturePdfBase64,
@@ -95,12 +100,12 @@ export class MockPlatform implements Platform {
     this.subscribe("onErrorConsoleChanged", callback);
 
   private data = createFixtures();
-  private pins: PinNode[] = [{ type: "topic", id: "observations" }];
+  private favorites: FavoriteNode[] = [{ type: "topic", id: "observations" }];
   private smartFolders: SmartFolder[] = [];
   private sequence = 0;
   private refuseNextTopic = true;
   private annotationConflict = false;
-  private refuseNextShortcut = true;
+  private refuseNextFavorite = true;
   private upgrade: import("../Platform").LibraryUpgrade = { state: "idle" };
   private upgradeAttempts = 0;
   private upgradePolls = 0;
@@ -205,20 +210,20 @@ export class MockPlatform implements Platform {
     if (this.scenario === "sidebar-height") {
       const fixture = createSidebarHeightFixtures();
       this.data.topics.push(...fixture.topics);
-      this.pins = fixture.pins;
+      this.favorites = fixture.favorites;
     }
     if (
       this.scenario === "sidebar-sticky" ||
-      new URLSearchParams(location.search).get("fixture") === "shortcut-groups"
+      new URLSearchParams(location.search).get("fixture") === "favorite-groups"
     ) {
-      const fixture = createStickyShortcutFixtures(
+      const fixture = createStickyFavoriteFixtures(
         new URLSearchParams(location.search).get("legacyGroupPaths") === "true"
       );
       this.data.topics.push(...fixture.topics);
-      this.pins = fixture.pins;
+      this.favorites = fixture.favorites;
     }
-    if (this.scenario?.startsWith("shortcut-destination")) {
-      this.pins.push(
+    if (this.scenario?.startsWith("favorite-destination")) {
+      this.favorites.push(
         {
           type: "group",
           id: "work",
@@ -305,8 +310,11 @@ export class MockPlatform implements Platform {
         isSaved: this.isSaved(value),
         tagIds: this.data.assignments[value.id] ?? [],
       }),
-      isPinned: pinTargets(this.pins).some(
-        (pin) => pin.type === value.__kind && "id" in pin && pin.id === value.id
+      isFavorite: favoriteTargets(this.favorites).some(
+        (favorite) =>
+          favorite.type === value.__kind &&
+          "id" in favorite &&
+          favorite.id === value.id
       ),
     });
   }
@@ -331,7 +339,7 @@ export class MockPlatform implements Platform {
   private filter(values: ListEntity[], filter: Filter = "all") {
     return structuredClone(
       values.filter((value) => {
-        const entry = "isPinned" in value;
+        const entry = "isFavorite" in value;
         if (filter === "unread") return entry && value.isUnread;
         if (filter === "bookmarked") return entry && !!value.color;
         if (filter === "saved") return value.isSaved === true;
@@ -790,7 +798,7 @@ export class MockPlatform implements Platform {
     return items.filter(
       (item) =>
         tagIds.every((id) => item.tagIds?.includes(id)) &&
-        ("isPinned" in item
+        ("isFavorite" in item
           ? [
               item.title,
               item.url,
@@ -815,7 +823,7 @@ export class MockPlatform implements Platform {
     const sites = new Map<string, number>();
     const tags = new Map<string, number>();
     for (const item of passing) {
-      if ("isPinned" in item) {
+      if ("isFavorite" in item) {
         const { hostname } = new URL(item.url);
         sites.set(hostname, (sites.get(hostname) ?? 0) + 1);
       }
@@ -1051,7 +1059,7 @@ export class MockPlatform implements Platform {
   };
   setFindEnabled: Platform["setFindEnabled"] = async () => {};
   setHistoryNavigation: Platform["setHistoryNavigation"] = async () => {};
-  setShortcutsMenu: Platform["setShortcutsMenu"] = async () => {};
+  setFavoritesMenu: Platform["setFavoritesMenu"] = async () => {};
   listFeeds: Platform["listFeeds"] = async () =>
     this.data.feeds.map((f) =>
       this.project({
@@ -1077,7 +1085,7 @@ export class MockPlatform implements Platform {
         title: "The workshop",
         url,
         createdAt: captureDate,
-        isPinned: false,
+        isFavorite: false,
         members: [{ __kind: "entry", id: "wood" }],
         ...this.collectionCounts(["wood"]),
       };
@@ -1099,7 +1107,7 @@ export class MockPlatform implements Platform {
         ...this.project(article),
         isUnread: true,
         isSaved: false,
-        isPinned: false,
+        isFavorite: false,
         color: undefined,
       })) as Entry[];
   }
@@ -1417,7 +1425,7 @@ export class MockPlatform implements Platform {
       id: `capture-topic-${++this.sequence}`,
       createdAt: captureDate,
       members: [],
-      isPinned: false,
+      isFavorite: false,
       entryCount: 0,
       unreadCount: 0,
       savedCount: 0,
@@ -1567,33 +1575,33 @@ export class MockPlatform implements Platform {
         message: "This library is read-only.",
       };
     if (edit.action === "delete") {
-      const without = (nodes: PinNode[]): PinNode[] =>
-        nodes.flatMap((node): PinNode[] => {
+      const without = (nodes: FavoriteNode[]): FavoriteNode[] =>
+        nodes.flatMap((node): FavoriteNode[] => {
           if (node.type === "group")
             return [{ ...node, children: without(node.children) }];
           return node.type === "smart-folder" && node.id === edit.id
             ? []
             : [node];
         });
-      this.pins = without(this.pins);
+      this.favorites = without(this.favorites);
       this.smartFolders = this.smartFolders.filter(
         (folder) => folder.id !== edit.id
       );
     } else if (edit.action === "create") {
       this.smartFolders.push(structuredClone(edit.folder));
-      this.pins.push({ type: "smart-folder", id: edit.folder.id });
+      this.favorites.push({ type: "smart-folder", id: edit.folder.id });
     } else {
       this.smartFolders = this.smartFolders.map((folder) =>
         folder.id === edit.folder.id ? structuredClone(edit.folder) : folder
       );
     }
     if (edit.action !== "save")
-      this.emit("onPinChanged", {
+      this.emit("onFavoriteChanged", {
         target: {
           type: "smart-folder",
           id: edit.action === "delete" ? edit.id : edit.folder.id,
         },
-        pinned: edit.action === "create",
+        favorited: edit.action === "create",
       });
     this.emit("onSmartFoldersChanged", undefined);
   };
@@ -1663,8 +1671,13 @@ export class MockPlatform implements Platform {
   };
   onSmartFoldersChanged: Platform["onSmartFoldersChanged"] = (callback) =>
     this.subscribe("onSmartFoldersChanged", callback);
-  listPins: Platform["listPins"] = async () => structuredClone(this.pins);
-  setPin: Platform["setPin"] = async (target, pinned, placement) => {
+  listFavorites: Platform["listFavorites"] = async () =>
+    structuredClone(this.favorites);
+  setFavorite: Platform["setFavorite"] = async (
+    target,
+    favorited,
+    placement
+  ) => {
     if (await this.isLibraryReadOnly()) {
       throw {
         code: "library:read-only",
@@ -1672,52 +1685,56 @@ export class MockPlatform implements Platform {
       };
     }
     if (
-      this.scenario === "shortcut-destination-retry" &&
+      this.scenario === "favorite-destination-retry" &&
       target.type === "feed" &&
-      this.refuseNextShortcut
+      this.refuseNextFavorite
     ) {
-      this.refuseNextShortcut = false;
+      this.refuseNextFavorite = false;
       throw {
-        code: "pins:invalid-store",
+        code: "favorites:invalid-store",
         message: "Could not save Favorites.",
         detail: "Capture fixture",
       };
     }
-    const found = findPinPosition(this.pins, target);
-    if (found && pinned && !placement?.moveExisting) return;
+    const found = findFavoritePosition(this.favorites, target);
+    if (found && favorited && !placement?.moveExisting) return;
     const parent = placement?.parent;
     const group =
-      parent && findPinPosition(this.pins, { type: "group", id: parent });
+      parent &&
+      findFavoritePosition(this.favorites, { type: "group", id: parent });
     const destination = group ? group.siblings[group.index] : undefined;
-    if (pinned && parent && destination?.type !== "group") {
+    if (favorited && parent && destination?.type !== "group") {
       throw {
-        code: "pins:destination-unavailable",
+        code: "favorites:destination-unavailable",
         message:
           "This favorite folder is no longer available. Choose another location.",
       };
     }
     const siblings =
-      destination?.type === "group" ? destination.children : this.pins;
-    if (pinned ? found?.siblings === siblings : !found) return;
+      destination?.type === "group" ? destination.children : this.favorites;
+    if (favorited ? found?.siblings === siblings : !found) return;
     if (found) found.siblings.splice(found.index, 1);
-    if (pinned) siblings.push(structuredClone(target));
-    this.emit("onPinChanged", { target, pinned });
+    if (favorited) siblings.push(structuredClone(target));
+    this.emit("onFavoriteChanged", { target, favorited });
     if (target.type === "entry")
-      this.emit("onEntryPinChanged", this.project(this.article(target.id)));
+      this.emit(
+        "onEntryFavoriteChanged",
+        this.project(this.article(target.id))
+      );
   };
-  setFeedPinned: Platform["setFeedPinned"] = async (id, pinned) =>
-    this.setPin({ type: "feed", id }, pinned);
-  setTopicPinned: Platform["setTopicPinned"] = async (id, pinned) =>
-    this.setPin({ type: "topic", id }, pinned);
-  setEntryPinned: Platform["setEntryPinned"] = async (id, pinned) => {
-    await this.setPin({ type: "entry", id }, pinned);
+  setFeedFavorite: Platform["setFeedFavorite"] = async (id, favorited) =>
+    this.setFavorite({ type: "feed", id }, favorited);
+  setTopicFavorite: Platform["setTopicFavorite"] = async (id, favorited) =>
+    this.setFavorite({ type: "topic", id }, favorited);
+  setEntryFavorite: Platform["setEntryFavorite"] = async (id, favorited) => {
+    await this.setFavorite({ type: "entry", id }, favorited);
     return this.project(this.article(id));
   };
-  listPinnedEntries: Platform["listPinnedEntries"] = async () =>
+  listFavoriteEntries: Platform["listFavoriteEntries"] = async () =>
     this.data.articles
       .filter((article) => !article.isTrashed)
       .map((a) => this.project(a))
-      .filter((a) => a.isPinned);
+      .filter((a) => a.isFavorite);
   listTags: Platform["listTags"] = async () => structuredClone(this.data.tags);
   readTagStatus: Platform["readTagStatus"] = async () => ({
     tags: structuredClone(this.data.tags),
@@ -1867,7 +1884,7 @@ export class MockPlatform implements Platform {
     if (this.scenario === "sidebar-height") {
       const fixture = createSidebarHeightFixtures();
       this.data.topics.push(...fixture.topics);
-      this.pins = fixture.pins;
+      this.favorites = fixture.favorites;
     }
     if (["refresh-failure", "refresh-all-fail"].includes(this.scenario ?? "")) {
       this.data.feeds.push({
@@ -2307,8 +2324,8 @@ export class MockPlatform implements Platform {
   onFind: Platform["onFind"] = (callback) => this.subscribe("onFind", callback);
   onHistoryNavigate: Platform["onHistoryNavigate"] = (callback) =>
     this.subscribe("onHistoryNavigate", callback);
-  onShortcutMenuSelected: Platform["onShortcutMenuSelected"] = (callback) =>
-    this.subscribe("onShortcutMenuSelected", callback);
+  onFavoriteMenuSelected: Platform["onFavoriteMenuSelected"] = (callback) =>
+    this.subscribe("onFavoriteMenuSelected", callback);
   onShutdown: Platform["onShutdown"] = (callback) =>
     this.subscribe("onShutdown", callback);
   onClearHistory: Platform["onClearHistory"] = (callback) =>
@@ -2353,9 +2370,12 @@ export class MockPlatform implements Platform {
       ];
     });
     this.data.tags = this.data.tags.filter((tag) => tag.id !== sourceId);
-    // Mirrors the native merge: one pin on the survivor, in the destination's place.
-    const source = findPinPosition(this.pins, { type: "tag", id: sourceId });
-    const target = findPinPosition(this.pins, {
+    // Mirrors the native merge: one favorite on the survivor, in the destination's place.
+    const source = findFavoritePosition(this.favorites, {
+      type: "tag",
+      id: sourceId,
+    });
+    const target = findFavoritePosition(this.favorites, {
       type: "tag",
       id: destinationId,
     });
@@ -2385,15 +2405,18 @@ export class MockPlatform implements Platform {
     this.subscribe("onTagsChanged", callback);
   onTagCreated: Platform["onTagCreated"] = (callback) =>
     this.subscribe("onTagCreated", callback);
-  organizePins: Platform["organizePins"] = async (edit) => {
+  organizeFavorites: Platform["organizeFavorites"] = async (edit) => {
     const invalid = (): never => {
       throw { code: "app:error", message: "Invalid favorite group edit." };
     };
     if (await this.isLibraryReadOnly()) invalid();
-    const pins = structuredClone(this.pins);
-    const container = (parent: string | null): PinNode[] => {
-      if (parent === null) return pins;
-      const position = findPinPosition(pins, { type: "group", id: parent });
+    const favorites = structuredClone(this.favorites);
+    const container = (parent: string | null): FavoriteNode[] => {
+      if (parent === null) return favorites;
+      const position = findFavoritePosition(favorites, {
+        type: "group",
+        id: parent,
+      });
       const node = position?.siblings[position.index];
       if (node?.type !== "group") return invalid();
       return node.children;
@@ -2410,7 +2433,7 @@ export class MockPlatform implements Platform {
         edit.action === "move"
           ? edit.node
           : { type: "group" as const, id: edit.id };
-      const position = findPinPosition(pins, reference);
+      const position = findFavoritePosition(favorites, reference);
       if (!position) return invalid();
       const node = position.siblings[position.index];
       if (edit.action === "renameGroup") {
@@ -2426,7 +2449,7 @@ export class MockPlatform implements Platform {
     }
     const groups = new Set<string>();
     const targets = new Set<string>();
-    const validate = (nodes: PinNode[], depth = 0) => {
+    const validate = (nodes: FavoriteNode[], depth = 0) => {
       if (depth > 24) invalid();
       for (const node of nodes) {
         if (node.type === "group") {
@@ -2434,13 +2457,13 @@ export class MockPlatform implements Platform {
           groups.add(node.id);
           validate(node.children, depth + 1);
         } else {
-          const key = pinKey(node);
+          const key = favoriteKey(node);
           if (targets.has(key)) invalid();
           targets.add(key);
         }
       }
     };
-    validate(pins);
+    validate(favorites);
     if (edit.action !== "move" || edit.node.type === "group") {
       let editedGroup: string | undefined;
       if (edit.action === "createGroup" || edit.action === "renameGroup") {
@@ -2448,9 +2471,9 @@ export class MockPlatform implements Platform {
       } else if (edit.action === "move" && edit.node.type === "group") {
         editedGroup = edit.node.id;
       }
-      const previous = groupPaths(this.pins);
+      const previous = groupPaths(this.favorites);
       const firstAtPath = new Map<string, string>();
-      for (const [id, titles] of groupPaths(pins)) {
+      for (const [id, titles] of groupPaths(favorites)) {
         const path = JSON.stringify(titles);
         const first = firstAtPath.get(path);
         if (
@@ -2464,21 +2487,21 @@ export class MockPlatform implements Platform {
             .map((title) => JSON.stringify(title))
             .join(" / ");
           throw {
-            code: "pins:duplicate-group-path",
+            code: "favorites:duplicate-group-path",
             message: `A favorite folder already uses the path ${displayPath}.`,
-            detail: "duplicate shortcut group path",
+            detail: "duplicate favorite group path",
           };
         }
         firstAtPath.set(path, id);
       }
     }
-    this.pins = pins;
-    this.emit("onPinChanged", { edit });
+    this.favorites = favorites;
+    this.emit("onFavoriteChanged", { edit });
   };
-  onPinChanged: Platform["onPinChanged"] = (callback) =>
-    this.subscribe("onPinChanged", callback);
-  onEntryPinChanged: Platform["onEntryPinChanged"] = (callback) =>
-    this.subscribe("onEntryPinChanged", callback);
+  onFavoriteChanged: Platform["onFavoriteChanged"] = (callback) =>
+    this.subscribe("onFavoriteChanged", callback);
+  onEntryFavoriteChanged: Platform["onEntryFavoriteChanged"] = (callback) =>
+    this.subscribe("onEntryFavoriteChanged", callback);
   setLoadRemoteImage: Platform["setLoadRemoteImage"] = async (value) => {
     this.saveArticleImages = value;
   };
@@ -2505,9 +2528,9 @@ export class MockPlatform implements Platform {
   ) => this.subscribe("onRefreshOnStartupChanged", callback);
 }
 
-function groupPaths(nodes: PinNode[]) {
+function groupPaths(nodes: FavoriteNode[]) {
   const paths = new Map<string, string[]>();
-  function visit(nodes: PinNode[], parent: string[]) {
+  function visit(nodes: FavoriteNode[], parent: string[]) {
     for (const node of nodes) {
       if (node.type === "group") {
         const path = [...parent, node.title.trim()];
@@ -2520,14 +2543,15 @@ function groupPaths(nodes: PinNode[]) {
   return paths;
 }
 
-function findPinPosition(
-  nodes: PinNode[],
-  reference: PinNodeRef
-): { siblings: PinNode[]; index: number } | undefined {
+function findFavoritePosition(
+  nodes: FavoriteNode[],
+  reference: FavoriteNodeRef
+): { siblings: FavoriteNode[]; index: number } | undefined {
   for (const [index, node] of nodes.entries()) {
-    if (pinKey(node) === pinKey(reference)) return { siblings: nodes, index };
+    if (favoriteKey(node) === favoriteKey(reference))
+      return { siblings: nodes, index };
     if (node.type === "group") {
-      const found = findPinPosition(node.children, reference);
+      const found = findFavoritePosition(node.children, reference);
       if (found) return found;
     }
   }

@@ -181,15 +181,15 @@ pub async fn refresh_all_feeds(
 }
 
 #[tauri::command]
-pub async fn set_feed_pinned(
+pub async fn set_feed_favorite(
     id: String,
-    pinned: bool,
+    favorited: bool,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
-    super::pins::set_pin(
-        xaga_core::pins::PinTarget::Feed { id },
-        pinned,
+    super::favorites::set_favorite(
+        xaga_core::favorites::FavoriteTarget::Feed { id },
+        favorited,
         None,
         app,
         state,

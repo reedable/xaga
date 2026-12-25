@@ -20,10 +20,10 @@ import {
   useRef,
   type SubmitEvent,
 } from "react";
-import ShortcutDestination, {
-  shortcutSaveError,
-  useShortcutSelection,
-} from "./ShortcutDestination";
+import FavoriteDestination, {
+  favoriteSaveError,
+  useFavoriteSelection,
+} from "./FavoriteDestination";
 import { errorMessage } from "../../platform/errors";
 import DeleteAlert from "./DeleteAlert";
 import type { AddedFeed, Entry, Feed } from "../../types";
@@ -54,10 +54,10 @@ export default function EditFeedDialog({
 }: EditFeedDialogProps) {
   const readOnly = useLibraryReadOnly();
   const { pushError } = useErrorSink();
-  const shortcut = useShortcutSelection(
+  const favorite = useFavoriteSelection(
     feed ? { type: "feed", id: feed.id } : undefined
   );
-  const resetShortcut = shortcut.reset;
+  const resetFavorite = favorite.reset;
   const inFlight = useRef(false);
   const saved = useRef<Feed | null>(null);
   const addedEntries = useRef<Entry[]>(undefined);
@@ -84,13 +84,13 @@ export default function EditFeedDialog({
       setSaveError(undefined);
       setEntitySaved(false);
       setFeedAdded(false);
-      resetShortcut();
+      resetFavorite();
       setTitle(feed?.title ?? "");
       setUrl(feed?.url ?? "");
       setArticleView(feed?.articleView);
     }
     wasOpen.current = open;
-  }, [open, feed, resetShortcut]);
+  }, [open, feed, resetFavorite]);
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -154,9 +154,9 @@ export default function EditFeedDialog({
       }
       setEntitySaved(true);
       try {
-        await shortcut.save({ type: "feed", id: result.id });
+        await favorite.save({ type: "feed", id: result.id });
       } catch (cause) {
-        throw shortcutSaveError("Feed", cause);
+        throw favoriteSaveError("Feed", cause);
       }
       await onSaved(result, isAdding, addedEntries.current);
       onClose();
@@ -322,10 +322,10 @@ export default function EditFeedDialog({
                   </Dropdown>
                 )}
               </FormRow>
-              <ShortcutDestination
-                value={shortcut.value}
-                favorited={shortcut.favorited}
-                onChange={shortcut.change}
+              <FavoriteDestination
+                value={favorite.value}
+                favorited={favorite.favorited}
+                onChange={favorite.change}
                 disabled={busy || readOnly}
               />
             </DialogForm>

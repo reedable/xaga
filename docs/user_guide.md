@@ -498,7 +498,7 @@ favorite location. Choose another location and save to move the favorite, or
 click **Remove from Favorites** and save to remove it. **Cancel** leaves
 Favorites as they were when you opened the form.
 
-Choose **Share → Remove from Favorites** to unpin an article. Removing a favorite
+Choose **Share → Remove from Favorites** to remove an article from Favorites. Removing a favorite
 keeps its destination and your current reading context.
 
 To organize favorites, click **New**, the **+** at the top of the sidebar, and choose
@@ -516,8 +516,8 @@ visible; deeper headings scroll with their contents. You can still expand folder
 and use their actions while their headings stay in place.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/shortcut-groups-dark.png">
-  <img src="images/user-guide/shortcut-groups.png" alt="Favorites scrolled through Sources, with Research and the shortened Background folder heading still visible above it.">
+  <source media="(prefers-color-scheme: dark)" srcset="images/user-guide/favorite-groups-dark.png">
+  <img src="images/user-guide/favorite-groups.png" alt="Favorites scrolled through Sources, with Research and the shortened Background folder heading still visible above it.">
 </picture>
 
 In a very short window, the headings can occupy the available list space. Make

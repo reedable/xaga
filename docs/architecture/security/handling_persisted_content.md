@@ -305,8 +305,8 @@ annotations, and other omitted fields. The unsupported `images` frontmatter fiel
 removed on ordinary saves, as required by `crash_consistency.md`. Omitted summary, publication dates, and favicon
 values preserve their existing values. Annotation changes edit the annotations
 field; whole-article comment changes patch only top-level `note` and clearing removes
-that field. Tag changes edit tags. Pin changes atomically replace the separate
-`pins.yaml` store without changing entity content. Reading-state changes patch `is_unread`
+that field. Tag changes edit tags. Favorite changes atomically replace the separate
+`favorites.yaml` store without changing entity content. Reading-state changes patch `is_unread`
 and leave tags untouched; the serializer omits `is_unread: false`. Metadata-only operations preserve the
 exact Markdown body. Topic edits preserve unrelated frontmatter and body.
 The `persistence::documents` module owns Markdown write validation. Ordinary

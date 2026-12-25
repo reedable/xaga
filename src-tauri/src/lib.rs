@@ -31,6 +31,7 @@ mod commands;
 mod error;
 mod error_console;
 mod events;
+mod favorites_menu;
 mod fetch_client;
 #[cfg(target_os = "macos")]
 mod full_screen;
@@ -49,7 +50,6 @@ mod model_download_native;
 mod native;
 mod resource_download;
 mod run_log;
-mod shortcuts_menu;
 #[cfg(test)]
 mod typescript;
 mod ui_network;

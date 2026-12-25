@@ -119,18 +119,18 @@ it("allows a nested tree to retain its own rendering", async () => {
       <ExpandableList
         count={1}
         isExpanded
-        label="Shortcuts"
+        label="Favorites"
         virtualized={false}
         onClickHeader={vi.fn()}
       >
         <li>
-          <button>Nested shortcut</button>
+          <button>Nested favorite</button>
         </li>
       </ExpandableList>
     )
   );
   expect(container.querySelector("[data-virtuoso-scroller]")).toBeNull();
   expect(container.querySelector("ul li button")?.textContent).toBe(
-    "Nested shortcut"
+    "Nested favorite"
   );
 });

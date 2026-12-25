@@ -3,11 +3,11 @@ pub mod articles;
 pub mod bookmarks;
 pub mod embeddings;
 pub mod entries;
+pub mod favorites;
 pub(crate) mod feed_ingest;
 pub mod feeds;
 pub mod library;
 pub(crate) mod loader_capture;
-pub mod pins;
 pub mod settings;
 pub mod sites;
 pub mod smart_folders;
@@ -51,14 +51,14 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "refresh_all_feeds",
     "update_feed_settings",
     "remove_feed",
-    "set_feed_pinned",
+    "set_feed_favorite",
     "create_topic",
     "save_topic",
     "delete_topic",
-    "set_topic_pinned",
-    "set_entry_pinned",
-    "set_pin",
-    "organize_pins",
+    "set_topic_favorite",
+    "set_entry_favorite",
+    "set_favorite",
+    "organize_favorites",
     "edit_smart_folder",
     "add_bookmark",
     "remove_bookmark",
@@ -86,8 +86,8 @@ pub(crate) fn requires_document_indexing(command: &str) -> bool {
         "request_model_download"
             | "list_annotations"
             | "get_all_entities_counts"
-            | "set_feed_pinned"
-            | "set_topic_pinned"
+            | "set_feed_favorite"
+            | "set_topic_favorite"
             | "list_sites"
             | "list_site_entries"
             | "create_topic"
@@ -101,12 +101,12 @@ pub(crate) fn requires_document_indexing(command: &str) -> bool {
             | "search_by_text"
             | "search_similar_topics"
             | "reset_embeddings"
-            | "set_entry_pinned"
-            | "list_pinned_entries"
+            | "set_entry_favorite"
+            | "list_favorite_entries"
             | "read_article_scope"
-            | "list_pins"
-            | "set_pin"
-            | "organize_pins"
+            | "list_favorites"
+            | "set_favorite"
+            | "organize_favorites"
             | "list_tags"
             | "create_tag"
             | "read_tag_status"
@@ -277,7 +277,7 @@ pub(crate) fn is_library_open_gate_allowed(command: &str) -> bool {
             | "get_article_diagnostic"
             | "set_find_enabled"
             | "set_history_navigation"
-            | "set_shortcuts_menu"
+            | "set_favorites_menu"
     ) || crate::command_policy::SETTINGS_COMMANDS.contains(&command)
 }
 

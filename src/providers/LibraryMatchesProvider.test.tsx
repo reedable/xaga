@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => {
       libraryFilter: { tagIds: [], text: "words" },
       libraryFiltering: true,
     },
-    pins: [],
+    favorites: [],
     folders: [],
   };
 });
@@ -37,7 +37,9 @@ vi.mock("../hooks/useCollectionFilter", () => ({
 vi.mock("./HistoryNavigationContext", () => ({
   useHistoryNavigation: () => undefined,
 }));
-vi.mock("./PinsContext", () => ({ usePins: () => ({ pins: mocks.pins }) }));
+vi.mock("./FavoritesContext", () => ({
+  useFavorites: () => ({ favorites: mocks.favorites }),
+}));
 vi.mock("./SmartFoldersContext", () => ({
   useSmartFolders: () => ({ folders: mocks.folders }),
 }));

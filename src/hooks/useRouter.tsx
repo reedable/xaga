@@ -27,7 +27,10 @@ import {
 } from "../types";
 import Logger from "../utils/Logger";
 import { ALL_ENTITIES } from "../Shortcuts";
-import type { SmartFolderShortcut, TagShortcut } from "../utils/projectPinTree";
+import type {
+  SmartFolderFavorite,
+  TagFavorite,
+} from "../utils/projectFavoriteTree";
 import { useHistoryNavigation } from "../providers/HistoryNavigationContext";
 import type { HistoryCollection, HistoryPeriod } from "../readingHistory";
 import validateSearchInput from "../utils/validateSearchInput";
@@ -223,14 +226,14 @@ export default function useRouter() {
     [navigate, searchParams, state, activateContent]
   );
 
-  const selectShortcutTarget = useCallback(
+  const selectNavigationTarget = useCallback(
     (
       target:
         | Collection
         | Entry
         | Shortcut
-        | SmartFolderShortcut
-        | TagShortcut
+        | SmartFolderFavorite
+        | TagFavorite
         | HistoryCollection
     ) =>
       "__kind" in target && target.__kind === "smart-folder"
@@ -523,7 +526,7 @@ export default function useRouter() {
     selectSavedArticle,
     selectCollection,
     selectShortcut,
-    selectShortcutTarget,
+    selectNavigationTarget,
     selectSmartFolder,
     leaveSmartFolder,
     selectFeed,

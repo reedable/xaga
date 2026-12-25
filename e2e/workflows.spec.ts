@@ -11,7 +11,7 @@ import {
   articleButton,
   openArticle,
   reader,
-  addArticleShortcut,
+  addArticleFavorite,
   shareAction,
   closeTagMatches,
   libraryFilter,
@@ -32,7 +32,7 @@ test("All Items remains available while collection filtering is in the panel", a
   const filter = libraryFilter(page);
   await expect(allItems).toHaveCount(1);
   await expect(filter).toBeVisible();
-  for (const section of ["shortcuts", "topics", "feeds"]) {
+  for (const section of ["favorites", "topics", "feeds"]) {
     await control(page, "button", `sidebar-${section}-toggle`).click();
     await expect(allItems).toBeVisible();
   }
@@ -54,16 +54,16 @@ test("collapsing sidebar rows cannot compete with the newly opened section", asy
   await page.addStyleTag({
     content: ".MuiCollapse-root { transition-duration: 10s !important; }",
   });
-  const shortcuts = control(page, "list", "sidebar-shortcuts-list", true);
+  const favorites = control(page, "list", "sidebar-favorites-list", true);
   await control(page, "button", "sidebar-topics-toggle").click();
-  const outgoingTopic = shortcuts.getByRole("button", {
+  const outgoingTopic = favorites.getByRole("button", {
     name: "Everyday discoveries",
     exact: true,
     includeHidden: true,
   });
   await expect(outgoingTopic).toHaveCount(1);
   expect(
-    await shortcuts.evaluate(
+    await favorites.evaluate(
       (node) => node.closest('[inert][aria-hidden="true"]') !== null
     )
   ).toBe(true);
@@ -71,7 +71,7 @@ test("collapsing sidebar rows cannot compete with the newly opened section", asy
     (node as HTMLElement).focus();
   });
   await expect(control(page, "button", "sidebar-topics-toggle")).toBeFocused();
-  // Intentionally unscoped: the outgoing shortcut must no longer match.
+  // Intentionally unscoped: the outgoing favorite must no longer match.
   const topic = page.getByRole("button", {
     name: "Everyday discoveries",
     exact: true,
@@ -79,7 +79,7 @@ test("collapsing sidebar rows cannot compete with the newly opened section", asy
   await expect(topic).toHaveCount(1);
   await topic.click();
   await expect(topic).toHaveClass(/Mui-selected/);
-  await control(page, "button", "sidebar-shortcuts-toggle").click();
+  await control(page, "button", "sidebar-favorites-toggle").click();
   await expect(topic).toHaveCount(1);
   await topic.click();
   await expect(topic).toHaveClass(/Mui-selected/);
@@ -261,30 +261,30 @@ test("Topic matches are visible when browsing with the sidebar hidden", async ({
   );
 });
 
-test("pinning and unpinning updates Shortcuts without clearing the reading context", async ({
+test("savingFavorite and unpinning updates Favorites without clearing the reading context", async ({
   page,
 }) => {
   await openArticle(page, garden);
-  await addArticleShortcut(page);
+  await addArticleFavorite(page);
   await expect(
-    control(page, "button", "sidebar-shortcuts-toggle")
+    control(page, "button", "sidebar-favorites-toggle")
   ).toBeVisible();
-  const shortcut = page.getByRole("button", { name: garden, exact: true });
-  await expect(shortcut).toBeVisible();
+  const favorite = page.getByRole("button", { name: garden, exact: true });
+  await expect(favorite).toBeVisible();
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     garden
   );
   await expect(articleButton(page, garden)).toBeVisible();
   await expect(articleButton(page, water)).toBeVisible();
-  await shareAction(page, "pin-toggle");
-  await expect(shortcut).toHaveCount(0);
+  await shareAction(page, "favorite-toggle");
+  await expect(favorite).toHaveCount(0);
   await expect(
-    control(page, "button", "sidebar-shortcuts-toggle")
+    control(page, "button", "sidebar-favorites-toggle")
   ).toBeVisible();
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     garden
   );
-  // The list's arrow-key navigation still works after both shortcut edits.
+  // The list's arrow-key navigation still works after both favorite edits.
   await articleButton(page, garden).focus();
   await page.keyboard.press("ArrowDown");
   await expect(articleButton(page, water)).toBeFocused();
@@ -298,7 +298,7 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
 }) => {
   await expectFilter(page, "all");
   await openArticle(page, garden);
-  await addArticleShortcut(page);
+  await addArticleFavorite(page);
   await control(page, "button", "bookmark-toggle").click();
   await control(page, "dialog", "bookmark-palette")
     .locator('[data-color="blue"]')
@@ -318,7 +318,7 @@ test("capture reset clears edits, navigation, filters, and expansion", async ({
   await waitForCaptureReady(page);
   await expect(page.getByTestId("reader-empty")).toBeVisible();
   await expect(
-    control(page, "button", "sidebar-shortcuts-toggle")
+    control(page, "button", "sidebar-favorites-toggle")
   ).toHaveAttribute("aria-pressed", "true");
   await expectFilter(page, "all");
   await expect(libraryFilter(page)).toBeEmpty();

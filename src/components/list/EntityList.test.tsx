@@ -29,7 +29,7 @@ vi.mock("../../hooks/useAppearance", () => ({
 import type { CollectionFilter } from "../../collectionFilter";
 import { EMPTY_CRITERIA } from "../../smartFolders";
 import type { TagMerge } from "../../domain";
-import type { ShortcutNode } from "../../utils/projectPinTree";
+import type { ResolvedFavoriteNode } from "../../utils/projectFavoriteTree";
 import {
   act,
   forwardRef,
@@ -98,15 +98,15 @@ const mocks = vi.hoisted(() => {
     topics: { topics: [] as Topic[], listTopicEntities: vi.fn() },
     sites: {
       sites: [] as Site[],
-      pinnedSites: [] as Site[],
+      favoriteSites: [] as Site[],
       listSiteEntries: vi.fn(),
     },
     editSite: vi.fn(),
     editFeed: vi.fn(),
     editTopic: vi.fn(),
     feeds: { feeds: [] as Feed[], loading: false, refreshAllFeeds: vi.fn() },
-    pins: [] as Article[],
-    shortcutHierarchy: [] as ShortcutNode[],
+    favorites: [] as Article[],
+    favoriteHierarchy: [] as ResolvedFavoriteNode[],
   };
 });
 vi.mock("../../hooks/useEmbeddingStartupState", () => ({
@@ -137,13 +137,13 @@ vi.mock("../../hooks/useEntries", () => ({ default: () => mocks.entries }));
 vi.mock("../../hooks/useTopics", () => ({ useTopics: () => mocks.topics }));
 vi.mock("../../hooks/useSites", () => ({ useSites: () => mocks.sites }));
 vi.mock("../../hooks/useFeeds", () => ({ useFeeds: () => mocks.feeds }));
-vi.mock("../../hooks/usePinnedEntries", () => ({
-  usePinnedEntries: () => mocks.pins,
+vi.mock("../../hooks/useFavoriteEntries", () => ({
+  useFavoriteEntries: () => mocks.favorites,
 }));
-vi.mock("../../hooks/useShortcutTargets", () => ({
-  useShortcutTargets: () => ({
-    hierarchy: mocks.shortcutHierarchy,
-    targets: mocks.pins,
+vi.mock("../../hooks/useResolvedFavorites", () => ({
+  useResolvedFavorites: () => ({
+    hierarchy: mocks.favoriteHierarchy,
+    targets: mocks.favorites,
   }),
 }));
 vi.mock("../../hooks/useEvents", () => ({ useEvents: () => mocks.events }));
@@ -310,7 +310,7 @@ beforeEach(() => {
     createdAt: "2026-10-29",
 
     isUnread: true,
-    isPinned: true,
+    isFavorite: true,
     content: "First passage. Last passage.",
     annotations: [
       {
@@ -343,12 +343,12 @@ beforeEach(() => {
   ];
   mocks.tagContext.merging = [];
   mocks.tagEntries.mockResolvedValue([article]);
-  mocks.pins = [article];
-  mocks.shortcutHierarchy = [];
+  mocks.favorites = [article];
+  mocks.favoriteHierarchy = [];
   mocks.feeds.feeds = [];
   mocks.topics.topics = [];
   mocks.sites.sites = [];
-  mocks.sites.pinnedSites = [];
+  mocks.sites.favoriteSites = [];
   mocks.entries.listAllEntities.mockResolvedValue([]);
   mocks.read.mockImplementation(async () => structuredClone(article));
   container = document.createElement("div");
@@ -388,13 +388,13 @@ it("keeps the article scope while selecting annotations and moving with the keyb
 
 it("preserves the open list and hidden-sidebar header after unpinning or marking read", async () => {
   await render(undefined, true);
-  mocks.pins = [];
+  mocks.favorites = [];
   await act(async () =>
     mocks.callbacks.onUnreadChanged([
       {
         ...article,
         isUnread: false,
-        isPinned: false,
+        isFavorite: false,
       },
     ] as never)
   );
@@ -497,7 +497,9 @@ it("has no Filter items control in an article's list", async () => {
   expect(route.state.articleScopeId).toBe("article");
 });
 
-vi.mock("../../hooks/useMissingPins", () => ({ useMissingPins: () => [] }));
+vi.mock("../../hooks/useMissingFavorites", () => ({
+  useMissingFavorites: () => [],
+}));
 
 it("preserves a Site's open Saved list when article color is removed", async () => {
   mocks.sites.sites = [
@@ -567,7 +569,7 @@ it("keeps an empty Site selected when unpinned and opens its Settings", async ()
     unreadCount: 0,
     savedCount: 0,
   };
-  mocks.sites.pinnedSites = [site];
+  mocks.sites.favoriteSites = [site];
   mocks.sites.listSiteEntries.mockResolvedValue([]);
   const state = { siteHostname: site.id };
   await render(state);
@@ -582,7 +584,7 @@ it("keeps an empty Site selected when unpinned and opens its Settings", async ()
   expect(settings).not.toBeNull();
   await act(async () => settings!.click());
   expect(mocks.editSite).toHaveBeenCalledWith(site);
-  mocks.sites.pinnedSites = [];
+  mocks.sites.favoriteSites = [];
   await render(state);
   expect(route.state.siteHostname).toBe(site.id);
   expect(container.textContent).toContain(site.id);
@@ -599,7 +601,7 @@ it.each(["feed", "topic", "site"] as const)(
       createdAt: "2026-01-01",
       url: "https://example.org/feed",
       members: [],
-      isPinned: false,
+      isFavorite: false,
       entryCount: 1,
       unreadCount: 0,
       savedCount: 0,
@@ -900,8 +902,8 @@ it("retains the list and reader when merged selections collapse to the survivor"
   );
 });
 
-it("shows nested shortcut headings in the hidden-sidebar header and opens descendants by typed identity", async () => {
-  mocks.shortcutHierarchy = [
+it("shows nested favorite headings in the hidden-sidebar header and opens descendants by typed identity", async () => {
+  mocks.favoriteHierarchy = [
     {
       reference: { type: "group", id: "g" },
       title: "Research",
@@ -973,7 +975,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         title: "Feed",
         url: "https://example.org/feed",
         createdAt: "2026-01-01",
-        isPinned: false,
+        isFavorite: false,
         members: [],
         entryCount: 2,
         unreadCount: 1,
@@ -986,7 +988,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         id: "topic",
         title: "Topic",
         createdAt: "2026-01-01",
-        isPinned: false,
+        isFavorite: false,
         members: [],
         entryCount: 2,
         unreadCount: 1,
@@ -1068,7 +1070,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         title: "Feed",
         url: "https://example.org/feed",
         createdAt: "2026-01-01",
-        isPinned: false,
+        isFavorite: false,
         members: [],
         entryCount: 2,
         unreadCount: 1,
@@ -1081,7 +1083,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
         id: "topic",
         title: "Topic",
         createdAt: "2026-01-01",
-        isPinned: false,
+        isFavorite: false,
         members: [],
         entryCount: 2,
         unreadCount: 1,
@@ -1142,7 +1144,7 @@ it("retains the current filter through Topic/article Back and Forward without ad
       id: "topic",
       title: "Topic",
       createdAt: "2026-01-01",
-      isPinned: false,
+      isFavorite: false,
       members: [],
       entryCount: 2,
       unreadCount: 1,
@@ -1281,7 +1283,7 @@ it("discards a superseded collection result after navigating to another collecti
       entryCount: 1,
       unreadCount: 1,
       savedCount: 0,
-      isPinned: false,
+      isFavorite: false,
     },
   ];
   mocks.entries.listEntries.mockResolvedValue([other]);
@@ -1348,7 +1350,7 @@ it("keeps a live Topic list and its sort when similarity ranking becomes availab
     title: "Topic",
     createdAt: "2026-01-01",
     members: [],
-    isPinned: false,
+    isFavorite: false,
     entryCount: 1,
     unreadCount: 0,
     savedCount: 0,
@@ -1427,7 +1429,7 @@ it("shows the Sidebar toggle in the hidden-Sidebar header and shows the Sidebar"
 
 it("keeps the collection Edit button apart from the hidden-Sidebar button group", async () => {
   const site = emptySite("edit.example");
-  mocks.sites.pinnedSites = [site];
+  mocks.sites.favoriteSites = [site];
   mocks.sites.listSiteEntries.mockResolvedValue([]);
   await render({ siteHostname: site.id }, true);
   const edit = container.querySelector<HTMLButtonElement>(

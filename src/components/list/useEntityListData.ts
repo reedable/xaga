@@ -23,7 +23,7 @@ import type { CollectionFilter } from "../../collectionFilter";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import { findCounts } from "../../utils/collectionCounts";
-import { useShortcutTargets } from "../../hooks/useShortcutTargets";
+import { useResolvedFavorites } from "../../hooks/useResolvedFavorites";
 import {
   useCallback,
   useContext,
@@ -37,8 +37,8 @@ import useEntries from "../../hooks/useEntries";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useEvents } from "../../hooks/useEvents";
 import { useFeeds } from "../../hooks/useFeeds";
-import { useMissingPins } from "../../hooks/useMissingPins";
-import { usePinnedEntries } from "../../hooks/usePinnedEntries";
+import { useMissingFavorites } from "../../hooks/useMissingFavorites";
+import { useFavoriteEntries } from "../../hooks/useFavoriteEntries";
 import useRouter from "../../hooks/useRouter";
 import { useSites } from "../../hooks/useSites";
 import { useTopics } from "../../hooks/useTopics";
@@ -164,9 +164,9 @@ export function useEntityListData({
   );
   const platform = usePlatform();
   const { pushError } = useErrorSink();
-  const pinnedEntries = usePinnedEntries();
-  const { hierarchy: shortcutHierarchy, targets: shortcutTargets } =
-    useShortcutTargets();
+  const favoriteEntries = useFavoriteEntries();
+  const { hierarchy: favoriteHierarchy, targets: resolvedFavorites } =
+    useResolvedFavorites();
   const { articleScopeId } = state;
   const [scopedArticle, setScopedArticle] = useState<Entry | null>(null);
   const articleRequestRef = useRef(0);
@@ -195,7 +195,7 @@ export function useEntityListData({
   const { topics, listTopicEntities } = useTopics(abortControllerRef);
   const {
     sites,
-    pinnedSites = [],
+    favoriteSites = [],
     listSiteEntries,
   } = useSites(abortControllerRef);
 
@@ -216,7 +216,7 @@ export function useEntityListData({
     () => sortCollections(countedFeeds, countKind),
     [countedFeeds, countKind]
   );
-  const missingPins = useMissingPins(pinnedEntries, feeds, topics);
+  const missingFavorites = useMissingFavorites(favoriteEntries, feeds, topics);
   const [loading, setLoading] = useState(false);
 
   const selectedScope = useMemo(
@@ -243,11 +243,13 @@ export function useEntityListData({
       (articleScopeId &&
         (scopedArticle?.id === articleScopeId
           ? scopedArticle
-          : pinnedEntries.find((entry) => entry.id === articleScopeId))) ||
+          : favoriteEntries.find((entry) => entry.id === articleScopeId))) ||
       (feedId && feeds.find((f) => f.id === feedId)) ||
       (topicId && topics.find((t) => t.id === topicId)) ||
       (siteHostname &&
-        ([...sites, ...pinnedSites].find((site) => site.id === siteHostname) ??
+        ([...sites, ...favoriteSites].find(
+          (site) => site.id === siteHostname
+        ) ??
           emptySite(siteHostname))) ||
       (shortcutId && SHORTCUTS.find((s) => s.id === shortcutId)) ||
       ALL_ENTITIES,
@@ -259,7 +261,7 @@ export function useEntityListData({
       smartFolder?.name,
       articleScopeId,
       scopedArticle,
-      pinnedEntries,
+      favoriteEntries,
       feedId,
       topicId,
       siteHostname,
@@ -267,32 +269,32 @@ export function useEntityListData({
       feeds,
       topics,
       sites,
-      pinnedSites,
+      favoriteSites,
     ]
   );
 
   const siteOptions = useMemo(() => {
     const options = new Map(
-      [...sites, ...pinnedSites].map((site) => [site.id, site])
+      [...sites, ...favoriteSites].map((site) => [site.id, site])
     );
     if (isSite(selectedScope)) options.set(selectedScope.id, selectedScope);
     return sortCollections(
       withMatchCounts([...options.values()], libraryMatches?.sites),
       countKind
     );
-  }, [sites, pinnedSites, selectedScope, countKind, libraryMatches]);
+  }, [sites, favoriteSites, selectedScope, countKind, libraryMatches]);
 
   const articleOptions = useMemo(
     () =>
       [
-        ...pinnedEntries,
+        ...favoriteEntries,
         ...(articleScopeId &&
         scopedArticle?.id === articleScopeId &&
-        !pinnedEntries.some((entry) => entry.id === articleScopeId)
+        !favoriteEntries.some((entry) => entry.id === articleScopeId)
           ? [scopedArticle]
           : []),
       ].sort(sortByTitle),
-    [pinnedEntries, articleScopeId, scopedArticle]
+    [favoriteEntries, articleScopeId, scopedArticle]
   );
 
   const feedsLoaded = useContext(FeedsContext)?.hasLoaded;
@@ -985,9 +987,9 @@ export function useEntityListData({
     deleting,
     merging,
     tagOptions: sortedTagOptions,
-    pinnedEntries,
-    shortcutHierarchy,
-    shortcutTargets,
+    favoriteEntries,
+    favoriteHierarchy,
+    resolvedFavorites,
     articleScopeId,
     feedId,
     topicId,
@@ -995,7 +997,7 @@ export function useEntityListData({
     topics: sortedTopics,
     feeds: sortedFeeds,
     loadingFeeds,
-    missingPins,
+    missingFavorites,
     loading,
     refreshSpin,
     selectedScope,

@@ -581,7 +581,7 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
         published_at: Some("2026-02-01".into()),
         updated_at: Some("2026-03-01".into()),
         summary: None,
-        is_pinned: false,
+        is_favorite: false,
         is_unread: true,
         color: None,
         tags: crate::domain::TagValues::Unknown,
@@ -609,22 +609,22 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
 }
 
 #[tokio::test]
-async fn definitions_and_shortcuts_are_created_and_removed_together() {
+async fn definitions_and_favorites_are_created_and_removed_together() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
-    let target = PinTarget::SmartFolder {
+    let target = FavoriteTarget::SmartFolder {
         id: "folder".into(),
     };
     save(&writer, "folder", Criteria::default()).await;
-    assert!(Pins::read(dir).await.unwrap().contains(&target));
+    assert!(Favorites::read(dir).await.unwrap().contains(&target));
     writer
         .edit_smart_folder(SmartFolderEdit::Delete {
             id: "folder".into(),
         })
         .await
         .unwrap();
-    assert!(!Pins::read(dir).await.unwrap().contains(&target));
+    assert!(!Favorites::read(dir).await.unwrap().contains(&target));
     assert!(list(dir).await.unwrap().is_empty());
     assert!(!library::smart_folder_journal_path(dir).exists());
 }
@@ -634,7 +634,7 @@ async fn interrupted_creation_and_removal_finish_on_resume() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
     let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
-    let target = PinTarget::SmartFolder {
+    let target = FavoriteTarget::SmartFolder {
         id: "folder".into(),
     };
     // The journal alone, as left by a stop before either store was written.
@@ -644,7 +644,7 @@ async fn interrupted_creation_and_removal_finish_on_resume() {
     );
     writer.resume_smart_folders().await.unwrap();
     assert_eq!(list(dir).await.unwrap().len(), 1);
-    assert!(Pins::read(dir).await.unwrap().contains(&target));
+    assert!(Favorites::read(dir).await.unwrap().contains(&target));
 
     write(
         &library::smart_folder_journal_path(dir),
@@ -652,7 +652,7 @@ async fn interrupted_creation_and_removal_finish_on_resume() {
     );
     writer.resume_smart_folders().await.unwrap();
     assert!(list(dir).await.unwrap().is_empty());
-    assert!(!Pins::read(dir).await.unwrap().contains(&target));
+    assert!(!Favorites::read(dir).await.unwrap().contains(&target));
     assert!(!library::smart_folder_journal_path(dir).exists());
 }
 
@@ -731,7 +731,7 @@ async fn saved_count_at_design_scale() {
         entities: vec![],
         feeds: vec![],
         is_unread: false,
-        is_pinned: false,
+        is_favorite: false,
         is_trashed: false,
         vector: None,
     };

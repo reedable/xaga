@@ -127,8 +127,8 @@ async fn reading_state_bookmark_and_annotation_mutations_share_the_entry_lane() 
 }
 
 #[tokio::test]
-async fn concurrent_pins_share_one_lane_and_survive_restart() {
-    use crate::pins::{PinTarget, Pins};
+async fn concurrent_favorites_share_one_lane_and_survive_restart() {
+    use crate::favorites::{FavoriteTarget, Favorites};
     let dir = tempfile::tempdir().unwrap();
     let w = start_writer(dir.path());
     let mut tasks = Vec::new();
@@ -136,8 +136,8 @@ async fn concurrent_pins_share_one_lane_and_survive_restart() {
         let writer = w.clone();
         tasks.push(tokio::spawn(async move {
             writer
-                .set_pin(
-                    PinTarget::Entry {
+                .set_favorite(
+                    FavoriteTarget::Entry {
                         id: format!("entry{i}"),
                     },
                     true,
@@ -149,17 +149,20 @@ async fn concurrent_pins_share_one_lane_and_survive_restart() {
     for task in tasks {
         task.await.unwrap();
     }
-    w.set_pin(
-        PinTarget::Entry {
+    w.set_favorite(
+        FavoriteTarget::Entry {
             id: "entry0".into(),
         },
         true,
     )
     .await
     .unwrap();
-    assert_eq!(Pins::read(dir.path()).await.unwrap().pins.len(), 32);
-    w.set_pin(
-        PinTarget::Entry {
+    assert_eq!(
+        Favorites::read(dir.path()).await.unwrap().favorites.len(),
+        32
+    );
+    w.set_favorite(
+        FavoriteTarget::Entry {
             id: "entry0".into(),
         },
         false,
@@ -168,9 +171,18 @@ async fn concurrent_pins_share_one_lane_and_survive_restart() {
     .unwrap();
     w.shutdown().await;
     drop(w);
-    assert_eq!(Pins::read(dir.path()).await.unwrap().pins.len(), 31);
+    assert_eq!(
+        Favorites::read(dir.path()).await.unwrap().favorites.len(),
+        31
+    );
     let other = tempfile::tempdir().unwrap();
-    assert!(Pins::read(other.path()).await.unwrap().pins.is_empty());
+    assert!(
+        Favorites::read(other.path())
+            .await
+            .unwrap()
+            .favorites
+            .is_empty()
+    );
 }
 
 #[tokio::test]

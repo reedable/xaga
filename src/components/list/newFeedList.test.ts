@@ -28,7 +28,7 @@ const article = (id: string, extra: Partial<Entry> = {}): Entry => ({
   createdAt: "2026-01-01T00:00:00Z",
   isUnread: true,
   isSaved: false,
-  isPinned: false,
+  isFavorite: false,
   ...extra,
 });
 

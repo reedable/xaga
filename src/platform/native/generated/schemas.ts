@@ -23,7 +23,7 @@ export const feedSchema = z.object({
     createdAt: z.string(),
     updatedAt: z.string().nullable(),
     summary: z.string().nullable(),
-    isPinned: z.boolean(),
+    isFavorite: z.boolean(),
     entryCount: z.number(),
     unreadCount: z.number(),
     savedCount: z.number(),

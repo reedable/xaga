@@ -9,7 +9,7 @@ import { RssIcon } from "./icons/RssIcon";
 import { TagIcon } from "./icons/TagIcon";
 import { TrashSymbol } from "./icons/TrashSymbol";
 import { WarningCircleIcon, WarningTriangleIcon } from "./icons/WarningIcons";
-import type { ShortcutTarget } from "../utils/projectPinTree";
+import type { ResolvedFavorite } from "../utils/projectFavoriteTree";
 
 /** The icon of each kind of collection, shared by the Sidebar and the
  *  collection dropdown so a collection looks the same in both. */
@@ -23,7 +23,7 @@ export const SiteIcon = GlobeIcon;
 export const TopicIcon = CategoriesIcon;
 export const TrashIcon = TrashSymbol;
 
-export function shortcutIcon(target: ShortcutTarget): ElementType {
+export function favoriteIcon(target: ResolvedFavorite): ElementType {
   if (target.__kind === "smart-folder")
     return target.unavailable ? WarningCircleIcon : SmartFolderIcon;
   if (target.__kind === "history") return HistoryIcon;

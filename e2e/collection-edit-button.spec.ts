@@ -13,15 +13,15 @@ const tagRow = (page: Page, name: string) =>
   control(page, "list", "sidebar-tags-list")
     .getByTestId("tag-row")
     .filter({ hasText: name });
-const shortcuts = (page: Page) =>
-  control(page, "list", "sidebar-shortcuts-list");
+const favorites = (page: Page) =>
+  control(page, "list", "sidebar-favorites-list");
 const destination = (page: Page) =>
-  control(page.getByRole("dialog"), "combobox", "shortcut-location");
+  control(page.getByRole("dialog"), "combobox", "favorite-location");
 const group = (page: Page, id: string) =>
-  page.locator(`[data-shortcut-group="${id}"]`);
+  page.locator(`[data-favorite-group="${id}"]`);
 
 async function start(page: Page) {
-  await startCapture(page, "light", "shortcut-destination");
+  await startCapture(page, "light", "favorite-destination");
 }
 
 /** Select a Tag in the Sidebar, then hide it so only the Edit button remains. */
@@ -125,7 +125,7 @@ test("a Smart Folder's Edit button moves it within Favorites and deletes it with
     .fill("Fixture folder");
   await control(dialog, "button", "save").click();
   await expect(dialog).toBeHidden();
-  const folder = shortcuts(page).getByTestId("smart-folder");
+  const folder = favorites(page).getByTestId("smart-folder");
   await folder.click();
   await setSidebarVisible(page, false);
 
@@ -150,7 +150,7 @@ test("a Smart Folder's Edit button moves it within Favorites and deletes it with
   await control(page, "button", "confirm-delete").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await setSidebarVisible(page, true);
-  await expect(shortcuts(page).getByTestId("smart-folder")).toHaveCount(0);
+  await expect(favorites(page).getByTestId("smart-folder")).toHaveCount(0);
   await expect(control(page, "button", "all-items")).toHaveAttribute(
     "aria-current",
     "true"

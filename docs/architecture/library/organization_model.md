@@ -31,11 +31,11 @@ Site add Countable; a Tag’s counts come from the tag counts.
 `ManagedCollection<T>` combines Collection and ManagedEntity and adds
 typed member references for Feed and Topic. Loaded references may differ from
 authoritative counts. Guards require the appropriate kind and structural shape;
-an article carrying shortcut sorting counts does not become a Collection.
+an article favorite carrying sorting counts does not become a Collection.
 
 Selecting a collection opens the corresponding Feed, Topic, Site, or Tags list and
 retains the active filter. Managed editing remains specific to Feed and Topic; Site
-Settings controls its pin. Built-in filter shortcuts and article reading scopes
+Settings controls its favorite. The built-in All Items and Trash views and article reading scopes
 use their own navigation operations. Rust represents managed membership through
 Feed/Topic fields and derived Site summaries through `SiteSummary`, without a
 shared collection trait or any additional persisted representation. Its Entity
@@ -95,33 +95,33 @@ Atom file stores no Saved state. The Feed count therefore joins the Atom entries
 with the Saved Entry IDs that LanceDB returns for the Saved filter, as unread
 counts join the unread IDs. A Topic counts the Saved items among the entities
 its ListView lists, and a Site counts the Saved Entries in the same index read
-as its other counts. A pinned Smart Folder carries both counts from its
+as its other counts. A favorite Smart Folder carries both counts from its
 evaluation. `count_tags` returns both counts for every Tag.
 `count_history_entries` returns the articles or the Saved articles of each History
 period, and there is no unread count for one. The [collection
-filter](pins.md#collection-filter) decides which count the sidebar shows.
+filter](favorites.md#collection-filter) decides which count the sidebar shows.
 Collection counts add no stored data and do not change the storage model. They
 update through the events that refresh unread counts, and also after any change
 to a bookmark, annotation, tag assignment or tag definition, or to Trash.
 
-## Pins and Shortcuts
+## Favorites
 
-Pinning makes an article or collection available through Shortcuts. Library-scoped YAML
-stores typed references centrally, rather than writing pin state into the target’s files. References contain an entity type and stable ID; Site references store
+Adding an article or collection to Favorites makes it available there. Library-scoped YAML
+stores typed references centrally, rather than writing favorite state into the target’s files. References contain an entity type and stable ID; Site references store
 the normalized hostname, mapped to UI Site identity. Tag references store the
 stable tag ID. Titles and counts are resolved rather than copied into storage.
-A Tag shortcut opens Tags browsing for that tag.
-See [Tag shortcuts](pins.md#tag-shortcuts-025).
+A Tag favorite opens Tags browsing for that tag.
+See [Tag favorites](favorites.md#tag-favorites-025).
 
-The root `pins` sequence contains target nodes. Group nodes extend the tree with
+The root `favorites` sequence contains target nodes. Group nodes extend the tree with
 `type: group`, a stable `id`, `title`, and `children`. Groups organize navigation;
-they do not change target content or membership. The [pin-store contract](pins.md#nested-groups-015)
+they do not change target content or membership. The [favorites store contract](favorites.md#nested-groups-015)
 defines group editing, ordering, counts, and expansion.
 
 Retain unresolved references and display that the target cannot be found, with a
 manual removal action. Restoring a target makes the reference usable again.
 A Site with zero members is still a valid navigation target, with zero counts.
-Unpinning preserves the open list and reading pane context.
+Removing a favorite preserves the open list and reading pane context.
 
 ## Smart Folder criteria
 
@@ -188,7 +188,7 @@ them still reads, evaluation ignores them, and a write leaves them out.
 
 The trusted desktop commands list and edit folders, find folders that
 reference a Topic or Tag, and evaluate a folder with or without its member list.
-[Smart Folder shortcuts](pins.md#smart-folder-shortcuts-024) describes creation
+[Smart Folder favorites](favorites.md#smart-folder-favorites-024) describes creation
 and removal.
 
 Deleting a Topic or Tag, or merging Tags, names the Smart Folders that reference
@@ -205,14 +205,14 @@ folder edit that lands between a check and its write is not detected, but the
 update below still covers it.
 
 The update is the last step before the Tag's definition is retired, after the
-pin update of a merge. It runs in the pin writer lane, where folder edits
+favorite update of a merge. It runs in the favorite writer lane, where folder edits
 also run. Deleting removes the Tag ID from each folder's `tagIds`. Merging
 replaces the losing ID with the survivor in the losing ID's position and keeps
 the survivor once when a folder referenced both. The transition record survives
 until retirement, so a retry after an interruption repeats the step and finds
 nothing left to change. See [Tag storage](tags.md#runtime-deletion).
 Count requests skip list construction. The
-[design-scale measurement](../runtime/design_scale.md#smart-folder-shortcut-counts)
+[design-scale measurement](../runtime/design_scale.md#smart-folder-favorite-counts)
 records the cost at two million rows.
 
 ## Reading state, bookmarks, and color
@@ -349,9 +349,9 @@ Only losing-ID assignments change in LanceDB. Files whose names differ from the
 destination still require rewriting, regardless of which ID survives. Deduplicate
 articles carrying both tags.
 
-Pins on either tag become one pin on the surviving ID as the last step before
-retirement; if both were pinned, the destination's pin keeps its place. See
-[Tag shortcuts](pins.md#tag-shortcuts-025).
+Favorites on either tag become one favorite on the surviving ID as the last step before
+retirement; if both were favorites, the destination's favorite keeps its place. See
+[Tag favorites](favorites.md#tag-favorites-025).
 
 Reserve both names and resolve them to the surviving ID while bounded file and
 index conversion runs. New assignments use the destination name. External
@@ -377,8 +377,8 @@ Completion retires the name reservation without a full-source verification pass.
 A label in a file missed by the index can subsequently create a new identity
 during recovery/discovery; no tombstone prevents this accepted consequence.
 
-If the tag is pinned, the confirmation says so. Deletion leaves its shortcut as
-an unavailable shortcut until the user removes it.
+If the tag is a favorite, the confirmation says so. Deletion leaves its favorite as
+an unavailable favorite until the user removes it.
 
 Remove a deleted tag from active selection without clearing the current list.
 The next explicit navigation/filter change refreshes membership. Removing an

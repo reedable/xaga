@@ -72,30 +72,30 @@ pub(super) enum Op {
     ResumeSmartFolders {
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
-    OrganizePins {
-        edit: crate::pins::PinEdit,
-        resp: oneshot::Sender<Result<crate::pins::Pins, WriterError>>,
+    OrganizeFavorites {
+        edit: crate::favorites::FavoriteEdit,
+        resp: oneshot::Sender<Result<crate::favorites::Favorites, WriterError>>,
     },
-    MergeTagPins {
+    MergeTagFavorites {
         source: String,
         destination: String,
         survivor: String,
-        resp: oneshot::Sender<Result<crate::pins::Pins, WriterError>>,
+        resp: oneshot::Sender<Result<crate::favorites::Favorites, WriterError>>,
     },
     RetireSmartFolderTag {
         losing: String,
         survivor: Option<String>,
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
-    RemoveDeletedPins {
+    RemoveDeletedFavorites {
         ids: Arc<HashSet<String>>,
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
-    SetPin {
-        target: crate::pins::PinTarget,
-        pinned: bool,
-        placement: Option<crate::pins::PinPlacement>,
-        resp: oneshot::Sender<Result<crate::pins::Pins, WriterError>>,
+    SetFavorite {
+        target: crate::favorites::FavoriteTarget,
+        favorited: bool,
+        placement: Option<crate::favorites::FavoritePlacement>,
+        resp: oneshot::Sender<Result<crate::favorites::Favorites, WriterError>>,
     },
     RecoverImages {
         id: String,
@@ -319,10 +319,10 @@ impl Op {
             Op::EditSmartFolder { .. }
             | Op::ResumeSmartFolders { .. }
             | Op::RetireSmartFolderTag { .. }
-            | Op::RemoveDeletedPins { .. }
-            | Op::MergeTagPins { .. }
-            | Op::SetPin { .. }
-            | Op::OrganizePins { .. } => "pins".into(),
+            | Op::RemoveDeletedFavorites { .. }
+            | Op::MergeTagFavorites { .. }
+            | Op::SetFavorite { .. }
+            | Op::OrganizeFavorites { .. } => "favorites".into(),
             Op::RecoverImages { id, .. }
             | Op::RepairSummary { id, .. }
             | Op::SaveArticle { id, .. }
@@ -378,11 +378,11 @@ impl Op {
             Op::DiscoverTags { .. } => "discover_tags",
             Op::EditSmartFolder { .. } => "edit_smart_folder",
             Op::ResumeSmartFolders { .. } => "resume_smart_folders",
-            Op::OrganizePins { .. } => "organize_pins",
+            Op::OrganizeFavorites { .. } => "organize_favorites",
             Op::RetireSmartFolderTag { .. } => "retire_smart_folder_tag",
-            Op::RemoveDeletedPins { .. } => "remove_deleted_pins",
-            Op::MergeTagPins { .. } => "merge_tag_pins",
-            Op::SetPin { .. } => "set_pin",
+            Op::RemoveDeletedFavorites { .. } => "remove_deleted_favorites",
+            Op::MergeTagFavorites { .. } => "merge_tag_favorites",
+            Op::SetFavorite { .. } => "set_favorite",
             Op::RecoverImages { .. } => "recover_images",
             Op::RepairSummary { .. } => "repair_summary",
             Op::EnsureHistoryPdfIdentity { .. } => "ensure_history_pdf_identity",
@@ -417,7 +417,7 @@ impl Op {
     pub(super) fn refuse(self, error: fn() -> WriterError) {
         match self {
             Op::RetireSmartFolderTag { resp, .. } => drop(resp.send(Err(error()))),
-            Op::RemoveDeletedPins { resp, .. } => drop(resp.send(Err(error()))),
+            Op::RemoveDeletedFavorites { resp, .. } => drop(resp.send(Err(error()))),
             Op::RemoveUnreferencedFavicons { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetDocumentIndexing { resp, .. } | Op::SetReadingHistory { resp, .. } => {
                 drop(resp.send(Err(error())))
@@ -437,9 +437,9 @@ impl Op {
             Op::EditSmartFolder { resp, .. } | Op::ResumeSmartFolders { resp } => {
                 drop(resp.send(Err(error())))
             }
-            Op::SetPin { resp, .. }
-            | Op::OrganizePins { resp, .. }
-            | Op::MergeTagPins { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SetFavorite { resp, .. }
+            | Op::OrganizeFavorites { resp, .. }
+            | Op::MergeTagFavorites { resp, .. } => drop(resp.send(Err(error()))),
             Op::RepairSummary { resp, .. } => drop(resp.send(Err(error()))),
             Op::EnsureHistoryPdfIdentity { resp, .. } => drop(resp.send(Err(error()))),
             Op::SavePdf { resp, .. } => drop(resp.send(Err(error()))),
@@ -689,19 +689,19 @@ impl Op {
                 let result = crate::smart_folders::resume(library_dir, token).await;
                 let _ = resp.send(result.map_err(WriterError::from));
             }
-            Op::OrganizePins { edit, resp } => {
-                let result = crate::pins::Pins::organize(library_dir, edit, token)
+            Op::OrganizeFavorites { edit, resp } => {
+                let result = crate::favorites::Favorites::organize(library_dir, edit, token)
                     .await
                     .map_err(WriterError::from);
                 let _ = resp.send(result);
             }
-            Op::MergeTagPins {
+            Op::MergeTagFavorites {
                 source,
                 destination,
                 survivor,
                 resp,
             } => {
-                let result = crate::pins::Pins::merge_tag_pins(
+                let result = crate::favorites::Favorites::merge_tag_favorites(
                     library_dir,
                     &source,
                     &destination,
@@ -727,20 +727,27 @@ impl Op {
                 .map_err(WriterError::from);
                 let _ = resp.send(result);
             }
-            Op::RemoveDeletedPins { ids, resp } => {
+            Op::RemoveDeletedFavorites { ids, resp } => {
                 let result =
-                    crate::pins::Pins::remove_deleted_entries(library_dir, &ids, token).await;
+                    crate::favorites::Favorites::remove_deleted_entries(library_dir, &ids, token)
+                        .await;
                 let _ = resp.send(result.map_err(WriterError::from));
             }
-            Op::SetPin {
+            Op::SetFavorite {
                 target,
-                pinned,
+                favorited,
                 placement,
                 resp,
             } => {
-                let result = crate::pins::Pins::set(library_dir, target, pinned, placement, token)
-                    .await
-                    .map_err(WriterError::from);
+                let result = crate::favorites::Favorites::set(
+                    library_dir,
+                    target,
+                    favorited,
+                    placement,
+                    token,
+                )
+                .await
+                .map_err(WriterError::from);
                 let _ = resp.send(result);
             }
             Op::RepairSummary { id, summary, resp } => {

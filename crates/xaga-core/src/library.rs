@@ -139,11 +139,20 @@ pub fn tags_path(library_dir: &Path) -> PathBuf {
     library_dir.join(METADATA_SUBDIR).join(TAGS_NAME)
 }
 
-const PINS_NAME: &str = "pins.yaml";
+const FAVORITES_NAME: &str = "favorites.yaml";
+/// The favorites store until 0.33.
+const LEGACY_FAVORITES_NAME: &str = "pins.yaml";
 
-/// The library-scoped ordered pin store.
-pub fn pins_path(library_dir: &Path) -> PathBuf {
-    library_dir.join(METADATA_SUBDIR).join(PINS_NAME)
+/// The library-scoped ordered favorite store.
+pub fn favorites_path(library_dir: &Path) -> PathBuf {
+    library_dir.join(METADATA_SUBDIR).join(FAVORITES_NAME)
+}
+
+/// Where a library not yet upgraded to 0.33 keeps its favorites.
+pub(crate) fn legacy_favorites_path(library_dir: &Path) -> PathBuf {
+    library_dir
+        .join(METADATA_SUBDIR)
+        .join(LEGACY_FAVORITES_NAME)
 }
 
 /// The one unfinished Smart Folder creation or removal.

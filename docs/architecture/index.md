@@ -6,7 +6,7 @@
 - [Library version metadata](library/library_version.md)
 - [Organization Model](library/organization_model.md)
 - [Persisted entity identity](library/persisted_entity_identity.md)
-- [Library pin store](library/pins.md)
+- [Library favorites store](library/favorites.md)
 - [Sites](library/sites.md)
 - [Tag storage](library/tags.md)
 

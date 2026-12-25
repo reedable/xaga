@@ -6,7 +6,7 @@ import {
   tagSnapshotSchema as generatedTagSnapshotSchema,
 } from "./generated/schemas";
 import { COLLECTION_FILTERS } from "../../collectionFilter";
-import type { PinNode } from "../../pins";
+import type { FavoriteNode } from "../../favorites";
 import type {
   ArticleDiagnostic,
   ManagedEntity,
@@ -124,7 +124,7 @@ export const EntrySchema = ManagedEntitySchema.extend({
   summary: z.string().nullable(),
   is_unread: z.boolean(),
   is_trashed: z.boolean().optional(),
-  is_pinned: z.boolean().optional(),
+  is_favorite: z.boolean().optional(),
   color: z.string().nullable().optional(),
 });
 
@@ -166,7 +166,7 @@ export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
     summary: data.summary ?? undefined,
     isUnread: data.is_unread,
     ...(data.is_trashed ? { isTrashed: true } : {}),
-    isPinned: data.is_pinned ?? false,
+    isFavorite: data.is_favorite ?? false,
     color: data.color ?? undefined,
   };
 };
@@ -177,7 +177,7 @@ export const TopicSchema = ManagedEntitySchema.extend({
   entry_count: z.number(),
   unread_count: z.number(),
   saved_count: z.number(),
-  is_pinned: z.boolean(),
+  is_favorite: z.boolean(),
   members: z.array(ReferenceSchema).optional(),
 });
 
@@ -193,7 +193,7 @@ export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
   entryCount: data.entry_count,
   unreadCount: data.unread_count,
   savedCount: data.saved_count,
-  isPinned: data.is_pinned,
+  isFavorite: data.is_favorite,
   members: data.members ?? [],
 });
 
@@ -233,7 +233,7 @@ export const ListEntitySchema = z.object({
   created_at: z.string(),
   url: z.string(),
   is_unread: z.boolean(),
-  is_pinned: z.boolean().optional(),
+  is_favorite: z.boolean().optional(),
   reference: z.string().optional(),
   color: z.string().optional(),
 });
@@ -271,7 +271,7 @@ export const toListEntity = (
           : { effectiveAt: data.effective_at }),
         url: data.url,
         isUnread: data.is_unread,
-        isPinned: data.is_pinned ?? false,
+        isFavorite: data.is_favorite ?? false,
         color: data.color || undefined,
       };
 
@@ -438,7 +438,7 @@ const target = z.union([
     .strict(),
   z.object({ type: z.literal("site"), hostname: z.string() }).strict(),
 ]);
-const node: z.ZodType<PinNode> = z.lazy(() =>
+const node: z.ZodType<FavoriteNode> = z.lazy(() =>
   z.union([
     z
       .object({
@@ -452,7 +452,7 @@ const node: z.ZodType<PinNode> = z.lazy(() =>
   ])
 );
 
-export const PinsSchema = z.object({ pins: z.array(node) }).strict();
+export const FavoritesSchema = z.object({ favorites: z.array(node) }).strict();
 
 export const AnnotationReplacementSchema = z.object({
   oldId: z.string(),

@@ -123,7 +123,7 @@ pub(crate) async fn step(
         // Finish, so an interrupted run repeats these idempotent updates.
         if let Some(survivor) = &survivor {
             writer
-                .merge_tag_pins(
+                .merge_tag_favorites(
                     candidates[0].clone(),
                     candidates[1].clone(),
                     survivor.clone(),
@@ -261,7 +261,7 @@ mod tests {
             .unwrap();
         let (_, ids) = writer.resolve_entry_tags(entry.into()).await.unwrap();
         let mut row = EmbeddingEntry::from_article(&article, Some(vec![0.5; 384]), ids);
-        row.is_pinned = true;
+        row.is_favorite = true;
         db.add_batch(vec![row]).await.unwrap();
         db
     }
@@ -332,8 +332,8 @@ mod tests {
         let id = store.tags[0].id.clone();
         let other = store.tags[1].id.clone();
         let before = db.get_entry("a").await.unwrap().unwrap();
-        let pin = crate::pins::PinTarget::Tag { id: id.clone() };
-        writer.set_pin(pin.clone(), true).await.unwrap();
+        let favorite = crate::favorites::FavoriteTarget::Tag { id: id.clone() };
+        writer.set_favorite(favorite.clone(), true).await.unwrap();
         let updates = writer.subscribe_to_tag_updates();
         let snapshot = writer.delete_tag(id.clone()).await.unwrap();
         assert_eq!(snapshot.deleting, vec![id.clone()]);
@@ -367,7 +367,7 @@ mod tests {
         assert_eq!(after.tags, vec![other]);
         assert_eq!(after.vector, before.vector);
         assert_eq!(after.color, before.color);
-        assert_eq!(after.is_pinned, before.is_pinned);
+        assert_eq!(after.is_favorite, before.is_favorite);
         assert_eq!(after.is_unread, before.is_unread); // deletion owns only the tags cache column
         let raw = std::fs::read_to_string(crate::library::entry_path(dir.path(), "a")).unwrap();
         assert!(raw.contains("custom: retained"));
@@ -392,12 +392,12 @@ mod tests {
         let mut stale = before.tags;
         db.retain_current_tag_ids(&mut stale).await.unwrap();
         assert!(!stale.contains(&id));
-        // The shortcut stays, unavailable, until the user removes it.
+        // The favorite stays, unavailable, until the user removes it.
         assert!(
-            crate::pins::Pins::read(dir.path())
+            crate::favorites::Favorites::read(dir.path())
                 .await
                 .unwrap()
-                .contains(&pin)
+                .contains(&favorite)
         );
         writer.shutdown().await;
     }

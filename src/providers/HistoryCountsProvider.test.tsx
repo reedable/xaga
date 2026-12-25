@@ -2,7 +2,7 @@ import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CountKind } from "../collectionFilter";
-import type { PinTarget } from "../pins";
+import type { FavoriteTarget } from "../favorites";
 import type { HistoryPeriod } from "../readingHistory";
 import type { Counts } from "../utils/collectionCounts";
 import { useHistoryCounts } from "./HistoryCountsContext";
@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => {
     },
     sink: { pushError: vi.fn() },
     history: { enabled: true, years: [2025], visitRevision: 0 },
-    pins: [] as PinTarget[],
+    favorites: [] as FavoriteTarget[],
     filter: { countKind: null, countAll: true } as {
       countKind: CountKind | null;
       countAll: boolean;
@@ -40,7 +40,9 @@ vi.mock("../hooks/useCollectionFilter", () => ({
 vi.mock("./HistoryNavigationContext", () => ({
   useHistoryNavigation: () => mocks.history,
 }));
-vi.mock("./PinsContext", () => ({ usePins: () => ({ pins: mocks.pins }) }));
+vi.mock("./FavoritesContext", () => ({
+  useFavorites: () => ({ favorites: mocks.favorites }),
+}));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 let counts: ReadonlyMap<string, Counts> | undefined;
@@ -66,7 +68,7 @@ beforeEach(() => {
   counts = undefined;
   mocks.history = { enabled: true, years: [2025], visitRevision: 0 };
   mocks.filter = { countKind: null, countAll: true };
-  mocks.pins = [
+  mocks.favorites = [
     { type: "history", id: "2024" },
     { type: "history", id: "today" },
     { type: "feed", id: "feed" },
@@ -81,7 +83,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
 });
 
-it("counts each listed or pinned period once, in one request", async () => {
+it("counts each listed or favorited period once, in one request", async () => {
   await render();
   expect(mocks.platform.countHistoryEntries).toHaveBeenCalledOnce();
   expect([...counts!].map(([id, { entryCount }]) => [id, entryCount])).toEqual([

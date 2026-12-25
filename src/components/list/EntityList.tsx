@@ -21,8 +21,8 @@ import { DateHeading } from "./DateHeading";
 import { groupByLocalDay, groupByVisitDay, isDateOrdered } from "./dateGroups";
 import { getEntityDate } from "../../utils/formatDate";
 import { useReadingPane } from "../../providers/ReadingPaneContext";
-import { pinKey } from "../../pins";
-import { shortcutReference } from "../../utils/projectPinTree";
+import { favoriteKey } from "../../favorites";
+import { favoriteReference } from "../../utils/projectFavoriteTree";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import {
   Collapse,
@@ -131,7 +131,7 @@ export function EntityList({
     selectSavedArticle,
     selectCollection,
     selectShortcut,
-    selectShortcutTarget,
+    selectNavigationTarget,
     selectArticleScope,
     replaceAnnotationSelection,
     state,
@@ -279,8 +279,8 @@ export function EntityList({
   const {
     tagIds,
     tags,
-    pinnedEntries,
-    shortcutTargets,
+    favoriteEntries,
+    resolvedFavorites,
     articleScopeId,
     feedId,
     topicId,
@@ -362,27 +362,29 @@ export function EntityList({
     onEditSite,
   ]);
 
-  const activePinKey = articleScopeId
-    ? `pin:entry:${articleScopeId}`
+  const activeFavoriteKey = articleScopeId
+    ? `favorite:entry:${articleScopeId}`
     : smartFolderId
-      ? `pin:smart-folder:${smartFolderId}`
+      ? `favorite:smart-folder:${smartFolderId}`
       : feedId
-        ? `pin:feed:${feedId}`
+        ? `favorite:feed:${feedId}`
         : topicId
-          ? `pin:topic:${topicId}`
+          ? `favorite:topic:${topicId}`
           : siteHostname
-            ? `pin:site:${siteHostname}`
+            ? `favorite:site:${siteHostname}`
             : undefined;
   const scopeValues = [
     articleScopeId ? `article:${articleScopeId}` : selectedScope.id,
   ];
   if (
-    activePinKey &&
-    shortcutTargets.some(
-      (target) => `pin:${pinKey(shortcutReference(target))}` === activePinKey
+    activeFavoriteKey &&
+    resolvedFavorites.some(
+      (target) =>
+        `favorite:${favoriteKey(favoriteReference(target))}` ===
+        activeFavoriteKey
     )
   ) {
-    scopeValues.push(activePinKey);
+    scopeValues.push(activeFavoriteKey);
   }
   const headerValues =
     tagIds !== undefined
@@ -412,14 +414,16 @@ export function EntityList({
       return;
     }
     setHeaderOpen(false);
-    if (id.startsWith("pin:")) {
-      const target = shortcutTargets.find(
-        (target) => `pin:${pinKey(shortcutReference(target))}` === id
+    if (id.startsWith("favorite:")) {
+      const target = resolvedFavorites.find(
+        (target) => `favorite:${favoriteKey(favoriteReference(target))}` === id
       );
-      if (target) selectShortcutTarget(target);
+      if (target) selectNavigationTarget(target);
       return;
     }
-    const article = pinnedEntries.find((entry) => `article:${entry.id}` === id);
+    const article = favoriteEntries.find(
+      (entry) => `article:${entry.id}` === id
+    );
     if (article) {
       selectArticleScope(article);
       return;

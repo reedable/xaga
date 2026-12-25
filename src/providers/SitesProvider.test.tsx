@@ -5,10 +5,10 @@ import type { Site } from "../types";
 import SitesContext from "./SitesContext";
 import { SitesProvider } from "./SitesProvider";
 
-const pinState = vi.hoisted(() => ({
-  pins: [] as import("../pins").PinTarget[],
+const favoriteState = vi.hoisted(() => ({
+  favorites: [] as import("../favorites").FavoriteTarget[],
 }));
-vi.mock("./PinsContext", () => ({ usePins: () => pinState }));
+vi.mock("./FavoritesContext", () => ({ useFavorites: () => favoriteState }));
 
 const platform = vi.hoisted(() => ({
   listSites: vi.fn(),
@@ -26,13 +26,13 @@ vi.mock("../platform/Platform", () => ({ usePlatform: () => platform }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 let sites: Site[] = [];
-let pinnedSites: Site[] = [];
+let favoriteSites: Site[] = [];
 let refreshSites: () => Promise<void>;
 function Capture() {
   const value = useContext(SitesContext);
   useEffect(() => {
     sites = value?.sites ?? [];
-    pinnedSites = value?.pinnedSites ?? [];
+    favoriteSites = value?.favoriteSites ?? [];
     refreshSites = value!.refreshSites;
   }, [value]);
   return null;
@@ -102,8 +102,8 @@ it.each([
   expect(platform.listSites).toHaveBeenCalledTimes(2);
 });
 
-it("retains empty pinned Sites, updates counts, and removes only the pin projection", async () => {
-  pinState.pins = [
+it("retains empty favorited Sites, updates counts, and removes only the favorite projection", async () => {
+  favoriteState.favorites = [
     { type: "site", hostname: "example.com" },
     { type: "site", hostname: "empty.example" },
   ];
@@ -115,7 +115,7 @@ it("retains empty pinned Sites, updates counts, and removes only the pin project
     )
   );
   expect(
-    pinnedSites.map((site) => [site.id, site.entryCount, site.unreadCount])
+    favoriteSites.map((site) => [site.id, site.entryCount, site.unreadCount])
   ).toEqual([
     ["example.com", 1, 1],
     ["empty.example", 0, 0],
@@ -123,10 +123,12 @@ it("retains empty pinned Sites, updates counts, and removes only the pin project
   platform.listSites.mockResolvedValue([]);
   await act(async () => refreshSites());
   expect(
-    pinnedSites.every((site) => site.entryCount === 0 && site.unreadCount === 0)
+    favoriteSites.every(
+      (site) => site.entryCount === 0 && site.unreadCount === 0
+    )
   ).toBe(true);
-  expect(pinState.pins).toHaveLength(2);
-  pinState.pins = [];
+  expect(favoriteState.favorites).toHaveLength(2);
+  favoriteState.favorites = [];
   await act(async () =>
     root.render(
       <SitesProvider>
@@ -134,5 +136,5 @@ it("retains empty pinned Sites, updates counts, and removes only the pin project
       </SitesProvider>
     )
   );
-  expect(pinnedSites).toEqual([]);
+  expect(favoriteSites).toEqual([]);
 });

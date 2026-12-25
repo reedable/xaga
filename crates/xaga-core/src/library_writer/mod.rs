@@ -108,7 +108,7 @@ pub enum WriterError {
     #[error(transparent)]
     SmartFolders(#[from] crate::smart_folders::SmartFolderError),
     #[error(transparent)]
-    Pins(#[from] crate::pins::PinsError),
+    Favorites(#[from] crate::favorites::FavoritesError),
     #[error(transparent)]
     Tags(#[from] crate::tags::TagsError),
     #[error("{0}")]
@@ -138,7 +138,7 @@ impl WriterError {
         from {
             Tags: crate::tags::TagsError,
             SmartFolders: crate::smart_folders::SmartFolderError,
-            Pins: crate::pins::PinsError,
+            Favorites: crate::favorites::FavoritesError,
             Entry: EntryError,
             Topic: TopicsError,
             Feed: FeedError,
@@ -155,7 +155,7 @@ impl WriterError {
             WriterError::LibraryFormat(e) => e.user_message(),
             WriterError::Tags(e) => e.user_message(),
             WriterError::SmartFolders(e) => e.user_message(),
-            WriterError::Pins(e) => e.user_message(),
+            WriterError::Favorites(e) => e.user_message(),
             WriterError::Entry(e) => e.user_message(),
             WriterError::Topic(e) => e.user_message(),
             WriterError::Feed(e) => e.user_message(),

@@ -30,7 +30,7 @@ pub(crate) async fn set_article_note(
     )
     .await?;
     let (fm, body) = crate::md::parse_indexed(&rendered, &path)?;
-    project_pin(library_dir, article_from_document(id, fm, body)).await
+    project_favorite(library_dir, article_from_document(id, fm, body)).await
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -178,7 +178,7 @@ pub(crate) async fn save_article(
     let keep = crate::persistence::images::referenced_image_hashes(id, &rendered);
     crate::persistence::images::gc_entry_images(library_dir, id, &keep, token).await;
 
-    project_pin(library_dir, article).await
+    project_favorite(library_dir, article).await
 }
 
 /// Returns the article for the given URL if it exists, or `None` if not found.
@@ -228,10 +228,10 @@ pub async fn read_article_with_writer(
 
     let raw = super::identity::read_markdown(&path, writer, super::identity::Record::Entry).await?;
     let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
-    project_pin(library_dir, article_from_document(id, fm, body)).await
+    project_favorite(library_dir, article_from_document(id, fm, body)).await
 }
 
-/// Read the authoritative copy in Trash without repairing identity or projecting pins.
+/// Read the authoritative copy in Trash without repairing identity or projecting favorites.
 pub async fn read_trashed_article(library_dir: &Path, id: &str) -> Result<Article, EntryError> {
     let path = crate::library::trash::find_entry_path(library_dir, id)
         .await?
@@ -386,7 +386,7 @@ pub(crate) async fn add_annotation(
         _token,
     )
     .await?;
-    project_pin(library_dir, article).await
+    project_favorite(library_dir, article).await
 }
 
 /// Replaces an annotation under a new id — the delete and the create land in one atomic
@@ -452,7 +452,7 @@ pub(crate) async fn replace_annotation(
         _token,
     )
     .await?;
-    project_pin(library_dir, article).await
+    project_favorite(library_dir, article).await
 }
 
 pub(crate) async fn set_annotation_note(
@@ -475,7 +475,7 @@ pub(crate) async fn set_annotation_note(
     let value = (!note.is_empty()).then(|| serde_json::json!(note));
     super::documents::patch_annotation_field(&path, index, "note", value, raw, token).await?;
     fm.annotations[index].content = note;
-    project_pin(library_dir, article_from_document(article_id, fm, body)).await
+    project_favorite(library_dir, article_from_document(article_id, fm, body)).await
 }
 
 /// Removes an annotation by id. Returns the updated [`Article`].
@@ -517,7 +517,7 @@ pub(crate) async fn remove_annotation(
         _token,
     )
     .await?;
-    project_pin(library_dir, article).await
+    project_favorite(library_dir, article).await
 }
 
 #[cfg(test)]
@@ -1485,17 +1485,17 @@ fn article_from_fm(
     article_from_document(article_id, fm, body)
 }
 
-pub(super) async fn project_pin(
+pub(super) async fn project_favorite(
     library_dir: &Path,
     mut article: Article,
 ) -> Result<Article, EntryError> {
     crate::tags::CachedResolver::new(library_dir)
         .project_entity_tags(&mut article.meta, &mut article.annotations)
         .await;
-    article.meta.is_pinned = crate::pins::Pins::read(library_dir)
+    article.meta.is_favorite = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?
-        .contains(&crate::pins::PinTarget::Entry {
+        .contains(&crate::favorites::FavoriteTarget::Entry {
             id: article.meta.id.clone(),
         });
     Ok(article)

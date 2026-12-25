@@ -73,7 +73,7 @@ fn samples() -> String {
         created_at: "2026-01-01T00:00:00Z".into(),
         updated_at: updated_at.map(Into::into),
         summary: None,
-        is_pinned: true,
+        is_favorite: true,
         entry_count: 3,
         unread_count: 2,
         saved_count: 1,

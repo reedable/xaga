@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Pins the openUrl scheme allowlist: only web/mail schemes reach the system
+// Favorites the openUrl scheme allowlist: only web/mail schemes reach the system
 // opener; file:/javascript:/data: and custom schemes must be refused before
 // the plugin is called.
 const { openUrlMock } = vi.hoisted(() => ({ openUrlMock: vi.fn() }));
@@ -116,7 +116,7 @@ it("maps the Saved count of Feeds, Topics and Smart Folder evaluations", async (
     entry_count: 5,
     unread_count: 3,
     saved_count: 2,
-    is_pinned: false,
+    is_favorite: false,
   };
   invokeMock.mockResolvedValueOnce([
     {
@@ -130,7 +130,7 @@ it("maps the Saved count of Feeds, Topics and Smart Folder evaluations", async (
       entryCount: 5,
       unreadCount: 3,
       savedCount: 2,
-      isPinned: false,
+      isFavorite: false,
       members: [],
     },
   ]);
@@ -276,7 +276,7 @@ it("maps a Feed's description, and its absence, from the native boundary", async
     entryCount: 0,
     unreadCount: 0,
     savedCount: 0,
-    isPinned: false,
+    isFavorite: false,
     articleView: null,
     members: [],
   };
@@ -293,7 +293,7 @@ it("maps a Feed's description, and its absence, from the native boundary", async
   ]);
 });
 
-it("preserves article pins across pin commands, discovery and side-effect-free scope reads", async () => {
+it("preserves article favorites across favorite commands, discovery and side-effect-free scope reads", async () => {
   const payload = {
     id: "article",
     title: "Pinned",
@@ -304,18 +304,21 @@ it("preserves article pins across pin commands, discovery and side-effect-free s
     url: "https://example.org",
     is_unread: true,
     is_saved: false,
-    is_pinned: true,
+    is_favorite: true,
   };
   const platform = new TauriPlatform();
   invokeMock.mockResolvedValueOnce(payload);
-  expect((await platform.setEntryPinned("article", true)).isPinned).toBe(true);
-  expect(invokeMock).toHaveBeenLastCalledWith("set_entry_pinned", {
+  expect((await platform.setEntryFavorite("article", true)).isFavorite).toBe(
+    true
+  );
+  expect(invokeMock).toHaveBeenLastCalledWith("set_entry_favorite", {
     id: "article",
-    pinned: true,
+    favorited: true,
   });
   invokeMock.mockResolvedValueOnce([payload]);
   expect(
-    (await platform.listPinnedEntries(new AbortController().signal))[0].isPinned
+    (await platform.listFavoriteEntries(new AbortController().signal))[0]
+      .isFavorite
   ).toBe(true);
   invokeMock.mockResolvedValueOnce({
     ...payload,
@@ -419,27 +422,27 @@ it("maps each collection row's own tag IDs", async () => {
   ]);
 });
 
-it("carries Site pin hostnames through discovery and generic mutation commands", async () => {
+it("carries Site favorite hostnames through discovery and generic mutation commands", async () => {
   const platform = new TauriPlatform();
   const target = { type: "site" as const, hostname: "www.example.com" };
   invokeMock.mockResolvedValueOnce({
-    pins: [target, { type: "entry", id: "article" }],
+    favorites: [target, { type: "entry", id: "article" }],
   });
-  expect(await platform.listPins(new AbortController().signal)).toEqual([
+  expect(await platform.listFavorites(new AbortController().signal)).toEqual([
     target,
     { type: "entry", id: "article" },
   ]);
   invokeMock.mockResolvedValueOnce(undefined);
-  await platform.setPin(target, true);
-  expect(invokeMock).toHaveBeenLastCalledWith("set_pin", {
+  await platform.setFavorite(target, true);
+  expect(invokeMock).toHaveBeenLastCalledWith("set_favorite", {
     target,
-    pinned: true,
+    favorited: true,
   });
   invokeMock.mockResolvedValueOnce({
-    pins: [{ type: "site", id: "not-a-hostname-field" }],
+    favorites: [{ type: "site", id: "not-a-hostname-field" }],
   });
   await expect(
-    platform.listPins(new AbortController().signal)
+    platform.listFavorites(new AbortController().signal)
   ).rejects.toThrow();
 });
 
@@ -638,7 +641,7 @@ it("sends explicit merge intent and validates the surviving identity snapshot", 
 
 it("parses hierarchical membership and forwards typed organization through the native boundary", async () => {
   const platform = new TauriPlatform();
-  const pins = [
+  const favorites = [
     {
       type: "group",
       id: "g",
@@ -646,22 +649,24 @@ it("parses hierarchical membership and forwards typed organization through the n
       children: [{ type: "entry", id: "article" }],
     },
   ];
-  invokeMock.mockResolvedValueOnce({ pins });
-  expect(await platform.listPins(new AbortController().signal)).toEqual(pins);
+  invokeMock.mockResolvedValueOnce({ favorites });
+  expect(await platform.listFavorites(new AbortController().signal)).toEqual(
+    favorites
+  );
   const edit = {
     action: "move" as const,
     node: { type: "entry" as const, id: "article" },
     parent: "g",
   };
-  await platform.organizePins(edit);
-  expect(invokeMock).toHaveBeenLastCalledWith("organize_pins", { edit });
+  await platform.organizeFavorites(edit);
+  expect(invokeMock).toHaveBeenLastCalledWith("organize_favorites", { edit });
   const listener = vi.fn();
-  const stop = await platform.onPinChanged(listener);
+  const stop = await platform.onFavoriteChanged(listener);
   const { listen } = await import("@tauri-apps/api/event");
   const handler = vi
     .mocked(listen)
-    .mock.calls.findLast(([name]) => name === "pins:organized")![1];
-  handler({ event: "pins:organized", id: 0, payload: edit });
+    .mock.calls.findLast(([name]) => name === "favorites:organized")![1];
+  handler({ event: "favorites:organized", id: 0, payload: edit });
   expect(listener).toHaveBeenCalledWith({ edit });
   stop();
 });
@@ -1072,7 +1077,7 @@ it("preserves a whole-article comment from native article data", async () => {
     summary: null,
     is_unread: false,
     is_saved: false,
-    is_pinned: false,
+    is_favorite: false,
     color: null,
     content: "Article body",
     annotations: [],

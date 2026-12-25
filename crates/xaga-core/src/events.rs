@@ -29,14 +29,14 @@ pub enum DomainEvent {
     UnreadChanged(Vec<Entry>),
     /// An entry's bookmark state (or color) changed.
     BookmarkChanged(Entry),
-    /// An article pin changed in its authoritative file.
-    EntryPinChanged(Entry),
-    PinsOrganized(crate::pins::PinEdit),
+    /// An article favorite changed in its authoritative file.
+    EntryFavoriteChanged(Entry),
+    FavoritesOrganized(crate::favorites::FavoriteEdit),
     /// A Smart Folder definition was created, edited, or removed.
     SmartFoldersChanged,
-    PinChanged {
-        target: crate::pins::PinTarget,
-        pinned: bool,
+    FavoriteChanged {
+        target: crate::favorites::FavoriteTarget,
+        favorited: bool,
     },
     /// An annotation was created or updated.
     AnnotationChanged(ListEntity),
@@ -94,10 +94,10 @@ impl DomainEvent {
         DomainEvent::TagCreated(_) => "tag:created",
         DomainEvent::UnreadChanged(_) => "unread:changed",
         DomainEvent::BookmarkChanged(_) => "bookmark:changed",
-        DomainEvent::EntryPinChanged(_) => "entry-pin:changed",
-        DomainEvent::PinsOrganized(_) => "pins:organized",
+        DomainEvent::EntryFavoriteChanged(_) => "entry-favorite:changed",
+        DomainEvent::FavoritesOrganized(_) => "favorites:organized",
         DomainEvent::SmartFoldersChanged => "smart-folders:changed",
-        DomainEvent::PinChanged { .. } => "pin:changed",
+        DomainEvent::FavoriteChanged { .. } => "favorite:changed",
         DomainEvent::AnnotationChanged(_) => "annotation:changed",
         DomainEvent::AnnotationReplaced(_) => "annotation:replaced",
         DomainEvent::AnnotationRemoved { .. } => "annotation:removed",

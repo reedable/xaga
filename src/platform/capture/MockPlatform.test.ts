@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockPlatform } from "./MockPlatform";
-import { pinTargets } from "../../pins";
+import { favoriteTargets } from "../../favorites";
 import { additionalFeedUrl, captureDate } from "./fixtures";
 
 const signal = () => new AbortController().signal;
@@ -34,47 +34,49 @@ describe("capture platform", () => {
     expect(events).toHaveLength(1);
   });
 
-  it("returns detached data and projects pin membership from its central store", async () => {
+  it("returns detached data and projects favorite membership from its central store", async () => {
     const platform = new MockPlatform();
     const article = await platform.readArticleScope(signal(), "garden");
     article.title = "Caller edit";
     expect((await platform.readEntry(signal(), "garden")).title).toBe(
       "A garden for every season"
     );
-    await platform.setPin({ type: "entry", id: "garden" }, true);
+    await platform.setFavorite({ type: "entry", id: "garden" }, true);
     expect(
-      (await platform.listPinnedEntries(signal())).map((a) => a.id)
+      (await platform.listFavoriteEntries(signal())).map((a) => a.id)
     ).toEqual(["garden"]);
-    expect((await platform.readEntry(signal(), "garden")).isPinned).toBe(true);
-    await platform.setPin({ type: "entry", id: "garden" }, false);
-    expect(await platform.listPinnedEntries(signal())).toEqual([]);
+    expect((await platform.readEntry(signal(), "garden")).isFavorite).toBe(
+      true
+    );
+    await platform.setFavorite({ type: "entry", id: "garden" }, false);
+    expect(await platform.listFavoriteEntries(signal())).toEqual([]);
   });
 
-  it("projects nested fixture pins and removes a nested target without losing its ancestors", async () => {
+  it("projects nested fixture favorites and removes a nested target without losing its ancestors", async () => {
     const previous = location.href;
     history.replaceState(null, "", "/?scenario=sidebar-height");
     try {
       const platform = new MockPlatform();
-      const before = await platform.listPins(signal());
-      const target = pinTargets(before)[0];
+      const before = await platform.listFavorites(signal());
+      const target = favoriteTargets(before)[0];
       expect(target.type).toBe("topic");
       if (target.type !== "topic") throw new Error("Expected Topic fixture");
-      expect((await platform.readTopic(signal(), target.id)).isPinned).toBe(
+      expect((await platform.readTopic(signal(), target.id)).isFavorite).toBe(
         true
       );
-      await platform.setPin(target, false);
-      const after = await platform.listPins(signal());
+      await platform.setFavorite(target, false);
+      const after = await platform.listFavorites(signal());
       expect(
         after.map((node) => (node.type === "group" ? node.id : undefined))
       ).toEqual(
         before.map((node) => (node.type === "group" ? node.id : undefined))
       );
-      expect(pinTargets(after)).toEqual(
-        pinTargets(before).filter(
+      expect(favoriteTargets(after)).toEqual(
+        favoriteTargets(before).filter(
           (node) => node.type !== "topic" || node.id !== target.id
         )
       );
-      expect((await platform.readTopic(signal(), target.id)).isPinned).toBe(
+      expect((await platform.readTopic(signal(), target.id)).isFavorite).toBe(
         false
       );
     } finally {
@@ -82,51 +84,57 @@ describe("capture platform", () => {
     }
   });
 
-  it("edits nested groups atomically, preserves idempotent pins, and promotes children on removal", async () => {
+  it("edits nested groups atomically, preserves idempotent favorites, and promotes children on removal", async () => {
     const platform = new MockPlatform();
-    await platform.organizePins({
+    await platform.organizeFavorites({
       action: "createGroup",
       id: "outer",
       title: " Research ",
       parent: null,
     });
-    await platform.organizePins({
+    await platform.organizeFavorites({
       action: "createGroup",
       id: "inner",
       title: "Sources",
       parent: "outer",
     });
     const target = { type: "topic" as const, id: "observations" };
-    await platform.organizePins({
+    await platform.organizeFavorites({
       action: "move",
       node: target,
       parent: "inner",
     });
-    const before = await platform.listPins(signal());
-    await platform.setPin(target, true);
-    expect(await platform.listPins(signal())).toEqual(before);
+    const before = await platform.listFavorites(signal());
+    await platform.setFavorite(target, true);
+    expect(await platform.listFavorites(signal())).toEqual(before);
     await expect(
-      platform.organizePins({
+      platform.organizeFavorites({
         action: "move",
         node: { type: "group", id: "outer" },
         parent: "inner",
       })
     ).rejects.toMatchObject({ code: "app:error" });
     await expect(
-      platform.organizePins({ action: "renameGroup", id: "outer", title: " " })
+      platform.organizeFavorites({
+        action: "renameGroup",
+        id: "outer",
+        title: " ",
+      })
     ).rejects.toMatchObject({ code: "app:error" });
-    expect(await platform.listPins(signal())).toEqual(before);
-    await platform.organizePins({
+    expect(await platform.listFavorites(signal())).toEqual(before);
+    await platform.organizeFavorites({
       action: "renameGroup",
       id: "inner",
       title: " Background ",
     });
-    await platform.organizePins({ action: "removeGroup", id: "outer" });
-    const pins = await platform.listPins(signal());
-    expect(pins).toEqual([
+    await platform.organizeFavorites({ action: "removeGroup", id: "outer" });
+    const favorites = await platform.listFavorites(signal());
+    expect(favorites).toEqual([
       { type: "group", id: "inner", title: "Background", children: [target] },
     ]);
-    expect((await platform.readTopic(signal(), target.id)).isPinned).toBe(true);
+    expect((await platform.readTopic(signal(), target.id)).isFavorite).toBe(
+      true
+    );
   });
 
   it("replays generated identities, dates, and edits from a fresh instance", async () => {

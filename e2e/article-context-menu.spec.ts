@@ -86,7 +86,7 @@ test("reports an article that could not be marked", async ({ page }) => {
 test("adds an article to Favorites and removes it", async ({ page }) => {
   await startCapture(page);
   const article = articleButton(page, water);
-  const favorite = control(page, "list", "sidebar-shortcuts-list").getByRole(
+  const favorite = control(page, "list", "sidebar-favorites-list").getByRole(
     "button",
     { name: water, exact: true }
   );
@@ -97,8 +97,8 @@ test("adds an article to Favorites and removes it", async ({ page }) => {
   ] as const) {
     await article.click({ button: "right" });
     await item(page, "article-favorite").click();
-    await page.getByTestId("shortcut-location").selectOption(location);
-    await control(page, "button", "save-shortcut").click();
+    await page.getByTestId("favorite-location").selectOption(location);
+    await control(page, "button", "save-favorite").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(article).toBeFocused();
     await expect(favorite).toHaveCount(count);

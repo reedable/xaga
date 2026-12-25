@@ -21,7 +21,7 @@ for (const theme of ["light", "dark"] as const) {
   }, testInfo) => {
     await startCapture(page, theme);
     const filter = libraryFilter(page);
-    const topic = control(page, "list", "sidebar-shortcuts-list").getByRole(
+    const topic = control(page, "list", "sidebar-favorites-list").getByRole(
       "button",
       { name: "Everyday discoveries", exact: true }
     );
@@ -72,15 +72,15 @@ for (const theme of ["light", "dark"] as const) {
 test("headers count matches and names highlight them", async ({
   page,
 }, testInfo) => {
-  await page.goto("/?fixture=shortcut-groups");
+  await page.goto("/?fixture=favorite-groups");
   await waitForCaptureReady(page);
   const header = (section: string) =>
     control(page, "button", `sidebar-${section}-toggle`);
-  const sections = ["shortcuts", "topics", "feeds", "sites", "tags"];
+  const sections = ["favorites", "topics", "feeds", "sites", "tags"];
   const marks = page.getByTestId("sidebar-lists").locator("mark");
   const counts = page.locator("[data-section-count]");
   // Without the library filter, the headers show no numbers.
-  await expect(header("shortcuts")).toBeVisible();
+  await expect(header("favorites")).toBeVisible();
   await expect(counts).toHaveCount(0);
   await libraryFilter(page).fill("RESEARCH");
   await expect(counts).toHaveCount(sections.length);
@@ -95,7 +95,7 @@ test("headers count matches and names highlight them", async ({
   await expect(marks.first()).toHaveText(/^research$/i);
   // The folder name keeps its accessible name around the highlight.
   await expect(
-    control(page, "list", "sidebar-shortcuts-list").getByRole("button", {
+    control(page, "list", "sidebar-favorites-list").getByRole("button", {
       name: /^Research/,
     })
   ).toBeVisible();
@@ -111,7 +111,7 @@ test("headers count matches and names highlight them", async ({
       (await header("tags").boundingBox())!.height
     );
   expect(
-    await header("shortcuts")
+    await header("favorites")
       .locator(".MuiTypography-root")
       .evaluate((node) => node.scrollWidth <= node.clientWidth)
   ).toBe(true);
@@ -151,44 +151,44 @@ test("filter panel fits a narrow Sidebar in a short window with large text", asy
 test("unread collection filtering follows live counts and preserves the open Topic", async ({
   page,
 }) => {
-  await page.goto("/?fixture=shortcut-groups");
+  await page.goto("/?fixture=favorite-groups");
   await waitForCaptureReady(page);
 
   const filter = libraryFilter(page);
   const unread = control(page, "radio", "filter-unread");
-  const shortcuts = control(page, "list", "sidebar-shortcuts-list");
+  const favorites = control(page, "list", "sidebar-favorites-list");
   const topicTitle = "Everyday discoveries";
-  const topicShortcut = shortcuts.getByRole("button", {
+  const topicFavorite = favorites.getByRole("button", {
     name: topicTitle,
     exact: true,
   });
-  const emptyShortcut = shortcuts.getByRole("button", {
+  const emptyFavorite = favorites.getByRole("button", {
     name: "Collection 00",
     exact: true,
   });
-  await expect(emptyShortcut).toBeVisible();
+  await expect(emptyFavorite).toBeVisible();
   await expect(unread).not.toBeChecked();
   await expect(unread).toHaveAccessibleName(/\S/);
   await unread.focus();
   await page.keyboard.press("Space");
   await expect(unread).toBeChecked();
-  await expect(topicShortcut).toBeVisible();
-  await expect(emptyShortcut).toHaveCount(0);
+  await expect(topicFavorite).toBeVisible();
+  await expect(emptyFavorite).toHaveCount(0);
   await expect(
-    shortcuts.locator('[data-shortcut-group="methods"]')
+    favorites.locator('[data-favorite-group="methods"]')
   ).toHaveCount(0);
   await expect(control(page, "button", "all-items")).toBeVisible();
 
   await filter.fill("Research");
   await closeTagMatches(page);
-  await expect(topicShortcut).toBeVisible();
+  await expect(topicFavorite).toBeVisible();
   // A folder whose name matches keeps everything inside it.
-  await expect(emptyShortcut).toBeVisible();
+  await expect(emptyFavorite).toBeVisible();
   await filter.fill("Collection 00");
   await closeTagMatches(page);
-  await expect(topicShortcut).toHaveCount(0);
+  await expect(topicFavorite).toHaveCount(0);
   // A name that matches stays, whatever the read status of its items.
-  await expect(emptyShortcut).toBeVisible();
+  await expect(emptyFavorite).toBeVisible();
   await libraryFilter(page).fill("");
   await expect(unread).toBeChecked();
   await page.keyboard.press("Escape");
@@ -215,9 +215,9 @@ test("unread collection filtering follows live counts and preserves the open Top
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     garden
   );
-  await control(page, "button", "sidebar-shortcuts-toggle").click();
+  await control(page, "button", "sidebar-favorites-toggle").click();
   await expect(
-    shortcuts.locator('[data-shortcut-group="research"]')
+    favorites.locator('[data-favorite-group="research"]')
   ).toHaveCount(0);
 
   await control(page, "button", "sidebar-sites-toggle").click();
@@ -237,7 +237,7 @@ test("unread collection filtering follows live counts and preserves the open Top
 test("Saved and Unread replace each other and each hide collections without matches", async ({
   page,
 }, testInfo) => {
-  await page.goto("/?fixture=shortcut-groups");
+  await page.goto("/?fixture=favorite-groups");
   await waitForCaptureReady(page);
 
   const saved = control(page, "radio", "filter-saved");
@@ -249,15 +249,15 @@ test("Saved and Unread replace each other and each hide collections without matc
     contentType: "image/png",
   });
 
-  const shortcuts = control(page, "list", "sidebar-shortcuts-list");
+  const favorites = control(page, "list", "sidebar-favorites-list");
   await expect(
-    shortcuts.getByRole("button", { name: "Everyday discoveries", exact: true })
+    favorites.getByRole("button", { name: "Everyday discoveries", exact: true })
   ).toBeVisible();
   await expect(
-    shortcuts.getByRole("button", { name: "Collection 00", exact: true })
+    favorites.getByRole("button", { name: "Collection 00", exact: true })
   ).toHaveCount(0);
   await expect(
-    shortcuts.locator('[data-shortcut-group="methods"]')
+    favorites.locator('[data-favorite-group="methods"]')
   ).toHaveCount(0);
 
   await control(page, "button", "sidebar-topics-toggle").click();
@@ -321,7 +321,7 @@ test("section headers offer what they can add in a context menu", async ({
     control(page, "button", `sidebar-${section}-toggle`);
   const items = page.getByRole("menuitem");
   for (const [section, ids] of [
-    ["shortcuts", ["create-folder", "create-smart-folder"]],
+    ["favorites", ["create-folder", "create-smart-folder"]],
     ["topics", ["add-topic"]],
     ["feeds", ["add-feed"]],
   ] as const) {

@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { errorCode, errorMessage } from "../../platform/errors";
-import { usePins } from "../../providers/PinsContext";
+import { useFavorites } from "../../providers/FavoritesContext";
 import { Button } from "../controls/Button";
 import { DialogForm, FormRow } from "../controls/DialogForm";
 import { Sheet } from "../controls/Sheet";
@@ -30,7 +30,7 @@ export default function FolderDialog({
   draft: FolderDraft | undefined;
   onChange: (draft: FolderDraft | undefined) => void;
 }) {
-  const { organizePins } = usePins();
+  const { organizeFavorites } = useFavorites();
   const readOnly = useLibraryReadOnly();
   const { pushError } = useErrorSink();
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,7 @@ export default function FolderDialog({
     setBusy(true);
     setConflict(undefined);
     try {
-      await organizePins(
+      await organizeFavorites(
         draft.id
           ? { action: "renameGroup", id: draft.id, title }
           : {
@@ -59,7 +59,7 @@ export default function FolderDialog({
       );
       change(undefined);
     } catch (error) {
-      if (errorCode(error) === "pins:duplicate-group-path")
+      if (errorCode(error) === "favorites:duplicate-group-path")
         setConflict(errorMessage(error));
       else pushError(error);
     } finally {

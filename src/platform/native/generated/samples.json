@@ -20,7 +20,7 @@
       "createdAt": "2026-01-01T00:00:00Z",
       "entryCount": 3,
       "id": "feed",
-      "isPinned": true,
+      "isFavorite": true,
       "members": [
         {
           "__kind": "entry",
@@ -52,7 +52,7 @@
       "createdAt": "2026-01-01T00:00:00Z",
       "entryCount": 3,
       "id": "feed",
-      "isPinned": true,
+      "isFavorite": true,
       "members": [
         {
           "__kind": "entry",

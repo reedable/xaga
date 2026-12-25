@@ -73,7 +73,7 @@ it("compares ordered summaries in the anchored viewport", () => {
     title,
     createdAt: "2026-12-11",
     url: "https://example.org/article",
-    isPinned: false,
+    isFavorite: false,
   });
   const firstRow = article("first", "News one");
   const secondRow = article("second", "News two");

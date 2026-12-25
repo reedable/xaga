@@ -29,8 +29,8 @@ use crate::fs::FileLock;
 use crate::types::{EmbeddedEntry, Entry, Kind, PartialAnnotation};
 
 use schema::{
-    BatchSummaryColumns, create_empty_documents_table, entries_from_batches, entries_to_batch,
-    entry_to_batch, list_entities_from_batches, make_schema,
+    BatchSummaryColumns, FAVORITE_COLUMN, create_empty_documents_table, entries_from_batches,
+    entries_to_batch, entry_to_batch, list_entities_from_batches, make_schema,
 };
 
 /// Per-kind row counts for `embeddings status`: how many rows of each kind exist
@@ -118,7 +118,7 @@ pub struct EmbeddingEntry {
     /// membership is owned by the `.atom` files; see [`EmbeddingsDb::set_feed_members`].
     pub feeds: Vec<String>,
     pub is_unread: bool,
-    pub is_pinned: bool,
+    pub is_favorite: bool,
     pub is_trashed: bool,
     /// `None` until the embedding is computed (row may be inserted before embedding).
     pub vector: Option<Vec<f32>>,

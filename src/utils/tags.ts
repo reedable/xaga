@@ -54,8 +54,8 @@ export function resolveMergedTagIds(ids: Iterable<string>, merges: TagMerge[]) {
   ];
 }
 
-/** The definition a Tag shortcut resolves to; a merge in progress resolves to its survivor. */
-export function findPinnedTag(
+/** The definition a Tag favorite resolves to; a merge in progress resolves to its survivor. */
+export function findFavoriteTag(
   id: string,
   tags: Tag[],
   merging: TagMerge[] = []

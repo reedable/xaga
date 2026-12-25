@@ -97,7 +97,7 @@ it("keeps tag selection while reading, and leaves it on collection navigation", 
       title: "Entry",
       url: "https://example.org",
       createdAt: "now",
-      isPinned: false,
+      isFavorite: false,
     } as Entry)
   );
   expect(router.state.tagIds).toEqual(["a", "b"]);
@@ -114,7 +114,7 @@ const feed: Feed = {
   createdAt: "2026-01-01",
   url: "https://example.org/feed",
   members: [],
-  isPinned: false,
+  isFavorite: false,
   entryCount: 2,
   unreadCount: 1,
   savedCount: 0,
@@ -140,7 +140,7 @@ it.each([
   }
 );
 
-it("routes built-in shortcuts separately and keeps article selection in its collection", async () => {
+it("routes built-in favorites separately and keeps article selection in its collection", async () => {
   await render({ siteHostname: "example.org" });
   const entry: Entry = {
     __kind: "entry",
@@ -148,7 +148,7 @@ it("routes built-in shortcuts separately and keeps article selection in its coll
     title: "Entry",
     createdAt: "2026-01-01",
     url: "https://example.org/article",
-    isPinned: true,
+    isFavorite: true,
   };
   await act(async () => router.selectEntity(entry));
   expect(router.state).toMatchObject({
@@ -177,7 +177,7 @@ it("keeps collection browsing out of history and preserves article collection sn
     title: "A",
     url: "https://example.org/a",
     createdAt: "2026-01-01",
-    isPinned: false,
+    isFavorite: false,
   };
   const b = { ...a, id: "b", title: "B", url: "https://example.org/b" };
   await render({ shortcutId: ALL_ENTITIES.id });

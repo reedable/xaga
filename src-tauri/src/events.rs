@@ -77,7 +77,7 @@ pub(crate) enum AppEvent {
     /// `"back"` or `"forward"`, delivered to the main window only.
     MenuHistoryNavigate(String),
     ErrorConsoleChanged,
-    MenuShortcut(String),
+    MenuFavorite(String),
     FeedsImported(Outcome<ImportResult>),
     FeedsExported(Outcome<()>),
     BookmarksImported(Outcome<BookmarkImportResult>),
@@ -111,7 +111,7 @@ impl AppEvent {
         AppEvent::MenuFind => "menu:find",
         AppEvent::MenuHistoryNavigate(_) => "menu:history-navigate",
         AppEvent::ErrorConsoleChanged => "error-console:changed",
-        AppEvent::MenuShortcut(_) => "menu:shortcut",
+        AppEvent::MenuFavorite(_) => "menu:favorite",
         AppEvent::FeedsImported(_) => "feeds:imported",
         AppEvent::FeedsExported(_) => "feeds:exported",
         AppEvent::BookmarksImported(_) => "bookmarks:imported",
@@ -134,12 +134,15 @@ pub(crate) fn emit_domain<R: Runtime>(target: &impl Emitter<R>, event: DomainEve
         DomainEvent::TagCreated(tag) => target.emit(name, tag),
         DomainEvent::UnreadChanged(entries) => target.emit(name, entries),
         DomainEvent::BookmarkChanged(entry) => target.emit(name, entry),
-        DomainEvent::EntryPinChanged(entry) => target.emit(name, entry),
-        DomainEvent::PinsOrganized(edit) => target.emit(name, edit),
-        DomainEvent::PinChanged {
-            target: pin,
-            pinned,
-        } => target.emit(name, serde_json::json!({ "target": pin, "pinned": pinned })),
+        DomainEvent::EntryFavoriteChanged(entry) => target.emit(name, entry),
+        DomainEvent::FavoritesOrganized(edit) => target.emit(name, edit),
+        DomainEvent::FavoriteChanged {
+            target: favorite,
+            favorited,
+        } => target.emit(
+            name,
+            serde_json::json!({ "target": favorite, "favorited": favorited }),
+        ),
         DomainEvent::AnnotationChanged(entity) => target.emit(name, entity),
         DomainEvent::AnnotationReplaced(replacement) => target.emit(name, replacement),
         DomainEvent::AnnotationRemoved { id } => target.emit(name, id),
@@ -172,7 +175,7 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
         | AppEvent::SettingsHtmlReaderView(v)
         | AppEvent::MenuSetTheme(v)
         | AppEvent::MenuHtmlReaderView(v)
-        | AppEvent::MenuShortcut(v)
+        | AppEvent::MenuFavorite(v)
         | AppEvent::LoaderWillUnload(v) => target.emit(name, v),
         AppEvent::SettingsRefreshOnStartup(v)
         | AppEvent::SettingsXagaColors(v)

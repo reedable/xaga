@@ -174,7 +174,7 @@ pub async fn list_entities_from_files(
                     created_at: annotation.created_at,
                     url: entry.url.clone(),
                     is_unread: false,
-                    is_pinned: false,
+                    is_favorite: false,
                     reference: Some(entry.id.clone()),
                     color: Some(annotation.color),
                     published_at: None,
@@ -366,7 +366,7 @@ mod tests {
                 updated_at: None,
                 summary: None,
                 is_unread: false,
-                is_pinned: false,
+                is_favorite: false,
                 color: None,
             },
             kind,
@@ -406,9 +406,9 @@ mod tests {
             .await
             .unwrap();
 
-        crate::pins::Pins::set(
+        crate::favorites::Favorites::set(
             library_dir,
-            crate::pins::PinTarget::Feed { id: "feed".into() },
+            crate::favorites::FavoriteTarget::Feed { id: "feed".into() },
             true,
             None,
             crate::library_writer::WriteToken::for_test(),
@@ -449,7 +449,7 @@ mod tests {
                 assert_eq!(feed.feed.entry_count, 2);
                 assert_eq!(feed.feed.unread_count, 1);
                 assert_eq!(feed.feed.saved_count, 1);
-                assert!(feed.feed.is_pinned);
+                assert!(feed.feed.is_favorite);
                 assert_eq!(feed.similarity, 0.8);
             }
             _ => panic!("second result should be the authoritative feed"),

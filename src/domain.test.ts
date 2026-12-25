@@ -23,7 +23,7 @@ const feed: Feed = {
   entryCount: 2,
   unreadCount: 1,
   savedCount: 0,
-  isPinned: false,
+  isFavorite: false,
 };
 const topic: Topic = { ...feed, __kind: "topic", id: "topic" };
 
@@ -79,7 +79,7 @@ it("requires identity and title for entities and a creation timestamp for manage
   expect(isManagedEntity({ ...entity, createdAt: 1 })).toBe(false);
 });
 
-it("does not classify shortcuts or count-bearing articles as collections", () => {
+it("does not classify favorites or count-bearing articles as collections", () => {
   for (const value of [
     ALL_ENTITIES,
     { ...feed, __kind: "entry" },

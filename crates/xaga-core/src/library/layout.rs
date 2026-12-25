@@ -52,7 +52,7 @@ pub(super) fn convert(dir: &Path, _lock: &FileLock) -> Result<(), super::upgrade
     relocate(dir, "feeds", &super::feeds_dir(dir))?;
     relocate(dir, "favicons", &super::favicons_dir(dir))?;
     relocate(dir, "tags.yaml", &super::tags_path(dir))?;
-    relocate(dir, "pins.yaml", &super::pins_path(dir))?;
+    relocate(dir, "pins.yaml", &super::legacy_favorites_path(dir))?;
     relocate(dir, "embeddings.lance", &super::index_path(dir))?;
     // Relocate the journal last. Both locations are recognized on retry, but
     // simultaneous manifests are refused by LibraryManifest::read.
@@ -159,7 +159,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         legacy(dir.path());
         let original = fs::read_to_string(library::entry_path(dir.path(), "e")).unwrap();
-        let pins = fs::read(dir.path().join("pins.yaml")).unwrap();
+        let favorites = fs::read(dir.path().join("pins.yaml")).unwrap();
         let tags = fs::read(dir.path().join("tags.yaml")).unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
         let report =
@@ -167,7 +167,10 @@ mod tests {
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert!(!upgrade_required(dir.path()));
         assert!(!dir.path().join("library.yaml").exists());
-        assert_eq!(fs::read(library::pins_path(dir.path())).unwrap(), pins);
+        assert_eq!(
+            fs::read(library::legacy_favorites_path(dir.path())).unwrap(),
+            favorites
+        );
         assert_eq!(fs::read(library::tags_path(dir.path())).unwrap(), tags);
         assert!(!dir.path().join("pins.yaml").exists());
         assert!(!dir.path().join("tags.yaml").exists());

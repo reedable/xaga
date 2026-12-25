@@ -10,6 +10,18 @@ Xaga examples include `md_to_entry`, `find_entry_by_url`,
 [Conventional vocabulary](conventional_vocabulary.md) for Xaga's uses of
 `load` and `map`.
 
+## Favorite
+
+- A **favorite** is a saved reference to an article, Feed, Topic, Tag, Site, History
+  period, or Smart Folder, listed in **Favorites**. Do not call it a pin or a shortcut.
+- **Favorites** is the navigation feature that lists favorites, and the library file
+  that stores them. See the [favorites store](../../architecture/library/favorites.md).
+- A **favorite folder** is a folder inside Favorites. The code and the file call it a
+  `group`.
+
+Use **shortcut** for a keyboard shortcut. The code also uses `shortcutId`, `Shortcut`, and
+`SHORTCUTS` for the built-in All Items and Trash views, which are not favorites.
+
 ## Message
 
 A **message** is anything sent on a queue.

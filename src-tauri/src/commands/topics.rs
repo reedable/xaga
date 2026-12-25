@@ -48,15 +48,15 @@ pub async fn create_topic(
 }
 
 #[tauri::command]
-pub async fn set_topic_pinned(
+pub async fn set_topic_favorite(
     id: String,
-    pinned: bool,
+    favorited: bool,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
-    super::pins::set_pin(
-        xaga_core::pins::PinTarget::Topic { id },
-        pinned,
+    super::favorites::set_favorite(
+        xaga_core::favorites::FavoriteTarget::Topic { id },
+        favorited,
         None,
         app,
         state,

@@ -16,10 +16,10 @@ import { usePlatform } from "../platform/Platform";
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { useTags } from "../providers/TagsContext";
-import { PinsContext } from "../providers/PinsContext";
-import ShortcutDestination, {
-  useShortcutSelection,
-} from "./dialogs/ShortcutDestination";
+import { FavoritesContext } from "../providers/FavoritesContext";
+import FavoriteDestination, {
+  useFavoriteSelection,
+} from "./dialogs/FavoriteDestination";
 import { isAppError } from "../platform/errors";
 import { tagNameComparison } from "../utils/tags";
 import { LITERAL_INPUT } from "../utils/literalInput";
@@ -47,12 +47,12 @@ export function EditTagDialogs({
   const readOnly = useLibraryReadOnly();
   const { tags = [], renaming = [], deleting = [], merging = [] } = useTags();
   const { pushError } = useErrorSink();
-  const pinned =
-    useContext(PinsContext)?.pins.some(
-      (pin) => pin.type === "tag" && pin.id === tag.id
+  const favorited =
+    useContext(FavoritesContext)?.favorites.some(
+      (favorite) => favorite.type === "tag" && favorite.id === tag.id
     ) ?? false;
   const target = { type: "tag", id: tag.id } as const;
-  const shortcut = useShortcutSelection(target);
+  const favorite = useFavoriteSelection(target);
   const [mergeTarget, setMergeTarget] = useState<Tag | null>(null);
   const [name, setName] = useState(tag.title);
   const [phase, setPhase] = useState<"edit" | "delete">("edit");
@@ -110,8 +110,8 @@ export function EditTagDialogs({
     setSaving(true);
     setError("");
     try {
-      await shortcut.save(target);
-      shortcut.reset();
+      await favorite.save(target);
+      favorite.reset();
       await platform.renameTag(tag.id, name.trim());
       onClose();
     } catch (cause) {
@@ -204,7 +204,7 @@ export function EditTagDialogs({
       setName(tag.title);
       setError("");
       setMergeTarget(null);
-      shortcut.reset();
+      favorite.reset();
     }
   }
   return (
@@ -222,8 +222,8 @@ export function EditTagDialogs({
         slotProps={{ transition: { onExited } }}
         onClick={(event) => event.stopPropagation()}
       >
-        {pinned && (
-          <DialogContentText sx={{ mt: 2 }} data-testid="pinned-warning">
+        {favorited && (
+          <DialogContentText sx={{ mt: 2 }} data-testid="favorited-warning">
             “{tag.title}” is in Favorites. Its favorite will stay as “Favorite
             Unavailable” until you remove it.
           </DialogContentText>
@@ -309,10 +309,10 @@ export function EditTagDialogs({
                   )}
                 </FormRow>
 
-                <ShortcutDestination
-                  value={shortcut.value}
-                  favorited={shortcut.favorited}
-                  onChange={shortcut.change}
+                <FavoriteDestination
+                  value={favorite.value}
+                  favorited={favorite.favorited}
+                  onChange={favorite.change}
                   disabled={saving || busy || readOnly}
                 />
               </DialogForm>
