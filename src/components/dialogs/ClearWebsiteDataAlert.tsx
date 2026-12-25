@@ -10,7 +10,7 @@ import { usePlatform } from "../../platform/Platform";
 import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
 
-/** Asks before clearing website data, and reports data that could not be cleared. */
+/** Asks before clearing website data, which relaunches Xaga unless clearing fails. */
 export function ClearWebsiteDataAlert({
   open,
   onClose,
@@ -41,7 +41,7 @@ export function ClearWebsiteDataAlert({
         <DialogContentText>
           This will clear all cookies and website data from external sites
           visited in Xaga. Xaga&apos;s feeds, entries, and settings will not be
-          affected.
+          affected. Xaga will relaunch to finish clearing.
         </DialogContentText>
       </DialogContent>
       <DialogActions>
@@ -53,7 +53,7 @@ export function ClearWebsiteDataAlert({
           disabled={pending}
           onClick={() => void clear()}
         >
-          Clear Website Data
+          Clear and Relaunch
         </Button>
       </DialogActions>
     </AlertDialog>

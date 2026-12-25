@@ -29,7 +29,8 @@ afterEach(async () => {
 const button = (id: string) =>
   document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
 
-it("stays open while clearing and closes when it finishes", async () => {
+it("warns about the relaunch and stays open while clearing", async () => {
+  expect(document.body.textContent).toContain("Xaga will relaunch");
   let finish = () => {};
   platform.clearWebviewHistory.mockReturnValue(
     new Promise<void>((resolve) => (finish = resolve))

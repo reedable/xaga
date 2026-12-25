@@ -65,6 +65,32 @@ mod native {
         }
     }
 
+    /// Finishes a clear that relaunched Xaga, and deletes the default store that
+    /// earlier versions used.
+    pub(crate) fn delete_before_webkit_starts(app: &AppHandle) {
+        if let Some(webkit) = website_data::webkit_directory()
+            && let Err(error) = website_data::finish_clear_at_launch(&webkit, MAIN_STORE_ID)
+        {
+            use tauri_plugin_dialog::DialogExt;
+            log::error!("startup: website data was not cleared: {}", error.kind());
+            app.dialog()
+                .message("Xaga tries again the next time you open it.")
+                .title("Some website data couldn’t be cleared.")
+                .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+                .show(|_| {});
+        }
+        for directory in website_data::default_store_directories() {
+            if let Err(error) = website_data::remove_leftover(&directory) {
+                log::warn!(
+                    "startup: leftover website data was not removed: {}",
+                    error.kind()
+                );
+            }
+        }
+    }
+
+    /// Clears website data and relaunches Xaga, which deletes the emptied files.
+    /// After an error Xaga keeps running.
     pub(crate) async fn clear(app: &AppHandle) -> Result<(), AppError> {
         let (tx, rx) = oneshot::channel();
         app.run_on_main_thread(move || {
@@ -80,20 +106,24 @@ mod native {
             Ok(Ok(true)) => {}
             _ => return Err(AppError::WebsiteDataRemains),
         }
-        let caches_gone = tokio::task::spawn_blocking(|| {
-            website_data::default_cache_directory()
-                .is_none_or(|directory| website_data::finish_removing_leftover_caches(&directory))
+        let ready = tokio::task::spawn_blocking(|| {
+            website_data::default_store_directories()
+                .iter()
+                .all(|directory| website_data::finish_removing(directory))
+                && website_data::webkit_directory()
+                    .is_some_and(|webkit| website_data::request_clear_at_launch(&webkit).is_ok())
         })
         .await;
-        match caches_gone {
-            Ok(true) => Ok(()),
-            _ => Err(AppError::WebsiteDataRemains),
+        if !matches!(ready, Ok(true)) {
+            return Err(AppError::WebsiteDataRemains);
         }
+        crate::begin_shutdown(app, true, true);
+        Ok(())
     }
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) use native::{clear, remove_unkept};
+pub(crate) use native::{clear, delete_before_webkit_starts, remove_unkept};
 
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn remove_unkept(_app: &AppHandle) {}
@@ -105,15 +135,54 @@ pub(crate) async fn clear(_app: &AppHandle) -> Result<(), AppError> {
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
-    use crate::website_data::finish_removing_leftover_caches;
+    use crate::website_data::{finish_clear_at_launch, finish_removing, request_clear_at_launch};
 
     #[test]
-    fn leftover_caches_that_cannot_be_deleted_are_not_reported_as_gone() {
+    fn a_requested_clear_keeps_other_folders_and_retries_after_a_failure() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let webkit = root.path().join("app");
+        let store = |name: &str| webkit.join("WebsiteDataStore").join(name);
+        let main = store("3a3f461d-3983-49ea-838b-0c49af69afc4");
+        let website = store("11111111-1111-1111-1111-111111111111");
+        let rules = webkit.join("ContentRuleLists");
+        let default = webkit.join("WebsiteData");
+        for directory in [&main, &website, &rules, &default] {
+            std::fs::create_dir_all(directory).unwrap();
+            std::fs::write(directory.join("record"), "example.org").unwrap();
+        }
+        let finish = || finish_clear_at_launch(&webkit, crate::webview_policy::MAIN_STORE_ID);
+
+        // An ordinary launch keeps every store.
+        finish().unwrap();
+        assert!(website.exists() && default.exists());
+
+        request_clear_at_launch(&webkit).unwrap();
+        let set_mode = |mode| {
+            std::fs::set_permissions(&website, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        set_mode(0o500);
+        assert!(finish().is_err());
+        assert!(website.exists());
+        set_mode(0o700);
+        finish().unwrap();
+        assert!(!website.exists() && !default.exists());
+        assert!(main.join("record").exists() && rules.join("record").exists());
+
+        // The request is done, so a later launch keeps new data.
+        std::fs::create_dir_all(&website).unwrap();
+        finish().unwrap();
+        assert!(website.exists());
+    }
+
+    #[test]
+    fn leftover_data_that_cannot_be_deleted_are_not_reported_as_gone() {
         use std::os::unix::fs::PermissionsExt;
 
         let root = tempfile::tempdir().unwrap();
         let directory = root.path().join("WebKit");
-        assert!(finish_removing_leftover_caches(&directory));
+        assert!(finish_removing(&directory));
 
         let locked = root.path().join("WebKit.removing/locked");
         std::fs::create_dir_all(&locked).unwrap();
@@ -122,8 +191,8 @@ mod tests {
             std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).unwrap();
         };
         set_mode(0o500);
-        assert!(!finish_removing_leftover_caches(&directory));
+        assert!(!finish_removing(&directory));
         set_mode(0o700);
-        assert!(finish_removing_leftover_caches(&directory));
+        assert!(finish_removing(&directory));
     }
 }

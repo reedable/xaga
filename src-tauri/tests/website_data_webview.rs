@@ -53,7 +53,7 @@ fn main() {
     let runs = [(bundled, bundle_id), (executable, process_name)].map(|(program, identity)| {
         std::thread::spawn(move || {
             let _cleanup = Cleanup(identity.clone());
-            for phase in ["clear", "next-launch"] {
+            for phase in ["clear", "next-launch", "relaunch"] {
                 let status = std::process::Command::new(&program)
                     .env("XAGA_WEBSITE_DATA_PHASE", phase)
                     .env("XAGA_WEBSITE_DATA_IDENTITY", &identity)
@@ -89,6 +89,7 @@ impl Drop for Cleanup {
 mod checks {
     use std::{
         cell::RefCell,
+        path::{Path, PathBuf},
         ptr::NonNull,
         rc::Rc,
         time::{Duration, Instant},
@@ -104,6 +105,7 @@ mod checks {
 
     use super::{website_data, webview_policy::MAIN_STORE_ID};
 
+    const SITE: &str = "example.org";
     const KEPT: [u8; 16] = [0x11; 16];
     const REMOVED: [u8; 16] = [0x22; 16];
 
@@ -195,19 +197,25 @@ mod checks {
         let mtm = MainThreadMarker::new().expect("main thread");
         let _app = NSApplication::sharedApplication(mtm);
         let identity = std::env::var("XAGA_WEBSITE_DATA_IDENTITY").unwrap();
-        let caches = website_data::default_cache_directory().unwrap();
+        let library = dirs::home_dir().unwrap().join("Library");
+        let webkit = library.join("WebKit").join(&identity);
+        assert_eq!(website_data::webkit_directory().unwrap(), webkit);
         assert_eq!(
-            caches,
-            dirs::cache_dir().unwrap().join(&identity).join("WebKit")
+            website_data::default_store_directories(),
+            [
+                library.join("Caches").join(&identity).join("WebKit"),
+                webkit.join("WebsiteData")
+            ]
         );
         match phase {
-            "clear" => clear(mtm, &identity),
-            "next-launch" => next_launch(mtm, &caches),
+            "clear" => clear(mtm, &webkit),
+            "next-launch" => next_launch(mtm, &webkit),
+            "relaunch" => relaunch(mtm, &webkit, &identity),
             _ => unreachable!(),
         }
     }
 
-    fn clear(mtm: MainThreadMarker, identity: &str) {
+    fn clear(mtm: MainThreadMarker, webkit: &Path) {
         let default = unsafe { WKWebsiteDataStore::defaultDataStore(mtm) };
         let (kept, main, removed) = (
             named(KEPT, mtm),
@@ -216,11 +224,7 @@ mod checks {
         );
         // The pages stay open throughout.
         let _pages = [&default, &kept, &main].map(|store| open_page(store, mtm));
-        let saved = dirs::home_dir()
-            .unwrap()
-            .join("Library/WebKit")
-            .join(identity);
-        assert!(saved.is_dir(), "WebKit did not use the expected identity");
+        assert!(webkit.is_dir(), "WebKit did not use the expected identity");
 
         assert!(wait(|done| {
             website_data::clear_websites(mtm, MAIN_STORE_ID, done)
@@ -237,13 +241,15 @@ mod checks {
         assert_eq!(records(&removed, mtm), 0);
     }
 
-    fn next_launch(mtm: MainThreadMarker, caches: &std::path::Path) {
-        assert!(caches.is_dir(), "the default store left caches");
-        website_data::remove_leftover_caches(caches).unwrap();
-        assert!(!caches.exists());
-        assert!(website_data::finish_removing_leftover_caches(caches));
-        // Repeating it with nothing left is not an error.
-        website_data::remove_leftover_caches(caches).unwrap();
+    fn next_launch(mtm: MainThreadMarker, webkit: &Path) {
+        for directory in website_data::default_store_directories() {
+            assert!(directory.is_dir(), "the default store left no files");
+            website_data::remove_leftover(&directory).unwrap();
+            assert!(!directory.exists());
+            assert!(website_data::finish_removing(&directory));
+            // Repeating it with nothing left is not an error.
+            website_data::remove_leftover(&directory).unwrap();
+        }
 
         // WebKit must start before its stores are listed.
         let _webkit = unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) };
@@ -252,6 +258,63 @@ mod checks {
             website_data::remove_unkept(mtm, |id| [KEPT, MAIN_STORE_ID].contains(id), done)
         }));
         assert_eq!(store_ids(mtm), [KEPT, MAIN_STORE_ID]);
+
+        // Clear again, and leave the site's name where WebKit can leave it: in a
+        // file that it no longer reports as a record.
+        let default = unsafe { WKWebsiteDataStore::defaultDataStore(mtm) };
+        let kept = named(KEPT, mtm);
+        let _pages = [&default, &kept].map(|store| open_page(store, mtm));
+        assert!(wait(|done| {
+            website_data::clear_websites(mtm, MAIN_STORE_ID, done)
+        }));
+        let kept_folder = webkit
+            .join("WebsiteDataStore")
+            .join(NSUUID::from_bytes(KEPT).to_string().to_lowercase());
+        for folder in [webkit.join("WebsiteData"), kept_folder] {
+            assert!(folder.is_dir());
+            std::fs::write(folder.join("remnant"), SITE).unwrap();
+        }
+        website_data::request_clear_at_launch(webkit).unwrap();
+    }
+
+    /// Files under `directory` that contain the site's name.
+    fn files_naming_site(directory: &Path) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(directory).into_iter().flatten() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                found.extend(files_naming_site(&path));
+            } else if std::fs::read(&path)
+                .unwrap()
+                .windows(SITE.len())
+                .any(|bytes| bytes == SITE.as_bytes())
+            {
+                found.push(path);
+            }
+        }
+        found
+    }
+
+    fn relaunch(mtm: MainThreadMarker, webkit: &Path, identity: &str) {
+        website_data::finish_clear_at_launch(webkit, MAIN_STORE_ID).unwrap();
+        for directory in website_data::default_store_directories() {
+            website_data::remove_leftover(&directory).unwrap();
+            assert!(website_data::finish_removing(&directory));
+        }
+        let library = dirs::home_dir().unwrap().join("Library");
+        let main_folder = NSUUID::from_bytes(MAIN_STORE_ID).to_string().to_lowercase();
+        let named: Vec<_> = ["WebKit", "Caches", "HTTPStorages"]
+            .iter()
+            .flat_map(|folder| files_naming_site(&library.join(folder).join(identity)))
+            .collect();
+        // Main window state keeps its own page, which also shows the search works.
+        assert!(!named.is_empty());
+        for path in &named {
+            assert!(path.to_string_lossy().contains(&main_folder), "{path:?}");
+        }
+
+        let _webkit = unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) };
+        assert_eq!(store_ids(mtm), [MAIN_STORE_ID]);
         // Main window state goes too once nothing keeps it.
         assert!(wait(|done| website_data::remove_unkept(
             mtm,
