@@ -50,3 +50,37 @@ assigned to scheduling tiers.
 - **External changes use recovery.** Migrations and external editors such as
   Obsidian have no command handler reporting their changes. Recovery reconciles
   the saved files on its next run; these changes are not synchronized live.
+
+## What a message carries
+
+A queued message can run after a newer change has reached the index. What the
+message does to the row decides what it carries and what it may write.
+
+| Effect on the index                | Carries                                   | Messages                                                       |
+| ---------------------------------- | ----------------------------------------- | -------------------------------------------------------------- |
+| Creates or replaces a projection   | The object the producer saved or read     | `Upsert`, `UpsertBatch`, `SyncAnnotations`                     |
+| Completes a vector                 | The object whose text is embedded         | `Embed`                                                        |
+| Applies one change                 | The identity and the new value            | `SyncState`, `SyncBookmark`, `SetEntryTag`, `SetAnnotationTag` |
+| Copies what is saved now           | The identity; the consumer reads the file | `SyncStateBatch`, `ReconcileArticleTrash`                      |
+| Sets a complete membership         | The owner and every member                | `SetFeedMembers`, `ReconcileFeedMembers`                       |
+| Deletes or continues a tag process | The identity                              | `Delete`, `DeleteBatch`, `DeleteTag`, `ContinueTagConversion`  |
+
+- **A carried object must not undo a newer change.** An `Upsert` must not restore
+  an older title, content, read status, or color, or recreate a deleted row.
+- **Vector completion changes only the vector.** `Embed` skips a missing row and a
+  row whose checksum differs from its input. The message that writes the row owns
+  its creation and its other columns.
+- **Carrying an object does not bound memory.** Queued objects hold their content
+  until they run, so the producer has to limit how many it queues.
+
+Feed and annotation vector completion follow these rules. These paths do not:
+
+- A recovery `Upsert` writes the title, content, read status, and color read during
+  the recovery walk, and creates a missing Topic row (`changed_entry_row` and
+  `sync_topic_row` in `crates/xaga-core/src/embeddings/pipeline.rs`).
+- `Embed` for an Entry or Article rebuilds the row from the carried object when the
+  checksum differs or the row is missing (`embed_snapshot_with`).
+- `Embed` for a Topic does the same (`embed_topic_vector`).
+
+Recovery corrects the affected rows on its next run. The saved files are unchanged.
+See [Queued Annotation vector completion](crash_consistency.md#queued-annotation-vector-completion).
