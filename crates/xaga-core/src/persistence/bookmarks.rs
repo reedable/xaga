@@ -19,12 +19,11 @@ pub enum BookmarksError {
 }
 
 impl BookmarksError {
-    /// Stable code the UI matches on — mirrored in `src/platform/errors.ts`.
-    pub fn code(&self) -> &'static str {
-        match self {
-            BookmarksError::Io(_) => "bookmark:io",
-            BookmarksError::InvalidUrl(_) => "bookmark:invalid-url",
-        }
+    // Stable code the UI matches on — generated into the UI's `ERROR_CODE`.
+    crate::error_codes! {
+        pub,
+        BookmarksError::Io(_) => "bookmark:io",
+        BookmarksError::InvalidUrl(_) => "bookmark:invalid-url",
     }
 
     /// User-safe message. Full detail stays in `Display`.

@@ -9,8 +9,7 @@
 //! INVARIANT: `.emit(` appears only in this module. Raising an event
 //! anywhere else goes through [`emit_domain`] / [`emit_app`], so an event
 //! cannot exist without a typed definition and a registered name. The UI
-//! side of the names is `src/platform/events.ts`; the test here fails when
-//! that list and the Rust names differ.
+//! side of the names is generated from this enum; see `typescript.rs`.
 
 use serde::Serialize;
 use tauri::{Emitter, Runtime};
@@ -207,39 +206,6 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
-
-    const UI_EVENTS: &str = include_str!("../../src/platform/events.ts");
-
-    /// The names in the `export const <list> = [...] as const` array of `events.ts`.
-    fn ui_names(list: &str) -> Vec<&'static str> {
-        let (_, rest) = UI_EVENTS
-            .split_once(&format!("export const {list} = ["))
-            .unwrap_or_else(|| panic!("{list} is missing from events.ts"));
-        let (body, _) = rest.split_once("] as const").expect("unterminated list");
-        body.lines()
-            .filter_map(|line| line.trim().strip_prefix('"')?.split('"').next())
-            .collect()
-    }
-
-    fn assert_same_names(list: &str, rust: &[&'static str]) {
-        let ui = ui_names(list);
-        let ui_set: BTreeSet<_> = ui.iter().copied().collect();
-        let rust_set: BTreeSet<_> = rust.iter().copied().collect();
-        let rust_only: Vec<_> = rust_set.difference(&ui_set).collect();
-        let ui_only: Vec<_> = ui_set.difference(&rust_set).collect();
-        assert!(
-            rust_only.is_empty() && ui_only.is_empty(),
-            "{list} in src/platform/events.ts differs from Rust. \
-             Only in Rust: {rust_only:?}. Only in events.ts: {ui_only:?}."
-        );
-        assert_eq!(ui.len(), ui_set.len(), "{list} repeats a name");
-    }
-
-    #[test]
-    fn ui_lists_match_the_rust_names() {
-        assert_same_names("DOMAIN_EVENT", DomainEvent::NAMES);
-        assert_same_names("APP_EVENT", AppEvent::NAMES);
-    }
 
     #[test]
     fn names_are_unique_across_both_enums() {

@@ -4,7 +4,7 @@
 //! event name the UI receives (`name()`). The app layer (src-tauri) forwards
 //! these through its single emit funnel; the UI listens by the same names
 //! (`src/platform/events.ts`). [`event_names!`](crate::event_names) keeps the
-//! list of names complete, and a test in src-tauri compares it with the UI's list.
+//! list of names complete, and the UI's list is generated from it.
 //!
 //! App-layer events (settings, menu, loader, import/export) are deliberately
 //! not here: their payload types and semantics belong to src-tauri (see
@@ -71,7 +71,7 @@ pub enum DomainEvent {
 #[macro_export]
 macro_rules! event_names {
     ($vis:vis, $($pattern:pat => $name:literal),+ $(,)?) => {
-        /// Every event name, as listed in `src/platform/events.ts`.
+        /// Every event name. The UI's list is generated from this one.
         #[allow(dead_code)] // Only tests read the full list.
         $vis const NAMES: &'static [&'static str] = &[$($name),+];
 

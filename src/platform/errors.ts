@@ -1,3 +1,5 @@
+import { ERROR_CODE, type ErrorCode } from "./generated/names";
+
 // The error codes the rust layer returns from commands:
 //   ERROR_CODE ↔ DomainError (crates/xaga-core/src/error.rs)
 //              + AppError    (src-tauri/src/error.rs)
@@ -5,97 +7,8 @@
 //   { code: ErrorCode; message: string; detail: string }
 // `message` is the only user-safe field; `detail` is the full technical text,
 // for the console/log only — never render it to a user.
-//
-// Hand-maintained against the rust enums. The rust tests pin each code list
-// and this file pins the same set, so a code added on one side without the
-// other fails a test rather than reaching the UI as an unhandled string.
-
-export const ERROR_CODE = [
-  "tags:collision",
-  "tags:busy",
-  "tags:stale",
-  "tags:invalid-store",
-  "tags:invalid-name",
-  "tags:deleting",
-  "tags:impact-changed",
-  "pins:invalid-store",
-  "pins:duplicate-group-path",
-  "pins:destination-unavailable",
-  "smart-folder:invalid",
-  "smart-folder:not-found",
-  "smart-folder:impact-changed",
-  "smart-folder:missing-criteria",
-  "smart-folder:unavailable",
-  // DomainError — EntryError
-  "entry:io",
-  "entry:invalid-url",
-  "entry:invalid-id",
-  "entry:restore-conflict",
-  "entry:in-trash",
-  "entry:not-found",
-  "entry:malformed",
-  "entry:too-large",
-  "entry:color-change-requires-replace",
-  "entry:external-edit",
-  "entry:invalid-color",
-  // DomainError — FeedError
-  "feed:invalid-url",
-  "feed:http",
-  "feed:io",
-  "feed:atom-parse",
-  "feed:parse",
-  "feed:not-found",
-  "feed:missing-self-link",
-  "feed:body-too-large",
-  "feed:http-blocked",
-  "feed:writer",
-  "feed:saved-refresh",
-  // DomainError — EmbeddingsError
-  "embeddings:io",
-  "embeddings:model-download",
-  "embeddings:model",
-  "embeddings:tokenize",
-  "embeddings:lancedb",
-  "embeddings:arrow",
-  "embeddings:json",
-  "embeddings:parse",
-  // DomainError — TopicsError
-  "topic:io",
-  "topic:not-found",
-  "topic:malformed",
-  "topic:too-large",
-  "topic:external-edit",
-  // DomainError — BookmarksError
-  "bookmark:io",
-  "bookmark:invalid-url",
-  // DomainError — EntityError (own)
-  "entity:io",
-  // DomainError — WriterError (own)
-  "writer:shutting-down",
-  "writer:ownership-lost",
-  "writer:closed",
-  "writer:library-format",
-  // DomainError — ProxyError
-  "proxy:bad-request",
-  "proxy:dns",
-  "proxy:blocked",
-  // AppError (src-tauri)
-  "library:read-only",
-  "library:indexing-disabled",
-  "library:read-unavailable",
-  "command:unauthorized",
-  "article:unsupported-download",
-  "article:processing",
-  "article:indexed-db-policy",
-  "settings:stale-view",
-  "settings:busy",
-  "import:too-large",
-  "settings:invalid-import-limit",
-  "settings:invalid-fetch-setting",
-  "website-data:remains",
-  "app:error", // transitional catch-all for not-yet-typed string errors
-] as const;
-export type ErrorCode = (typeof ERROR_CODE)[number];
+// The list is generated from the rust enums by `npm run types:generate`.
+export { ERROR_CODE, type ErrorCode };
 
 /** The serialized shape a rejected command rejects with. */
 export interface AppError {
