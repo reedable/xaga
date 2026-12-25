@@ -172,6 +172,11 @@ export class MockPlatform implements Platform {
         "The Brooklyn Bridge Should Have Been Impossible in 1870: The Extraordinary Engineering Feat That Changed New York";
       this.article("garden").content = "<p>Short article body.</p>";
     }
+    if (this.scenario === "section-links") {
+      this.view = "reader";
+      this.article("garden").content =
+        `[Jump to the end](#end) and [another article](https://fieldnotes.example/water)\n\n${"Text.\n\n".repeat(100)}<h2 id="end">The end</h2>`;
+    }
     if (this.hasMissingBody) {
       this.view = "summary";
       this.article("garden").content = "";
