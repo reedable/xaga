@@ -30,6 +30,28 @@ export const feedSchema = z.object({
     members: z.array(referenceSchema)
 });
 
+export const rebuildStateSchema = z.union([z.object({
+        "state": z.literal("idle")
+    }), z.object({
+        "state": z.literal("preparing")
+    }), z.object({
+        "state": z.literal("rows"),
+        done: z.number(),
+        total: z.number()
+    }), z.object({
+        "state": z.literal("vectors"),
+        done: z.number(),
+        total: z.number()
+    }), z.object({
+        "state": z.literal("failed")
+    })]);
+
+export const rebuildEstimateSchema = z.object({
+    records: z.number(),
+    rowSeconds: z.number(),
+    vectorSeconds: z.number()
+});
+
 export const tagSchema = z.object({
     id: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/, "Must be a version 4 UUID"),
     name: z.string().min(1)

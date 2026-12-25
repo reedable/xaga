@@ -2002,3 +2002,40 @@ async fn related_kinds_exclude_topics_and_feeds_before_the_limit() {
         .collect();
     assert_eq!(&unrestricted[..2], ["topic", "feed"]);
 }
+
+#[tokio::test]
+async fn destroy_deletes_healthy_damaged_and_missing_indexes_and_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = crate::library::acquire_lock(dir.path()).unwrap();
+    let index = crate::library::index_path(dir.path());
+    let retired = crate::library::retired_index_path(dir.path());
+    let kept = index.parent().unwrap().join("tags.yaml");
+    std::fs::write(&kept, "kept").unwrap();
+
+    let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
+    db.add_batch(vec![sample("a", "entry", None)])
+        .await
+        .unwrap();
+    drop(db);
+    EmbeddingsDb::destroy(dir.path(), &lock).unwrap();
+    assert!(!index.exists());
+    assert!(!retired.exists());
+    EmbeddingsDb::destroy(dir.path(), &lock).unwrap();
+
+    // Damaged: the table is present and cannot be opened.
+    let table = index.join("documents.lance");
+    std::fs::create_dir_all(table.join("_versions")).unwrap();
+    std::fs::write(table.join("_versions/1.manifest"), "damaged").unwrap();
+    assert!(EmbeddingsDb::open_writer(dir.path(), &lock).await.is_err());
+    assert!(table.exists(), "a failed open keeps the index");
+    EmbeddingsDb::destroy(dir.path(), &lock).unwrap();
+    std::fs::write(&index, "a file in place of the index").unwrap();
+    EmbeddingsDb::destroy(dir.path(), &lock).unwrap();
+
+    // Files left by an interrupted deletion are removed by the next open.
+    std::fs::create_dir_all(retired.join("documents.lance")).unwrap();
+    let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
+    assert_eq!(db.count().await.unwrap(), 0);
+    assert!(!retired.exists());
+    assert_eq!(std::fs::read_to_string(kept).unwrap(), "kept");
+}

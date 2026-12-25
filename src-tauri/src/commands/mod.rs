@@ -6,6 +6,7 @@ pub mod entries;
 pub mod favorites;
 pub(crate) mod feed_ingest;
 pub mod feeds;
+pub(crate) mod index_rebuild;
 pub mod library;
 pub(crate) mod loader_capture;
 pub mod settings;
@@ -59,7 +60,7 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "edit_smart_folder",
     "add_bookmark",
     "remove_bookmark",
-    "reset_embeddings",
+    "rebuild_index",
 ];
 
 /// The library-write gate's decision: refuse `command` iff this instance is read-only AND
@@ -94,7 +95,8 @@ pub(crate) fn requires_document_indexing(command: &str) -> bool {
             | "search_by_entity"
             | "search_by_text"
             | "search_similar_topics"
-            | "reset_embeddings"
+            | "rebuild_index"
+            | "estimate_index_rebuild"
             | "list_favorite_entries"
             | "read_article_scope"
             | "list_favorites"

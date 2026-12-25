@@ -2,15 +2,17 @@
 //! embedding service's tiers as it is found (fresh recovery bulk-inserts instead), plus feed
 //! embedding, deletes, and the reverse-index rebuild.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use crate::embeddings::pipeline::annotation_embedding_entry;
 use crate::embeddings::service::Senders;
 use crate::embeddings::{EmbeddingEntry, EmbeddingsDb, EmbeddingsError, Message, Payload, Tier};
-use crate::types::{Article, Entry, Feed, Topic};
+use crate::types::{Article, Entry, Feed, Kind, Topic};
 
 use super::RepairSink;
 use super::embeddings::repair_startup_embeddings;
+use crate::embeddings::RebuildReporter;
 
 /// Sink for the service path. Incremental recovery queues the ID of each Topic and Entry to correct
 /// as it is walked. The service reads the file again when the message runs, because the user can
@@ -26,28 +28,47 @@ struct DispatchSink<'a> {
         Vec<(Article, Vec<String>, crate::tags::AnnotationTagIds)>,
     )>,
     entries: Option<Vec<Entry>>,
+    rebuild: Option<&'a RebuildReporter>,
     topic_count: usize,
     article_count: usize,
 }
 
 impl<'a> DispatchSink<'a> {
-    fn new(fresh: bool, senders: &'a Senders) -> Self {
+    fn new(fresh: bool, senders: &'a Senders, rebuild: Option<&'a RebuildReporter>) -> Self {
         Self {
             senders,
             fresh: fresh.then(|| (Vec::new(), Vec::new())),
             entries: fresh.then(Vec::new),
+            rebuild,
             topic_count: 0,
             article_count: 0,
         }
     }
 
+    fn record_row(&self) {
+        if let Some(rebuild) = self.rebuild {
+            rebuild.record_row();
+        }
+    }
+
     /// Fresh recovery only: bulk-insert the collected rows and queue their embeds. A no-op when
     /// incremental (already enqueued during the walk). Topics first so they embed before articles.
+    /// Rows are written with the Feeds that `feed_members` lists for them.
     /// Returns whether every batch was written.
-    async fn flush(&mut self, db: &EmbeddingsDb, feeds: Vec<Feed>) -> bool {
+    async fn flush(
+        &mut self,
+        db: &EmbeddingsDb,
+        feeds: Vec<Feed>,
+        feed_members: Option<&HashMap<String, Vec<String>>>,
+    ) -> bool {
         let failed = std::cell::Cell::new(false);
         if let Some((topics, articles)) = self.fresh.take() {
-            let write = async |rows| {
+            let write = async |mut rows: Vec<EmbeddingEntry>| {
+                for row in rows.iter_mut().filter(|row| row.kind == Kind::Entry) {
+                    if let Some(feeds) = feed_members.and_then(|members| members.get(&row.id)) {
+                        row.feeds = feeds.clone();
+                    }
+                }
                 let result = db.add_batch(rows).await;
                 failed.set(failed.get() || result.is_err());
                 result
@@ -84,6 +105,7 @@ impl<'a> DispatchSink<'a> {
 impl RepairSink for DispatchSink<'_> {
     fn topic(&mut self, topic: Topic) {
         self.topic_count += 1;
+        self.record_row();
         match &mut self.fresh {
             Some((topics, _)) => topics.push(topic),
             None => self.senders.enqueue(
@@ -95,6 +117,7 @@ impl RepairSink for DispatchSink<'_> {
 
     fn entry(&mut self, entry: Entry) {
         self.article_count += 1;
+        self.record_row();
         if let Some(entries) = &mut self.entries {
             entries.push(entry);
         } else {
@@ -112,6 +135,7 @@ impl RepairSink for DispatchSink<'_> {
         annotation_tag_ids: crate::tags::AnnotationTagIds,
     ) {
         self.article_count += 1;
+        self.record_row();
         match &mut self.fresh {
             Some((_, articles)) => articles.push((article, tag_ids, annotation_tag_ids)),
             None => self.senders.enqueue(
@@ -138,6 +162,7 @@ pub(crate) async fn dispatch_recovery(
     senders: &Senders,
     writer: &crate::library_writer::LibraryWriter,
     reconciled: Option<tokio::sync::oneshot::Sender<bool>>,
+    rebuild: Option<&RebuildReporter>,
 ) {
     // Compact the DB before queuing any new work to clear version files accumulated during
     // previous sessions. Without this, Lance's auto-cleanup fires mid-upsert and blocks the loop.
@@ -151,7 +176,7 @@ pub(crate) async fn dispatch_recovery(
     // bulk-insert path instead of per-row upserts.
     let fresh = db.count().await.unwrap_or(1) == 0;
 
-    let mut sink = DispatchSink::new(fresh, senders);
+    let mut sink = DispatchSink::new(fresh, senders, rebuild);
 
     let residue = match repair_startup_embeddings(library_dir, db, &mut sink, writer).await {
         Ok(residue) => residue,
@@ -160,12 +185,21 @@ pub(crate) async fn dispatch_recovery(
             if let Some(response) = reconciled {
                 let _ = response.send(false);
             }
+            if rebuild.is_some() {
+                senders.enqueue(
+                    Tier::Maintenance,
+                    Message::FinishRebuild { complete: false },
+                );
+            }
             return;
         }
     };
 
     let feed_count = residue.to_embed_feeds.len();
-    let complete = sink.flush(db, residue.to_embed_feeds).await && residue.complete;
+    let complete = sink
+        .flush(db, residue.to_embed_feeds, residue.feed_members.as_ref())
+        .await
+        && residue.complete;
     log::info!(
         "recovery: {} topics + {} articles repaired, {} feeds to repair, {} to delete",
         sink.topic_count,
@@ -174,8 +208,10 @@ pub(crate) async fn dispatch_recovery(
         residue.to_delete.len(),
     );
 
-    // After the row repairs queued above, so rows they create get their Feeds too.
-    if let Some(members) = residue.feed_members {
+    // After the row repairs queued above, so rows they create get their Feeds too. A fresh
+    // recovery wrote them with the rows: this message would run after every embedding, and
+    // by then its members could be older than a Feed change saved in the meantime.
+    if let Some(members) = residue.feed_members.filter(|_| !fresh) {
         senders.enqueue(Tier::Maintenance, Message::ReconcileFeedMembers { members });
     }
     // Scores every row once; afterwards each written vector and each Topic change
@@ -206,6 +242,10 @@ pub(crate) async fn dispatch_recovery(
     // After all background work drains, compact + prune, then (re)build scalar indexes.
     senders.enqueue(Tier::Maintenance, Message::Compact);
     senders.enqueue(Tier::Maintenance, Message::EnsureIndexes);
+    if let Some(rebuild) = rebuild {
+        rebuild.start_vectors(sink.article_count + feed_count);
+        senders.enqueue(Tier::Maintenance, Message::FinishRebuild { complete });
+    }
 }
 
 /// Batch size for the fresh-recovery bulk inserts. Safe only when the table has no pre-existing
@@ -446,7 +486,7 @@ mod tests {
     #[test]
     fn incremental_recovery_queues_ids_instead_of_the_objects_it_read() {
         let (senders, queued) = Senders::for_maintenance_test();
-        let mut sink = DispatchSink::new(false, &senders);
+        let mut sink = DispatchSink::new(false, &senders, None);
         sink.article(article("article"), vec![], Default::default());
         sink.entry(article("entry").meta);
         let ids: Vec<_> = queued
@@ -457,5 +497,62 @@ mod tests {
             })
             .collect();
         assert_eq!(ids, ["article", "entry"]);
+    }
+
+    #[tokio::test]
+    async fn a_rebuild_writes_feeds_with_the_rows_and_ends_after_the_last_vector() {
+        use crate::embeddings::RebuildProgress;
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let url = "https://a.example/1";
+        let xml = format!(
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>news</id><title>News</title><updated>2026-01-01T00:00:00Z</updated><entry><id>e</id><title>E</title><updated>2026-01-01T00:00:00Z</updated><link rel="alternate" href="{url}"/></entry></feed>"#
+        );
+        let id = crate::atom::entry_ids(&crate::atom::parse_atom(&xml).unwrap()).remove(0);
+        for (path, text) in [
+            (crate::library::feed_path(library, "news"), xml),
+            (
+                crate::library::entry_path(library, &id),
+                format!("---\nsource: {url}\ntitle: Saved\n---\nBody"),
+            ),
+        ] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let writer = crate::library_writer::LibraryWriter::start(
+            library.into(),
+            crate::library::acquire_lock(library).unwrap(),
+        );
+        let db = EmbeddingsDb::open_writer(library, &writer.lock())
+            .await
+            .unwrap();
+        let (senders, queued) = Senders::for_maintenance_test();
+        let (reporter, progress) = RebuildReporter::new(2);
+
+        dispatch_recovery(library, &db, &senders, &writer, None, Some(&reporter)).await;
+
+        assert_eq!(db.get_entry(&id).await.unwrap().unwrap().feeds, ["news"]);
+        assert_eq!(
+            *progress.borrow(),
+            RebuildProgress::Vectors { done: 0, total: 2 }
+        );
+        assert_eq!(db.count_pending_vectors().await.unwrap(), 2);
+        let queued: Vec<_> = queued.drain().collect();
+        let embeds = queued
+            .iter()
+            .filter(|message| matches!(message, Message::Embed(_)))
+            .count();
+        assert_eq!(embeds, 2);
+        assert!(
+            !queued
+                .iter()
+                .any(|message| matches!(message, Message::ReconcileFeedMembers { .. })),
+            "a queued snapshot could replace Feed changes saved later"
+        );
+        assert!(matches!(
+            queued.last(),
+            Some(Message::FinishRebuild { complete: true })
+        ));
+        writer.shutdown().await;
     }
 }

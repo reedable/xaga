@@ -80,6 +80,34 @@
       "url": "https://example.com/feed"
     }
   ],
+  "rebuildEstimate": [
+    {
+      "records": 2,
+      "rowSeconds": 0.5,
+      "vectorSeconds": 1.5
+    }
+  ],
+  "rebuildState": [
+    {
+      "state": "idle"
+    },
+    {
+      "state": "preparing"
+    },
+    {
+      "done": 1,
+      "state": "rows",
+      "total": 2
+    },
+    {
+      "done": 1,
+      "state": "vectors",
+      "total": 2
+    },
+    {
+      "state": "failed"
+    }
+  ],
   "tagSnapshot": [
     {
       "deleting": [

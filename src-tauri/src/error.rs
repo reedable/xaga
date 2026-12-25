@@ -32,6 +32,20 @@ pub(crate) enum AppError {
     ReadOnly,
     #[error("document indexing is disabled")]
     IndexingDisabled,
+    /// A rebuild needs the index to itself.
+    #[error("another index change, library upgrade, or shutdown is in progress")]
+    IndexBusy,
+    /// Tag renames find their files through the index.
+    #[error("the index does not have a row for every article yet")]
+    IndexIncomplete,
+    #[error("the search model is not installed or could not be loaded: {0}")]
+    SearchModelUnavailable(String),
+    /// The rebuild stopped with the existing index in place.
+    #[error("the index was not deleted: {0}")]
+    IndexNotDeleted(String),
+    /// The rebuild deleted the index and could not start a new one.
+    #[error("the new index could not be started: {0}")]
+    IndexNotRebuilt(String),
     #[error("library read handle unavailable")]
     LibraryReadUnavailable,
     /// A command was invoked from a window not permitted to call it.
@@ -75,6 +89,11 @@ impl AppError {
         from { Domain: xaga_core::error::DomainError }
         AppError::ReadOnly => "library:read-only",
         AppError::IndexingDisabled => "library:indexing-disabled",
+        AppError::IndexBusy => "index:busy",
+        AppError::IndexIncomplete => "index:incomplete",
+        AppError::SearchModelUnavailable(_) => "index:model-unavailable",
+        AppError::IndexNotDeleted(_) => "index:not-deleted",
+        AppError::IndexNotRebuilt(_) => "index:not-rebuilt",
         AppError::LibraryReadUnavailable => "library:read-unavailable",
         AppError::Unauthorized => "command:unauthorized",
         AppError::UnsupportedDownload(_) => "article:unsupported-download",
@@ -96,6 +115,21 @@ impl AppError {
             AppError::Domain(e) => e.user_message(),
             AppError::ReadOnly => "This library is open in read-only mode.",
             AppError::IndexingDisabled => "Enable document indexing to use this feature.",
+            AppError::IndexBusy => {
+                "Xaga is already changing the library index, upgrading the library, or closing. The index was not deleted. Try again later."
+            }
+            AppError::IndexIncomplete => {
+                "Xaga is still adding your articles to the new index. Rename the tag after that finishes."
+            }
+            AppError::SearchModelUnavailable(_) => {
+                "Xaga couldn’t load the search model, so the index was not deleted. Reopen Xaga to check the model, then try again."
+            }
+            AppError::IndexNotDeleted(_) => {
+                "Xaga couldn’t rebuild the index. The existing index was not deleted. Try again."
+            }
+            AppError::IndexNotRebuilt(_) => {
+                "Xaga deleted the index but couldn’t start a new one. Your saved data is not affected. Try rebuilding the index again."
+            }
             AppError::LibraryReadUnavailable => {
                 "Library counts and memberships are unavailable. Retry the upgrade or reopen Xaga."
             }

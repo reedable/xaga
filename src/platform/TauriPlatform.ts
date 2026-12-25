@@ -84,6 +84,8 @@ import {
   annotationTagChangeSchema,
   entryTagChangeSchema,
   feedSchema,
+  rebuildEstimateSchema,
+  rebuildStateSchema,
 } from "./native/generated/schemas";
 import type {
   ArticleDiagnostic,
@@ -117,6 +119,8 @@ import type {
   HistoryNavigationAvailability,
   LoaderClosed,
   Platform,
+  RebuildEstimate,
+  RebuildState,
 } from "./Platform";
 import type {
   SmartFolder,
@@ -348,6 +352,27 @@ export class TauriPlatform implements Platform {
 
   async setDocumentIndexing(enabled: boolean): Promise<void> {
     return invoke("set_document_indexing", { enabled });
+  }
+
+  async getIndexRebuild(): Promise<RebuildState> {
+    return rebuildStateSchema.parse(await invoke("get_index_rebuild"));
+  }
+
+  async estimateIndexRebuild(): Promise<RebuildEstimate> {
+    return rebuildEstimateSchema.parse(await invoke("estimate_index_rebuild"));
+  }
+
+  async rebuildIndex(): Promise<void> {
+    return invoke("rebuild_index");
+  }
+
+  onIndexRebuildChanged(
+    callback: (rebuild: RebuildState) => void
+  ): Promise<UnlistenFn> {
+    const event: AppEvent = "index:rebuild-changed";
+    return listen(event, ({ payload }) =>
+      callback(rebuildStateSchema.parse(payload))
+    );
   }
 
   async getReadingHistoryEnabled(): Promise<boolean> {

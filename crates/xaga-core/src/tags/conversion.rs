@@ -204,6 +204,63 @@ pub(crate) async fn step(
     Ok(true)
 }
 
+/// Applies every unfinished rename, merge, and deletion to all Entry files, found by
+/// reading the files instead of the index.
+///
+/// The steps above find their files through the index. If the index is deleted first,
+/// they find none and retire the Tag, and the labels left in the files then become a
+/// new Tag. Call this before deleting the index. The transitions stay recorded, and
+/// recovery finishes them.
+pub(crate) async fn patch_files(writer: &LibraryWriter) -> Result<(), WriterError> {
+    let dir = writer.library_dir();
+    let store = Tags::read(dir).await?;
+    let mut changes = Vec::new();
+    for transition in &store.transitions {
+        changes.push(match transition {
+            Transition::Rename { id, old_name, .. } => {
+                (vec![old_name.clone()], Some(store.tag(id)?.name.clone()))
+            }
+            Transition::Merge {
+                source_id,
+                destination_id,
+                destination_name,
+                ..
+            } => (
+                vec![
+                    store.tag(source_id)?.name.clone(),
+                    store.tag(destination_id)?.name.clone(),
+                ],
+                Some(destination_name.clone()),
+            ),
+            Transition::Delete { id, .. } => (vec![store.tag(id)?.name.clone()], None),
+        });
+    }
+    if changes.is_empty() {
+        return Ok(());
+    }
+    use futures::{StreamExt, TryStreamExt};
+    let trash = crate::library::trash_dir(dir);
+    crate::library::check_trash_entry_roots(dir).map_err(TagsError::from)?;
+    crate::library::scan_entry_documents(dir)
+        .chain(crate::library::scan_entry_documents(&trash))
+        .map_err(|error| WriterError::from(TagsError::from(error)))
+        .try_filter_map(|(path, selected)| async move {
+            Ok(selected.then(|| crate::util::entity_id(&path)))
+        })
+        .try_for_each_concurrent(8, |entry| {
+            let changes = &changes;
+            async move {
+                for (names, replacement) in changes {
+                    writer
+                        .patch_tag_labels(entry.clone(), names.clone(), replacement.clone())
+                        .await?;
+                }
+                Ok(())
+            }
+        })
+        .await
+}
+
 fn index_error(error: crate::embeddings::EmbeddingsError) -> WriterError {
     TagsError::Invalid(error.to_string()).into()
 }
@@ -615,6 +672,103 @@ mod tests {
             vec!["Other"]
         );
         assert!(db.get_entry("unrelated").await.unwrap().is_some());
+        writer.shutdown().await;
+    }
+
+    /// Every unfinished change, on live, trashed, unindexed, and annotated files.
+    #[tokio::test]
+    async fn deleting_the_index_does_not_bring_back_a_tag_that_was_changing() {
+        let dir = tempfile::tempdir().unwrap();
+        let trash = crate::library::trash_dir(dir.path());
+        entry(dir.path(), "a", "Deleted, Renamed, Losing, Winning, Other");
+        entry(dir.path(), "unindexed", "deleted, renamed, losing");
+        entry(&trash, "trashed", "Deleted, Renamed, Losing");
+        entry(dir.path(), "annotated", "Other");
+        let writer = writer(dir.path());
+        let db = index(&writer, "a").await;
+        writer.resolve_entry_tags("trashed".into()).await.unwrap();
+        let store = Tags::read(dir.path()).await.unwrap();
+        let id = |name: &str| {
+            let tag = store.tags.iter().find(|tag| tag.name == name);
+            tag.unwrap().id.clone()
+        };
+        let (deleted, renamed) = (id("Deleted"), id("Renamed"));
+        let (losing, winning) = (id("Losing"), id("Winning"));
+        writer
+            .add_annotation(
+                Tier::Interactive,
+                "annotated".into(),
+                crate::types::Annotation {
+                    tag_ids: Default::default(),
+                    id: "highlight".into(),
+                    tags: vec![],
+                    title: "Exact".into(),
+                    reference: "annotated".into(),
+                    text: vec!["Exact".into()],
+                    occurrence: vec![0],
+                    color: "yellow".into(),
+                    content: String::new(),
+                    created_at: "2026-01-01T00:00:00Z".into(),
+                },
+            )
+            .await
+            .unwrap();
+        writer
+            .set_annotation_tag(
+                "annotated".into(),
+                "highlight".into(),
+                deleted.clone(),
+                true,
+            )
+            .await
+            .unwrap();
+
+        writer.delete_tag(deleted.clone()).await.unwrap();
+        writer
+            .mutate_tags(Mutation::Rename {
+                id: renamed.clone(),
+                name: "New name".into(),
+            })
+            .await
+            .unwrap();
+        let merging = crate::tags::merge::begin(&writer, &db, losing, winning, None)
+            .await
+            .unwrap()
+            .merging
+            .remove(0);
+
+        patch_files(&writer).await.unwrap();
+        assert_eq!(Tags::read(dir.path()).await.unwrap().transitions.len(), 3);
+        drop(db);
+        EmbeddingsDb::destroy(dir.path(), &writer.lock()).unwrap();
+        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+            .await
+            .unwrap();
+        recover(&writer, &db).await;
+
+        let store = Tags::read(dir.path()).await.unwrap();
+        assert!(store.transitions.is_empty());
+        let mut names: Vec<_> = store.tags.iter().map(|tag| tag.name.as_str()).collect();
+        names.sort();
+        let mut expected = vec!["New name", "Other", merging.destination_name.as_str()];
+        expected.sort();
+        assert_eq!(names, expected);
+        assert_eq!(store.tag(&renamed).unwrap().name, "New name");
+        assert!(store.tag(&merging.survivor_id).is_ok());
+        for (root, entry) in [
+            (dir.path(), "a"),
+            (dir.path(), "unindexed"),
+            (dir.path(), "annotated"),
+            (trash.as_path(), "trashed"),
+        ] {
+            let raw = std::fs::read_to_string(crate::library::entry_path(root, entry))
+                .unwrap()
+                .to_lowercase();
+            for old in ["deleted", "renamed", "losing"] {
+                assert!(!raw.contains(old), "{entry} keeps {old}:\n{raw}");
+            }
+            assert!(raw.ends_with("exact **body**\n"));
+        }
         writer.shutdown().await;
     }
 }

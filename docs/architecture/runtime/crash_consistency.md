@@ -90,6 +90,42 @@ Recovery compares cached Annotation IDs against the Annotations actually present
 in the source files. A surviving parent Article does not preserve an orphaned
 Annotation row. Recovery still withholds deletes when the library cannot be fully read.
 
+### Index rebuild
+
+Only the user's **Rebuild Index** command deletes the index. Startup and a failed open
+never do. The index holds nothing that the library files do not.
+
+`rebuild` holds `indexing_transition`, so it cannot overlap an indexing change, a
+library upgrade, a focus check, or shutdown. It refuses instead of waiting
+(`src-tauri/src/commands/index_rebuild.rs`). The order matters:
+
+1. **Load the model.** Without it no new index can be filled, so the existing index stays.
+2. **Stop readers and the service.** The exclusive `indexing_reads` guard waits for reads
+   that are running. The app drops its read handle, so that nothing keeps reading the
+   deleted files.
+3. **Finish Tag changes in the files.** An unfinished rename, merge, or deletion finds
+   its Entry files through the index. With an empty index it would find none and retire
+   the Tag, and the labels left in the files would become a new Tag.
+   `conversion::patch_files` therefore applies each recorded change to every Entry
+   file, including Trash. The records stay, and recovery retires them. A failure stops
+   the rebuild with the index in place.
+4. **Delete the index.** `EmbeddingsDb::destroy` renames the directory to
+   `embeddings.deleted` before removing its files. A crash leaves a whole index or none,
+   never part of one. The next writable open removes files that remain.
+5. **Start a new service and queue recovery.** Both happen under the
+   `embedding_service` lock. A command saves its file before it takes that lock to queue
+   its index change. Recovery therefore reads the change from the file, or the new
+   service receives it.
+
+Recovery of an empty index writes each row with its Feeds. It does not queue
+`ReconcileFeedMembers`, which would run after every embedding with members that could be
+older than a Feed change saved in the meantime. The `rename_tag` command is refused until
+the rows are written, because it finds its files through them.
+
+A crash after step 4 leaves an empty or partial index. Startup recovery completes it, as
+it does any other missing row or vector. Progress is not saved, so the app does not
+report it after a restart.
+
 ### PDF representation replacement
 
 The selected Entry's frontmatter `reference` points to the original binary.

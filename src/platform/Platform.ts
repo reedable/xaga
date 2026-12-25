@@ -206,6 +206,13 @@ export interface Platform {
   embeddingStartupState(): Promise<EmbeddingStartupStatus>;
   requestModelDownload(): Promise<void>;
   setDocumentIndexing(enabled: boolean): Promise<void>;
+  getIndexRebuild(): Promise<RebuildState>;
+  estimateIndexRebuild(): Promise<RebuildEstimate>;
+  /** Deletes the index and resolves once the new one is being filled. */
+  rebuildIndex(): Promise<void>;
+  onIndexRebuildChanged(
+    callback: (rebuild: RebuildState) => void
+  ): Promise<UnlistenFn>;
   getReadingHistoryEnabled(): Promise<boolean>;
   setReadingHistoryEnabled(enabled: boolean): Promise<void>;
   hasSavedReadingHistory(): Promise<boolean>;
@@ -635,6 +642,19 @@ export interface Platform {
   onRefreshOnStartupChanged(
     callback: (value: boolean) => void
   ): Promise<UnlistenFn>;
+}
+
+/** The rebuild of the library index. Rows make lists and counts complete, and vectors
+ *  then make search, related items, and Topics complete. */
+export type RebuildState =
+  | { state: "idle" | "preparing" | "failed" }
+  | { state: "rows" | "vectors"; done: number; total: number };
+
+export interface RebuildEstimate {
+  /** Saved items in the library, including Trash. */
+  records: number;
+  rowSeconds: number;
+  vectorSeconds: number;
 }
 
 export type EmbeddingStartupState =

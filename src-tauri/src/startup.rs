@@ -266,6 +266,7 @@ pub(super) fn prepare() -> Startup {
         embedding_query_model,
         model_download_requested: Default::default(),
         model_download_prompt: Arc::new(RwLock::new(true)),
+        index_rebuild: Default::default(),
         embedding_startup_state,
         embeddings_read,
         allowed_domains,

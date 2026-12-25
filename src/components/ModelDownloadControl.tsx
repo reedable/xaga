@@ -174,7 +174,7 @@ export function ModelDownloadControl({
           {state === "validating" && "Verifying the search model…"}
           {state === "installing" && "Installing the search model…"}
           {failed &&
-            "Embedding features are unavailable. Search and related items are disabled. Restart Xaga to retry."}
+            "Embedding features are unavailable. Search and related items are disabled. Restart Xaga to retry. If that doesn’t help, rebuild the library index in Settings → General."}
           {(state === "download_failed" || failed) && status.error && (
             <details>
               <summary>Details</summary>

@@ -9,9 +9,11 @@ use std::path::Path;
 use serde_json::json;
 use ts_rs::{Config, TS};
 use xaga_core::domain::{ArticleView, Feed, Reference};
+use xaga_core::embeddings::RebuildEstimate;
 use xaga_core::events::DomainEvent;
 use xaga_core::tags::{AnnotationTagChange, EntryTagChange, Tag, TagMerge, TagSnapshot};
 
+use crate::commands::index_rebuild::RebuildState;
 use crate::error::AppError;
 use crate::events::AppEvent;
 
@@ -42,6 +44,8 @@ fn types() -> String {
         ArticleView::decl(&config),
         Reference::decl(&config),
         Feed::decl(&config),
+        RebuildState::decl(&config),
+        RebuildEstimate::decl(&config),
         Tag::decl(&config),
         TagMerge::decl(&config),
         TagSnapshot::decl(&config),
@@ -96,6 +100,18 @@ fn samples() -> String {
             feed(None, None),
             feed(Some(ArticleView::Reader), Some("2026-01-02T00:00:00Z")),
         ],
+        "rebuildState": [
+            RebuildState::Idle,
+            RebuildState::Preparing,
+            RebuildState::Rows { done: 1, total: 2 },
+            RebuildState::Vectors { done: 1, total: 2 },
+            RebuildState::Failed,
+        ],
+        "rebuildEstimate": [RebuildEstimate {
+            records: 2,
+            row_seconds: 0.5,
+            vector_seconds: 1.5,
+        }],
         "tagSnapshot": [TagSnapshot {
             tags: vec![Tag { id: id('1'), name: "Tag".into() }],
             renaming: vec![id('1')],

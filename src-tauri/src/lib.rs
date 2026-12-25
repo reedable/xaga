@@ -126,6 +126,8 @@ pub(crate) struct AppState {
     pub(crate) embedding_query_model: Arc<Mutex<Option<Arc<Embedder>>>>,
     pub(crate) model_download_requested: Arc<tokio::sync::Notify>,
     pub(crate) model_download_prompt: Arc<RwLock<bool>>,
+    /// The rebuild that this process started, if it has not finished.
+    pub(crate) index_rebuild: Arc<RwLock<commands::index_rebuild::RebuildState>>,
     pub(crate) embedding_startup_state: Arc<RwLock<EmbeddingStartupStatus>>,
     /// Read-only LanceDB handle for command reads. Distinct connection from
     /// the embedding service's writer; reads must `reload()` to see the service's writes.

@@ -807,6 +807,12 @@ impl EmbeddingsDb {
         Ok(entries_from_batches(&batches))
     }
 
+    /// Rows of any kind that still wait for a vector.
+    pub(crate) async fn count_pending_vectors(&self) -> Result<usize, EmbeddingsError> {
+        let status = self.get_embedding_status().await?;
+        Ok(status.iter().map(|kind| kind.total - kind.embedded).sum())
+    }
+
     /// Read-only per-kind summary: total rows and how many are embedded (non-null
     /// vector). Counts are pushed down to LanceDB (no row materialization). Kinds
     /// with zero rows are omitted.

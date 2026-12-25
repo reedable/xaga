@@ -19,6 +19,9 @@ pub async fn rename_tag(
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
     let _indexing = state.require_document_indexing().await?;
+    if state.index_rebuild.read().unwrap().lacks_rows() {
+        return Err(AppError::IndexIncomplete);
+    }
     Ok(super::require_writer(&state)?.rename_tag(id, name).await?)
 }
 

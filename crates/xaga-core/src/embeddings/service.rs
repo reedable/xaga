@@ -15,6 +15,7 @@ use crate::types::{Article, Feed, Topic};
 
 use super::model::{Embedder, load_default_embedder};
 use super::pipeline::{apply_state, embed_feed, embed_topic_vector, sync_topic_row};
+use super::rebuild::{RebuildProgress, RebuildReporter};
 use super::{EmbeddingsDb, EmbeddingsError};
 use crate::fs::FileLock;
 
@@ -154,13 +155,17 @@ pub enum Message {
         response: tokio::sync::oneshot::Sender<bool>,
     },
 
+    /// Ends the rebuild whose recovery and embeddings were queued ahead of it.
+    FinishRebuild {
+        complete: bool,
+    },
+
     // ── Control: loop control flow ──
     StartRecovery {
         library_dir: PathBuf,
         reconciled: Option<tokio::sync::oneshot::Sender<bool>>,
-    },
-    Reset {
-        library_dir: PathBuf,
+        /// Reports progress while recovery fills an empty index.
+        rebuild: Option<RebuildReporter>,
     },
 }
 
@@ -423,6 +428,7 @@ impl EmbeddingService {
             Message::StartRecovery {
                 library_dir,
                 reconciled: None,
+                rebuild: None,
             },
         );
     }
@@ -437,6 +443,7 @@ impl EmbeddingService {
             Message::StartRecovery {
                 library_dir,
                 reconciled: Some(response),
+                rebuild: None,
             },
         );
         reconciled.await.unwrap_or(false)
@@ -447,10 +454,23 @@ impl EmbeddingService {
         Arc::clone(&self.embedder)
     }
 
-    /// Resets the embeddings DB and re-runs recovery (non-blocking).
-    pub fn reset(&self, library_dir: PathBuf) {
-        self.senders
-            .enqueue(Tier::Control, Message::Reset { library_dir });
+    /// Fills a new, empty index from the library files (non-blocking). `records` is the
+    /// number of files to read. The receiver closes early if the service ends first.
+    pub fn rebuild(
+        &self,
+        library_dir: PathBuf,
+        records: usize,
+    ) -> tokio::sync::watch::Receiver<RebuildProgress> {
+        let (reporter, progress) = RebuildReporter::new(records);
+        self.senders.enqueue(
+            Tier::Control,
+            Message::StartRecovery {
+                library_dir,
+                reconciled: None,
+                rebuild: Some(reporter),
+            },
+        );
+        progress
     }
 
     /// Marks the service as needing a restart after shutdown.  Must be called
@@ -524,7 +544,7 @@ async fn run_loop(
     background_drained_tx: flume::Sender<()>,
     events: Events,
     embedder: Arc<Embedder>,
-    mut db: EmbeddingsDb,
+    db: EmbeddingsDb,
     writer: crate::library_writer::LibraryWriter,
 ) {
     // Compact every this many Regular/Maintenance items processed consecutively.
@@ -554,6 +574,7 @@ async fn run_loop(
     let mut annotation_parents = std::collections::HashSet::new();
     // Set when a record correction fails; cleared when recovery starts.
     let mut correction_failed = false;
+    let mut rebuild: Option<RebuildReporter> = None;
     // Rows written before the Topics load would keep stale Topic membership.
     load_topics(&db, writer.library_dir()).await;
     loop {
@@ -572,9 +593,10 @@ async fn run_loop(
             _ = shutdown.notified() => break,
 
             // T0 — Control: App-wide commands (and commands only)
-            //      StartRecovery, Reset, Shutdown, etc
+            //      StartRecovery, Shutdown, etc
             result = control_rx.recv_async() => match result {
-                Ok(Message::StartRecovery { library_dir: dir, reconciled }) => {
+                Ok(Message::StartRecovery { library_dir: dir, reconciled, rebuild: reporter }) => {
+                    rebuild = reporter;
                     correction_failed = false;
                     match crate::tags::Tags::read(&dir).await {
                         Ok(store) => remember_merges(&mut merged_tags, &store.snapshot()),
@@ -584,15 +606,8 @@ async fn run_loop(
                     tag_changes.retain(|_, changes| changes.keys().any(|id| merged_tags.contains(id)));
                     load_topics(&db, &dir).await;
                     log::info!("embedding service: starting recovery for {}", dir.display());
-                    crate::recovery::dispatch::dispatch_recovery(&dir, &db, &senders, &writer, reconciled).await;
+                    crate::recovery::dispatch::dispatch_recovery(&dir, &db, &senders, &writer, reconciled, rebuild.as_ref()).await;
                     log::info!("embedding service: recovery dispatch complete");
-                }
-                Ok(Message::Reset { library_dir: dir }) => {
-                    if let Err(e) = db.reset().await {
-                        log::error!("embedding service: reset failed: {e}");
-                    } else {
-                        senders.enqueue(Tier::Control, Message::StartRecovery { library_dir: dir, reconciled: None });
-                    }
                 }
                 Ok(_) => log::warn!("control tier: unexpected non-control job"),
                 Err(_) => { log::warn!("control tier: disconnected"); break; }
@@ -661,7 +676,24 @@ async fn run_loop(
                     }
 
                     let resets_interval = matches!(job, Message::Compact | Message::EnsureIndexes);
+                    let embeds = matches!(job, Message::Embed(_));
+                    let finishes_rebuild = match job {
+                        Message::FinishRebuild { complete } => Some(complete),
+                        _ => None,
+                    };
                     handle_job(job, Tier::Maintenance, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer, &mut correction_failed).await;
+
+                    if embeds && let Some(rebuild) = &rebuild {
+                        rebuild.record_vector();
+                    }
+                    if let Some(complete) = finishes_rebuild
+                        && let Some(rebuild) = rebuild.take()
+                    {
+                        // An item saved during the rebuild was embedded on a higher tier.
+                        let pending = db.count_pending_vectors().await;
+                        log::info!("index rebuild: ended, vectors missing: {pending:?}");
+                        rebuild.finish(complete && !correction_failed && matches!(pending, Ok(0)));
+                    }
 
                     if resets_interval {
                         background_compaction.reset();
@@ -1281,7 +1313,7 @@ async fn sync_saved_states(
     super::pipeline::apply_saved_states(db, saved, &events.unread, &events.bookmarked).await
 }
 
-/// Executes a single work `Message`. The control-flow variants (Shutdown / Reset /
+/// Executes a single work `Message`. The control-flow variants (Shutdown /
 /// StartRecovery) are handled by the loop's control arm, not here. `arrival` is the tier
 /// the job was dequeued from; deferred embeddings follow the existing tier policy,
 /// while tag conversion continuations retain their arriving priority.
@@ -1665,8 +1697,10 @@ async fn handle_job(
                 log::error!("ensure_indexes failed: {e}");
             }
         }
+        // The Maintenance arm ends the rebuild after this returns.
+        Message::FinishRebuild { .. } => {}
         // Control variants never reach the work dispatcher (handled by the control arm).
-        Message::Reset { .. } | Message::StartRecovery { .. } => {
+        Message::StartRecovery { .. } => {
             log::warn!("handle_job: control job reached work dispatcher (ignored)");
         }
     }
@@ -2212,6 +2246,8 @@ pub(super) fn burst_timestamp_ms() -> f64 {
 mod interactive_burst;
 #[cfg(test)]
 mod mark_all_read_scaling;
+#[cfg(test)]
+mod rebuild_tests;
 
 #[cfg(all(test, unix))]
 mod recover_tests {

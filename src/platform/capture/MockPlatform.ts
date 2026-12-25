@@ -7,7 +7,7 @@ import type { LibraryFilter } from "../../libraryFilter";
 import { emitDocumentConflict } from "../../events/documentConflict";
 import type { FetchSettings } from "../fetchSettings";
 import type { CollectionFilter } from "../../collectionFilter";
-import type { Platform } from "../Platform";
+import type { Platform, RebuildState } from "../Platform";
 import type {
   Annotation,
   Entry,
@@ -572,6 +572,57 @@ export class MockPlatform implements Platform {
       String(enabled)
     );
     this.applyDocumentIndexing(enabled);
+  };
+  private indexRebuildAttempts = 0;
+  private setIndexRebuild(rebuild: RebuildState) {
+    globalThis.localStorage?.setItem(
+      "capture-index-rebuild",
+      JSON.stringify(rebuild)
+    );
+    this.emit("onIndexRebuildChanged", rebuild);
+  }
+  getIndexRebuild: Platform["getIndexRebuild"] = async () =>
+    JSON.parse(
+      globalThis.localStorage?.getItem("capture-index-rebuild") ??
+        '{"state":"idle"}'
+    );
+  estimateIndexRebuild: Platform["estimateIndexRebuild"] = async () => ({
+    records: 12000,
+    rowSeconds: 24,
+    vectorSeconds: 960,
+  });
+  rebuildIndex: Platform["rebuildIndex"] = async () => {
+    this.indexRebuildAttempts += 1;
+    const failed =
+      this.scenario === "index-rebuild-failure" &&
+      this.indexRebuildAttempts === 1;
+    const step = this.scenario === "index-rebuild-progress" ? 1000 : 150;
+    this.setIndexRebuild({ state: "preparing" });
+    const states: RebuildState[] = [
+      { state: "rows", done: 3000, total: 12000 },
+      ...(failed
+        ? [{ state: "failed" } as const]
+        : [
+            { state: "vectors", done: 6000, total: 12000 } as const,
+            { state: "idle" } as const,
+          ]),
+    ];
+    states.forEach((state, index) =>
+      setTimeout(() => this.setIndexRebuild(state), step * (index + 1))
+    );
+  };
+  onIndexRebuildChanged: Platform["onIndexRebuildChanged"] = (callback) => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === "capture-index-rebuild" && event.newValue)
+        callback(JSON.parse(event.newValue));
+    };
+    window.addEventListener("storage", onStorage);
+    return this.subscribe("onIndexRebuildChanged", callback).then(
+      (dispose) => () => {
+        window.removeEventListener("storage", onStorage);
+        dispose();
+      }
+    );
   };
   getReadingHistoryEnabled: Platform["getReadingHistoryEnabled"] = async () =>
     globalThis.localStorage?.getItem("capture-reading-history") === "true";

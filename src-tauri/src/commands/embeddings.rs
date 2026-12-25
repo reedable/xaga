@@ -101,13 +101,3 @@ async fn embed_search_text(
         .map_err(|e| e.to_string())?
         .map_err(AppError::from)
 }
-
-#[tauri::command]
-pub async fn reset_embeddings(state: State<'_, AppState>) -> Result<(), AppError> {
-    let _indexing = state.require_document_indexing().await?;
-    let library = state.library_path();
-    if let Some(svc) = state.embedding_service.lock().unwrap().as_ref() {
-        svc.reset(library);
-    }
-    Ok(())
-}
