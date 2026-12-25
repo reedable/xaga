@@ -14,7 +14,7 @@ use crate::{
     },
     library_writer::{LibraryWriter, Tier as WriteTier, WriteToken},
     types::{ArticleView, Entry, Feed},
-    util::{normalize_url, url_hash12},
+    util::{is_web_url, normalize_url, url_hash12},
 };
 
 /// The indexed article IDs a Feed's counts join with its Atom entries. The Atom file
@@ -38,6 +38,8 @@ pub const HTTP_BLOCKED_STATUS: u16 = 470;
 pub enum FeedError {
     #[error("invalid URL: {0}")]
     InvalidUrl(#[from] url::ParseError),
+    #[error("the address is not HTTP or HTTPS")]
+    UnsupportedScheme,
     #[error("HTTP error fetching {url}: {source}")]
     Http {
         url: String,
@@ -68,7 +70,7 @@ impl FeedError {
     /// Stable code the UI matches on — mirrored in `src/platform/errors.ts`.
     pub fn code(&self) -> &'static str {
         match self {
-            FeedError::InvalidUrl(_) => "feed:invalid-url",
+            FeedError::InvalidUrl(_) | FeedError::UnsupportedScheme => "feed:invalid-url",
             FeedError::Http { .. } => "feed:http",
             FeedError::Io(_) => "feed:io",
             FeedError::AtomParse(_) => "feed:atom-parse",
@@ -111,7 +113,9 @@ impl FeedError {
     /// User-safe message (no URLs or parser fragments). Full detail stays in `Display`.
     pub fn user_message(&self) -> &'static str {
         match self {
-            FeedError::InvalidUrl(_) => "This feed's address is invalid.",
+            FeedError::InvalidUrl(_) | FeedError::UnsupportedScheme => {
+                "This feed's address is invalid."
+            }
             FeedError::Http { .. } => "Couldn't reach this feed.",
             FeedError::Io(_) => "Couldn't read or write feed data.",
             FeedError::AtomParse(_) | FeedError::FeedParse(_) => "This feed couldn't be read.",
@@ -150,7 +154,8 @@ pub fn url_to_feed_id(url: &str) -> Result<String> {
 /// entry-less domain [`Feed`], serializes it via `feed_to_atom`, fetches and merges in memory, then
 /// commits once. If either the fetch/merge or the commit fails, the seeded (entry-less) `.atom` is
 /// still written so the feed exists and can be refreshed later, and the original error is propagated.
-/// Idempotent: re-adding an existing feed just refreshes it.
+/// Idempotent: re-adding an existing feed just refreshes it. A new feed whose address is not HTTP
+/// or HTTPS is rejected without saving anything.
 #[allow(clippy::too_many_arguments)]
 pub async fn add_feed(
     client: &reqwest::Client,
@@ -180,6 +185,10 @@ pub async fn add_feed(
             max_body_bytes,
         )
         .await;
+    }
+
+    if !is_web_url(&url) {
+        return Err(FeedError::UnsupportedScheme);
     }
 
     // New feed: serialize the entry-less domain Feed via atom.rs. Keep this seed so that, on any
@@ -987,7 +996,13 @@ mod tests {
         let lock = crate::library::acquire_lock(dir.path()).unwrap();
         let writer = LibraryWriter::start(dir.path().into(), lock);
         let client = reqwest::Client::new();
-        let url = "ftp://example.test/feed";
+        // Bind and release a port so that the connection is refused.
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let url = &format!("https://127.0.0.1:{port}/feed");
         let ids = FeedStateIds::default();
         let result = add_feed(
             &client,
@@ -1006,7 +1021,7 @@ mod tests {
         let saved = read_feed(dir.path(), &id, &ids, &HashSet::new())
             .await
             .unwrap();
-        assert_eq!(saved.url, url);
+        assert_eq!(&saved.url, url);
         assert!(
             refresh_saved_feed(&client, dir.path(), &writer, &id, &ids, 1, 1024)
                 .await
@@ -1302,6 +1317,74 @@ mod tests {
             FeedError::FeedParse("private content".into()).log_summary(),
             "feed:parse"
         );
+    }
+
+    #[tokio::test]
+    async fn adding_an_address_that_is_not_a_web_page_saves_no_feed() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let writer = LibraryWriter::start(
+            library.to_path_buf(),
+            crate::library::acquire_lock(library).unwrap(),
+        );
+        for url in ["file:///private/feed.xml", "javascript:void(0)"] {
+            let error = add_feed(
+                &reqwest::Client::new(),
+                library,
+                &writer,
+                url,
+                &FeedStateIds::default(),
+                &HashSet::new(),
+                2,
+                1 << 20,
+            )
+            .await
+            .unwrap_err();
+            assert!(matches!(error, FeedError::UnsupportedScheme), "{error:?}");
+            assert_eq!(error.code(), "feed:invalid-url");
+            assert!(!is_saved_feed(library, url).unwrap());
+        }
+        writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_refresh_skips_items_that_are_not_web_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let writer = LibraryWriter::start(
+            library.to_path_buf(),
+            crate::library::acquire_lock(library).unwrap(),
+        );
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>f</id><title>F</title>
+            <updated>2026-01-01T00:00:00Z</updated>
+            <entry><id>1</id><title>Script</title><link href="javascript:void(0)"/>
+              <updated>2026-01-01T00:00:00Z</updated></entry>
+            <entry><id>2</id><title>Page</title><link href="https://example.org/page"/>
+              <updated>2026-01-01T00:00:00Z</updated></entry></feed>"#;
+        let (port, _request) = serve_once(xml_response(xml.as_bytes(), false));
+        let atom = seed_atom("feed".into(), format!("http://127.0.0.1:{port}/"));
+        tokio::fs::create_dir_all(crate::library::feeds_dir(library))
+            .await
+            .unwrap();
+        write_feed_atom(library, "feed", &atom, false, WriteToken::for_test())
+            .await
+            .unwrap();
+        let (_, created) = refresh_saved_feed(
+            &reqwest::Client::new(),
+            library,
+            &writer,
+            "feed",
+            &FeedStateIds::default(),
+            2,
+            1 << 20,
+        )
+        .await
+        .unwrap();
+        let urls: Vec<_> = created.iter().map(|entry| entry.url.as_str()).collect();
+        assert_eq!(urls, ["https://example.org/page"]);
+        let rejected = url_hash12(&normalize_url("javascript:void(0)").unwrap());
+        assert!(!crate::library::entry_path(library, &rejected).exists());
+        writer.shutdown().await;
     }
 
     #[tokio::test]

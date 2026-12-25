@@ -29,6 +29,13 @@ pub fn normalize_url(raw: &str) -> Result<String, url::ParseError> {
     Ok(s)
 }
 
+/// Whether `raw` is an HTTP or HTTPS address. Check this before saving a new item.
+/// `normalize_url` accepts other schemes so that items already saved with one can
+/// still be found, moved to Trash, and deleted.
+pub(crate) fn is_web_url(raw: &str) -> bool {
+    url::Url::parse(raw).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
+}
+
 /// Returns the first 12 hex characters of the SHA-256 of `normalized`.
 /// Used as a compact, filesystem-safe identifier for both feeds and documents.
 pub(crate) fn url_hash12(normalized: &str) -> String {
@@ -60,6 +67,28 @@ pub(crate) fn entity_id(path: &std::path::Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_http_and_https_addresses_are_web_urls() {
+        for url in [
+            "https://example.com/a",
+            "HTTP://example.com",
+            " https://x.test ",
+        ] {
+            assert!(is_web_url(url), "{url}");
+        }
+        for url in [
+            "javascript:alert(1)",
+            "file:///etc/hosts",
+            "data:text/html,hello",
+            "ftp://example.com/a",
+            "mailto:a@example.com",
+            "example.com/a",
+            "",
+        ] {
+            assert!(!is_web_url(url), "{url}");
+        }
+    }
 
     #[test]
     fn normalize_url_strips_fragment() {

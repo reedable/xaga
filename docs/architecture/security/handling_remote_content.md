@@ -23,6 +23,8 @@ identity and must agree with it; see [persisted entity identity](../library/pers
 
 `normalize_url` also upgrades `http://` to `https://` at add time, so a feed's canonical fetch URL is https.
 
+New feeds, feed items, bookmarks, and articles are saved only when their address is HTTP or HTTPS (`is_web_url`, `util.rs`). A refresh skips a feed item with another scheme and saves the others. The check runs where a new file would be created, not in `normalize_url`, so items saved with another scheme by earlier versions can still be opened, moved to Trash, and deleted.
+
 ### What a hostile feed cannot rewrite
 
 - **Its own fetch URL.** Refresh fetches the stored `.atom`'s `<link rel="self">`, which is seeded from the user-entered URL; `apply_incoming_xml` merges id/title/entries from the fetched document but never overwrites feed-level links. A feed cannot repoint where its next refresh goes.
