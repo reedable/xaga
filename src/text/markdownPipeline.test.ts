@@ -36,6 +36,35 @@ describe("markdownToHtml", () => {
   });
 });
 
+describe("markdownToHtml — broken links", () => {
+  it.each([
+    ["a missing address", "<a>text</a>"],
+    ["an empty address", '<a href="">text</a>'],
+    ["a bare #", '<a href="#">text</a>'],
+    ["a missing section", "[text](#missing)\n\n## Missing"],
+    ["an address the sanitizer removes", '<a href="javascript:x">text</a>'],
+    ["a malformed section", '<a href="#%E0%A4%A">text</a>'],
+  ])("renders %s as text", async (_, markdown) => {
+    const html = await markdownToHtml(markdown);
+    expect(html).toContain("<span>text</span>");
+    expect(html).not.toContain("<a");
+  });
+
+  it.each([
+    ["an id", '<a href="#here">text</a><h2 id="here">Here</h2>', "#here"],
+    ["a named anchor", '<a href="#here">text</a><a name="here"></a>', "#here"],
+    [
+      "an encoded id",
+      '<a href="#caf%C3%A9">text</a><h2 id="café">Café</h2>',
+      "#caf%C3%A9",
+    ],
+    ["a footnote", "text[^1]\n\n[^1]: Note", "#user-content-fn-1"],
+    ["another page", "[text](https://x.test/#a)", "https://x.test/#a"],
+  ])("keeps a link to %s", async (_, markdown, href) => {
+    expect(await markdownToHtml(markdown)).toContain(`href="${href}"`);
+  });
+});
+
 // Characterization of the remote-fetch channel at the render boundary for
 // untrusted stored content. These pin what the sanitizer does TODAY, including
 // the parts that are the finding rather than the fix: a `https:` image
