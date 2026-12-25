@@ -197,7 +197,7 @@ Collections and favorites. Turn it back on to use the retained history again.
 Use **Settings → General → Clear History…** to remove the library’s saved visits
 and Back/Forward history while keeping the current view open. **History → Clear Website Data…** clears cookies and other website data, including
 the data of every website in **Keep website sessions**. The websites stay in that
-list. If some data remains, Xaga shows an error. Close any website windows and try
+list. Xaga relaunches to finish clearing. If some data remains, Xaga shows an error. Close any website windows and try
 again.
 
 ## Delete or restore articles

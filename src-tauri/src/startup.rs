@@ -450,11 +450,7 @@ pub(super) fn initialize(
         .unwrap_or(crate::settings::DEFAULT_XAGA_COLORS);
     *state.xaga_colors.write().unwrap() = xaga_colors;
     #[cfg(target_os = "macos")]
-    if let Some(directory) = crate::website_data::default_cache_directory()
-        && let Err(error) = crate::website_data::remove_leftover_caches(&directory)
-    {
-        log::warn!("startup: leftover website caches were not removed: {error}");
-    }
+    crate::website_data_policy::delete_before_webkit_starts(app.handle());
     open_main_window(app, &theme, xaga_colors, persist_view)?;
     app.manage(crate::website_data_policy::MainStoreOpen(persist_view));
     crate::website_data_policy::remove_unkept(app.handle());

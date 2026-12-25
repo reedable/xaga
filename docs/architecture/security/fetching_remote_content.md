@@ -258,12 +258,20 @@ every per-domain store WebKit lists, including stores of domains no longer in
 because WebKit refuses to remove a store for some time after its last window closes.
 It then reads the stores back, and returns `website-data:remains` if anything is left.
 
+An empty store can still hold deleted site names in unused pages of its database
+files. After emptying the stores, the command therefore leaves a marker in the app's
+WebKit folder and relaunches Xaga. Before WebKit starts, launch deletes the folders of
+the default store and every per-domain store, then the marker. If a folder cannot be
+deleted, Xaga shows an error and the next launch tries again.
+
+No Xaga window uses the default store, so every launch deletes its data and caches,
+which earlier versions left behind.
+
 `website_data_policy::remove_unkept` removes each store that the saved settings no
 longer keep. It runs at launch, after a domain is removed, after **Keep main window
 state between launches** is turned off, and when a loader window with a persistent
 store closes. A store that is in use is retried on the next of these occasions. If the
-settings file cannot be read, nothing is removed. Launch also deletes WebKit caches
-that earlier versions left behind.
+settings file cannot be read, nothing is removed.
 
 WebKit must be initialized before its stores can be listed, so the launch pass runs
 after the main window opens.

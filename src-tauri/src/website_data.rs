@@ -1,12 +1,12 @@
 //! Removal of the website data WebKit keeps for this app on macOS.
 //!
-//! WebKit chooses the folders, by bundle identifier, so these functions ask
-//! WebKit rather than deleting paths. A store that was used in this run stays
-//! in use for a while after its last window closes, so its records are deleted
-//! in place and its folder is removed at a later launch.
+//! WebKit chooses the folders, by bundle identifier. A store that was used in
+//! this run stays in use for a while after its last window closes, so WebKit
+//! deletes its records in place and its folder is removed at a later launch.
 //!
-//! Call these after the first webview exists: WebKit crashes when its stores
-//! are listed before it has started.
+//! Call the functions that take a `MainThreadMarker` after the first webview
+//! exists: WebKit crashes when its stores are listed before it has started. Call
+//! the functions that delete folders before that.
 
 use std::{
     cell::Cell,
@@ -176,33 +176,43 @@ fn remove_each(
     }
 }
 
-/// The folder where WebKit keeps the default store's caches for this app.
-pub fn default_cache_directory() -> Option<PathBuf> {
-    // WebKit uses the bundle identifier, or the process name without a bundle.
-    let identity = NSBundle::mainBundle()
+/// WebKit uses the bundle identifier, or the process name without a bundle.
+fn identity() -> String {
+    NSBundle::mainBundle()
         .bundleIdentifier()
-        .unwrap_or_else(|| NSProcessInfo::processInfo().processName());
-    Some(dirs::cache_dir()?.join(identity.to_string()).join("WebKit"))
+        .unwrap_or_else(|| NSProcessInfo::processInfo().processName())
+        .to_string()
 }
 
-fn retired_caches(directory: &Path) -> PathBuf {
+/// The folder where WebKit keeps this app's website stores.
+pub fn webkit_directory() -> Option<PathBuf> {
+    Some(dirs::home_dir()?.join("Library/WebKit").join(identity()))
+}
+
+/// The folders of the default store, which no Xaga webview uses now.
+pub fn default_store_directories() -> Vec<PathBuf> {
+    let caches = dirs::cache_dir().map(|caches| caches.join(identity()).join("WebKit"));
+    let data = webkit_directory().map(|webkit| webkit.join("WebsiteData"));
+    caches.into_iter().chain(data).collect()
+}
+
+fn retired(directory: &Path) -> PathBuf {
     directory.with_extension("removing")
 }
 
-/// Deletes caches moved aside at launch that are still there, and reports
-/// whether they are gone.
-pub fn finish_removing_leftover_caches(directory: &Path) -> bool {
-    let retired = retired_caches(directory);
+/// Deletes a folder that was moved aside at launch and is still there, and
+/// reports whether it is gone.
+pub fn finish_removing(directory: &Path) -> bool {
+    let retired = retired(directory);
     // The launch deletion can still be running, so only the outcome counts.
     let _ = std::fs::remove_dir_all(&retired);
     matches!(retired.try_exists(), Ok(false))
 }
 
-/// Removes caches from versions that loaded pages in the default store. No Xaga
-/// webview uses that store now. Call before creating a webview: the folder is
-/// moved aside at once and deleted in the background.
-pub fn remove_leftover_caches(directory: &Path) -> std::io::Result<()> {
-    let retired = retired_caches(directory);
+/// Removes a folder that WebKit does not have open. Call before creating a
+/// webview: the folder is moved aside at once and deleted in the background.
+pub fn remove_leftover(directory: &Path) -> std::io::Result<()> {
+    let retired = retired(directory);
     match std::fs::rename(directory, &retired) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -217,4 +227,51 @@ pub fn remove_leftover_caches(directory: &Path) -> std::io::Result<()> {
         });
     }
     Ok(())
+}
+
+/// Marks a clear that the next launch must finish. Kept beside the stores, so
+/// that it applies only to this app identity.
+const CLEAR_MARKER: &str = "xaga-clear-at-launch";
+
+/// Asks the next launch to delete the website stores' files. WebKit keeps some
+/// open, and its databases can hold deleted site names in unused pages.
+pub fn request_clear_at_launch(webkit: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(webkit)?;
+    std::fs::write(webkit.join(CLEAR_MARKER), "")
+}
+
+/// Finishes a requested clear by deleting every store's folder except
+/// `main_store`. Call before WebKit starts. After an error the request stays,
+/// so the next launch retries.
+pub fn finish_clear_at_launch(webkit: &Path, main_store: StoreId) -> std::io::Result<()> {
+    let marker = webkit.join(CLEAR_MARKER);
+    if !marker.try_exists()? {
+        return Ok(());
+    }
+    remove_directory(&webkit.join("WebsiteData"))?;
+    let main_store = NSUUID::from_bytes(main_store).to_string();
+    match std::fs::read_dir(webkit.join("WebsiteDataStore")) {
+        Ok(stores) => {
+            for store in stores {
+                let store = store?;
+                let is_main = store
+                    .file_name()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&main_store);
+                if store.file_type()?.is_dir() && !is_main {
+                    remove_directory(&store.path())?;
+                }
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    std::fs::remove_file(marker)
+}
+
+fn remove_directory(directory: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(directory) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
