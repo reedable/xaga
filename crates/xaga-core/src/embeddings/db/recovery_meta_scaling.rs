@@ -1,28 +1,17 @@
-//! Recovery's metadata read at the design target: the query `list_entries_meta` runs,
-//! which returns every column, against a projection of the columns its map needs.
+//! Recovery's metadata read at the design target: `list_entries_meta`, which finds the
+//! rows without a vector in a query of their own, against single queries for the same map.
 //!
 //! The fixture is built by one process and measured by others, so its cost stays out
 //! of the measured memory.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use super::queries::EntryMeta;
 use super::schema::EMBEDDING_DIM;
 use super::*;
 
 const TAG_A: &str = "46fa4a27-1ddf-448a-a5e6-95691a29c602";
 const TAG_B: &str = "46fa4a27-1ddf-448a-a5e6-95691a29c603";
-
-/// The value `list_entries_meta` maps each ID to.
-type Meta = (
-    String,
-    String,
-    bool,
-    String,
-    Vec<String>,
-    bool,
-    String,
-    Vec<String>,
-);
 
 const META_COLUMNS: [&str; 8] = [
     "id",
@@ -37,21 +26,13 @@ const META_COLUMNS: [&str; 8] = [
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Read {
-    /// The query in `list_entries_meta`: no projection.
+    /// No projection: the result holds every column, vectors included.
     AllColumns,
     /// The columns the map needs, with vector presence computed by the query.
     Projected,
     /// The same columns without vector presence, to show what computing it costs.
-    /// It cannot replace the query: recovery needs to find rows without a vector.
+    /// It cannot give the map: recovery needs to find rows without a vector.
     WithoutPresence,
-    /// `WithoutPresence`, then a second query for the IDs of the rows without a vector.
-    TwoQueries,
-}
-
-/// A read's batches, and the IDs without a vector when a second query found them.
-struct Rows {
-    batches: Vec<RecordBatch>,
-    pending: Option<HashSet<String>>,
 }
 
 impl Read {
@@ -60,14 +41,13 @@ impl Read {
         match self {
             Read::AllColumns => return Select::All,
             Read::Projected => columns.push(("has_vector", "vector IS NOT NULL")),
-            Read::WithoutPresence | Read::TwoQueries => {}
+            Read::WithoutPresence => {}
         }
         Select::dynamic(&columns)
     }
 
-    async fn collect(self, db: &EmbeddingsDb) -> Rows {
-        let batches = db
-            .table
+    async fn collect(self, db: &EmbeddingsDb) -> Vec<RecordBatch> {
+        db.table
             .query()
             .select(self.select())
             .execute()
@@ -75,33 +55,8 @@ impl Read {
             .unwrap()
             .try_collect()
             .await
-            .unwrap();
-        let pending = if self == Read::TwoQueries {
-            Some(pending_ids(db).await)
-        } else {
-            None
-        };
-        Rows { batches, pending }
+            .unwrap()
     }
-}
-
-async fn pending_ids(db: &EmbeddingsDb) -> HashSet<String> {
-    let batches: Vec<RecordBatch> = db
-        .table
-        .query()
-        .select(Select::columns(&["id"]))
-        .only_if("vector IS NULL")
-        .execute()
-        .await
-        .unwrap()
-        .try_collect()
-        .await
-        .unwrap();
-    batches
-        .iter()
-        .flat_map(|batch| column::<StringArray>(batch, "id").iter().flatten())
-        .map(str::to_owned)
-        .collect()
 }
 
 fn column<'a, T: 'static>(batch: &'a RecordBatch, name: &str) -> &'a T {
@@ -122,10 +77,10 @@ fn strings(lists: &ListArray, row: usize) -> Vec<String> {
         .collect()
 }
 
-/// Builds the map as `list_entries_meta` does, from any variant's rows.
-fn build_map(rows: &Rows) -> HashMap<String, Meta> {
+/// Builds the map as `list_entries_meta` does, from a single query's batches.
+fn build_map(batches: &[RecordBatch]) -> HashMap<String, EntryMeta> {
     let mut map = HashMap::new();
-    for batch in &rows.batches {
+    for batch in batches {
         let text = |name| column::<StringArray>(batch, name);
         let (ids, checksums, references) = (text("id"), text("checksum"), text("reference"));
         let (kinds, colors) = (text("kind"), text("color"));
@@ -143,9 +98,7 @@ fn build_map(rows: &Rows) -> HashMap<String, Meta> {
                 (
                     checksums.value(i).to_owned(),
                     references.value(i).to_owned(),
-                    vectors.is_some_and(|v| !v.is_null(i))
-                        || presence.is_some_and(|p| p.value(i))
-                        || rows.pending.as_ref().is_some_and(|ids| !ids.contains(id)),
+                    vectors.is_some_and(|v| !v.is_null(i)) || presence.is_some_and(|p| p.value(i)),
                     kinds.value(i).to_owned(),
                     strings(items, i),
                     unread.value(i),
@@ -159,7 +112,7 @@ fn build_map(rows: &Rows) -> HashMap<String, Meta> {
 }
 
 /// One digest for equal maps, whatever their order, so separate processes can compare them.
-fn digest(map: &HashMap<String, Meta>) -> u64 {
+fn digest(map: &HashMap<String, EntryMeta>) -> u64 {
     map.iter().fold(0, |sum, row| {
         let mut hasher = DefaultHasher::new();
         row.hash(&mut hasher);
@@ -253,7 +206,7 @@ async fn projected_metadata_equals_the_recovery_map() {
     let expected = db.list_entries_meta().await.unwrap();
     assert_eq!(expected.len(), 1_000);
     assert_eq!(expected.values().filter(|meta| !meta.2).count(), 20);
-    for read in [Read::AllColumns, Read::Projected, Read::TwoQueries] {
+    for read in [Read::AllColumns, Read::Projected] {
         assert_eq!(build_map(&read.collect(&db).await), expected, "{read:?}");
     }
     let mut without_presence = expected;
@@ -262,6 +215,51 @@ async fn projected_metadata_equals_the_recovery_map() {
     }
     let read = Read::WithoutPresence;
     assert_eq!(build_map(&read.collect(&db).await), without_presence);
+}
+
+/// Recovery must embed a row whose vector was missing in the version it read, even when
+/// another write commits between its two queries.
+#[tokio::test]
+async fn a_write_between_the_queries_does_not_change_the_recovery_map() {
+    let dir = tempfile::tempdir().unwrap();
+    build_fixture(dir.path(), 100).await;
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let expected = build_map(&Read::AllColumns.collect(&db).await);
+    let id = |has_vector: bool| {
+        let row = expected.iter().find(|(_, meta)| meta.2 == has_vector);
+        row.unwrap().0.clone()
+    };
+    let (embedded, pending) = (id(true), id(false));
+
+    let snapshot = super::rows::snapshot(&db.table).await.unwrap();
+    let batches = EmbeddingsDb::meta_batches(&snapshot).await.unwrap();
+    for (id, vector) in [
+        (&embedded, None),
+        (&pending, Some(vec![0.5; EMBEDDING_DIM as usize])),
+    ] {
+        let mut row = db.get_entry(id).await.unwrap().unwrap();
+        row.vector = vector;
+        db.upsert(row).await.unwrap();
+    }
+    let pending_ids = EmbeddingsDb::pending_ids(&snapshot).await.unwrap();
+    assert_eq!(EmbeddingsDb::entries_meta(&batches, &pending_ids), expected);
+
+    let after = db.list_entries_meta().await.unwrap();
+    assert!(!after[&embedded].2);
+    assert!(after[&pending].2);
+}
+
+/// A failed query is an error, never a map that is missing rows or vectors.
+#[tokio::test]
+async fn a_failed_query_returns_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    build_fixture(dir.path(), 100).await;
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let snapshot = super::rows::snapshot(&db.table).await.unwrap();
+    std::fs::remove_dir_all(crate::library::index_path(dir.path())).unwrap();
+    assert!(EmbeddingsDb::meta_batches(&snapshot).await.is_err());
+    assert!(EmbeddingsDb::pending_ids(&snapshot).await.is_err());
+    assert!(db.list_entries_meta().await.is_err());
 }
 
 #[cfg(target_os = "macos")]
@@ -302,9 +300,9 @@ mod measurement {
     }
 
     /// One step, chosen by `XAGA_RECOVERY_META_STEP`. `build` writes the fixture to
-    /// `XAGA_RECOVERY_META_DIR`. `all`, `projected`, `without-presence` and `two-queries`
-    /// measure one read of it, and `production` measures `list_entries_meta` itself.
-    /// `pairs` times the reads recovery could use in turn, `XAGA_RECOVERY_META_PAIRS` times.
+    /// `XAGA_RECOVERY_META_DIR`. `all`, `projected` and `without-presence`
+    /// measure one query on it, and `production` measures `list_entries_meta` itself.
+    /// `pairs` times the reads that give the map in turn, `XAGA_RECOVERY_META_PAIRS` times.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "design-scale measurement; run each step in its own process"]
     async fn recovery_metadata_at_design_scale() {
@@ -343,22 +341,27 @@ mod measurement {
         if step == "pairs" {
             let pairs: usize = setting("XAGA_RECOVERY_META_PAIRS").parse().unwrap();
             // One unmeasured read of each, so neither pays for a cold cache.
-            let reads = [Read::AllColumns, Read::Projected, Read::TwoQueries];
+            let reads = [Some(Read::AllColumns), Some(Read::Projected), None];
             for read in reads {
-                drop(build_map(&read.collect(&db).await));
+                drop(match read {
+                    Some(read) => build_map(&read.collect(&db).await),
+                    None => db.list_entries_meta().await.unwrap(),
+                });
             }
             for pair in 0..pairs {
                 let mut order = reads;
                 order.rotate_left(pair % reads.len());
                 for read in order {
                     let started = Instant::now();
-                    let rows_read = read.collect(&db).await;
-                    let collect = started.elapsed().as_secs_f64() * 1000.0;
-                    let map = build_map(&rows_read);
+                    let map = match read {
+                        Some(read) => build_map(&read.collect(&db).await),
+                        None => db.list_entries_meta().await.unwrap(),
+                    };
                     let total = started.elapsed().as_secs_f64() * 1000.0;
                     assert_eq!(map.len(), rows);
                     println!(
-                        "pair={pair} read={read:?} rows={rows} collect_ms={collect:.2} total_ms={total:.2}"
+                        "pair={pair} read={} rows={rows} total_ms={total:.2}",
+                        read.map_or("Production".into(), |read| format!("{read:?}"))
                     );
                 }
             }
@@ -369,15 +372,13 @@ mod measurement {
             "all" => Read::AllColumns,
             "projected" => Read::Projected,
             "without-presence" => Read::WithoutPresence,
-            "two-queries" => Read::TwoQueries,
             other => panic!("unknown step {other}"),
         };
         let started = Instant::now();
-        let rows_read = read.collect(&db).await;
+        let batches = read.collect(&db).await;
         let collect = started.elapsed().as_secs_f64();
         let collected = Memory::read();
         // Buffers shared between batches count once for each batch that holds them.
-        let batches = &rows_read.batches;
         let buffers: usize = batches.iter().map(|b| b.get_array_memory_size()).sum();
         let vectors: usize = batches
             .iter()
@@ -387,10 +388,10 @@ mod measurement {
         let batch_count = batches.len();
 
         let started = Instant::now();
-        let map = build_map(&rows_read);
+        let map = build_map(&batches);
         let build = started.elapsed().as_secs_f64();
         let overlapped = Memory::read();
-        drop(rows_read);
+        drop(batches);
         let dropped = Memory::read();
         println!(
             "{step} rows={rows} batches={batch_count} collect_s={collect:.2} map_s={build:.2} \

@@ -64,7 +64,7 @@ cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored 
 
 # Recovery metadata read: build a table, then measure each read in its own process
 export XAGA_RECOVERY_META_DIR="$(mktemp -d)" XAGA_RECOVERY_META_ROWS=100000
-for step in build all projected two-queries without-presence production; do
+for step in build all projected without-presence production; do
   XAGA_RECOVERY_META_STEP=$step cargo test --release --locked -p xaga-core --lib recovery_metadata_at_design_scale -- --ignored --nocapture
 done
 
