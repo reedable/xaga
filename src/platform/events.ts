@@ -1,9 +1,9 @@
 // The event names the rust layer raises:
 //   DOMAIN_EVENT ↔ DomainEvent  (crates/xaga-core/src/events.rs)
 //   APP_EVENT    ↔ AppEvent     (src-tauri/src/events.rs)
-// Hand-maintained against the rust enums. The rust `name()` tests pin each
-// list and this file pins the same set, so a name added on one side without
-// the other fails a test rather than becoming an event nobody listens for.
+// Hand-maintained against the rust enums. A test in src-tauri/src/events.rs
+// compares these lists with the rust names and fails when they differ. It reads
+// this file as text, so keep one quoted name per line.
 
 export const DOMAIN_EVENT = [
   "tags:changed", // payload: TagSnapshot; committed definitions and transition status

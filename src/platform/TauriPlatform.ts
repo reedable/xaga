@@ -75,7 +75,12 @@ import type { ImageRecovery } from "../text/imageReferences";
 import { errorCode, type AppError as SerializedAppError } from "./errors";
 import { emitDocumentConflict } from "../events/documentConflict";
 import { invoke as nativeInvoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import {
+  listen as nativeListen,
+  type EventCallback,
+  type Options,
+  type UnlistenFn,
+} from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -164,6 +169,16 @@ function parseNativeItems<T>(
     const result = parseNativePayload(name, schema, value);
     return result.success ? [result.data] : [];
   });
+}
+
+// Accept only the names Rust raises, so a listener cannot wait for an event that
+// is never sent.
+function listen<T>(
+  name: AppEvent | DomainEvent,
+  handler: EventCallback<T>,
+  options?: Options
+): Promise<UnlistenFn> {
+  return nativeListen<T>(name, handler, options);
 }
 
 listen<string>("loader:will-unload" satisfies AppEvent, (e) => {
@@ -1248,12 +1263,6 @@ export class TauriPlatform implements Platform {
 
   onOpenLibrary(callback: () => void): Promise<UnlistenFn> {
     const name: AppEvent = "menu:open-library";
-    const listener = decorate(callback).with(logged, { logger, name });
-    return listen(name, listener);
-  }
-
-  onOpenSettings(callback: () => void): Promise<UnlistenFn> {
-    const name = "menu:open-settings";
     const listener = decorate(callback).with(logged, { logger, name });
     return listen(name, listener);
   }

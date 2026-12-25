@@ -2251,8 +2251,6 @@ export class MockPlatform implements Platform {
   };
   onOpenLibrary: Platform["onOpenLibrary"] = (callback) =>
     this.subscribe("onOpenLibrary", callback);
-  onOpenSettings: Platform["onOpenSettings"] = (callback) =>
-    this.subscribe("onOpenSettings", callback);
   onFeedsImported: Platform["onFeedsImported"] = (callback) =>
     this.subscribe("onFeedsImported", callback);
   onFeedsExported: Platform["onFeedsExported"] = (callback) =>
