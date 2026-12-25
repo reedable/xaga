@@ -14,7 +14,7 @@ use crate::{
     library,
     library_writer::{LibraryWriter, WriteToken},
     persistence::{entries::is_safe_id, topics::TopicsError},
-    tags::{Tags, TagsError},
+    tags::{TagSelection, Tags, TagsError},
     types::ListEntity,
 };
 
@@ -178,16 +178,20 @@ impl SmartFolder {
 }
 
 impl SmartFolder {
-    /// Drop Tag IDs that the registry does not offer, so that a save cannot
-    /// restore an identity retired after its dialog opened.
-    async fn keep_existing_tags(&mut self, library_dir: &Path) -> Result<(), SmartFolderError> {
+    /// Save the Tags that the criteria select and drop IDs that cannot be used, so
+    /// that a save cannot restore an identity retired after its dialog opened.
+    async fn keep_usable_tags(&mut self, library_dir: &Path) -> Result<(), SmartFolderError> {
         if self.criteria.tag_ids.is_empty() {
             return Ok(());
         }
         let visible = Tags::read(library_dir).await?.snapshot();
-        self.criteria.tag_ids.retain(|id| {
-            visible.tags.iter().any(|tag| &tag.id == id) && !visible.deleting.contains(id)
-        });
+        let mut seen = HashSet::new();
+        self.criteria.tag_ids = std::mem::take(&mut self.criteria.tag_ids)
+            .iter()
+            .filter_map(|id| visible.selected(id))
+            .filter(|tag| seen.insert(&tag.id))
+            .map(|tag| tag.id.clone())
+            .collect();
         Ok(())
     }
 }
@@ -229,7 +233,7 @@ pub(crate) async fn edit(
     let pending = match edit {
         SmartFolderEdit::Create { mut folder } => {
             folder.validate()?;
-            folder.keep_existing_tags(library_dir).await?;
+            folder.keep_usable_tags(library_dir).await?;
             if list(library_dir)
                 .await?
                 .iter()
@@ -247,7 +251,7 @@ pub(crate) async fn edit(
         }
         SmartFolderEdit::Save { mut folder } => {
             folder.validate()?;
-            folder.keep_existing_tags(library_dir).await?;
+            folder.keep_usable_tags(library_dir).await?;
             let mut folders = list(library_dir).await?;
             let saved = folders
                 .iter_mut()
@@ -481,23 +485,21 @@ pub(crate) async fn evaluate_within(
             Err(error) => return Err(error.into()),
         }
     }
-    let registry = if criteria.tag_ids.is_empty() {
-        Tags::default()
+    let tags = if criteria.tag_ids.is_empty() {
+        TagSelection::default()
     } else {
-        Tags::read(library_dir).await?
-    };
-    let visible = registry.snapshot();
-    for id in &criteria.tag_ids {
-        if let Some(tag) = visible
-            .tags
-            .iter()
-            .find(|tag| &tag.id == id && !visible.deleting.contains(id))
+        match Tags::read(library_dir)
+            .await?
+            .snapshot()
+            .select(&criteria.tag_ids)
         {
-            result.tag_names.insert(id.clone(), tag.name.clone());
-        } else {
-            missing_tags.push(id.clone());
+            Ok(selection) => selection,
+            Err(unusable) => {
+                missing_tags = unusable;
+                TagSelection::default()
+            }
         }
-    }
+    };
     if !missing_topics.is_empty() || !missing_tags.is_empty() {
         return Err(SmartFolderError::MissingCriteria {
             topic_ids: missing_topics,
@@ -505,8 +507,10 @@ pub(crate) async fn evaluate_within(
         });
     }
 
+    result.tag_names = tags.names;
+
     let matching = EntityCriteria {
-        tag_groups: visible.identity_groups(criteria.tag_ids.iter().cloned()),
+        tag_groups: tags.groups,
         tag_match: match criteria.tag_match {
             Match::All => TagMatch::All,
             Match::Any => TagMatch::Any,

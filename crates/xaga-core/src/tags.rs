@@ -119,17 +119,66 @@ pub struct TagSnapshot {
     #[serde(default)]
     pub merging: Vec<TagMerge>,
 }
+/// The Tags that a selection of Tag IDs resolves to.
+#[derive(Debug, Default)]
+pub(crate) struct TagSelection {
+    /// The IDs an assignment can carry for each selected Tag, once per Tag.
+    pub(crate) groups: Vec<Vec<String>>,
+    /// The current name of the Tag that each selected ID resolves to.
+    pub(crate) names: HashMap<String, String>,
+}
 impl TagSnapshot {
-    /// The IDs an assignment can carry for each selected Tag. While a merge is
-    /// committed, its survivor also matches both merging IDs.
-    pub fn identity_groups(&self, ids: impl IntoIterator<Item = String>) -> Vec<Vec<String>> {
-        ids.into_iter()
-            .map(|id| {
-                self.merging
-                    .iter()
-                    .find(|merge| merge.survivor_id == id)
-                    .map(|merge| vec![merge.source_id.clone(), merge.destination_id.clone()])
-                    .unwrap_or_else(|| vec![id])
+    /// The Tag that `id` selects, or `None` when it is being deleted or is not in the
+    /// registry. While a merge is unfinished, its losing ID selects the survivor.
+    pub(crate) fn selected(&self, id: &str) -> Option<&Tag> {
+        let id = self
+            .merging
+            .iter()
+            .find(|merge| merge.losing_id() == id)
+            .map_or(id, |merge| &merge.survivor_id);
+        self.tags
+            .iter()
+            .find(|tag| tag.id == id && !self.deleting.contains(&tag.id))
+    }
+
+    /// Resolves a selection, or returns the IDs that cannot be used. The survivor of an
+    /// unfinished merge matches both merging IDs, because rows can still carry either.
+    pub(crate) fn select(&self, ids: &[String]) -> Result<TagSelection, Vec<String>> {
+        let mut selection = TagSelection::default();
+        let mut selected = HashSet::new();
+        let mut unusable = Vec::new();
+        for id in ids {
+            let Some(tag) = self.selected(id) else {
+                unusable.push(id.clone());
+                continue;
+            };
+            selection.names.insert(id.clone(), tag.name.clone());
+            if selected.insert(&tag.id) {
+                selection.groups.push(
+                    self.merging
+                        .iter()
+                        .find(|merge| merge.survivor_id == tag.id)
+                        .map_or_else(
+                            || vec![tag.id.clone()],
+                            |merge| vec![merge.source_id.clone(), merge.destination_id.clone()],
+                        ),
+                );
+            }
+        }
+        if unusable.is_empty() {
+            Ok(selection)
+        } else {
+            Err(unusable)
+        }
+    }
+
+    /// The survivor for each ID of a Tag being merged, to count both under one Tag.
+    pub(crate) fn survivors(&self) -> HashMap<String, String> {
+        self.merging
+            .iter()
+            .flat_map(|merge| {
+                [&merge.source_id, &merge.destination_id]
+                    .map(|id| (id.clone(), merge.survivor_id.clone()))
             })
             .collect()
     }

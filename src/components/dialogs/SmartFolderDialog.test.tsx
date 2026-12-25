@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import type { TagMerge } from "../../domain";
 import { SmartFoldersContext } from "../../providers/SmartFoldersContext";
 import { TagsContext } from "../../providers/TagsContext";
 import TopicsContext from "../../providers/TopicsContext";
@@ -87,7 +88,10 @@ const tags = [
   { id: "tag-b", title: "fixture-blue-tag", __kind: "tag" as const },
 ];
 
-async function open(criteria: Partial<SmartFolderCriteria> = {}) {
+async function open(
+  criteria: Partial<SmartFolderCriteria> = {},
+  merging: TagMerge[] = []
+) {
   state.readOnly = false;
   const editSmartFolder = vi.fn().mockResolvedValue(undefined);
   const setEditing = vi.fn();
@@ -110,7 +114,9 @@ async function open(criteria: Partial<SmartFolderCriteria> = {}) {
           setTopicFavorite: vi.fn(),
         }}
       >
-        <TagsContext value={{ tags, hasLoaded: true, unreadCount: null }}>
+        <TagsContext
+          value={{ tags, hasLoaded: true, unreadCount: null, merging }}
+        >
           <SmartFoldersContext
             value={{
               folders: [folder],
@@ -264,6 +270,24 @@ it("keeps unavailable saved identities as removable chips that are not suggested
   const criteria = await save(editSmartFolder);
   expect(criteria.topicIds).toEqual([]);
   expect(criteria.tagIds).toEqual(["tag-gone", "tag-a"]);
+  await act(async () => root.unmount());
+});
+
+it("shows and saves the surviving Tag for a Tag that is being merged", async () => {
+  const { editSmartFolder, root } = await open({ tagIds: ["tag-losing"] }, [
+    {
+      sourceId: "tag-losing",
+      destinationId: "tag-a",
+      survivorId: "tag-a",
+      destinationName: "fixture-red-tag",
+    },
+  ]);
+  expect(chips("tagIds")).toEqual(["fixture-red-tag"]);
+  expect(
+    document.querySelector('[data-testid="smart-folder-unavailable"]')
+  ).toBeNull();
+  const criteria = await save(editSmartFolder);
+  expect(criteria.tagIds).toEqual(["tag-a"]);
   await act(async () => root.unmount());
 });
 

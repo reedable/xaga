@@ -188,10 +188,20 @@ counts of every Tag for the [collection filter](favorites.md#collection-filter).
 makes one scan of the tagged rows, so its cost does not grow with the number of
 Tags. An item that carries both participants of an active merge counts once for the
 surviving Tag.
-Selection resolves through the library's current definitions and aliases before
-querying indexed UUIDs. A missing/deleting selected definition produces an empty
-result and zero count, preserving the caller's selected set. Query construction
-accepts canonical UUID v4 values, not interpolated tag names.
+Query construction accepts canonical UUID v4 values, not interpolated tag names.
+
+`TagSnapshot::select` in `crates/xaga-core/src/tags.rs` decides which Tags a
+selection can use and which Tag IDs each one matches. Tag browsing, Tag unread
+counts, the library filter, and Smart Folders all use it:
+
+- A Tag that is being deleted or is not in the registry cannot be used. Tag browsing
+  and the library filter then match nothing, and a Smart Folder reports the
+  missing Tags. The caller's selected set is preserved.
+- During an unfinished merge, either merging ID selects the survivor, which matches
+  items that carry either ID. Selecting both is the same as selecting the survivor.
+
+Resolving a selection reads the registry and never changes it.
+`TagSnapshot::survivors` maps merging IDs to the survivor for Tag counts.
 
 Queries restrict `kind` to Entry and Annotation and intersect assignments on each
 individual row. Tags split between a parent and annotation never satisfy one result. During an

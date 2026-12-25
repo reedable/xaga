@@ -367,7 +367,7 @@ impl EmbeddingsDb {
     }
 
     /// Intersect selections, accepting either identity of an active merge per group.
-    pub async fn list_tag_entity_groups(
+    pub(crate) async fn list_tag_entity_groups(
         &self,
         groups: &[Vec<String>],
         filter: crate::types::EntityFilter,
@@ -665,7 +665,7 @@ impl EmbeddingsDb {
         Ok(list_entities_from_batches(&batches))
     }
 
-    pub async fn count_tag_group_unread(
+    pub(crate) async fn count_tag_group_unread(
         &self,
         groups: &[Vec<String>],
     ) -> Result<usize, EmbeddingsError> {
@@ -676,7 +676,7 @@ impl EmbeddingsDb {
     /// Counts every Tag in one scan of the tagged rows, so the cost does not grow with
     /// the number of Tags. `merged` maps each ID of a Tag being merged to the surviving
     /// ID; a row that carries both counts once. Tags without a row are absent.
-    pub async fn count_tags(
+    pub(crate) async fn count_tags(
         &self,
         merged: &HashMap<String, String>,
     ) -> Result<Vec<TagCounts>, EmbeddingsError> {

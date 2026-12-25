@@ -157,20 +157,22 @@ Topic and Tag criteria use stable
 IDs and resolve their current names on evaluation. If a Topic becomes
 unavailable, evaluation reports the affected criteria and preserves the saved
 IDs. Retiring a Tag updates the folders instead, as described below. During a
-committed Tag merge, both old labels resolve to the survivor while only the
-survivor remains available as a criterion. The reverse lookup finds folders with
+committed Tag merge, both old labels resolve to the survivor. A folder saved with the
+losing Tag stays available and shows the survivor's name, while only the
+survivor can be chosen as a criterion. The reverse lookup finds folders with
 a saved reference even after a definition disappears.
 
-Saving a folder keeps only the Tag IDs that the registry offers when the writer
-processes the save and drops the others. A dialog opened before a Tag was deleted
-or merged therefore cannot restore the retired ID. A Tag ID that has never been
+Saving a folder keeps the Tags that its IDs select when the writer processes the
+save and drops the other IDs. During a merge, the losing ID is saved as the
+survivor. A dialog opened before a Tag was deleted or merged therefore cannot
+restore the retired ID. A Tag ID that has never been
 in the registry, for example from an edit of `smart-folders.json`, is dropped
 the same way on the next save.
 
 Evaluation queries LanceDB and does not read the saved Entry files. Tags, read
 status, colors, kind, Trash and Saved are LanceDB predicates. A Tag criterion matches the
-Tag IDs in each row, and during a committed merge the survivor also matches both
-merging IDs, as in Tag browsing. With Match all, each selected Tag is an
+Tag IDs in each row, resolved by the [selection rule](tags.md#tag-query-api) that
+Tag browsing and the library filter also use. With Match all, each selected Tag is an
 `array_has_any` of its merge participants and the Tags are ANDed; with Match at
 least one, a single `array_has_any` takes every selected Tag and its
 participants. A Topic criterion matches the Topic IDs each row records; see
