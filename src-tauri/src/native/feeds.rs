@@ -120,3 +120,49 @@ pub(crate) async fn export_feeds(state: &AppState, file_path: &Path) -> Result<(
         .await
         .map_err(|e| AppError::Message(e.to_string()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xaga_core::{library, library_writer::LibraryWriter};
+
+    /// The test state's proxy refuses connections, so a feed with a valid address is
+    /// saved but not fetched, and also counts as failed.
+    #[tokio::test]
+    async fn import_saves_only_feeds_with_web_addresses() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path();
+        let state = crate::test_app_state::test_state(path.into());
+        let writer = LibraryWriter::start(path.into(), library::acquire_lock(path).unwrap());
+        state.library.write().unwrap().writer = Some(writer.clone());
+        let file = path.join("feeds.opml");
+        std::fs::write(
+            &file,
+            r#"<opml version="2.0"><body>
+                <outline type="rss" xmlUrl="file:///private/feed.xml"/>
+                <outline type="rss" xmlUrl="https://example.org/first.xml"/>
+                <outline type="rss" xmlUrl="javascript:void(0)"/>
+                <outline type="rss" xmlUrl="not an address"/>
+                <outline type="rss" xmlUrl="http://example.org/second.xml"/>
+            </body></opml>"#,
+        )
+        .unwrap();
+
+        let result = import_feeds(&state, &file).await.unwrap();
+        assert!(result.added.is_empty());
+        assert!(result.skipped.is_empty());
+        assert_eq!(result.failed, 5);
+
+        let saved = feeds::list_feeds(path, &Default::default()).await.unwrap();
+        let mut urls: Vec<_> = saved.iter().map(|feed| feed.url.as_str()).collect();
+        urls.sort_unstable();
+        assert_eq!(
+            urls,
+            [
+                "https://example.org/first.xml",
+                "https://example.org/second.xml"
+            ]
+        );
+        writer.shutdown().await;
+    }
+}
