@@ -630,11 +630,28 @@ export function buildEntryHtml(
 
     // ── Link interception (existing) ───────────────────────────────────────────
 
+    // The sandbox blocks navigation to this document's own blob: URL, so the
+    // browser cannot follow a #section link itself.
+    function scrollToSection(name) {
+      var decoded = name;
+      try { decoded = decodeURIComponent(name); } catch (e) {}
+      var section = document.getElementById(name)
+        || document.getElementById(decoded)
+        || document.getElementsByName(decoded)[0];
+      if (!section) return;
+      // Continue keyboard and screen reader navigation from the section.
+      if (section.tabIndex < 0) section.tabIndex = -1;
+      section.focus({ preventScroll: true });
+      section.scrollIntoView();
+    }
+
     document.addEventListener('click', function(e) {
       var a = e.target.closest('a[href]');
       if (a) {
         e.preventDefault();
-        window.parent.postMessage({ type: '${OPEN_LINK_URL}', url: a.href }, '*');
+        var href = a.getAttribute('href').trim();
+        if (href.startsWith('#')) scrollToSection(href.slice(1));
+        else window.parent.postMessage({ type: '${OPEN_LINK_URL}', url: a.href }, '*');
       }
     });
 

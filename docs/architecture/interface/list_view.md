@@ -327,7 +327,8 @@ Opening a History Collection or shortcut changes the browsing view. Opening an
 article from it preserves that origin on the route, including during saved
 Back/Forward traversal. That origin suppresses recording even if the sidebar
 selection changes before the article finishes opening. An in-article link opens
-its destination as an ordinary visit. Saved traversal resolves local identities
+its destination as an ordinary visit. A link to a section of the open article
+scrolls to it and records no visit. Saved traversal resolves local identities
 and skips missing or trashed targets. The saved cursor carries across launches.
 
 Each visit records the article view shown. Switching views in the open article
