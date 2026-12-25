@@ -40,6 +40,7 @@ mod loader_download;
 mod loader_identity;
 #[cfg(target_os = "macos")]
 mod loader_image_policy;
+mod loader_redirects;
 #[cfg(target_os = "macos")]
 mod loader_rule_store;
 mod model_download;
@@ -143,10 +144,10 @@ pub(crate) struct AppState {
     pub(crate) network_proxy_port: u16,
     pub(crate) http_allowed: Arc<RwLock<bool>>,
     pub(crate) connect_nonstandard_ports_allowed: Arc<RwLock<bool>>,
-    /// Redirect cap for the reqwest fetch paths (feed XML), already
-    /// clamped to [`fetch_client::MAX_REDIRECTS_CEILING`]. The article loader
-    /// webview is not covered (docs/architecture/security/fetching_untrusted_content.md,
-    /// "Limits").
+    /// Redirect cap for the reqwest fetch paths (feed XML) and for the article
+    /// loader until its first page starts loading, already clamped to
+    /// [`fetch_client::MAX_REDIRECTS_CEILING`]. See "Loader redirect cap" in
+    /// docs/architecture/security/fetching_remote_content.md.
     pub(crate) max_redirects: Arc<RwLock<u32>>,
     /// Whether the `Referer` header is allowed to go out on redirect hops
     /// (reqwest fetch paths); it names the previous URL. Off by default:

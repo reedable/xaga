@@ -174,11 +174,14 @@ pub async fn cancel_article_load(
     Ok(())
 }
 
-/// Keeps a privacy policy failure distinct so the user gets its explanation.
+/// Keeps failures that have their own explanation distinct so the user gets it.
 pub(super) fn loader_error(error: String) -> AppError {
     #[cfg(target_os = "macos")]
     if error == crate::webview_policy::INDEXED_DB_POLICY_ERROR {
         return AppError::IndexedDbPolicyUnavailable;
+    }
+    if error == crate::loader_redirects::TOO_MANY_REDIRECTS {
+        return AppError::TooManyRedirects;
     }
     AppError::from(error)
 }
@@ -222,6 +225,7 @@ pub(crate) async fn load_article(
         );
         attempt.add_succeeded_event("proxy_start");
         let timeout_secs = *state.loader_timeout_secs.read().unwrap();
+        let max_redirects = *state.max_redirects.read().unwrap();
         let allowed_domains = state.allowed_domains.read().unwrap().clone();
         let remote_images_allowed = *state.remote_images_allowed.read().unwrap();
         let load_remote_image = remote_images_allowed && *state.load_remote_image.read().unwrap();
@@ -235,6 +239,7 @@ pub(crate) async fn load_article(
             &pending,
             &url,
             timeout_secs,
+            Some(max_redirects),
             keep_open,
             article_loader::LoaderPurpose::Article,
             remote_images_allowed,

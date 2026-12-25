@@ -87,6 +87,7 @@ export const ERROR_CODE = [
   "article:unsupported-download",
   "article:processing",
   "article:indexed-db-policy",
+  "article:too-many-redirects",
   "settings:stale-view",
   "settings:busy",
   "import:too-large",

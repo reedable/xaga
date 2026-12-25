@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::oneshot;
 
 use crate::article_diagnostics::{ArticleDiagnosticOutcome, ArticleLoadAttempt};
+use crate::loader_redirects::{RedirectCap, TOO_MANY_REDIRECTS, TOO_MANY_REDIRECTS_CODE};
 
 /// What one loader window captured. A struct rather than a tuple because the
 /// loader is the only context permitted to fetch remote content: anything the
@@ -144,11 +145,15 @@ pub(super) fn easyprivacy_rules(enabled: bool) -> Result<Option<RuleList>, Strin
     Ok(None)
 }
 
+/// `max_redirects` limits the redirects before the first page starts loading,
+/// in this load and in each favicon candidate it tries. `None` sets no limit;
+/// only model downloads, which do not navigate the webview, use it.
 pub async fn load_via_webview(
     app: &AppHandle,
     pending: &PendingRequests,
     url: &str,
     timeout_secs: u64,
+    max_redirects: Option<u32>,
     keep_open: bool,
     purpose: LoaderPurpose,
     remote_images_allowed: bool,
@@ -168,6 +173,7 @@ pub async fn load_via_webview(
         pending,
         url,
         deadline,
+        max_redirects,
         false,
         keep_open,
         purpose,
@@ -205,6 +211,7 @@ pub async fn load_via_webview(
             pending,
             &candidate,
             candidate_deadline,
+            max_redirects,
             true,
             false,
             LoaderPurpose::Image,
@@ -253,6 +260,7 @@ async fn load_one(
     pending: &PendingRequests,
     url: &str,
     deadline: tokio::time::Instant,
+    max_redirects: Option<u32>,
     favicon_retry: bool,
     keep_open: bool,
     purpose: LoaderPurpose,
@@ -369,6 +377,9 @@ async fn load_one(
     let build_label = label.clone();
     let (built_tx, built_rx) = oneshot::channel();
     attempt.add_started_event("webview_create");
+    let redirect_cap = max_redirects.map(|max| Arc::new(RedirectCap::new(max)));
+    let navigation_cap = redirect_cap.clone();
+    let page_cap = redirect_cap.clone();
     let navigation_attempt = attempt.clone();
     let page_attempt = attempt.clone();
     let page_app = app.clone();
@@ -477,6 +488,12 @@ async fn load_one(
                 accepted
             })
             .on_navigation(move |_| {
+                if navigation_cap
+                    .as_ref()
+                    .is_some_and(|cap| !cap.allows_navigation())
+                {
+                    return false;
+                }
                 navigation_attempt.add_event(
                     "native",
                     "navigation",
@@ -487,6 +504,9 @@ async fn load_one(
                 true
             })
             .on_page_load(move |_, payload| {
+                if let Some(cap) = &page_cap {
+                    cap.stop_counting();
+                }
                 if keep_open && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                     // A finished page can change what Back and Forward reach.
                     crate::history_navigation::refresh(&page_app);
@@ -689,7 +709,31 @@ async fn load_one(
     // Keep the receiver alive after the deadline so a best-effort snapshot
     // can still complete the normal extraction pipeline.
     let mut rx = rx;
-    let mut result = tokio::time::timeout_at(deadline, &mut rx).await;
+    let mut result = tokio::select! {
+        result = tokio::time::timeout_at(deadline, &mut rx) => result,
+        () = wait_for_refused_redirect(redirect_cap.as_deref()) => {
+            pending.lock().map_err(|e| e.to_string())?.remove(&id);
+            // WebKit leaves the window without a page, so there is nothing to capture.
+            let _ = loader.destroy();
+            downloads.cancel();
+            if favicon_retry {
+                attempt.add_event(
+                    "native",
+                    "favicon",
+                    ArticleDiagnosticOutcome::Warning,
+                    TOO_MANY_REDIRECTS_CODE,
+                    "favicon candidate redirected more times than the setting allows",
+                );
+            } else {
+                attempt.add_failed_event(
+                    "navigation",
+                    TOO_MANY_REDIRECTS_CODE,
+                    "refused a redirect over the maximum redirects setting",
+                );
+            }
+            return Err(TOO_MANY_REDIRECTS.into());
+        }
+    };
     if result.is_err() {
         let has_partial = pending
             .lock()
@@ -758,6 +802,13 @@ async fn load_one(
                 "timed out waiting for HTML delivery; last observed milestone={step}; underlying browser cause unknown"
             ))
         }
+    }
+}
+
+async fn wait_for_refused_redirect(cap: Option<&RedirectCap>) {
+    match cap {
+        Some(cap) => cap.refused().await,
+        None => std::future::pending().await,
     }
 }
 

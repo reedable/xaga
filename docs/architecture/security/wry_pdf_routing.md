@@ -62,8 +62,9 @@ format check, not proof that a PDF parser can process the document safely.
 Download staging is removed on completion, cancellation, and window cleanup.
 The loader deadline bounds waiting; the disk-size monitor samples every 50 ms
 and can overshoot between checks. WebKit downloads retain the loader's proxy
-and session configuration. The reqwest redirect-count setting does not govern
-WebKit navigation; the proxy still enforces destination policy on each connection.
+and session configuration. The `max_redirects` setting limits redirects before a
+PDF response as it does before a page; the proxy still enforces destination policy
+on each connection. See [the loader redirect cap](fetching_remote_content.md#loader-redirect-cap).
 
 ## Policy
 

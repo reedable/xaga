@@ -197,12 +197,41 @@ The body cap keeps its meaning under compression: reqwest inflates before `chunk
 - **Request heads** into the proxy are capped at `MAX_HEAD_BYTES` (16 KiB) to bound memory and reject header floods.
 - **Per-request timeout** — every feed request carries a total timeout (`fetch_xml`, `persistence/feeds.rs`) covering connection negotiation, TLS, request send, header wait, and body read; the value comes from the `feed_timeout_secs` setting (default 10 seconds, `DEFAULT_FEED_TIMEOUT_SECS`), mirroring `loader_timeout_secs`. The refresh loop is sequential — one feed at a time — so with N feeds the worst-case refresh wall time is N × timeout.
 - **Body byte cap** — feed response bodies are read in chunks and the fetch aborts with `FeedError::BodyTooLarge` once the accumulated bytes would exceed the cap (`fetch_xml`, `persistence/feeds.rs`), bounding the memory a single response can occupy. The value comes from the `feed_max_body_bytes` setting (default 10 MiB, `DEFAULT_FEED_MAX_BODY_BYTES`). The declared `Content-Length` is not pre-checked — an over-limit response downloads up to the cap before aborting. `fix_bare_ampersands` allocates a second copy of the body, so peak per-fetch memory is ~2× the cap. A feed whose response exceeds the cap fails to add/refresh; compatibility of 10 MiB with large legitimate feeds is unmeasured. reqwest is built without the `charset` feature, so the chunked read's lossy-UTF-8 decode matches the `.text()` it replaced. Under gzip the cap counts decompressed bytes (see "Encoding negotiation").
-- **Redirect cap** — each reqwest client caps redirects at the `max_redirects` setting (default 3, hard ceiling 10, clamped at settings load; 0 = the initial request only, verified by test `limited_zero_refuses_first_redirect`).
+- **Redirect cap** — each reqwest client caps redirects at the `max_redirects` setting (default 3, hard ceiling 10, clamped at settings load; 0 = the initial request only, verified by test `limited_zero_refuses_first_redirect`). The article loader applies the same setting to its first page load, as described below.
+
+### Loader redirect cap
+
+`RedirectCap` (`src-tauri/src/loader_redirects.rs`) limits the redirects that an
+article loader follows before its first page starts loading. WebKit asks the
+navigation handler for permission once for the initial request and once for each
+main-frame redirect, before it sends the request. The loader counts those calls
+and refuses the first one over `max_redirects`, so that request is not sent. A
+refusal ends the load at once with `article:too-many-redirects`, destroys the
+window, and releases its proxy and pending request.
+
+The cap covers article loads, including visible windows and PDF responses, and
+image-only loads, which include image recovery and separate favicon candidates.
+Each load reads the setting when it starts. A favicon candidate over the cap is
+recorded as a warning, and the loader tries the next candidate.
+
+Counting stops when the first page starts loading. The handler receives only a
+URL, so after that point it cannot distinguish a redirect from an iframe, script,
+or link navigation. The cap therefore does not cover:
+
+- later navigations, including links in a visible window and the navigation from a
+  captured article to its favicon
+- iframes, images, and other subresources; WebKit does not call the handler for
+  image redirects
+- search model downloads, which do not navigate the webview
+
+The proxy's destination policy still applies to those requests as described above.
+Navigations that WebKit upgrades from HTTP to HTTPS have not been tested, so
+whether an upgrade counts as a redirect is unknown.
 
 ## User-controllable trade-offs
 
 - **`http_allowed`** (default `false`) — allow plaintext `http://` fetches. Consequence: traffic to such feeds is readable and modifiable on path.
-- **`max_redirects`** (default 3, range 0–10; 10 is always in force, the user cannot exceed it) — redirect hops honored on the reqwest paths. Consequence of raising it: each permitted hop is another attacker-influenced URL the app will follow. The default itself is a recorded exception — see below.
+- **`max_redirects`** (default 3, range 0–10; 10 is always in force, the user cannot exceed it) — redirect hops honored on the reqwest paths and before an article loader's first page starts loading (see "Loader redirect cap"). Consequence of raising it: each permitted hop is another attacker-influenced URL the app will follow. The default itself is a recorded exception — see below.
 - **`referer_allowed`** (default `false`) — send `Referer` on redirect hops. Consequence: redirect targets learn the originating feed URL.
 - **`gzip_allowed`** (default `false`) — negotiate gzip on the reqwest paths. Consequence: hosts learn the client negotiates gzip (see "Encoding negotiation").
 - **`allowed_domains`** (default empty) — domains granted persistent webview storage in the loader (see below). Consequence: those sites can recognize a returning user. Removing a domain deletes its store.
@@ -223,7 +252,8 @@ funnel, then updates only that setting’s live handle. The proxy shares the HTT
 and CONNECT handles with `AppState`, so changes affect new proxy requests and
 tunnels without restart; existing connections are unaffected. Stale-view reloads
 refresh these handles as well. Feed commands build clients from the next
-invocation’s saved settings; WebKit headers and redirect counts are unaffected.
+invocation’s saved settings; WebKit headers are unaffected. An article load reads
+`max_redirects` when it starts.
 
 Timeouts and feed-size limits retain their existing `u64` semantics, including
 zero and values above JavaScript’s safe-integer range. Their IPC representation
@@ -477,9 +507,10 @@ when their MIME types are displayable. Attachment headers select routing only;
 the assigned consumer still validates the bytes before persistence.
 Local reuse, presentation, and the patch policy are described in
 `docs/architecture/security/wry_pdf_routing.md`. The PDF reqwest probe is removed.
-WebKit navigation does not use the reqwest redirect-count setting; destination
-checks apply to requests that reach the proxy, subject to the loopback bypass
-described above, and the loader deadline bounds waiting.
+The [loader redirect cap](#loader-redirect-cap) limits redirects before the first
+page or PDF response. Destination checks apply to requests that reach the proxy,
+subject to the loopback bypass described above, and the loader deadline bounds
+waiting.
 
 ### Native loader lifecycle verification
 
@@ -511,6 +542,13 @@ HTML, delivered the validated icon, and released staging. The
 `persisted_resources_webview` fixture also followed a redirect during image
 recovery, stored the validated bytes, preserved the article body, and reused the
 local image without requesting either redirect hop again.
+
+The harness also checks the [loader redirect cap](#loader-redirect-cap) over HTTP and
+HTTPS, with redirects that alternate between `localhost` and `127.0.0.1`. A chain at
+the cap loads. A chain one redirect longer ends without sending the refused request,
+for hidden and visible pages, PDFs, and images. With a cap of zero, an iframe and a
+script navigation that start after the first page still follow two redirects. Set
+`XAGA_LOADER_REDIRECTS_ONLY=1` to run only these cases.
 
 When the production loader's favicon request redirected to a reserved
 hostname, the scoped proxy recorded the refusal and the loader returned

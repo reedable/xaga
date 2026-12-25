@@ -71,10 +71,11 @@ pub(crate) struct UserSettings {
     /// Allow plaintext `http://` fetches (feeds, article loader and downloads).
     /// Enforced by the network proxy. Defaults to false if absent.
     pub(crate) http_allowed: Option<bool>,
-    /// Maximum redirects per fetch on the reqwest paths (feed XML).
+    /// Maximum redirects per fetch on the reqwest paths (feed XML) and before
+    /// an article loader's first page starts loading.
     /// 0 means the initial request only. Defaults to 3 if absent; clamped to
     /// 10. The default of 3 is a UX exception to secure-by-default — see
-    /// docs/architecture/security/fetching_untrusted_content.md.
+    /// docs/architecture/security/fetching_remote_content.md.
     pub(crate) max_redirects: Option<u32>,
     /// Whether the `Referer` header is allowed to go out on redirect hops
     /// (reqwest fetch paths); it names the previous URL to the redirect

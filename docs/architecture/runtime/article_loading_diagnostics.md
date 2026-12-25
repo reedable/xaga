@@ -184,7 +184,11 @@ but no application callback carrying WebKit provisional-navigation errors.
 Diagnostics do not replace WebKit's navigation delegate. A timeout records the
 wait that expired and the last observed milestone; the underlying browser cause
 is explicitly unknown unless independent evidence was collected. Navigation
-callbacks are not treated as a verified redirect chain.
+callbacks are not treated as a verified redirect chain. The exception is the count
+before the first page starts loading: a load that exceeds the
+[redirect cap](../security/fetching_remote_content.md#loader-redirect-cap) ends with
+`article:too-many-redirects`. A favicon candidate over the cap records that code as
+a warning. Neither record names the addresses.
 
 A successful `render` step means reading pane HTML/blob preparation succeeded. It does
 not establish successful painting or decoding inside WebKit's built-in PDF

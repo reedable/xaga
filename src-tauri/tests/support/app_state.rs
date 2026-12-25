@@ -50,7 +50,7 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
         network_proxy_port: 0,
         http_allowed: shared(false),
         connect_nonstandard_ports_allowed: shared(false),
-        max_redirects: shared(0),
+        max_redirects: shared(fetch_client::DEFAULT_MAX_REDIRECTS),
         referer_allowed: shared(false),
         gzip_allowed: shared(false),
         settings_baseline: shared(None),

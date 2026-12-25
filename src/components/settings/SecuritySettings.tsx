@@ -17,10 +17,10 @@ export function SecuritySettings() {
         />
         <FetchNumber
           setting="maxRedirects"
-          label="Maximum feed redirects"
+          label="Maximum redirects"
           maximum={10n}
           unit="hops"
-          description="Defaults to 3. Zero refuses the first redirect. Raising the limit lets feeds follow more website-selected destinations. Applies to the next feed add, refresh, or import; does not limit redirects in article-loader windows."
+          description="Defaults to 3. Zero refuses the first redirect. Limits redirects for feeds and for the first page load of an article. Raising the limit lets both follow more website-selected destinations. Applies to the next feed add, refresh, or import and the next article load. Does not limit redirects after an article’s first page starts loading."
         />
       </SettingsGroup>
     </div>
