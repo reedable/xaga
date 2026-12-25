@@ -9,9 +9,8 @@
 //! INVARIANT: `.emit(` appears only in this module. Raising an event
 //! anywhere else goes through [`emit_domain`] / [`emit_app`], so an event
 //! cannot exist without a typed definition and a registered name. The UI
-//! side of the names is `src/platform/events.ts`, hand-maintained against
-//! this enum — the `name()` test here and the TS list pin each other, so a
-//! name added on one side alone fails a test.
+//! side of the names is `src/platform/events.ts`; the test here fails when
+//! that list and the Rust names differ.
 
 use serde::Serialize;
 use tauri::{Emitter, Runtime};
@@ -90,40 +89,37 @@ pub(crate) enum AppEvent {
 }
 
 impl AppEvent {
-    /// The event name as the UI receives it — mirrored in
-    /// `src/platform/events.ts` (`APP_EVENT`).
-    pub(crate) fn name(&self) -> &'static str {
-        match self {
-            AppEvent::Error(_) => "app:error",
-            AppEvent::ReadingHistoryEnabled(_) => "history:enabled",
-            AppEvent::ReadingHistoryCleared => "history:cleared",
-            AppEvent::SettingsTheme(_) => "settings:theme",
-            AppEvent::SettingsXagaColors(_) => "settings:xaga-colors",
-            AppEvent::SettingsRefreshOnStartup(_) => "settings:refresh-on-startup",
-            AppEvent::SettingsHtmlReaderFontFamily(_) => "settings:html-reader-font-family",
-            AppEvent::SettingsHtmlReaderFontSize(_) => "settings:html-reader-font-size",
-            AppEvent::SettingsHtmlReaderLineHeight(_) => "settings:html-reader-line-height",
-            AppEvent::SettingsHtmlReaderView(_) => "settings:html-reader-view",
-            AppEvent::SettingsInlinePdfReader(_) => "settings:inline-pdf-reader",
-            AppEvent::SettingsAllowedDomains(_) => "settings:allowed-domains",
-            AppEvent::MenuOpenLibrary => "menu:open-library",
-            AppEvent::MenuSetTheme(_) => "menu:set-theme",
-            AppEvent::MenuShowSidebar(_) => "menu:show-sidebar",
-            AppEvent::MenuCollectionFilter(_) => "menu:collection-filter",
-            AppEvent::MenuHtmlReaderView(_) => "menu:html-reader-view",
-            AppEvent::MenuClearHistory => "menu:clear-history",
-            AppEvent::MenuFind => "menu:find",
-            AppEvent::MenuHistoryNavigate(_) => "menu:history-navigate",
-            AppEvent::ErrorConsoleChanged => "error-console:changed",
-            AppEvent::MenuShortcut(_) => "menu:shortcut",
-            AppEvent::FeedsImported(_) => "feeds:imported",
-            AppEvent::FeedsExported(_) => "feeds:exported",
-            AppEvent::BookmarksImported(_) => "bookmarks:imported",
-            AppEvent::BookmarksExported(_) => "bookmarks:exported",
-            AppEvent::LoaderWillUnload(_) => "loader:will-unload",
-            AppEvent::LoaderPageLoaded(_) => "loader:page-loaded",
-            AppEvent::LoaderClosed(_) => "loader:closed",
-        }
+    xaga_core::event_names! {
+        pub(crate),
+        AppEvent::Error(_) => "app:error",
+        AppEvent::ReadingHistoryEnabled(_) => "history:enabled",
+        AppEvent::ReadingHistoryCleared => "history:cleared",
+        AppEvent::SettingsTheme(_) => "settings:theme",
+        AppEvent::SettingsXagaColors(_) => "settings:xaga-colors",
+        AppEvent::SettingsRefreshOnStartup(_) => "settings:refresh-on-startup",
+        AppEvent::SettingsHtmlReaderFontFamily(_) => "settings:html-reader-font-family",
+        AppEvent::SettingsHtmlReaderFontSize(_) => "settings:html-reader-font-size",
+        AppEvent::SettingsHtmlReaderLineHeight(_) => "settings:html-reader-line-height",
+        AppEvent::SettingsHtmlReaderView(_) => "settings:html-reader-view",
+        AppEvent::SettingsInlinePdfReader(_) => "settings:inline-pdf-reader",
+        AppEvent::SettingsAllowedDomains(_) => "settings:allowed-domains",
+        AppEvent::MenuOpenLibrary => "menu:open-library",
+        AppEvent::MenuSetTheme(_) => "menu:set-theme",
+        AppEvent::MenuShowSidebar(_) => "menu:show-sidebar",
+        AppEvent::MenuCollectionFilter(_) => "menu:collection-filter",
+        AppEvent::MenuHtmlReaderView(_) => "menu:html-reader-view",
+        AppEvent::MenuClearHistory => "menu:clear-history",
+        AppEvent::MenuFind => "menu:find",
+        AppEvent::MenuHistoryNavigate(_) => "menu:history-navigate",
+        AppEvent::ErrorConsoleChanged => "error-console:changed",
+        AppEvent::MenuShortcut(_) => "menu:shortcut",
+        AppEvent::FeedsImported(_) => "feeds:imported",
+        AppEvent::FeedsExported(_) => "feeds:exported",
+        AppEvent::BookmarksImported(_) => "bookmarks:imported",
+        AppEvent::BookmarksExported(_) => "bookmarks:exported",
+        AppEvent::LoaderWillUnload(_) => "loader:will-unload",
+        AppEvent::LoaderPageLoaded(_) => "loader:page-loaded",
+        AppEvent::LoaderClosed(_) => "loader:closed",
     }
 }
 
@@ -210,121 +206,47 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
 
-    fn outcome<T: Serialize + Clone>() -> Outcome<T> {
-        Outcome {
-            result: None,
-            error: None,
-        }
+    const UI_EVENTS: &str = include_str!("../../src/platform/events.ts");
+
+    /// The names in the `export const <list> = [...] as const` array of `events.ts`.
+    fn ui_names(list: &str) -> Vec<&'static str> {
+        let (_, rest) = UI_EVENTS
+            .split_once(&format!("export const {list} = ["))
+            .unwrap_or_else(|| panic!("{list} is missing from events.ts"));
+        let (body, _) = rest.split_once("] as const").expect("unterminated list");
+        body.lines()
+            .filter_map(|line| line.trim().strip_prefix('"')?.split('"').next())
+            .collect()
     }
 
-    fn all_variants() -> Vec<AppEvent> {
-        vec![
-            AppEvent::Error(crate::error::AppError::Message("test".into()).serialized()),
-            AppEvent::SettingsTheme(String::new()),
-            AppEvent::SettingsXagaColors(true),
-            AppEvent::ReadingHistoryEnabled(true),
-            AppEvent::ReadingHistoryCleared,
-            AppEvent::SettingsRefreshOnStartup(false),
-            AppEvent::SettingsHtmlReaderFontFamily(String::new()),
-            AppEvent::SettingsHtmlReaderFontSize(0.0),
-            AppEvent::SettingsHtmlReaderLineHeight(0.0),
-            AppEvent::SettingsHtmlReaderView(String::new()),
-            AppEvent::SettingsInlinePdfReader(false),
-            AppEvent::SettingsAllowedDomains(Vec::new()),
-            AppEvent::MenuOpenLibrary,
-            AppEvent::MenuSetTheme(String::new()),
-            AppEvent::MenuShowSidebar(false),
-            AppEvent::MenuCollectionFilter(Default::default()),
-            AppEvent::MenuHtmlReaderView(String::new()),
-            AppEvent::MenuClearHistory,
-            AppEvent::MenuFind,
-            AppEvent::MenuHistoryNavigate(String::new()),
-            AppEvent::ErrorConsoleChanged,
-            AppEvent::MenuShortcut(String::new()),
-            AppEvent::FeedsImported(outcome()),
-            AppEvent::FeedsExported(outcome()),
-            AppEvent::BookmarksImported(outcome()),
-            AppEvent::BookmarksExported(outcome()),
-            AppEvent::LoaderWillUnload(String::new()),
-            AppEvent::LoaderPageLoaded(LoaderPageLoaded { url: String::new() }),
-            AppEvent::LoaderClosed(LoaderClosed {
-                loader_url: String::new(),
-                page_url: String::new(),
-                same_page: false,
-                capture_id: None,
-                processing: false,
-                article: None,
-                error: None,
-            }),
-        ]
-    }
-
-    /// The domain names pinned by xaga-core's `events::tests`; listed here to
-    /// assert cross-enum uniqueness without reconstructing domain payloads.
-    const DOMAIN_NAMES: [&str; 17] = [
-        "tags:changed",
-        "entry-tags:changed",
-        "tag:created",
-        "unread:changed",
-        "bookmark:changed",
-        "entry-pin:changed",
-        "pin:changed",
-        "annotation:changed",
-        "annotation:replaced",
-        "annotation:removed",
-        "favicon:changed",
-        "embedding:startup-changed",
-        "embedding:changed",
-        "embedding:shutdown",
-        "feed:refreshed",
-        "feeds:refreshed",
-        "library:mode-changed",
-    ];
-
-    /// App names match the expected list exactly (a rename is a deliberate
-    /// edit here AND in src/platform/events.ts) and the full name space —
-    /// both enums — is collision-free.
-    #[test]
-    fn names_are_the_expected_set_and_unique_across_both_enums() {
-        let names: Vec<&str> = all_variants().iter().map(|e| e.name()).collect();
-        assert_eq!(
-            names,
-            [
-                "app:error",
-                "settings:theme",
-                "settings:xaga-colors",
-                "history:enabled",
-                "history:cleared",
-                "settings:refresh-on-startup",
-                "settings:html-reader-font-family",
-                "settings:html-reader-font-size",
-                "settings:html-reader-line-height",
-                "settings:html-reader-view",
-                "settings:inline-pdf-reader",
-                "settings:allowed-domains",
-                "menu:open-library",
-                "menu:set-theme",
-                "menu:show-sidebar",
-                "menu:collection-filter",
-                "menu:html-reader-view",
-                "menu:clear-history",
-                "menu:find",
-                "menu:history-navigate",
-                "error-console:changed",
-                "menu:shortcut",
-                "feeds:imported",
-                "feeds:exported",
-                "bookmarks:imported",
-                "bookmarks:exported",
-                "loader:will-unload",
-                "loader:page-loaded",
-                "loader:closed",
-            ]
+    fn assert_same_names(list: &str, rust: &[&'static str]) {
+        let ui = ui_names(list);
+        let ui_set: BTreeSet<_> = ui.iter().copied().collect();
+        let rust_set: BTreeSet<_> = rust.iter().copied().collect();
+        let rust_only: Vec<_> = rust_set.difference(&ui_set).collect();
+        let ui_only: Vec<_> = ui_set.difference(&rust_set).collect();
+        assert!(
+            rust_only.is_empty() && ui_only.is_empty(),
+            "{list} in src/platform/events.ts differs from Rust. \
+             Only in Rust: {rust_only:?}. Only in events.ts: {ui_only:?}."
         );
-        let all: Vec<&str> = names.iter().copied().chain(DOMAIN_NAMES).collect();
-        let unique: std::collections::HashSet<&str> = all.iter().copied().collect();
-        assert_eq!(unique.len(), all.len());
+        assert_eq!(ui.len(), ui_set.len(), "{list} repeats a name");
+    }
+
+    #[test]
+    fn ui_lists_match_the_rust_names() {
+        assert_same_names("DOMAIN_EVENT", DomainEvent::NAMES);
+        assert_same_names("APP_EVENT", AppEvent::NAMES);
+    }
+
+    #[test]
+    fn names_are_unique_across_both_enums() {
+        let mut seen = BTreeSet::new();
+        for name in DomainEvent::NAMES.iter().chain(AppEvent::NAMES) {
+            assert!(seen.insert(name), "{name} is used by two events");
+        }
     }
 }
 

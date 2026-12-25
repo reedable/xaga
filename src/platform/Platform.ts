@@ -468,7 +468,6 @@ export interface Platform {
 
   // Events
   onOpenLibrary(callback: () => void): Promise<UnlistenFn>;
-  onOpenSettings(callback: () => void): Promise<UnlistenFn>;
   onFeedsImported(
     callback: (outcome: ImportOutcome<Feed>) => void
   ): Promise<UnlistenFn>;
