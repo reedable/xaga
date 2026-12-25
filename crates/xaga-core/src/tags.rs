@@ -26,9 +26,12 @@ fn parser() -> ParserConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Tag {
+    /// @format uuid-v4
     pub id: String,
+    /// @minLength 1
     pub name: String,
 }
 
@@ -81,10 +84,14 @@ pub struct Tags {
 }
 /// Committed merge identity mapping, also used to preserve UI selection.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TagMerge {
+    /// @format uuid-v4
     pub source_id: String,
+    /// @format uuid-v4
     pub destination_id: String,
+    /// @format uuid-v4
     pub survivor_id: String,
     pub destination_name: String,
 }
@@ -100,10 +107,13 @@ impl TagMerge {
 
 /// Current visible definitions and identities with unfinished transition work.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TagSnapshot {
     pub tags: Vec<Tag>,
+    /// @elementFormat uuid-v4
     pub renaming: Vec<String>,
+    /// @elementFormat uuid-v4
     #[serde(default)]
     pub deleting: Vec<String>,
     #[serde(default)]
@@ -187,9 +197,11 @@ impl Tags {
 
 /// A committed single-tag assignment change, shared with indexing and the UI.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct EntryTagChange {
     pub entry_id: String,
+    /// @format uuid-v4
     pub tag_id: String,
     pub assigned: bool,
 }
@@ -199,10 +211,12 @@ pub type AnnotationTagIds = HashMap<String, Vec<String>>;
 
 /// A committed assignment on one annotation in its parent Entry file.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AnnotationTagChange {
     pub entry_id: String,
     pub annotation_id: String,
+    /// @format uuid-v4
     pub tag_id: String,
     pub assigned: bool,
 }
@@ -234,16 +248,15 @@ pub enum TagsError {
     Invalid(String),
 }
 impl TagsError {
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::Collision => "tags:collision",
-            Self::Busy => "tags:busy",
-            Self::Stale => "tags:stale",
-            Self::InvalidName => "tags:invalid-name",
-            Self::Deleting => "tags:deleting",
-            Self::ImpactChanged => "tags:impact-changed",
-            _ => "tags:invalid-store",
-        }
+    crate::error_codes! {
+        pub,
+        Self::Collision => "tags:collision",
+        Self::Busy => "tags:busy",
+        Self::Stale => "tags:stale",
+        Self::InvalidName => "tags:invalid-name",
+        Self::Deleting => "tags:deleting",
+        Self::ImpactChanged => "tags:impact-changed",
+        _ => "tags:invalid-store",
     }
     pub fn user_message(&self) -> &'static str {
         match self {

@@ -65,6 +65,8 @@ is explicit and is never part of normal startup. See
   `useEntityListData` owns loading and event reconciliation; `EntityListHeader`
   and `EntityListRow` render controls and entities.
 - `TauriPlatform` owns native calls and subscriptions. `platform/native/payloads.ts`
-  owns native schemas and domain conversion. The local native-adapter-boundary
+  owns native schemas and domain conversion, using schemas
+  [generated from Rust](../../development/frontend_tooling.md#generated-types)
+  where they exist. The local native-adapter-boundary
   lint rule restricts imports to that directory, `TauriPlatform`, and its tests,
   and rejects re-exports from the adapter.

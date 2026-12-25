@@ -10,8 +10,7 @@
 //!
 //! Two audiences per error:
 //! - **`code()`** — a stable, colon/kebab identifier the UI switches on,
-//!   mirrored by hand in `src/platform/errors.ts` (the code list is pinned by
-//!   the test below; a rename is a deliberate edit in both places).
+//!   generated into `src/platform/generated/names.ts`.
 //! - **`user_message()`** — a generic, safe sentence with no file fragments,
 //!   ids, or URLs. The full technical text stays in `Display`, which the
 //!   command layer logs as the error's `detail`.
@@ -57,22 +56,54 @@ pub enum DomainError {
     Proxy(#[from] ProxyError),
 }
 
+/// Defines an error enum's `code()` and `all_codes()` from one table. Variants in
+/// `from` wrap another error and reuse its codes. `code()` is an exhaustive match,
+/// so every code it returns is also in `all_codes()`.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! error_codes {
+    ($vis:vis, from { $($inner:ident: $error:ty),+ $(,)? } $($pattern:pat => $code:literal),* $(,)?) => {
+        $crate::error_codes!(@define $vis, [$($inner: $error),+] $($pattern => $code),*);
+    };
+    (@define $vis:vis, [$($inner:ident: $error:ty),*] $($pattern:pat => $code:literal),*) => {
+        $vis fn code(&self) -> &'static str {
+            match self {
+                $(Self::$inner(error) => error.code(),)*
+                $($pattern => $code,)*
+            }
+        }
+
+        /// Every code `code()` can return, sorted.
+        #[allow(dead_code)] // Read by the TypeScript generator.
+        $vis fn all_codes() -> std::collections::BTreeSet<&'static str> {
+            #[allow(unused_mut)]
+            let mut codes = std::collections::BTreeSet::from([$($code),*]);
+            $(codes.extend(<$error>::all_codes());)*
+            codes
+        }
+    };
+    ($vis:vis, $($pattern:pat => $code:literal),+ $(,)?) => {
+        $crate::error_codes!(@define $vis, [] $($pattern => $code),+);
+    };
+}
+
 impl DomainError {
-    /// The stable code the UI matches on. Delegates to the wrapped subsystem
-    /// error so the code names the actual failure.
-    pub fn code(&self) -> &'static str {
-        match self {
-            DomainError::Tags(e) => e.code(),
-            DomainError::SmartFolders(e) => e.code(),
-            DomainError::Pins(e) => e.code(),
-            DomainError::Entry(e) => e.code(),
-            DomainError::Feed(e) => e.code(),
-            DomainError::Embeddings(e) => e.code(),
-            DomainError::Topics(e) => e.code(),
-            DomainError::Bookmarks(e) => e.code(),
-            DomainError::Entity(e) => e.code(),
-            DomainError::Writer(e) => e.code(),
-            DomainError::Proxy(e) => e.code(),
+    // The stable code the UI matches on. Delegates to the wrapped subsystem
+    // error so the code names the actual failure.
+    crate::error_codes! {
+        pub,
+        from {
+            Tags: crate::tags::TagsError,
+            SmartFolders: crate::smart_folders::SmartFolderError,
+            Pins: crate::pins::PinsError,
+            Entry: EntryError,
+            Feed: FeedError,
+            Embeddings: EmbeddingsError,
+            Topics: TopicsError,
+            Bookmarks: BookmarksError,
+            Entity: EntityError,
+            Writer: WriterError,
+            Proxy: ProxyError,
         }
     }
 
@@ -96,88 +127,12 @@ impl DomainError {
 
 #[cfg(test)]
 mod tests {
-    /// Every distinct code owned across the subsystem error enums, mirrored in
-    /// `src/platform/errors.ts` (`ERROR_CODE`). Delegating wrappers
-    /// (`WriterError`, `EntityError`, `DomainError`) introduce no new codes — a
-    /// wrapped error reuses the inner code by design. A new code is a
-    /// deliberate edit here AND in `src/platform/errors.ts`.
-    const OWNED_CODES: &[&str] = &[
-        "tags:collision",
-        "tags:busy",
-        "tags:stale",
-        "tags:invalid-store",
-        "tags:invalid-name",
-        "tags:deleting",
-        "tags:impact-changed",
-        "pins:invalid-store",
-        "pins:duplicate-group-path",
-        "pins:destination-unavailable",
-        "smart-folder:invalid",
-        "smart-folder:not-found",
-        "smart-folder:impact-changed",
-        "smart-folder:missing-criteria",
-        "smart-folder:unavailable",
-        // EntryError
-        "entry:io",
-        "entry:invalid-url",
-        "entry:invalid-id",
-        "entry:restore-conflict",
-        "entry:in-trash",
-        "entry:not-found",
-        "entry:malformed",
-        "entry:too-large",
-        "entry:color-change-requires-replace",
-        "entry:external-edit",
-        // FeedError
-        "feed:invalid-url",
-        "feed:http",
-        "feed:io",
-        "feed:atom-parse",
-        "feed:parse",
-        "feed:not-found",
-        "feed:missing-self-link",
-        "feed:body-too-large",
-        "feed:http-blocked",
-        "feed:writer",
-        "feed:saved-refresh",
-        // EmbeddingsError
-        "embeddings:io",
-        "embeddings:model-download",
-        "embeddings:model",
-        "embeddings:tokenize",
-        "embeddings:lancedb",
-        "embeddings:arrow",
-        "embeddings:json",
-        "embeddings:parse",
-        // TopicsError
-        "topic:io",
-        "topic:not-found",
-        "topic:malformed",
-        "topic:too-large",
-        "topic:external-edit",
-        // BookmarksError
-        "bookmark:io",
-        "bookmark:invalid-url",
-        // EntityError (own)
-        "entity:io",
-        // WriterError (own)
-        "writer:shutting-down",
-        "writer:closed",
-        "writer:library-format",
-        // ProxyError
-        "proxy:bad-request",
-        "proxy:dns",
-        "proxy:blocked",
-    ];
-
-    /// Codes are well-formed (namespaced with a colon) and collision-free.
+    /// Codes are namespaced with a colon.
     #[test]
-    fn owned_codes_are_wellformed_and_unique() {
-        for code in OWNED_CODES {
+    fn codes_are_wellformed() {
+        for code in super::DomainError::all_codes() {
             assert!(code.contains(':'), "code {code:?} is not namespaced");
         }
-        let unique: std::collections::HashSet<&&str> = OWNED_CODES.iter().collect();
-        assert_eq!(unique.len(), OWNED_CODES.len(), "duplicate error code");
     }
 
     /// Delegation is wired: a wrapped error surfaces the inner code, and the

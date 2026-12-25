@@ -119,7 +119,20 @@ it("maps the Saved count of Feeds, Topics and Smart Folder evaluations", async (
     is_pinned: false,
   };
   invokeMock.mockResolvedValueOnce([
-    { ...managed, id: "feed", title: "Feed", url: "https://example.com/feed" },
+    {
+      id: "feed",
+      title: "Feed",
+      url: "https://example.com/feed",
+      articleView: null,
+      summary: null,
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: null,
+      entryCount: 5,
+      unreadCount: 3,
+      savedCount: 2,
+      isPinned: false,
+      members: [],
+    },
   ]);
   await expect(platform.listFeeds(signal)).resolves.toMatchObject([
     { __kind: "feed", entryCount: 5, unreadCount: 3, savedCount: 2 },

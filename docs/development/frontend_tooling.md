@@ -8,6 +8,8 @@ Oxlint runs lint checks, and Oxfmt handles formatting.
 - `npm run format` formats supported files, respecting `.gitignore`.
 - `npm run format:check` checks formatting without writing files.
 - `npm run typecheck` checks both TypeScript projects.
+- `npm run types:generate` rewrites the files generated from Rust.
+- `npm run types:check` checks that the generated schemas match the generated types.
 - `npm run ui:build` checks CSP hashes, checks types, and builds the frontend.
 - `npm run test:scripts` includes regression tests for the lint configuration.
 
@@ -31,15 +33,40 @@ several have no native equivalent, and the native implementations of `refs`
 and `set-state-in-effect` reported additional errors on code accepted by the
 previous plugin. Keeping the original Compiler rules preserves that behavior.
 ESLint remains a transitive peer dependency of this plugin; the lint command
-does not run ESLint. There is no dependency on `typescript-eslint` or the
+does not run ESLint. Lint checks do not depend on `typescript-eslint` or the
 TypeScript 5/6 compiler API.
 
 When updating Oxlint, run the lint regression tests and the full lint command.
 Reassess native React Compiler rule parity before removing the JavaScript plugin.
 
+## Generated types
+
+Rust defines the event names, the error codes, and the payload types listed in
+`src-tauri/src/typescript.rs`. After changing one, run `npm run types:generate`
+and commit the result. A Rust test and `npm run test:scripts` fail when the
+generated files are stale.
+
+- `src/platform/generated/names.ts` holds the event names and error codes.
+- `src/platform/native/generated/` holds the payload types, their Zod schemas, and
+  sample payloads serialized by Rust. The UI tests parse the samples with the
+  schemas.
+
+To add a payload type, derive `ts_rs::TS` behind `xaga-core`'s `typescript` feature,
+send its fields in `camelCase`, and add its declaration and a sample to
+`typescript.rs`. Two cases need an attribute or a doc comment on the Rust field:
+
+- A field that `serde` omits when empty needs `ts(optional)`. Without it, the schema
+  rejects valid payloads.
+- A rule stricter than the Rust type uses a `ts-to-zod` tag, such as
+  `@format uuid-v4` or `@minLength 1`.
+
+Only tests enable the `typescript` feature, so `ts-rs` is not compiled into the app.
+`ts-to-zod` writes the schemas and needs the TypeScript 5 compiler API. An npm
+override gives it that version without changing Xaga's TypeScript 7.
+
 ## Formatting
 
 `.oxfmtrc.json` preserves the former Prettier settings, including its implicit
 80-column print width. Package JSON sorting is disabled to preserve the existing
-ordering. Rust manifests and icon bundles keep their existing formatting and
-are excluded. Formatting changes should be reviewed separately from behavior changes.
+ordering. Rust manifests, icon bundles, and generated types keep their existing
+formatting and are excluded. Formatting changes should be reviewed separately from behavior changes.
