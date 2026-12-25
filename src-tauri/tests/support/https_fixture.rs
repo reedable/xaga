@@ -90,6 +90,36 @@ pub(super) fn server_config(port: u16, wrong_pin: bool) -> Arc<rustls::ServerCon
     )
 }
 
+/// Terminates TLS in front of the plain HTTP fixture at `upstream`. Each
+/// connection carries one request without a body.
+#[allow(dead_code)] // Only the loader lifecycle test needs it.
+pub(super) fn serve(upstream: std::net::SocketAddr) -> std::net::SocketAddr {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let config = server_config(address.port(), false);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let config = config.clone();
+            std::thread::spawn(move || -> std::io::Result<()> {
+                let connection = rustls::ServerConnection::new(config).unwrap();
+                let mut client = rustls::StreamOwned::new(connection, stream?);
+                let (mut head, mut byte) = (Vec::new(), [0]);
+                while !head.ends_with(b"\r\n\r\n") {
+                    client.read_exact(&mut byte)?;
+                    head.push(byte[0]);
+                }
+                let mut server = std::net::TcpStream::connect(upstream)?;
+                server.write_all(&head)?;
+                std::io::copy(&mut server, &mut client)?;
+                client.conn.send_close_notify();
+                client.flush()
+            });
+        }
+    });
+    address
+}
+
 type ChallengeResult = Block<dyn Fn(isize, *mut AnyObject)>;
 
 #[link(name = "Security", kind = "framework")]
@@ -131,7 +161,11 @@ unsafe extern "C-unwind" fn handle_challenge(
             let method: Option<objc2::rc::Retained<NSString>> =
                 msg_send![&*protection, authenticationMethod];
             let port: isize = msg_send![&*protection, port];
-            if host.as_deref() == Some(&*NSString::from_str("localhost"))
+            // Two names for one server let a redirect cross origins.
+            let known_host = ["localhost", "127.0.0.1"]
+                .iter()
+                .any(|name| host.as_deref() == Some(&*NSString::from_str(name)));
+            if known_host
                 && method.as_deref()
                     == Some(&*NSString::from_str("NSURLAuthenticationMethodServerTrust"))
                 && port == pin.port as isize

@@ -44,6 +44,9 @@ pub(crate) enum AppError {
     ArticleProcessing(String),
     #[error("IndexedDB restriction could not be enforced")]
     IndexedDbPolicyUnavailable,
+    /// A page redirected more times than the maximum redirects setting allows.
+    #[error("the page redirected too many times")]
+    TooManyRedirects,
     /// A settings write raced another xaga process; the in-memory mirrors were
     /// refreshed and the caller should retry.
     #[error("settings changed by another xaga process; view refreshed — retry")]
@@ -77,6 +80,7 @@ impl AppError {
         AppError::UnsupportedDownload(_) => "article:unsupported-download",
         AppError::ArticleProcessing(_) => "article:processing",
         AppError::IndexedDbPolicyUnavailable => "article:indexed-db-policy",
+        AppError::TooManyRedirects => "article:too-many-redirects",
         AppError::SettingsStaleView => "settings:stale-view",
         AppError::SettingsBusy => "settings:busy",
         AppError::ImportTooLarge => "import:too-large",
@@ -102,6 +106,9 @@ impl AppError {
             }
             AppError::IndexedDbPolicyUnavailable => {
                 "Xaga stopped this load because WebKit couldn’t keep IndexedDB off."
+            }
+            AppError::TooManyRedirects => {
+                "This page redirected too many times. To follow more redirects, increase Maximum redirects in Settings → Security."
             }
             AppError::SettingsStaleView => {
                 "Settings changed in another xaga window — please try again."

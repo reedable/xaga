@@ -62,6 +62,7 @@ export const ERROR_CODE = [
   "app:error",
   "article:indexed-db-policy",
   "article:processing",
+  "article:too-many-redirects",
   "article:unsupported-download",
   "bookmark:invalid-url",
   "bookmark:io",

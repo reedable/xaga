@@ -714,7 +714,10 @@ requests or tunnels, leaving existing connections unaffected. These controls
 cover feeds and article-loader requests that use the proxy; WebKit can bypass
 the proxy for some local requests, so they do not govern all webview traffic.
 
-**Maximum feed redirects** defaults to 3 and accepts 0–10. Zero refuses the first
-redirect; higher values follow more website-selected destinations. Changes apply
-to the next feed add, refresh, or import. This does not limit redirects in
-article-loader windows.
+**Maximum redirects** defaults to 3 and accepts 0–10. It covers feeds and the first
+page load of an article. Zero refuses the first redirect; higher values follow more
+website-selected destinations. If an article’s address redirects too many times,
+Xaga stops the load and tells you. Changes apply to the next feed add, refresh, or
+import and to the next article load. After an article’s first page starts loading,
+the setting does not limit redirects for links you follow in a website window,
+embedded frames, or images.

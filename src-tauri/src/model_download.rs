@@ -66,6 +66,7 @@ pub(crate) async fn download(
             &app.state::<PendingRequests>(),
             &file.download_url(),
             MODEL_FILE_TIMEOUT_SECS,
+            None,
             false,
             LoaderPurpose::Model(file),
             false,

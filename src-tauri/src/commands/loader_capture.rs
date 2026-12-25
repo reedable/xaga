@@ -675,6 +675,7 @@ pub(crate) async fn recover_entry_images(
                 .await
                 .map_err(|e| AppError::Message(e.to_string()))?,
         );
+        let max_redirects = *state.max_redirects.read().unwrap();
         let publisher_javascript_allowed = *state.publisher_javascript_allowed.read().unwrap();
         let indexed_db_allowed = *state.indexed_db_allowed.read().unwrap();
         let easyprivacy_enabled = *state.easyprivacy_enabled.read().unwrap();
@@ -684,6 +685,7 @@ pub(crate) async fn recover_entry_images(
             &pending,
             &patch.url,
             remaining,
+            Some(max_redirects),
             false,
             article_loader::LoaderPurpose::Image,
             true,

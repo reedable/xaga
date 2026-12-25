@@ -8,6 +8,9 @@ include!("../src/lib.rs");
 fn main() {}
 
 #[cfg(target_os = "macos")]
+#[path = "support/https_fixture.rs"]
+mod https_fixture;
+#[cfg(target_os = "macos")]
 #[path = "support/pdf_fixture.rs"]
 mod pdf_fixture;
 #[cfg(target_os = "macos")]
@@ -41,6 +44,7 @@ mod lifecycle {
     }
     struct ViewOptions {
         purpose: article_loader::LoaderPurpose,
+        max_redirects: u32,
         easyprivacy_rules: Option<article_loader::RuleList>,
         keep_open: bool,
         remote_images_allowed: bool,
@@ -68,6 +72,7 @@ mod lifecycle {
             timeout,
             ViewOptions {
                 purpose: article_loader::LoaderPurpose::Article,
+                max_redirects: fetch_client::DEFAULT_MAX_REDIRECTS,
                 easyprivacy_rules: None,
                 keep_open: false,
                 remote_images_allowed,
@@ -88,6 +93,19 @@ mod lifecycle {
         options: ViewOptions,
         config: network_proxy::ProxyConfig,
     ) -> Load {
+        let origin = format!("http://localhost:{}", server.address.port());
+        start_at(app, &origin, server.address, name, timeout, options, config).await
+    }
+
+    async fn start_at(
+        app: &tauri::AppHandle,
+        origin: &str,
+        address: std::net::SocketAddr,
+        name: &str,
+        timeout: u64,
+        options: ViewOptions,
+        config: network_proxy::ProxyConfig,
+    ) -> Load {
         let attempt = app
             .state::<article_diagnostics::ArticleDiagnostics>()
             .create_attempt("load");
@@ -95,7 +113,7 @@ mod lifecycle {
         let proxy = Arc::new(
             network_proxy::start_scoped(
                 config
-                    .with_local_endpoint("localhost".into(), server.address)
+                    .with_local_endpoint("localhost".into(), address)
                     .unwrap()
                     .with_observer(Arc::new(move |code, detail| {
                         proxy_attempt.add_event(
@@ -118,13 +136,14 @@ mod lifecycle {
             .inner()
             .clone();
         let load_attempt = attempt.clone();
-        let url = format!("http://localhost:{}/{name}", server.address.port());
+        let url = format!("{origin}/{name}");
         let result = tauri::async_runtime::spawn(async move {
             article_loader::load_via_webview(
                 &load_app,
                 &pending,
                 &url,
                 timeout,
+                Some(options.max_redirects),
                 options.keep_open,
                 options.purpose,
                 options.remote_images_allowed,
@@ -238,6 +257,7 @@ mod lifecycle {
                 8,
                 ViewOptions {
                     purpose: article_loader::LoaderPurpose::Article,
+                    max_redirects: fetch_client::DEFAULT_MAX_REDIRECTS,
                     easyprivacy_rules: match name {
                         "easyprivacy-filtered" => Some((
                             "xaga-test-easyprivacy-image-fixture-v1".into(),
@@ -308,6 +328,7 @@ mod lifecycle {
                     if kind == "favicon" { 15 } else { 5 },
                     ViewOptions {
                         purpose,
+                        max_redirects: fetch_client::DEFAULT_MAX_REDIRECTS,
                         easyprivacy_rules: filtered.then(|| {
                             let rules = serde_json::json!([{
                                 "trigger": { "url-filter": format!("{destination_path}$") },
@@ -378,6 +399,7 @@ mod lifecycle {
                 server.address.port()
             ),
             5,
+            Some(fetch_client::DEFAULT_MAX_REDIRECTS),
             false,
             article_loader::LoaderPurpose::Article,
             true,
@@ -464,6 +486,7 @@ mod lifecycle {
             7,
             ViewOptions {
                 purpose: article_loader::LoaderPurpose::Article,
+                max_redirects: fetch_client::DEFAULT_MAX_REDIRECTS,
                 easyprivacy_rules: None,
                 keep_open,
                 remote_images_allowed: true,
@@ -556,6 +579,247 @@ mod lifecycle {
                 .is_err()
         );
         println!("PASS: proxy-routed client refuses redirect before connecting to the destination");
+    }
+
+    /// Serves `/{name}` through `hops` redirects that alternate between two
+    /// origins. Returns every response in request order, ending with the page.
+    fn add_redirect_chain(
+        server: &Server,
+        origin: &str,
+        name: &str,
+        hops: usize,
+        body: Vec<u8>,
+        mime: &'static str,
+    ) -> Vec<Arc<super::resource_server::Response>> {
+        let path = |hop: usize| match hop {
+            0 => format!("/{name}"),
+            _ => format!("/{name}/{hop}"),
+        };
+        let mut chain: Vec<_> = (0..hops)
+            .map(|hop| {
+                let origin = if hop % 2 == 0 {
+                    origin.replace("localhost", "127.0.0.1")
+                } else {
+                    origin.to_owned()
+                };
+                server.add_redirect(&path(hop), &format!("{origin}{}", path(hop + 1)))
+            })
+            .collect();
+        chain.push(server.add_response(&path(hops), body, mime, None, None));
+        chain
+    }
+
+    async fn verify_redirect_cap(app: &tauri::AppHandle, server: &Server) {
+        let tls = https_fixture::serve(server.address);
+        app.add_capability(
+            tauri::ipc::CapabilityBuilder::new("redirect-fixture")
+                .window("loader-*")
+                .local(false)
+                .remote(format!("http://127.0.0.1:{}/*", server.address.port()))
+                .remote(format!("https://localhost:{}/*", tls.port()))
+                .remote(format!("https://127.0.0.1:{}/*", tls.port()))
+                .permission("allow-loader-callbacks"),
+        )
+        .unwrap();
+        // Every loader shares Wry's delegate class, so later loaders accept
+        // the fixture certificate from their first request.
+        let setup = tauri::WebviewWindowBuilder::new(
+            app,
+            "tls-setup",
+            tauri::WebviewUrl::External("about:blank".parse().unwrap()),
+        )
+        .visible(false)
+        .build()
+        .unwrap();
+        let (installed, ready) = tokio::sync::oneshot::channel();
+        setup
+            .with_webview(move |native| {
+                // SAFETY: Tauri provides the live WKWebView on the main thread.
+                let webview = unsafe { &*native.inner().cast::<objc2::runtime::AnyObject>() };
+                https_fixture::install_challenge_callback(webview);
+                let _ = installed.send(());
+            })
+            .unwrap();
+        ready.await.unwrap();
+        setup.destroy().unwrap();
+
+        let page = b"<!doctype html><title>Redirects</title><p>redirected page</p>".to_vec();
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgba8(2, 2)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let article = article_loader::LoaderPurpose::Article;
+        for (scheme, address) in [("http", server.address), ("https", tls)] {
+            let origin = format!("{scheme}://localhost:{}", address.port());
+            for (kind, purpose, keep_open, max_redirects, body, mime) in [
+                ("page", article, false, 0, page.clone(), "text/html"),
+                ("page", article, false, 2, page.clone(), "text/html"),
+                ("visible", article, true, 1, page.clone(), "text/html"),
+                (
+                    "pdf",
+                    article,
+                    false,
+                    1,
+                    super::pdf_fixture::pdf_fixture(),
+                    "application/pdf",
+                ),
+                (
+                    "image",
+                    article_loader::LoaderPurpose::Image,
+                    false,
+                    1,
+                    png.get_ref().clone(),
+                    "image/png",
+                ),
+            ] {
+                for hops in [max_redirects, max_redirects + 1] {
+                    let name = format!("redirects-{scheme}-{kind}-{max_redirects}-{hops}");
+                    let chain = add_redirect_chain(
+                        server,
+                        &origin,
+                        &name,
+                        hops as usize,
+                        body.clone(),
+                        mime,
+                    );
+                    let staging = list_staging_directories();
+                    let started = std::time::Instant::now();
+                    let mut load = start_at(
+                        app,
+                        &origin,
+                        address,
+                        &name,
+                        30,
+                        ViewOptions {
+                            purpose,
+                            max_redirects,
+                            easyprivacy_rules: None,
+                            keep_open,
+                            remote_images_allowed: true,
+                            save_images: purpose == article_loader::LoaderPurpose::Image,
+                            publisher_javascript_allowed: false,
+                            indexed_db_allowed: false,
+                        },
+                        network_proxy::ProxyConfig::deny_all(),
+                    )
+                    .await;
+                    let result = load.result.take().unwrap().await.unwrap();
+                    let elapsed = started.elapsed();
+                    let report = serde_json::to_value(load.attempt.get_diagnostic()).unwrap();
+                    let refusal =
+                        report["events"].as_array().unwrap().iter().find(|event| {
+                            event["code"] == loader_redirects::TOO_MANY_REDIRECTS_CODE
+                        });
+                    let requested: Vec<_> = chain
+                        .iter()
+                        .map(|response| response.seen.load(Ordering::SeqCst))
+                        .collect();
+                    if hops <= max_redirects {
+                        let capture =
+                            result.unwrap_or_else(|error| panic!("{name}: {error}; {report}"));
+                        match kind {
+                            "pdf" => assert_eq!(capture.pdf_bytes, Some(body.clone()), "{name}"),
+                            "image" => assert!(capture.image_data.is_some(), "{name}: {report}"),
+                            _ => assert!(capture.html.contains("redirected page"), "{name}"),
+                        }
+                        assert!(requested.iter().all(|seen| *seen), "{name}: {requested:?}");
+                        assert!(refusal.is_none(), "{name}: {report}");
+                        if keep_open {
+                            app.get_webview_window(&load.label)
+                                .expect("visible loader remains open after capture")
+                                .close()
+                                .unwrap();
+                        }
+                    } else {
+                        assert!(
+                            matches!(
+                                &result,
+                                Err(error) if error == loader_redirects::TOO_MANY_REDIRECTS
+                            ),
+                            "{name}: {result:?}; {report}"
+                        );
+                        assert_eq!(
+                            refusal.map(|event| &event["outcome"]),
+                            Some(&serde_json::json!("failed")),
+                            "{name}: {report}"
+                        );
+                        assert!(elapsed < Duration::from_secs(15), "{name}: {elapsed:?}");
+                    }
+                    assert_cleanup(app, &load).await;
+                    if hops > max_redirects {
+                        // The refused request would have arrived by now.
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                        let (last, permitted) = chain.split_last().unwrap();
+                        assert!(
+                            permitted.iter().all(|r| r.seen.load(Ordering::SeqCst)),
+                            "{name}: {requested:?}"
+                        );
+                        assert!(!last.seen.load(Ordering::SeqCst), "{name} sent the request");
+                    }
+                    until("redirect staging removed", || {
+                        list_staging_directories() == staging
+                    })
+                    .await;
+                    println!("PASS: {name} in {elapsed:?}");
+                }
+            }
+
+            // Later navigations redirect more often than the cap allows.
+            let name = format!("redirects-{scheme}-later");
+            let frame = format!("{name}-frame");
+            let next = format!("{name}-next");
+            server.add_response(
+                &format!("/{name}"),
+                format!(
+                    "<!doctype html><title>First page</title><p>first page</p>\
+                     <iframe src=\"/{frame}\"></iframe>"
+                )
+                .into_bytes(),
+                "text/html",
+                None,
+                None,
+            );
+            let frame = add_redirect_chain(server, &origin, &frame, 2, page.clone(), "text/html");
+            let next_page =
+                add_redirect_chain(server, &origin, &next, 2, page.clone(), "text/html");
+            let mut load = start_at(
+                app,
+                &origin,
+                address,
+                &name,
+                15,
+                ViewOptions {
+                    purpose: article,
+                    max_redirects: 0,
+                    easyprivacy_rules: None,
+                    keep_open: true,
+                    remote_images_allowed: true,
+                    save_images: false,
+                    publisher_javascript_allowed: true,
+                    indexed_db_allowed: false,
+                },
+                network_proxy::ProxyConfig::deny_all(),
+            )
+            .await;
+            let capture = load.result.take().unwrap().await.unwrap().unwrap();
+            assert!(capture.html.contains("first page"));
+            until("the iframe followed its redirects", || {
+                frame.last().unwrap().seen.load(Ordering::SeqCst)
+            })
+            .await;
+            let window = app
+                .get_webview_window(&load.label)
+                .expect("visible loader remains open after capture");
+            window.eval(format!("location.href = '/{next}'")).unwrap();
+            until("the script navigation followed its redirects", || {
+                next_page.last().unwrap().seen.load(Ordering::SeqCst)
+            })
+            .await;
+            window.destroy().unwrap();
+            assert_cleanup(app, &load).await;
+            println!("PASS: {name}: the cap does not refuse iframe or script navigations");
+        }
+        assert!(https_fixture::ACCEPTED.load(Ordering::SeqCst));
     }
 
     async fn verify_stalled_resources(app: &tauri::AppHandle, server: &Server) {
@@ -659,6 +923,7 @@ mod lifecycle {
             5,
             ViewOptions {
                 purpose: article_loader::LoaderPurpose::Image,
+                max_redirects: fetch_client::DEFAULT_MAX_REDIRECTS,
                 easyprivacy_rules: None,
                 keep_open: false,
                 remote_images_allowed: true,
@@ -728,6 +993,7 @@ mod lifecycle {
                 15,
                 ViewOptions {
                     purpose: article_loader::LoaderPurpose::Article,
+                    max_redirects: fetch_client::DEFAULT_MAX_REDIRECTS,
                     easyprivacy_rules: None,
                     keep_open: allowed,
                     remote_images_allowed: true,
@@ -828,6 +1094,10 @@ mod lifecycle {
         if std::env::var_os("XAGA_LOADER_RESOURCE_BOUNDS_ONLY").is_some() {
             verify_image_document_bounds(&app, &server).await;
             verify_stalled_resources(&app, &server).await;
+            return;
+        }
+        verify_redirect_cap(&app, &server).await;
+        if std::env::var_os("XAGA_LOADER_REDIRECTS_ONLY").is_some() {
             return;
         }
         verify_capture_isolation(&app, &server).await;
