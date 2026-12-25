@@ -33,7 +33,7 @@ import { useBookmarks } from "../../hooks/useBookmarks";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import useEntries from "../../hooks/useEntries";
 import { useErrorSink } from "../../hooks/useErrorSink";
-import { subscribe, useEvents } from "../../hooks/useEvents";
+import { useEvents } from "../../hooks/useEvents";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import useRouter from "../../hooks/useRouter";
 import { errorMessage } from "../../platform/errors";
@@ -338,16 +338,6 @@ export function Toolbar({
       }
     },
     [isLibraryReadOnly, setFavorite, pushError]
-  );
-
-  useEffect(
-    () =>
-      subscribe(() =>
-        platform.onEntryFavoriteChanged((updated) => {
-          if (updated.id === entryId) setLatestEntry(updated);
-        })
-      ),
-    [entryId, platform]
   );
 
   const toggleRead = useCallback(async () => {

@@ -48,23 +48,6 @@ pub async fn create_topic(
 }
 
 #[tauri::command]
-pub async fn set_topic_favorite(
-    id: String,
-    favorited: bool,
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    super::favorites::set_favorite(
-        xaga_core::favorites::FavoriteTarget::Topic { id },
-        favorited,
-        None,
-        app,
-        state,
-    )
-    .await
-}
-
-#[tauri::command]
 pub async fn list_topics(state: State<'_, AppState>) -> Result<Vec<Topic>, AppError> {
     let _indexing = state.require_document_indexing().await?;
     let data_dir = state.library_path();

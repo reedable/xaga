@@ -52,7 +52,6 @@ function Fixture() {
               setLoading,
               setLoadingSet,
               setFeeds,
-              setFeedFavorite: () => {},
             }}
           >
             <Refresh />

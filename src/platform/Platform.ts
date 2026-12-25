@@ -22,7 +22,6 @@ import type {
   ArticleDiagnosticOutcome,
   ArticleDiagnosticStep,
   Annotation,
-  PartialAnnotation,
   Article,
   Ranked,
   AddedFeed,
@@ -372,7 +371,6 @@ export interface Platform {
     signal: AbortSignal,
     annotation: Pick<Annotation, "id" | "reference">
   ): Promise<Article>;
-  listAnnotations(signal: AbortSignal): Promise<PartialAnnotation[]>;
 
   // Topics
   createTopic(signal: AbortSignal, topic: CreateTopicInput): Promise<Topic>;
@@ -500,9 +498,6 @@ export interface Platform {
   onSetTheme(callback: (theme: string) => void): Promise<UnlistenFn>;
   onShowSidebar(callback: (show: boolean) => void): Promise<UnlistenFn>;
   onLoaderClosed(callback: (data: LoaderClosed) => void): Promise<UnlistenFn>;
-  onLoaderPageLoaded(
-    callback: (data: { url: string }) => void
-  ): Promise<UnlistenFn>;
   onFind(callback: () => void): Promise<UnlistenFn>;
   setFindEnabled(enabled: boolean): Promise<void>;
   /** Reports which native History menu directions the main window can take. */
@@ -521,9 +516,6 @@ export interface Platform {
   // Privacy
   getAllowedDomains(): Promise<string[]>;
   setAllowedDomains(domains: string[]): Promise<void>;
-  onAllowedDomainsChanged(
-    callback: (domains: string[]) => void
-  ): Promise<UnlistenFn>;
 
   // HTML reader view preference
   getHtmlReaderView(): Promise<string>;
@@ -591,7 +583,6 @@ export interface Platform {
   ): Promise<SmartFolderEvaluation>;
   onSmartFoldersChanged(callback: () => void): Promise<UnlistenFn>;
   onTagsChanged(callback: (snapshot: TagSnapshot) => void): Promise<UnlistenFn>;
-  listTags(signal: AbortSignal): Promise<Tag[]>;
   createTag(name: string): Promise<Tag>;
   onTagCreated(callback: (tag: Tag) => void): Promise<UnlistenFn>;
 
@@ -606,11 +597,7 @@ export interface Platform {
   onFavoriteChanged(
     callback: (change: FavoriteChange) => void
   ): Promise<UnlistenFn>;
-  setFeedFavorite(id: string, favorited: boolean): Promise<void>;
-  setTopicFavorite(id: string, favorited: boolean): Promise<void>;
-  setEntryFavorite(id: string, favorited: boolean): Promise<Entry>;
   listFavoriteEntries(signal: AbortSignal): Promise<Entry[]>;
-  onEntryFavoriteChanged(callback: (entry: Entry) => void): Promise<UnlistenFn>;
 
   // Persisted preferences
   getPublisherJavascriptAllowed(): Promise<boolean>;

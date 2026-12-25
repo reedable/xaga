@@ -56,7 +56,6 @@ beforeEach(async () => {
     setLoadingSet: vi.fn(),
     setRefreshing: vi.fn(),
     setFeeds: vi.fn(),
-    setFeedFavorite: vi.fn(),
   };
   function Host() {
     const feeds = useFeeds(useRef(controller));

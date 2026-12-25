@@ -30,7 +30,7 @@ shows its favorites. Writes only ever produce `favorites.yaml`. See
 All favorite writes use one Interactive library-writer lane, under the existing
 library write lock. The complete file is replaced through a sibling temporary
 file and atomic rename. A favorite edit does not modify the target entity. Library
-read-only checks apply to generic and entity-specific favorite commands; target
+read-only checks apply to every favorite command; target
 navigation remains available in read-only libraries.
 
 After saving a membership change, the command emits a typed `favorite:changed` event.

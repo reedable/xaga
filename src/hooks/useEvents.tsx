@@ -81,12 +81,6 @@ export function useEvents() {
     [platform]
   );
 
-  const onLoaderPageLoaded = useCallback(
-    (callback: (data: { url: string }) => void) =>
-      subscribe(() => platform.onLoaderPageLoaded(callback)),
-    [platform]
-  );
-
   const onFind = useCallback(
     (callback: () => void) => subscribe(() => platform.onFind(callback)),
     [platform]
@@ -108,7 +102,6 @@ export function useEvents() {
     onFaviconChanged,
     onEmbeddingsChanged,
     onLoaderClosed,
-    onLoaderPageLoaded,
     onFind,
     setFindEnabled,
   };

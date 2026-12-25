@@ -16,7 +16,6 @@ import type {
   Topic,
   Annotation,
   ListEntity,
-  PartialAnnotation,
   Article,
 } from "../../types";
 
@@ -275,29 +274,6 @@ export const toListEntity = (
         color: data.color || undefined,
       };
 
-export const PartialAnnotationSchema = z.object({
-  is_saved: z.boolean(),
-  id: z.string(),
-  reference: z.string(),
-  title: z.string(),
-  color: z.string(),
-  created_at: z.string(),
-  url: z.string(),
-});
-
-export const toPartialAnnotation = (
-  data: z.infer<typeof PartialAnnotationSchema>
-): PartialAnnotation => ({
-  __kind: "annotation",
-  isSaved: data.is_saved,
-  id: data.id,
-  reference: data.reference,
-  title: data.title,
-  color: data.color,
-  createdAt: data.created_at,
-  url: data.url,
-});
-
 // Schema for annotation rows returned from embedding queries.
 // These carry only the fields stored in LanceDB — no text[] or occurrence[].
 // `url` is the row's `source` column (the parent article url), flattened from the
@@ -519,7 +495,6 @@ export const VisitedEntriesSchema = z.array(
 export const ListEntitiesSchema = z.array(
   ListEntitySchema.transform(toListEntity)
 );
-export const TagsSchema = z.array(tagSchema);
 
 export const SitesSchema = z.array(SiteSchema.transform(toSite));
 

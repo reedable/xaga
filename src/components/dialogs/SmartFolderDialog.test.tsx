@@ -107,7 +107,6 @@ async function open(criteria: Partial<SmartFolderCriteria> = {}) {
           hasLoaded: true,
           favoriteTopicIds: [],
           setTopics: vi.fn(),
-          setTopicFavorite: vi.fn(),
         }}
       >
         <TagsContext value={{ tags, hasLoaded: true, unreadCount: null }}>

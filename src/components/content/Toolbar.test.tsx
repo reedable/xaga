@@ -19,9 +19,7 @@ const mocks = vi.hoisted(() => ({
     readArticle: vi.fn(),
     readArticleScope: vi.fn(),
     readEntryImages: vi.fn(),
-    setEntryFavorite: vi.fn(),
     setArticleTrashed: vi.fn(),
-    onEntryFavoriteChanged: vi.fn().mockResolvedValue(() => {}),
   },
   events: {
     onBookmarkChanged: (

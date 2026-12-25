@@ -182,24 +182,6 @@ impl ManagedEntity for ListEntity {
     }
 }
 
-// ── PartialAnnotation ───────────────────────────────────────────────────────────
-
-/// An annotation record as stored in the embeddings DB — only what LanceDB holds:
-/// no `text[]`, `occurrence[]`, or `note` (those live in the article's `.md`).
-#[derive(Debug, Serialize)]
-pub struct PartialAnnotation {
-    pub is_saved: bool,
-    pub id: String,
-    /// The ID of the article this annotation belongs to.
-    pub reference: String,
-    /// The highlighted text segments joined into a single string.
-    pub title: String,
-    pub color: String,
-    pub created_at: String,
-    /// The canonical URL of the parent article.
-    pub url: String,
-}
-
 // ── RankedEntity ──────────────────────────────────────────────────────────────────
 
 /// A minimal similarity result: an entity ID and its cosine similarity score.

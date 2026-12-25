@@ -19,7 +19,6 @@ import {
   EntriesSchema,
   EntryFailuresSchema,
   ListEntitiesSchema,
-  TagsSchema,
   toFeed,
   EntrySchema,
   BookmarkResultSchema,
@@ -32,8 +31,6 @@ import {
   toTopic,
   ListEntitySchema,
   toListEntity,
-  PartialAnnotationSchema,
-  toPartialAnnotation,
   ArticleSchema,
   toArticle,
   AnyEmbeddedEntitySchema,
@@ -93,7 +90,6 @@ import type {
   ArticleDiagnosticOutcome,
   ArticleDiagnosticStep,
   Annotation,
-  PartialAnnotation,
   Article,
   Ranked,
   AddedFeed,
@@ -827,11 +823,6 @@ export class TauriPlatform implements Platform {
     return ArticleSchema.transform(toArticle).parse(result);
   }
 
-  async setEntryFavorite(id: string, favorited: boolean): Promise<Entry> {
-    const result = await invoke("set_entry_favorite", { id, favorited });
-    return EntrySchema.transform(toEntry).parse(result);
-  }
-
   async listFavoriteEntries(signal: AbortSignal): Promise<Entry[]> {
     const result = await decorate(invoke).with(abortable, { signal })<unknown>(
       "list_favorite_entries"
@@ -869,20 +860,6 @@ export class TauriPlatform implements Platform {
       { id }
     );
     return z.array(z.string()).parse(result);
-  }
-
-  onEntryFavoriteChanged(
-    callback: (entry: Entry) => void
-  ): Promise<UnlistenFn> {
-    const name: DomainEvent = "entry-favorite:changed";
-    return listen<unknown>(name, (event) => {
-      const result = parseNativePayload(
-        name,
-        EntrySchema.transform(toEntry),
-        event.payload
-      );
-      if (result.success) callback(result.data);
-    });
   }
 
   async readEntry(signal: AbortSignal, id: string): Promise<Entry> {
@@ -1050,21 +1027,6 @@ export class TauriPlatform implements Platform {
       annotationId: annotation.id,
     });
     return ArticleSchema.transform(toArticle).parse(result);
-  }
-
-  async listAnnotations(signal: AbortSignal): Promise<PartialAnnotation[]> {
-    const name = "list_annotations";
-    const invoker = decorate(invoke)
-      .with(abortable, { signal })
-      .with(logged, { logger, name });
-
-    const results = await invoker<unknown[]>(name);
-
-    return parseNativeItems(
-      name,
-      PartialAnnotationSchema.transform(toPartialAnnotation),
-      results
-    );
   }
 
   // Topics --------------------------------------------------------------------
@@ -1604,16 +1566,6 @@ export class TauriPlatform implements Platform {
     return listen<LoaderClosed>(name, listener, { target: "main" });
   }
 
-  onLoaderPageLoaded(
-    callback: (data: { url: string }) => void
-  ): Promise<UnlistenFn> {
-    const name: AppEvent = "loader:page-loaded";
-    const listener = decorate((event: { payload: { url: string } }) =>
-      callback(event.payload)
-    ).with(logged, { logger, name });
-    return listen<{ url: string }>(name, listener);
-  }
-
   onFind(callback: () => void): Promise<UnlistenFn> {
     const name: AppEvent = "menu:find";
     const listener = decorate(callback).with(logged, { logger, name });
@@ -1829,12 +1781,6 @@ export class TauriPlatform implements Platform {
     );
   }
 
-  async listTags(signal: AbortSignal): Promise<Tag[]> {
-    const result = await invoke("list_tags");
-    signal.throwIfAborted();
-    return TagsSchema.parse(result);
-  }
-
   async createTag(name: string): Promise<Tag> {
     return tagSchema.parse(await invoke("create_tag", { name }));
   }
@@ -1887,20 +1833,6 @@ export class TauriPlatform implements Platform {
       stop();
       throw error;
     }
-  }
-
-  setFeedFavorite(id: string, favorited: boolean): Promise<void> {
-    return decorate(invoke).with(logged, {
-      logger,
-      name: "set_feed_favorite",
-    })<void>("set_feed_favorite", { id, favorited });
-  }
-
-  setTopicFavorite(id: string, favorited: boolean): Promise<void> {
-    return decorate(invoke).with(logged, {
-      logger,
-      name: "set_topic_favorite",
-    })<void>("set_topic_favorite", { id, favorited });
   }
 
   getPublisherJavascriptAllowed(): Promise<boolean> {
@@ -1983,16 +1915,6 @@ export class TauriPlatform implements Platform {
     const name = "set_allowed_domains";
     const invoker = decorate(invoke).with(logged, { logger, name });
     return invoker<void>(name, { domains });
-  }
-
-  onAllowedDomainsChanged(
-    callback: (domains: string[]) => void
-  ): Promise<UnlistenFn> {
-    const name: AppEvent = "settings:allowed-domains";
-    const listener = decorate((e: { payload: string[] }) =>
-      callback(e.payload)
-    ).with(logged, { logger, name });
-    return listen<string[]>(name, listener);
   }
 
   setFindEnabled(enabled: boolean): Promise<void> {

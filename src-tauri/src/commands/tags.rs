@@ -6,11 +6,6 @@ use xaga_core::{
 };
 
 #[tauri::command]
-pub async fn list_tags(state: State<'_, AppState>) -> Result<Vec<Tag>, AppError> {
-    list_in_library(&state.library_path()).await
-}
-
-#[tauri::command]
 pub async fn read_tag_status(
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
@@ -106,10 +101,6 @@ async fn delete_in_library(
         .await?;
     on_committed(id);
     Ok(snapshot)
-}
-
-async fn list_in_library(dir: &std::path::Path) -> Result<Vec<Tag>, AppError> {
-    Ok(Tags::read(dir).await?.snapshot().tags)
 }
 
 #[tauri::command]
@@ -336,6 +327,10 @@ mod tests {
         LibraryWriter::start(dir.into(), xaga_core::library::acquire_lock(dir).unwrap())
     }
 
+    async fn list_in_library(dir: &std::path::Path) -> Result<Vec<Tag>, AppError> {
+        Ok(Tags::read(dir).await?.snapshot().tags)
+    }
+
     #[tokio::test]
     async fn merge_requires_write_right_and_an_available_index_service() {
         let dir = tempfile::tempdir().unwrap();
@@ -548,7 +543,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(refused.code(), "library:read-only");
         assert!(super::super::is_write_refused("create_tag", true));
-        assert!(!super::super::is_write_refused("list_tags", true));
+        assert!(!super::super::is_write_refused("read_tag_status", true));
         assert!(!xaga_core::library::tags_path(first.path()).exists());
         let first_writer = writer(first.path());
         let second_writer = writer(second.path());

@@ -121,7 +121,6 @@ async function render() {
                 setLoadingSet: vi.fn(),
                 setRefreshing: vi.fn(),
                 setFeeds: vi.fn(),
-                setFeedFavorite: vi.fn(),
               }}
             >
               <TopicsContext.Provider
@@ -130,7 +129,6 @@ async function render() {
                   hasLoaded: loaded,
                   favoriteTopicIds: topics.map((t) => t.id),
                   setTopics: vi.fn(),
-                  setTopicFavorite: vi.fn(),
                 }}
               >
                 <SitesContext.Provider
