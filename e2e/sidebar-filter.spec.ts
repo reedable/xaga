@@ -172,26 +172,33 @@ test("History counts and filters every period and keeps its visit order", async 
   await openArticle(page, water);
   await control(page, "button", "sidebar-history-toggle").click();
   const today = control(page, "button", "history:today");
-  await expect(today).toBeVisible();
+  await selectFilter(page, "all");
+  await expectCountToMatchList(page, today);
 
-  // Everything visited was read by opening it.
+  // Unread keeps every period without a number, whether or not it lists anything.
   await selectFilter(page, "unread");
-  await expect(today).toHaveCount(0);
-  await shareAction(page, "toggle-read");
+  const count = rowOf(today).locator("[data-collection-count]");
+  await expect(listRows(page)).toHaveCount(0);
   await expect(today).toBeVisible();
+  await expect(count).toHaveCount(0);
+  await selectFilter(page, "all");
+  await openArticle(page, water);
+  await shareAction(page, "toggle-read");
+  await selectFilter(page, "unread");
   await testInfo.attach("history-counts", {
     body: await page.screenshot(),
     contentType: "image/png",
   });
-  await expectCountToMatchList(page, today);
-  await expect(articleButton(page, water)).toBeVisible();
+  await today.click();
+  await expect(listRows(page)).toHaveCount(1);
+  await expect(count).toHaveCount(0);
 
   // Reading from an Unread list keeps the article there until the list reloads.
   await articleButton(page, water).click();
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
     water
   );
-  await expect(today).toHaveCount(0);
+  await expect(today).toBeVisible();
   await expect(articleButton(page, water)).toBeVisible();
 
   await selectFilter(page, "saved");

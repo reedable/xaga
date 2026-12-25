@@ -318,6 +318,18 @@ pub(crate) async fn read_entry_metadata(library_dir: &Path, id: &str) -> Result<
     read_entry_metadata_file(library_dir, &path, id).await
 }
 
+pub(crate) async fn read_trashed_entry_metadata(
+    library_dir: &Path,
+    id: &str,
+) -> Result<Entry, EntryError> {
+    let path = crate::library::trash::find_entry_path(library_dir, id)
+        .await?
+        .ok_or(EntryError::NotFound)?;
+    let mut entry = read_entry_metadata_file(library_dir, &path, id).await?;
+    entry.is_trashed = true;
+    Ok(entry)
+}
+
 async fn read_entry_metadata_file(
     library_dir: &Path,
     path: &Path,

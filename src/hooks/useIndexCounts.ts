@@ -1,29 +1,28 @@
 import { useEffect, useState } from "react";
 import { onSavedStateChanged } from "../events/savedChanges";
 import { usePlatform, type Platform } from "../platform/Platform";
-import type { Counts } from "../utils/collectionCounts";
 import { debounced } from "../utils/Decorator";
 import { useCollectionFilter } from "./useCollectionFilter";
 import { useErrorSink } from "./useErrorSink";
 import { subscribe } from "./useEvents";
 
-type CountsById = ReadonlyMap<string, Counts>;
-
 /**
- * Reads counts by Collection ID while the Sidebar shows counts, and reads them again
- * when an unread or Saved state changes or the index applies a change. Under All it
- * keeps the last counts and requests nothing. Undefined until the first read.
- * A new `read` function starts a new read, so callers must keep it stable.
+ * Reads counts while the Sidebar shows them, and reads them again when an unread or
+ * Saved state changes or the index applies a change. Under a library filter, which
+ * shows matches instead, it keeps the last counts and requests nothing. Undefined
+ * until the first read. A new `read` function starts a new read, so callers must keep
+ * it stable.
  */
-export function useIndexCounts(
-  read: (platform: Platform, signal: AbortSignal) => Promise<CountsById>,
+export function useIndexCounts<T>(
+  read: (platform: Platform, signal: AbortSignal) => Promise<T>,
   enabled: boolean
-): CountsById | undefined {
+): T | undefined {
   const platform = usePlatform();
   const { pushError } = useErrorSink();
-  const { countKind } = useCollectionFilter();
-  const [counts, setCounts] = useState<CountsById>();
-  const active = enabled && countKind !== null && countKind !== "match";
+  const { countKind, countAll } = useCollectionFilter();
+  const [counts, setCounts] = useState<T>();
+  const active =
+    enabled && (countAll || (countKind !== null && countKind !== "match"));
 
   useEffect(() => {
     if (!active) return;

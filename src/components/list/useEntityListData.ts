@@ -12,7 +12,7 @@ import {
   withMatchCounts,
 } from "../../providers/LibraryMatchesContext";
 import { useHistoryNavigation } from "../../providers/HistoryNavigationContext";
-import { onTrashEmptied } from "../../events/trash";
+import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import FeedsContext from "../../providers/FeedsContext";
@@ -735,7 +735,11 @@ export function useEntityListData({
 
   const handleMarkEntriesRead = useCallback(async () => {
     if (readOnly || selectedScope.id === TRASH.id) return;
-    const ids = displayEntities.filter(isEntry).map((entry) => entry.id);
+    // History lists articles in Trash, which cannot change.
+    const ids = displayEntities
+      .filter(isEntry)
+      .filter((entry) => !entry.isTrashed)
+      .map((entry) => entry.id);
     if (ids.length) await markEntriesRead(ids);
   }, [displayEntities, markEntriesRead, readOnly, selectedScope.id]);
 
@@ -899,6 +903,20 @@ export function useEntityListData({
         return requestEntities(selectedScopeRef.current);
     });
   }, [onFeedsRefreshed, requestEntities, tagIds]);
+
+  useEffect(
+    () =>
+      onArticleMoved(({ id, isTrashed }) =>
+        setEntities((current) =>
+          current.map((entity) =>
+            entity.id === id && isEntry(entity)
+              ? { ...entity, isTrashed }
+              : entity
+          )
+        )
+      ),
+    []
+  );
 
   useEffect(
     () =>

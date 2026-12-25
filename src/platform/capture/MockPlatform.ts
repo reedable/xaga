@@ -683,21 +683,8 @@ export class MockPlatform implements Platform {
         : current;
       this.historyDestinations.set(current, edit.destination);
       const { entryId, articleView, openedFromHistory } = edit.destination;
-      if (entryId && !openedFromHistory) {
-        if (edit.recordVisit) {
-          visitedAt = await this.recordHistoryVisit(entryId, articleView);
-        } else if (articleView) {
-          const visit = this.historyVisits.find(
-            (value) =>
-              value.entryId === entryId && value.visitedAt === edit.visitedAt
-          );
-          if (visit) {
-            visit.articleView = articleView;
-            visitedAt = visit.visitedAt;
-            this.saveHistoryVisits();
-          }
-        }
-      }
+      if (entryId && !openedFromHistory && edit.recordVisit)
+        visitedAt = await this.recordHistoryVisit(entryId, articleView);
       for (const index of this.historyDestinations.keys())
         if (index > last) this.historyDestinations.delete(index);
       this.historyPosition = { current, last };
@@ -724,7 +711,7 @@ export class MockPlatform implements Platform {
       .filter((year) => year < current)
       .sort((a, b) => b - a);
   };
-  /** The available articles visited in a period, latest visit first. */
+  /** The articles visited in a period, latest visit first, those in Trash included. */
   private historyRows(
     period: import("../../readingHistory").HistoryPeriod,
     asOf: string
@@ -756,25 +743,24 @@ export class MockPlatform implements Platform {
     }
     const rows = [...latest.values()].sort(compare).flatMap((visit) => {
       const article = this.data.articles.find(({ id }) => id === visit.entryId);
-      return article && !article.isTrashed ? [{ visit, article }] : [];
+      return article ? [{ visit, article }] : [];
     });
     return { rows, compare };
   }
   countHistoryEntries: Platform["countHistoryEntries"] = async (
     signal,
     periods,
-    asOf
+    asOf,
+    saved
   ) => {
     signal.throwIfAborted();
     return periods.map((period) => {
-      const articles = this.historyRows(period, asOf).rows.map(({ article }) =>
-        this.project(article)
-      );
-      return {
-        entryCount: articles.length,
-        unreadCount: this.filter(articles, "unread").length,
-        savedCount: this.filter(articles, "saved").length,
-      };
+      const { rows } = this.historyRows(period, asOf);
+      return saved
+        ? rows.filter(
+            ({ article }) => !article.isTrashed && this.isSaved(article)
+          ).length
+        : rows.length;
     });
   };
   /** Every item outside Trash that carries the Tags and contains the words. */
@@ -878,8 +864,10 @@ export class MockPlatform implements Platform {
       new Set((await this.libraryItems(libraryFilter)).map(({ id }) => id));
     const lower = text.toLowerCase();
     const { rows: visited } = this.historyRows(period, asOf);
+    const filtered = filter !== "all" || !!text || !!libraryFilter;
     const rows = visited.filter(
       ({ article }) =>
+        !(filtered && article.isTrashed) &&
         (!among || among.has(article.id)) &&
         this.filter([this.project(article)], filter).length > 0 &&
         [article.title, article.url, article.summary].some((value) =>

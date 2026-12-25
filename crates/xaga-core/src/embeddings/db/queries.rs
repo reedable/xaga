@@ -733,23 +733,6 @@ impl EmbeddingsDb {
         Ok(counts.into_values().collect())
     }
 
-    /// The Entry IDs among `ids` that pass `filter`.
-    pub(crate) async fn filter_entry_ids(
-        &self,
-        ids: &[String],
-        filter: crate::types::EntityFilter,
-    ) -> Result<HashSet<String>, EmbeddingsError> {
-        let passing = self.tag_filter(&[], filter)?;
-        let mut matching = HashSet::new();
-        for ids in ids.chunks(1024) {
-            matching.extend(
-                self.ids_matching(passing.clone().and(filter::id_in(ids)))
-                    .await?,
-            );
-        }
-        Ok(matching)
-    }
-
     /// Count the intersection once, independently of list/text filters.
     pub async fn count_tag_unread(&self, ids: &[String]) -> Result<usize, EmbeddingsError> {
         let matching = self.tag_filter(ids, crate::types::EntityFilter::Unread)?;

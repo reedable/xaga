@@ -409,11 +409,12 @@ export class TauriPlatform implements Platform {
   async countHistoryEntries(
     signal: AbortSignal,
     periods: HistoryPeriod[],
-    asOf: string
+    asOf: string,
+    saved: boolean
   ) {
     const result = await decorate(nativeInvoke).with(abortable, { signal })(
       "count_history_entries",
-      { periods, asOf }
+      { periods, asOf, saved }
     );
     return HistoryCountsSchema.length(periods.length).parse(result);
   }

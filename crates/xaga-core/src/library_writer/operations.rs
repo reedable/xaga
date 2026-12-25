@@ -25,8 +25,8 @@ pub(super) enum Op {
             Result<Option<crate::library::reading_history::VisitTime>, WriterError>,
         >,
     },
-    RemoveHistoryVisits {
-        entry_id: String,
+    RemoveHistoryArticles {
+        entry_ids: Arc<HashSet<String>>,
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
     ClearReadingHistory {
@@ -305,7 +305,7 @@ impl Op {
             Op::RemoveUnreferencedFavicons { .. } => "favicons".into(),
             Op::SetDocumentIndexing { .. } | Op::SetReadingHistory { .. } => "manifest".into(),
             Op::RecordHistoryVisit { .. }
-            | Op::RemoveHistoryVisits { .. }
+            | Op::RemoveHistoryArticles { .. }
             | Op::ClearReadingHistory { .. }
             | Op::EditHistoryNavigation { .. } => "manifest".into(),
             Op::RepairIdentity { path, kind, .. } => kind.lane(path),
@@ -366,7 +366,7 @@ impl Op {
             Op::SetDocumentIndexing { .. } => "set_document_indexing",
             Op::SetReadingHistory { .. } => "set_reading_history",
             Op::RecordHistoryVisit { .. } => "record_history_visit",
-            Op::RemoveHistoryVisits { .. } => "remove_history_visits",
+            Op::RemoveHistoryArticles { .. } => "remove_history_articles",
             Op::ClearReadingHistory { .. } => "clear_reading_history",
             Op::EditHistoryNavigation { .. } => "edit_history_navigation",
             Op::RepairIdentity { .. } => "repair_identity",
@@ -423,7 +423,7 @@ impl Op {
                 drop(resp.send(Err(error())))
             }
             Op::RecordHistoryVisit { resp, .. } => drop(resp.send(Err(error()))),
-            Op::RemoveHistoryVisits { resp, .. } | Op::ClearReadingHistory { resp } => {
+            Op::RemoveHistoryArticles { resp, .. } | Op::ClearReadingHistory { resp } => {
                 drop(resp.send(Err(error())))
             }
             Op::EditHistoryNavigation { resp, .. } => drop(resp.send(Err(error()))),
@@ -553,15 +553,19 @@ impl Op {
                 .and_then(|result| result);
                 let _ = resp.send(result);
             }
-            Op::RemoveHistoryVisits { entry_id, resp } => {
+            Op::RemoveHistoryArticles { entry_ids, resp } => {
                 let library_dir = library_dir.to_owned();
                 let result = tokio::task::spawn_blocking(move || {
-                    crate::library::reading_history::remove_visits(&library_dir, &entry_id, token)
+                    crate::library::reading_history::remove_articles(
+                        &library_dir,
+                        &entry_ids,
+                        token,
+                    )
                 })
                 .await
                 .map_err(std::io::Error::other)
-                .map_err(EntryError::from)
                 .and_then(|result| result)
+                .map_err(EntryError::from)
                 .map_err(WriterError::from);
                 let _ = resp.send(result);
             }

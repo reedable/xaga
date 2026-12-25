@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useIndexCounts } from "../hooks/useIndexCounts";
+import type { Platform } from "../platform/Platform";
 import { TagCountsContext } from "./TagCountsContext";
 
 /** Counts every Tag in one request while the Sidebar shows counts. */
@@ -18,10 +19,7 @@ export function TagCountsProvider({
   );
 }
 
-const readTagCounts: Parameters<typeof useIndexCounts>[0] = async (
-  platform,
-  signal
-) =>
+const readTagCounts = async (platform: Platform, signal: AbortSignal) =>
   new Map(
     (await platform.countTags(signal)).map(({ id, ...counts }) => [id, counts])
   );

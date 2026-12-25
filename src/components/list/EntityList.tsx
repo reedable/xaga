@@ -590,7 +590,7 @@ export function EntityList({
     : {};
   const isInTrash = (entity: (typeof displayEntities)[number]) =>
     trashState[isPartialAnnotation(entity) ? entity.reference : entity.id] ??
-    selectedScope.id === TRASH.id;
+    (selectedScope.id === TRASH.id || (isEntry(entity) && !!entity.isTrashed));
 
   const articleMenu = useRowContextMenu<Entry>();
   const menuEntry = articleMenu.latestValue;

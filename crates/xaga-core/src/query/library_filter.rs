@@ -307,7 +307,7 @@ pub async fn match_library(
     let folder_time = lap(&mut mark);
 
     let history =
-        reading_history::count_entries_among(library_dir, periods, as_of, &entry_ids).await?;
+        reading_history::count_entries(library_dir, periods, as_of, Some(&entry_ids)).await?;
 
     let history_time = lap(&mut mark);
 

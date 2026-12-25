@@ -1,7 +1,8 @@
-//! Authoritative visit timestamps. The library writer owns changes to these files.
+//! Reading History: what was opened, when, and in which view. The library writer owns
+//! changes to its files.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap, HashSet},
     fs::{self, ReadDir},
     io::{self, ErrorKind, Read},
     ops::Range,
@@ -16,7 +17,6 @@ use super::{
     trash::{check_parents, ensure_parents},
 };
 use crate::{
-    embeddings::EmbeddingsDb,
     library_writer::WriteToken,
     persistence::entries::is_safe_id,
     query::filter::matches_filter,
@@ -24,23 +24,15 @@ use crate::{
 };
 
 pub mod navigation;
+mod visits;
 pub(super) use navigation::finish_pending as finish_navigation;
-
-/// Visit directories read per blocking task, so a large History does not hold one.
-const SCAN_BATCH: usize = 128;
+pub(super) use visits::convert_visit_files;
+use visits::{ArticleId, Visit};
 
 const MAX_RECORD_BYTES: u64 = 64 * 1024;
 
-/// When a visit was recorded, to the microsecond its file name holds.
+/// When a visit was recorded, to the microsecond.
 pub type VisitTime = DateTime<Utc>;
-
-/// The contents of a visit file, whose name holds its time. An empty file is a visit
-/// without a recorded view, as every visit saved before 0.31 is.
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct VisitRecord {
-    article_view: ArticleView,
-}
 
 /// An article in a History Collection, with the visit that places it there.
 #[derive(Debug, Serialize)]
@@ -88,20 +80,8 @@ impl HistoryPeriod {
     }
 }
 
-/// The position of a visit in a descending History result.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct HistoryPosition {
-    visited_at: DateTime<Utc>,
-    entry_id: String,
-}
-
 fn history_dir(library: &Path) -> PathBuf {
     library.join(METADATA_SUBDIR).join("reading-history")
-}
-
-fn visits_dir(library: &Path) -> PathBuf {
-    history_dir(library).join("visits")
 }
 
 fn retired_dir(library: &Path) -> PathBuf {
@@ -126,39 +106,15 @@ pub(crate) fn clear(library: &Path, _token: WriteToken) -> io::Result<()> {
         return Ok(());
     }
     fs::rename(history, retired_dir(library))?;
+    visits::forget(library);
     fs::File::open(library.join(METADATA_SUBDIR))?.sync_all()?;
     finish_clear(library)
 }
 
-/// Detect retained visit data without materializing its records.
+/// Whether there is history that Clear History would remove.
 pub fn has_saved_history(library: &Path) -> io::Result<bool> {
-    if navigation::has_destinations(library)? {
-        return Ok(true);
-    }
-    let Some(entries) = read_dir(library, &visits_dir(library))? else {
-        return Ok(false);
-    };
-    for entry in entries {
-        let entry = entry?;
-        if !entry.file_type()?.is_dir() {
-            continue;
-        }
-        if let Some(visits) = read_dir(library, &entry.path())? {
-            for visit in visits {
-                let visit = visit?;
-                if visit
-                    .file_name()
-                    .to_str()
-                    .and_then(parse_timestamp)
-                    .is_some()
-                    && visit.file_type()?.is_file()
-                {
-                    return Ok(true);
-                }
-            }
-        }
-    }
-    Ok(false)
+    Ok(navigation::has_destinations(library)?
+        || visits::with_visits(library, |visits| !visits.is_empty())?)
 }
 
 fn read_dir(library: &Path, directory: &Path) -> io::Result<Option<ReadDir>> {
@@ -170,58 +126,17 @@ fn read_dir(library: &Path, directory: &Path) -> io::Result<Option<ReadDir>> {
     }
 }
 
-/// List prior local years with visits for articles still available to browse.
+/// List prior local years with visits, latest first.
 pub fn list_years(library: &Path) -> io::Result<Vec<i32>> {
     let current = Local::now().year();
-    let mut years = BTreeSet::new();
-    let Some(entries) = read_dir(library, &visits_dir(library))? else {
-        return Ok(Vec::new());
-    };
-    for entry in entries {
-        let entry = entry?;
-        let Some(_) = available_entry(library, &entry)? else {
-            continue;
-        };
-        let Some(visits) = read_dir(library, &entry.path())? else {
-            continue;
-        };
-        for visit in visits {
-            let visit = visit?;
-            if let Some(timestamp) = timestamp_from_visit(&visit)? {
-                let year = timestamp.with_timezone(&Local).year();
-                if year < current {
-                    years.insert(year);
-                }
-            }
-        }
-    }
+    let years: BTreeSet<i32> = visits::with_visits(library, |visits| {
+        visits
+            .iter()
+            .map(|visit| visit.visited_at.with_timezone(&Local).year())
+            .filter(|year| *year < current)
+            .collect()
+    })?;
     Ok(years.into_iter().rev().collect())
-}
-
-fn available_entry(library: &Path, entry: &fs::DirEntry) -> io::Result<Option<String>> {
-    let Ok(entry_id) = entry.file_name().into_string() else {
-        return Ok(None);
-    };
-    if !is_safe_id(&entry_id) || !entry.file_type()?.is_dir() {
-        return Ok(None);
-    }
-    let Some(path) = super::resolve_entry_path_sync(library, &entry_id)? else {
-        return Ok(None);
-    };
-    check_parents(library, &path)?;
-    match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.is_file() => Ok(Some(entry_id)),
-        Ok(_) => Ok(None),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
-fn timestamp_from_visit(visit: &fs::DirEntry) -> io::Result<Option<DateTime<Utc>>> {
-    let Some(timestamp) = visit.file_name().to_str().and_then(parse_timestamp) else {
-        return Ok(None);
-    };
-    Ok(visit.file_type()?.is_file().then_some(timestamp))
 }
 
 /// Record a visit and return its saved time, or `None` when nothing was recorded.
@@ -230,7 +145,7 @@ pub(crate) fn record_visit(
     entry_id: &str,
     visited_at: DateTime<Utc>,
     article_view: Option<ArticleView>,
-    _token: WriteToken,
+    token: WriteToken,
 ) -> Result<Option<VisitTime>, crate::library_writer::WriterError> {
     use crate::persistence::entries::EntryError;
     if !is_safe_id(entry_id) || entry_id == "." {
@@ -251,43 +166,30 @@ pub(crate) fn record_visit(
     {
         return Err(EntryError::NotFound.into());
     }
-    let visited_at = visited_at.trunc_subsecs(6);
-    write_visit_marker(library, entry_id, visited_at, article_view).map_err(EntryError::from)?;
-    Ok(Some(visited_at))
+    append_visit(library, entry_id, visited_at, article_view, Some(token))
+        .map_err(EntryError::from)
+        .map_err(Into::into)
 }
 
-fn visit_path(library: &Path, entry_id: &str, visited_at: DateTime<Utc>) -> PathBuf {
-    visits_dir(library)
-        .join(entry_id)
-        .join(format!("{}.visit", visited_at.timestamp_micros()))
-}
-
-fn write_visit_marker(
+/// `None` when the ID is not one that Xaga gives an article, so nothing was recorded.
+fn append_visit(
     library: &Path,
     entry_id: &str,
     visited_at: DateTime<Utc>,
-    article_view: Option<ArticleView>,
-) -> io::Result<()> {
-    let marker = visit_path(library, entry_id, visited_at);
-    check_parents(library, &marker)?;
-    if marker.parent().is_some_and(|parent| !parent.exists()) {
-        ensure_parents(library, &marker)?;
-    }
-    let record = match article_view {
-        Some(article_view) => serde_json::to_vec(&VisitRecord { article_view })?,
-        None => Vec::new(),
+    view: Option<ArticleView>,
+    token: Option<WriteToken>,
+) -> io::Result<Option<VisitTime>> {
+    let Some(id) = ArticleId::parse(entry_id.as_bytes()) else {
+        return Ok(None);
     };
-    crate::fs::write_atomic(&marker, &record)
-}
-
-fn read_visit_view(library: &Path, visit: &HistoryPosition) -> io::Result<Option<ArticleView>> {
-    let path = visit_path(library, &visit.entry_id, visit.visited_at);
-    match read_record(library, &path)? {
-        Some(data) if !data.is_empty() => serde_json::from_slice::<VisitRecord>(&data)
-            .map(|record| Some(record.article_view))
-            .map_err(|_| io::Error::from(ErrorKind::InvalidData)),
-        _ => Ok(None),
-    }
+    let visited_at = visited_at.trunc_subsecs(6);
+    let visit = Visit {
+        visited_at,
+        id,
+        view,
+    };
+    visits::append(library, &visit, token)?;
+    Ok(Some(visited_at))
 }
 
 /// Read a bounded regular file, or `None` when it does not exist.
@@ -309,136 +211,76 @@ fn read_record(library: &Path, path: &Path) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(data))
 }
 
-pub(crate) fn remove_visits(
+/// Removes the visits to these articles and their Back/Forward destinations.
+pub(crate) fn remove_articles(
     library: &Path,
-    entry_id: &str,
-    _token: WriteToken,
-) -> Result<(), crate::persistence::entries::EntryError> {
-    use crate::persistence::entries::EntryError;
-    if !is_safe_id(entry_id) || entry_id == "." {
-        return Err(EntryError::InvalidId);
-    }
-    navigation::remove_entry(library, entry_id)?;
-    let directory = visits_dir(library).join(entry_id);
-    if read_dir(library, &directory)?.is_some() {
-        fs::remove_dir_all(&directory)?;
-    }
-    let visits = visits_dir(library);
-    if read_dir(library, &visits)?.is_some() {
-        fs::File::open(visits)?.sync_all()?;
-    }
-    Ok(())
+    entry_ids: &HashSet<String>,
+    token: WriteToken,
+) -> io::Result<()> {
+    // An unfinished navigation write can hold a visit, so finish it first.
+    navigation::finish_pending(library)?;
+    visits::remove(library, entry_ids, Some(token))?;
+    navigation::remove_entries(library, entry_ids)
 }
 
-/// Read the latest qualifying visit of every entry, newest first. An entry's
-/// older visits do not make it appear again.
-async fn list_visits(
-    library: &Path,
-    period: Range<DateTime<Utc>>,
-    filter: Option<&VisitFilter>,
-) -> io::Result<Vec<HistoryPosition>> {
-    let mut positions = Vec::new();
-    let Some(mut entries) = read_dir(library, &visits_dir(library))? else {
-        return Ok(positions);
-    };
-    loop {
-        let scan_library = library.to_owned();
-        let period = period.clone();
-        let scanned = tokio::task::spawn_blocking(move || {
-            let mut candidates = Vec::new();
-            let mut exhausted = true;
-            for entry in (&mut entries).take(SCAN_BATCH) {
-                exhausted = false;
-                if let Some(candidate) = latest_visit(&scan_library, entry?, &period)? {
-                    candidates.push(candidate);
+/// The latest visit in the period to each article, newest first. An article's older
+/// visits do not make it appear again.
+async fn list_visits(library: &Path, period: Range<DateTime<Utc>>) -> io::Result<Vec<Visit>> {
+    let library = library.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let latest = visits::with_visits(&library, |visits| {
+            let mut latest: HashMap<ArticleId, Visit> = HashMap::new();
+            for visit in visits {
+                if period.contains(&visit.visited_at)
+                    && latest
+                        .get(&visit.id)
+                        .is_none_or(|other| other.visited_at <= visit.visited_at)
+                {
+                    latest.insert(visit.id, *visit);
                 }
             }
-            Ok::<_, io::Error>((entries, candidates, exhausted))
-        })
-        .await
-        .map_err(io::Error::other)??;
-        let (remaining, candidates, exhausted) = scanned;
-        entries = remaining;
-        for position in candidates {
-            if let Some(filter) = filter
-                && !filter.matches(library, &position.entry_id).await?
-            {
-                continue;
-            }
-            positions.push(position);
-        }
-        if exhausted {
-            break;
-        }
-    }
-    positions.sort_unstable_by(|a, b| b.cmp(a));
-    Ok(positions)
-}
-
-fn latest_visit(
-    library: &Path,
-    entry: fs::DirEntry,
-    period: &Range<DateTime<Utc>>,
-) -> io::Result<Option<HistoryPosition>> {
-    let Some(entry_id) = available_entry(library, &entry)? else {
-        return Ok(None);
-    };
-    let Some(visits) = read_dir(library, &entry.path())? else {
-        return Ok(None);
-    };
-    let mut latest = None;
-    for visit in visits {
-        if let Some(timestamp) = timestamp_from_visit(&visit?)?
-            && period.contains(&timestamp)
-        {
-            latest = latest.max(Some(timestamp));
-        }
-    }
-    Ok(latest.map(|visited_at| HistoryPosition {
-        visited_at,
-        entry_id,
-    }))
+            latest
+        })?;
+        let mut visits: Vec<Visit> = latest.into_values().collect();
+        visits.sort_unstable_by_key(|visit| std::cmp::Reverse((visit.visited_at, visit.id)));
+        Ok(visits)
+    })
+    .await
+    .map_err(io::Error::other)?
 }
 
 struct VisitFilter {
     filter: EntityFilter,
     text: String,
     /// The articles the library filter matched.
-    among: Option<std::collections::HashSet<String>>,
+    among: Option<HashSet<String>>,
 }
 
 impl VisitFilter {
-    async fn matches(&self, library: &Path, id: &str) -> io::Result<bool> {
-        use crate::persistence::entries::{EntryError, read_entry_metadata};
-        if self.among.as_ref().is_some_and(|ids| !ids.contains(id)) {
-            return Ok(false);
-        }
-        let entry = match read_entry_metadata(library, id).await {
-            Ok(entry) => entry,
-            Err(EntryError::NotFound) => return Ok(false),
-            Err(_) => return Err(io::Error::from(ErrorKind::InvalidData)),
-        };
-        Ok(matches_filter(&entry, &self.filter)
+    fn matches(&self, entry: &crate::types::Entry) -> bool {
+        matches_filter(entry, &self.filter)
             && crate::query::library_filter::matches_text(
                 &entry.title,
                 Some(&entry.url),
                 entry.summary.as_deref(),
                 &self.text,
-            ))
+            )
     }
 }
 
-/// List the locally available articles of a History Collection, newest visit first,
-/// each with the view recorded for that visit.
+/// List every article visited in a period, latest visit first, each with that visit.
+/// Articles in Trash are among them unless a filter applies.
 pub async fn list_entries(
     library: &Path,
     period: HistoryPeriod,
     as_of: &str,
     filter: EntityFilter,
     text: String,
-    among: Option<std::collections::HashSet<String>>,
+    among: Option<HashSet<String>>,
 ) -> Result<Vec<VisitedEntry>, crate::persistence::entries::EntryError> {
-    use crate::persistence::entries::{EntryError, read_entry_metadata};
+    use crate::persistence::entries::{
+        EntryError, read_entry_metadata, read_trashed_entry_metadata,
+    };
     let as_of = as_of
         .parse()
         .map_err(|_| io::Error::from(ErrorKind::InvalidInput))?;
@@ -451,74 +293,48 @@ pub async fn list_entries(
             text: text.to_lowercase(),
             among,
         });
-    let positions = list_visits(library, bounds, filter.as_ref()).await?;
-    let mut entries = Vec::with_capacity(positions.len());
-    for position in positions {
-        match read_entry_metadata(library, &position.entry_id).await {
-            Ok(entry) => entries.push(VisitedEntry {
-                entry,
-                visited_at: position.visited_at,
-                article_view: read_visit_view(library, &position)?,
-            }),
-            Err(EntryError::NotFound) => {}
+    let visits = list_visits(library, bounds).await?;
+    let mut entries = Vec::new();
+    for visit in visits {
+        let id = visit.id.as_str();
+        if filter
+            .as_ref()
+            .and_then(|filter| filter.among.as_ref())
+            .is_some_and(|among| !among.contains(id))
+        {
+            continue;
+        }
+        let entry = match read_entry_metadata(library, id).await {
+            Err(EntryError::NotFound) if filter.is_none() => {
+                read_trashed_entry_metadata(library, id).await
+            }
+            result => result,
+        };
+        match entry {
+            Ok(entry) if filter.as_ref().is_none_or(|filter| filter.matches(&entry)) => entries
+                .push(VisitedEntry {
+                    entry,
+                    visited_at: visit.visited_at,
+                    article_view: visit.view,
+                }),
+            Ok(_) | Err(EntryError::NotFound) => {}
             Err(error) => return Err(error),
         }
     }
     Ok(entries)
 }
 
-/// The articles, the unread, and the Saved articles a period lists under those filters.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoryCounts {
-    pub entry_count: usize,
-    pub unread_count: usize,
-    pub saved_count: usize,
-}
-
-/// Counts each period's articles in one walk of the visit files. Unread and Saved
-/// state come from the index. An article counts once in each period that contains
-/// one of its visits, and not at all while it is missing or in Trash. A period
-/// without bounds at `as_of` counts zero.
+/// How many articles each period lists, or how many of `among`. A period without
+/// bounds at `as_of` counts zero.
+///
+/// It reads no article files, so that it stays cheap. An article whose file was
+/// deleted outside Xaga is still counted although [`list_entries`] skips it. That is
+/// intended; see `docs/architecture/library/library_layout.md`.
 pub async fn count_entries(
     library: &Path,
-    db: &EmbeddingsDb,
     periods: Vec<HistoryPeriod>,
     as_of: &str,
-) -> Result<Vec<HistoryCounts>, crate::embeddings::EmbeddingsError> {
-    let as_of = as_of
-        .parse()
-        .map_err(|_| io::Error::from(ErrorKind::InvalidInput))?;
-    let bounds: Vec<_> = periods
-        .into_iter()
-        .map(|period| period.local_bounds(as_of))
-        .collect();
-    let mut counts = vec![HistoryCounts::default(); bounds.len()];
-    let library = library.to_owned();
-    let visited = tokio::task::spawn_blocking(move || list_visited(&library, &bounds))
-        .await
-        .map_err(io::Error::other)??;
-    let ids: Vec<String> = visited.iter().map(|(id, _)| id.clone()).collect();
-    let (unread, saved) = tokio::try_join!(
-        db.filter_entry_ids(&ids, EntityFilter::Unread),
-        db.filter_entry_ids(&ids, EntityFilter::Saved),
-    )?;
-    for (id, periods) in visited {
-        for period in periods {
-            counts[period].entry_count += 1;
-            counts[period].unread_count += usize::from(unread.contains(&id));
-            counts[period].saved_count += usize::from(saved.contains(&id));
-        }
-    }
-    Ok(counts)
-}
-
-/// How many of each period's articles are among `ids`.
-pub(crate) async fn count_entries_among(
-    library: &Path,
-    periods: Vec<HistoryPeriod>,
-    as_of: &str,
-    ids: &std::collections::HashSet<String>,
+    among: Option<&HashSet<String>>,
 ) -> io::Result<Vec<usize>> {
     let as_of = as_of
         .parse()
@@ -527,64 +343,43 @@ pub(crate) async fn count_entries_among(
         .into_iter()
         .map(|period| period.local_bounds(as_of))
         .collect();
-    let mut counts = vec![0; bounds.len()];
     let library = library.to_owned();
-    let visited = tokio::task::spawn_blocking(move || list_visited(&library, &bounds))
-        .await
-        .map_err(io::Error::other)??;
-    for (id, periods) in visited {
-        if ids.contains(&id) {
-            for period in periods {
-                counts[period] += 1;
-            }
-        }
-    }
-    Ok(counts)
-}
-
-/// Each available article with the indexes of the periods that contain a visit to it.
-fn list_visited(
-    library: &Path,
-    periods: &[Option<Range<DateTime<Utc>>>],
-) -> io::Result<Vec<(String, Vec<usize>)>> {
-    let mut visited = Vec::new();
-    let Some(entries) = read_dir(library, &visits_dir(library))? else {
-        return Ok(visited);
-    };
-    for entry in entries {
-        let entry = entry?;
-        let Some(entry_id) = available_entry(library, &entry)? else {
-            continue;
-        };
-        let Some(visits) = read_dir(library, &entry.path())? else {
-            continue;
-        };
-        let mut matching = BTreeSet::new();
-        for visit in visits {
-            if let Some(timestamp) = timestamp_from_visit(&visit?)? {
-                matching.extend(periods.iter().enumerate().filter_map(|(index, period)| {
-                    period
+    let visited = tokio::task::spawn_blocking(move || {
+        visits::with_visits(&library, |visits| {
+            let mut visited = vec![HashSet::new(); bounds.len()];
+            for visit in visits {
+                for (ids, period) in visited.iter_mut().zip(&bounds) {
+                    if period
                         .as_ref()
-                        .is_some_and(|period| period.contains(&timestamp))
-                        .then_some(index)
-                }));
+                        .is_some_and(|period| period.contains(&visit.visited_at))
+                    {
+                        ids.insert(visit.id);
+                    }
+                }
             }
-        }
-        if !matching.is_empty() {
-            visited.push((entry_id, matching.into_iter().collect()));
-        }
-    }
-    Ok(visited)
-}
-
-fn parse_timestamp(name: &str) -> Option<DateTime<Utc>> {
-    DateTime::from_timestamp_micros(name.strip_suffix(".visit")?.parse().ok()?)
+            visited
+        })
+    })
+    .await
+    .map_err(io::Error::other)??;
+    Ok(visited
+        .into_iter()
+        .map(|ids| match among {
+            Some(among) => ids.iter().filter(|id| among.contains(id.as_str())).count(),
+            None => ids.len(),
+        })
+        .collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{embeddings::EmbeddingEntry, library, library_writer::LibraryWriter, types::Kind};
+    use crate::{
+        embeddings::{EmbeddingEntry, EmbeddingsDb},
+        library,
+        library_writer::LibraryWriter,
+        types::Kind,
+    };
     use chrono::TimeZone;
 
     #[test]
@@ -612,121 +407,134 @@ mod tests {
         );
     }
 
+    fn article_id(name: &str) -> String {
+        crate::util::url_hash12(&format!("https://example.org/{name}"))
+    }
+
+    fn write_article(library: &Path, id: &str, is_unread: bool, color: &str) {
+        let path = library::entry_path(library, id);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            path,
+            format!(
+                "---\nsource: https://example.org/{id}\ntitle: {id}\nis_unread: {is_unread}\ncolor: {color}\n---\n\nBody\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    /// Each listed article with whether it is in Trash and the view it opens in.
+    async fn list(
+        library: &Path,
+        period: HistoryPeriod,
+        filter: EntityFilter,
+        among: Option<HashSet<String>>,
+    ) -> Vec<(String, bool, Option<ArticleView>)> {
+        let as_of = Utc::now().to_rfc3339();
+        list_entries(library, period, &as_of, filter, String::new(), among)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|visited| {
+                (
+                    visited.entry.id,
+                    visited.entry.is_trashed,
+                    visited.article_view,
+                )
+            })
+            .collect()
+    }
+
     #[tokio::test]
-    async fn history_reappears_on_restore_and_is_removed_by_permanent_deletion() {
-        use crate::library_writer::Tier;
+    async fn an_article_in_trash_stays_in_all_until_it_is_permanently_deleted() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
-        let version = library::LibraryVersion::new(0, 24);
+        let version = library::LibraryVersion::new(0, 32);
         let lock = library::open(dir, version).unwrap().unwrap();
         let writer = LibraryWriter::start(dir.to_owned(), lock);
+        let id = article_id("visited");
+        write_article(dir, &id, true, "blue");
+        writer
+            .record_history_visit(id.clone(), None, None)
+            .await
+            .unwrap();
+        assert!(!has_saved_history(dir).unwrap(), "recording is off");
         writer.set_reading_history(version, true).await.unwrap();
-        let url = "https://example.org/visited";
-        let id = crate::util::url_hash12(url);
         writer
-            .write_feed_entry(
-                Tier::Interactive,
-                None,
-                url.into(),
-                "Visited article".into(),
-                None,
-                None,
-                None,
-            )
+            .record_history_visit(id.clone(), None, None)
             .await
             .unwrap();
-        let year_start = Utc.with_ymd_and_hms(2025, 1, 1, 0, 0, 0).unwrap();
-        let next_year = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-        writer
-            .record_history_visit(id.clone(), Some(year_start), None)
-            .await
-            .unwrap();
-        writer
-            .record_history_visit(id.clone(), Some(next_year), None)
-            .await
-            .unwrap();
-        let year = year_start..next_year;
-        let before = list_visits(dir, year.clone(), None).await.unwrap();
-        assert_eq!(before.len(), 1);
-        assert_eq!(before[0].entry_id, id);
+
+        let among = || Some(HashSet::from([id.clone()]));
+        let filtered = [
+            (EntityFilter::Saved, None),
+            (EntityFilter::Unread, None),
+            (EntityFilter::All, among()),
+        ];
+        let period = HistoryPeriod::LastSevenDays;
+        for is_trashed in [false, true, false] {
+            if is_trashed != library::entry_path(&library::trash_dir(dir), &id).exists() {
+                writer.move_article(id.clone(), is_trashed).await.unwrap();
+            }
+            let listed = vec![(id.clone(), is_trashed, None)];
+            assert_eq!(list(dir, period, EntityFilter::All, None).await, listed);
+            for (filter, among) in filtered.clone() {
+                let expected = if is_trashed { vec![] } else { listed.clone() };
+                assert_eq!(list(dir, period, filter, among).await, expected);
+            }
+        }
         writer.move_article(id.clone(), true).await.unwrap();
-        assert!(has_saved_history(dir).unwrap());
-        assert!(
-            list_visits(dir, year.clone(), None)
-                .await
-                .unwrap()
-                .is_empty()
-        );
-        writer.move_article(id.clone(), false).await.unwrap();
-        assert_eq!(list_visits(dir, year, None).await.unwrap(), before);
-        writer.move_article(id.clone(), true).await.unwrap();
+        // Emptying Trash removes history whether or not recording is on.
+        writer.set_reading_history(version, false).await.unwrap();
         writer.empty_trash(vec![id]).await.unwrap();
         assert!(!has_saved_history(dir).unwrap());
         writer.shutdown().await;
     }
 
     #[tokio::test]
-    async fn a_period_lists_each_entry_once_at_its_latest_qualifying_visit() {
+    async fn a_period_lists_each_article_once_at_its_latest_qualifying_visit() {
         let temp = tempfile::tempdir().unwrap();
         let library = temp.path();
-        let version = library::LibraryVersion::new(0, 24);
-        let lock = library::open(library, version).unwrap().unwrap();
-        let writer = LibraryWriter::start(library.to_owned(), lock);
         let first = Utc.with_ymd_and_hms(2025, 1, 1, 0, 0, 0).unwrap();
         let next_year = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-        let period = first..next_year;
-        let entry_path = library::entry_path(library, "sample");
-        fs::create_dir_all(entry_path.parent().unwrap()).unwrap();
-        fs::write(&entry_path, "sample").unwrap();
-        writer
-            .record_history_visit("sample".into(), Some(first), None)
-            .await
-            .unwrap();
-        assert!(
-            list_visits(library, period.clone(), None)
-                .await
-                .unwrap()
-                .is_empty()
-        );
-        writer.set_reading_history(version, true).await.unwrap();
-        for index in 0..=SCAN_BATCH {
-            let id = format!("entry{index}");
-            fs::write(library::entry_path(library, &id), "sample").unwrap();
-            let visit = first + chrono::Duration::minutes(index as i64);
-            writer
-                .record_history_visit(id, Some(visit), None)
-                .await
-                .unwrap();
+        let [a, b, c] = ["a", "b", "c"].map(article_id);
+        for (id, visited_at) in [
+            (&a, first),
+            (&b, first + Duration::minutes(1)),
+            (&c, first + Duration::minutes(2)),
+            (&a, first + Duration::minutes(3)),
+            // Neither a visit outside the period nor an older one moves an article.
+            (&b, next_year),
+            (&c, first),
+        ] {
+            append_visit(library, id, visited_at, None, None).unwrap();
         }
-        writer
-            .record_history_visit("entry1".into(), Some(next_year), None)
+        let listed: Vec<_> = list_visits(library, first..next_year)
             .await
-            .unwrap();
-        writer
-            .record_history_visit("entry1".into(), Some(first), None)
-            .await
-            .unwrap();
-        writer.shutdown().await;
-        let visits = list_visits(library, period.clone(), None).await.unwrap();
-        // Every entry is listed, beyond one scan batch, newest first.
-        assert_eq!(visits.len(), SCAN_BATCH + 1);
-        assert!(visits.windows(2).all(|pair| pair[0] > pair[1]));
-        assert_eq!(visits[visits.len() - 1].entry_id, "entry0");
-        assert_eq!(visits[visits.len() - 2].entry_id, "entry1");
-        fs::remove_file(library::entry_path(library, "entry1")).unwrap();
-        let remaining = list_visits(library, period, None).await.unwrap();
-        assert!(remaining.iter().all(|visit| visit.entry_id != "entry1"));
+            .unwrap()
+            .into_iter()
+            .map(|visit| (visit.id.as_str().to_owned(), visit.visited_at))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (a, first + Duration::minutes(3)),
+                (c, first + Duration::minutes(2)),
+                (b, first + Duration::minutes(1)),
+            ]
+        );
     }
 
     #[tokio::test]
     async fn each_period_lists_an_article_with_the_view_of_its_own_visit() {
         let temp = tempfile::tempdir().unwrap();
         let library = temp.path();
-        let version = library::LibraryVersion::new(0, 31);
+        let version = library::LibraryVersion::new(0, 32);
         let lock = library::open(library, version).unwrap().unwrap();
         let writer = LibraryWriter::start(library.to_owned(), lock);
         writer.set_reading_history(version, true).await.unwrap();
-        for id in ["article", "older"] {
+        let [id, older] = ["article", "older"].map(article_id);
+        for id in [&id, &older] {
             write_article(library, id, false, "");
         }
         let now = Utc::now();
@@ -734,89 +542,69 @@ mod tests {
             year: now.with_timezone(&Local).year() - 1,
         };
         let earlier = last_year.local_bounds(now).unwrap().start + Duration::days(40);
-        for (id, view) in [("article", Some(ArticleView::Reader)), ("older", None)] {
+        for (id, visited_at, view) in [
+            (&older, earlier, None),
+            (&id, earlier + Duration::days(1), Some(ArticleView::Reader)),
+        ] {
             writer
-                .record_history_visit(id.into(), Some(earlier), view)
+                .record_history_visit(id.clone(), Some(visited_at), view)
                 .await
                 .unwrap();
         }
-        // An older visit is an empty file, and one without a view still is.
-        assert_eq!(
-            fs::read(visit_path(library, "older", earlier)).unwrap(),
-            b""
-        );
-        let save = |view: &str, from_history: bool, visited_at: Option<VisitTime>| {
+        let save = async |view: &str, from_history: bool, replace: bool| {
             let edit = serde_json::from_value(serde_json::json!({
                 "action": "save",
-                "replace": visited_at.is_some(),
-                "recordVisit": visited_at.is_none(),
-                "visitedAt": visited_at,
+                "replace": replace,
+                "recordVisit": true,
                 "destination": {
-                    "entryId": "article",
+                    "entryId": id,
                     "articleView": view,
                     "openedFromHistory": from_history,
                 },
             }));
-            writer.edit_history_navigation(edit.unwrap())
-        };
-        let views = async |period| {
-            let as_of = Utc::now().to_rfc3339();
-            let all = EntityFilter::All;
-            let mut views: Vec<_> = list_entries(library, period, &as_of, all, "".into(), None)
+            let result = writer
+                .edit_history_navigation(edit.unwrap())
                 .await
                 .unwrap()
-                .into_iter()
-                .map(|visited| (visited.entry.id, visited.article_view))
-                .collect();
-            views.sort_by(|a, b| a.0.cmp(&b.0));
-            views
+                .unwrap();
+            let result = serde_json::to_value(result).unwrap();
+            serde_json::from_value::<Option<VisitTime>>(result["visitedAt"].clone()).unwrap()
         };
-        let article = |view| ("article".to_owned(), Some(view));
+        let visit_count = || visits::with_visits(library, |visits| visits.len()).unwrap();
 
-        let result = serde_json::to_value(save("reader", false, None).await.unwrap()).unwrap();
-        let visited_at: VisitTime = serde_json::from_value(result["visitedAt"].clone()).unwrap();
-        assert_eq!(
-            views(HistoryPeriod::LastSevenDays).await,
-            [article(ArticleView::Reader)]
-        );
-        // Switching views updates that visit without recording another.
-        save("summary", false, Some(visited_at)).await.unwrap();
-        // Neither opening from History nor switching there changes a visit.
-        save("reader", true, None).await.unwrap();
-        save("reader", true, Some(visited_at)).await.unwrap();
-        assert_eq!(
-            views(HistoryPeriod::LastSevenDays).await,
-            [article(ArticleView::Summary)]
-        );
-        assert_eq!(
-            views(last_year).await,
-            [article(ArticleView::Reader), ("older".to_owned(), None)]
-        );
-        let visits = visits_dir(library).join("article");
-        assert_eq!(fs::read_dir(&visits).unwrap().count(), 2);
+        let opened = save("reader", false, false).await.unwrap();
+        // Switching views records another visit, at its own time.
+        let switched = save("summary", false, true).await.unwrap();
+        assert!(switched > opened);
+        assert_eq!(visit_count(), 4);
+        // Neither opening from History nor switching there records one.
+        assert_eq!(save("reader", true, false).await, None);
+        assert_eq!(save("summary", true, true).await, None);
+        assert_eq!(visit_count(), 4);
 
-        // A view that arrives after Clear History does not restore the visit.
+        let all = EntityFilter::All;
+        assert_eq!(
+            list(library, HistoryPeriod::LastSevenDays, all, None).await,
+            [(id.clone(), false, Some(ArticleView::Summary))]
+        );
+        assert_eq!(
+            list(library, last_year, all, None).await,
+            [
+                (id.clone(), false, Some(ArticleView::Reader)),
+                (older, false, None)
+            ]
+        );
+        assert_eq!(
+            list_years(library).unwrap(),
+            [now.with_timezone(&Local).year() - 1]
+        );
+
         writer.clear_reading_history().await.unwrap();
-        save("reader", false, Some(visited_at)).await.unwrap();
-        assert!(!visits.exists());
-        writer
-            .record_history_visit("article".into(), None, None)
-            .await
-            .unwrap();
+        assert!(!has_saved_history(library).unwrap());
         writer.shutdown().await;
-
-        let visit = fs::read_dir(&visits).unwrap().next().unwrap().unwrap();
-        fs::write(visit.path(), r#"{"articleView":"unknown"}"#).unwrap();
-        let as_of = Utc::now().to_rfc3339();
-        let period = HistoryPeriod::LastSevenDays;
-        assert!(
-            list_entries(library, period, &as_of, EntityFilter::All, "".into(), None)
-                .await
-                .is_err()
-        );
     }
 
-    fn index_row(id: &str, is_unread: bool, color: &str) -> EmbeddingEntry {
+    fn index_row(id: &str, is_unread: bool, color: &str, is_trashed: bool) -> EmbeddingEntry {
         EmbeddingEntry {
             id: id.into(),
             kind: Kind::Entry,
@@ -835,21 +623,9 @@ mod tests {
             feeds: vec![],
             is_unread,
             is_pinned: false,
-            is_trashed: false,
+            is_trashed,
             vector: None,
         }
-    }
-
-    fn write_article(library: &Path, id: &str, is_unread: bool, color: &str) {
-        let path = library::entry_path(library, id);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(
-            path,
-            format!(
-                "---\nsource: https://example.org/{id}\ntitle: {id}\nis_unread: {is_unread}\ncolor: {color}\n---\n\nBody\n"
-            ),
-        )
-        .unwrap();
     }
 
     #[tokio::test]
@@ -863,28 +639,32 @@ mod tests {
         let earlier = last_year.local_bounds(now).unwrap().start + Duration::days(40);
         let db = EmbeddingsDb::open(library).await.unwrap();
         let articles = [
-            ("unread", true, ""),
-            ("saved", false, "blue"),
-            ("both", true, "red"),
-            ("neither", false, ""),
-            ("missing", true, "blue"),
-        ];
+            ("saved", "blue", false),
+            ("also saved", "red", false),
+            ("plain", "", false),
+            ("saved in trash", "blue", true),
+        ]
+        .map(|(name, color, is_trashed)| (article_id(name), color, is_trashed));
         db.add_batch(
             articles
                 .iter()
-                .map(|(id, is_unread, color)| index_row(id, *is_unread, color))
+                .map(|(id, color, is_trashed)| index_row(id, false, color, *is_trashed))
                 .collect(),
         )
         .await
         .unwrap();
-        for (id, is_unread, color) in articles {
-            if id != "missing" {
-                write_article(library, id, is_unread, color);
+        for (id, color, is_trashed) in &articles {
+            let root = if *is_trashed {
+                library::trash_dir(library)
+            } else {
+                library.to_owned()
+            };
+            write_article(&root, id, false, color);
+            for visited_at in [now, now - Duration::seconds(1)] {
+                append_visit(library, id, visited_at, None, None).unwrap();
             }
-            write_visit_marker(library, id, now, None).unwrap();
-            write_visit_marker(library, id, now - Duration::seconds(1), None).unwrap();
         }
-        write_visit_marker(library, "both", earlier, None).unwrap();
+        append_visit(library, &articles[1].0, earlier, None, None).unwrap();
 
         let periods = [
             HistoryPeriod::LastThirtyDays,
@@ -893,17 +673,16 @@ mod tests {
             HistoryPeriod::Year { year: 9999 },
         ];
         let as_of = now.to_rfc3339();
-        let counts = count_entries(library, &db, periods.to_vec(), &as_of)
-            .await
-            .unwrap();
-        let expected = [(2, 2), (1, 1), (0, 0)];
-        for ((period, count), expected) in periods.into_iter().zip(&counts).zip(expected) {
-            assert_eq!((count.unread_count, count.saved_count), expected);
-            for (filter, count) in [
-                (EntityFilter::All, count.entry_count),
-                (EntityFilter::Unread, count.unread_count),
-                (EntityFilter::Saved, count.saved_count),
-            ] {
+        let saved = db.saved_ids().await.unwrap();
+        for (filter, among, expected) in [
+            (EntityFilter::All, None, [4, 1, 0]),
+            (EntityFilter::Saved, Some(&saved), [2, 1, 0]),
+        ] {
+            let counts = count_entries(library, periods.to_vec(), &as_of, among)
+                .await
+                .unwrap();
+            assert_eq!(counts, expected);
+            for (period, count) in periods.into_iter().zip(counts) {
                 let listed = list_entries(library, period, &as_of, filter, String::new(), None)
                     .await
                     .map_or(0, |entries| entries.len());
@@ -915,52 +694,69 @@ mod tests {
     #[tokio::test]
     #[ignore = "explicit two-million-row History count measurement"]
     async fn history_counts_at_design_scale() {
-        use std::time::Instant;
+        use std::{fmt::Write, time::Instant};
         const ROWS: usize = 2_000_000;
         let visited: usize =
             std::env::var("XAGA_HISTORY_ARTICLES").map_or(100_000, |value| value.parse().unwrap());
         let temp = tempfile::tempdir().unwrap();
         let library = temp.path();
         let now = Utc::now();
-        let db = EmbeddingsDb::open(library).await.unwrap();
         let id = |index: usize| crate::util::url_hash12(&format!("https://example.org/{index}"));
+        // Three visits to each article, ten days apart, each with one change of view.
+        let mut history = String::from("xaga-history");
+        for visit in (0..3).rev() {
+            let visited_at = (now - Duration::days(visit * 10)).timestamp_micros();
+            for index in 0..visited {
+                let id = id(index * (ROWS / visited));
+                write!(history, "\n{visited_at} {id} S\n{visited_at} {id} R").unwrap();
+            }
+        }
+        fs::create_dir_all(history_dir(library)).unwrap();
+        fs::write(visits::path(library), &history).unwrap();
+        let records = visited * 6;
+
+        let db = EmbeddingsDb::open(library).await.unwrap();
         for base in (0..ROWS).step_by(25_000) {
             db.add_batch(
                 (base..base + 25_000)
-                    .map(|i| index_row(&id(i), i % 2 == 0, if i % 4 == 0 { "blue" } else { "" }))
+                    .map(|i| index_row(&id(i), false, if i % 40 == 0 { "blue" } else { "" }, false))
                     .collect(),
             )
             .await
             .unwrap();
         }
         db.ensure_indexes().await.unwrap();
-        for index in 0..visited {
-            let id = id(index * (ROWS / visited));
-            write_article(library, &id, true, "");
-            let visits = visits_dir(library).join(&id);
-            fs::create_dir_all(&visits).unwrap();
-            for visit in 0..3 {
-                // `write_visit_marker` syncs each file, which would dominate the setup.
-                let visited_at = (now - Duration::days(visit * 10)).timestamp_micros();
-                fs::write(visits.join(format!("{visited_at}.visit")), "").unwrap();
-            }
-        }
-        println!("history_counts fixture ready");
+        println!(
+            "history_counts fixture rows={ROWS} visited={visited} records={records} bytes={}",
+            history.len()
+        );
         let periods = vec![
             HistoryPeriod::Today,
             HistoryPeriod::LastSevenDays,
             HistoryPeriod::LastThirtyDays,
             HistoryPeriod::YearToDate,
         ];
-        for run in ["first", "second"] {
+        let as_of = now.to_rfc3339();
+        for run in ["first", "second", "third"] {
             let start = Instant::now();
-            let counts = count_entries(library, &db, periods.clone(), &now.to_rfc3339())
+            let read = visits::with_visits(library, |visits| visits.len()).unwrap();
+            let read_ms = start.elapsed().as_millis();
+            assert_eq!(read, records);
+            let start = Instant::now();
+            let all = count_entries(library, periods.clone(), &as_of, None)
+                .await
+                .unwrap();
+            let all_ms = start.elapsed().as_millis();
+            let start = Instant::now();
+            let saved_ids = db.saved_ids().await.unwrap();
+            let query_ms = start.elapsed().as_millis();
+            let saved = count_entries(library, periods.clone(), &as_of, Some(&saved_ids))
                 .await
                 .unwrap();
             println!(
-                "history_counts run={run} rows={ROWS} visited={visited} ms={} {:?}",
-                start.elapsed().as_millis(),
-                counts[2]
+                "history_counts run={run} read_ms={read_ms} all_ms={all_ms} \
+                 saved_query_ms={query_ms} saved_total_ms={} all={all:?} saved={saved:?}",
+                start.elapsed().as_millis()
             );
         }
     }

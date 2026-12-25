@@ -166,24 +166,36 @@ pub(crate) async fn list_history_entries(
         .map_err(|_| AppError::Message("Cannot read this History Collection.".into()))
 }
 
-/// The unread and Saved counts of each requested period, in the order requested.
+/// How many articles each requested period lists, in the order requested, or how many
+/// of them are Saved.
 #[tauri::command]
 pub(crate) async fn count_history_entries(
     periods: Vec<xaga_core::library::reading_history::HistoryPeriod>,
     as_of: String,
+    saved: bool,
     state: State<'_, AppState>,
-) -> Result<Vec<xaga_core::library::reading_history::HistoryCounts>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
-    let db = state
-        .embeddings_read
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
-    db.reload().await?;
-    xaga_core::library::reading_history::count_entries(&state.library_path(), &db, periods, &as_of)
-        .await
-        .map_err(|_| AppError::Message("Cannot count History articles.".into()))
+) -> Result<Vec<usize>, AppError> {
+    let saved_ids = if saved {
+        let _indexing = state.require_document_indexing().await?;
+        let db = state
+            .embeddings_read
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+        db.reload().await?;
+        Some(db.saved_ids().await?)
+    } else {
+        None
+    };
+    xaga_core::library::reading_history::count_entries(
+        &state.library_path(),
+        periods,
+        &as_of,
+        saved_ids.as_ref(),
+    )
+    .await
+    .map_err(|_| AppError::Message("Cannot count History articles.".into()))
 }
 
 /// The items the library filter matches, and how many each Collection lists.
