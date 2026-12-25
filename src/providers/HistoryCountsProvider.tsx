@@ -1,4 +1,5 @@
 import { useCallback, useMemo, type ReactNode } from "react";
+import { useCollectionFilter } from "../hooks/useCollectionFilter";
 import { useIndexCounts } from "../hooks/useIndexCounts";
 import type { Platform } from "../platform/Platform";
 import {
@@ -11,7 +12,10 @@ import { useHistoryNavigation } from "./HistoryNavigationContext";
 import { HistoryCountsContext } from "./HistoryCountsContext";
 import { usePins } from "./PinsContext";
 
-/** Counts every listed or pinned History period in one request. */
+/**
+ * Counts every listed or pinned History period in one request, under All and Saved.
+ * Unread has no counts: they would need the read state of every visited article.
+ */
 export function HistoryCountsProvider({
   children,
   enabled = true,
@@ -20,6 +24,8 @@ export function HistoryCountsProvider({
   enabled?: boolean;
 }) {
   const history = useHistoryNavigation();
+  const { countKind, countAll } = useCollectionFilter();
+  const kind = countAll ? "all" : countKind === "saved" ? "saved" : undefined;
   const active = enabled && (history?.enabled ?? false);
   const years = history?.years;
   const { pins } = usePins();
@@ -48,17 +54,29 @@ export function HistoryCountsProvider({
       const counts = await platform.countHistoryEntries(
         signal,
         periods,
-        new Date().toISOString()
+        new Date().toISOString(),
+        kind === "saved"
       );
-      return new Map(
-        periods.map((period, index) => [historyPeriodId(period), counts[index]])
-      );
+      const none = { entryCount: 0, unreadCount: 0, savedCount: 0 };
+      const field = kind === "saved" ? "savedCount" : "entryCount";
+      return {
+        kind,
+        counts: new Map(
+          periods.map((period, index) => [
+            historyPeriodId(period),
+            { ...none, [field]: counts[index] },
+          ])
+        ),
+      };
     },
-    [periodIds, revision]
+    [kind, periodIds, revision]
   );
-  const counts = useIndexCounts(read, active);
+  const result = useIndexCounts(read, active && kind !== undefined);
+  // The counts of another choice say nothing about this one.
+  const counts =
+    active && kind && result?.kind === kind ? result.counts : undefined;
   return (
-    <HistoryCountsContext.Provider value={active ? counts : undefined}>
+    <HistoryCountsContext.Provider value={counts}>
       {children}
     </HistoryCountsContext.Provider>
   );

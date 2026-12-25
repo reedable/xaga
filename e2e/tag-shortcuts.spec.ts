@@ -90,8 +90,10 @@ test("a tag pinned from its actions menu opens Tags browsing with that tag", asy
     exact: true,
   });
   await expect(shortcut).toBeVisible();
-  // A tag shortcut shows no unread count.
-  await expect(shortcut.locator("..")).not.toContainText(/\d/);
+  // Under All, a tag shortcut shows how many articles carry the tag.
+  await expect(
+    shortcut.locator("..").locator("[data-collection-count]")
+  ).toHaveAttribute("data-collection-count", "1");
   await shortcut.click();
   await expect(shortcut).toHaveAttribute("aria-current", "true");
   await control(page, "button", "sidebar-tags-toggle").click();

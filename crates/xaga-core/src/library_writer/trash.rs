@@ -24,6 +24,21 @@ impl LibraryWriter {
     }
 
     async fn delete_trash_items(&self, ids: Vec<String>) -> Result<Vec<String>, WriterError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        // History goes first, before any deletion is pending. Losing it leaves nothing
+        // inconsistent, and a failure here leaves every article in Trash.
+        let (resp, rx) = oneshot::channel();
+        self.submit(
+            Tier::Interactive,
+            Op::RemoveHistoryArticles {
+                entry_ids: Arc::new(ids.iter().cloned().collect()),
+                resp,
+            },
+            rx,
+        )
+        .await?;
         let mut articles = HashSet::new();
         let mut urls = HashSet::new();
         let mut favicon_candidates = HashSet::new();
@@ -83,16 +98,6 @@ impl LibraryWriter {
         .await?;
         for id in articles.iter() {
             self.finish_trash_deletion(id.clone(), false).await?;
-            let (resp, rx) = oneshot::channel();
-            self.submit(
-                Tier::Interactive,
-                Op::RemoveHistoryVisits {
-                    entry_id: id.clone(),
-                    resp,
-                },
-                rx,
-            )
-            .await?;
         }
         if !favicon_candidates.is_empty()
             && let Some(generation) = self.favicon_scan_generation()
@@ -280,5 +285,73 @@ mod tests {
         assert!(library::favicon_path(library, unrelated).is_file());
         assert!(!library::entry_images_dir(library, "second").exists());
         writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn emptying_trash_can_be_tried_again_after_any_step_fails() {
+        use crate::library::{self, reading_history};
+        const ID: &str = "0123456789ab";
+        let version = library::LibraryVersion::new(0, 32);
+        // A folder in the place of a file that a step reads or writes, in step order.
+        let blockers = [
+            ("metadata/reading-history/visits.log", true),
+            ("metadata/reading-history/navigation/9.route", false),
+            ("journal", false),
+            ("metadata/feeds/blocked.atom", false),
+            ("metadata/pins.yaml", false),
+            ("trash/pdfs/0123456789ab.pdf", false),
+        ];
+        for (blocker, keeps_history) in blockers {
+            let directory = tempfile::tempdir().unwrap();
+            let library = directory.path();
+            let lock = library::open(library, version).unwrap().unwrap();
+            let writer = LibraryWriter::start(library.to_owned(), lock);
+            writer.set_reading_history(version, true).await.unwrap();
+            let entry = library::entry_path(library, ID);
+            std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+            std::fs::write(
+                entry,
+                format!("---\nsource: https://example.org/{ID}\ntitle: Article\n---\n\nBody\n"),
+            )
+            .unwrap();
+            writer
+                .record_history_visit(ID.into(), None, None)
+                .await
+                .unwrap();
+            writer.move_article(ID.into(), true).await.unwrap();
+
+            let path = if blocker == "journal" {
+                library::trash::deletion_journal(library, ID)
+            } else {
+                library.join(blocker)
+            };
+            let saved = path.with_extension("saved");
+            let had_file = path.exists();
+            if had_file {
+                std::fs::rename(&path, &saved).unwrap();
+            }
+            std::fs::create_dir_all(&path).unwrap();
+            assert!(
+                writer.empty_trash(vec![ID.into()]).await.is_err(),
+                "{blocker}"
+            );
+            std::fs::remove_dir(&path).unwrap();
+            if had_file {
+                std::fs::rename(&saved, &path).unwrap();
+            }
+
+            // The article stays in Trash, and only a failure to remove history keeps it.
+            assert!(library::entry_path(&library::trash_dir(library), ID).is_file());
+            assert_eq!(
+                reading_history::has_saved_history(library).unwrap(),
+                keeps_history,
+                "{blocker}"
+            );
+            let removed = writer.empty_trash(vec![ID.into()]).await.unwrap();
+            assert_eq!(removed, [ID], "{blocker}");
+            assert!(!library::entry_path(&library::trash_dir(library), ID).exists());
+            assert!(!reading_history::has_saved_history(library).unwrap());
+            writer.shutdown().await;
+        }
     }
 }

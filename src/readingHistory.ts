@@ -71,7 +71,7 @@ export type HistoryDestination = Omit<
 > & { openedFromHistory: boolean };
 export type HistoryNavigationPosition = { current: number; last: number };
 export type HistoryNavigationResult = HistoryNavigationPosition & {
-  /** The visit the edit recorded or updated. */
+  /** The visit the edit recorded. */
   visitedAt?: string;
 };
 /** An article in a History Collection, with the visit that places it there. */
@@ -87,8 +87,6 @@ export type HistoryNavigationEdit =
       destination: HistoryDestination;
       replace: boolean;
       recordVisit?: boolean;
-      /** The visit already recorded for this opening. It takes the destination's view. */
-      visitedAt?: string;
     }
   | { action: "move"; index: number };
 export type SavedHistoryDestination = {

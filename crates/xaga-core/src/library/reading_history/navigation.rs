@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs::{self, File},
     io::{self, ErrorKind},
     path::{Path, PathBuf},
@@ -67,7 +68,7 @@ pub struct NavigationPosition {
 pub struct NavigationResult {
     #[serde(flatten)]
     position: NavigationPosition,
-    /// The visit this edit recorded or updated.
+    /// The visit this edit recorded.
     visited_at: Option<DateTime<Utc>>,
 }
 
@@ -96,9 +97,6 @@ pub enum NavigationEdit {
         replace: bool,
         #[serde(rename = "recordVisit", default)]
         record_visit: bool,
-        /// The visit already recorded for this opening. It takes the destination's view.
-        #[serde(rename = "visitedAt", default)]
-        visited_at: Option<DateTime<Utc>>,
     },
     Move {
         index: u64,
@@ -119,7 +117,6 @@ pub(crate) fn edit(
             destination,
             replace,
             record_visit,
-            visited_at,
         } => {
             destination.validate().map_err(EntryError::from)?;
             if let Some(entry_id) = &destination.entry_id
@@ -135,12 +132,7 @@ pub(crate) fn edit(
             {
                 return Ok(None);
             }
-            let visit = if record_visit {
-                Visit::Record
-            } else {
-                visited_at.map_or(Visit::Keep, Visit::Update)
-            };
-            save_destination(library, destination, replace, visit, token)
+            save_destination(library, destination, replace, record_visit, token)
         }
         NavigationEdit::Move { index } => {
             set_cursor(library, index, token).map(|position| NavigationResult {
@@ -212,11 +204,12 @@ pub(in crate::library) fn finish_pending(library: &Path) -> io::Result<()> {
     };
     pending.destination.validate()?;
     if let (Some(entry_id), Some(visited_at)) = (&pending.destination.entry_id, pending.visit_at) {
-        super::write_visit_marker(
+        super::append_visit(
             library,
             entry_id,
             visited_at,
             pending.destination.article_view,
+            None,
         )?;
     }
     save(
@@ -239,19 +232,11 @@ pub(in crate::library) fn finish_pending(library: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
-/// What saving a destination does to the visits of its article.
-enum Visit {
-    Keep,
-    Record,
-    /// Give the visit recorded at this time the destination's view.
-    Update(DateTime<Utc>),
-}
-
 fn save_destination(
     library: &Path,
     destination: HistoryDestination,
     replace: bool,
-    visit: Visit,
+    record_visit: bool,
     _token: crate::library_writer::WriteToken,
 ) -> io::Result<NavigationResult> {
     destination.validate()?;
@@ -273,17 +258,10 @@ fn save_destination(
             index
         },
     };
-    let visited_at = match (&destination.entry_id, visit) {
-        // Opening an article from History leaves its visits unchanged.
-        _ if destination.opened_from_history => None,
-        (Some(_), Visit::Record) => Some(Utc::now().trunc_subsecs(6)),
-        // A visit cleared since it was recorded must not come back.
-        (Some(entry_id), Visit::Update(visited_at)) if destination.article_view.is_some() => {
-            super::read_record(library, &super::visit_path(library, entry_id, visited_at))?
-                .map(|_| visited_at)
-        }
-        _ => None,
-    };
+    // Opening an article from History, or switching its view there, records no visit.
+    let visited_at =
+        (record_visit && destination.entry_id.is_some() && !destination.opened_from_history)
+            .then(|| Utc::now().trunc_subsecs(6));
     let pending = PendingWrite {
         position,
         truncate: position.last < previous.last,
@@ -445,8 +423,7 @@ pub(super) fn has_destinations(library: &Path) -> io::Result<bool> {
     Ok(false)
 }
 
-pub(super) fn remove_entry(library: &Path, entry_id: &str) -> io::Result<()> {
-    finish_pending(library)?;
+pub(super) fn remove_entries(library: &Path, entry_ids: &HashSet<String>) -> io::Result<()> {
     let dir = navigation_dir(library);
     if let Some(records) = super::read_dir(library, &dir)? {
         for record in records {
@@ -461,7 +438,8 @@ pub(super) fn remove_entry(library: &Path, entry_id: &str) -> io::Result<()> {
             }
             let path = record.path();
             if read::<HistoryDestination>(library, &path)?
-                .is_some_and(|route| route.entry_id.as_deref() == Some(entry_id))
+                .and_then(|route| route.entry_id)
+                .is_some_and(|id| entry_ids.contains(&id))
             {
                 fs::remove_file(path)?;
             }
@@ -547,7 +525,6 @@ mod tests {
                     destination: selected_tag(tag),
                     replace: false,
                     record_visit: false,
-                    visited_at: None,
                 })
                 .await
                 .unwrap();
@@ -575,7 +552,6 @@ mod tests {
                 destination: selected_tag("D"),
                 replace: false,
                 record_visit: false,
-                visited_at: None,
             })
             .await
             .unwrap();

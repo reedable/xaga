@@ -653,21 +653,19 @@ it("reads one count per History period and lists a period under the filter", asy
     { type: "today" as const },
     { type: "year" as const, year: 2025 },
   ];
-  const counts = [
-    { entryCount: 3, unreadCount: 1, savedCount: 2 },
-    { entryCount: 5, unreadCount: 3, savedCount: 4 },
-  ];
+  const counts = [3, 5];
   invokeMock.mockResolvedValueOnce(counts);
-  expect(await platform.countHistoryEntries(signal, periods, asOf)).toEqual(
-    counts
-  );
+  expect(
+    await platform.countHistoryEntries(signal, periods, asOf, true)
+  ).toEqual(counts);
   expect(invokeMock).toHaveBeenLastCalledWith("count_history_entries", {
     periods,
     asOf,
+    saved: true,
   });
   invokeMock.mockResolvedValueOnce(counts.slice(1));
   await expect(
-    platform.countHistoryEntries(signal, periods, asOf)
+    platform.countHistoryEntries(signal, periods, asOf, true)
   ).rejects.toThrow();
 
   const entry = {

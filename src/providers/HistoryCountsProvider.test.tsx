@@ -1,6 +1,7 @@
 import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { CountKind } from "../collectionFilter";
 import type { PinTarget } from "../pins";
 import type { HistoryPeriod } from "../readingHistory";
 import type { Counts } from "../utils/collectionCounts";
@@ -25,12 +26,16 @@ const mocks = vi.hoisted(() => {
     sink: { pushError: vi.fn() },
     history: { enabled: true, years: [2025], visitRevision: 0 },
     pins: [] as PinTarget[],
+    filter: { countKind: null, countAll: true } as {
+      countKind: CountKind | null;
+      countAll: boolean;
+    },
   };
 });
 vi.mock("../platform/Platform", () => ({ usePlatform: () => mocks.platform }));
 vi.mock("../hooks/useErrorSink", () => ({ useErrorSink: () => mocks.sink }));
 vi.mock("../hooks/useCollectionFilter", () => ({
-  useCollectionFilter: () => ({ countKind: "unread" }),
+  useCollectionFilter: () => mocks.filter,
 }));
 vi.mock("./HistoryNavigationContext", () => ({
   useHistoryNavigation: () => mocks.history,
@@ -60,6 +65,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   counts = undefined;
   mocks.history = { enabled: true, years: [2025], visitRevision: 0 };
+  mocks.filter = { countKind: null, countAll: true };
   mocks.pins = [
     { type: "history", id: "2024" },
     { type: "history", id: "today" },
@@ -67,7 +73,7 @@ beforeEach(() => {
   ];
   mocks.platform.countHistoryEntries.mockImplementation(
     async (_signal: AbortSignal, periods: HistoryPeriod[]) =>
-      periods.map((_period, index) => ({ unreadCount: index, savedCount: 0 }))
+      periods.map((_period, index) => index)
   );
   root = createRoot(document.createElement("div"));
 });
@@ -78,9 +84,7 @@ afterEach(async () => {
 it("counts each listed or pinned period once, in one request", async () => {
   await render();
   expect(mocks.platform.countHistoryEntries).toHaveBeenCalledOnce();
-  expect(
-    [...counts!].map(([id, { unreadCount }]) => [id, unreadCount])
-  ).toEqual([
+  expect([...counts!].map(([id, { entryCount }]) => [id, entryCount])).toEqual([
     ["today", 0],
     ["lastSevenDays", 1],
     ["lastThirtyDays", 2],
@@ -99,4 +103,27 @@ it("counts again after a visit and drops the counts when History is off", async 
   await render();
   expect(counts).toBeUndefined();
   expect(mocks.platform.countHistoryEntries).toHaveBeenCalledTimes(2);
+});
+
+it("counts All or Saved, and neither counts nor shows a number under Unread", async () => {
+  const { countHistoryEntries } = mocks.platform;
+  await render();
+  expect(countHistoryEntries.mock.lastCall![3]).toBe(false);
+
+  // Until the Saved counts arrive, the All counts are not shown in their place.
+  let finish = (_counts: number[]) => {};
+  countHistoryEntries.mockReturnValueOnce(
+    new Promise<number[]>((resolve) => (finish = resolve))
+  );
+  mocks.filter = { countKind: "saved", countAll: false };
+  await render();
+  expect(countHistoryEntries.mock.lastCall![3]).toBe(true);
+  expect(counts).toBeUndefined();
+  await act(async () => finish([7, 0, 0, 0, 0, 0]));
+  expect(counts!.get("today")!.savedCount).toBe(7);
+
+  mocks.filter = { countKind: "unread", countAll: false };
+  await render();
+  expect(counts).toBeUndefined();
+  expect(countHistoryEntries).toHaveBeenCalledTimes(2);
 });

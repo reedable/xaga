@@ -149,6 +149,15 @@ test("a History Collection opens each article in the view of its visit", async (
   await chooseView(page, "summary");
   await openArticle(page, water);
   await expect(view(page)).toHaveValue("reader");
+  // The switch is a second visit. Opening in the default view is only one.
+  const visitedViews = () =>
+    page.evaluate(() =>
+      JSON.parse(localStorage.getItem("capture-history-visits")!).map(
+        (visit: { articleView?: string }) => visit.articleView
+      )
+    );
+  const recordedViews = ["reader", "summary", "reader"];
+  await expect.poll(visitedViews).toEqual(recordedViews);
 
   await chooseToday(page);
   await openArticle(page, garden);
@@ -166,6 +175,7 @@ test("a History Collection opens each article in the view of its visit", async (
   await openArticle(page, water);
   await openArticle(page, garden);
   await expect(view(page)).toHaveValue("summary");
+  expect(await visitedViews()).toEqual(recordedViews);
   await expect(
     page.getByTestId("entity-list-scroller").getByRole("button").first()
   ).toHaveAccessibleName(new RegExp(`^${water} `));

@@ -114,7 +114,12 @@ Restore places the canonical Entry before the companion to preserve lookup
 precedence during the move. The journal is removed only after the moves and
 directory updates are durable.
 
-Empty Trash records the confirmed articles and their relationship identities
+Empty Trash first removes the articles' Reading History, before any deletion is
+recorded: their visits, in one scan, then their saved Back/Forward destinations.
+Losing history leaves nothing inconsistent. If this step fails, nothing else is
+deleted, the articles stay in Trash, and the user can try again.
+
+Empty Trash then records the confirmed articles and their relationship identities
 before changing saved Feeds, Topics, or pins. The existing writer lane for each
 store applies those changes. Repeating the changes preserves deletion markers
 and skips references already removed. The Entry lane then removes PDF bytes
@@ -129,6 +134,14 @@ on the existing article and annotation rows, preserving their vectors. Recovery
 compares the flag with the Markdown location and rebuilds missing rows from
 active storage and Trash. Empty Trash removes the files before the index rows.
 Recovery removes rows whose source is gone after a complete scan.
+
+### Reading History
+
+Reading History is an exception to the coverage above. Adding a visit does not wait
+for the disk, and recovery does not check, repair, or reconcile visits against the
+article files or the index. A crash can lose the latest visits or cut one short, and a
+damaged line is skipped. This is intended; see [Reading
+History](../library/library_layout.md#reading-history).
 
 ### Article reading state and explicit library upgrades
 

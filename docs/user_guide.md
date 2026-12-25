@@ -175,7 +175,8 @@ under **Today**, **Yesterday**, and then calendar dates, by when you last visite
 them in that period. Each article still shows its own date. Opening an article from
 one of these Collections keeps its previous visit time. It opens in the view you
 last used on that visit, **Summary** or **Reader**. Switching views there does not
-change the saved visit. Visits saved by Xaga 0.30 or earlier open in the article's
+change the saved visit. Under **All**, an article you moved to Trash stays in History
+with **In Trash** beside it until you empty Trash. Visits saved by Xaga 0.30 or earlier open in the article's
 default view. With document indexing
 on, open a Collection's context menu and choose **Add to Favorites…** to
 keep it in Favorites. To remove it, choose **Move in Favorites…**, then
@@ -210,7 +211,7 @@ one and choose **Restore**, beside **In Trash** to the right of the article view
 menu, to return it to your library.
 Choose **Empty Trash…** in the footer of the list, where **Mark All Read** appears
 in other lists, and review the count before confirming permanent deletion of
-the articles and their annotations.
+the articles, their annotations, and their reading history.
 
 ## Adjust the columns and Search
 
@@ -395,7 +396,11 @@ unread, without annotations or items in Trash. It shows 0 for an empty library, 
 it updates when you move an article to Trash or restore it. Every other collection
 shows how many articles it holds, and a folder of favorites shows the total for the
 favorites inside it. Counts of a thousand or more use your system's thousands
-separator, such as 6,191. A collection with no articles shows no count.
+separator, such as 6,191. A collection with no articles shows no count. **History**
+Collections include articles in Trash in their counts.
+
+Under **Unread**, **History** Collections always stay in the sidebar without a count.
+Open one to see the articles you visited and then marked as unread.
 
 Xaga starts with **All**. With **Keep main window state between launches** on, it
 starts with your last choice when it restores your last view. On macOS, the

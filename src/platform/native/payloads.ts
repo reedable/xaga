@@ -489,7 +489,7 @@ const CountsSchema = z.object({
   unreadCount: CountSchema,
   savedCount: CountSchema,
 });
-export const HistoryCountsSchema = z.array(CountsSchema);
+export const HistoryCountsSchema = z.array(CountSchema);
 export const TagCountsSchema = z.array(CountsSchema.extend({ id: z.string() }));
 
 export const AddedFeedSchema = z.object({

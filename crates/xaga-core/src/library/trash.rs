@@ -255,13 +255,13 @@ fn move_file(source: &Path, destination: &Path, token: Option<WriteToken>) -> io
 }
 
 #[cfg(unix)]
-fn same_file(a: &Metadata, b: &Metadata) -> bool {
+pub(super) fn same_file(a: &Metadata, b: &Metadata) -> bool {
     use std::os::unix::fs::MetadataExt as _;
     a.dev() == b.dev() && a.ino() == b.ino()
 }
 
 #[cfg(not(unix))]
-fn same_file(_a: &Metadata, _b: &Metadata) -> bool {
+pub(super) fn same_file(_a: &Metadata, _b: &Metadata) -> bool {
     false
 }
 
@@ -384,7 +384,7 @@ pub(crate) struct PendingDeletion {
     _legacy_annotation_ids: Vec<String>,
 }
 
-fn deletion_journal(library: &Path, id: &str) -> PathBuf {
+pub(crate) fn deletion_journal(library: &Path, id: &str) -> PathBuf {
     trash_journal_dir(library).join(format!("{id}.delete"))
 }
 

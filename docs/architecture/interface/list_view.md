@@ -317,6 +317,12 @@ Each result is ordered by the article’s latest qualifying visit. History
 Collections follow the collection filter, so Unread lists visited articles that were
 marked unread again. The library filter's words apply to the History Collection like any other filter.
 
+Under All with no library filter, a Collection also lists its articles that are in
+Trash, with **In Trash** on the row, as other lists show an article moved while they
+are open. Opening one offers **Restore**, and Mark All Read skips it. Unread, Saved,
+and the library filter leave out articles in Trash. Emptying Trash takes an article
+out of History.
+
 Opening a History Collection or shortcut changes the browsing view. Opening an
 article from it preserves that origin on the route, including during saved
 Back/Forward traversal. That origin suppresses recording even if the sidebar
@@ -324,14 +330,15 @@ selection changes before the article finishes opening. An in-article link opens
 its destination as an ordinary visit. Saved traversal resolves local identities
 and skips missing or trashed targets. The saved cursor carries across launches.
 
-Each visit records the article view last shown during it. Switching views updates
-the visit recorded for the open article. An article opened from a History
+Each visit records the article view shown. Switching views in the open article
+records another visit, at the time of the switch, so the article is listed at that
+time in that view. An article opened from a History
 Collection, including from its saved startup list, starts in the view of the visit
 that places it there, so two Collections can open it in different views. A visit
 without a view uses the default. Switching views in an article opened from History
-changes its Back/Forward destination and leaves the saved visit unchanged. A
-displayed Collection keeps its rows; opening one uses a view saved since the list
-was read.
+changes its Back/Forward destination and records no visit. A displayed Collection
+keeps its rows; opening one uses a view recorded since the list was read. See
+[Reading History](../library/library_layout.md#reading-history) for the saved file.
 
 Settings **Clear History…** clears saved visits and Back/Forward destinations and
 keeps the current view open. **Clear Website Data…** clears the separate browser

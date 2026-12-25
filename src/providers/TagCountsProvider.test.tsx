@@ -22,7 +22,10 @@ const platform = vi.hoisted(() => {
   };
 });
 const sink = vi.hoisted(() => ({ pushError: vi.fn() }));
-const filter = vi.hoisted(() => ({ countKind: "saved" as CountKind | null }));
+const filter = vi.hoisted(() => ({
+  countKind: "saved" as CountKind | null,
+  countAll: false,
+}));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => platform }));
 vi.mock("../hooks/useErrorSink", () => ({ useErrorSink: () => sink }));
 vi.mock("../hooks/useCollectionFilter", () => ({
@@ -53,6 +56,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   counts = undefined;
   filter.countKind = "saved";
+  filter.countAll = false;
   platform.countTags.mockResolvedValue([
     { id: "research", unreadCount: 1, savedCount: 4 },
   ]);
@@ -79,9 +83,17 @@ it("counts every Tag in one request and again after a change", async () => {
   expect(counts?.size).toBe(0);
 });
 
-it("makes no request under All and keeps the last counts", async () => {
-  await render();
+it("counts under All", async () => {
   filter.countKind = null;
+  filter.countAll = true;
+  await render();
+  expect(platform.countTags).toHaveBeenCalledOnce();
+  expect(counts?.size).toBe(1);
+});
+
+it("makes no request under a library filter and keeps the last counts", async () => {
+  await render();
+  filter.countKind = "match";
   await render();
   expect(platform.countTags).toHaveBeenCalledOnce();
   expect(counts?.size).toBe(1);

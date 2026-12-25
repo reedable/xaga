@@ -1,5 +1,7 @@
 import {
+  libraryFilter,
   selectFilter,
+  shareAction,
   articleButton,
   control,
   expect,
@@ -110,4 +112,54 @@ test("resumes from the saved Back and Forward position in a fresh window", async
   await startCapture(restartedAgain);
   await control(restartedAgain, "button", "back").click();
   await expectArticle(restartedAgain, garden);
+});
+
+test("All keeps an article in Trash in History, and every filter leaves it out", async ({
+  page,
+}) => {
+  const settings = await openSettings(page);
+  await control(settings, "switch", "reading-history").check();
+  await startCapture(page);
+  await selectFilter(page, "all");
+  // Unread and Saved, so that only being in Trash can keep it out of a filter.
+  await openArticle(page, garden);
+  await shareAction(page, "toggle-read");
+  await openArticle(page, water);
+  await chooseToday(page);
+  const rows = page.getByTestId("entity-list-scroller").getByRole("button");
+  const row = articleButton(page, garden);
+  const label = row.getByTestId("article-in-trash");
+  for (const filter of ["unread", "saved", "all"] as const) {
+    await selectFilter(page, filter);
+    await expect(row).toBeVisible();
+  }
+  await openArticle(page, garden);
+  await shareAction(page, "move-article-to-trash");
+  const restore = control(page, "button", "restore-article");
+  await expect(restore).toBeVisible();
+  await openArticle(page, water);
+
+  for (const filter of ["unread", "saved"] as const) {
+    await selectFilter(page, filter);
+    await expect(row).toHaveCount(0);
+  }
+  await selectFilter(page, "all");
+  await expect(rows).toHaveCount(2);
+  await expect(label).toBeVisible();
+  await expect(
+    page
+      .locator("[data-collection-count]")
+      .and(page.locator('[data-collection-count="2"]'))
+  ).not.toHaveCount(0);
+  await row.click();
+  await expectArticle(page, garden);
+  await expect(restore).toBeVisible();
+
+  await libraryFilter(page).fill("garden");
+  await expect(row).toHaveCount(0);
+  await libraryFilter(page).fill("");
+  await expect(label).toBeVisible();
+  await restore.click();
+  await expect(row).toBeVisible();
+  await expect(label).toHaveCount(0);
 });

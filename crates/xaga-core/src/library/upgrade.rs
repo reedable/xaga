@@ -636,6 +636,36 @@ async fn retire_smart_folder_criteria(
     }
 }
 
+/// Reading History moved from one file per visit to a single file in 0.32.
+async fn convert_history_visits(
+    dir: &Path,
+    source: Option<library::LibraryVersion>,
+    target: library::LibraryVersion,
+    report: &mut UpgradeReport,
+) {
+    let version = library::LibraryVersion::new(0, 32);
+    if !report.errors.is_empty()
+        || target < version
+        || source.is_some_and(|source| source >= version)
+    {
+        return;
+    }
+    let library = dir.to_owned();
+    let result = tokio::task::spawn_blocking(move || {
+        library::reading_history::convert_visit_files(&library)
+    })
+    .await
+    .map_err(std::io::Error::other)
+    .and_then(|result| result);
+    match result {
+        Ok(true) => report.converted += 1,
+        Ok(false) => {}
+        Err(error) => report
+            .errors
+            .push(format!("Reading History: {error}; rerun library upgrade")),
+    }
+}
+
 fn migrate_resource_reference(root: &Path, id: &str, lock: &FileLock) -> Result<bool, Error> {
     let Some(path) = library::resolve_entry_path_sync(root, id)? else {
         return Ok(false);
@@ -735,6 +765,7 @@ pub async fn upgrade_library(
         }
         migrate_resource_references(dir, lock, source_version, target, &mut report).await;
         retire_smart_folder_criteria(dir, lock, source_version, target, &mut report).await;
+        convert_history_visits(dir, source_version, target, &mut report).await;
         if report.errors.is_empty() {
             if let Err(error) = complete_upgrade(dir, target, upgrade) {
                 report
@@ -2622,6 +2653,62 @@ mod smart_folder_criteria_tests {
                 .unwrap()
                 .format_version(),
             Some(target)
+        );
+    }
+}
+
+#[cfg(test)]
+mod reading_history_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn upgrade_to_0_32_moves_visits_to_one_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let target = library::LibraryVersion::new(0, 32);
+        let lock = library::open(root, library::LibraryVersion::new(0, 31))
+            .unwrap()
+            .unwrap();
+        let history = root.join(library::METADATA_SUBDIR).join("reading-history");
+        let folder = history.join("visits");
+        for (visit, contents) in [
+            (
+                "a1b2c3d4e5f6/1798140671881204.visit",
+                r#"{"articleView":"reader"}"#,
+            ),
+            ("a1b2c3d4e5f6/1798140604123456.visit", ""),
+            (
+                "0123456789ab/1798140604123457.visit",
+                r#"{"articleView":"summary"}"#,
+            ),
+            ("0123456789ab/1798140604123458.visit", "damaged"),
+            // Neither of these is a visit to an article.
+            ("0123456789ab/notes.txt", ""),
+            ("another/1798140604123456.visit", ""),
+        ] {
+            let path = folder.join(visit);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, contents).unwrap();
+        }
+
+        faults()
+            .lock()
+            .unwrap()
+            .insert((folder.clone(), "history_converted".into()));
+        let failed = upgrade_library(root, &lock, target, |_| {}).await;
+        assert_eq!(failed.errors.len(), 1, "{failed:?}");
+        assert!(folder.is_dir());
+        let upgraded = upgrade_library(root, &lock, target, |_| {}).await;
+        assert!(upgraded.errors.is_empty(), "{upgraded:?}");
+        assert_eq!(upgraded.converted, 1);
+        assert!(!folder.exists());
+        assert_eq!(
+            fs::read_to_string(history.join("visits.log")).unwrap(),
+            "xaga-history\n\
+             1798140604123456 a1b2c3d4e5f6\n\
+             1798140604123457 0123456789ab S\n\
+             1798140604123458 0123456789ab\n\
+             1798140671881204 a1b2c3d4e5f6 R"
         );
     }
 }
