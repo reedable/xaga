@@ -32,7 +32,7 @@ Code: `crates/xaga-core/src/embeddings/db/filter.rs`,
   table and when an upgrade rewrites color and tags in place. It names only
   columns and constants. Deriving the column with `merge_insert` is estimated to
   take minutes at design scale; see
-  [Smart Folder shortcut counts](../runtime/design_scale.md#smart-folder-shortcut-counts).
+  [Smart Folder favorite counts](../runtime/design_scale.md#smart-folder-favorite-counts).
 - Code review checks that no filter text is written outside the module. Tests may
   write fixed filter text to set up a fixture or to measure LanceDB's own update
   API.

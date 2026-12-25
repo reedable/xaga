@@ -70,7 +70,7 @@ failure, run `npm run test:browser -- --max-failures=1`.
 ## Coverage
 
 `e2e/article-drawer.spec.ts` checks narrow and wide navigation, Entry reselection,
-annotation/shortcut/URL activation, history, responsive boundaries and font
+annotation/favorite/URL activation, history, responsive boundaries and font
 scaling, column resizing, toolbar access, nested dismissal, virtualized focus
 return, and retained reader DOM, document, scroll, and Find state. The native
 `cargo test -p xaga --test main_window_layout --locked` fixture checks Cocoa's
@@ -110,7 +110,7 @@ frames within a wall-clock recording window.
   comment, and revisiting its highlighted passage through Saved.
 - Browsing Topic matches through the collection
   selector when the responsive layout hides the sidebar.
-- Pinning and unpinning an article while preserving the reading context, followed
+- Adding an article to Favorites and removing it while preserving the reading context, followed
   by arrow-key navigation through the open list.
 - Resetting after edits and restoring the initial dataset, navigation, filters,
   and sidebar expansion.
@@ -210,7 +210,7 @@ the default dataset. Sticky group geometry and organization are covered separate
 themes, that the panel does not take focus at launch and that Escape keeps it, Tab
 navigation, clearing, selecting a collection, hiding the sidebar, header match counts, name highlighting, and short windows with root
 text scaling. The suite also checks that Unread combines with the
-name filter, prunes nested shortcuts, responds to read-status changes, and retains the
+name filter, prunes nested favorites, responds to read-status changes, and retains the
 open Topic and reader, and that Saved and Unread replace each other. The document
 indexing workflow verifies that disabling indexing keeps the choice, removes counts,
 and hides no Feed. Read-only workflows verify that filtering remains usable without
@@ -223,7 +223,7 @@ It covers tall/compact resizing, root text scaling, both themes, and forward and
 reverse Tab traversal across virtual rows without trapping focus at the boundaries.
 The existing `sidebar-height` fixture supplies the long list. Component tests use
 a layout-free Virtuoso mock for row interactions; browser tests exercise the real
-virtualizer. Shortcuts remains a nonvirtual nested tree, covered by the sticky
+virtualizer. Favorites remains a nonvirtual nested tree, covered by the sticky
 group and height suites.
 
 `e2e/sidebar-filter.spec.ts` checks keyboard entry to the filter panel and arrow-key selection. It checks that each choice filters, counts, and orders collections and
@@ -279,13 +279,13 @@ native persistence or the creation journal.
 
 ## Sticky group headings
 
-`e2e/shortcut-sticky.spec.ts` covers nested sticky geometry and release at sibling
+`e2e/favorite-sticky.spec.ts` covers nested sticky geometry and release at sibling
 and root boundaries, single-line truncated labels after renaming, font scaling, column resizing, layout
 resizing, the outermost-five-level cap, both motion preferences, temporary filter
 expansion, keyboard traversal, count accessibility, actions, group creation,
 renaming, moving, drag and drop, removal with child promotion, and read-only use.
 The `sidebar-sticky` capture scenario owns the grouped data; the same fixture can
-be selected with `fixture=shortcut-groups` alongside a read-only scenario.
+be selected with `fixture=favorite-groups` alongside a read-only scenario.
 Capture group edits validate and commit the in-memory tree atomically; they do
 not establish native IPC, file persistence, or core validation correctness.
 
@@ -293,7 +293,7 @@ The fixed-cap short-window screenshot records a known limitation, not an
 accessibility pass: enough sticky headings can cover the list viewport. To see
 it interactively, start the capture server, open `/?scenario=sidebar-sticky`, set
 the browser viewport height to `15rem` at the default root font size, and scroll within the
-Five branch until its shortcuts reach the top. The test attaches heading
+Five branch until its favorites reach the top. The test attaches heading
 measurements and `fixed-cap-short-window.png`. No adaptive overflow policy is
 implemented. Native WebKit rendering and focus require separate checks.
 

@@ -1,5 +1,5 @@
 import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
-import { usePins } from "./PinsContext";
+import { useFavorites } from "./FavoritesContext";
 import {
   useCallback,
   useEffect,
@@ -29,27 +29,30 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
       typeof update === "function" ? update(previous ?? []) : update
     );
   }, []);
-  const { pins, setPin } = usePins();
+  const { favorites, setFavorite } = useFavorites();
   const topics = useMemo(
     () =>
       (rawTopics ?? []).map((value) => ({
         ...value,
-        isPinned: pins.some(
-          (pin) => pin.type === "topic" && pin.id === value.id
+        isFavorite: favorites.some(
+          (favorite) => favorite.type === "topic" && favorite.id === value.id
         ),
       })),
-    [rawTopics, pins]
+    [rawTopics, favorites]
   );
 
-  const pinnedTopicIds = useMemo(
-    () => pins.flatMap((pin) => (pin.type === "topic" ? [pin.id] : [])),
-    [pins]
+  const favoriteTopicIds = useMemo(
+    () =>
+      favorites.flatMap((favorite) =>
+        favorite.type === "topic" ? [favorite.id] : []
+      ),
+    [favorites]
   );
-  const setTopicPinned = useCallback(
-    (id: string, pinned: boolean) => {
-      void setPin({ type: "topic", id }, pinned).catch(pushError);
+  const setTopicFavorite = useCallback(
+    (id: string, favorited: boolean) => {
+      void setFavorite({ type: "topic", id }, favorited).catch(pushError);
     },
-    [setPin, pushError]
+    [setFavorite, pushError]
   );
 
   const refreshTopics = useCallback(async () => {
@@ -87,11 +90,11 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
     () => ({
       topics: indexing ? topics : [],
       hasLoaded: rawTopics !== undefined,
-      pinnedTopicIds,
+      favoriteTopicIds,
       setTopics,
-      setTopicPinned,
+      setTopicFavorite,
     }),
-    [indexing, topics, rawTopics, pinnedTopicIds, setTopics, setTopicPinned]
+    [indexing, topics, rawTopics, favoriteTopicIds, setTopics, setTopicFavorite]
   );
 
   return (

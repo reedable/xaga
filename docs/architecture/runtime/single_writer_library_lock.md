@@ -233,12 +233,12 @@ without creating a runtime writer or enabling ordinary write commands. Existing
 readers remain possible, so the confirmation tells users to close library users. See the
 [upgrade contract](../../library_upgrade.md) and [crash ordering](crash_consistency.md#article-reading-state-and-explicit-library-upgrades).
 
-### Central pins
+### Favorites
 
-The library writer also owns `pins.yaml`. Every pin mutation, regardless of target
+The library writer also owns `favorites.yaml`. Every favorite mutation, regardless of target
 type, uses the same Interactive lane and atomically replaces the complete store.
-It drains at shutdown. Pinning no longer writes entry tags, Topic tags, or Feed
-categories. Generic `set_pin` and the existing entity pin commands all pass the
+It drains at shutdown. Changing a favorite never writes entry tags, Topic tags, or Feed
+categories. Generic `set_favorite` and the existing entity favorite commands all pass the
 central read-only check and require a writer. The offline converter holds the
 library lock while committing central membership before stripping legacy markers;
 its migration-specific file writes belong to the shared core converter.

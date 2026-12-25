@@ -96,7 +96,7 @@ for (const theme of ["light", "dark"] as const) {
     await addFromSidebar(page, "add-feed");
     await expect(control(page, "textbox", "feed-url")).toBeVisible();
     await page.keyboard.press("Escape");
-    for (const section of ["SHORTCUTS", "TOPICS", "FEEDS", "SITES", "TAGS"]) {
+    for (const section of ["FAVORITES", "TOPICS", "FEEDS", "SITES", "TAGS"]) {
       await chooseList(page, section);
       await expect(
         control(page, "list", `sidebar-${section.toLowerCase()}-list`)
@@ -129,15 +129,15 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("all-collapsed state defaults to Shortcuts in compact mode without changing saved selection on resize", async ({
+test("all-collapsed state defaults to Favorites in compact mode without changing saved selection on resize", async ({
   page,
 }) => {
   await startCapture(page);
-  await control(page, "button", "sidebar-shortcuts-toggle").click();
+  await control(page, "button", "sidebar-favorites-toggle").click();
   await page.setViewportSize({ width: 1440, height: 480 });
-  await expect(control(page, "list", "sidebar-shortcuts-list")).toBeVisible();
+  await expect(control(page, "list", "sidebar-favorites-list")).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const section of ["shortcuts", "topics", "feeds", "sites", "tags"]) {
+  for (const section of ["favorites", "topics", "feeds", "sites", "tags"]) {
     await expect(
       control(page, "button", `sidebar-${section}-toggle`)
     ).toHaveAttribute("aria-pressed", "false");
@@ -184,9 +184,9 @@ test("long lists and depth five and twenty-four remain scrollable in compact mod
   await page.goto("/?scenario=sidebar-height");
   await waitForCaptureReady(page);
   await expect(selector(page)).toBeVisible();
-  const shortcuts = control(page, "list", "sidebar-shortcuts-list");
+  const favorites = control(page, "list", "sidebar-favorites-list");
   for (const title of ["Collection 39", "Collection 79"]) {
-    const target = shortcuts.getByRole("button", { name: title, exact: true });
+    const target = favorites.getByRole("button", { name: title, exact: true });
     await target.scrollIntoViewIfNeeded();
     await target.focus();
     await expect(target).toBeFocused();

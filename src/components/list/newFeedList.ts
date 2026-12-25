@@ -23,13 +23,16 @@ const entry = z.object({
   isUnread: z.boolean().optional(),
   isSaved: z.boolean(),
   isTrashed: z.boolean().optional(),
+  isFavorite: z.boolean().optional(),
+  // Lists saved by versions before 0.33 name `isFavorite` this.
   isPinned: z.boolean().optional(),
   color: z.string().optional(),
 });
 const savedList = z.array(
-  entry.transform(({ description, ...saved }) => ({
+  entry.transform(({ description, isPinned, ...saved }) => ({
     ...saved,
     summary: saved.summary ?? description,
+    isFavorite: saved.isFavorite ?? isPinned,
   }))
 );
 

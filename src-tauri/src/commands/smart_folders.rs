@@ -2,7 +2,7 @@ use crate::{AppState, error::AppError};
 use tauri::State;
 use xaga_core::{
     events::DomainEvent,
-    pins::PinTarget,
+    favorites::FavoriteTarget,
     smart_folders::{self, Evaluation, SmartFolder, SmartFolderEdit},
 };
 
@@ -18,7 +18,7 @@ pub async fn edit_smart_folder(
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let writer = super::require_writer(&state)?;
-    let pinned = match &edit {
+    let favorited = match &edit {
         SmartFolderEdit::Create { .. } => Some(true),
         SmartFolderEdit::Delete { .. } => Some(false),
         SmartFolderEdit::Save { .. } => None,
@@ -26,12 +26,12 @@ pub async fn edit_smart_folder(
     let id = edit.id().to_string();
     let result = writer.edit_smart_folder(edit).await;
     // A failed two-store change may have saved one of them, so always announce it.
-    if let Some(pinned) = pinned {
+    if let Some(favorited) = favorited {
         crate::events::emit_domain(
             &app,
-            DomainEvent::PinChanged {
-                target: PinTarget::SmartFolder { id },
-                pinned,
+            DomainEvent::FavoriteChanged {
+                target: FavoriteTarget::SmartFolder { id },
+                favorited,
             },
         );
     }

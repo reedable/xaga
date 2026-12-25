@@ -16,8 +16,8 @@ test.beforeEach(async ({ page }) => {
   await startCapture(page);
 });
 
-function folderShortcut(page: Page) {
-  return control(page, "list", "sidebar-shortcuts-list").getByTestId(
+function folderFavorite(page: Page) {
+  return control(page, "list", "sidebar-favorites-list").getByTestId(
     "smart-folder"
   );
 }
@@ -44,7 +44,7 @@ async function chooseReadStatus(page: Page, value: string) {
 }
 
 async function folderAction(page: Page, action: string) {
-  await folderShortcut(page).click({ button: "right" });
+  await folderFavorite(page).click({ button: "right" });
   await page.getByTestId(action).click();
 }
 
@@ -54,7 +54,7 @@ test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
   await expect(dialog).toBeHidden();
 
   await selectFilter(page, "unread");
-  await folderShortcut(page).click();
+  await folderFavorite(page).click();
   // Opening a collection never changes the filter.
   await expectFilter(page, "unread");
   await selectFilter(page, "all");
@@ -70,10 +70,10 @@ test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
   await control(page, "button", "all-items").click();
   await expectFilter(page, "all");
 
-  await folderShortcut(page).click();
+  await folderFavorite(page).click();
   await folderAction(page, "remove-node");
   await control(page, "button", "confirm-delete").click();
-  await expect(folderShortcut(page)).toHaveCount(0);
+  await expect(folderFavorite(page)).toHaveCount(0);
   await expect(control(page, "button", "all-items")).toHaveAttribute(
     "aria-current",
     "true"
@@ -108,7 +108,7 @@ test("Topics and Tags match all or at least one of the selected", async ({
     ).toBeChecked();
     await control(dialog, "button", "save").click();
     await expect(dialog).toBeHidden();
-    await folderShortcut(page).click();
+    await folderFavorite(page).click();
     await selectFilter(page, "all");
     await expect(rows).toHaveCount(0);
 
@@ -126,7 +126,7 @@ test("Topics and Tags match all or at least one of the selected", async ({
     await control(page.getByRole("dialog"), "button", "cancel").click();
     await folderAction(page, "remove-node");
     await control(page, "button", "confirm-delete").click();
-    await expect(folderShortcut(page)).toHaveCount(0);
+    await expect(folderFavorite(page)).toHaveCount(0);
   }
 });
 
@@ -134,7 +134,7 @@ test("Saved keeps uncolored tagged articles and annotations in a Smart Folder", 
   page,
 }) => {
   await control(await openCreation(page), "button", "save").click();
-  await folderShortcut(page).click();
+  await folderFavorite(page).click();
   const list = page.getByTestId("entity-list-scroller");
   const tagged = list.getByRole("button", {
     name: /^A garden for every season/,
@@ -159,7 +159,7 @@ test("deleting a referenced Tag removes it from the folder's criteria", async ({
   const dialog = await openCreation(page);
   await choose(page, "tagIds", "Outdoors");
   await control(dialog, "button", "save").click();
-  await folderShortcut(page).click();
+  await folderFavorite(page).click();
 
   await control(page, "button", "sidebar-tags-toggle").click();
   const tags = control(page, "list", "sidebar-tags-list");
@@ -174,7 +174,7 @@ test("deleting a referenced Tag removes it from the folder's criteria", async ({
   await control(confirmation, "button", "confirm-delete").click();
 
   await expect(page.getByTestId("smart-folder-error")).toHaveCount(0);
-  await control(page, "button", "sidebar-shortcuts-toggle").click();
+  await control(page, "button", "sidebar-favorites-toggle").click();
   await expect(page.getByTestId("smart-folder-count-unavailable")).toHaveCount(
     0
   );
@@ -190,7 +190,7 @@ test("Back skips a history entry for a removed Smart Folder", async ({
   page,
 }) => {
   await control(await openCreation(page), "button", "save").click();
-  await folderShortcut(page).click();
+  await folderFavorite(page).click();
   const rows = page.getByTestId("entity-list-scroller").getByRole("button");
   await rows.first().click();
   await control(page, "button", "all-items").click();
@@ -228,7 +228,7 @@ test("turning off indexing leaves an open Smart Folder", async ({
   context,
 }) => {
   await control(await openCreation(page), "button", "save").click();
-  await folderShortcut(page).click();
+  await folderFavorite(page).click();
 
   const settings = await context.newPage();
   await settings.goto("/?window=settings");
@@ -254,14 +254,14 @@ test("the add menu also creates a Folder", async ({ page }) => {
 test("the unread count follows reading status", async ({ page }) => {
   await control(await openCreation(page), "button", "save").click();
   await selectFilter(page, "unread");
-  const row = folderShortcut(page).locator(
+  const row = folderFavorite(page).locator(
     "xpath=ancestor::*[.//*[@data-collection-count]][1]"
   );
   const count = row.locator("[data-collection-count]").first();
   await expect(count).toBeVisible();
   const before = await count.textContent();
 
-  await folderShortcut(page).click();
+  await folderFavorite(page).click();
   await page
     .getByTestId("entity-list-scroller")
     .getByRole("button")
@@ -273,7 +273,7 @@ test("the unread count follows reading status", async ({ page }) => {
 test("a favorite's menu keeps its items as it fades out", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await control(await openCreation(page), "button", "save").click();
-  await folderShortcut(page).click({ button: "right" });
+  await folderFavorite(page).click({ button: "right" });
   await expect(page.getByTestId("remove-node")).toBeVisible();
   const { open, fading } = await page.evaluate(async () => {
     const items = () =>

@@ -700,26 +700,26 @@ impl LibraryWriter {
             .await
     }
 
-    pub async fn organize_pins(
+    pub async fn organize_favorites(
         &self,
-        edit: crate::pins::PinEdit,
-    ) -> Result<crate::pins::Pins, WriterError> {
+        edit: crate::favorites::FavoriteEdit,
+    ) -> Result<crate::favorites::Favorites, WriterError> {
         let (resp, rx) = oneshot::channel();
-        self.submit(Tier::Interactive, Op::OrganizePins { edit, resp }, rx)
+        self.submit(Tier::Interactive, Op::OrganizeFavorites { edit, resp }, rx)
             .await
     }
 
-    /// Replace pins on merged tags with one on the survivor; repeatable.
-    pub(crate) async fn merge_tag_pins(
+    /// Replace favorites on merged tags with one on the survivor; repeatable.
+    pub(crate) async fn merge_tag_favorites(
         &self,
         source: String,
         destination: String,
         survivor: String,
-    ) -> Result<crate::pins::Pins, WriterError> {
+    ) -> Result<crate::favorites::Favorites, WriterError> {
         let (resp, rx) = oneshot::channel();
         self.submit(
             Tier::Interactive,
-            Op::MergeTagPins {
+            Op::MergeTagFavorites {
                 source,
                 destination,
                 survivor,
@@ -749,26 +749,27 @@ impl LibraryWriter {
         .await
     }
 
-    pub async fn set_pin(
+    pub async fn set_favorite(
         &self,
-        target: crate::pins::PinTarget,
-        pinned: bool,
-    ) -> Result<crate::pins::Pins, WriterError> {
-        self.set_pin_with_placement(target, pinned, None).await
+        target: crate::favorites::FavoriteTarget,
+        favorited: bool,
+    ) -> Result<crate::favorites::Favorites, WriterError> {
+        self.set_favorite_with_placement(target, favorited, None)
+            .await
     }
 
-    pub async fn set_pin_with_placement(
+    pub async fn set_favorite_with_placement(
         &self,
-        target: crate::pins::PinTarget,
-        pinned: bool,
-        placement: Option<crate::pins::PinPlacement>,
-    ) -> Result<crate::pins::Pins, WriterError> {
+        target: crate::favorites::FavoriteTarget,
+        favorited: bool,
+        placement: Option<crate::favorites::FavoritePlacement>,
+    ) -> Result<crate::favorites::Favorites, WriterError> {
         let (resp, rx) = oneshot::channel();
         self.submit(
             Tier::Interactive,
-            Op::SetPin {
+            Op::SetFavorite {
                 target,
-                pinned,
+                favorited,
                 placement,
                 resp,
             },

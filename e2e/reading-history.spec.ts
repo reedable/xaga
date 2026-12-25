@@ -63,21 +63,21 @@ test("records successful opens after opt-in and leaves visit order unchanged whe
   await expect(rows.getByRole("button").first()).toHaveAccessibleName(
     new RegExp(`^${water} `)
   );
-  // The row's menu adds its shortcut, as other collection rows do.
+  // The row's menu adds its favorite, as other collection rows do.
   const today = control(page, "button", "history:today");
   await today.click({ button: "right" });
   await expect(page.getByRole("menuitem")).toHaveCount(1);
-  await control(page, "menuitem", "collection-shortcut").click();
-  await page.getByTestId("shortcut-location").selectOption("root");
-  await control(page, "button", "save-shortcut").click();
+  await control(page, "menuitem", "collection-favorite").click();
+  await page.getByTestId("favorite-location").selectOption("root");
+  await control(page, "button", "save-favorite").click();
   await expect(today).toBeFocused();
-  await control(page, "button", "sidebar-shortcuts-toggle").click();
-  const shortcut = control(page, "button", "shortcut:history:today");
-  await expect(shortcut).toBeVisible();
+  await control(page, "button", "sidebar-favorites-toggle").click();
+  const favorite = control(page, "button", "favorite:history:today");
+  await expect(favorite).toBeVisible();
   await enabled.uncheck();
-  await expect(shortcut).toHaveCount(0);
+  await expect(favorite).toHaveCount(0);
   await enabled.check();
-  await expect(shortcut).toBeVisible();
+  await expect(favorite).toBeVisible();
   await enabled.uncheck();
   await expect(clear).toBeEnabled();
   await clear.click();

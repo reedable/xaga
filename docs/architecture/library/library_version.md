@@ -119,20 +119,20 @@ and a Feed-local deletion marker. The explicit upgrade advances the manifest
 through the shared converter. Existing articles remain in their current
 locations.
 
-## Smart Folder shortcuts in 0.24
+## Smart Folder favorites in 0.24
 
 The 0.24 format adds the `smart-folder` target to `pins.yaml` and the
-[Smart Folder journal](pins.md#smart-folder-shortcuts-024). The explicit upgrade
+[Smart Folder journal](favorites.md#smart-folder-favorites-024). The explicit upgrade
 advances the manifest through the shared converter without rewriting saved
-records. A Smart Folder definition saved by an earlier format has no shortcut,
+records. A Smart Folder definition saved by an earlier format has no favorite,
 and the upgrade does not add one.
 
-## Tag shortcuts in 0.25
+## Tag favorites in 0.25
 
 The 0.25 format adds the `tag` target to `pins.yaml`; see
-[Tag shortcuts](pins.md#tag-shortcuts-025). The explicit upgrade advances the
+[Tag favorites](favorites.md#tag-favorites-025). The explicit upgrade advances the
 manifest through the shared converter without rewriting saved records. Existing
-tags have no shortcut, and the upgrade does not add one. Older applications
+tags have no favorite, and the upgrade does not add one. Older applications
 cannot edit a 0.25 library; their version mismatch selects read-only mode.
 
 ## Reading History in 0.24
@@ -216,6 +216,15 @@ the library version and leaves existing Feed files readable. Feed writes preserv
 the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
 index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).
+
+## Favorites file in 0.33
+
+`metadata/favorites.yaml` replaces `metadata/pins.yaml`, and its top-level key is
+`favorites` instead of `pins`. Entries, folders, and their order are unchanged; see
+[Library favorites store](favorites.md). The explicit upgrade writes the complete new
+file, then deletes the old one, so an interrupted upgrade can run again. A library
+without `pins.yaml` gets no new file. An invalid `pins.yaml` is kept and leaves the
+upgrade pending.
 
 ## Feed descriptions in 0.33
 

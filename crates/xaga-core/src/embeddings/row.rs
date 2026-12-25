@@ -4,11 +4,11 @@
 //! indexing consumer builds LanceDB rows from queued `Entry`, `Article`, `Topic`, and `Feed`
 //! values. An `Entry` carries metadata alone; an `Article` also carries its body and annotations.
 //!
-//! Reading state, color markings, and derived pin state have dedicated columns.
+//! Reading state, color markings, and derived favorite state have dedicated columns.
 
 use sha2::Digest;
 
-use crate::types::{Article, Entry, Feed, Kind, Pinnable, Topic};
+use crate::types::{Article, Entry, Favoritable, Feed, Kind, Topic};
 
 use super::db::EmbeddingEntry;
 
@@ -62,7 +62,7 @@ struct RowFields {
 
 impl EmbeddingEntry {
     fn from_entity(
-        entity: &impl Pinnable,
+        entity: &impl Favoritable,
         kind: Kind,
         embed_text: &str,
         vector: Option<Vec<f32>>,
@@ -87,7 +87,7 @@ impl EmbeddingEntry {
             // Feed membership is set from the `.atom` files, never from the entity.
             feeds: Vec::new(),
             is_unread: fields.is_unread,
-            is_pinned: entity.is_pinned(),
+            is_favorite: entity.is_favorite(),
             is_trashed: fields.is_trashed,
             vector,
         }
@@ -174,7 +174,7 @@ mod tests {
 
     fn assert_common_fields(
         row: &EmbeddingEntry,
-        entity: &impl Pinnable,
+        entity: &impl Favoritable,
         kind: Kind,
         embed_text: &str,
         vector: Option<&[f32]>,
@@ -185,7 +185,7 @@ mod tests {
         assert_eq!(row.created_at, entity.created_at());
         assert_eq!(row.summary, entity.summary().unwrap_or_default());
         assert_eq!(row.checksum, checksum(entity.title(), embed_text));
-        assert_eq!(row.is_pinned, entity.is_pinned());
+        assert_eq!(row.is_favorite, entity.is_favorite());
         assert_eq!(row.vector.as_deref(), vector);
         assert!(row.reference.is_empty());
         assert!(row.topics.is_empty());
@@ -210,7 +210,7 @@ mod tests {
                 summary: None,
                 tags: crate::domain::TagValues::Known(vec!["Readable tag".into()]),
                 is_unread: true,
-                is_pinned: true,
+                is_favorite: true,
                 color: Some("blue".into()),
             },
             content: "Article body".into(),
@@ -246,7 +246,7 @@ mod tests {
             updated_at: Some("updated".into()),
             summary: Some("Topic summary".into()),
             threshold: None,
-            is_pinned: true,
+            is_favorite: true,
             entry_count: 1,
             unread_count: 1,
             saved_count: 0,
@@ -272,7 +272,7 @@ mod tests {
             created_at: "created".into(),
             updated_at: None,
             summary: Some("Feed summary".into()),
-            is_pinned: false,
+            is_favorite: false,
             entry_count: 1,
             unread_count: 1,
             saved_count: 0,

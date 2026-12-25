@@ -121,10 +121,10 @@ async fn save_topic_from_snapshot(
         Some(raw) => crate::md::parse_indexed(raw, &path)?.0.created_at,
         None => Utc::now().to_rfc3339(),
     };
-    let is_pinned = crate::pins::Pins::read(library_dir)
+    let is_favorite = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?
-        .contains(&crate::pins::PinTarget::Topic { id: id.into() });
+        .contains(&crate::favorites::FavoriteTarget::Topic { id: id.into() });
 
     let updated_at = Utc::now().to_rfc3339();
 
@@ -135,7 +135,7 @@ async fn save_topic_from_snapshot(
         updated_at: Some(updated_at),
         summary: Some(summary.to_string()),
         threshold,
-        is_pinned,
+        is_favorite,
         entry_count: 0,
         unread_count: 0,
         saved_count: 0,
@@ -182,10 +182,10 @@ pub async fn read_topic_with_writer(
         fm,
         body,
     });
-    topic.is_pinned = crate::pins::Pins::read(library_dir)
+    topic.is_favorite = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?
-        .contains(&crate::pins::PinTarget::Topic { id: id.into() });
+        .contains(&crate::favorites::FavoriteTarget::Topic { id: id.into() });
     Ok(topic)
 }
 
@@ -246,12 +246,12 @@ pub async fn list_topics_with_writer(
     )
     .await;
 
-    let pins = crate::pins::Pins::read(library_dir)
+    let favorites = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?;
-    let pin_targets: std::collections::HashSet<_> = pins.targets().into_iter().collect();
+    let favorite_targets: std::collections::HashSet<_> = favorites.targets().into_iter().collect();
     for topic in &mut topics {
-        topic.is_pinned = pin_targets.contains(&crate::pins::PinTarget::Topic {
+        topic.is_favorite = favorite_targets.contains(&crate::favorites::FavoriteTarget::Topic {
             id: topic.id.clone(),
         });
     }

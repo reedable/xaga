@@ -31,8 +31,8 @@ backend refusal remains authoritative if a residual request reaches it.
 Add Feed can retain a saved subscription when the first refresh fails. The
 command returns the saved Feed ID with the failure, and a retry refreshes that
 ID using its saved address. The form retains the ID across later name or
-shortcut failures so it can resume the unfinished step. Adding or renaming a
-Feed returns the committed Feed even when reading shortcut state for its
+favorite failures so it can resume the unfinished step. Adding or renaming a
+Feed returns the committed Feed even when reading favorite state for its
 projection fails.
 
 ## Feed article view
@@ -80,7 +80,7 @@ timestamp on their next dated refresh.
 Semantic search reads both timestamps from the Feed's LanceDB row. Feed indexing
 uses the current time for the row's `updated_at` when the publisher date is
 missing. Recovery reconciles Feed dates independently of vector inputs and
-regenerates fallback timestamps for undated feeds. Date and pin metadata changes
+regenerates fallback timestamps for undated feeds. Date and favorite metadata changes
 reuse the existing vector when the title and summary are unchanged.
 
 ## Articles permanently deleted from a Feed

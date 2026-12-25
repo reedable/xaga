@@ -10,10 +10,10 @@ import {
 } from "../readingHistory";
 import { useHistoryNavigation } from "./HistoryNavigationContext";
 import { HistoryCountsContext } from "./HistoryCountsContext";
-import { usePins } from "./PinsContext";
+import { useFavorites } from "./FavoritesContext";
 
 /**
- * Counts every listed or pinned History period in one request, under All and Saved.
+ * Counts every listed or favorited History period in one request, under All and Saved.
  * Unread has no counts: they would need the read state of every visited article.
  */
 export function HistoryCountsProvider({
@@ -28,17 +28,19 @@ export function HistoryCountsProvider({
   const kind = countAll ? "all" : countKind === "saved" ? "saved" : undefined;
   const active = enabled && (history?.enabled ?? false);
   const years = history?.years;
-  const { pins } = usePins();
+  const { favorites } = useFavorites();
   const periodIds = useMemo(
     () =>
       JSON.stringify([
         ...new Set([
           ...standardHistoryPeriods.map(historyPeriodId),
           ...(years ?? []).map(String),
-          ...pins.flatMap((pin) => (pin.type === "history" ? [pin.id] : [])),
+          ...favorites.flatMap((favorite) =>
+            favorite.type === "history" ? [favorite.id] : []
+          ),
         ]),
       ]),
-    [years, pins]
+    [years, favorites]
   );
   // A visit or a cleared History changes the revision, which starts a new read.
   const revision = history?.visitRevision;

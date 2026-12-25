@@ -22,8 +22,8 @@ vi.mock("../hooks/useEmbeddingStartupState", () => ({
 vi.mock("../hooks/useErrorSink", () => ({
   useErrorSink: () => ({ pushError: vi.fn() }),
 }));
-vi.mock("./PinsContext", () => ({
-  usePins: () => ({ pins: [], setPin: vi.fn() }),
+vi.mock("./FavoritesContext", () => ({
+  useFavorites: () => ({ favorites: [], setFavorite: vi.fn() }),
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 

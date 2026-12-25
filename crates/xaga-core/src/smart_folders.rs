@@ -10,10 +10,10 @@ use tokio::io::AsyncReadExt;
 
 use crate::{
     embeddings::{EmbeddingsDb, EmbeddingsError, EntityCriteria, TagMatch},
+    favorites::{FavoriteTarget, Favorites, FavoritesError},
     library,
     library_writer::{LibraryWriter, WriteToken},
     persistence::{entries::is_safe_id, topics::TopicsError},
-    pins::{PinTarget, Pins, PinsError},
     tags::{Tags, TagsError},
     types::ListEntity,
 };
@@ -82,11 +82,11 @@ enum ReadStatus {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 pub enum SmartFolderEdit {
-    /// Save a new definition, then add its shortcut at the root.
+    /// Save a new definition, then add its favorite at the root.
     Create { folder: SmartFolder },
     /// Replace the name and criteria of an existing definition.
     Save { folder: SmartFolder },
-    /// Remove the shortcut, then the definition.
+    /// Remove the favorite, then the definition.
     Delete { id: String },
 }
 
@@ -116,7 +116,7 @@ pub enum SmartFolderError {
     #[error("the Smart Folders affected by this change have changed")]
     ImpactChanged,
     #[error(transparent)]
-    Pins(#[from] PinsError),
+    Favorites(#[from] FavoritesError),
     #[error("unavailable Smart Folder criteria (Topic IDs: {topic_ids:?}, Tag IDs: {tag_ids:?})")]
     MissingCriteria {
         topic_ids: Vec<String>,
@@ -259,7 +259,7 @@ pub(crate) async fn edit(
     };
     // Refuse before recording anything if either store cannot be read.
     list(library_dir).await?;
-    Pins::read(library_dir).await?;
+    Favorites::read(library_dir).await?;
     crate::fs::write_atomic_async(
         library::smart_folder_journal_path(library_dir),
         serde_json::to_vec(&pending)?,
@@ -280,7 +280,7 @@ pub(crate) async fn resume(library_dir: &Path, token: WriteToken) -> Result<(), 
     match serde_json::from_slice(&bytes)? {
         Pending::Create { folder } => {
             folder.validate()?;
-            let target = PinTarget::SmartFolder {
+            let target = FavoriteTarget::SmartFolder {
                 id: folder.id.clone(),
             };
             let mut folders = list(library_dir).await?;
@@ -288,11 +288,11 @@ pub(crate) async fn resume(library_dir: &Path, token: WriteToken) -> Result<(), 
                 folders.push(folder);
                 write(library_dir, &folders, token).await?;
             }
-            Pins::set(library_dir, target, true, None, token).await?;
+            Favorites::set(library_dir, target, true, None, token).await?;
         }
         Pending::Delete { id } => {
-            let target = PinTarget::SmartFolder { id: id.clone() };
-            Pins::set(library_dir, target, false, None, token).await?;
+            let target = FavoriteTarget::SmartFolder { id: id.clone() };
+            Favorites::set(library_dir, target, false, None, token).await?;
             let mut folders = list(library_dir).await?;
             let count = folders.len();
             folders.retain(|folder| folder.id != id);

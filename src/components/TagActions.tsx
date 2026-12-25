@@ -4,8 +4,8 @@ import { useRef, useState, type ReactNode } from "react";
 import type { Tag } from "../domain";
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import { useTags } from "../providers/TagsContext";
-import ShortcutForm from "./dialogs/ShortcutForm";
-import { useShortcutLabel } from "./dialogs/useShortcutLabel";
+import FavoriteForm from "./dialogs/FavoriteForm";
+import { useFavoriteLabel } from "./dialogs/useFavoriteLabel";
 import { EditTagDialogs } from "./EditTagDialogs";
 import {
   useRowContextMenu,
@@ -54,8 +54,8 @@ export function TagActions({
   };
   const returnFocus = () => rowFocus.current?.focus();
   const [editOpen, setEditOpen] = useState(false);
-  const [shortcutDialog, setShortcutDialog] = useState(false);
-  const shortcutLabel = useShortcutLabel(tag.title, {
+  const [favoriteDialog, setFavoriteDialog] = useState(false);
+  const favoriteLabel = useFavoriteLabel(tag.title, {
     type: "tag",
     id: tag.id,
   });
@@ -89,32 +89,32 @@ export function TagActions({
         </MenuItem>
         {offerFavorite && (
           <MenuItem
-            data-testid="tag-shortcut"
+            data-testid="tag-favorite"
             disabled={readOnly || isDeleting || isMerging}
             onClick={() => {
               closeMenu();
-              setShortcutDialog(true);
+              setFavoriteDialog(true);
             }}
           >
-            {shortcutLabel.action}
+            {favoriteLabel.action}
           </MenuItem>
         )}
       </Menu>
       <Sheet
         kind="prompt"
         transitionDuration={animate ? undefined : 0}
-        open={shortcutDialog}
-        onClose={() => setShortcutDialog(false)}
+        open={favoriteDialog}
+        onClose={() => setFavoriteDialog(false)}
         disableRestoreFocus
         slotProps={{ transition: { onExited: () => returnFocus() } }}
         onClick={(event) => event.stopPropagation()}
-        aria-labelledby={`shortcut-${tag.id}`}
+        aria-labelledby={`favorite-${tag.id}`}
       >
-        <ShortcutForm
+        <FavoriteForm
           name={tag.title}
           target={{ type: "tag", id: tag.id }}
-          titleId={`shortcut-${tag.id}`}
-          onClose={() => setShortcutDialog(false)}
+          titleId={`favorite-${tag.id}`}
+          onClose={() => setFavoriteDialog(false)}
         />
       </Sheet>
       <EditTagDialogs

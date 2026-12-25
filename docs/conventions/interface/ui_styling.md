@@ -147,7 +147,7 @@ A sheet has a large centered title in title case, and a rule above the buttons.
 - Give `startsGroup` to a row where the subject changes, and around a row with
   more than one line of controls. Even spacing hides which controls belong
   together.
-- `ShortcutDestination` is always the last row. The rows above it describe the
+- `FavoriteDestination` is always the last row. The rows above it describe the
   item, and it only says where the item appears in Favorites.
 - Cancel comes first and the primary action last, both at the trailing edge. A
   Delete button stands at the leading edge (`mr: "auto"`).

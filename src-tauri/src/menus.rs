@@ -246,7 +246,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &PredefinedMenuItem::maximize(app, None)?,
         ],
     )?;
-    let shortcuts_menu = shortcuts_menu::build(app, &[])?;
+    let favorites_menu = favorites_menu::build(app, &[])?;
     Menu::with_items(
         app,
         &[
@@ -255,7 +255,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &edit_menu,
             &view_menu,
             &history_menu,
-            &shortcuts_menu,
+            &favorites_menu,
             &window_menu,
         ],
     )
@@ -376,15 +376,15 @@ pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
                 // A native check item toggles itself before this handler runs.
                 collection_filter::update(app, filter);
                 events::emit_app(app, events::AppEvent::MenuCollectionFilter(filter));
-            } else if let Some(key) = shortcuts_menu::selection(id)
+            } else if let Some(key) = favorites_menu::selection(id)
                 && app.state::<AppState>().document_indexing()
             {
-                // Native menus belong to the app; shortcut navigation belongs
+                // Native menus belong to the app; favorite navigation belongs
                 // to its main window, including when Settings owns focus.
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.show();
                     let _ = window.set_focus();
-                    events::emit_app(&window, events::AppEvent::MenuShortcut(key.to_string()));
+                    events::emit_app(&window, events::AppEvent::MenuFavorite(key.to_string()));
                 }
             }
         }

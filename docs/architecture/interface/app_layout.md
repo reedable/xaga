@@ -101,7 +101,7 @@ while it is open, and focus remains within the topmost modal surface.
 
 `AppLayout` owns article visibility outside router state. `ReadingPaneContext`
 passes content activation from navigation actions, including reselection of the
-current Entry, without adding history. Entry, annotation, article-shortcut, and
+current Entry, without adding history. Entry, annotation, article-favorite, and
 URL actions show their content in the current presentation. Narrowing with
 content selected opens the drawer; widening shows it inline. Back and Forward
 use the existing router behavior while retaining an open drawer. Presentation

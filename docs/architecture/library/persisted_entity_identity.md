@@ -56,7 +56,7 @@ The locally owned `id` extension stores the existing local Feed ID. The ordinary
 Atom `id` is publisher reference data and may change during refresh without
 changing local identity or references. Publisher refresh merges publisher fields
 into the saved Atom document and retains Xaga-owned extension fields; publisher
-extensions cannot redefine them. Pins remain owned by `pins.yaml`.
+extensions cannot redefine them. Favorites remain owned by `favorites.yaml`.
 
 New Feed files include the local extension. Refresh, rename, and other Atom writes
 fill missing local identity in the same serialized write. They validate both the

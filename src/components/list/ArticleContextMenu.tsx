@@ -4,8 +4,8 @@ import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import type { Entry } from "../../types";
 import { Sheet } from "../controls/Sheet";
-import ShortcutForm from "../dialogs/ShortcutForm";
-import { useShortcutLabel } from "../dialogs/useShortcutLabel";
+import FavoriteForm from "../dialogs/FavoriteForm";
+import { useFavoriteLabel } from "../dialogs/useFavoriteLabel";
 import type { RowContextMenu } from "../sidebar/useRowContextMenu";
 
 /**
@@ -34,7 +34,7 @@ export function ArticleContextMenu({
   const [dialogFocus, setDialogFocus] = useState<HTMLElement | null>(null);
   const titleId = useId();
   const target = { type: "entry", id: entry.id } as const;
-  const favoriteLabel = useShortcutLabel(entry.title, target);
+  const favoriteLabel = useFavoriteLabel(entry.title, target);
 
   return (
     <>
@@ -83,7 +83,7 @@ export function ArticleContextMenu({
         slotProps={{ transition: { onExited: () => dialogFocus?.focus() } }}
         aria-labelledby={titleId}
       >
-        <ShortcutForm
+        <FavoriteForm
           name={entry.title}
           target={target}
           titleId={titleId}

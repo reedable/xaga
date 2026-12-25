@@ -15,7 +15,7 @@ pub struct LibraryArgs {
 pub enum LibraryCommand {
     /// Show the stored format and incomplete upgrade state without modifying the library
     Info,
-    /// Upgrade legacy reading state and pins and reconcile the library cache
+    /// Upgrade legacy reading state and favorites and reconcile the library cache
     Upgrade,
 }
 

@@ -37,7 +37,7 @@ pub enum DomainError {
     #[error(transparent)]
     SmartFolders(#[from] crate::smart_folders::SmartFolderError),
     #[error(transparent)]
-    Pins(#[from] crate::pins::PinsError),
+    Favorites(#[from] crate::favorites::FavoritesError),
     #[error(transparent)]
     Entry(#[from] EntryError),
     #[error(transparent)]
@@ -95,7 +95,7 @@ impl DomainError {
         from {
             Tags: crate::tags::TagsError,
             SmartFolders: crate::smart_folders::SmartFolderError,
-            Pins: crate::pins::PinsError,
+            Favorites: crate::favorites::FavoritesError,
             Entry: EntryError,
             Feed: FeedError,
             Embeddings: EmbeddingsError,
@@ -112,7 +112,7 @@ impl DomainError {
         match self {
             DomainError::Tags(e) => e.user_message(),
             DomainError::SmartFolders(e) => e.user_message(),
-            DomainError::Pins(e) => e.user_message(),
+            DomainError::Favorites(e) => e.user_message(),
             DomainError::Entry(e) => e.user_message(),
             DomainError::Feed(e) => e.user_message(),
             DomainError::Embeddings(e) => e.user_message(),

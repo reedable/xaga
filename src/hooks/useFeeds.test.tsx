@@ -26,7 +26,7 @@ const feed: Feed = {
   title: "Field notes",
   url: "https://example.org/feed",
   createdAt: "2026-01-01T00:00:00Z",
-  isPinned: false,
+  isFavorite: false,
   entryCount: 0,
   unreadCount: 0,
   savedCount: 0,
@@ -50,13 +50,13 @@ beforeEach(async () => {
     refreshingRef: { current: false },
     refreshAbortRef: { current: controller },
     feeds: [],
-    pinnedFeedIds: [],
+    favoriteFeedIds: [],
     setError: vi.fn(),
     setLoading: vi.fn(),
     setLoadingSet: vi.fn(),
     setRefreshing: vi.fn(),
     setFeeds: vi.fn(),
-    setFeedPinned: vi.fn(),
+    setFeedFavorite: vi.fn(),
   };
   function Host() {
     const feeds = useFeeds(useRef(controller));

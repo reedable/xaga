@@ -439,7 +439,7 @@ fn sample(id: &str, kind: &str, vector: Option<Vec<f32>>) -> EmbeddingEntry {
         entities: vec![],
         feeds: vec![],
         is_unread: true,
-        is_pinned: true,
+        is_favorite: true,
         is_trashed: false,
         vector,
     }
@@ -522,7 +522,7 @@ async fn schema_round_trips_with_and_without_vector() {
         vec!["topic-1".to_string(), "topic-2".to_string()]
     );
 
-    assert!(got.is_unread && got.is_pinned && got.color.is_empty());
+    assert!(got.is_unread && got.is_favorite && got.color.is_empty());
 
     let v = got.vector.expect("vector present");
 
@@ -541,7 +541,7 @@ async fn schema_round_trips_with_and_without_vector() {
         vec!["topic-1".to_string(), "topic-2".to_string()]
     );
 
-    assert!(pending.is_pinned);
+    assert!(pending.is_favorite);
 }
 
 #[tokio::test]
@@ -805,7 +805,7 @@ async fn saved_ids_are_the_entries_with_a_color_a_tag_or_an_annotation() {
         summary: String::new(),
         tags: vec![],
         is_unread: false,
-        is_pinned: false,
+        is_favorite: false,
         is_trashed: false,
         topics: vec![],
         entities: vec![],
@@ -950,7 +950,7 @@ async fn color_queries_at_design_scale() {
                     if annotation { "annotation" } else { "entry" },
                     None,
                 );
-                row.is_pinned = false;
+                row.is_favorite = false;
                 row.topics.clear();
                 row.color = if annotation {
                     annotations += 1;
@@ -1478,7 +1478,7 @@ async fn entry_vector_write_at_design_scale() {
                     assert_eq!(after.tags, row.tags);
                     assert_eq!(after.topics, row.topics);
                     assert_eq!(after.entities, row.entities);
-                    assert_eq!(after.is_pinned, row.is_pinned);
+                    assert_eq!(after.is_favorite, row.is_favorite);
                     assert_eq!(after.is_unread, row.is_unread);
                     assert_eq!(after.color, row.color);
                     writes[variant].push(elapsed);

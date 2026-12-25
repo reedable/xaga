@@ -1,5 +1,5 @@
 import { historyPeriodId, type HistoryPeriod } from "../../readingHistory";
-import EditShortcutDialog from "./EditShortcutDialog";
+import EditFavoriteDialog from "./EditFavoriteDialog";
 
 export default function EditHistoryDialog({
   period,
@@ -12,7 +12,7 @@ export default function EditHistoryDialog({
   onClose: () => void;
 }) {
   return (
-    <EditShortcutDialog
+    <EditFavoriteDialog
       collection={
         period && {
           name: title,

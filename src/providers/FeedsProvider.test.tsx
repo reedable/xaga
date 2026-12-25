@@ -147,6 +147,6 @@ it("reports partial and complete bookmark failures and export failures", async (
   expect(sink.pushError).not.toHaveBeenCalled();
 });
 
-vi.mock("./PinsContext", () => ({
-  usePins: () => ({ pins: [], setPin: vi.fn() }),
+vi.mock("./FavoritesContext", () => ({
+  useFavorites: () => ({ favorites: [], setFavorite: vi.fn() }),
 }));

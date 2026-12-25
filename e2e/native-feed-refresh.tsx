@@ -47,12 +47,12 @@ function Fixture() {
               loading,
               loadingFeedIds,
               feeds,
-              pinnedFeedIds: [],
+              favoriteFeedIds: [],
               setError,
               setLoading,
               setLoadingSet,
               setFeeds,
-              setFeedPinned: () => {},
+              setFeedFavorite: () => {},
             }}
           >
             <Refresh />

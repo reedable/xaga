@@ -223,7 +223,7 @@ mod tests {
             created_at: String::new(),
             updated_at: None,
             summary: None,
-            is_pinned: false,
+            is_favorite: false,
             entry_count: 0,
             unread_count: 0,
             saved_count: 0,

@@ -8,7 +8,7 @@ export type Reference = { "__kind": "entry", id: string, } | { "__kind": "annota
  */
 articleId?: string, } | { "__kind": "note", id: string, };
 
-export type Feed = { id: string, articleView: ArticleView | null, url: string, title: string, createdAt: string, updatedAt: string | null, summary: string | null, isPinned: boolean, entryCount: number, unreadCount: number, savedCount: number, 
+export type Feed = { id: string, articleView: ArticleView | null, url: string, title: string, createdAt: string, updatedAt: string | null, summary: string | null, isFavorite: boolean, entryCount: number, unreadCount: number, savedCount: number, 
 /**
  * The feed's entries, as references (`ManagedCollection<Entry>` membership).
  */

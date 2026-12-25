@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { markdownToHtml } from "./markdownPipeline";
 
-// Pins the render-path security control: untrusted `.md`/feed HTML is parsed
+// Favorites the render-path security control: untrusted `.md`/feed HTML is parsed
 // (rehype-raw) so it renders, then sanitized (DOMPurify) so nothing dangerous
 // survives. A regression in either — a dropped DOMPurify call, a dependency
 // default change — fails here.
@@ -66,7 +66,7 @@ describe("markdownToHtml — broken links", () => {
 });
 
 // Characterization of the remote-fetch channel at the render boundary for
-// untrusted stored content. These pin what the sanitizer does TODAY, including
+// untrusted stored content. These favorite what the sanitizer does TODAY, including
 // the parts that are the finding rather than the fix: a `https:` image
 // surviving here is what lets rendered content call home at read time. If
 // rendered content is made inert (bytes inlined as data URLs, `https:` dropped
@@ -98,7 +98,7 @@ describe("markdownToHtml — remote-fetch surface", () => {
       '<div style="background-image: url(https://tracker.test/bg.png)">x</div>'
     );
     // The compliance doc asserts this is a second copy of the image channel.
-    // Whichever way this lands, it is now pinned rather than assumed.
+    // Whichever way this lands, it is now favorited rather than assumed.
     expect(html).toMatchInlineSnapshot(
       `"<div style="background-image: url(https://tracker.test/bg.png)">x</div>"`
     );
@@ -114,7 +114,7 @@ describe("markdownToHtml — remote-fetch surface", () => {
   // The entry-image feature stores `![alt](../images/<id>/<hash>)` in the body
   // and rewrites it to a data: URI at render (inlineEntryImages), AFTER this
   // sanitizer. If DOMPurify ever stripped the relative src, every stored image
-  // would silently stop resolving. This pins that the relative ref survives.
+  // would silently stop resolving. This favorites that the relative ref survives.
   it("preserves the relative ../images src through sanitization", async () => {
     const relative = await markdownToHtml(
       "![local](../images/a3f2c1d0e9b8/4f2a91c3e0b7)"

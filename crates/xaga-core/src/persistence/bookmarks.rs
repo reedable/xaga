@@ -173,7 +173,7 @@ fn parse(html: &str) -> Vec<Entry> {
             updated_at,
             summary,
             is_unread: false,
-            is_pinned: false,
+            is_favorite: false,
             color: a
                 .value()
                 .attr("color")

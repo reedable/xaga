@@ -186,7 +186,7 @@ try {
       "true"
     );
     await page
-      .locator('[data-shortcut-group="research"]')
+      .locator('[data-favorite-group="research"]')
       .evaluate((element) => {
         let scroll = element.parentElement;
         while (getComputedStyle(scroll).overflowY !== "auto")
@@ -212,7 +212,7 @@ try {
       .getByTestId("sidebar-lists")
       .locator("..")
       .screenshot({
-        path: `${output}/shortcut-groups${theme === "dark" ? "-dark" : ""}.png`,
+        path: `${output}/favorite-groups${theme === "dark" ? "-dark" : ""}.png`,
         animations: "disabled",
       });
 

@@ -113,7 +113,7 @@ pub(crate) fn annotation_embedding_entry(
         entities: vec![],
         feeds: vec![],
         is_unread: false,
-        is_pinned: false,
+        is_favorite: false,
         is_trashed: entry.is_trashed,
         vector,
     }
@@ -129,7 +129,7 @@ fn annotation_list_entity(entry: &Entry, annotation: &Annotation) -> ListEntity 
         created_at: annotation.created_at.clone(),
         url: entry.url.clone(),
         is_unread: false,
-        is_pinned: false,
+        is_favorite: false,
         reference: Some(entry.id.clone()),
         color: Some(annotation.color.clone()),
         published_at: None,
@@ -437,7 +437,7 @@ fn changed_entry_row(
                 || e.color != row.color
                 || e.is_unread != row.is_unread
                 || e.summary != row.summary
-                || e.is_pinned != row.is_pinned
+                || e.is_favorite != row.is_favorite
                 || e.is_trashed != row.is_trashed
         }
     };
@@ -556,7 +556,7 @@ pub(crate) async fn apply_saved_states(
         let Some(row) = indexed.get(&entry.id) else {
             continue;
         };
-        entry.is_pinned = row.is_pinned;
+        entry.is_favorite = row.is_favorite;
         entry.tags = crate::domain::TagValues::Unknown;
         let color = entry.color.clone().unwrap_or_default();
         if row.color.clone().unwrap_or_default() != color {
@@ -600,7 +600,7 @@ pub async fn sync_topic_row(topic: &Topic, db: &EmbeddingsDb) -> Result<(), Embe
             e.checksum != row.checksum
                 || e.tags != row.tags
                 || e.summary != row.summary
-                || e.is_pinned != row.is_pinned
+                || e.is_favorite != row.is_favorite
         }
     };
 
@@ -748,13 +748,13 @@ fn entry_from_row(row: &EmbeddingEntry) -> Entry {
         summary: opt(&row.summary),
         is_unread: row.is_unread,
 
-        is_pinned: row.is_pinned,
+        is_favorite: row.is_favorite,
         color: opt(&row.color),
     }
 }
 
 /// Write-through state update for a `SyncState` job: applies the carried value(s) directly
-/// to the cached row's reading state, color, and derived pin columns and emits the UI change event,
+/// to the cached row's reading state, color, and derived favorite columns and emits the UI change event,
 /// without reading the `.md`. `get_entry` is still required because `upsert` replaces the
 /// whole row (preserving vector/topics/items/content). A `None` field is left unchanged; a
 /// missing row returns false without writing.
@@ -763,7 +763,7 @@ pub(crate) async fn apply_state(
     id: &str,
     is_unread: Option<bool>,
     color: Option<Option<String>>,
-    is_pinned: Option<bool>,
+    is_favorite: Option<bool>,
     unread_tx: &flume::Sender<Vec<Entry>>,
     bookmarked_tx: &flume::Sender<Entry>,
 ) -> Result<bool, EmbeddingsError> {
@@ -782,8 +782,8 @@ pub(crate) async fn apply_state(
     if let Some(value) = color {
         row.color = value.unwrap_or_default();
     }
-    if let Some(v) = is_pinned {
-        row.is_pinned = v;
+    if let Some(v) = is_favorite {
+        row.is_favorite = v;
     }
 
     let new_unread = row.is_unread;
@@ -824,13 +824,13 @@ pub(crate) async fn apply_entry_tag(
     Ok(true)
 }
 
-/// Upsert a Feed row without computing a vector. Date and pin changes preserve
+/// Upsert a Feed row without computing a vector. Date and favorite changes preserve
 /// a vector whose inputs are still current.
 pub(crate) async fn sync_feed_row(feed: &Feed, db: &EmbeddingsDb) -> Result<(), EmbeddingsError> {
     let mut row = EmbeddingEntry::from_feed(feed, None);
     if let Some(existing) = db.get_entry(&feed.id).await? {
         if existing.kind == Kind::Feed && existing.checksum == row.checksum {
-            if existing.is_pinned == feed.is_pinned
+            if existing.is_favorite == feed.is_favorite
                 && feed_dates_match(feed, &existing.created_at, &existing.updated_at)
             {
                 return Ok(());
@@ -981,7 +981,7 @@ mod tests {
             created_at: "2026-01-01T00:00:00Z".to_owned(),
             updated_at: Some("2026-01-02T00:00:00Z".to_owned()),
             summary: None,
-            is_pinned: false,
+            is_favorite: false,
             entry_count: 0,
             unread_count: 0,
             saved_count: 0,
@@ -1010,7 +1010,7 @@ mod tests {
         assert_eq!(row.vector.as_ref(), Some(&vector));
 
         for updated_at in ["2026-01-02T00:00:00Z", "2026-02-01T00:00:00Z"] {
-            feed.is_pinned = true;
+            feed.is_favorite = true;
             feed.updated_at = Some(updated_at.to_owned());
             sync_feed_row(&feed, &db).await.unwrap();
             embed_feed_with(&feed, &db, |_, _| async {
@@ -1019,7 +1019,7 @@ mod tests {
             .await
             .unwrap();
             let row = db.get_entry(&feed.id).await.unwrap().unwrap();
-            assert_eq!(row.is_pinned, feed.is_pinned);
+            assert_eq!(row.is_favorite, feed.is_favorite);
             assert_eq!(row.updated_at, updated_at);
             assert_eq!(row.vector.as_ref(), Some(&vector));
         }
@@ -1072,7 +1072,7 @@ mod tests {
                 updated_at: None,
                 summary: None,
                 is_unread: false,
-                is_pinned: false,
+                is_favorite: false,
                 color: None,
             },
             content: "body".to_string(),
@@ -1117,12 +1117,12 @@ mod tests {
             .await
             .unwrap();
 
-        source.meta.is_pinned = true;
+        source.meta.is_favorite = true;
         sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
             .await
             .unwrap();
         let row = db.get_entry(&id).await.unwrap().unwrap();
-        assert!(row.is_pinned);
+        assert!(row.is_favorite);
         assert_eq!(row.vector, Some(vec![0.25; 384]));
         assert_eq!(row.topics, ["parent-topic"]);
         assert_eq!(row.entities, ["note"]);
@@ -1160,7 +1160,7 @@ mod tests {
             updated_at: None,
             summary: None,
             threshold: None,
-            is_pinned: false,
+            is_favorite: false,
             entry_count: 0,
             unread_count: 0,
             saved_count: 0,
@@ -1173,20 +1173,20 @@ mod tests {
         assert!(row.topics.is_empty());
         assert!(row.entities.is_empty());
 
-        topic.is_pinned = true;
+        topic.is_favorite = true;
         sync_topic_row(&topic, &db).await.unwrap();
         let mut row = db.get_entry(&topic.id).await.unwrap().unwrap();
-        assert!(row.is_pinned);
+        assert!(row.is_favorite);
         assert!(row.vector.is_none());
         row.topics = vec!["parent-topic".into()];
         row.entities = vec!["member".into()];
         row.vector = Some(vec![0.5; 384]);
         db.upsert(row).await.unwrap();
 
-        topic.is_pinned = false;
+        topic.is_favorite = false;
         sync_topic_row(&topic, &db).await.unwrap();
         let row = db.get_entry(&topic.id).await.unwrap().unwrap();
-        assert!(!row.is_pinned);
+        assert!(!row.is_favorite);
         assert_eq!(row.vector, Some(vec![0.5; 384]));
         assert_eq!(row.topics, ["parent-topic"]);
         assert_eq!(row.entities, ["member"]);
@@ -1439,7 +1439,7 @@ mod tests {
             .unwrap();
             let row = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
             assert_eq!(row.color, color.unwrap_or(""));
-            assert!(row.is_unread && row.is_pinned);
+            assert!(row.is_unread && row.is_favorite);
             assert!(row.vector.is_some());
         }
     }

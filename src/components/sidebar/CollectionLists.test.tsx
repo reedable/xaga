@@ -31,7 +31,7 @@ const feed: Feed = {
   createdAt: "2026-01-01",
   url: "https://example.org/feed",
   members: [],
-  isPinned: false,
+  isFavorite: false,
   entryCount: 5,
   unreadCount: 3,
   savedCount: 2,

@@ -1,5 +1,5 @@
 import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
-import { usePins } from "./PinsContext";
+import { useFavorites } from "./FavoritesContext";
 import {
   useCallback,
   useEffect,
@@ -39,27 +39,30 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
       typeof update === "function" ? update(previous ?? []) : update
     );
   }, []);
-  const { pins, setPin } = usePins();
+  const { favorites, setFavorite } = useFavorites();
   const feeds = useMemo(
     () =>
       (rawFeeds ?? []).map((value) => ({
         ...value,
-        isPinned: pins.some(
-          (pin) => pin.type === "feed" && pin.id === value.id
+        isFavorite: favorites.some(
+          (favorite) => favorite.type === "feed" && favorite.id === value.id
         ),
       })),
-    [rawFeeds, pins]
+    [rawFeeds, favorites]
   );
 
-  const pinnedFeedIds = useMemo(
-    () => pins.flatMap((pin) => (pin.type === "feed" ? [pin.id] : [])),
-    [pins]
+  const favoriteFeedIds = useMemo(
+    () =>
+      favorites.flatMap((favorite) =>
+        favorite.type === "feed" ? [favorite.id] : []
+      ),
+    [favorites]
   );
-  const setFeedPinned = useCallback(
-    (id: string, pinned: boolean) => {
-      void setPin({ type: "feed", id }, pinned).catch(pushError);
+  const setFeedFavorite = useCallback(
+    (id: string, favorited: boolean) => {
+      void setFavorite({ type: "feed", id }, favorited).catch(pushError);
     },
-    [setPin, pushError]
+    [setFavorite, pushError]
   );
 
   const refreshFeeds = useCallback(async () => {
@@ -161,13 +164,13 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
       refreshAbortRef,
       feeds,
       hasLoaded: rawFeeds !== undefined,
-      pinnedFeedIds,
+      favoriteFeedIds,
       setError,
       setLoading,
       setLoadingSet,
       setRefreshing,
       setFeeds,
-      setFeedPinned,
+      setFeedFavorite,
     }),
     [
       error,
@@ -176,10 +179,10 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
       refreshing,
       feeds,
       rawFeeds,
-      pinnedFeedIds,
+      favoriteFeedIds,
       refreshAbortRef,
       setFeeds,
-      setFeedPinned,
+      setFeedFavorite,
     ]
   );
 

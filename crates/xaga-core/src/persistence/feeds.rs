@@ -234,7 +234,7 @@ pub async fn add_feed(
 
 /// The rows of a saved feed's list, built from its `.atom` without the index, so a
 /// feed that was just added can show its articles before they are indexed. Rows are
-/// unread, unpinned and uncolored, in document order, once per article. An article
+/// unread, not a favorite and uncolored, in document order, once per article. An article
 /// whose file is no longer in the library, as in Trash, is omitted.
 pub async fn list_atom_entries(
     library_dir: &Path,
@@ -290,7 +290,7 @@ fn seed_atom(id: String, url: String) -> Atom {
         created_at: String::new(),
         updated_at: None,
         summary: None,
-        is_pinned: false,
+        is_favorite: false,
         entry_count: 0,
         unread_count: 0,
         saved_count: 0,
@@ -494,7 +494,7 @@ pub async fn refresh_all_feeds(
             let (saved, created) =
                 commit_via_writer(writer, &id, &existing, new_entries, true).await?;
             Ok((
-                project_pin(
+                project_favorite(
                     library_dir,
                     atom_to_feed_with_ids(&id, &saved, ids, created_at),
                 )
@@ -611,12 +611,12 @@ pub(crate) async fn discover_feeds(
     .await;
 
     // for_each_atom yields in directory order; sort by id for a stable listing.
-    let pins = crate::pins::Pins::read(library_dir)
+    let favorites = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?;
-    let pin_targets: std::collections::HashSet<_> = pins.targets().into_iter().collect();
+    let favorite_targets: std::collections::HashSet<_> = favorites.targets().into_iter().collect();
     for feed in &mut feeds {
-        feed.is_pinned = pin_targets.contains(&crate::pins::PinTarget::Feed {
+        feed.is_favorite = favorite_targets.contains(&crate::favorites::FavoriteTarget::Feed {
             id: feed.id.clone(),
         });
     }
@@ -636,7 +636,7 @@ pub(crate) async fn read_feed(
     let xml = tokio::fs::read_to_string(&path).await?;
     let feed = parse_atom(&xml).map_err(FeedError::AtomParse)?;
     crate::atom::resolve_local_id(&feed, &path).map_err(FeedError::AtomParse)?;
-    project_pin(
+    project_favorite(
         library_dir,
         atom_to_feed_with_ids(id, &feed, ids, created_at(&path, &feed)),
     )
@@ -1032,7 +1032,7 @@ mod tests {
 
     #[tokio::test]
     async fn feed_discovery_summarizes_unread_only_for_the_feed_list() {
-        use crate::{fs::WalkOutcome, library, pins::PinTarget};
+        use crate::{favorites::FavoriteTarget, fs::WalkOutcome, library};
 
         let dir = tempfile::tempdir().unwrap();
         let lib = dir.path();
@@ -1057,7 +1057,7 @@ mod tests {
         .unwrap();
         let writer = LibraryWriter::start(lib.into(), library::acquire_lock(lib).unwrap());
         writer
-            .set_pin(PinTarget::Feed { id: id.into() }, true)
+            .set_favorite(FavoriteTarget::Feed { id: id.into() }, true)
             .await
             .unwrap();
 
@@ -1090,7 +1090,7 @@ mod tests {
         assert_eq!(recovered.title, listed.title);
         assert_eq!(recovered.summary, listed.summary);
         assert_eq!(recovered.url, listed.url);
-        assert!(listed.is_pinned && recovered.is_pinned);
+        assert!(listed.is_favorite && recovered.is_favorite);
         writer.shutdown().await;
     }
 
@@ -1153,7 +1153,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["First", "Second"]
         );
-        assert!(rows.iter().all(|row| row.is_unread && !row.is_pinned));
+        assert!(rows.iter().all(|row| row.is_unread && !row.is_favorite));
         assert!(rows.iter().all(|row| row.color.is_none()));
         assert_eq!(rows[0].id, url_hash12("https://example.com/first"));
         assert!(matches!(
@@ -1655,7 +1655,7 @@ mod tests {
             created_at: String::new(),
             updated_at: None,
             summary: None,
-            is_pinned: false,
+            is_favorite: false,
             entry_count: 0,
             unread_count: 0,
             saved_count: 0,
@@ -1692,20 +1692,20 @@ mod tests {
 
 // A projection error cannot roll back a committed Feed or its created Articles.
 async fn project_saved_feed(library_dir: &Path, feed: Feed) -> Feed {
-    match project_pin(library_dir, feed.clone()).await {
+    match project_favorite(library_dir, feed.clone()).await {
         Ok(projected) => projected,
         Err(error) => {
-            log::warn!("Couldn't project a Feed's shortcut state: {}", error.code());
+            log::warn!("Couldn't project a Feed's favorite state: {}", error.code());
             feed
         }
     }
 }
 
-async fn project_pin(library_dir: &Path, mut feed: Feed) -> Result<Feed> {
-    feed.is_pinned = crate::pins::Pins::read(library_dir)
+async fn project_favorite(library_dir: &Path, mut feed: Feed) -> Result<Feed> {
+    feed.is_favorite = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?
-        .contains(&crate::pins::PinTarget::Feed {
+        .contains(&crate::favorites::FavoriteTarget::Feed {
             id: feed.id.clone(),
         });
     Ok(feed)

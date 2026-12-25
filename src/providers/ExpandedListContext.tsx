@@ -2,7 +2,7 @@ import { createContext } from "react";
 
 /** Which top-level sidebar section is expanded (single-open accordion). */
 export type ListType =
-  | "SHORTCUTS"
+  | "FAVORITES"
   | "TOPICS"
   | "FEEDS"
   | "SITES"

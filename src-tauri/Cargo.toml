@@ -106,7 +106,7 @@ name = "persisted_resources_webview"
 harness = false
 
 [[test]]
-name = "shortcuts_menu"
+name = "favorites_menu"
 harness = false
 
 [[test]]

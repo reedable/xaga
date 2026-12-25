@@ -439,8 +439,8 @@ async fn reconcile(
 /// sequencing remains safe after any individual file or store commit is interrupted.
 async fn convert_pins(dir: &Path, lock: &FileLock) -> Result<Vec<String>, Error> {
     let mut errors = Vec::new();
-    use crate::pins::{PinTarget, Pins};
-    let mut pins = Pins::read(dir).await?;
+    use crate::favorites::{FavoriteTarget, Favorites};
+    let mut favorites = Favorites::read(dir).await?;
     for (folder, extension, kind) in [
         (None, "md", "entry"),
         (Some(library::topics_dir(dir)), "md", "topic"),
@@ -471,9 +471,9 @@ async fn convert_pins(dir: &Path, lock: &FileLock) -> Result<Vec<String>, Error>
                     .ok_or("non-UTF-8 target id")?
                     .to_owned();
                 let target = match kind {
-                    "entry" => PinTarget::Entry { id },
-                    "topic" => PinTarget::Topic { id },
-                    _ => PinTarget::Feed { id },
+                    "entry" => FavoriteTarget::Entry { id },
+                    "topic" => FavoriteTarget::Topic { id },
+                    _ => FavoriteTarget::Feed { id },
                 };
                 target.validate()?;
                 if !fs::symlink_metadata(&path)?.file_type().is_file() {
@@ -499,11 +499,11 @@ async fn convert_pins(dir: &Path, lock: &FileLock) -> Result<Vec<String>, Error>
                 })()
                 .map_err(|error| format!("{}: {error}", path.display()))?;
                 if let Some(rendered) = converted {
-                    if !pins.contains(&target) {
-                        pins.pins.push(target.into());
+                    if !favorites.contains(&target) {
+                        favorites.favorites.push(target.into());
                         // The ordinary parser validates identities, duplicate membership and encoding.
-                        let yaml = pins.serialize()?;
-                        write_atomic(&library::pins_path(dir), &yaml, lock)?;
+                        let yaml = favorites.serialize()?;
+                        write_atomic(&library::favorites_path(dir), &yaml, lock)?;
                         checkpoint(&path, "pins_committed")?;
                     }
                     write_atomic(&path, &rendered, lock)?;
@@ -599,6 +599,41 @@ async fn migrate_resource_references(
                 .errors
                 .push(format!("PDF inventory at {}: {error}", root.display())),
         }
+    }
+}
+
+/// `metadata/favorites.yaml` replaced `metadata/pins.yaml` in 0.33. The new file is
+/// complete before the old one is deleted, so an interrupted rename can run again.
+async fn rename_favorites_store(
+    dir: &Path,
+    lock: &FileLock,
+    target: library::LibraryVersion,
+    report: &mut UpgradeReport,
+) {
+    if !report.errors.is_empty() || target < library::LibraryVersion::new(0, 33) {
+        return;
+    }
+    let result = async {
+        let old = library::legacy_favorites_path(dir);
+        if !old.try_exists()? {
+            return Ok(false);
+        }
+        let new = library::favorites_path(dir);
+        if !new.try_exists()? {
+            let favorites = crate::favorites::Favorites::read(dir).await?;
+            write_atomic(&new, &favorites.serialize()?, lock)?;
+            checkpoint(&new, "favorites_renamed")?;
+        }
+        fs::remove_file(&old)?;
+        Ok::<_, Error>(true)
+    }
+    .await;
+    match result {
+        Ok(true) => report.converted += 1,
+        Ok(false) => {}
+        Err(error) => report
+            .errors
+            .push(format!("favorites store: {error}; rerun library upgrade")),
     }
 }
 
@@ -746,14 +781,14 @@ pub async fn upgrade_library(
         super::layout::rewrite_favicons(dir, lock, &mut report, &progress).await;
     }
 
-    // Optional annotation tags (0.16) and nested pins (0.15) preserve existing
+    // Optional annotation tags (0.16) and nested favorites (0.15) preserve existing
     // source bytes and parent-ID transition checkpoints. Validate both stores
     // before advancing metadata; ordinary recovery rebuilds derived assignments.
     if source_version.is_some_and(|v| v >= library::LibraryVersion::new(0, 14)) {
-        if let Err(error) = crate::pins::Pins::read(dir).await {
+        if let Err(error) = crate::favorites::Favorites::read(dir).await {
             report
                 .errors
-                .push(format!("pin store: {error}; rerun library upgrade"));
+                .push(format!("favorite store: {error}; rerun library upgrade"));
         }
         if let Err(error) = crate::tags::Tags::read(dir).await {
             report
@@ -766,6 +801,7 @@ pub async fn upgrade_library(
         migrate_resource_references(dir, lock, source_version, target, &mut report).await;
         retire_smart_folder_criteria(dir, lock, source_version, target, &mut report).await;
         convert_history_visits(dir, source_version, target, &mut report).await;
+        rename_favorites_store(dir, lock, target, &mut report).await;
         if report.errors.is_empty() {
             if let Err(error) = complete_upgrade(dir, target, upgrade) {
                 report
@@ -823,25 +859,25 @@ pub async fn upgrade_library(
             Ok(errors) => report.errors.extend(
                 errors
                     .into_iter()
-                    .map(|e| format!("pin conversion: {e}; rerun library upgrade")),
+                    .map(|e| format!("favorite conversion: {e}; rerun library upgrade")),
             ),
             Err(error) => {
-                report
-                    .errors
-                    .push(format!("pin conversion: {error}; rerun library upgrade"));
+                report.errors.push(format!(
+                    "favorite conversion: {error}; rerun library upgrade"
+                ));
                 return report;
             }
         }
     }
-    let pins = match crate::pins::Pins::read(dir).await {
-        Ok(pins) => pins,
+    let favorites = match crate::favorites::Favorites::read(dir).await {
+        Ok(favorites) => favorites,
         Err(error) => {
-            report.errors.push(format!("pin store: {error}"));
+            report.errors.push(format!("favorite store: {error}"));
             return report;
         }
     };
     // Clear the disposable legacy projection before deriving the new membership.
-    // No UI pin discovery reads this cache; retries always reconcile from pins.yaml.
+    // No UI favorite discovery reads this cache; retries always reconcile from favorites.yaml.
     let remove_pinned = |tags: &[String]| -> Vec<String> {
         tags.iter()
             .filter(|tag| *tag != "pinned")
@@ -849,15 +885,15 @@ pub async fn upgrade_library(
             .collect()
     };
     let pinned = if legacy_pins {
-        filter::is_pinned(true).or(filter::has_legacy_tag("pinned"))
+        filter::is_favorite(true).or(filter::has_legacy_tag("pinned"))
     } else {
-        filter::is_pinned(true)
+        filter::is_favorite(true)
     };
     if let Err(error) = rows::update(
         &table,
         pinned,
         &rows::RowUpdate {
-            is_pinned: Some(false),
+            is_favorite: Some(false),
             tags: legacy_pins.then_some(&remove_pinned as _),
             ..Default::default()
         },
@@ -866,22 +902,24 @@ pub async fn upgrade_library(
     )
     .await
     {
-        report.errors.push(format!("pin cache cleanup: {error}"));
+        report
+            .errors
+            .push(format!("favorite cache cleanup: {error}"));
     }
-    for chunk in pins.targets().chunks(CACHE_BATCH_SIZE) {
+    for chunk in favorites.targets().chunks(CACHE_BATCH_SIZE) {
         let targets: Vec<_> = chunk
             .iter()
             .filter_map(|target| {
-                use crate::pins::PinTarget;
+                use crate::favorites::FavoriteTarget;
                 use crate::types::Kind;
                 let (kind, id) = match target {
-                    PinTarget::Entry { id } => (Kind::Entry, id),
-                    PinTarget::Feed { id } => (Kind::Feed, id),
-                    PinTarget::Topic { id } => (Kind::Topic, id),
-                    PinTarget::Site { .. }
-                    | PinTarget::SmartFolder { .. }
-                    | PinTarget::Tag { .. }
-                    | PinTarget::History { .. } => return None,
+                    FavoriteTarget::Entry { id } => (Kind::Entry, id),
+                    FavoriteTarget::Feed { id } => (Kind::Feed, id),
+                    FavoriteTarget::Topic { id } => (Kind::Topic, id),
+                    FavoriteTarget::Site { .. }
+                    | FavoriteTarget::SmartFolder { .. }
+                    | FavoriteTarget::Tag { .. }
+                    | FavoriteTarget::History { .. } => return None,
                 };
                 Some(filter::kind(kind).and(filter::id(id)))
             })
@@ -893,7 +931,7 @@ pub async fn upgrade_library(
             &table,
             filter::any(targets),
             &rows::RowUpdate {
-                is_pinned: Some(true),
+                is_favorite: Some(true),
                 ..Default::default()
             },
             rows::BULK_UPDATE_BATCH_ROWS,
@@ -903,7 +941,7 @@ pub async fn upgrade_library(
         {
             report
                 .errors
-                .push(format!("pin cache reconciliation: {error}"));
+                .push(format!("favorite cache reconciliation: {error}"));
         }
     }
     let mut registry = match crate::tags::Tags::read(dir).await {
@@ -1067,6 +1105,7 @@ pub async fn upgrade_library(
     }
     migrate_resource_references(dir, lock, source_version, target, &mut report).await;
     retire_smart_folder_criteria(dir, lock, source_version, target, &mut report).await;
+    rename_favorites_store(dir, lock, target, &mut report).await;
     progress(UpgradeProgress::from_report(
         UpgradePhase::Finishing,
         &report,
@@ -1298,8 +1337,84 @@ mod tests {
         );
     }
 
+    fn library_at(version: library::LibraryVersion) -> (tempfile::TempDir, FileLock) {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = library::acquire_lock(dir.path()).unwrap();
+        fs::create_dir_all(dir.path().join("metadata")).unwrap();
+        library::LibraryManifest::begin_upgrade(dir.path(), version, &lock)
+            .unwrap()
+            .unwrap()
+            .complete()
+            .unwrap();
+        (dir, lock)
+    }
+
+    const OLD_FAVORITES: &str = "pins:\n- type: topic\n  id: topic\n- type: group\n  id: outer\n  title: Outer\n  children:\n  - type: site\n    hostname: example.com\n  - type: group\n    id: inner\n    title: Inner\n    children:\n    - type: entry\n      id: article\n- type: feed\n  id: feed\n";
+
     #[tokio::test]
-    async fn nested_pin_upgrade_preserves_flat_bytes_and_resumes_pending_metadata() {
+    async fn upgrade_renames_the_favorites_store_and_keeps_folders_targets_and_order() {
+        use crate::favorites::Favorites;
+        let (dir, lock) = library_at(library::LibraryVersion::new(0, 32));
+        let old = library::legacy_favorites_path(dir.path());
+        let new = library::favorites_path(dir.path());
+        fs::write(&old, OLD_FAVORITES).unwrap();
+        // A library that is not upgraded yet still shows its favorites.
+        let before = Favorites::read(dir.path()).await.unwrap();
+        assert_eq!(before.targets().len(), 4);
+
+        let report = run_upgrade(dir.path(), &lock).await;
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert!(!old.exists());
+        assert!(fs::read_to_string(&new).unwrap().starts_with("favorites:"));
+        assert_eq!(Favorites::read(dir.path()).await.unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn an_interrupted_favorites_rename_resumes_from_the_complete_new_store() {
+        use crate::favorites::Favorites;
+        let (dir, lock) = library_at(library::LibraryVersion::new(0, 32));
+        let old = library::legacy_favorites_path(dir.path());
+        fs::write(&old, OLD_FAVORITES).unwrap();
+        let expected = Favorites::read(dir.path()).await.unwrap();
+        // Stopped after the new store was written and before the old one was deleted.
+        drop(
+            library::LibraryManifest::begin_upgrade(dir.path(), application_version(), &lock)
+                .unwrap(),
+        );
+        fs::write(
+            library::favorites_path(dir.path()),
+            expected.serialize().unwrap(),
+        )
+        .unwrap();
+        let report = run_upgrade(dir.path(), &lock).await;
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert!(!old.exists());
+        assert_eq!(Favorites::read(dir.path()).await.unwrap(), expected);
+    }
+
+    #[tokio::test]
+    async fn upgrade_without_a_favorites_store_creates_none() {
+        let (dir, lock) = library_at(library::LibraryVersion::new(0, 32));
+        let report = run_upgrade(dir.path(), &lock).await;
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert!(!library::favorites_path(dir.path()).exists());
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_old_favorites_store_is_kept_and_the_upgrade_stays_pending() {
+        let (dir, lock) = library_at(library::LibraryVersion::new(0, 32));
+        let old = library::legacy_favorites_path(dir.path());
+        fs::write(&old, "pins: [{type: entry, id: ../bad}]").unwrap();
+        assert!(!run_upgrade(dir.path(), &lock).await.errors.is_empty());
+        assert!(old.exists());
+        assert!(!library::favorites_path(dir.path()).exists());
+        fs::write(&old, OLD_FAVORITES).unwrap();
+        assert!(run_upgrade(dir.path(), &lock).await.errors.is_empty());
+        assert!(!old.exists());
+    }
+
+    #[tokio::test]
+    async fn nested_favorite_upgrade_preserves_flat_bytes_and_resumes_pending_metadata() {
         let dir = tempfile::tempdir().unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
@@ -1312,8 +1427,8 @@ mod tests {
         .unwrap()
         .complete()
         .unwrap();
-        let raw = "# retained comment\npins: [{type: entry, id: absent}, {type: site, hostname: example.com}]\n";
-        fs::write(library::pins_path(dir.path()), raw).unwrap();
+        let raw = "# retained comment\nfavorites: [{type: entry, id: absent}, {type: site, hostname: example.com}]\n";
+        fs::write(library::favorites_path(dir.path()), raw).unwrap();
         // Interrupt after announcing the target, before metadata completion.
         drop(
             library::LibraryManifest::begin_upgrade(dir.path(), application_version(), &lock)
@@ -1323,7 +1438,7 @@ mod tests {
             let report = run_upgrade(dir.path(), &lock).await;
             assert!(report.errors.is_empty(), "{report:?}");
             assert_eq!(
-                fs::read_to_string(library::pins_path(dir.path())).unwrap(),
+                fs::read_to_string(library::favorites_path(dir.path())).unwrap(),
                 raw
             );
             assert!(!library::index_path(dir.path()).exists());
@@ -1337,7 +1452,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn nested_pin_upgrade_keeps_invalid_store_pending_and_can_retry() {
+    async fn nested_favorite_upgrade_keeps_invalid_store_pending_and_can_retry() {
         let dir = tempfile::tempdir().unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
@@ -1350,12 +1465,12 @@ mod tests {
         .unwrap()
         .complete()
         .unwrap();
-        let raw = "pins: [{type: group, id: bad, title: '', children: []}]";
-        fs::write(library::pins_path(dir.path()), raw).unwrap();
+        let raw = "favorites: [{type: group, id: bad, title: '', children: []}]";
+        fs::write(library::favorites_path(dir.path()), raw).unwrap();
         let report = run_upgrade(dir.path(), &lock).await;
         assert!(!report.errors.is_empty());
         assert_eq!(
-            fs::read_to_string(library::pins_path(dir.path())).unwrap(),
+            fs::read_to_string(library::favorites_path(dir.path())).unwrap(),
             raw
         );
         assert!(
@@ -1364,28 +1479,32 @@ mod tests {
                 .unwrap()
                 .matches_version(application_version())
         );
-        fs::write(library::pins_path(dir.path()), "pins: []\n").unwrap();
+        fs::write(library::favorites_path(dir.path()), "favorites: []\n").unwrap();
         assert!(run_upgrade(dir.path(), &lock).await.errors.is_empty());
     }
 
     #[tokio::test]
-    async fn upgrade_preserves_site_pins_without_creating_site_cache_rows() {
-        use crate::pins::{PinTarget, Pins};
+    async fn upgrade_preserves_site_favorites_without_creating_site_cache_rows() {
+        use crate::favorites::{FavoriteTarget, Favorites};
         let dir = tempfile::tempdir().unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
-        let pins = Pins {
-            pins: vec![
-                PinTarget::Site {
+        let favorites = Favorites {
+            favorites: vec![
+                FavoriteTarget::Site {
                     hostname: "example.com".into(),
                 }
                 .into(),
             ],
         };
-        fs::write(library::pins_path(dir.path()), pins.serialize().unwrap()).unwrap();
+        fs::write(
+            library::favorites_path(dir.path()),
+            favorites.serialize().unwrap(),
+        )
+        .unwrap();
         let report = run_upgrade(dir.path(), &lock).await;
         assert!(report.errors.is_empty(), "{report:?}");
-        assert_eq!(Pins::read(dir.path()).await.unwrap(), pins);
+        assert_eq!(Favorites::read(dir.path()).await.unwrap(), favorites);
         assert_eq!(
             table(dir.path(), &lock)
                 .await
@@ -1504,8 +1623,8 @@ custom:
     }
 
     #[tokio::test]
-    async fn pin_conversion_retries_preserve_transferred_and_unresolved_references() {
-        use crate::pins::{PinTarget, Pins};
+    async fn favorite_conversion_retries_preserve_transferred_and_unresolved_references() {
+        use crate::favorites::{FavoriteTarget, Favorites};
         let dir = tempfile::tempdir().unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
@@ -1521,37 +1640,37 @@ custom:
         fs::create_dir_all(feed.parent().unwrap()).unwrap();
         fs::write(&feed, r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>feed</id><title>Kept title</title><updated>2026-01-01T00:00:00Z</updated><category term="pinned" scheme="https://xaga.app/ns/tag"/><category term="pinned"/><entry><id>entry</id><title>Kept entry</title><updated>2026-01-01T00:00:00Z</updated></entry></feed>"#).unwrap();
         // Simulates interruption after central membership committed but before marker removal.
-        let initial = Pins {
-            pins: vec![
-                PinTarget::Entry {
+        let initial = Favorites {
+            favorites: vec![
+                FavoriteTarget::Entry {
                     id: "unresolved".into(),
                 }
                 .into(),
-                PinTarget::Entry {
+                FavoriteTarget::Entry {
                     id: "article".into(),
                 }
                 .into(),
             ],
         };
         write_atomic(
-            &library::pins_path(dir.path()),
+            &library::favorites_path(dir.path()),
             &noyalib::to_string(&initial).unwrap(),
             &lock,
         )
         .unwrap();
         convert_pins(dir.path(), &lock).await.unwrap();
-        let pins = Pins::read(dir.path()).await.unwrap();
+        let favorites = Favorites::read(dir.path()).await.unwrap();
         assert_eq!(
-            pins.targets(),
+            favorites.targets(),
             vec![
-                PinTarget::Entry {
+                FavoriteTarget::Entry {
                     id: "unresolved".into()
                 },
-                PinTarget::Entry {
+                FavoriteTarget::Entry {
                     id: "article".into()
                 },
-                PinTarget::Topic { id: "topic".into() },
-                PinTarget::Feed { id: "feed".into() }
+                FavoriteTarget::Topic { id: "topic".into() },
+                FavoriteTarget::Feed { id: "feed".into() }
             ]
         );
         let saved = fs::read_to_string(&article).unwrap();
@@ -1570,7 +1689,7 @@ custom:
         assert_eq!(atom.categories().len(), 1); // Publisher category survives.
         let before = [article, topic, feed].map(|path| fs::read(path).unwrap());
         convert_pins(dir.path(), &lock).await.unwrap();
-        assert_eq!(Pins::read(dir.path()).await.unwrap(), pins);
+        assert_eq!(Favorites::read(dir.path()).await.unwrap(), favorites);
         assert_eq!(
             before,
             [
@@ -1583,8 +1702,8 @@ custom:
     }
 
     #[tokio::test]
-    async fn pin_conversion_reads_large_atom_and_preserves_feed_data() {
-        use crate::pins::{PinTarget, Pins};
+    async fn favorite_conversion_reads_large_atom_and_preserves_feed_data() {
+        use crate::favorites::{FavoriteTarget, Favorites};
         let dir = tempfile::tempdir().unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
@@ -1607,10 +1726,10 @@ custom:
             "feed metadata, entries and content must survive conversion"
         );
         assert!(
-            Pins::read(dir.path())
+            Favorites::read(dir.path())
                 .await
                 .unwrap()
-                .contains(&PinTarget::Feed { id: "large".into() })
+                .contains(&FavoriteTarget::Feed { id: "large".into() })
         );
         convert_pins(dir.path(), &lock).await.unwrap();
         assert!(
@@ -1620,7 +1739,7 @@ custom:
     }
 
     #[tokio::test]
-    async fn pin_conversion_keeps_markdown_limit_and_reports_the_source_path() {
+    async fn favorite_conversion_keeps_markdown_limit_and_reports_the_source_path() {
         let dir = tempfile::tempdir().unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
@@ -1640,11 +1759,11 @@ custom:
             fs::read_to_string(&path).unwrap() == raw,
             "failed conversion must preserve the file"
         );
-        assert!(!library::pins_path(dir.path()).exists());
+        assert!(!library::favorites_path(dir.path()).exists());
     }
 
     #[tokio::test]
-    async fn pin_conversion_parse_errors_report_the_source_path() {
+    async fn favorite_conversion_parse_errors_report_the_source_path() {
         for (record_path, raw) in [
             (
                 library::feed_path as fn(&Path, &str) -> std::path::PathBuf,
@@ -1815,7 +1934,7 @@ custom:
         let read_row = db.get_entry("read-entry").await.unwrap().unwrap();
         assert!(!read_row.is_unread && !read_row.color.is_empty());
         assert!(read_row.tags.is_empty());
-        assert!(row.is_unread && !row.color.is_empty() && row.is_pinned);
+        assert!(row.is_unread && !row.color.is_empty() && row.is_favorite);
         assert_eq!(
             row.tags,
             crate::tags::Tags::read(dir.path())
@@ -1825,7 +1944,7 @@ custom:
                 .resolve(&["research".into()])
                 .unwrap()
         );
-        assert_eq!(db.filter_pinned_entries().await.unwrap()[0].id, "entry");
+        assert_eq!(db.filter_favorite_entries().await.unwrap()[0].id, "entry");
         assert_eq!(row.topics, vec!["topic"]);
         assert_eq!(row.entities, vec!["note"]);
         assert_eq!(row.vector, Some(vec![0.1; 384]));
@@ -1930,10 +2049,10 @@ custom:
                 Some(&Value::String("blue".into())),
                 "{phase}"
             );
-            let pins = crate::pins::Pins::read(dir.path()).await.unwrap();
+            let favorites = crate::favorites::Favorites::read(dir.path()).await.unwrap();
             assert_eq!(
-                pins.targets(),
-                vec![crate::pins::PinTarget::Entry {
+                favorites.targets(),
+                vec![crate::favorites::FavoriteTarget::Entry {
                     id: "000000000000".into()
                 }],
                 "{phase}"
@@ -1994,7 +2113,7 @@ custom:
     }
 
     #[tokio::test]
-    async fn bad_pin_source_does_not_block_independent_files_and_store_retry_is_safe() {
+    async fn bad_favorite_source_does_not_block_independent_files_and_store_retry_is_safe() {
         let dir = tempfile::tempdir().unwrap();
         let bad = seed(dir.path(), "bad", "tags: [unfinished");
         let before = fs::read_to_string(&bad).unwrap();
@@ -2009,16 +2128,16 @@ custom:
             Some(&Value::Bool(true))
         );
         assert!(
-            crate::pins::Pins::read(dir.path())
+            crate::favorites::Favorites::read(dir.path())
                 .await
                 .unwrap()
-                .contains(&crate::pins::PinTarget::Entry { id: "good".into() })
+                .contains(&crate::favorites::FavoriteTarget::Entry { id: "good".into() })
         );
         seed(dir.path(), "bad", "tags: [pinned, unread]");
         let retry = run_upgrade(dir.path(), &lock).await;
         assert!(retry.errors.is_empty(), "{retry:?}");
         assert_eq!(
-            crate::pins::Pins::read(dir.path())
+            crate::favorites::Favorites::read(dir.path())
                 .await
                 .unwrap()
                 .targets()

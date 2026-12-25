@@ -124,7 +124,7 @@ fn loader_authority_remains_the_reviewed_callbacks() {
         "article_processor-7",
         "read_stored_pdf_by_id"
     ));
-    assert!(command_policy::TRUSTED_COMMANDS.contains(&"set_shortcuts_menu"));
+    assert!(command_policy::TRUSTED_COMMANDS.contains(&"set_favorites_menu"));
     assert!(command_policy::TRUSTED_COMMANDS.contains(&"set_history_navigation"));
     assert!(!command_policy::is_invoke_allowed(
         "loader-7",

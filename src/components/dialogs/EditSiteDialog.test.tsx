@@ -3,12 +3,14 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import EditSiteDialog from "./EditSiteDialog";
 const mocks = vi.hoisted(() => ({
-  tree: [] as import("../../pins").PinNode[],
-  setPin: vi.fn().mockResolvedValue(undefined),
+  tree: [] as import("../../favorites").FavoriteNode[],
+  setFavorite: vi.fn().mockResolvedValue(undefined),
   readOnly: false,
   pushError: vi.fn(),
 }));
-vi.mock("../../providers/PinsContext", () => ({ usePins: () => mocks }));
+vi.mock("../../providers/FavoritesContext", () => ({
+  useFavorites: () => mocks,
+}));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => mocks.readOnly,
 }));
@@ -40,7 +42,7 @@ it("restores persisted membership on reopen, saves the typed Site reference, and
   await act(async () => root.render(render(true)));
   const destination = () =>
     document.querySelector<HTMLSelectElement>(
-      '[data-testid="shortcut-location"]'
+      '[data-testid="favorite-location"]'
     )!;
   const choose = (value: string) =>
     act(() => {
@@ -63,13 +65,13 @@ it("restores persisted membership on reopen, saves the typed Site reference, and
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
   );
-  expect(mocks.setPin).toHaveBeenCalledWith(
+  expect(mocks.setFavorite).toHaveBeenCalledWith(
     { type: "site", hostname: "example.com" },
     false
   );
   expect(onClose).toHaveBeenCalled();
 });
-it("disables pin changes and submission in read-only mode", async () => {
+it("disables favorite changes and submission in read-only mode", async () => {
   root = createRoot(document.createElement("div"));
   mocks.readOnly = true;
   await act(async () =>
@@ -77,7 +79,7 @@ it("disables pin changes and submission in read-only mode", async () => {
   );
   expect(
     document.querySelector<HTMLSelectElement>(
-      '[data-testid="shortcut-location"]'
+      '[data-testid="favorite-location"]'
     )!.disabled
   ).toBe(true);
   await act(async () =>
@@ -85,7 +87,7 @@ it("disables pin changes and submission in read-only mode", async () => {
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
   );
-  expect(mocks.setPin).not.toHaveBeenCalled();
+  expect(mocks.setFavorite).not.toHaveBeenCalled();
 });
 it("removes the favorite on Save after Remove from Favorites, offered only while favorited", async () => {
   root = createRoot(document.createElement("div"));
@@ -98,14 +100,14 @@ it("removes the favorite on Save after Remove from Favorites, offered only while
     '[data-testid="remove-favorite"]'
   )!;
   await act(async () => remove.click());
-  expect(mocks.setPin).not.toHaveBeenCalled();
+  expect(mocks.setFavorite).not.toHaveBeenCalled();
   expect(document.querySelector('[data-testid="remove-favorite"]')).toBeNull();
   await act(async () =>
     document
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
   );
-  expect(mocks.setPin).toHaveBeenCalledWith(
+  expect(mocks.setFavorite).toHaveBeenCalledWith(
     { type: "site", hostname: "example.com" },
     false
   );

@@ -231,7 +231,7 @@ impl EmbeddingsDb {
 
     /// Creates scalar indexes when absent, idempotently: BTree on `id` (id-set retrieval) and
     /// `published_at` (ordered reads); Bitmap on low-cardinality state and kind columns
-    /// `is_unread`/`color`/`kind`/`is_pinned`/`is_trashed`/`is_saved` so state filters and counts are index-driven rather
+    /// `is_unread`/`color`/`kind`/`is_pinned` (Favorites)/`is_trashed`/`is_saved` so state filters and counts are index-driven rather
     /// than full scans. Intended to run after recovery has populated the rows, so indexes train
     /// over real data.
     pub(crate) async fn ensure_indexes(&self) -> Result<(), EmbeddingsError> {
@@ -260,7 +260,7 @@ impl EmbeddingsDb {
         // Bitmap indexes serve the state id-sets, sidebar counts, and Saved membership.
         for col in [
             "is_unread",
-            "is_pinned",
+            FAVORITE_COLUMN,
             "is_trashed",
             "is_saved",
             "color",

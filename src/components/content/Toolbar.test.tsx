@@ -9,19 +9,19 @@ const mocks = vi.hoisted(() => ({
   bookmarkChanged: undefined as
     | undefined
     | ((entry: import("../../types").Entry) => void),
-  pins: [] as Array<{ type: "entry"; id: string }>,
-  setPin: vi.fn(),
+  favorites: [] as Array<{ type: "entry"; id: string }>,
+  setFavorite: vi.fn(),
   read: vi.fn(),
-  pin: vi.fn(),
+  favorite: vi.fn(),
   sink: { pushError: vi.fn() },
   platform: {
     openUrl: vi.fn(),
     readArticle: vi.fn(),
     readArticleScope: vi.fn(),
     readEntryImages: vi.fn(),
-    setEntryPinned: vi.fn(),
+    setEntryFavorite: vi.fn(),
     setArticleTrashed: vi.fn(),
-    onEntryPinChanged: vi.fn().mockResolvedValue(() => {}),
+    onEntryFavoriteChanged: vi.fn().mockResolvedValue(() => {}),
   },
   events: {
     onBookmarkChanged: (
@@ -84,15 +84,15 @@ const article = {
   url: "https://example.org",
   content: "body",
   annotations: [],
-  isPinned: false,
+  isFavorite: false,
 };
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.readOnly = false;
   mocks.router.state = { entryId: "article", url: "https://example.org" };
-  mocks.pins = [];
-  mocks.setPin.mockImplementation(async (target, pinned) => {
-    mocks.pins = pinned ? [target] : [];
+  mocks.favorites = [];
+  mocks.setFavorite.mockImplementation(async (target, favorited) => {
+    mocks.favorites = favorited ? [target] : [];
   });
   mocks.platform.readArticle.mockResolvedValue(article);
   mocks.platform.readArticleScope.mockResolvedValue({
@@ -159,37 +159,39 @@ it("disables the original site action when no URL is selected", async () => {
   expect(mocks.articles.loadArticleByUrl).not.toHaveBeenCalled();
 });
 
-it("pins and unpins through the platform using committed state", async () => {
+it("favorites and unpins through the platform using committed state", async () => {
   await render();
   await act(async () => button("share").click());
-  await act(async () => menuItem("pin-toggle")!.click());
-  expect(mocks.setPin).not.toHaveBeenCalled();
+  await act(async () => menuItem("favorite-toggle")!.click());
+  expect(mocks.setFavorite).not.toHaveBeenCalled();
   await act(async () =>
     document
       .querySelector<HTMLButtonElement>('[role="dialog"] [data-testid="add"]')!
       .click()
   );
-  expect(mocks.setPin).toHaveBeenLastCalledWith(
+  expect(mocks.setFavorite).toHaveBeenLastCalledWith(
     { type: "entry", id: "article" },
     true,
     { parent: null, moveExisting: false }
   );
   await act(async () => button("share").click());
-  expect(menuItem("pin-toggle")).not.toBeUndefined();
-  await act(async () => menuItem("pin-toggle")!.click());
-  expect(mocks.setPin).toHaveBeenLastCalledWith(
+  expect(menuItem("favorite-toggle")).not.toBeUndefined();
+  await act(async () => menuItem("favorite-toggle")!.click());
+  expect(mocks.setFavorite).toHaveBeenLastCalledWith(
     { type: "entry", id: "article" },
     false
   );
   await act(async () => button("share").click());
-  expect(menuItem("pin-toggle")).not.toBeUndefined();
+  expect(menuItem("favorite-toggle")).not.toBeUndefined();
 });
-it("disables pinning in read-only mode", async () => {
+it("disables savingFavorite in read-only mode", async () => {
   mocks.readOnly = true;
   await render();
   await act(async () => button("share").click());
-  expect(menuItem("pin-toggle")!.getAttribute("aria-disabled")).toBe("true");
-  expect(mocks.setPin).not.toHaveBeenCalled();
+  expect(menuItem("favorite-toggle")!.getAttribute("aria-disabled")).toBe(
+    "true"
+  );
+  expect(mocks.setFavorite).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -239,12 +241,12 @@ it.each([
     expect(mocks.sink.pushError).toHaveBeenCalled();
   }
 );
-it("reports a refused pin without displaying it as persisted", async () => {
+it("reports a refused favorite without displaying it as persisted", async () => {
   await render();
   const error = { code: "E_READ_ONLY", message: "Read-only library" };
-  mocks.setPin.mockRejectedValueOnce(error);
+  mocks.setFavorite.mockRejectedValueOnce(error);
   await act(async () => button("share").click());
-  await act(async () => menuItem("pin-toggle")!.click());
+  await act(async () => menuItem("favorite-toggle")!.click());
   await act(async () =>
     document
       .querySelector<HTMLButtonElement>('[role="dialog"] [data-testid="add"]')!
@@ -256,8 +258,12 @@ it("reports a refused pin without displaying it as persisted", async () => {
   ).not.toBeNull();
 });
 
-vi.mock("../../providers/PinsContext", () => ({
-  usePins: () => ({ pins: mocks.pins, tree: [], setPin: mocks.setPin }),
+vi.mock("../../providers/FavoritesContext", () => ({
+  useFavorites: () => ({
+    favorites: mocks.favorites,
+    tree: [],
+    setFavorite: mocks.setFavorite,
+  }),
 }));
 
 it("stops a running reload with the button that started it", async () => {
@@ -395,7 +401,7 @@ it("keeps Share visible and opens its ordered browser and QR actions", async () 
   expect(items.map((item) => item.getAttribute("data-testid"))).toEqual([
     "open-browser",
     "show-qr",
-    "pin-toggle",
+    "favorite-toggle",
     "toggle-read",
     "move-article-to-trash",
   ]);

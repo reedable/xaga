@@ -7,7 +7,7 @@ use crate::domain::effective_at;
 
 pub use crate::domain::{
     Annotation, Article, ArticleView, COLOR_NAMES, Colorable, Countable, Document, Entity, Entry,
-    Feed, Kind, ManagedEntity, Note, Pinnable, Reference, Topic, WebResource,
+    Favoritable, Feed, Kind, ManagedEntity, Note, Reference, Topic, WebResource,
 };
 
 // ── EntityFilter ────────────────────────────────────────────────────────────────
@@ -76,7 +76,7 @@ pub struct ListEntity {
     pub created_at: String,
     pub url: String,
     pub is_unread: bool,
-    pub is_pinned: bool,
+    pub is_favorite: bool,
     pub reference: Option<String>,
     pub color: Option<String>,
     /// The publisher's times. `None` for an annotation, which is dated by its creation.
@@ -95,7 +95,7 @@ impl ListEntity {
             created_at: annotation.created_at.clone(),
             url: url.to_owned(),
             is_unread: false,
-            is_pinned: false,
+            is_favorite: false,
             reference: Some(annotation.reference.clone()),
             color: Some(annotation.color.clone()),
             published_at: None,
@@ -114,7 +114,7 @@ impl From<Entry> for ListEntity {
             created_at: entry.created_at,
             url: entry.url,
             is_unread: entry.is_unread,
-            is_pinned: entry.is_pinned,
+            is_favorite: entry.is_favorite,
             reference: None,
             color: entry.color,
             published_at: entry.published_at,
@@ -135,7 +135,7 @@ impl Serialize for ListEntity {
         entity.serialize_field("created_at", &self.created_at)?;
         entity.serialize_field("url", &self.url)?;
         entity.serialize_field("is_unread", &self.is_unread)?;
-        entity.serialize_field("is_pinned", &self.is_pinned)?;
+        entity.serialize_field("is_favorite", &self.is_favorite)?;
         if let Some(reference) = &self.reference {
             entity.serialize_field("reference", reference)?;
         }

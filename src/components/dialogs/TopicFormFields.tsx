@@ -5,9 +5,9 @@ import { FormRow } from "../controls/DialogForm";
 import { IconButton } from "../controls/IconButton";
 import { AddIcon } from "../icons/AddIcon";
 import { useCallback, useState } from "react";
-import ShortcutDestination, {
-  useShortcutSelection,
-} from "./ShortcutDestination";
+import FavoriteDestination, {
+  useFavoriteSelection,
+} from "./FavoriteDestination";
 import { TOPIC_THRESHOLD } from "../../consts";
 
 export interface TopicFormValues {
@@ -62,13 +62,13 @@ type TopicForm = ReturnType<typeof useTopicForm>;
 
 export function TopicFormFields({
   form,
-  shortcut,
+  favorite,
   busy,
   entitySaved = false,
   autoFocus = false,
 }: {
   form: TopicForm;
-  shortcut: ReturnType<typeof useShortcutSelection>;
+  favorite: ReturnType<typeof useFavoriteSelection>;
   busy: boolean;
   entitySaved?: boolean;
   autoFocus?: boolean;
@@ -156,10 +156,10 @@ export function TopicFormFields({
           </Box>
         )}
       </FormRow>
-      <ShortcutDestination
-        value={shortcut.value}
-        favorited={shortcut.favorited}
-        onChange={shortcut.change}
+      <FavoriteDestination
+        value={favorite.value}
+        favorited={favorite.favorited}
+        onChange={favorite.change}
         disabled={busy}
       />
     </>

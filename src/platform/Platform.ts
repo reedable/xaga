@@ -43,12 +43,12 @@ import type {
 } from "../types";
 
 import type {
-  PinTarget,
-  PinNode,
-  PinEdit,
-  PinChange,
-  ShortcutMenuItem,
-} from "../pins";
+  FavoriteTarget,
+  FavoriteNode,
+  FavoriteEdit,
+  FavoriteChange,
+  FavoriteMenuItem,
+} from "../favorites";
 import type {
   SmartFolder,
   SmartFolderEdit,
@@ -93,7 +93,7 @@ export type CreateTopicInput = Omit<
   | "unreadCount"
   | "savedCount"
   | "entryCount"
-  | "isPinned"
+  | "isFavorite"
   | "__kind"
   | "members"
 >;
@@ -345,7 +345,7 @@ export interface Platform {
   // "Frontend type branding (`__kind`)".
   createArticle(
     signal: AbortSignal,
-    article: Omit<Article, "id" | "createdAt" | "__kind" | "isPinned">,
+    article: Omit<Article, "id" | "createdAt" | "__kind" | "isFavorite">,
     imageData?: Record<string, string>,
     diagnosticId?: string
   ): Promise<Article>;
@@ -512,8 +512,8 @@ export interface Platform {
   onHistoryNavigate(
     callback: (direction: HistoryDirection) => void
   ): Promise<UnlistenFn>;
-  setShortcutsMenu(items: ShortcutMenuItem[]): Promise<void>;
-  onShortcutMenuSelected(callback: (key: string) => void): Promise<UnlistenFn>;
+  setFavoritesMenu(items: FavoriteMenuItem[]): Promise<void>;
+  onFavoriteMenuSelected(callback: (key: string) => void): Promise<UnlistenFn>;
   onShutdown(callback: () => void): Promise<UnlistenFn>;
   onClearHistory(callback: () => void): Promise<UnlistenFn>;
   clearWebviewHistory(): Promise<void>;
@@ -595,20 +595,22 @@ export interface Platform {
   createTag(name: string): Promise<Tag>;
   onTagCreated(callback: (tag: Tag) => void): Promise<UnlistenFn>;
 
-  // Membership is owned by the library pin store and projected onto targets.
-  listPins(signal: AbortSignal): Promise<PinNode[]>;
-  organizePins(edit: PinEdit): Promise<void>;
-  setPin(
-    target: PinTarget,
-    pinned: boolean,
-    placement?: import("../pins").PinPlacement
+  // Membership is owned by the library favorite store and projected onto targets.
+  listFavorites(signal: AbortSignal): Promise<FavoriteNode[]>;
+  organizeFavorites(edit: FavoriteEdit): Promise<void>;
+  setFavorite(
+    target: FavoriteTarget,
+    favorited: boolean,
+    placement?: import("../favorites").FavoritePlacement
   ): Promise<void>;
-  onPinChanged(callback: (change: PinChange) => void): Promise<UnlistenFn>;
-  setFeedPinned(id: string, pinned: boolean): Promise<void>;
-  setTopicPinned(id: string, pinned: boolean): Promise<void>;
-  setEntryPinned(id: string, pinned: boolean): Promise<Entry>;
-  listPinnedEntries(signal: AbortSignal): Promise<Entry[]>;
-  onEntryPinChanged(callback: (entry: Entry) => void): Promise<UnlistenFn>;
+  onFavoriteChanged(
+    callback: (change: FavoriteChange) => void
+  ): Promise<UnlistenFn>;
+  setFeedFavorite(id: string, favorited: boolean): Promise<void>;
+  setTopicFavorite(id: string, favorited: boolean): Promise<void>;
+  setEntryFavorite(id: string, favorited: boolean): Promise<Entry>;
+  listFavoriteEntries(signal: AbortSignal): Promise<Entry[]>;
+  onEntryFavoriteChanged(callback: (entry: Entry) => void): Promise<UnlistenFn>;
 
   // Persisted preferences
   getPublisherJavascriptAllowed(): Promise<boolean>;

@@ -1,5 +1,5 @@
 import type { Site } from "../../types";
-import EditShortcutDialog from "./EditShortcutDialog";
+import EditFavoriteDialog from "./EditFavoriteDialog";
 
 export default function EditSiteDialog({
   site,
@@ -9,7 +9,7 @@ export default function EditSiteDialog({
   onClose: () => void;
 }) {
   return (
-    <EditShortcutDialog
+    <EditFavoriteDialog
       collection={
         site && {
           name: site.id,

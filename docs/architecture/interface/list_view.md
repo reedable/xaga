@@ -8,7 +8,7 @@ displayed article without changing which articles are in the list, including a S
 Explicit navigation or changing the filter establishes a new list.
 
 The ListView follows the [collection
-filter](../library/pins.md#collection-filter), the one Unread, Saved, or All choice
+filter](../library/favorites.md#collection-filter), the one Unread, Saved, or All choice
 that also filters the sidebar. It has no filter control of its own. The choice
 starts at All, carries across collection changes, and is not stored in route state or
 persisted as a preference. Changing it updates list membership without adding a
@@ -20,7 +20,7 @@ in the reading pane can therefore be absent from the filtered list, including
 when opening it previously marked it read. Tag-selection history and the existing
 library filter are independent of this reading-state filter.
 
-Selecting a Feed, Topic, Site, or the All Items shortcut changes the current
+Selecting a Feed, Topic, Site, or All Items changes the current
 browsing view in `NavigationProvider` component state. It neither pushes nor
 replaces a history entry. The existing article history, including any Forward
 destinations, remains untouched while browsing collections.
@@ -34,13 +34,13 @@ Opening an article pushes its selection together with the collection selected
 at that moment. That collection is a snapshot belonging to the article history
 entry; later collection browsing does not alter it. Back/Forward restores those
 saved article and collection selections, discarding the temporary browsing
-selection. Article shortcuts open an article and therefore still push an article
+selection. Article favorites open an article and therefore still push an article
 selection. Tag-selection history retains its existing behavior.
 
 When an article is opened from a Feed's ListView, the history entry records that
 Feed's ID as the opening context. The reader resolves the current saved Feed
 preference using that ID and inherits the global default if the Feed has no
-override or is unavailable. Opening through **All Items**, search, a shortcut,
+override or is unavailable. Opening through **All Items**, search, a favorite,
 or a URL uses the global default. The reading pane passes one effective article
 view to content loading and presentation.
 
@@ -67,8 +67,7 @@ list unchanged. Clicking an entity and subsequent article rendering or metadata
 updates do not trigger list scrolling. Up/Down navigation retains its existing
 scroll-and-focus behavior.
 
-Removing a pin removes its shortcut without closing or clearing the list opened
-through that shortcut. The list remains open even after its shortcut is removed.
+Removing a favorite does not close or clear the list opened through it.
 
 These are expected Xaga interactions to preserve when changing list loading,
 state-event handling, or navigation. They do not specify behavior for deletion
@@ -96,10 +95,10 @@ Edit button. Each Edit dialog offers a **Favorite destination**:
   Delete with the confirmations of its row menu (`EditTagDialogs.tsx`).
 - History Collection: a name, a Favorite destination, and **Remove from
   Favorites** while it is a favorite, the shape of the Site dialog
-  (`EditShortcutDialog.tsx`).
+  (`EditFavoriteDialog.tsx`).
 - Smart Folder: its criteria (read-only in a read-only library), a destination
   that moves it within Favorites, and Delete, which removes the definition with
-  its shortcut. It has no **No Favorite**, because it exists only in Favorites.
+  its favorite. It has no **No Favorite**, because it exists only in Favorites.
 
 Read-only libraries disable every change.
 
@@ -186,7 +185,7 @@ refresh and passage ordering.
 
 Relevant code: `src/components/list/EntityList.tsx`,
 `src/components/list/useEntityListData.ts`,
-`src/hooks/useRouter.tsx`, and `src/components/sidebar/ShortcutList.tsx`.
+`src/hooks/useRouter.tsx`, and `src/components/sidebar/FavoriteList.tsx`.
 
 ## Tag browsing
 
@@ -240,20 +239,20 @@ debouncing; results from earlier selections are discarded.
 See [Tag query API](../library/tags.md#tag-query-api) and
 [query scaling](../runtime/design_scale.md#tag-query-scaling).
 
-### Tag shortcuts
+### Tag favorites
 
-Opening a tag shortcut, from the sidebar, the selectable header, or the native
+Opening a tag favorite, from the sidebar, the selectable header, or the native
 menu, opens Tags browsing with only that tag selected, as choosing its sidebar
 row does. It uses the typed target identity and existing navigation behavior. A
-shortcut whose tag is retired stays as a
+favorite whose tag is retired stays as a
 "Favorite Unavailable" row until the user removes it. See
-[Tag shortcuts](../library/pins.md#tag-shortcuts-025).
+[Tag favorites](../library/favorites.md#tag-favorites-025).
 
 ## Narrowing a collection
 
 The ListView header has no text or tag filter input. The reading-state
-[collection filter](../library/pins.md#collection-filter) and the sidebar's
-[library filter](../library/pins.md#library-filter) narrow a Collection's rows.
+[collection filter](../library/favorites.md#collection-filter) and the sidebar's
+[library filter](../library/favorites.md#library-filter) narrow a Collection's rows.
 Tag browsing selects tags, and search finds articles; none of them keeps ListView
 filter state. A startup snapshot stores no ListView text or tags. Opening a library
 with a snapshot saved by an earlier version restores its supported view state and
@@ -261,14 +260,14 @@ ignores any saved ListView text or tag filters.
 
 Aborted or superseded queries cannot replace a newer collection or filter result.
 
-## Article shortcuts
+## Article favorites
 
-An article shortcut sets which Article and its Annotations the list contains,
+An article favorite sets which Article and its Annotations the list contains,
 separately from the currently selected article or annotation (`articleScopeId`
 versus `entryId`/`annotationId`). The list contains the article
 first, then its annotations in passage order. Selecting an annotation opens its
 parent article and scrolls to that annotation without changing the list target.
-Unpinning or changing reading state preserves the open list and reading context.
+Removing a favorite or changing reading state preserves the open list and reading context.
 
 Passage ordering resolves stored text segments and their zero-based occurrences
 against the rendered full body (or summary only when the body is absent), using the
@@ -279,22 +278,22 @@ order among them. Creation, edits, replacement and removal refresh the scoped li
 from the article file. Reading-state filters and
 Mark All Read are omitted in this scope. Selection and keyboard movement use the Annotation ID when an Annotation is selected.
 
-Pinned articles appear alongside pinned Feeds and Topics, including in the
-selectable header when the sidebar is hidden. Article shortcuts display no count,
+Favorite articles appear alongside favorite Feeds and Topics, including in the
+selectable header when the sidebar is hidden. Article favorites display no count,
 contribute zero to sorting by count, and sort by title.
 
-## Nested Shortcuts navigation
+## Nested Favorites navigation
 
-The sidebar and hidden-sidebar selectable header project the central pin tree.
+The sidebar and hidden-sidebar selectable header project the central favorite tree.
 Group headings retain hierarchy in the header; selecting a descendant uses its
 typed target identity and existing navigation behavior. The header provides
 navigation, while group creation and organization use the sidebar. Unavailable
 references keep **Retry** and **Remove from Favorites**. See
-[nested pin groups](../library/pins.md#nested-groups-015) for filtering, counts, and sorting.
+[nested favorite groups](../library/favorites.md#nested-groups-015) for filtering, counts, and sorting.
 
 ## Smart Folders
 
-Opening a Smart Folder shortcut lists its evaluated members under the current
+Opening a Smart Folder favorite lists its evaluated members under the current
 collection filter, which opening it does not change.
 
 Membership is fixed until the user changes a filter, refreshes, saves the
@@ -323,7 +322,7 @@ are open. Opening one offers **Restore**, and Mark All Read skips it. Unread, Sa
 and the library filter leave out articles in Trash. Emptying Trash takes an article
 out of History.
 
-Opening a History Collection or shortcut changes the browsing view. Opening an
+Opening a History Collection or favorite changes the browsing view. Opening an
 article from it preserves that origin on the route, including during saved
 Back/Forward traversal. That origin suppresses recording even if the sidebar
 selection changes before the article finishes opening. An in-article link opens
@@ -343,7 +342,7 @@ keeps its rows; opening one uses a view recorded since the list was read. See
 Settings **Clear History…** clears saved visits and Back/Forward destinations and
 keeps the current view open. **Clear Website Data…** clears the separate
 [website data](../security/fetching_remote_content.md#clearing-website-data). Turning recording off retains saved History and hides the sidebar
-section and its shortcut targets.
+section and its favorite targets.
 
 ## A newly added feed
 
@@ -352,7 +351,7 @@ feed is new, or when the user retries a saved feed whose first refresh failed.
 The command builds them from the feed's saved Atom, identified by their saved
 Entry IDs, in the usual sort order. It omits an article whose Entry file is no
 longer in the library, as in Trash, and lists each article once. The articles are
-unread, unpinned, and uncolored, and an article already in the library can show
+unread, uncolored, and not favorites, and an article already in the library can show
 this way until the list is next read from the index.
 
 `AppLayout` holds them with the feed's ID when it selects the new feed and passes

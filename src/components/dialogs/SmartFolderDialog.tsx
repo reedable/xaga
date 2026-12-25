@@ -18,7 +18,7 @@ import { COLOR_NAMES } from "../../colors";
 import colorCss from "../../colors.module.css";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
-import { usePins } from "../../providers/PinsContext";
+import { useFavorites } from "../../providers/FavoritesContext";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { TagsContext } from "../../providers/TagsContext";
 import TopicsContext from "../../providers/TopicsContext";
@@ -34,9 +34,9 @@ import { LITERAL_INPUT } from "../../utils/literalInput";
 import { UpDownChevron } from "../icons/Chevrons";
 import SegmentedControl from "../SegmentedControl";
 import DeleteAlert from "./DeleteAlert";
-import ShortcutDestination, {
-  useShortcutSelection,
-} from "./ShortcutDestination";
+import FavoriteDestination, {
+  useFavoriteSelection,
+} from "./FavoriteDestination";
 import css from "./SmartFolderDialog.module.css";
 
 export default function SmartFolderDialog() {
@@ -79,11 +79,11 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const disabled = busy || readOnly;
-  const { setPin } = usePins();
+  const { setFavorite } = useFavorites();
   const target = folder
     ? ({ type: "smart-folder", id: folder.id } as const)
     : undefined;
-  const shortcut = useShortcutSelection(target);
+  const favorite = useFavoriteSelection(target);
 
   const topicIds = new Set(topics.map((topic) => topic.id));
   const tagIds = new Set(tags.map((tag) => tag.id));
@@ -115,7 +115,7 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
           criteria,
         },
       });
-      if (target) await shortcut.save(target);
+      if (target) await favorite.save(target);
       setEditing(undefined);
     } catch (error) {
       pushError(error);
@@ -124,12 +124,12 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
     }
   };
 
-  // Removing the shortcut removes the folder's definition with it.
+  // Removing the favorite removes the folder's definition with it.
   const remove = async () => {
     if (disabled || !target) return;
     setBusy(true);
     try {
-      await setPin(target, false);
+      await setFavorite(target, false);
       setEditing(undefined);
     } catch (error) {
       pushError(error);
@@ -423,10 +423,10 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
                 )}
               </FormRow>
               {target && (
-                <ShortcutDestination
+                <FavoriteDestination
                   allowNone={false}
-                  value={shortcut.value}
-                  onChange={shortcut.change}
+                  value={favorite.value}
+                  onChange={favorite.change}
                   disabled={disabled}
                 />
               )}
