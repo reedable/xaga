@@ -33,7 +33,6 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
     setLoadingSet,
     setRefreshing,
     setFeeds,
-    setFeedFavorite,
   } = context;
 
   const platform = usePlatform();
@@ -161,6 +160,5 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
     addFeed,
     updateFeedSettings,
     deleteFeed,
-    setFeedFavorite,
   };
 }

@@ -1151,45 +1151,4 @@ impl EmbeddingsDb {
 
         Ok(summaries)
     }
-
-    /// Returns all annotation rows (those with a non-empty `reference` column),
-    /// sorted by `created_at`.
-    pub async fn list_annotations(&self) -> Result<Vec<PartialAnnotation>, EmbeddingsError> {
-        let batches: Vec<RecordBatch> = self
-            .table
-            .query()
-            .only_if_expr(
-                self.visible(filter::kind(Kind::Annotation), None)
-                    .into_expr(),
-            )
-            .execute()
-            .await?
-            .try_collect()
-            .await
-            .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
-
-        let mut results = Vec::new();
-
-        for batch in &batches {
-            let Some(cols) = BatchSummaryColumns::from_batch(batch) else {
-                continue;
-            };
-
-            for i in 0..batch.num_rows() {
-                results.push(PartialAnnotation {
-                    is_saved: crate::saved::ANNOTATION_IS_SAVED,
-                    id: cols.ids.value(i).to_string(),
-                    reference: cols.reference_at(i),
-                    title: cols.titles.value(i).to_string(),
-                    color: cols.color_at(i),
-                    created_at: cols.created_ats.value(i).to_string(),
-                    url: cols.sources.value(i).to_string(),
-                });
-            }
-        }
-
-        results.sort_by(|a, b| a.created_at.cmp(&b.created_at));
-
-        Ok(results)
-    }
 }

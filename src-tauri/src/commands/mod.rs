@@ -51,12 +51,9 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "refresh_all_feeds",
     "update_feed_settings",
     "remove_feed",
-    "set_feed_favorite",
     "create_topic",
     "save_topic",
     "delete_topic",
-    "set_topic_favorite",
-    "set_entry_favorite",
     "set_favorite",
     "organize_favorites",
     "edit_smart_folder",
@@ -84,10 +81,7 @@ pub(crate) fn requires_document_indexing(command: &str) -> bool {
     matches!(
         command,
         "request_model_download"
-            | "list_annotations"
             | "get_all_entities_counts"
-            | "set_feed_favorite"
-            | "set_topic_favorite"
             | "list_sites"
             | "list_site_entries"
             | "create_topic"
@@ -101,13 +95,11 @@ pub(crate) fn requires_document_indexing(command: &str) -> bool {
             | "search_by_text"
             | "search_similar_topics"
             | "reset_embeddings"
-            | "set_entry_favorite"
             | "list_favorite_entries"
             | "read_article_scope"
             | "list_favorites"
             | "set_favorite"
             | "organize_favorites"
-            | "list_tags"
             | "create_tag"
             | "read_tag_status"
             | "rename_tag"
@@ -214,7 +206,7 @@ mod tests {
         for command in [
             "read_article",
             "find_article",
-            "list_annotations",
+            "read_tag_status",
             "list_feeds",
         ] {
             assert!(!is_write_refused(command, true));

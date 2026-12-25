@@ -26,7 +26,7 @@ use lancedb::query::{ExecutableQuery, QueryBase, Select};
 
 use super::EmbeddingsError;
 use crate::fs::FileLock;
-use crate::types::{EmbeddedEntry, Entry, Kind, PartialAnnotation};
+use crate::types::{EmbeddedEntry, Entry, Kind};
 
 use schema::{
     BatchSummaryColumns, FAVORITE_COLUMN, create_empty_documents_table, entries_from_batches,

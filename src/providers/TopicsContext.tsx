@@ -7,7 +7,6 @@ export type TopicsContextType = {
   /** Derived from `topics` (those with `isFavorite`); the shared library favorite store owns membership. */
   favoriteTopicIds: string[];
   setTopics: Dispatch<SetStateAction<Topic[]>>;
-  setTopicFavorite: (id: string, favorited: boolean) => void;
 };
 
 const TopicsContext = createContext<TopicsContextType | null>(null);

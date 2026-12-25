@@ -293,7 +293,7 @@ it("maps a Feed's description, and its absence, from the native boundary", async
   ]);
 });
 
-it("preserves article favorites across favorite commands, discovery and side-effect-free scope reads", async () => {
+it("preserves article favorites across discovery and side-effect-free scope reads", async () => {
   const payload = {
     id: "article",
     title: "Pinned",
@@ -307,14 +307,6 @@ it("preserves article favorites across favorite commands, discovery and side-eff
     is_favorite: true,
   };
   const platform = new TauriPlatform();
-  invokeMock.mockResolvedValueOnce(payload);
-  expect((await platform.setEntryFavorite("article", true)).isFavorite).toBe(
-    true
-  );
-  expect(invokeMock).toHaveBeenLastCalledWith("set_entry_favorite", {
-    id: "article",
-    favorited: true,
-  });
   invokeMock.mockResolvedValueOnce([payload]);
   expect(
     (await platform.listFavoriteEntries(new AbortController().signal))[0]
@@ -455,19 +447,24 @@ it("creates and reads tag identities through the native boundary", async () => {
   expect(invokeMock).toHaveBeenLastCalledWith("create_tag", {
     name: " RESEARCH ",
   });
-  invokeMock.mockResolvedValueOnce([tag]);
-  expect(await platform.listTags(new AbortController().signal)).toEqual([
-    domainTag,
-  ]);
-  expect(invokeMock).toHaveBeenLastCalledWith("list_tags");
-  invokeMock.mockResolvedValueOnce([{ ...tag, id: "research" }]);
+  const snapshot = { tags: [tag], renaming: [], deleting: [], merging: [] };
+  invokeMock.mockResolvedValueOnce(snapshot);
+  expect(await platform.readTagStatus(new AbortController().signal)).toEqual({
+    ...snapshot,
+    tags: [domainTag],
+  });
+  expect(invokeMock).toHaveBeenLastCalledWith("read_tag_status");
+  invokeMock.mockResolvedValueOnce({
+    ...snapshot,
+    tags: [{ ...tag, id: "research" }],
+  });
   await expect(
-    platform.listTags(new AbortController().signal)
+    platform.readTagStatus(new AbortController().signal)
   ).rejects.toThrow();
   const controller = new AbortController();
   controller.abort();
-  invokeMock.mockResolvedValueOnce([tag]);
-  await expect(platform.listTags(controller.signal)).rejects.toThrow();
+  invokeMock.mockResolvedValueOnce(snapshot);
+  await expect(platform.readTagStatus(controller.signal)).rejects.toThrow();
 });
 
 it("delivers committed tag creation payloads and retains listener cleanup", async () => {

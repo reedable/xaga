@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   listTopics: vi.fn(),
   listFeeds: vi.fn(),
   readEntry: vi.fn(),
+  readTagStatus: vi.fn(),
 }));
 vi.mock("../../providers/FavoritesContext", () => ({
   useFavorites: () => mocks,
@@ -49,7 +50,6 @@ it("keeps initial loading as a skeleton and hides target IDs in the compact erro
         favoriteTopicIds: ["pending"],
         hasLoaded,
         setTopics: vi.fn(),
-        setTopicFavorite: vi.fn(),
       }}
     >
       <MissingFavorite target={{ type: "topic", id: "pending" }} />
@@ -121,7 +121,6 @@ it("refreshes shared Topics on successful retry", async () => {
           hasLoaded: true,
           favoriteTopicIds: [],
           setTopics,
-          setTopicFavorite: vi.fn(),
         }}
       >
         <MissingFavorite target={{ type: "topic", id: "restored" }} />
@@ -133,6 +132,41 @@ it("refreshes shared Topics on successful retry", async () => {
   );
   await act(async () => button("retry").click());
   expect(setTopics).toHaveBeenCalledWith(results);
+});
+it("retries a Tag against the current Tag definitions", async () => {
+  const container = mount();
+  await act(async () =>
+    root.render(<MissingFavorite target={{ type: "tag", id: "lost" }} />)
+  );
+  await act(async () =>
+    container.querySelector<HTMLElement>('[role="button"]')!.click()
+  );
+  const status = () => document.querySelector('[role="status"]')!.textContent;
+  const snapshot = { tags: [], renaming: [], deleting: [], merging: [] };
+
+  mocks.readTagStatus.mockRejectedValueOnce({
+    code: "tags:invalid-store",
+    message: "fixture-tag-read-error",
+  });
+  await act(async () => button("retry").click());
+  expect(status()).toBe("fixture-tag-read-error");
+
+  mocks.readTagStatus.mockResolvedValueOnce({
+    ...snapshot,
+    tags: [{ id: "other", title: "Other", __kind: "tag" }],
+  });
+  await act(async () => button("retry").click());
+  expect(status()).toBe("We can’t find this tag.");
+
+  mocks.readTagStatus.mockResolvedValueOnce({
+    ...snapshot,
+    tags: [{ id: "lost", title: "Found", __kind: "tag" }],
+  });
+  await act(async () => button("retry").click());
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  );
+  expect(mocks.readTagStatus).toHaveBeenCalledTimes(3);
 });
 it("opens favorite details from the responsive header", async () => {
   const { default: MissingFavoritesButton } =

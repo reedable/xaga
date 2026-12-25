@@ -55,8 +55,8 @@ export default function MissingFavoriteDialog({
         const results = await platform.listSmartFolders(signal);
         found = results.some((folder) => folder.id === target.id);
       } else if (target.type === "tag") {
-        const results = await platform.listTags(signal);
-        found = results.some((tag) => tag.id === target.id);
+        const { tags } = await platform.readTagStatus(signal);
+        found = tags.some((tag) => tag.id === target.id);
       } else if (target.type === "topic") {
         // Direct reads preserve errors that the bulk Topic list skips.
         await platform.readTopic(signal, target.id);

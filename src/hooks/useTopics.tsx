@@ -10,13 +10,7 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
   const ctx = useContext(TopicsContext);
   if (!ctx) throw new Error("useTopics must be used inside TopicsProvider");
 
-  const {
-    topics,
-    hasLoaded = false,
-    favoriteTopicIds,
-    setTopics,
-    setTopicFavorite,
-  } = ctx;
+  const { topics, hasLoaded = false, favoriteTopicIds, setTopics } = ctx;
 
   const platform = usePlatform();
   const { listTopics } = useSidebar(abortControllerRef);
@@ -89,7 +83,6 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
     topics,
     hasLoaded,
     favoriteTopicIds,
-    setTopicFavorite,
     requestTopics,
     createTopic,
     saveTopic,

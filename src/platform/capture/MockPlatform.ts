@@ -1397,8 +1397,6 @@ export class MockPlatform implements Platform {
     this.changed();
     return this.project(article);
   };
-  listAnnotations: Platform["listAnnotations"] = async () =>
-    structuredClone(this.annotations());
   listTopics: Platform["listTopics"] = async () =>
     this.data.topics.map((t) =>
       this.project({
@@ -1716,26 +1714,12 @@ export class MockPlatform implements Platform {
     if (found) found.siblings.splice(found.index, 1);
     if (favorited) siblings.push(structuredClone(target));
     this.emit("onFavoriteChanged", { target, favorited });
-    if (target.type === "entry")
-      this.emit(
-        "onEntryFavoriteChanged",
-        this.project(this.article(target.id))
-      );
-  };
-  setFeedFavorite: Platform["setFeedFavorite"] = async (id, favorited) =>
-    this.setFavorite({ type: "feed", id }, favorited);
-  setTopicFavorite: Platform["setTopicFavorite"] = async (id, favorited) =>
-    this.setFavorite({ type: "topic", id }, favorited);
-  setEntryFavorite: Platform["setEntryFavorite"] = async (id, favorited) => {
-    await this.setFavorite({ type: "entry", id }, favorited);
-    return this.project(this.article(id));
   };
   listFavoriteEntries: Platform["listFavoriteEntries"] = async () =>
     this.data.articles
       .filter((article) => !article.isTrashed)
       .map((a) => this.project(a))
       .filter((a) => a.isFavorite);
-  listTags: Platform["listTags"] = async () => structuredClone(this.data.tags);
   readTagStatus: Platform["readTagStatus"] = async () => ({
     tags: structuredClone(this.data.tags),
     renaming: [],
@@ -2319,8 +2303,6 @@ export class MockPlatform implements Platform {
     this.subscribe("onShowSidebar", callback);
   onLoaderClosed: Platform["onLoaderClosed"] = (callback) =>
     this.subscribe("onLoaderClosed", callback);
-  onLoaderPageLoaded: Platform["onLoaderPageLoaded"] = (callback) =>
-    this.subscribe("onLoaderPageLoaded", callback);
   onFind: Platform["onFind"] = (callback) => this.subscribe("onFind", callback);
   onHistoryNavigate: Platform["onHistoryNavigate"] = (callback) =>
     this.subscribe("onHistoryNavigate", callback);
@@ -2334,8 +2316,6 @@ export class MockPlatform implements Platform {
     this.unsupported("Clearing native browser history");
   setAllowedDomains: Platform["setAllowedDomains"] = async () =>
     this.unsupported("Privacy settings");
-  onAllowedDomainsChanged: Platform["onAllowedDomainsChanged"] = (callback) =>
-    this.subscribe("onAllowedDomainsChanged", callback);
   onHtmlReaderView: Platform["onHtmlReaderView"] = (callback) =>
     this.subscribe("onHtmlReaderView", callback);
   onHtmlReaderViewChangedFromSettings: Platform["onHtmlReaderViewChangedFromSettings"] =
@@ -2500,8 +2480,6 @@ export class MockPlatform implements Platform {
   };
   onFavoriteChanged: Platform["onFavoriteChanged"] = (callback) =>
     this.subscribe("onFavoriteChanged", callback);
-  onEntryFavoriteChanged: Platform["onEntryFavoriteChanged"] = (callback) =>
-    this.subscribe("onEntryFavoriteChanged", callback);
   setLoadRemoteImage: Platform["setLoadRemoteImage"] = async (value) => {
     this.saveArticleImages = value;
   };
