@@ -56,14 +56,14 @@ assigned to scheduling tiers.
 A queued message can run after a newer change has reached the index. What the
 message does to the row decides what it carries and what it may write.
 
-| Effect on the index                | Carries                                   | Messages                                                       |
-| ---------------------------------- | ----------------------------------------- | -------------------------------------------------------------- |
-| Creates or replaces a projection   | The object the producer saved or read     | `Upsert`, `UpsertBatch`, `SyncAnnotations`                     |
-| Completes a vector                 | The object whose text is embedded         | `Embed`                                                        |
-| Applies one change                 | The identity and the new value            | `SyncState`, `SyncBookmark`, `SetEntryTag`, `SetAnnotationTag` |
-| Copies what is saved now           | The identity; the consumer reads the file | `SyncStateBatch`, `ReconcileArticleTrash`                      |
-| Sets a complete membership         | The owner and every member                | `SetFeedMembers`, `ReconcileFeedMembers`                       |
-| Deletes or continues a tag process | The identity                              | `Delete`, `DeleteBatch`, `DeleteTag`, `ContinueTagConversion`  |
+| Effect on the index                | Carries                                   | Messages                                                                          |
+| ---------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------- |
+| Creates or replaces a projection   | The object the producer saved or read     | `Upsert`, `UpsertBatch`, `SyncAnnotations`                                        |
+| Completes a vector                 | The object whose text is embedded         | `Embed`                                                                           |
+| Applies one change                 | The identity and the new value            | `SyncState`, `SyncBookmark`, `SetEntryTag`, `SetAnnotationTag`                    |
+| Copies what is saved now           | The identity; the consumer reads the file | `UpsertSavedEntry`, `UpsertSavedTopic`, `SyncStateBatch`, `ReconcileArticleTrash` |
+| Sets a complete membership         | The owner and every member                | `SetFeedMembers`, `ReconcileFeedMembers`                                          |
+| Deletes or continues a tag process | The identity                              | `Delete`, `DeleteBatch`, `DeleteTag`, `ContinueTagConversion`                     |
 
 - **A carried object must not undo a newer change.** An `Upsert` must not restore
   an older title, content, read status, or color, or recreate a deleted row.
@@ -73,14 +73,7 @@ message does to the row decides what it carries and what it may write.
 - **Carrying an object does not bound memory.** Queued objects hold their content
   until they run, so the producer has to limit how many it queues.
 
-Feed and annotation vector completion follow these rules. These paths do not:
-
-- A recovery `Upsert` writes the title, content, read status, and color read during
-  the recovery walk, and creates a missing Topic row (`changed_entry_row` and
-  `sync_topic_row` in `crates/xaga-core/src/embeddings/pipeline.rs`).
-- `Embed` for an Entry or Article rebuilds the row from the carried object when the
-  checksum differs or the row is missing (`embed_snapshot_with`).
-- `Embed` for a Topic does the same (`embed_topic_vector`).
-
-Recovery corrects the affected rows on its next run. The saved files are unchanged.
-See [Queued Annotation vector completion](crash_consistency.md#queued-annotation-vector-completion).
+Recovery follows the first rule by queuing `UpsertSavedEntry` and `UpsertSavedTopic`.
+The user can change an article or Topic while its message waits, so the consumer
+reads the file when the message runs. It skips a file that is gone. See
+[Queued vector completion](crash_consistency.md#queued-vector-completion).

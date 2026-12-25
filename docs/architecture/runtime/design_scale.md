@@ -601,13 +601,19 @@ concurrent feed or embedding work. `UpsertBatch` has not been measured.
 
 The Entry row is normally present when vector computation starts. Fresh recovery
 bulk-inserts pending rows and queues Maintenance jobs. An incremental
-`Upsert` reconciles the row and clears an obsolete vector before it queues
+upsert reconciles the row and clears an obsolete vector before it queues
 embedding. The embedding job reads the row to decide whether to reuse the
-vector. Today it saves the result by rebuilding the row, copying reconciled
-fields from the existing row, then deleting and inserting it in two commits.
+vector. It writes the vector only to a pending row whose checksum matches the
+input, then saves that row by deleting and inserting it in two commits.
 [Recovery dispatch](../../../crates/xaga-core/src/recovery/dispatch.rs) ·
 [Embedding pipeline](../../../crates/xaga-core/src/embeddings/pipeline.rs) ·
 [Index mutations](../../../crates/xaga-core/src/embeddings/db/mutations.rs)
+
+Incremental recovery queues the ID of each Entry or Topic to correct and reads its
+file again when the message runs. Each corrected Entry therefore adds a read of its
+file, the tag registry, and the pin store. Each corrected Topic adds a read of its
+file and the pin store. This cost has not been measured. It grows with the number
+of corrected records, not with the size of the library.
 
 A targeted update can match the Entry by ID and by the checksum of the
 computed input. The checksum on the matching row already describes that input.

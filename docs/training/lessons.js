@@ -2043,8 +2043,8 @@ const TRAINING = {
             path: "../architecture/runtime/crash_consistency.md",
           },
           {
-            title: "Queued Annotation completion",
-            path: "../architecture/runtime/crash_consistency.md#queued-annotation-vector-completion",
+            title: "Queued vector completion",
+            path: "../architecture/runtime/crash_consistency.md#queued-vector-completion",
           },
           {
             title: "Persistence implementation",
