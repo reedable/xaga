@@ -64,7 +64,7 @@
     "css-tree": "^3.2.1",
     "dompurify": "^3.4.17",
     "framer-motion": "^12.38.0",
-    "parse5": "^7.3.0",
+    "parse5": "^8.1.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-qr-code": "^2.2.0",
@@ -109,6 +109,9 @@
   "overrides": {
     "ts-to-zod": {
       "typescript": "^5.9.3"
+    },
+    "@oclif/core": {
+      "minimatch": "^11.0.24"
     }
   }
 }
