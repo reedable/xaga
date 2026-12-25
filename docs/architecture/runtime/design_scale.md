@@ -501,8 +501,10 @@ Feeds read the Saved Entry IDs from LanceDB into a set beside the unread IDs
 (`EmbeddingsDb::saved_ids`, `get_feed_state_ids`). The Feed list reloads after any
 bookmark, annotation, tag, Trash or index drain notification, with a one-second
 debounce (`src/providers/FeedsProvider.tsx`), and each reload parses every Feed's
-Atom file. Topics and Sites reload on the same notifications. These Feed, Topic and
-Site paths have not been measured at the design target.
+Atom file. Topics and Sites reload on the same notifications.
+[Feed, Topic and embedding status counts](#feed-topic-and-embedding-status-counts) has
+measurements of the Feed and Topic paths. The Site path has not been measured at the
+design target.
 
 `count_tags` counts every Tag in one scan of the tagged rows, and
 `all_entities_counts` gives the All Items counts. The `annotation_tag_scaling`
@@ -546,6 +548,58 @@ hardware. The counts run again, debounced, after every visit, change of reading 
 Saved state, and index change. Before 0.32, with one file per visit and a query for
 every 1,024 visited articles, the same four periods took 12 to 13 seconds for 300,000
 visits.
+
+## Feed, Topic and embedding status counts
+
+`collection_counts_at_design_scale` measures the counts behind the Feed list, the Topic
+list and `xaga embeddings status`, and queries that return the same counts another way.
+The fixture has two million index rows with vectors: 1.8 million Entries in 1,000 Feeds
+and 200,000 annotations. One million Entries are unread, 240,000 are Saved and 20,000 are
+bookmarked. A tenth of the rows belong to one of 170 Topics. The Feed files take 523 MB
+and hold titles, links and one-line summaries, without article text.
+
+These are release builds on an Apple M1 Max with macOS 27.2.1 on 2026-12-25. Each read
+ran in its own process, three to seven times. Time is the median, CPU is the process's
+CPU time divided by its runs, and memory is its peak physical footprint. The load average
+was between 30 and 115 from other work, so elapsed times are high and varied by up to a
+factor of seven; CPU time and memory are the better comparison.
+
+| Read                                                                | Results   |   Time |    CPU |  Memory |
+| ------------------------------------------------------------------- | --------- | -----: | -----: | ------: |
+| **Feed list**, `list_feeds`                                         | 1,000     | 22.3 s | 14.0 s | 352 MiB |
+| Of which, unread and Saved ID sets                                  | 1,240,000 |  1.4 s |  0.6 s | 345 MiB |
+| Of which, reading and parsing the Feed files                        | 1,000     |  8.3 s |  7.6 s |  22 MiB |
+| Alternative: scan every row's `feeds`, `is_unread` and `is_saved`   | 1,000     |  0.7 s |  0.3 s |  22 MiB |
+| Alternative: the same columns, for rows found by the state indexes  | 1,000     |  3.8 s |  3.6 s | 224 MiB |
+| Alternative: two count queries for each Feed                        | 1,000     |  6.4 s |  1.5 s |  22 MiB |
+| **Topic counts**, `topic_counts`                                    | 170       |  1.1 s |  2.0 s | 368 MiB |
+| Alternative: the same rows, reading only `topics` and the two flags | 170       |  0.4 s |  0.6 s |  21 MiB |
+| Alternative: three count queries for each Topic                     | 170       |  0.3 s |  0.2 s |  14 MiB |
+| **Embedding status**, `get_embedding_status`                        | 2 kinds   | 11.7 s |  8.8 s | 925 MiB |
+| Of which, the totals for each kind                                  | 4 kinds   |   2 ms |      — |  14 MiB |
+
+- **Feed list:** the ID sets and the files account for 8.2 s of the 14.0 s of CPU time.
+  The rest, about 5.8 s, is matching: `count_feed_entries_in` normalizes and hashes every
+  link, once for the unread count and again for the Saved count. The alternatives replace
+  the ID sets and the matching. The list still needs each Feed's title and settings, which
+  come from its file.
+- **ID sets:** cost follows the number of IDs returned. Counting the million unread
+  Entries took about 1 ms; reading their IDs took 2.2 s and 285 MiB. The 240,000 Saved IDs
+  took 0.3 s, and the 20,000 bookmarked IDs 0.04 s.
+- **Topics:** `topic_counts` reads each member's full summary, and uses three columns.
+- **Embedding status:** the filter `vector IS NOT NULL` reads the vector column. Only the
+  CLI uses this count.
+- **Growth:** from 200,000 to two million rows, with ten times as many Feeds, the Feed
+  list grew from 2.3 s to 22.3 s.
+- **Article text:** in 100 Feed files with 180,000 entries, adding 4 KB of text to each
+  entry raised parsing from 0.8 s to 1.6 s of CPU time and peak memory from 21 MiB to
+  500 MiB.
+
+The Feed alternatives count the Feed IDs saved in each row, and the list counts the
+entries in each file. They agree in the fixture. They can differ while a refresh is still
+being indexed, or for rows whose Feed IDs were never filled. The figures exclude IPC,
+rendering, a cold file cache, concurrent index writes, and articles in several Feeds or
+Topics.
 
 ## Library filter
 
