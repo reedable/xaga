@@ -107,6 +107,15 @@ pub enum Message {
     ReconcileTopicMembers,
     /// Reconcile the entity row before scheduling vector work.
     Upsert(Payload),
+    /// Reconcile the row of a saved Entry with its file, read when the message runs.
+    /// A change saved while the message waited is kept.
+    UpsertSavedEntry {
+        id: String,
+    },
+    /// Reconcile the row of a saved Topic with its file, read when the message runs.
+    UpsertSavedTopic {
+        id: String,
+    },
     /// Reconcile multiple rows. Article runs are written in bounded batches.
     UpsertBatch(Vec<Payload>),
     /// Copy the saved reading state and color of many Entries to their rows. The
@@ -126,7 +135,7 @@ pub enum Message {
     },
 
     // ── Embedding (ONNX vector compute) ──
-    /// Compute or refresh the entity's vector if the indexed inputs still match.
+    /// Compute the entity's vector if its row is pending and still matches the input.
     Embed(Payload),
 
     // ── Maintenance ──
@@ -203,6 +212,19 @@ pub(crate) struct Senders {
 }
 
 impl Senders {
+    /// Senders whose Maintenance messages the test receives. Other tiers are discarded.
+    #[cfg(test)]
+    pub(crate) fn for_maintenance_test() -> (Self, flume::Receiver<Message>) {
+        let (maintenance, queued) = flume::unbounded();
+        let senders = Self {
+            control: flume::unbounded().0,
+            interactive: flume::unbounded().0,
+            regular: flume::unbounded().0,
+            maintenance,
+        };
+        (senders, queued)
+    }
+
     pub(crate) fn enqueue(&self, tier: Tier, job: Message) {
         let tx = match tier {
             Tier::Control => &self.control,
@@ -1102,6 +1124,93 @@ async fn prepare_entry_payload(
     .await
 }
 
+/// The saved Entry, live or in Trash. `None` when it is gone or cannot be read; only
+/// the second leaves the index uncorrected.
+async fn read_saved_entry(
+    library: &std::path::Path,
+    id: &str,
+    correction_failed: &mut bool,
+) -> Option<Article> {
+    use crate::persistence::{articles, entries::EntryError};
+    let saved = match articles::read_article(library, id).await {
+        Err(EntryError::NotFound) => articles::read_trashed_article(library, id).await,
+        result => result,
+    };
+    match saved {
+        Ok(article) => Some(article),
+        Err(EntryError::NotFound) => None,
+        Err(error) => {
+            log::error!("could not read a saved Entry for indexing: {error}");
+            *correction_failed = true;
+            None
+        }
+    }
+}
+
+/// The saved Topic. `None` when it is gone or cannot be read; only the second leaves
+/// the index uncorrected.
+async fn read_saved_topic(
+    library: &std::path::Path,
+    id: &str,
+    correction_failed: &mut bool,
+) -> Option<Topic> {
+    use crate::persistence::topics::{TopicsError, read_topic};
+    match read_topic(library, id).await {
+        Ok(topic) => Some(topic),
+        Err(TopicsError::NotFound) => None,
+        Err(error) => {
+            log::error!("could not read a saved Topic for indexing: {error}");
+            *correction_failed = true;
+            None
+        }
+    }
+}
+
+/// Writes one Entry row from the carried snapshot, then queues its embedding.
+#[allow(clippy::too_many_arguments)]
+async fn upsert_entry(
+    mut payload: Payload,
+    arrival: Tier,
+    writer: &crate::library_writer::LibraryWriter,
+    db: &EmbeddingsDb,
+    senders: &Senders,
+    events: &Events,
+    tag_changes: &std::collections::HashMap<String, std::collections::HashMap<String, bool>>,
+    merged_tags: &std::collections::HashSet<String>,
+    annotation_parents: &std::collections::HashSet<String>,
+    correction_failed: &mut bool,
+) {
+    if !prepare_entry_payload(
+        &mut payload,
+        writer,
+        db,
+        tag_changes,
+        merged_tags,
+        annotation_parents,
+        correction_failed,
+    )
+    .await
+    {
+        return;
+    }
+    if let Err(error) = super::pipeline::sync_snapshot_row(
+        entry_snapshot(&payload),
+        db,
+        &events.unread,
+        &events.bookmarked,
+        &events.annotation,
+        None,
+        None,
+        None,
+    )
+    .await
+    {
+        log::error!("upsert_entry failed: {error}");
+        *correction_failed = true;
+    }
+    senders.enqueue(arrival.embed_follow(), Message::Embed(payload));
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn upsert_entries(
     upserts: Vec<Payload>,
@@ -1338,37 +1447,55 @@ async fn handle_job(
                 });
             let _ = response.send(result);
         }
-        Message::Upsert(mut payload @ (Payload::Article(_) | Payload::Entry(_))) => {
-            if !prepare_entry_payload(
-                &mut payload,
+        Message::Upsert(payload @ (Payload::Article(_) | Payload::Entry(_))) => {
+            upsert_entry(
+                payload,
+                arrival,
                 writer,
                 db,
+                senders,
+                events,
                 tag_changes,
                 merged_tags,
                 annotation_parents,
                 correction_failed,
             )
             .await
-            {
+        }
+        Message::UpsertSavedEntry { id } => {
+            let Some(article) =
+                read_saved_entry(writer.library_dir(), &id, correction_failed).await
+            else {
                 return;
-            }
-            let snapshot = entry_snapshot(&payload);
-            if let Err(error) = super::pipeline::sync_snapshot_row(
-                snapshot,
+            };
+            let payload = Payload::Article(article);
+            upsert_entry(
+                payload,
+                arrival,
+                writer,
                 db,
-                &events.unread,
-                &events.bookmarked,
-                &events.annotation,
-                None,
-                None,
-                None,
+                senders,
+                events,
+                tag_changes,
+                merged_tags,
+                annotation_parents,
+                correction_failed,
             )
             .await
+        }
+        Message::UpsertSavedTopic { id } => {
+            if let Some(topic) =
+                read_saved_topic(writer.library_dir(), &id, correction_failed).await
             {
-                log::error!("upsert_entry failed: {error}");
-                *correction_failed = true;
+                upsert_collection(
+                    Payload::Topic(topic),
+                    arrival,
+                    db,
+                    senders,
+                    correction_failed,
+                )
+                .await
             }
-            senders.enqueue(arrival.embed_follow(), Message::Embed(payload));
         }
         Message::UpsertBatch(payloads) => {
             let mut payloads = payloads.into_iter().peekable();
@@ -1426,8 +1553,11 @@ async fn handle_job(
             }
         }
         Message::Embed(Payload::Topic(topic)) => {
-            if let Err(e) = embed_topic_vector(&topic, embedder, db).await {
-                log::error!("embed_topic failed: {e}");
+            match embed_topic_vector(&topic, embedder, db).await {
+                Ok(true) => {}
+                // The Topic was deleted, or a newer change queued its own embedding.
+                Ok(false) => return,
+                Err(e) => log::error!("embed_topic failed: {e}"),
             }
             // A new vector or threshold changes which rows belong to the Topic.
             match db

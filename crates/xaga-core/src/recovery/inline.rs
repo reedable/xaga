@@ -108,7 +108,7 @@ async fn process_inline(
         }
 
         match embed_topic_vector(topic, embedder, db).await {
-            Ok(()) => report.embedded += 1,
+            Ok(_) => report.embedded += 1,
             Err(e) => report.errors.push(format!("embed topic {}: {e}", topic.id)),
         }
     }
