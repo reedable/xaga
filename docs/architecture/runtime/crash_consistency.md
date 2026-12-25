@@ -73,15 +73,18 @@ the next run.
 - **External changes:** startup recovery reconciles external edits and migrations
   from files. They are not synchronized live.
 
-### Queued Annotation vector completion
+### Queued vector completion
 
-Annotation row creation, deletion, and metadata reconciliation precede vector
-completion. A queued embedding snapshot may have been overtaken by a committed
-deletion, replacement, or note edit. Vector completion skips absent rows and
-rows whose checksum differs from its input, and changes only the vector on a
-matching pending row. It must not recreate a deleted Annotation or restore
-older metadata. Entry row sync reconciles Annotation content as well as IDs,
-so same-ID note edits discovered by recovery have current rows before embedding.
+Row creation, deletion, and metadata reconciliation precede vector completion for
+Entries, Topics, Feeds, and Annotations. A queued embedding snapshot may have been
+overtaken by a committed deletion, replacement, or edit. Vector completion skips
+absent rows and rows whose checksum differs from its input, and changes only the
+vector on a matching pending row. It must not recreate a deleted row or restore
+older content or metadata. Entry row sync reconciles Annotation content as well as
+IDs, so same-ID note edits discovered by recovery have current rows before embedding.
+
+If a bulk insert fails during recovery of an empty index, vector completion does not
+create the missing rows. The next recovery creates them.
 
 Recovery compares cached Annotation IDs against the Annotations actually present
 in the source files. A surviving parent Article does not preserve an orphaned

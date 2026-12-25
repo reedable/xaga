@@ -296,3 +296,210 @@ annotations:
     assert!(f.db.get_entry("saved-note").await.unwrap().is_some());
     f.writer.shutdown().await;
 }
+
+/// Runs the real queues on the installed model. Messages for each tier are queued in
+/// the order that let an older object overwrite a newer row.
+#[tokio::test]
+#[ignore = "requires the installed embedding model"]
+async fn queued_messages_keep_changes_made_while_they_waited() {
+    let f = fixture().await;
+    let library = f.dir.path().to_path_buf();
+    let mut older = f.saved("article", true).await;
+    older.meta.title = "Older title".into();
+    older.content = "Older body".into();
+    let topic = f
+        .writer
+        .create_topic(WriteTier::Interactive, "Topic".into(), String::new(), None)
+        .await
+        .unwrap();
+    let service = EmbeddingService::start(library.clone(), f.writer.clone())
+        .await
+        .unwrap();
+    let db = service.read_handle();
+    // Everything queued at Maintenance has run once this answers.
+    let settle = async || {
+        let (response, done) = tokio::sync::oneshot::channel();
+        service.enqueue(
+            Tier::Maintenance,
+            Message::ConfirmRecovery {
+                complete: true,
+                response,
+            },
+        );
+        assert!(done.await.unwrap());
+    };
+    service.enqueue(
+        Tier::Interactive,
+        Message::Upsert(Payload::Article(older.clone())),
+    );
+    service.enqueue(
+        Tier::Interactive,
+        Message::Upsert(Payload::Topic(topic.clone())),
+    );
+    settle().await;
+    assert_eq!(
+        db.get_entry("article").await.unwrap().unwrap().title,
+        "Older title"
+    );
+    assert!(
+        db.get_entry(&topic.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .vector
+            .is_some()
+    );
+
+    let unread = service.subscribe_to_unread_changed();
+    unread.drain().count();
+    f.writer
+        .set_entry_unread(WriteTier::Interactive, "article".into(), false)
+        .await
+        .unwrap();
+    f.writer
+        .set_entry_color(
+            WriteTier::Interactive,
+            "article".into(),
+            Some("blue".into()),
+        )
+        .await
+        .unwrap();
+    let newer = crate::persistence::articles::read_article(&library, "article")
+        .await
+        .unwrap();
+    f.writer
+        .delete_topic(WriteTier::Interactive, topic.id.clone())
+        .await
+        .unwrap();
+    service.enqueue(
+        Tier::Interactive,
+        Message::Upsert(Payload::Article(newer.clone())),
+    );
+    service.enqueue(
+        Tier::Interactive,
+        Message::Delete {
+            entity: EntityRef::new(topic.id.clone(), crate::types::Kind::Topic),
+        },
+    );
+    service.enqueue(
+        Tier::Interactive,
+        Message::Embed(Payload::Topic(topic.clone())),
+    );
+    service.enqueue(
+        Tier::Maintenance,
+        Message::UpsertSavedEntry {
+            id: "article".into(),
+        },
+    );
+    service.enqueue(
+        Tier::Maintenance,
+        Message::Embed(Payload::Article(older.clone())),
+    );
+    service.enqueue(
+        Tier::Maintenance,
+        Message::UpsertSavedTopic {
+            id: topic.id.clone(),
+        },
+    );
+    settle().await;
+
+    let row = db.get_entry("article").await.unwrap().unwrap();
+    assert_eq!(row.title, newer.meta.title);
+    assert!(!row.is_unread);
+    assert_eq!(row.color, "blue");
+    assert!(row.vector.is_some());
+    assert_eq!(changed_ids(&unread), [("article".into(), false)]);
+    assert!(db.get_entry(&topic.id).await.unwrap().is_none());
+    service.shutdown().await;
+    f.writer.shutdown().await;
+}
+
+#[tokio::test]
+async fn saved_upserts_read_the_file_when_they_run() {
+    let f = fixture().await;
+    let older = f.saved("article", true).await;
+    f.db.add_batch(vec![crate::embeddings::EmbeddingEntry::from_article(
+        &older,
+        None,
+        vec![],
+    )])
+    .await
+    .unwrap();
+    // Recovery queues the ID here. The user then edits the article.
+    let path = crate::library::entry_path(f.dir.path(), "article");
+    std::fs::write(
+        path,
+        "---\nsource: https://example.org/article\ntitle: Newer\nis_unread: false\ncolor: blue\n---\n\nNewer body\n",
+    )
+    .unwrap();
+
+    let mut failed = false;
+    let article = read_saved_entry(f.dir.path(), "article", &mut failed)
+        .await
+        .unwrap();
+    let (senders, queued) = Senders::for_maintenance_test();
+    upsert_entry(
+        Payload::Article(article),
+        Tier::Maintenance,
+        &f.writer,
+        &f.db,
+        &senders,
+        &f.events,
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+        &mut failed,
+    )
+    .await;
+
+    let row = f.indexed("article").await;
+    assert_eq!(row.title, "Newer");
+    assert!(!row.is_unread);
+    assert_eq!(row.color, "blue");
+    assert_eq!(changed_ids(&f.unread), [("article".into(), false)]);
+    assert!(matches!(
+        queued.try_recv().unwrap(),
+        Message::Embed(Payload::Article(article)) if article.meta.title == "Newer"
+    ));
+    assert!(!failed);
+    f.writer.shutdown().await;
+}
+
+#[tokio::test]
+async fn saved_reads_skip_deleted_files_and_report_unreadable_ones() {
+    let f = fixture().await;
+    let library = f.dir.path();
+    let mut failed = false;
+    assert!(
+        read_saved_entry(library, "gone", &mut failed)
+            .await
+            .is_none()
+    );
+    assert!(
+        read_saved_topic(library, "gone", &mut failed)
+            .await
+            .is_none()
+    );
+    assert!(!failed);
+
+    for path in [
+        crate::library::entry_path(library, "conflict"),
+        crate::library::topic_path(library, "conflict"),
+    ] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "---\nid: other\ntitle: Other\n---\n").unwrap();
+    }
+    assert!(
+        read_saved_entry(library, "conflict", &mut failed)
+            .await
+            .is_none()
+    );
+    assert!(std::mem::take(&mut failed));
+    assert!(
+        read_saved_topic(library, "conflict", &mut failed)
+            .await
+            .is_none()
+    );
+    assert!(failed);
+    f.writer.shutdown().await;
+}

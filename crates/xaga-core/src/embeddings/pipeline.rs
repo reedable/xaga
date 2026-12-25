@@ -612,11 +612,12 @@ pub async fn sync_topic_row(topic: &Topic, db: &EmbeddingsDb) -> Result<(), Embe
     Ok(())
 }
 
-fn can_reuse_vector(row: &EmbeddingEntry, input_checksum: impl FnOnce() -> String) -> bool {
-    row.vector.is_some() && row.checksum == input_checksum()
+/// Whether the row has no vector and its content is still the input to embed.
+fn awaits_vector(row: &EmbeddingEntry, input_checksum: impl FnOnce() -> String) -> bool {
+    row.vector.is_none() && row.checksum == input_checksum()
 }
 
-/// Slow path (entry): computes and stores the entry's embedding vector when missing or stale,
+/// Slow path (entry): computes and stores the entry's embedding vector when its row is pending,
 /// then fills any pending annotation vectors. Runs the embedder.
 pub(crate) async fn embed_entry_vector(
     article: &Article,
@@ -665,34 +666,19 @@ where
     F: FnMut(String, String) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
 {
-    let id = snapshot.entry.id.clone();
-
-    let existing = if should_embed_entry {
-        db.get_entry(&id).await?
-    } else {
-        None
-    };
-    let needs_vector = should_embed_entry
-        && existing.as_ref().is_none_or(|row| {
-            !can_reuse_vector(row, || {
-                checksum(
-                    &snapshot.entry.title,
-                    entry_embed_text(snapshot.entry, snapshot.body),
-                )
-            })
-        });
-
-    if needs_vector {
-        log::debug!(
-            "embed_entry_vector: embedding id={id} title={:?}",
-            snapshot.entry.title
-        );
-        let vector = embed(
-            snapshot.entry.title.clone(),
-            entry_embed_text(snapshot.entry, snapshot.body).to_string(),
-        )
-        .await?;
-        store_entry_vector(snapshot, vector, existing.as_ref(), db).await?;
+    // The row may have been deleted or given newer content since this snapshot was
+    // queued. Only a pending row that still matches it receives the vector.
+    if should_embed_entry && let Some(mut row) = db.get_entry(&snapshot.entry.id).await? {
+        let text = entry_embed_text(snapshot.entry, snapshot.body);
+        if awaits_vector(&row, || checksum(&snapshot.entry.title, text)) {
+            log::debug!(
+                "embed_entry_vector: embedding id={} title={:?}",
+                row.id,
+                snapshot.entry.title
+            );
+            row.vector = Some(embed(snapshot.entry.title.clone(), text.to_string()).await?);
+            db.upsert(row).await?;
+        }
     }
 
     // Fill pending annotation vectors only where the row still matches this snapshot.
@@ -702,67 +688,46 @@ where
     Ok(())
 }
 
-/// Vector completion does not own state: a higher-priority state mutation may have
-/// overtaken the Article snapshot carried by this queued embedding job.
-async fn store_entry_vector(
-    snapshot: EntrySnapshot<'_>,
-    vector: Vec<f32>,
-    existing: Option<&EmbeddingEntry>,
-    db: &EmbeddingsDb,
-) -> Result<(), EmbeddingsError> {
-    let tags = match existing {
-        Some(row) => row.tags.clone(),
-        None => snapshot_tag_ids(&snapshot.entry, None),
-    };
-    let mut row = EmbeddingEntry::from_entry(snapshot.entry, snapshot.body, Some(vector), tags);
-    if let Some(existing) = existing {
-        row.color = existing.color.clone();
-        row.is_unread = existing.is_unread;
-        row.is_pinned = existing.is_pinned;
-        row.is_trashed = existing.is_trashed;
-        row.topics = existing.topics.clone();
-        row.entities = existing.entities.clone();
-        row.feeds = existing.feeds.clone();
-    }
-    db.upsert(row).await
-}
-
-/// Slow path (topic): computes and stores the topic's embedding vector when missing or stale.
+/// Slow path (topic): computes and stores the topic's embedding vector when its row is pending.
+/// Returns false, writing nothing, when the row is missing or holds other content.
 pub async fn embed_topic_vector(
     topic: &Topic,
     embedder: &Arc<Embedder>,
     db: &EmbeddingsDb,
-) -> Result<(), EmbeddingsError> {
-    let existing = db.get_entry(&topic.id).await?;
-    let needs_vector = existing.as_ref().is_none_or(|row| {
-        !can_reuse_vector(row, || checksum(&topic.title, topic_embed_text(topic)))
-    });
+) -> Result<bool, EmbeddingsError> {
+    embed_topic_vector_with(topic, db, |title, body| {
+        compute_vector(embedder, title, body)
+    })
+    .await
+}
 
-    if needs_vector {
+async fn embed_topic_vector_with<F, Fut>(
+    topic: &Topic,
+    db: &EmbeddingsDb,
+    embed: F,
+) -> Result<bool, EmbeddingsError>
+where
+    F: FnOnce(String, String) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
+{
+    let Some(mut row) = db.get_entry(&topic.id).await? else {
+        return Ok(false);
+    };
+    let text = topic_embed_text(topic);
+    let input_checksum = checksum(&topic.title, text);
+    if row.checksum != input_checksum {
+        return Ok(false);
+    }
+    if awaits_vector(&row, || input_checksum) {
         log::debug!(
             "embed_topic_vector: embedding id={} title={:?}",
             topic.id,
             topic.title
         );
-        let vector = compute_vector(
-            embedder,
-            topic.title.clone(),
-            topic_embed_text(topic).to_string(),
-        )
-        .await?;
-        let mut row = EmbeddingEntry::from_topic(topic, Some(vector));
-        row.topics = existing
-            .as_ref()
-            .map(|e| e.topics.clone())
-            .unwrap_or_default();
-        row.entities = existing
-            .as_ref()
-            .map(|e| e.entities.clone())
-            .unwrap_or_default();
+        row.vector = Some(embed(topic.title.clone(), text.to_string()).await?);
         db.upsert(row).await?;
     }
-
-    Ok(())
+    Ok(true)
 }
 
 /// Builds an `Entry` (the UI-facing shape) from a cached row, for change-event emission.
@@ -948,36 +913,60 @@ mod tests {
             .unwrap();
         assert_eq!(annotation.vector.as_ref(), Some(&vector));
 
-        let mut stale = EmbeddingEntry::from_article(&entry, None, vec![]);
-        stale.checksum = "obsolete".to_owned();
-        stale.vector = Some(vec![0.25; 384]);
-        for existing in [None, Some(pending), Some(stale)] {
-            if let Some(row) = existing {
+        embed_entry_vector_with(&entry, &db, true, |title, _| {
+            assert_eq!(title, entry.meta.title);
+            std::future::ready(Ok(vector.clone()))
+        })
+        .await
+        .unwrap();
+        let row = db.get_entry(&entry.meta.id).await.unwrap().unwrap();
+        assert_eq!(row.vector.as_ref(), Some(&vector));
+        embed_entry_vector_with(&entry, &db, true, |_, _| async {
+            panic!("matching vectors must be reused");
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn queued_entry_embedding_leaves_newer_and_deleted_rows_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let queued = article(vec![]);
+        let mut newer = queued.clone();
+        newer.meta.title = "Newer title".into();
+        newer.content = "newer body".into();
+        let (events, _) = flume::unbounded();
+        let (annotations, _) = flume::unbounded();
+        sync_entry_row(&newer, &db, &events, &flume::unbounded().0, &annotations)
+            .await
+            .unwrap();
+        let mut embedded = db.get_entry(&newer.meta.id).await.unwrap().unwrap();
+        embedded.vector = Some(vec![0.25; 384]);
+
+        for row in [None, Some(embedded)] {
+            if let Some(row) = row {
                 db.upsert(row).await.unwrap();
-            } else {
-                db.delete_by_id(&entry.meta.id).await.unwrap();
             }
-            embed_entry_vector_with(&entry, &db, true, |title, _| {
-                assert_eq!(title, entry.meta.title);
-                std::future::ready(Ok(vector.clone()))
+            let before = db.get_entry(&newer.meta.id).await.unwrap().unwrap();
+            embed_entry_vector_with(&queued, &db, true, |_, _| async {
+                panic!("a superseded Entry snapshot must not be embedded")
             })
             .await
             .unwrap();
-            let row = db.get_entry(&entry.meta.id).await.unwrap().unwrap();
-            assert_eq!(row.vector.as_ref(), Some(&vector));
-            assert_eq!(
-                row.checksum,
-                checksum(
-                    &entry.meta.title,
-                    entry_embed_text(&entry.meta, &entry.content)
-                )
-            );
-            embed_entry_vector_with(&entry, &db, true, |_, _| async {
-                panic!("matching vectors must be reused");
-            })
-            .await
-            .unwrap();
+            let after = db.get_entry(&newer.meta.id).await.unwrap().unwrap();
+            assert_eq!(after.title, "Newer title");
+            assert_eq!(after.checksum, before.checksum);
+            assert_eq!(after.vector, before.vector);
         }
+
+        db.delete_by_id(&newer.meta.id).await.unwrap();
+        embed_entry_vector_with(&newer, &db, true, |_, _| async {
+            panic!("a deleted Entry must not be embedded")
+        })
+        .await
+        .unwrap();
+        assert!(db.get_entry(&newer.meta.id).await.unwrap().is_none());
     }
 
     #[tokio::test]
@@ -1135,9 +1124,11 @@ mod tests {
         assert_eq!(edited.entities, row.entities);
         assert_eq!(edited.feeds, row.feeds);
 
-        store_entry_vector((&source).into(), vec![0.5; 384], Some(&edited), &db)
-            .await
-            .unwrap();
+        embed_entry_vector_with(&source, &db, true, |_, _| {
+            std::future::ready(Ok(vec![0.5; 384]))
+        })
+        .await
+        .unwrap();
         let embedded = db.get_entry(&id).await.unwrap().unwrap();
         assert_eq!(embedded.vector, Some(vec![0.5; 384]));
         assert_eq!(embedded.feeds, ["feed"]);
@@ -1192,6 +1183,42 @@ mod tests {
         assert!(edited.vector.is_none());
         assert_eq!(edited.topics, row.topics);
         assert_eq!(edited.entities, row.entities);
+
+        let mut superseded = topic.clone();
+        superseded.title = "Topic".into();
+        let unexpected = |_: String, _: String| async { panic!("the row must not be embedded") };
+        assert!(
+            !embed_topic_vector_with(&superseded, &db, unexpected)
+                .await
+                .unwrap()
+        );
+        let pending = db.get_entry(&topic.id).await.unwrap().unwrap();
+        assert_eq!(pending.title, topic.title);
+        assert!(pending.vector.is_none());
+
+        assert!(
+            embed_topic_vector_with(&topic, &db, |_, _| {
+                std::future::ready(Ok(vec![0.25; 384]))
+            })
+            .await
+            .unwrap()
+        );
+        let embedded = db.get_entry(&topic.id).await.unwrap().unwrap();
+        assert_eq!(embedded.vector, Some(vec![0.25; 384]));
+        assert_eq!(embedded.entities, ["member"]);
+        assert!(
+            embed_topic_vector_with(&topic, &db, unexpected)
+                .await
+                .unwrap()
+        );
+
+        db.delete_by_id(&topic.id).await.unwrap();
+        assert!(
+            !embed_topic_vector_with(&topic, &db, unexpected)
+                .await
+                .unwrap()
+        );
+        assert!(db.get_entry(&topic.id).await.unwrap().is_none());
     }
 
     #[tokio::test]
@@ -1330,10 +1357,11 @@ mod tests {
         let mut latest = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
         latest.tags = registry.resolver().resolve(&["New".into()]).unwrap();
         db.upsert(latest).await.unwrap();
-        let current = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
-        store_entry_vector((&queued).into(), vec![0.5; 384], Some(&current), &db)
-            .await
-            .unwrap();
+        embed_entry_vector_with(&queued, &db, true, |_, _| {
+            std::future::ready(Ok(vec![0.5; 384]))
+        })
+        .await
+        .unwrap();
         let completed = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
         assert_eq!(
             completed.tags,
@@ -1386,10 +1414,14 @@ mod tests {
             )
             .await
             .unwrap();
-            let current = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
-            store_entry_vector((&queued).into(), vec![0.1; 384], Some(&current), &db)
-                .await
-                .unwrap();
+            let mut current = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
+            current.vector = None;
+            db.upsert(current).await.unwrap();
+            embed_entry_vector_with(&queued, &db, true, |_, _| {
+                std::future::ready(Ok(vec![0.1; 384]))
+            })
+            .await
+            .unwrap();
             let row = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
             assert_eq!(row.color, color.unwrap_or(""));
             assert!(row.is_unread && row.is_pinned);
