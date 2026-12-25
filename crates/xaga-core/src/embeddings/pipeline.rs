@@ -1023,6 +1023,21 @@ mod tests {
             assert_eq!(row.updated_at, updated_at);
             assert_eq!(row.vector.as_ref(), Some(&vector));
         }
+
+        // A description that is added, changed, or cleared needs a new vector.
+        for (value, summary) in [(0.5, Some("First")), (0.25, Some("Second")), (0.75, None)] {
+            feed.summary = summary.map(str::to_owned);
+            sync_feed_row(&feed, &db).await.unwrap();
+            let expected = vec![value; 384];
+            embed_feed_with(&feed, &db, |title, body| {
+                assert_eq!((title, body), ("Feed".into(), summary.unwrap_or("").into()));
+                std::future::ready(Ok(expected.clone()))
+            })
+            .await
+            .unwrap();
+            let row = db.get_entry(&feed.id).await.unwrap().unwrap();
+            assert_eq!(row.vector, Some(expected));
+        }
     }
 
     fn annotation(id: &str, color: &str) -> Annotation {

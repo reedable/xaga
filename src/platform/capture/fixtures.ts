@@ -146,6 +146,15 @@ export function createFixtures() {
   };
 }
 
+/** A description several times longer than Edit Feed shows at once. */
+export function createFeedDescription(): string {
+  return Array.from(
+    { length: 40 },
+    (_, index) =>
+      `Part ${index + 1}: observations & ideas for <curious> readers.`
+  ).join(" ");
+}
+
 /** A full related-results list with wrapped titles, as in a populated library. */
 export function createReaderOverflowFixtures(): Article[] {
   const template = createFixtures().articles[0];

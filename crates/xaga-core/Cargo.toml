@@ -1,6 +1,6 @@
 [package]
 name = "xaga-core"
-version = "0.32.1-dev"
+version = "0.33.0-dev"
 edition = "2024"
 
 [dependencies]
@@ -24,6 +24,8 @@ fs2               = "0.4"
 thiserror         = "2"
 log               = "0.4"
 scraper           = "0.22"
+# Tokenizer for plain text from publisher HTML; version follows scraper.
+html5ever         = "0.29"
 futures           = "0.3"
 bytes             = "1"
 tempfile          = "3"
