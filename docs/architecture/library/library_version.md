@@ -217,6 +217,14 @@ the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
 index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).
 
+## One file for Reading History in 0.32
+
+Visits move from one file per visit, in `metadata/reading-history/visits/`, to
+`metadata/reading-history/visits.log`; see [Reading
+History](library_layout.md#reading-history). The explicit upgrade writes the new file
+with the time and view of every valid visit, then deletes the old folder. An
+interrupted upgrade can run again. Saved Back/Forward destinations do not change.
+
 ## Article view in saved history in 0.31
 
 A saved Back/Forward destination in `metadata/reading-history/navigation/` gains
@@ -226,8 +234,8 @@ explicit upgrade advances the manifest without rewriting saved history. Earlier
 versions reject a destination that has the field; their version mismatch selects
 read-only mode.
 
-A visit file in `metadata/reading-history/visits/` gains the same optional
-`articleView` as its JSON contents. Its name still holds its time. A visit without a
+A visit file in `metadata/reading-history/visits/`, the format until 0.32, gains the
+same optional `articleView` as its JSON contents. Its name still holds its time. A visit without a
 view stays an empty file, as every earlier visit is, so the upgrade does not rewrite
 visits. Earlier versions ignore the contents.
 

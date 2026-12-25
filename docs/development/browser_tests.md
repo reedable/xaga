@@ -166,15 +166,17 @@ budget; individual assertion deadlines and the suite's no-retry policy remain
 unchanged.
 
 `e2e/reading-history.spec.ts` checks opt-in recording, visit order, and
-clearing, and resumes Back and Forward in fresh windows. The resume workflow
+clearing, and resumes Back and Forward in fresh windows. It checks that a History
+Collection keeps an article in Trash under All, and that Unread, Saved, and the
+library filter leave it out. The resume workflow
 loads four pages and has a 60-second total test budget; individual assertion
 deadlines and the suite's no-retry policy remain unchanged.
 
 `e2e/article-view-history.spec.ts` checks that Back and Forward restore each
 article's view with recording on and off, including in a fresh window, and that an
 older destination without a view uses the default. It also checks that a History
-Collection opens each article in the view of its visit, and that switching views
-there leaves the visit unchanged. With the `missing-body` capture
+Collection opens each article in the view of its visit, that switching views records
+another visit, and that switching views there records none. With the `missing-body` capture
 scenarios it checks that Reader downloads and shows a missing body after a
 switch, after Back, in Trash, in a read-only library, and from the saved startup
 list. With `slow-authors` it checks that Back and Forward show each article before
@@ -226,7 +228,8 @@ group and height suites.
 
 `e2e/sidebar-filter.spec.ts` checks keyboard entry to the filter panel and arrow-key selection. It checks that each choice filters, counts, and orders collections and
 items together, and that a count equals the number of rows that opening the collection
-lists, for All Items, Feeds, Tags, and History. It also covers a restored filter,
+lists, for All Items, Feeds, Tags, and History, and that History has no count under
+Unread. It also covers a restored filter,
 reading from an Unread History list, and synchronization with the View menu, with the
 sidebar shown and hidden. The capture platform stands in for the menu through
 `xagaCapture.selectCollectionFilterMenu` and `getCollectionFilterMenu`; the shared

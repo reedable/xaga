@@ -118,14 +118,13 @@ through these storage contracts:
   `smart-folder-journal.json` holds an unfinished creation or removal; see
   [Smart Folder shortcuts](pins.md#smart-folder-shortcuts-024).
 - **`metadata/reading-history/`** owns recorded visits and saved Back/Forward
-  destinations. Back it up with the visible library directories. Visit markers
-  record UTC timestamps per Entry and the article view last shown. Navigation records use saved identities and
+  destinations. Back it up with the visible library directories. `visits.log` holds
+  the visits; see [Reading History](#reading-history). Navigation records use saved identities and
   keep a durable cursor. The library writer serializes recording, preference
   changes, deletion, and clearing. An incomplete navigation write resumes from
   its pending record. Clearing retires the History directory by rename and
-  removes it on the same operation or on the next writable open. Pending Trash
-  deletion also removes the article’s visits and saved destinations before
-  retiring its deletion record.
+  removes it on the same operation or on the next writable open. Emptying Trash
+  removes the articles’ visits and saved destinations before anything else.
 - **LanceDB** is the queryable index for the library. The library files are authoritative, and every index column must be reconstructible from them.
 
 The Entry row’s `items` list continues to track its annotations for index
@@ -192,3 +191,40 @@ image references kept `../images/<id>/<hash>`.
 That conversion held both the legacy root lock and `.xaga/xaga.lock` so a live
 old-layout writer blocked conversion. After success the root lock path was
 removed while the internal lock was still held.
+
+## Reading History
+
+`metadata/reading-history/visits.log` holds every visit, oldest first. The first line
+identifies the file. Each record starts with a newline instead of ending with one, so
+a partial record cannot run into the next:
+
+```text
+xaga-history
+1798140604123456 a1b2c3d4e5f6 S
+1798140671881204 a1b2c3d4e5f6 R
+```
+
+A record is a UNIX timestamp in microseconds, an Entry ID, and optionally `S`
+(Summary) or `R` (Reader). A record without a view opens in the default view. An
+article can have many records, including several on one day. A record is valid only if
+it starts with exactly 16 digits and its ID is exactly 12 lowercase hexadecimal
+characters. Any other line is skipped, so a record that was cut short or partly
+blanked is never read as another article or another time.
+
+[`visits.rs`](../../../crates/xaga-core/src/library/reading_history/visits.rs) owns
+the file. It reads the whole file once and then only what was added, so a read-only
+instance also sees new visits. Lists and counts are answered from that copy in
+memory. Emptying Trash overwrites the articles' records with spaces in place, because
+users empty Trash to free a full disk and a second copy might not fit.
+
+**History is a convenience, and losing some of it is acceptable.** It is an exception
+to the recovery that other library data gets, so that it stays cheap at runtime.
+Nothing checks, repairs, or reconciles it against the article files or the index.
+These results are intended and are not bugs:
+
+- A crash can lose the latest visits, because adding one does not wait for the disk.
+- A damaged record is dropped without a message.
+- A damaged first line starts a new history when Xaga next changes the file. If the
+  file cannot be read at all, Xaga reports the error and leaves it alone.
+- A count under All can include an article whose file was deleted outside Xaga, which
+  the list skips.

@@ -444,8 +444,9 @@ rows; the estimates span a linear extrapolation and one following the growth fro
 ## Sidebar filter counts
 
 The [collection filter](../library/pins.md#collection-filter) shows a count beside every
-collection: articles under All, or unread or Saved items. The Tag and History counts are
-requested under every choice while the index is available.
+collection: articles under All, or unread or Saved items. While the index is available,
+the Tag counts are requested under every choice, and the History counts under All and
+Saved.
 
 Feeds read the Saved Entry IDs from LanceDB into a set beside the unread IDs
 (`EmbeddingsDb::saved_ids`, `get_feed_state_ids`). The Feed list reloads after any
@@ -461,39 +462,41 @@ and 200,000 annotations, of which 10,240 carry them. All 220,000 Tagged or
 annotation rows are Saved, and 10,000 Entries are unread.
 
 `count_entries` in `crates/xaga-core/src/library/reading_history.rs` counts every
-listed or pinned History period in one walk of the visit files, then reads the
-unread and Saved state of the visited articles from the index, 1,024 IDs per query.
-The `history_counts_at_design_scale` fixture has two million index rows and
-100,000 visited articles with three visits each, 300,000 visit files in all. Every
-visited article is unread and Saved, so neither filter shortens the work. The
-fixture writes the visit files directly, without the per-file sync of
-`write_visit_marker`.
+listed or pinned History period from the visits in memory. Under All it reads neither
+the index nor the article files. Under Saved it intersects the visits with the Saved
+IDs from one query. The `history_counts_at_design_scale` fixture has two million index
+rows, of which 50,000 are Saved, and 100,000 visited articles. Each has three visits,
+and each visit has one change of view: 600,000 records in all.
 
 ```sh
 cargo test --release --locked -p xaga-core --lib annotation_tag_scaling -- --ignored --nocapture
 cargo test --release --locked -p xaga-core --lib history_counts_at_design_scale -- --ignored --nocapture
 ```
 
-One release-build run of each on an Apple M1 Max with macOS 27.2.1 on 2026-12-17
-measured:
+One release-build run of the Tag fixture on an Apple M1 Max with macOS 27.2.1 on
+2026-12-17 measured:
 
-| Request                              |   Time |
-| ------------------------------------ | -----: |
-| All Tags, unread and Saved           | 365 ms |
-| All Items, unread and Saved          | 259 ms |
-| Four History periods, first request  | 13.0 s |
-| Four History periods, second request | 12.4 s |
+| Request                     |   Time |
+| --------------------------- | -----: |
+| All Tags, unread and Saved  | 365 ms |
+| All Items, unread and Saved | 259 ms |
 
-A second History run with temporary timers split each request into about 5 seconds
-for the walk and about 7.5 seconds for the index reads. The load average was between
-7 and 17 and falling during these runs, after heavy unrelated load on the host
-earlier in the day. Earlier debug-build History runs overlapped that load and are not
-recorded.
+One release-build run of the History fixture on the same machine on 2026-12-24
+measured three rounds of four periods:
 
-The History count runs again, debounced, after every visit, change of reading or
-Saved state, and index change, under every choice of the collection filter. At this scale each
-such count takes about 13 seconds. The figures do not cover other hardware, a cold
-file cache, or more visits per article.
+| Request                                  | First round | Later rounds |
+| ---------------------------------------- | ----------: | -----------: |
+| Read the 19 MB file, 600,000 records     |       48 ms |         0 ms |
+| All, four History periods                |       42 ms |     42–43 ms |
+| Saved, four History periods              |       93 ms |     90–92 ms |
+| Of which, the query for 50,000 Saved IDs |       36 ms |        32 ms |
+
+The load average was above 20 from other work on the host. The file had just been
+written, so the figures do not cover a cold file cache. They also do not cover other
+hardware. The counts run again, debounced, after every visit, change of reading or
+Saved state, and index change. Before 0.32, with one file per visit and a query for
+every 1,024 visited articles, the same four periods took 12 to 13 seconds for 300,000
+visits.
 
 ## Library filter
 
@@ -549,19 +552,17 @@ membership.
 
 ## Reading History queries
 
-Reading History retains completed visits on disk. The History query walks
-Entry visit directories in batches of 128, keeps one position (Entry ID and
-latest qualifying visit time) per Entry in the period, and returns every
-qualifying Entry, newest visit first. Unread, Saved and library-filter words can
-read one capped Entry document at a time before keeping a position. The
-positions held grow with the number of Entries visited in the period, and the
-command then reads each listed Entry's metadata. See
+Reading History keeps every visit in [one append-only
+file](../library/library_layout.md#reading-history). The first request reads all of it
+into memory, and later requests read only what was added. A list keeps the latest
+qualifying visit of each article in the period, newest first, and then reads each of
+those articles' metadata one file at a time. A list filter also reads each of them, but
+a library filter first drops the articles that it does not match. See
 `crates/xaga-core/src/library/reading_history.rs`.
 
-Each query walks the visit files, and a restrictive filter can read Entry
-metadata across the visited corpus. The regression test covers more Entries than
-one batch and repeat visits across years. Query latency and peak memory have
-not been measured at the multi-million-Entry design target.
+The memory held grows with the number of records, and nothing shortens the file. The
+time to list a period grows with the articles visited in it. List latency and peak
+memory have not been measured at the multi-million-Entry design target.
 
 ## Mark All Read
 
