@@ -61,6 +61,15 @@ cargo test --release --locked -p xaga-core --lib history_counts_at_design_scale 
 
 # Smart Folder counts (two million LanceDB rows; XAGA_SMART_FOLDER_ENTRIES sets a smaller multiple of 20)
 cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored --nocapture
+
+# Recovery metadata read: build a table, then measure each read in its own process
+export XAGA_RECOVERY_META_DIR="$(mktemp -d)" XAGA_RECOVERY_META_ROWS=100000
+for step in build all projected two-queries without-presence production; do
+  XAGA_RECOVERY_META_STEP=$step cargo test --release --locked -p xaga-core --lib recovery_metadata_at_design_scale -- --ignored --nocapture
+done
+
+# Recovery metadata read: time the reads in turn on the same table
+XAGA_RECOVERY_META_STEP=pairs XAGA_RECOVERY_META_PAIRS=30 cargo test --release --locked -p xaga-core --lib recovery_metadata_at_design_scale -- --ignored --nocapture
 ```
 
 For the tag upgrade curve, run the scaling point with `XAGA_TAG_SCALE_ROWS`
