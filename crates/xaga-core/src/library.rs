@@ -357,16 +357,9 @@ pub fn feed_path(library_dir: &Path, id: &str) -> PathBuf {
 // A sibling `images/` is opened by no existing scan at all, so stray or orphan
 // image files can never perturb entry enumeration.
 //
-// Entry deletion does not exist in the codebase yet. When it is added, it must
-// delete the entry `.md` first, then `remove_dir_all` the image directory: that
-// order leaves at most orphan images (benign, swept by GC) rather than a live
-// `.md` whose references point at deleted bytes.
-
-/// The directory holding all per-entry image subdirectories.
-#[inline]
-pub fn images_dir(library_dir: &Path) -> PathBuf {
-    library_dir.join(IMAGES_SUBDIR)
-}
+// Emptying Trash deletes the entry `.md` first, then its image directory: that
+// order leaves at most orphan images (benign) rather than an `.md` whose
+// references point at deleted bytes.
 
 /// The directory holding shared favicon resources.
 #[inline]
@@ -431,7 +424,7 @@ pub fn entry_image_ref(id: &str, hash: &str) -> String {
 /// segments (no separators, `..`, or NUL). Anything else — an absolute URL, a
 /// differently-shaped relative path, an attempted traversal — yields `None` and
 /// is left untouched by the reader.
-pub fn parse_entry_image_ref(reference: &str) -> Option<(&str, &str)> {
+pub(crate) fn parse_entry_image_ref(reference: &str) -> Option<(&str, &str)> {
     let tail = reference.strip_prefix("../")?.strip_prefix(IMAGES_SUBDIR)?;
     let tail = tail.strip_prefix('/')?;
     let (id, hash) = tail.split_once('/')?;

@@ -37,8 +37,6 @@ enum Command {
     Bookmarks(cmd::bookmarks::BookmarksArgs),
     /// Query the embeddings index
     Embeddings(cmd::embeddings::EmbeddingsArgs),
-    /// Garbage-collect stored entry images
-    Images(cmd::images::ImagesArgs),
     /// Manage the library storage format
     Library(cmd::library::LibraryArgs),
     /// Read or write ~/.xagarc
@@ -50,15 +48,8 @@ enum Command {
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
-    if cli.dry_run
-        && !matches!(
-            &cli.command,
-            Command::Articles(cmd::articles::ArticlesArgs {
-                subcommand: cmd::articles::ArticlesCommand::RepairSummaries,
-            }) | Command::Images(_)
-        )
-    {
-        die("--dry-run is supported for articles repair-summaries and images gc");
+    if cli.dry_run && !supports_dry_run(&cli.command) {
+        die("--dry-run is supported only for articles repair-summaries");
     }
     let rc = settings::load();
     let data_dir = settings::resolve_data_dir(cli.data_dir, &rc);
@@ -84,17 +75,52 @@ async fn main() {
         Command::Topics(args) => cmd::topics::handle(args.subcommand, &data_dir).await,
         Command::Bookmarks(args) => cmd::bookmarks::handle(args.subcommand, &data_dir).await,
         Command::Embeddings(args) => cmd::embeddings::handle(args.subcommand, &data_dir).await,
-        Command::Images(mut args) => {
-            let cmd::images::ImagesCommand::Gc { dry_run } = &mut args.subcommand;
-            *dry_run |= cli.dry_run;
-            cmd::images::handle(args.subcommand, &data_dir).await;
-        }
         Command::Library(args) => cmd::library::handle(args.subcommand, &data_dir).await,
         Command::Config(args) => cmd::config::handle(args.subcommand, &rc, &data_dir),
     }
 }
 
+fn supports_dry_run(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Articles(cmd::articles::ArticlesArgs {
+            subcommand: cmd::articles::ArticlesCommand::RepairSummaries,
+        })
+    )
+}
+
 pub(crate) fn die(e: impl std::fmt::Display) -> ! {
     eprintln!("error: {e}");
     std::process::exit(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Cli, clap::Error> {
+        Cli::try_parse_from([&["xaga-cli"], args].concat())
+    }
+
+    #[test]
+    fn image_cleanup_is_not_a_cli_command() {
+        for args in [vec!["images"], vec!["images", "gc"]] {
+            let error = parse(&args).err().unwrap();
+            assert_eq!(error.kind(), clap::error::ErrorKind::InvalidSubcommand);
+        }
+    }
+
+    #[test]
+    fn dry_run_is_limited_to_summary_repair() {
+        for args in [
+            ["--dry-run", "articles", "repair-summaries"],
+            ["articles", "repair-summaries", "--dry-run"],
+        ] {
+            let cli = parse(&args).unwrap();
+            assert!(cli.dry_run && supports_dry_run(&cli.command));
+        }
+        for args in [["articles", "list"], ["embeddings", "reset"]] {
+            assert!(!supports_dry_run(&parse(&args).unwrap().command));
+        }
+    }
 }
