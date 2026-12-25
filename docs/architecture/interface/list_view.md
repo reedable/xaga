@@ -341,8 +341,8 @@ keeps its rows; opening one uses a view recorded since the list was read. See
 [Reading History](../library/library_layout.md#reading-history) for the saved file.
 
 Settings **Clear History…** clears saved visits and Back/Forward destinations and
-keeps the current view open. **Clear Website Data…** clears the separate browser
-session data. Turning recording off retains saved History and hides the sidebar
+keeps the current view open. **Clear Website Data…** clears the separate
+[website data](../security/fetching_remote_content.md#clearing-website-data). Turning recording off retains saved History and hides the sidebar
 section and its shortcut targets.
 
 ## A newly added feed

@@ -56,6 +56,8 @@ pub(crate) enum AppError {
     InvalidImportLimit,
     #[error("invalid fetch setting value")]
     InvalidFetchSetting,
+    #[error("website data remains after clearing")]
+    WebsiteDataRemains,
     /// Transitional catch-all for ad-hoc string errors not yet promoted to a
     /// typed variant. The string is log-only detail.
     #[error("{0}")]
@@ -80,6 +82,7 @@ impl AppError {
             AppError::ImportTooLarge => "import:too-large",
             AppError::InvalidImportLimit => "settings:invalid-import-limit",
             AppError::InvalidFetchSetting => "settings:invalid-fetch-setting",
+            AppError::WebsiteDataRemains => "website-data:remains",
             AppError::Message(_) => "app:error",
         }
     }
@@ -113,6 +116,9 @@ impl AppError {
             AppError::InvalidImportLimit => "Enter a positive whole number of MiB.",
             AppError::InvalidFetchSetting => {
                 "Enter a whole number within the setting’s supported range."
+            }
+            AppError::WebsiteDataRemains => {
+                "Some website data couldn’t be cleared. Close any website windows and try again."
             }
             AppError::Message(_) => "Something went wrong.",
         }
@@ -248,6 +254,7 @@ mod tests {
         "import:too-large",
         "settings:invalid-import-limit",
         "settings:invalid-fetch-setting",
+        "website-data:remains",
         "app:error",
     ];
 

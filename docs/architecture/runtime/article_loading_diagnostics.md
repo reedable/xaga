@@ -97,10 +97,28 @@ On overflow, the first event is retained and older non-image events are evicted
 preferentially so navigation noise does not displace image decisions and results.
 The buffer remains bounded; `droppedEvents` counts omissions. Records are in memory and disappear on restart. Structured
 `article_diagnostic` lines also go through the existing native release logger,
-whose files are capped at 5 MB. On macOS the log directory is
-`~/Library/Logs/xaga`; other platforms use the application data root's `logs`
-directory. Event logging is capped per attempt after overflow, except terminal
+whose files are capped at 5 MB, without download evidence. See
+[Log lifetime and content](#log-lifetime-and-content). Event logging is capped per attempt after overflow, except terminal
 failure/cancellation records.
+
+## Log lifetime and content
+
+Each run writes to its own directory, `~/Library/Logs/xaga/<start>-<pid>` on macOS
+and under the application data root's `logs` directory on other platforms. The run
+holds a lock in that directory (`src-tauri/src/run_log.rs`).
+
+- A normal shutdown or an app restart deletes the run's directory, including rotated files.
+- After a crash or forced quit, the directory stays. The next run keeps the newest
+  one and deletes it at its own normal shutdown.
+- Startup deletes every other leftover log, including those of versions that shared
+  one `Xaga.log`. A directory whose lock is held belongs to a running process and stays.
+
+Log messages name the operation and the kind of failure, using a stable error code
+where there is one. They must not contain article, Feed, or bookmark addresses,
+titles, or article IDs. Errors shown to the user can still name the Feed or bookmark.
+Use `FeedError::log_summary()` or an error's `code()` instead of its `Display` text.
+`run_log::redact` also removes addresses and IDs from every line written to the file,
+as a safeguard for messages from dependencies.
 
 ## Article image capture
 
@@ -197,8 +215,8 @@ cleanup. See the [native lifecycle coverage and its limits](../security/fetching
 Native browser behavior must be smoke-tested in a bundled build, following
 [fetching remote content](../security/fetching_remote_content.md): test an invalid
 URL, blocked local target, unavailable server, stalled page, favicon failure,
-PDF download, and a visible loader. Verify the notification's copied record and
-the release log agree. A development-server run does not establish bundled
+PDF download, and a visible loader. Verify that the notification's copied record and
+the log of the running app agree, apart from download evidence. A development-server run does not establish bundled
 WebKit behavior.
 
 ## Download evidence
@@ -223,15 +241,13 @@ webview URL is context, not proof of the initiating frame or redirect chain.
 Tauri does not expose response headers, MIME type, HTTP status, the initiator,
 or a cancellation error through this callback. These must not be inferred.
 
-These records appear in Copy Diagnostics and the bounded native release log
-(`~/Library/Logs/xaga` on macOS), including when article loading succeeds and no
-error dialog appears. Search the log for `download_requested` or
-`article:download-rejected`. Each line carries the existing attempt ID.
-The event count and log size limits above still apply. Individual evidence fields
+This evidence appears in Copy Diagnostics and stays in memory. The log records the
+`download_requested` and `article:download-rejected` events with their attempt ID, without
+the evidence, because it names the article. The event count limit above still applies. Individual evidence fields
 are limited to 4096 characters and control characters removed. HTTP(S) URL
 credentials and fragments are removed; other schemes are omitted entirely.
 Paths and query parameters are retained to identify the resource, so reports
-and logs can contain sensitive tokens or filenames. Review before sharing.
+can contain sensitive tokens or filenames. Review before sharing.
 The diagnostics dialog displays a reminder when download evidence is present.
 
 ## Favicon notifications

@@ -1,0 +1,61 @@
+import {
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+} from "@mui/material";
+import { useState } from "react";
+import { useErrorSink } from "../../hooks/useErrorSink";
+import { usePlatform } from "../../platform/Platform";
+import { AlertDialog } from "../controls/AlertDialog";
+import { Button } from "../controls/Button";
+
+/** Asks before clearing website data, and reports data that could not be cleared. */
+export function ClearWebsiteDataAlert({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const platform = usePlatform();
+  const { pushError } = useErrorSink();
+  const [pending, setPending] = useState(false);
+
+  async function clear() {
+    setPending(true);
+    try {
+      await platform.clearWebviewHistory();
+    } catch (error) {
+      pushError(error);
+    } finally {
+      setPending(false);
+      onClose();
+    }
+  }
+
+  return (
+    <AlertDialog open={open} onClose={() => !pending && onClose()}>
+      <DialogTitle>Clear website data?</DialogTitle>
+      <DialogContent>
+        <DialogContentText>
+          This will clear all cookies and website data from external sites
+          visited in Xaga. Xaga&apos;s feeds, entries, and settings will not be
+          affected.
+        </DialogContentText>
+      </DialogContent>
+      <DialogActions>
+        <Button data-testid="cancel" disabled={pending} onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          data-testid="confirm-clear-website-data"
+          disabled={pending}
+          onClick={() => void clear()}
+        >
+          Clear Website Data
+        </Button>
+      </DialogActions>
+    </AlertDialog>
+  );
+}

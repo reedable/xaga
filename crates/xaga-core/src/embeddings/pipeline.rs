@@ -510,7 +510,7 @@ pub(crate) async fn sync_entry_rows(
         for row in build_rows() {
             let id = row.id.clone();
             if let Err(error) = db.upsert(row).await {
-                log::error!("upsert_entry failed id={id}: {error}");
+                log::error!("upsert_entry failed: {error}");
                 failed.insert(id);
             }
         }
@@ -527,7 +527,7 @@ pub(crate) async fn sync_entry_rows(
         }
         if let Err(error) = sync_entry_annotations(upsert, existing, db, annotation_tx, None).await
         {
-            log::error!("sync_annotations failed id={id}: {error}");
+            log::error!("sync_annotations failed: {error}");
             complete = false;
         }
     }

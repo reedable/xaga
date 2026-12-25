@@ -25,3 +25,6 @@ pub mod smart_folders;
 pub mod tags;
 pub mod types;
 pub mod util;
+
+#[cfg(test)]
+mod test_log;

@@ -51,7 +51,7 @@ pub(crate) fn import_feeds_dialog(app: &AppHandle) {
                         error: None,
                     },
                     Err(e) => {
-                        log::warn!("import_feeds: {e}");
+                        log::warn!("import_feeds: {}", e.code());
                         crate::events::Outcome {
                             result: None,
                             error: Some(e.import_export_error()),
@@ -77,7 +77,7 @@ pub(crate) fn export_feeds_dialog(app: &AppHandle) {
                 let state = app.state::<AppState>();
                 let error = feeds::export_feeds(state.inner(), &path).await.err();
                 if let Some(ref e) = error {
-                    log::warn!("export_feeds: {e}");
+                    log::warn!("export_feeds: {}", e.code());
                 }
                 crate::events::emit_app(
                     &app,
@@ -109,7 +109,7 @@ pub(crate) fn import_bookmarks_dialog(app: &AppHandle) {
                         error: None,
                     },
                     Err(e) => {
-                        log::warn!("import_bookmarks: {e}");
+                        log::warn!("import_bookmarks: {}", e.code());
                         crate::events::Outcome {
                             result: None,
                             error: Some(e.import_export_error()),
@@ -137,7 +137,7 @@ pub(crate) fn export_bookmarks_dialog(app: &AppHandle) {
                     .await
                     .err();
                 if let Some(ref e) = error {
-                    log::warn!("export_bookmarks: {e}");
+                    log::warn!("export_bookmarks: {}", e.code());
                 }
                 crate::events::emit_app(
                     &app,

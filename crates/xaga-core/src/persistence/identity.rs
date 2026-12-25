@@ -11,10 +11,7 @@ pub(crate) fn resolve(saved: Option<&str>, path: &Path) -> Result<String, String
     }
     if let Some(saved) = saved {
         if saved != indexed {
-            log::warn!(
-                "persisted identity mismatch: {}: filename={indexed}, saved={saved}",
-                path.display()
-            );
+            log::warn!("persisted identity mismatch between a filename and its record");
             return Err(format!(
                 "identity mismatch: filename={indexed}, saved={saved}"
             ));
@@ -63,11 +60,7 @@ pub(super) async fn read_markdown_with(
     if fm.id.is_none() {
         if let Some(writer) = writer {
             if let Err(error) = writer.repair_identity(path.to_owned(), kind).await {
-                log::warn!(
-                    "identity repair not saved: {}: {}",
-                    path.display(),
-                    error.code()
-                );
+                log::warn!("identity repair not saved: {}", error.code());
                 // A stale read must not hide a subsequently conflicting identity.
                 if let Ok(current) = crate::fs::read_md_capped(path).await {
                     parse(&current)?;
@@ -101,11 +94,7 @@ pub(super) async fn read_atom_with(
     if missing {
         if let Some(writer) = writer {
             if let Err(error) = writer.repair_identity(path.to_owned(), Record::Feed).await {
-                log::warn!(
-                    "identity repair not saved: {}: {}",
-                    path.display(),
-                    error.code()
-                );
+                log::warn!("identity repair not saved: {}", error.code());
             }
             // Observe any concurrent rename/refresh without restoring the old snapshot.
             if let Ok(raw) = tokio::fs::read_to_string(path).await {

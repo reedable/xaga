@@ -15,8 +15,14 @@ use std::{
     },
 };
 
+/// Names the record's folder but not its file, whose name identifies the article.
 fn warn_parse_failure(operation: &str, path: &Path, diagnostic: &str) {
-    log::warn!("{operation}: skipped malformed persisted record at {path:?}: {diagnostic}");
+    let folder = path
+        .parent()
+        .and_then(Path::file_name)
+        .unwrap_or_default()
+        .to_string_lossy();
+    log::warn!("{operation}: skipped malformed persisted record in {folder}: {diagnostic}");
 }
 
 fn parse_markdown(

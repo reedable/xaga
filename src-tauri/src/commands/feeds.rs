@@ -160,7 +160,7 @@ pub async fn refresh_all_feeds(
             }
 
             Err(error) => {
-                log::warn!("refresh_all_feeds {id}: {error}");
+                log::warn!("refresh_all_feeds: {}", error.log_summary());
                 outcome
                     .failures
                     .push(feed_refresh_failure(id, title, &error));

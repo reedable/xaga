@@ -308,6 +308,7 @@ pub async fn set_allowed_domains(
                     crate::events::AppEvent::SettingsAllowedDomains(domains.clone()),
                 );
             }
+            crate::website_data_policy::remove_unkept(&app);
             Ok(())
         }
     }
@@ -421,6 +422,7 @@ pub(crate) async fn get_persist_main_window_view(
 pub(crate) async fn set_persist_main_window_view(
     value: bool,
     state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<(), AppError> {
     match update_settings(&state, |settings| {
         settings.persist_main_window_view = Some(value)
@@ -428,6 +430,9 @@ pub(crate) async fn set_persist_main_window_view(
         SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
         SettingsOutcome::Written(_) => {
             *state.persist_main_window_view.write().unwrap() = value;
+            if !value {
+                crate::website_data_policy::remove_unkept(&app);
+            }
             Ok(())
         }
     }

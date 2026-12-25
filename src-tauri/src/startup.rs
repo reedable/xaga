@@ -449,7 +449,15 @@ pub(super) fn initialize(
         .xaga_colors
         .unwrap_or(crate::settings::DEFAULT_XAGA_COLORS);
     *state.xaga_colors.write().unwrap() = xaga_colors;
+    #[cfg(target_os = "macos")]
+    if let Some(directory) = crate::website_data::default_cache_directory()
+        && let Err(error) = crate::website_data::remove_leftover_caches(&directory)
+    {
+        log::warn!("startup: leftover website caches were not removed: {error}");
+    }
     open_main_window(app, &theme, xaga_colors, persist_view)?;
+    app.manage(crate::website_data_policy::MainStoreOpen(persist_view));
+    crate::website_data_policy::remove_unkept(app.handle());
     let refresh = settings.refresh_on_startup.unwrap_or(false);
     let timeout = settings
         .loader_timeout_secs
@@ -543,8 +551,9 @@ pub(super) fn initialize(
     // Logging is installed in every build so recovery and startup diagnostics are captured.
     // Targets are set explicitly (`.targets` replaces the plugin defaults) so the destination
     // is deterministic: every build persists to
-    // the xaga log dir (macOS: ~/Library/Logs/xaga/Xaga.log — the plain `xaga` name,
-    // not Tauri's identifier-derived `app.xaga`, matching the data-root rule); dev
+    // this run's own directory (macOS: ~/Library/Logs/xaga/<run>/Xaga.log — the plain
+    // `xaga` name, not Tauri's identifier-derived `app.xaga`, matching the data-root
+    // rule), which a normal shutdown deletes. The file omits URLs and IDs; dev
     // additionally mirrors to stdout and the webview console. Release logs at Info
     // (recovery's key lines are info!/warn!); dev stays at Debug.
     //
@@ -570,10 +579,20 @@ pub(super) fn initialize(
             xaga_core::fs::data_root().map(|d| d.join("logs"))
         }
         .ok_or("cannot determine log directory")?;
-        let mut targets = vec![Target::new(TargetKind::Folder {
-            path: log_dir,
-            file_name: None,
-        })];
+        let run = crate::run_log::RunLog::start(&log_dir)?;
+        let mut targets = vec![
+            Target::new(TargetKind::Folder {
+                path: run.directory().to_owned(),
+                file_name: Some("Xaga".into()),
+            })
+            .format(|out, message, _| {
+                out.finish(format_args!(
+                    "{}",
+                    crate::run_log::redact(&message.to_string())
+                ))
+            }),
+        ];
+        crate::run_log::manage(app, run);
         if cfg!(debug_assertions) {
             targets.push(Target::new(TargetKind::Stdout));
             targets.push(Target::new(TargetKind::Webview));

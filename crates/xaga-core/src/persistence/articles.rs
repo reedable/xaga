@@ -101,7 +101,7 @@ pub(crate) async fn save_article(
                     {
                         Ok(()) => Some(crate::library::favicon_ref(&hash)),
                         Err(error) => {
-                            log::warn!("failed to write shared favicon {hash}: {error}");
+                            log::warn!("failed to write shared favicon: {error}");
                             if crate::library::favicon_path(library_dir, &hash).is_file() {
                                 Some(crate::library::favicon_ref(&hash))
                             } else {

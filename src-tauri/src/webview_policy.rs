@@ -127,13 +127,13 @@ pub fn ui_configuration() -> Result<Retained<WKWebViewConfiguration>, String> {
     Ok(config)
 }
 
+/// Reserved for Xaga's main WebView. Website loader identifiers use a
+/// separate per-domain derivation.
+pub const MAIN_STORE_ID: [u8; 16] = [
+    0x3a, 0x3f, 0x46, 0x1d, 0x39, 0x83, 0x49, 0xea, 0x83, 0x8b, 0x0c, 0x49, 0xaf, 0x69, 0xaf, 0xc4,
+];
+
 pub fn persistent_main_configuration() -> Result<Retained<WKWebViewConfiguration>, String> {
-    // Reserved for Xaga's main WebView. Website loader identifiers use a
-    // separate per-domain derivation.
-    const MAIN_STORE_ID: [u8; 16] = [
-        0x3a, 0x3f, 0x46, 0x1d, 0x39, 0x83, 0x49, 0xea, 0x83, 0x8b, 0x0c, 0x49, 0xaf, 0x69, 0xaf,
-        0xc4,
-    ];
     let config = configuration()?;
     set_data_store(&config, Some(MAIN_STORE_ID))?;
     Ok(config)

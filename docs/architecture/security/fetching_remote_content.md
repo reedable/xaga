@@ -33,7 +33,8 @@ nonpersistent by default. The **Keep main window state between launches**
 privacy preference selects a dedicated persistent store for the main window
 at the next launch. Settings, the error console, and website loaders continue
 to use their own stores. Disabling the preference stops using the dedicated
-store on the next launch and keeps its previously saved data on disk. Local
+store on the next launch, which deletes it. See
+[Clearing website data](#clearing-website-data). Local
 application protocols, data images and Blob presentation do not use this proxy.
 Application settings and library persistence remain native operations.
 The Error Console uses this same UI construction policy. The measurements below
@@ -204,7 +205,7 @@ The body cap keeps its meaning under compression: reqwest inflates before `chunk
 - **`max_redirects`** (default 3, range 0–10; 10 is always in force, the user cannot exceed it) — redirect hops honored on the reqwest paths. Consequence of raising it: each permitted hop is another attacker-influenced URL the app will follow. The default itself is a recorded exception — see below.
 - **`referer_allowed`** (default `false`) — send `Referer` on redirect hops. Consequence: redirect targets learn the originating feed URL.
 - **`gzip_allowed`** (default `false`) — negotiate gzip on the reqwest paths. Consequence: hosts learn the client negotiates gzip (see "Encoding negotiation").
-- **`allowed_domains`** (default empty) — domains granted persistent webview storage in the loader (see below). Consequence: those sites can recognize a returning user.
+- **`allowed_domains`** (default empty) — domains granted persistent webview storage in the loader (see below). Consequence: those sites can recognize a returning user. Removing a domain deletes its store.
 - **`connect_nonstandard_ports_allowed`** (default `false`) — allow `CONNECT` to target a port other than 443. Consequence: `CONNECT` to any port is tunneled opaquely, so a plaintext (or otherwise non-TLS) service on a non-443 port is reachable through the tunnel with no visibility into what the tunneled bytes are.
 
 ### Settings controls and runtime updates
@@ -244,6 +245,28 @@ and limits recorded above.
 Xaga follows up to **three redirects** by default to support ordinary content
 loading. A default of zero would prevent all redirects. Revisit this decision
 if the redirect default or its governing security rule changes.
+
+## Clearing website data
+
+WebKit names its folders after the bundle identifier, or after the process when
+there is no bundle, and never after the product name. Xaga therefore clears
+website data through the WebKit API, which always addresses the running app.
+
+**Clear Website Data…** (`website_data_policy::clear`) empties the default store and
+every per-domain store WebKit lists, including stores of domains no longer in
+`allowed_domains`. It leaves out the main window's store. It empties stores in place
+because WebKit refuses to remove a store for some time after its last window closes.
+It then reads the stores back, and returns `website-data:remains` if anything is left.
+
+`website_data_policy::remove_unkept` removes each store that the saved settings no
+longer keep. It runs at launch, after a domain is removed, after **Keep main window
+state between launches** is turned off, and when a loader window with a persistent
+store closes. A store that is in use is retried on the next of these occasions. If the
+settings file cannot be read, nothing is removed. Launch also deletes WebKit caches
+that earlier versions left behind.
+
+WebKit must be initialized before its stores can be listed, so the launch pass runs
+after the main window opens.
 
 ## Additional loader protections
 

@@ -92,6 +92,7 @@ export const ERROR_CODE = [
   "import:too-large",
   "settings:invalid-import-limit",
   "settings:invalid-fetch-setting",
+  "website-data:remains",
   "app:error", // transitional catch-all for not-yet-typed string errors
 ] as const;
 export type ErrorCode = (typeof ERROR_CODE)[number];

@@ -614,34 +614,19 @@ mod tests {
 
     #[tokio::test]
     async fn skipped_parse_failures_warn_once_and_preserve_valid_records() {
-        struct WarningLog(std::sync::Mutex<Vec<String>>);
-
-        impl log::Log for WarningLog {
-            fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-                metadata.level() == log::Level::Warn
-                    && metadata.target() == "xaga_core::persistence::walk"
-            }
-
-            fn log(&self, record: &log::Record<'_>) {
-                if self.enabled(record.metadata()) {
-                    self.0.lock().unwrap().push(record.args().to_string());
-                }
-            }
-
-            fn flush(&self) {}
-        }
-
-        static WARNINGS: WarningLog = WarningLog(std::sync::Mutex::new(Vec::new()));
-        log::set_logger(&WARNINGS).unwrap();
-        log::set_max_level(log::LevelFilter::Warn);
+        crate::test_log::record();
 
         let dir = tempfile::tempdir().unwrap();
         let library = dir.path();
         let entry = library::entry_path(library, "broken-entry");
         let topic = library::topic_path(library, "broken-topic");
         let feed = library::feed_path(library, "broken-feed");
-        let malformed_md = "---\ntitle: \"private-markdown-excerpt\\q\"\n---\nprivate-body";
-        let malformed_atom = "<feed><private-xml-element></feed>";
+        // Padding gives these records error positions no other test produces.
+        let malformed_md = &format!(
+            "---\ntitle: \"{}private-markdown-excerpt\\q\"\n---\nprivate-body",
+            "x".repeat(4321)
+        );
+        let malformed_atom = &format!("<feed>{}<private-xml-element></feed>", " ".repeat(4321));
         for (path, raw) in [
             (&entry, malformed_md),
             (&topic, malformed_md),
@@ -693,7 +678,7 @@ mod tests {
         assert_eq!(residue.to_embed_feeds.len(), 1);
         assert_eq!(residue.to_embed_feeds[0].id, "valid");
 
-        let warnings = WARNINGS.0.lock().unwrap();
+        let warnings = crate::test_log::warnings("xaga_core::persistence::walk");
         for (path, entity, category, location, raw) in [
             (
                 &entry,
@@ -717,21 +702,28 @@ mod tests {
                 malformed_atom,
             ),
         ] {
-            let path_warnings: Vec<_> = warnings
-                .iter()
-                .filter(|warning| warning.contains(&format!("{path:?}")))
-                .collect();
-            assert_eq!(path_warnings.len(), 2, "{path_warnings:?}");
+            let folder = path
+                .parent()
+                .unwrap()
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap();
             for operation in ["discovery", "recovery"] {
-                let warning = path_warnings
+                let matching: Vec<_> = warnings
                     .iter()
-                    .find(|line| line.contains(&format!("{entity} {operation}")))
-                    .unwrap();
+                    .filter(|line| line.contains(&format!("{entity} {operation}")))
+                    .filter(|line| line.contains(" 43"))
+                    .collect();
+                assert_eq!(matching.len(), 1, "{warnings:?}");
+                let warning = matching[0];
+                assert!(warning.contains(&format!("in {folder}:")), "{warning}");
                 assert!(warning.contains(category), "{warning}");
                 assert!(warning.contains(location), "{warning}");
                 assert!(!warning.contains("private-"), "{warning}");
+                assert!(!warning.contains("broken-"), "{warning}");
             }
-            assert_eq!(std::fs::read_to_string(path).unwrap(), raw);
+            assert_eq!(&std::fs::read_to_string(path).unwrap(), raw);
         }
     }
 

@@ -477,7 +477,10 @@ pub async fn restart_after_library_upgrade(
         || std::env::current_exe().and_then(|exe| std::process::Command::new(exe).spawn()).map(|_| ()),
     ).await;
     match result {
-        Ok(true) => std::process::exit(0),
+        Ok(true) => {
+            crate::run_log::finish(&app);
+            std::process::exit(0)
+        }
         Ok(false) => Ok(None), // A simultaneous restart already owns this attempt.
         Err(message) => Ok(Some(message)),
     }

@@ -29,6 +29,7 @@ for (const name of [
   "shortcuts_menu",
   "collection_filter_menu",
   "webview_policy",
+  "website_data_webview",
   "ui_network_webview",
   "loader_loopback_webview",
   "feed_navigation_webview",

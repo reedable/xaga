@@ -107,7 +107,7 @@ pub fn supports_named_data_stores() -> bool {
 
 /// Deterministically maps a registered domain to a 16-byte WKWebsiteDataStore identifier.
 /// The versioned prefix ensures the namespace is unique to Xaga.
-fn domain_store_id(domain: &str) -> [u8; 16] {
+pub(crate) fn domain_store_id(domain: &str) -> [u8; 16] {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
     h.update(b"xaga-domain-store-v1:");
@@ -559,6 +559,7 @@ async fn load_one(
             // Keep the dedicated proxy alive until the native window is destroyed.
             let lifetime = Arc::new(Mutex::new(Some(build_proxy)));
             let destroyed_native_id = native_id.clone();
+            let destroyed_app = build_app.clone();
             window.on_window_event(move |event| {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     lifetime.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -568,6 +569,10 @@ async fn load_one(
                         crate::model_download_native::cancel(&destroyed_native_id);
                     }
                     download_cleanup.cancel();
+                    if identifier.is_some() {
+                        // The website can have been removed while this window used its data.
+                        crate::website_data_policy::remove_unkept(&destroyed_app);
+                    }
                     build_pending
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())

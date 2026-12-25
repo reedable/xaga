@@ -69,7 +69,7 @@ async fn set_bookmark(
     };
     let index_updated = publication_error.is_none();
     if let Some(error) = publication_error {
-        log::warn!("Saved index update failed for Entry {}: {error}", entry.id);
+        log::warn!("Saved index update failed: {error}");
         crate::events::emit_domain(
             app,
             xaga_core::events::DomainEvent::BookmarkChanged(entry.clone()),

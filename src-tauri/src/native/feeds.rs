@@ -59,7 +59,7 @@ pub(crate) async fn import_feeds(
         let normalized = match xaga_core::util::normalize_url(&raw) {
             Ok(u) => u,
             Err(e) => {
-                log::warn!("import_feeds: invalid URL {raw:?}: {e}");
+                log::warn!("import_feeds: invalid URL: {e}");
                 failed += 1;
                 continue;
             }
@@ -85,7 +85,7 @@ pub(crate) async fn import_feeds(
                 added.push(feed);
             }
             Err(e) => {
-                log::warn!("import_feeds: failed to add {normalized:?}: {e}");
+                log::warn!("import_feeds: failed to add a feed: {}", e.code());
                 failed += 1;
             }
         }

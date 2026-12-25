@@ -52,7 +52,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["block2
 block2 = "0.6"
 dispatch2 = "0.3"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSError", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSString", "NSUUID", "NSURL", "NSURLRequest", "NSURLResponse", "NSProgress", "NSData"] }
-objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandlerWithReply", "WKUserScript", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKDownload", "WKDownloadDelegate", "WKWebView", "WKNavigation", "objc2-app-kit"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandlerWithReply", "WKUserScript", "WKContentRuleList", "WKContentRuleListStore", "WKPreferences", "WKUserContentController", "WKWebViewConfiguration", "WKWebsiteDataRecord", "WKWebsiteDataStore", "WKDownload", "WKDownloadDelegate", "WKWebView", "WKNavigation", "objc2-app-kit"] }
 
 [dev-dependencies]
 tauri = { version = "2.12.1", features = ["test"] }
@@ -65,6 +65,10 @@ objc2-web-kit = { version = "0.3", default-features = false, features = ["WKWebV
 
 [[test]]
 name = "webview_policy"
+harness = false
+
+[[test]]
+name = "website_data_webview"
 harness = false
 
 [[test]]
