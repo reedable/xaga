@@ -184,7 +184,12 @@ not retained. Explicit article refresh can reacquire resources found on the page
 
 ## Responsive images in feed summaries: recovery options
 
-This is an investigation of a current limitation, not an approved recovery policy.
+Xaga keeps fallback-only recovery: it recovers a responsive image in a summary
+only from its `img src`. An image that has only responsive candidates shows its alternative text.
+This was decided on 2026-12-25 because no summary in a
+[sample of public feeds](#prevalence-in-public-feeds) contained such an image. The
+alternatives below are recorded in case that changes.
+
 Feed ingestion preserves supplied summary HTML. The article loader's selected-URL
 snapshot does not apply: a summary is stored markup, with no live publisher page
 or browser-selected `currentSrc` at ingestion.
@@ -204,18 +209,18 @@ these results using the production discovery, conversion, and preparation functi
 Unsupported type alternatives do not prevent discovery of an ordinary fallback.
 This does not establish that any proposed candidate can be decoded: acquisition
 validation and rendering failure handling remain necessary. These fixtures
-establish behavior, not how prevalent these patterns are in real subscriptions.
+establish behavior, not how often these patterns occur.
 
 The [HTML image selection model](https://html.spec.whatwg.org/multipage/images.html#selecting-an-image-source)
 depends on more than URL order: density, source size, media conditions, supported
 formats, and the user agent's selection behavior matter. A first/largest-URL
 heuristic would be a new product policy, not equivalent browser selection.
 
-Three bounded choices are available:
+Three bounded choices were considered:
 
 | Choice                                        | User-visible behavior                                                             | Cost and limits                                                                                                                                     |
 | --------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Keep fallback-only recovery                   | Summaries without `img src` continue to show alternative text                     | No new selection or acquisition; responsive-only gap remains                                                                                        |
+| Keep fallback-only recovery (chosen)          | Summaries without `img src` continue to show alternative text                     | No new selection or acquisition; responsive-only gap remains                                                                                        |
 | Recover one selected image per image position | A successful recovery replaces the unavailable presentation with one cached image | Needs an explicit selection environment and fallback policy; saved choice does not adapt after viewport/DPR changes                                 |
 | Preserve and localize responsive alternatives | Local candidates can vary with viewport/media/type support                        | Multiple acquisitions, budgets and deduplication; parser-aware rewriting and renderer changes; largest privacy and compatibility verification scope |
 
@@ -239,10 +244,9 @@ removed before rendering. Today's URL-span `ImagePatch` cannot insert a missing
 `src` or replace a whole responsive structure without an extended, validated
 patch contract.
 
-Any implementation must require both **Load remote images** and **Save article
-images for offline viewing** for remote acquisition, display available local
-content first, and use isolated native
-acquisition with existing validation and budgets. Failed acquisitions must leave
+Any later implementation of another choice must require both **Load remote
+images** and **Save article images for offline viewing** for remote acquisition,
+display available local content first, and use isolated native acquisition with existing validation and budgets. Failed acquisitions must leave
 stored source unchanged. A stale summary must refuse rewriting under the writer
 lane; unrelated summary text, article body, annotations and tags stay intact.
 Navigating away must not let a late result update the newly opened article.
@@ -250,8 +254,34 @@ Reopening a successfully recovered summary should use the local resource without
 repeating acquisition. Feed ingestion and externally edited article bodies are
 outside this decision.
 
-No production behavior is changed by this investigation. A selection/rewrite
-policy must be approved before implementation is scoped.
+Recovering responsive candidates needs an approved selection and rewrite policy
+before implementation is scoped.
+
+### Prevalence in public feeds
+
+A read-only count on 2026-12-25 fetched 110 public feeds, chosen before any
+results were seen, across news, magazines, technology, company and personal blogs,
+newsletters, photography, comics, science, lifestyle, platforms, podcasts, and
+government. 100 returned a feed. Summaries were selected with `feed-rs` 1.5.3 and
+Xaga's ampersand preprocessing, and images were discovered with `imageReferences`.
+
+| Measure                              | Saved as the summary | Item content, not saved as the summary |
+| ------------------------------------ | -------------------: | -------------------------------------: |
+| Items with text                      |                3,691 |                                  2,439 |
+| `img` elements                       |                  848 |                                  3,910 |
+| `img` with both `src` and `srcset`   |                  254 |                                  2,071 |
+| `img` with `srcset` and no `src`     |                    0 |                                      0 |
+| `picture` elements                   |                    0 |                                    332 |
+| `picture` with no `img src` fallback |                    0 |                                      0 |
+
+Summaries in 25 feeds contained images, and in 6 feeds some of those images had
+`srcset`. Recovery discovered all 847 summary images that had a `src`. The one
+other image had no attributes.
+
+The feeds are a hand-picked, mostly English-language sample at one point in time,
+and two podcast feeds supply 1,323 of the summaries. The count does not
+show that responsive-only summary images never occur. It did not fetch
+the images or test whether each fallback loads.
 
 ## Preserving frontmatter during writes
 
