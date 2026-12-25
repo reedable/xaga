@@ -10,6 +10,7 @@ Code: `crates/xaga-core/src/atom.rs`, `crates/xaga-core/src/persistence/feeds.rs
 
 - **No XXE, no entity expansion.** Both parsers — `feed_rs` for incoming fetched XML and `atom_syndication` for locally stored `.atom` files — sit on quick-xml, which does not resolve DTDs or external entities. There is no path from feed XML to local-file reads or request amplification.
 - **Custom entity references are neutralized before parsing.** `fix_bare_ampersands` (`atom.rs`) rewrites any `&` that does not begin one of the five predefined entities or a character reference — so `&xxe;` becomes the inert text `&amp;xxe;`. (Its purpose is lenient parsing of publisher XML with unencoded ampersands; neutralizing custom entities is a property it provides on the way.) CDATA sections are copied through verbatim, never modified.
+- **A feed's description is reduced to text before it is saved.** `html_to_text` (`html_text.rs`) reads the markup with `html5ever`'s tokenizer and keeps only text outside scripts and stylesheets. It builds no document, so nesting depth costs no stack. A description that spells out escaped markup can still contain `<` as text, so the interface renders it as a text node.
 - Parse errors are propagated as strings; malformed feeds fail the refresh, they don't crash it.
 
 ### Identity and file naming

@@ -267,6 +267,32 @@ it("allows closing after edits have been saved", async () => {
   expect(event.preventDefault).not.toHaveBeenCalled();
 });
 
+it("maps a Feed's description, and its absence, from the native boundary", async () => {
+  const feed = {
+    title: "Feed",
+    url: "https://example.com/feed",
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: null,
+    entryCount: 0,
+    unreadCount: 0,
+    savedCount: 0,
+    isPinned: false,
+    articleView: null,
+    members: [],
+  };
+  invokeMock.mockResolvedValueOnce([
+    { ...feed, id: "described", summary: "Notes from the field" },
+    { ...feed, id: "undescribed", summary: null },
+  ]);
+  const feeds = await new TauriPlatform().listFeeds(
+    new AbortController().signal
+  );
+  expect(feeds.map(({ summary }) => summary)).toEqual([
+    "Notes from the field",
+    undefined,
+  ]);
+});
+
 it("preserves article pins across pin commands, discovery and side-effect-free scope reads", async () => {
   const payload = {
     id: "article",

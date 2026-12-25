@@ -12,8 +12,9 @@ use crate::types::{Article, Entry, Feed, Topic};
 use super::RepairSink;
 use super::embeddings::repair_startup_embeddings;
 
-/// Sink for the service path. Incremental recovery enqueues a per-entity `Upsert` as each entity is
-/// walked, so memory stays bounded. Fresh recovery (empty table) instead collects rows for the fast
+/// Sink for the service path. Incremental recovery queues the ID of each Topic and Entry to correct
+/// as it is walked. The service reads the file again when the message runs, because the user can
+/// change the entity while it waits. Fresh recovery (empty table) instead collects rows for the fast
 /// bulk-insert path — per-row upserts on an empty table are ~100× slower — and flushes them after
 /// the walk via [`DispatchSink::flush`].
 struct DispatchSink<'a> {
@@ -85,9 +86,10 @@ impl RepairSink for DispatchSink<'_> {
         self.topic_count += 1;
         match &mut self.fresh {
             Some((topics, _)) => topics.push(topic),
-            None => self
-                .senders
-                .enqueue(Tier::Maintenance, Message::Upsert(Payload::Topic(topic))),
+            None => self.senders.enqueue(
+                Tier::Maintenance,
+                Message::UpsertSavedTopic { id: topic.id },
+            ),
         }
     }
 
@@ -96,8 +98,10 @@ impl RepairSink for DispatchSink<'_> {
         if let Some(entries) = &mut self.entries {
             entries.push(entry);
         } else {
-            self.senders
-                .enqueue(Tier::Maintenance, Message::Upsert(Payload::Entry(entry)));
+            self.senders.enqueue(
+                Tier::Maintenance,
+                Message::UpsertSavedEntry { id: entry.id },
+            );
         }
     }
 
@@ -112,7 +116,9 @@ impl RepairSink for DispatchSink<'_> {
             Some((_, articles)) => articles.push((article, tag_ids, annotation_tag_ids)),
             None => self.senders.enqueue(
                 Tier::Maintenance,
-                Message::Upsert(Payload::Article(article)),
+                Message::UpsertSavedEntry {
+                    id: article.meta.id,
+                },
             ),
         }
     }
@@ -435,5 +441,21 @@ mod tests {
                 Event::Write(vec!["last".into()]),
             ]
         );
+    }
+
+    #[test]
+    fn incremental_recovery_queues_ids_instead_of_the_objects_it_read() {
+        let (senders, queued) = Senders::for_maintenance_test();
+        let mut sink = DispatchSink::new(false, &senders);
+        sink.article(article("article"), vec![], Default::default());
+        sink.entry(article("entry").meta);
+        let ids: Vec<_> = queued
+            .try_iter()
+            .map(|message| match message {
+                Message::UpsertSavedEntry { id } => id,
+                _ => panic!("expected a saved Entry message"),
+            })
+            .collect();
+        assert_eq!(ids, ["article", "entry"]);
     }
 }

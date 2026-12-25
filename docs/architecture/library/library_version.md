@@ -217,6 +217,13 @@ the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
 index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).
 
+## Feed descriptions in 0.33
+
+A saved Feed's `.atom` file gains the publisher's description as its Atom
+`<subtitle>`, in plain text. See [Feed description](../runtime/feed_refresh.md#feed-description).
+The explicit upgrade advances the manifest without rewriting Feed files. Each Feed
+gains its description at its next successful refresh.
+
 ## One file for Reading History in 0.32
 
 Visits move from one file per visit, in `metadata/reading-history/visits/`, to

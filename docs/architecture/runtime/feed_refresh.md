@@ -49,6 +49,18 @@ lane, then copies the current preference from the saved file on that lane before
 writing the refreshed document. This also preserves an override cleared during
 the fetch.
 
+## Feed description
+
+A refresh saves the publisher's description as the Atom `<subtitle>`: the RSS
+`<description>`, the Atom `<subtitle>`, or the JSON Feed `description`. The saved
+value is plain text on one line. `html_to_text` (`crates/xaga-core/src/html_text.rs`)
+removes tags and decodes character references first, so the embedding and **Edit
+Feed** read the same text. A successful refresh of a feed without a description
+removes the saved one, and a failed refresh leaves it.
+
+The Feed's embedding covers its title and description. Saving a different
+description, or removing it, replaces the vector.
+
 ## Feed timestamps
 
 This section covers the Feed's own dates. [Entry timestamps](entry_timestamps.md)
