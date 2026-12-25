@@ -561,11 +561,11 @@ pub(crate) async fn gc_entry_images(
 }
 
 /// The set of image hashes an entry body references (the `<hash>` in each
-/// `../images/<id>/<hash>`). Used by article saves and the CLI sweep to decide which stored files
-/// are still live — a file `<hash>.<ext>` is live iff its `<hash>` is in this
+/// `../images/<id>/<hash>`). Used by article saves and image recovery to decide which stored
+/// files are still live — a file `<hash>.<ext>` is live iff its `<hash>` is in this
 /// set. Scans for the reference prefix and reads each hash up to the first
 /// delimiter (`)`, `]`, quote, or whitespace).
-pub fn referenced_image_hashes(id: &str, body: &str) -> HashSet<String> {
+pub(crate) fn referenced_image_hashes(id: &str, body: &str) -> HashSet<String> {
     let prefix = crate::library::entry_image_ref(id, "");
     let mut out = HashSet::new();
     let mut rest = body;
