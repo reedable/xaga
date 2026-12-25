@@ -789,3 +789,43 @@ also excludes any added uniqueness check. These samples cover per-write
 costs at the design-scale row count. Full-rebuild completion time,
 compaction over a prolonged run, and end-to-end foreground latency remain
 unmeasured.
+
+## Index rebuild
+
+A rebuild has two stages. The first reads every file and bulk-inserts the rows. The
+second computes one vector at a time and writes it to its row.
+[Rebuild order](crash_consistency.md#index-rebuild) ·
+[Estimate](../../../crates/xaga-core/src/embeddings/rebuild.rs)
+
+`index_rebuild_at_design_scale` rebuilds a temporary library of synthetic 270-word
+articles through the embedding service. Each size ran once with a release build on an
+Apple M1 Max with 32 GB of memory and macOS 27.2, on December 25, 2026. Other builds were
+running on the machine.
+
+| Articles |   Rows | Per article | Vectors | Per article |
+| -------: | -----: | ----------: | ------: | ----------: |
+|      250 | 0.04 s |     0.16 ms |  14.8 s |       59 ms |
+|    1,000 | 0.12 s |     0.12 ms |  59.8 s |       60 ms |
+|    4,000 | 0.51 s |     0.13 ms | 248.1 s |       62 ms |
+|   10,000 | 1.29 s |     0.13 ms |       — |           — |
+|   50,000 | 5.91 s |     0.12 ms |       — |           — |
+|  100,000 | 12.8 s |     0.13 ms |       — |           — |
+
+Both stages grew linearly over the measured sizes. Reading the files took about 90% of
+the first stage from 1,000 articles up, so its progress counts files. The app multiplies the number of
+Entries, Topics, and Feeds by 0.13 ms and 62 ms to say how long each stage takes. At
+those rates, vectors would take about 10 minutes for 10,000 articles and 1.7 hours for
+100,000. Vectors were not measured above 4,000 articles.
+
+The app presents the times as approximate because these can make a rebuild slower:
+
+- a slower Mac, or other work on it. An earlier run of 250 articles, with more builds
+  running, took 101 ms for each vector.
+- annotations, which the count leaves out and which each need a vector;
+- longer articles;
+- files that are not in the file cache. The fixture had just written its files;
+- Entries without a saved `id`. Recovery writes one to each file first, which took
+  about 15 ms per article.
+
+See [Design-scale benchmarks](../../development/verification.md#design-scale-benchmarks)
+for the command.

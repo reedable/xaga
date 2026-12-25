@@ -71,6 +71,10 @@ impl EmbeddingsDb {
         library_dir: &Path,
         _lock: &FileLock,
     ) -> Result<Self, EmbeddingsError> {
+        let retired = crate::library::retired_index_path(library_dir);
+        if let Ok(Err(error)) = tokio::task::spawn_blocking(move || remove_index(&retired)).await {
+            log::warn!("EmbeddingsDb: files of a deleted index remain: {error}");
+        }
         Self::open_mutating(library_dir).await
     }
 
@@ -92,8 +96,8 @@ impl EmbeddingsDb {
     /// If the table exists but cannot be opened, this returns the open error rather than recreating
     /// it. A transient open failure (corruption, fd exhaustion, an IO hiccup) must never be
     /// "repaired" by overwriting or destroying a populated index — doing so has wiped the entire
-    /// embeddings mirror. Clearing a corrupt DB is a separate, explicit operation (the `reset`
-    /// command / [`Self::destroy`]).
+    /// embeddings mirror. Deleting a damaged index is a separate, explicit operation
+    /// ([`Self::destroy`]).
     async fn open_mutating(library_dir: &Path) -> Result<Self, EmbeddingsError> {
         let schema = make_schema();
         let db_path = crate::library::index_path(library_dir);
@@ -201,6 +205,7 @@ impl EmbeddingsDb {
 
     /// Drops and recreates the "documents" table, erasing all indexed data.
     /// The `EmbeddingsDb` instance remains valid and ready for new inserts.
+    #[cfg(test)]
     pub(crate) async fn reset(&mut self) -> Result<(), EmbeddingsError> {
         self.ensure_owned()?;
         self._connection.drop_table("documents", &[]).await?;
@@ -219,14 +224,24 @@ impl EmbeddingsDb {
         Ok(())
     }
 
-    /// Deletes the `embeddings.lance` directory entirely.
-    /// Used when restarting the Reconciler with a fresh DB.
-    /// Silently succeeds if the directory does not exist.
+    /// Deletes the index without opening it, so it also works on a damaged one.
+    ///
+    /// The directory is renamed first. An interruption therefore leaves either the whole
+    /// index or none, never a partial one that can no longer be opened. Files that remain
+    /// after the rename are removed by the next deletion or writable open.
+    /// Silently succeeds if there is no index.
     pub fn destroy(library_dir: &Path, _lock: &FileLock) -> std::io::Result<()> {
-        match std::fs::remove_dir_all(crate::library::index_path(library_dir)) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            other => other,
+        let index = crate::library::index_path(library_dir);
+        let retired = crate::library::retired_index_path(library_dir);
+        remove_index(&retired)?;
+        match std::fs::rename(&index, &retired) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            result => result?,
         }
+        if let Err(error) = remove_index(&retired) {
+            log::warn!("EmbeddingsDb: files of a deleted index remain: {error}");
+        }
+        Ok(())
     }
 
     /// Creates scalar indexes when absent, idempotently: BTree on `id` (id-set retrieval) and
@@ -355,5 +370,18 @@ impl EmbeddingsDb {
         self.reload().await?;
         log::info!("EmbeddingsDb::compact: read handle reloaded to compacted version");
         Ok(())
+    }
+}
+
+/// Removes an index directory, or a file standing in its place.
+fn remove_index(path: &Path) -> std::io::Result<()> {
+    let removed = match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() => std::fs::remove_dir_all(path),
+        Ok(_) => std::fs::remove_file(path),
+        Err(error) => Err(error),
+    };
+    match removed {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        result => result,
     }
 }

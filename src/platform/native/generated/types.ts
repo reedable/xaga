@@ -14,6 +14,14 @@ export type Feed = { id: string, articleView: ArticleView | null, url: string, t
  */
 members: Array<Reference>, };
 
+export type RebuildState = { "state": "idle" } | { "state": "preparing" } | { "state": "rows", done: number, total: number, } | { "state": "vectors", done: number, total: number, } | { "state": "failed" };
+
+export type RebuildEstimate = { 
+/**
+ * Articles, Topics, and Feeds, including articles in Trash.
+ */
+records: number, rowSeconds: number, vectorSeconds: number, };
+
 export type Tag = { 
 /**
  * @format uuid-v4

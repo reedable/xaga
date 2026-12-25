@@ -3,6 +3,7 @@ pub use status::{EmbeddingStartupState, EmbeddingStartupStatus};
 pub mod db;
 pub mod model;
 pub mod pipeline;
+mod rebuild;
 pub mod row;
 pub mod service;
 
@@ -81,6 +82,8 @@ pub use db::{AllEntitiesCounts, EmbeddingEntry, EmbeddingsDb, KindStatus, TagCou
 pub(crate) use db::{EntityCriteria, IndexedRow, TagMatch, topic_threshold};
 pub use model::{Embedder, load_default_embedder, model_present};
 pub use pipeline::{embed_topic_vector, sync_entry_row, sync_topic_row};
+pub(crate) use rebuild::RebuildReporter;
+pub use rebuild::{RebuildEstimate, RebuildProgress};
 pub use service::{
     EmbeddingService, EntityRef, INDEX_BATCH_SIZE, Message, Payload, ShutdownReason, StatePatch,
     Tier,

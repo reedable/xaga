@@ -11,6 +11,7 @@ import { Button } from "../controls/Button";
 import { useEffect, useState } from "react";
 import { usePlatform } from "../../platform/Platform";
 import { useErrorSink } from "../../hooks/useErrorSink";
+import { IndexRebuildSetting } from "./IndexRebuildSetting";
 import { NumericSetting } from "./NumericSetting";
 import { FetchNumber } from "./FetchSettingControls";
 import { useSettings } from "../../hooks/useSettings";
@@ -56,6 +57,7 @@ export function GeneralSettings() {
 
       <SettingsGroup>
         <DocumentIndexingSetting />
+        <IndexRebuildSetting />
         <ModelDownloadPromptSetting />
       </SettingsGroup>
 

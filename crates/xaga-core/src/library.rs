@@ -331,6 +331,12 @@ pub fn index_path(library_dir: &Path) -> PathBuf {
     library_dir.join(INTERNAL_SUBDIR).join(INDEX_NAME)
 }
 
+/// Where a deleted index is moved before its files are removed.
+#[inline]
+pub(crate) fn retired_index_path(library_dir: &Path) -> PathBuf {
+    index_path(library_dir).with_extension("deleted")
+}
+
 /// Path to a single entry's `.md` file (`<library>/entries/<hash12>.md`).
 ///
 /// Built in one allocation — the combined `entries/<hash12>.md` tail is formatted

@@ -29,6 +29,9 @@ Entry and Topic Markdown IDs and local Feed `xaga:id` values own record
 identity. Filenames provide lookup indexes validated against the record.
 See [persisted entity identity](persisted_entity_identity.md).
 
+`.xaga/embeddings.deleted/` exists only while the index is being deleted. See
+[index rebuild](../runtime/crash_consistency.md#index-rebuild).
+
 ## Entry location contract
 
 The `library` API must provide the complete ordered collection of Entry scan

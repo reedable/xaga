@@ -19,6 +19,7 @@ import css from "./App.module.css";
 import { AppLayout } from "./AppLayout";
 import { ModelDownloadControl } from "./components/ModelDownloadControl";
 import { Settings } from "./components/settings/Settings";
+import { IndexRebuildNotice } from "./components/IndexRebuildNotice";
 import { useEmbeddingStartupState } from "./hooks/useEmbeddingStartupState";
 import { useSettings } from "./hooks/useSettings";
 import { usePlatform } from "./platform/Platform";
@@ -105,7 +106,9 @@ export default function App({ entryPoint }: { entryPoint: string }) {
         </MemoryRouter>
       ) : (
         <BrowserRouter>
-          <ModelDownloadControl state={embeddingStartupState} />
+          <IndexRebuildNotice>
+            <ModelDownloadControl state={embeddingStartupState} />
+          </IndexRebuildNotice>
           {/* Stays mounted so a later loss of write ownership does not reopen
               the startup choice. The badge slot exists only while read-only. */}
           <LibraryUpgradeControl badgeContainer={libraryBadgeContainer} />

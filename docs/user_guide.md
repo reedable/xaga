@@ -79,6 +79,35 @@ counts are unavailable. If your current view is unavailable, Xaga opens
 **All Items**. Ordinary library changes still save. Xaga keeps the saved data and
 reconciles its index from the library when you turn indexing back on.
 
+### Rebuild the index
+
+The index is a copy of what your library files contain, arranged for fast lists,
+counts, and search. Rebuild it if:
+
+- Xaga says that embedding features are unavailable, and restarting does not help.
+- Lists, counts, Topics, or search results are wrong or missing saved articles.
+
+Choose **Settings → General → Rebuild Index…**. Xaga first says about how long the
+rebuild takes for your library. Choose **Rebuild Index** to start, or **Cancel** to
+keep the existing index. Xaga then deletes the index and builds a new one in two
+stages:
+
+1. Xaga adds your saved items. Until this finishes, lists, counts, Topics, Sites,
+   Tags, and Favorites are empty or incomplete, and you can't rename a Tag.
+2. Xaga prepares search. Until this finishes, Text Search, related items, and
+   Topics are incomplete. This stage takes much longer.
+
+A rebuild does not change your articles, Feeds, Topics, Tags, Favorites, annotations,
+images, PDFs, or reading history. You can keep reading and saving. The new index
+includes the changes you save.
+
+**Settings → General** shows how much is done. If you quit Xaga, it completes the index
+the next time you open the library with write access. If the rebuild fails, choose
+**Rebuild Index…** again.
+
+You can't rebuild the index of a read-only library, while **Index documents** is off,
+or without the search model.
+
 ## Add a feed
 
 1. Click **New**, the **+** at the top of the sidebar, and choose **New Feed…**. With the

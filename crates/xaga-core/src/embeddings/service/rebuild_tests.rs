@@ -1,0 +1,197 @@
+//! Rebuilding the index with the installed model, and how long each stage takes.
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::library_writer::{LibraryWriter, Tier as WriteTier};
+
+fn write(path: std::path::PathBuf, text: impl AsRef<[u8]>) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn writer(library: &Path) -> LibraryWriter {
+    LibraryWriter::start(
+        library.into(),
+        crate::library::acquire_lock(library).unwrap(),
+    )
+}
+
+async fn end(mut progress: tokio::sync::watch::Receiver<RebuildProgress>) -> RebuildProgress {
+    *progress
+        .wait_for(|progress| {
+            matches!(
+                progress,
+                RebuildProgress::Finished | RebuildProgress::Incomplete
+            )
+        })
+        .await
+        .unwrap()
+}
+
+/// One library with each kind of record, including ones with little or no text.
+async fn library(writer: &LibraryWriter) -> String {
+    let dir = writer.library_dir();
+    let url = "https://a.example/1";
+    let xml = format!(
+        r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>news</id><title>News</title><updated>2026-01-01T00:00:00Z</updated><entry><id>e</id><title>E</title><updated>2026-01-01T00:00:00Z</updated><link rel="alternate" href="{url}"/></entry></feed>"#
+    );
+    let listed = crate::atom::entry_ids(&crate::atom::parse_atom(&xml).unwrap()).remove(0);
+    write(crate::library::feed_path(dir, "news"), xml);
+    write(
+        crate::library::entry_path(dir, &listed),
+        format!("---\nsource: {url}\ntitle: Tomatoes\ntags: [Garden]\n---\nGrowing tomatoes"),
+    );
+    write(
+        crate::library::entry_path(dir, "abcdef123456"),
+        "---\nsource: https://a.example/2\ntitle: Untagged\n---\n",
+    );
+    write(
+        crate::library::entry_path(&crate::library::trash_dir(dir), "abcdef123457"),
+        "---\nsource: https://a.example/3\ntitle: Trashed\n---\nBody",
+    );
+    crate::persistence::pdfs::save(
+        dir,
+        "https://a.example/paper",
+        Some(b"%PDF-fixture".to_vec()),
+        crate::library_writer::WriteToken::for_test(),
+    )
+    .await
+    .unwrap();
+    writer
+        .create_topic(WriteTier::Interactive, "Empty".into(), String::new(), None)
+        .await
+        .unwrap();
+    listed
+}
+
+#[tokio::test]
+#[ignore = "requires the installed embedding model"]
+async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let writer = writer(dir.path());
+    let listed = library(&writer).await;
+    let model = load_default_embedder().await.unwrap();
+    let service =
+        EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model.clone())
+            .await
+            .unwrap();
+    let progress = service.rebuild(dir.path().into(), 6);
+    writer
+        .set_entry_color(WriteTier::Interactive, listed.clone(), Some("blue".into()))
+        .await
+        .unwrap();
+    service.enqueue(
+        Tier::Interactive,
+        Message::SyncState {
+            entity: EntityRef::new(&listed, Kind::Entry),
+            state: StatePatch {
+                color: Some(Some("blue".into())),
+                ..Default::default()
+            },
+        },
+    );
+    assert_eq!(end(progress).await, RebuildProgress::Finished);
+
+    let db = service.read_handle();
+    let row = db.get_entry(&listed).await.unwrap().unwrap();
+    assert_eq!(row.feeds, ["news"]);
+    assert_eq!(row.tags.len(), 1);
+    assert_eq!(row.color, "blue");
+    assert!(row.vector.is_some());
+    assert_eq!(db.count_pending_vectors().await.unwrap(), 0);
+
+    // Quitting before the vectors are written: the next recovery completes the index.
+    service.shutdown().await;
+    EmbeddingsDb::destroy(dir.path(), &writer.lock()).unwrap();
+    let service =
+        EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model.clone())
+            .await
+            .unwrap();
+    let mut progress = service.rebuild(dir.path().into(), 6);
+    progress
+        .wait_for(|progress| matches!(progress, RebuildProgress::Vectors { .. }))
+        .await
+        .unwrap();
+    service.shutdown().await;
+    assert!(progress.changed().await.is_err() || progress.changed().await.is_err());
+    let service =
+        EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model.clone())
+            .await
+            .unwrap();
+    let drained = service.subscribe_to_background_drained();
+    assert!(service.recover(dir.path().into()).await);
+    let db = service.read_handle();
+    while db.count_pending_vectors().await.unwrap() > 0 {
+        tokio::time::timeout(Duration::from_secs(60), drained.recv_async())
+            .await
+            .expect("recovery completes the index")
+            .unwrap();
+    }
+    assert_eq!(
+        db.get_entry(&listed).await.unwrap().unwrap().feeds,
+        ["news"]
+    );
+    service.shutdown().await;
+    writer.shutdown().await;
+}
+
+/// Prints the time of each stage. `XAGA_REBUILD_ARTICLES` sets the size of the library,
+/// and `XAGA_REBUILD_ROWS_ONLY` ends the measurement before the vectors.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "design-scale measurement; needs an installed embedding model"]
+async fn index_rebuild_at_design_scale() {
+    let articles: usize =
+        std::env::var("XAGA_REBUILD_ARTICLES").map_or(1_000, |value| value.parse().unwrap());
+    let rows_only = std::env::var_os("XAGA_REBUILD_ROWS_ONLY").is_some();
+    let dir = tempfile::tempdir().unwrap();
+    // About 270 words, as in the model measurements in design_scale.md.
+    let sentence = "The gardener planted early tomatoes beside the old stone wall. ";
+    for index in 0..articles {
+        let id = format!("{index:012x}");
+        // Without a saved ID, recovery would first write one to every file.
+        write(
+            crate::library::entry_path(dir.path(), &id),
+            format!(
+                "---\nid: \"{id}\"\nsource: https://example.org/{index}\ntitle: Article {index}\n---\n\nPart {index}. {}\n",
+                sentence.repeat(27)
+            ),
+        );
+    }
+    let writer = writer(dir.path());
+    let service = EmbeddingService::start(dir.path().into(), writer.clone())
+        .await
+        .unwrap();
+    let started = Instant::now();
+    let mut progress = service.rebuild(dir.path().into(), articles);
+    let mut read = None;
+    let rows = loop {
+        match *progress.borrow_and_update() {
+            RebuildProgress::Rows { done, total } if done == total => {
+                read.get_or_insert_with(|| started.elapsed());
+            }
+            RebuildProgress::Rows { .. } => {}
+            RebuildProgress::Incomplete => panic!("rebuild failed"),
+            _ => break started.elapsed(),
+        }
+        progress.changed().await.unwrap();
+    };
+    println!(
+        "articles={articles} files_read_s={:.2} rows_s={:.2} row_ms={:.3}",
+        read.unwrap_or(rows).as_secs_f64(),
+        rows.as_secs_f64(),
+        rows.as_secs_f64() * 1000.0 / articles as f64,
+    );
+    if !rows_only {
+        assert_eq!(end(progress).await, RebuildProgress::Finished);
+        let vectors = started.elapsed() - rows;
+        println!(
+            "articles={articles} vectors_s={:.1} vector_ms={:.1}",
+            vectors.as_secs_f64(),
+            vectors.as_secs_f64() * 1000.0 / articles as f64,
+        );
+    }
+    service.shutdown().await;
+    writer.shutdown().await;
+}

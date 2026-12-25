@@ -53,6 +53,12 @@ cargo test --release -p xaga-core --lib --locked mark_all_read_at_design_scale -
 # Add Feed (needs an installed embedding model)
 cargo test --release -p xaga-core --lib --locked add_feed_at_design_scale -- --ignored --nocapture
 
+# Time of each stage of an index rebuild (needs an installed embedding model)
+for articles in 250 1000 4000; do
+  XAGA_REBUILD_ARTICLES=$articles cargo test --release --locked -p xaga-core --lib index_rebuild_at_design_scale -- --ignored --nocapture
+done
+XAGA_REBUILD_ROWS_ONLY=1 XAGA_REBUILD_ARTICLES=100000 cargo test --release --locked -p xaga-core --lib index_rebuild_at_design_scale -- --ignored --nocapture
+
 # Annotation tag scaling, with the sidebar Tag and All Items counts
 cargo test --release --locked -p xaga-core --lib annotation_tag_scaling -- --ignored --nocapture
 

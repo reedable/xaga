@@ -601,6 +601,12 @@ impl LibraryWriter {
         crate::tags::rename::resume(self).await
     }
 
+    /// Applies unfinished Tag changes to every Entry file. Required before the index
+    /// is deleted, because those changes otherwise find their files through it.
+    pub async fn patch_unfinished_tags(&self) -> Result<(), WriterError> {
+        crate::tags::conversion::patch_files(self).await
+    }
+
     pub(crate) async fn patch_tag_name(
         &self,
         id: String,

@@ -66,6 +66,7 @@ pub(crate) enum AppEvent {
     SettingsInlinePdfReader(bool),
     ReadingHistoryEnabled(bool),
     ReadingHistoryCleared,
+    IndexRebuildChanged(crate::commands::index_rebuild::RebuildState),
     MenuOpenLibrary,
     MenuSetTheme(String),
     MenuShowSidebar(bool),
@@ -100,6 +101,7 @@ impl AppEvent {
         AppEvent::SettingsHtmlReaderLineHeight(_) => "settings:html-reader-line-height",
         AppEvent::SettingsHtmlReaderView(_) => "settings:html-reader-view",
         AppEvent::SettingsInlinePdfReader(_) => "settings:inline-pdf-reader",
+        AppEvent::IndexRebuildChanged(_) => "index:rebuild-changed",
         AppEvent::MenuOpenLibrary => "menu:open-library",
         AppEvent::MenuSetTheme(_) => "menu:set-theme",
         AppEvent::MenuShowSidebar(_) => "menu:show-sidebar",
@@ -167,6 +169,7 @@ pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
         AppEvent::MenuCollectionFilter(v) => target.emit(name, v),
         AppEvent::ReadingHistoryEnabled(v) => target.emit(name, v),
         AppEvent::ReadingHistoryCleared => target.emit(name, ()),
+        AppEvent::IndexRebuildChanged(v) => target.emit(name, v),
         AppEvent::SettingsTheme(v)
         | AppEvent::SettingsHtmlReaderFontFamily(v)
         | AppEvent::SettingsHtmlReaderView(v)
