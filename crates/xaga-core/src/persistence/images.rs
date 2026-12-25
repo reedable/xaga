@@ -486,7 +486,7 @@ pub(crate) async fn write_entry_images(
     }
     let dir = crate::library::entry_images_dir(library_dir, id);
     if let Err(e) = tokio::fs::create_dir_all(&dir).await {
-        log::warn!("could not create image dir for entry {id}: {e}");
+        log::warn!("could not create an entry's image dir: {e}");
         return Vec::new();
     }
     let mut landed = Vec::with_capacity(images.len());
@@ -494,10 +494,7 @@ pub(crate) async fn write_entry_images(
         let path = crate::library::entry_image_path(library_dir, id, &img.file_name);
         match crate::fs::write_atomic_async(path, img.bytes.clone(), token).await {
             Ok(()) => landed.push(img.file_name.clone()),
-            Err(e) => log::warn!(
-                "failed to write image {} for entry {id}: {e}",
-                img.file_name
-            ),
+            Err(e) => log::warn!("failed to write an entry image: {e}"),
         }
     }
     landed
@@ -541,13 +538,13 @@ pub(crate) async fn gc_entry_images(
                         return;
                     }
                     if let Err(e) = tokio::fs::remove_file(&path).await {
-                        log::warn!("gc could not remove {}: {e}", path.display());
+                        log::warn!("gc could not remove an entry image: {e}");
                     }
                 }
             }
             Ok(None) => break,
             Err(e) => {
-                log::warn!("gc read_dir error for entry {id}: {e}");
+                log::warn!("gc read_dir error for an entry's images: {e}");
                 break;
             }
         }

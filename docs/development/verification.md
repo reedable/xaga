@@ -107,9 +107,14 @@ startup open while a write is pending, repeats close and Quit, verifies the save
 article, and checks that a restarted successor acquires the library lock.
 The fixture keeps a command's writer handle alive through close, Quit, and
 restart.
+Each normal shutdown must delete the run's log.
 Read-only close must leave the fixture directory untouched. The test uses blank
 webviews and temporary libraries, without opening account settings or user data.
 It is included in `npm run test:gui` and requires a macOS desktop session.
+
+`website_data_webview` creates website stores under disposable app identities, bundled
+and unbundled, and checks that clearing and the next launch remove them. It is included
+in the native suite and never opens Xaga's own website data.
 
 `app_menus_theme` exercises the production menu builder and theme event routing,
 checks native theme checkmarks, and applies shared theme helpers to existing and

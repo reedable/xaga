@@ -302,7 +302,7 @@ pub async fn list_entries_from_files(
                 Ok(entry) => Some(entry),
                 Err(EntryError::NotFound) => None,
                 Err(error) => {
-                    log::warn!("Feed membership: could not read Entry: {error}");
+                    log::warn!("Feed membership: could not read Entry: {}", error.code());
                     None
                 }
             }

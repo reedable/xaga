@@ -195,7 +195,10 @@ Turn off **Record reading history** to pause recording and hide the History
 Collections and favorites. Turn it back on to use the retained history again.
 
 Use **Settings → General → Clear History…** to remove the library’s saved visits
-and Back/Forward history while keeping the current view open. **History → Clear Website Data…** clears cookies and other website data.
+and Back/Forward history while keeping the current view open. **History → Clear Website Data…** clears cookies and other website data, including
+the data of every website in **Keep website sessions**. The websites stay in that
+list. If some data remains, Xaga shows an error. Close any website windows and try
+again.
 
 ## Delete or restore articles
 
@@ -628,8 +631,8 @@ The font, font size, and line height controls adjust the reading presentation.
 **Keep main window state between launches** is off by default. Turn it on to
 save main window data, including the last visible article titles and sidebar
 state, on this Mac. Changes apply after you quit and reopen Xaga. Turning it
-off leaves previous main window data on disk. Website session preferences
-apply separately.
+off deletes the saved data. If the main window is using that data, Xaga deletes it
+the next time you open the app. Website session preferences apply separately.
 
 **Enable EasyPrivacy** is on by default and keeps a local copy of the EasyPrivacy
 tracking filter list for your macOS account. Xaga uses the same copy across
@@ -667,6 +670,9 @@ control.
 **Keep website sessions** lets listed websites retain cookies and site data in
 isolated sessions, for example to stay logged in. Persistent sessions require
 macOS 14 or later. Reopen existing loader windows after changing this list.
+Removing a website deletes its cookies and site data right away. If a loader window
+is using the data, Xaga deletes it after you close the window. If the deletion
+fails, Xaga tries again the next time you open the app.
 
 **Allow IndexedDB** is off by default on macOS. Turning it on applies to all
 newly opened article loaders. Website scripts can store information such as
@@ -680,6 +686,12 @@ If a website script stores an encryption key in IndexedDB, WebKit may ask you
 to approve access to the **Xaga WebCrypto Master Key** in your macOS keychain.
 WebKit uses that key to protect encryption keys saved by websites. If Xaga
 can’t enforce the IndexedDB restriction, it stops the affected load.
+
+Xaga keeps a log while it runs and deletes it when you quit. After a crash or
+forced quit, the log stays in `~/Library/Logs/xaga` on macOS so that you can attach
+it to a bug report. It stays while you next use Xaga and is deleted when you quit.
+The log records what failed without the addresses or titles of your articles, Feeds,
+and bookmarks.
 
 ### Security
 

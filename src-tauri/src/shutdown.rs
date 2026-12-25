@@ -84,6 +84,7 @@ pub(crate) fn begin_shutdown(app: &tauri::AppHandle, restart: bool, overlay: boo
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let reason = shutdown_library(&app.state::<AppState>(), restart).await;
+        crate::run_log::finish(&app);
         match reason {
             ShutdownReason::Restart => restart_process(),
             ShutdownReason::Exit => std::process::exit(0),
@@ -159,6 +160,7 @@ pub(super) fn install_signal_handler(app_handle: tauri::AppHandle) {
         );
         // Signals always exit, irrespective of the service's restart outcome.
         tauri::async_runtime::block_on(shutdown_library(&state, false));
+        crate::run_log::finish(&app_handle);
         std::process::exit(0);
     })
     .expect("failed to install signal handler");

@@ -754,10 +754,7 @@ async fn refresh_annotation_snapshot(
         )) => {
             // Reread live annotation membership and content even when tag
             // discovery fails. Unknown IDs preserve the index's assignments.
-            log::warn!(
-                "could not refresh annotation tag IDs for {}: {error}",
-                article.meta.id
-            );
+            log::warn!("could not refresh annotation tag IDs: {error}");
             let current =
                 crate::persistence::articles::read_article(writer.library_dir(), &article.meta.id)
                     .await?;
@@ -941,10 +938,7 @@ async fn can_sync_article_snapshot(
     match crate::library::trash::find_entry_path(writer.library_dir(), &entry.id).await {
         Ok(path) => path.is_some(),
         Err(error) => {
-            log::warn!(
-                "could not resolve article {} in Trash before indexing: {error}",
-                entry.id
-            );
+            log::warn!("could not resolve an article in Trash before indexing: {error}");
             false
         }
     }
@@ -954,7 +948,7 @@ async fn can_sync_article(writer: &crate::library_writer::LibraryWriter, id: &st
     match crate::library::resolve_entry_path(writer.library_dir(), id).await {
         Ok(path) => path.is_some(),
         Err(error) => {
-            log::warn!("could not resolve article {id} before indexing: {error}");
+            log::warn!("could not resolve an article before indexing: {error}");
             false
         }
     }
@@ -989,23 +983,15 @@ async fn upsert_collection(
     senders: &Senders,
     correction_failed: &mut bool,
 ) {
-    let (result, id, embed_tier) = match &payload {
-        Payload::Topic(topic) => (
-            sync_topic_row(topic, db).await,
-            &topic.id,
-            Tier::Interactive,
-        ),
-        Payload::Feed(feed) => (
-            super::pipeline::sync_feed_row(feed, db).await,
-            &feed.id,
-            arrival,
-        ),
+    let (result, embed_tier) = match &payload {
+        Payload::Topic(topic) => (sync_topic_row(topic, db).await, Tier::Interactive),
+        Payload::Feed(feed) => (super::pipeline::sync_feed_row(feed, db).await, arrival),
         Payload::Article(_) | Payload::Entry(_) => {
             unreachable!("Article upserts use the Entry row pipeline")
         }
     };
     if let Err(error) = result {
-        log::error!("upsert failed id={id}: {error}");
+        log::error!("upsert failed: {error}");
         *correction_failed = true;
     }
     senders.enqueue(embed_tier, Message::Embed(payload));
@@ -1075,7 +1061,7 @@ async fn prepare_entry_payload(
                 Ok(article) => *payload = Payload::Article(article),
                 Err(error) => {
                     *correction_failed = true;
-                    log::error!("could not refresh annotations for {}: {error}", entry.id);
+                    log::error!("could not refresh annotations: {error}");
                     return false;
                 }
             }
@@ -1180,7 +1166,7 @@ async fn sync_saved_states(
     for id in ids {
         match crate::persistence::entries::read_entry_file(library, id, None).await {
             Ok(entry) => saved.push(entry),
-            Err(error) => log::warn!("sync_state skipped id={id}: {error}"),
+            Err(error) => log::warn!("sync_state skipped: {error}"),
         }
     }
     super::pipeline::apply_saved_states(db, saved, &events.unread, &events.bookmarked).await
@@ -1302,7 +1288,7 @@ async fn handle_job(
                 .or_default()
                 .insert(change.tag_id.clone(), change.assigned);
             if let Err(e) = sync_entry_tag(writer.library_dir(), db, events, &change).await {
-                log::error!("set_entry_tag failed id={}: {e}", change.entry_id);
+                log::error!("set_entry_tag failed: {e}");
             }
         }
         Message::SyncState { entity, state } => {
@@ -1325,7 +1311,7 @@ async fn handle_job(
             )
             .await
             {
-                log::error!("sync_state failed id={}: {e}", entity.id);
+                log::error!("sync_state failed: {e}");
             }
         }
         Message::SyncBookmark {
@@ -1379,7 +1365,7 @@ async fn handle_job(
             )
             .await
             {
-                log::error!("upsert_entry failed id={}: {error}", snapshot.entry.id);
+                log::error!("upsert_entry failed: {error}");
                 *correction_failed = true;
             }
             senders.enqueue(arrival.embed_follow(), Message::Embed(payload));
@@ -1436,12 +1422,12 @@ async fn handle_job(
             }
             if let Err(error) = super::pipeline::embed_snapshot(snapshot, embedder, db, true).await
             {
-                log::error!("embed_entry failed id={}: {error}", snapshot.entry.id);
+                log::error!("embed_entry failed: {error}");
             }
         }
         Message::Embed(Payload::Topic(topic)) => {
             if let Err(e) = embed_topic_vector(&topic, embedder, db).await {
-                log::error!("embed_topic failed id={}: {e}", topic.id);
+                log::error!("embed_topic failed: {e}");
             }
             // A new vector or threshold changes which rows belong to the Topic.
             match db
@@ -1458,7 +1444,7 @@ async fn handle_job(
         }
         Message::Embed(Payload::Feed(feed)) => {
             if let Err(e) = embed_feed(&feed, embedder, db).await {
-                log::error!("embed_feed failed id={}: {e}", feed.id);
+                log::error!("embed_feed failed: {e}");
             }
         }
         Message::SyncAnnotations { mut article } => {
@@ -1481,14 +1467,14 @@ async fn handle_job(
                 super::pipeline::sync_annotations_with_tags(&article, db, &events.annotation, None)
                     .await
             {
-                log::error!("sync_annotations failed id={}: {e}", article.meta.id);
+                log::error!("sync_annotations failed: {e}");
             }
         }
         Message::Delete { entity } => {
             annotation_parents.remove(&entity.id);
             tag_changes.remove(&entity.id);
             if let Err(e) = db.delete_by_id(&entity.id).await {
-                log::error!("delete failed id={}: {e}", entity.id);
+                log::error!("delete failed: {e}");
             }
             if db.forget_topic(&entity.id) {
                 rescore_topic(db, &entity.id, correction_failed).await;

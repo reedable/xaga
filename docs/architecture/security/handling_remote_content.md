@@ -66,7 +66,8 @@ On macOS, a publisher script can ask WebKit to store a WebCrypto key in
 IndexedDB. WebKit encrypts the serialized key using a master key associated
 with Xaga and may ask macOS for approval to access it. Turning off **Allow
 publisher JavaScript** prevents publisher scripts from using IndexedDB in
-newly opened loaders. The setting preserves website data already stored.
+newly opened loaders. The setting preserves website data already stored. That data is
+deleted by [clearing website data](fetching_remote_content.md#clearing-website-data).
 
 ### Remote image requests
 

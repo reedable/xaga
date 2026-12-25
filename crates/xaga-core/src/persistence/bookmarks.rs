@@ -240,7 +240,7 @@ pub async fn import_bookmarks(
             Ok(BookmarkOutcome::Added(article)) => added.push(*article),
             Ok(BookmarkOutcome::Updated(id)) => updated.push(id),
             Err(error) => {
-                log::warn!("import_bookmarks: failed entry {:?}: {error}", entry.url);
+                log::warn!("import_bookmarks: failed entry: {}", error.code());
                 failed.push(entry.url);
             }
         }
@@ -276,6 +276,36 @@ pub async fn export_bookmarks_with_writer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_failed_import_logs_the_failure_without_naming_the_bookmark() {
+        crate::test_log::record();
+        let dir = tempfile::tempdir().unwrap();
+        let lock = crate::library::acquire_lock(dir.path()).unwrap();
+        let writer = LibraryWriter::start(dir.path().to_owned(), lock);
+        // A file in place of the folder makes the write fail.
+        let folder = crate::library::entry_path(dir.path(), "0123456789ab");
+        std::fs::write(folder.parent().unwrap(), "").unwrap();
+        let url = "https://example.org/private-bookmark";
+        let html = format!("<DL><DT><A HREF='{url}'>Private title</A></DL>");
+        let result = import_bookmarks(&writer, &html).await.unwrap();
+        // The user can still be told which bookmark failed.
+        assert_eq!(result.failed, [url]);
+        let warnings = crate::test_log::warnings(module_path!().trim_end_matches("::tests"));
+        assert!(
+            warnings
+                .iter()
+                .any(|line| line.starts_with("import_bookmarks: failed entry: entry:")),
+            "{warnings:?}"
+        );
+        assert!(
+            warnings
+                .iter()
+                .all(|line| !line.to_lowercase().contains("private")),
+            "{warnings:?}"
+        );
+        writer.shutdown().await;
+    }
 
     #[tokio::test]
     async fn imports_fallback_and_export_all_marked_articles() {

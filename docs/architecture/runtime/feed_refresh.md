@@ -3,7 +3,8 @@
 One `refresh_all_feeds` request returns `{ feeds, failures }`. `feeds` contains
 successful refreshes, including feeds with no new articles. Each failure carries
 its saved feed ID and title, a stable error code, and the domain error's safe
-message. Detailed network/parser diagnostics remain in native logs.
+message. Native logs record the kind of failure
+without naming the feed.
 
 Successful feeds still emit per-feed updates. After all feeds are fetched, the
 refresh queues the newly created articles of every successful feed together, as

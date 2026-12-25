@@ -739,7 +739,7 @@ impl CachedResolver {
             })
             .await
         {
-            log::warn!("could not resolve saved tag IDs for {}: {error}", entry.id);
+            log::warn!("could not resolve saved tag IDs: {}", error.code());
         }
     }
 

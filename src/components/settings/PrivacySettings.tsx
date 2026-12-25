@@ -61,7 +61,7 @@ export function PrivacySettings() {
           label="Keep main window state between launches"
           get="getPersistMainWindowView"
           set="setPersistMainWindowView"
-          description="Off by default. Saves main window data such as the last visible article titles and sidebar state on this Mac. Changes apply after you quit and reopen Xaga. Turning this off leaves previously saved data on disk."
+          description="Off by default. Saves main window data such as the last visible article titles and sidebar state on this Mac. Changes apply after you quit and reopen Xaga. Turning this off deletes the saved data, by the next launch if the main window is using it."
         />
       </SettingsGroup>
 
@@ -131,7 +131,7 @@ export function PrivacySettings() {
       <SettingsGroup
         title="Keep website sessions"
         titleTestId="website-sessions"
-        description="By default, every browsing session is incognito — no cookies or site data are saved. Add domains here to keep persistent sessions (e.g. to stay logged in). Each domain gets its own isolated site data, which can include IndexedDB records if you allow IndexedDB. Persistent sessions require macOS 14 or later; on older systems, all sessions remain incognito. Changes apply when opening a new loader window; reopen existing windows to use the new session preference."
+        description="By default, every browsing session is incognito — no cookies or site data are saved. Add domains here to keep persistent sessions (e.g. to stay logged in). Removing a domain deletes its cookies and site data right away, or when you close the loader window using it. Each domain gets its own isolated site data, which can include IndexedDB records if you allow IndexedDB. Persistent sessions require macOS 14 or later; on older systems, all sessions remain incognito. Changes apply when opening a new loader window; reopen existing windows to use the new session preference."
       >
         {domains.map((domain) => (
           <SettingsRow key={domain} label={domain}>

@@ -16,6 +16,9 @@ fn main() {
             );
             std::fs::write(directory.join("successor"), "write mode").unwrap();
             drop(lock);
+            // The predecessor deleted its log before starting this process.
+            let logs = PathBuf::from(std::env::var("XAGA_SHUTDOWN_LOGS").unwrap());
+            assert!(run_directories(&logs).is_empty());
             return;
         }
         fixture(directory);
@@ -27,12 +30,14 @@ fn main() {
     }
     for mode in modes {
         let directory = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().unwrap();
         let dev_restart = mode.starts_with("dev-");
         let read_only = mode.contains("readonly");
         let mut command = std::process::Command::new(std::env::current_exe().unwrap());
         command
             .env("XAGA_SHUTDOWN_FIXTURE", directory.path())
             .env("XAGA_SHUTDOWN_MODE", mode)
+            .env("XAGA_SHUTDOWN_LOGS", logs.path())
             .env_remove("XAGA_DEV_RESTART_CODE");
         if dev_restart {
             command.env("XAGA_DEV_RESTART_CODE", "75");
@@ -54,6 +59,10 @@ fn main() {
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        assert!(
+            run_directories(logs.path()).is_empty(),
+            "{mode}: a normal shutdown must delete its log"
+        );
         if read_only {
             assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
         } else {
@@ -78,6 +87,14 @@ fn main() {
     }
 }
 
+fn run_directories(logs: &std::path::Path) -> Vec<PathBuf> {
+    std::fs::read_dir(logs)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_dir())
+        .collect()
+}
+
 fn fixture(directory: PathBuf) {
     let mode = std::env::var("XAGA_SHUTDOWN_MODE").unwrap();
     let state = app_state::test_state(directory.clone());
@@ -95,6 +112,10 @@ fn fixture(directory: PathBuf) {
     tauri::Builder::default()
         .manage(state)
         .setup(move |app| {
+            let logs = PathBuf::from(std::env::var("XAGA_SHUTDOWN_LOGS")?);
+            let run = run_log::RunLog::start(&logs)?;
+            std::fs::write(run.directory().join("Xaga.log"), "line")?;
+            run_log::manage(app, run);
             let window = WebviewWindowBuilder::new(
                 app,
                 "main",

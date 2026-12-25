@@ -82,6 +82,32 @@ impl FeedError {
         }
     }
 
+    /// The failure for logs, which must not name the Feed or quote its content.
+    pub fn log_summary(&self) -> String {
+        match self {
+            FeedError::Http { source, .. } => {
+                let kind = if source.is_timeout() {
+                    "timed out".to_owned()
+                } else if source.is_connect() {
+                    "could not connect".to_owned()
+                } else if let Some(status) = source.status() {
+                    format!("status {}", status.as_u16())
+                } else {
+                    "request failed".to_owned()
+                };
+                format!("{}: {kind}", self.code())
+            }
+            FeedError::Io(error) => format!("{}: {}", self.code(), error.kind()),
+            FeedError::BodyTooLarge { max_bytes, .. } => {
+                format!("{}: limit {max_bytes} bytes", self.code())
+            }
+            FeedError::SavedRefresh { source, .. } => {
+                format!("{}: {}", self.code(), source.log_summary())
+            }
+            _ => self.code().to_owned(),
+        }
+    }
+
     /// User-safe message (no URLs or parser fragments). Full detail stays in `Display`.
     pub fn user_message(&self) -> &'static str {
         match self {
@@ -385,7 +411,7 @@ async fn commit_via_writer(
         {
             Ok(Some(article)) => created.push(article),
             Ok(None) => {} // already existed — left untouched
-            Err(e) => log::warn!("feed commit: entry {url}: {e}"),
+            Err(e) => log::warn!("feed commit: entry not saved: {}", e.code()),
         }
     }
     let saved = writer
@@ -414,7 +440,7 @@ pub(crate) async fn write_feed_atom(
     token: WriteToken,
 ) -> Result<Option<Atom>> {
     if require_exists && !tokio::fs::try_exists(crate::library::feed_path(library_dir, id)).await? {
-        log::info!("feed refresh: {id} was removed during fetch — not resurrecting");
+        log::info!("feed refresh: a feed was removed during fetch — not resurrecting");
         return Ok(None);
     }
     write_atom_atomic(library_dir, id, atom, true, token)
@@ -1246,6 +1272,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn log_summary_gives_the_failure_without_the_feed() {
+        // Bind and release a port so that the connection is refused.
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let url = format!("http://127.0.0.1:{port}/private-feed");
+        let source = reqwest::Client::new().get(&url).send().await.unwrap_err();
+        let error = FeedError::SavedRefresh {
+            id: "0123456789ab".into(),
+            source: Box::new(FeedError::Http { url, source }),
+        };
+        assert!(error.to_string().contains("private-feed"));
+        assert_eq!(
+            error.log_summary(),
+            "feed:saved-refresh: feed:http: could not connect"
+        );
+        assert_eq!(
+            FeedError::BodyTooLarge {
+                url: "https://example.org/private-feed".into(),
+                max_bytes: 5
+            }
+            .log_summary(),
+            "feed:body-too-large: limit 5 bytes"
+        );
+        assert_eq!(
+            FeedError::FeedParse("private content".into()).log_summary(),
+            "feed:parse"
+        );
+    }
+
+    #[tokio::test]
     async fn refresh_pass_retains_success_and_identifies_failed_feed() {
         let dir = tempfile::tempdir().unwrap();
         let library = dir.path();
@@ -1496,10 +1555,7 @@ async fn project_saved_feed(library_dir: &Path, feed: Feed) -> Feed {
     match project_pin(library_dir, feed.clone()).await {
         Ok(projected) => projected,
         Err(error) => {
-            log::warn!(
-                "Couldn't project shortcut state for Feed {}: {error}",
-                feed.id
-            );
+            log::warn!("Couldn't project a Feed's shortcut state: {}", error.code());
             feed
         }
     }

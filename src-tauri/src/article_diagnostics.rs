@@ -295,7 +295,12 @@ impl ArticleLoadAttempt {
                 ArticleDiagnosticOutcome::Failed | ArticleDiagnosticOutcome::Cancelled
             )
         {
-            log::info!(target: "xaga_lib::article_diagnostics", "article_diagnostic {}", serde_json::json!({"attemptId": attempt.diagnostic.id, "mode": attempt.diagnostic.mode, "event": event}));
+            // Download evidence names the article and stays in memory for Copy Diagnostics.
+            let logged = ArticleDiagnosticEvent {
+                download: None,
+                ..event.clone()
+            };
+            log::info!(target: "xaga_lib::article_diagnostics", "article_diagnostic {}", serde_json::json!({"attemptId": attempt.diagnostic.id, "mode": attempt.diagnostic.mode, "event": logged}));
         }
         attempt.diagnostic.events.push_back(event);
     }

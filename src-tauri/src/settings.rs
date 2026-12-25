@@ -142,11 +142,14 @@ impl UserSettings {
 }
 
 pub(crate) fn load_settings(path: &Path) -> UserSettings {
-    (|| -> Option<UserSettings> {
-        let raw = std::fs::read_to_string(path).ok()?;
-        serde_json::from_str(&raw).ok()
-    })()
-    .unwrap_or_default()
+    read_settings(path).unwrap_or_default()
+}
+
+/// The saved settings, or `None` when the file is missing, empty, or unreadable.
+/// Use this where defaults could delete something the user chose to keep.
+pub(crate) fn read_settings(path: &Path) -> Option<UserSettings> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
 }
 
 // ── Settings write funnel ─────────────────────────────────────────────────────

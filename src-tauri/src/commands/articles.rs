@@ -107,7 +107,7 @@ pub(crate) async fn read_stored_pdf_by_id(
         Ok(Some((_, bytes))) => bytes,
         Ok(None) => return Ok(None),
         Err(error) => {
-            log::warn!("Could not read the original resource for {id}: {error}");
+            log::warn!("could not read an original resource: {}", error.code());
             return Ok(None);
         }
     };
@@ -550,14 +550,8 @@ pub async fn read_entry_images(
 }
 
 #[tauri::command]
-pub fn clear_webview_history(app: AppHandle) -> Result<(), AppError> {
-    let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    let webkit_name = app.config().product_name.as_deref().unwrap_or("xaga");
-    let webkit_dir = home.join("Library/WebKit").join(webkit_name);
-    if webkit_dir.exists() {
-        std::fs::remove_dir_all(&webkit_dir).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+pub async fn clear_webview_history(app: AppHandle) -> Result<(), AppError> {
+    crate::website_data_policy::clear(&app).await
 }
 
 /// Store an article or passage comment. Only passage comments enter the annotation index.

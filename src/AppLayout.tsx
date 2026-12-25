@@ -6,17 +6,8 @@ import { ReadingPaneContext } from "./providers/ReadingPaneContext";
 import { useWindowDrag } from "./hooks/useWindowDrag";
 import ExpandedListContext from "./providers/ExpandedListContext";
 import { getLayoutWidth } from "./utils/layoutWidth";
-import {
-  Modal,
-  Collapse,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-} from "@mui/material";
+import { Modal, Collapse } from "@mui/material";
 import { IconButton } from "./components/controls/IconButton";
-import { AlertDialog } from "./components/controls/AlertDialog";
-import { Button } from "./components/controls/Button";
 import {
   useCallback,
   useContext,
@@ -29,6 +20,7 @@ import {
 import { useStartupFeedRefresh } from "./hooks/useStartupFeedRefresh";
 import css from "./AppLayout.module.css";
 import { EntityView } from "./components/content/EntityView";
+import { ClearWebsiteDataAlert } from "./components/dialogs/ClearWebsiteDataAlert";
 import EditSiteDialog from "./components/dialogs/EditSiteDialog";
 import EditFeedDialog from "./components/dialogs/EditFeedDialog";
 import EditTopicDialog from "./components/dialogs/EditTopicDialog";
@@ -540,35 +532,10 @@ export function AppLayout({
           onDelete={handleDeleteFeed}
         />
 
-        <AlertDialog
+        <ClearWebsiteDataAlert
           open={clearHistoryOpen}
           onClose={() => setClearHistoryOpen(false)}
-        >
-          <DialogTitle>Clear website data?</DialogTitle>
-          <DialogContent>
-            <DialogContentText>
-              This will clear all cookies and website data from external sites
-              visited in Xaga. Xaga&apos;s feeds, entries, and settings will not
-              be affected.
-            </DialogContentText>
-          </DialogContent>
-          <DialogActions>
-            <Button
-              data-testid="cancel"
-              onClick={() => setClearHistoryOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={async () => {
-                await platform.clearWebviewHistory();
-                setClearHistoryOpen(false);
-              }}
-            >
-              Clear Website Data
-            </Button>
-          </DialogActions>
-        </AlertDialog>
+        />
       </div>
     </ReadingPaneContext.Provider>
   );
