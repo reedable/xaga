@@ -11,7 +11,7 @@ import {
 import { Alert } from "../controls/Alert";
 import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
-import { DialogForm, FormRow } from "../controls/DialogForm";
+import { DialogForm, FormRow, FormText } from "../controls/DialogForm";
 import {
   useCallback,
   useEffect,
@@ -288,6 +288,12 @@ export default function EditFeedDialog({
                       />
                     )}
                   </FormRow>
+
+                  {feed.summary && (
+                    <FormRow label="Description">
+                      {(ids) => <FormText {...ids}>{feed.summary}</FormText>}
+                    </FormRow>
+                  )}
                 </>
               )}
 

@@ -45,6 +45,20 @@
   min-width: 0;
 }
 
+.Text {
+  border-radius: 0.25rem;
+  /* Ends partway through a line, which shows that there is more to scroll to. */
+  max-height: 5.75rem;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  padding-block: 0.25rem;
+  user-select: text;
+
+  &:focus-visible {
+    outline: 0.125rem solid var(--focus-ring);
+  }
+}
+
 .Help {
   color: var(--text-secondary);
   font-size: 0.6875rem;

@@ -34,6 +34,31 @@ export function FormRow({
   );
 }
 
+/** Text in a `FormRow` that can be selected but not edited. Long text scrolls in
+ *  place, so that it leaves the rest of the dialog in view. */
+export function FormText({
+  id,
+  labelId,
+  children,
+}: {
+  id: string;
+  labelId: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      id={id}
+      role="group"
+      aria-labelledby={labelId}
+      // The keyboard scrolls only what it can focus.
+      tabIndex={0}
+      className={css.Text}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** Small text below a control in a `FormRow`, explaining it or the current
  *  choice. Point the control's `aria-describedby` at `id`. */
 export function FormHelp({

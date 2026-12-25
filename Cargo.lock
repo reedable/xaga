@@ -10534,6 +10534,7 @@ dependencies = [
  "fs2",
  "futures",
  "hex",
+ "html5ever 0.29.1",
  "lance",
  "lancedb",
  "log",

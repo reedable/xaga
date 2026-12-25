@@ -18,6 +18,7 @@ import type {
 } from "../../types";
 import { pinKey, pinTargets, type PinNode, type PinNodeRef } from "../../pins";
 import {
+  createFeedDescription,
   createFixtures,
   createReaderOverflowFixtures,
   createSidebarHeightFixtures,
@@ -173,6 +174,17 @@ export class MockPlatform implements Platform {
     if (this.scenario === "favicon-placement") {
       this.view = "reader";
       this.article("garden").favicon = "../images/capture/garden.png";
+    }
+    if (this.scenario === "feed-description") {
+      const first = this.data.feeds[0];
+      first.summary = createFeedDescription();
+      this.data.feeds.push({
+        ...first,
+        id: "undescribed",
+        url: "https://undescribed.example/feed.xml",
+        title: "Undescribed",
+        summary: undefined,
+      });
     }
     if (this.scenario === "feed-article-view") {
       this.view = "reader";
