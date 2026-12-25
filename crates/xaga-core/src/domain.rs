@@ -158,6 +158,7 @@ impl std::str::FromStr for Kind {
 /// A typed, branded pointer to an entity — the enum variant IS the brand (mirrors TS
 /// `Reference<T>`). A value object, not an entity. Members of a `ManagedCollection`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(tag = "__kind", rename_all = "lowercase")]
 pub enum Reference {
     Entry {
@@ -167,6 +168,7 @@ pub enum Reference {
         id: String,
         /// Containing article, when known, so the annotation can be located.
         #[serde(default, rename = "articleId", skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
         article_id: Option<String>,
     },
     Note {
@@ -356,6 +358,7 @@ impl Colorable for Entry {
 // ── Feed ──────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum ArticleView {
     Summary,
@@ -363,6 +366,8 @@ pub enum ArticleView {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct Feed {
     pub id: String,
     pub article_view: Option<ArticleView>,

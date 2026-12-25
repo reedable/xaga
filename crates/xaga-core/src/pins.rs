@@ -202,12 +202,11 @@ pub enum PinsError {
     DuplicateGroupPath(Vec<String>),
 }
 impl PinsError {
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::DuplicateGroupPath(_) => "pins:duplicate-group-path",
-            Self::DestinationUnavailable => "pins:destination-unavailable",
-            _ => "pins:invalid-store",
-        }
+    crate::error_codes! {
+        pub,
+        Self::DuplicateGroupPath(_) => "pins:duplicate-group-path",
+        Self::DestinationUnavailable => "pins:destination-unavailable",
+        _ => "pins:invalid-store",
     }
     pub fn user_message(&self) -> &'static str {
         match self {

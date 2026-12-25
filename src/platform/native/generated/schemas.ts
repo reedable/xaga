@@ -1,0 +1,63 @@
+// Generated from types.ts by `npm run types:generate`. Do not edit.
+import { z } from "zod";
+
+export const articleViewSchema = z.union([z.literal("summary"), z.literal("reader")]);
+
+export const referenceSchema = z.union([z.object({
+        "__kind": z.literal("entry"),
+        id: z.string()
+    }), z.object({
+        "__kind": z.literal("annotation"),
+        id: z.string(),
+        articleId: z.string().optional()
+    }), z.object({
+        "__kind": z.literal("note"),
+        id: z.string()
+    })]);
+
+export const feedSchema = z.object({
+    id: z.string(),
+    articleView: articleViewSchema.nullable(),
+    url: z.string(),
+    title: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string().nullable(),
+    summary: z.string().nullable(),
+    isPinned: z.boolean(),
+    entryCount: z.number(),
+    unreadCount: z.number(),
+    savedCount: z.number(),
+    members: z.array(referenceSchema)
+});
+
+export const tagSchema = z.object({
+    id: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/, "Must be a version 4 UUID"),
+    name: z.string().min(1)
+});
+
+export const tagMergeSchema = z.object({
+    sourceId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/, "Must be a version 4 UUID"),
+    destinationId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/, "Must be a version 4 UUID"),
+    survivorId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/, "Must be a version 4 UUID"),
+    destinationName: z.string()
+});
+
+export const tagSnapshotSchema = z.object({
+    tags: z.array(tagSchema),
+    renaming: z.array(z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/, "Must be a version 4 UUID")),
+    deleting: z.array(z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/, "Must be a version 4 UUID")),
+    merging: z.array(tagMergeSchema)
+});
+
+export const entryTagChangeSchema = z.object({
+    entryId: z.string(),
+    tagId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/, "Must be a version 4 UUID"),
+    assigned: z.boolean()
+});
+
+export const annotationTagChangeSchema = z.object({
+    entryId: z.string(),
+    annotationId: z.string(),
+    tagId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/, "Must be a version 4 UUID"),
+    assigned: z.boolean()
+});

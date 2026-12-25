@@ -65,21 +65,20 @@ pub enum FeedError {
 }
 
 impl FeedError {
-    /// Stable code the UI matches on — mirrored in `src/platform/errors.ts`.
-    pub fn code(&self) -> &'static str {
-        match self {
-            FeedError::InvalidUrl(_) => "feed:invalid-url",
-            FeedError::Http { .. } => "feed:http",
-            FeedError::Io(_) => "feed:io",
-            FeedError::AtomParse(_) => "feed:atom-parse",
-            FeedError::FeedParse(_) => "feed:parse",
-            FeedError::NotFound(_) => "feed:not-found",
-            FeedError::MissingSelfLink(_) => "feed:missing-self-link",
-            FeedError::BodyTooLarge { .. } => "feed:body-too-large",
-            FeedError::HttpBlocked { .. } => "feed:http-blocked",
-            FeedError::Writer(_) => "feed:writer",
-            FeedError::SavedRefresh { .. } => "feed:saved-refresh",
-        }
+    // Stable code the UI matches on — generated into the UI's `ERROR_CODE`.
+    crate::error_codes! {
+        pub,
+        FeedError::InvalidUrl(_) => "feed:invalid-url",
+        FeedError::Http { .. } => "feed:http",
+        FeedError::Io(_) => "feed:io",
+        FeedError::AtomParse(_) => "feed:atom-parse",
+        FeedError::FeedParse(_) => "feed:parse",
+        FeedError::NotFound(_) => "feed:not-found",
+        FeedError::MissingSelfLink(_) => "feed:missing-self-link",
+        FeedError::BodyTooLarge { .. } => "feed:body-too-large",
+        FeedError::HttpBlocked { .. } => "feed:http-blocked",
+        FeedError::Writer(_) => "feed:writer",
+        FeedError::SavedRefresh { .. } => "feed:saved-refresh",
     }
 
     /// The failure for logs, which must not name the Feed or quote its content.

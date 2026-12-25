@@ -3,7 +3,12 @@ name = "xaga-core"
 version = "0.33.0-dev"
 edition = "2024"
 
+[features]
+# Derives the TypeScript types that `npm run types:generate` writes. Enabled only by tests.
+typescript = ["dep:ts-rs"]
+
 [dependencies]
+ts-rs             = { version = "12", optional = true }
 reqwest           = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip"] }
 feed-rs           = "1"
 atom_syndication  = "0.12"

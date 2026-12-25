@@ -48,23 +48,22 @@ impl From<crate::fs::ReadMdError> for EntryError {
 }
 
 impl EntryError {
-    /// Stable code the UI matches on — mirrored in `src/platform/errors.ts`.
-    /// See `crate::error::DomainError` for the funnel that carries it.
-    pub fn code(&self) -> &'static str {
-        match self {
-            EntryError::ExternalEdit => "entry:external-edit",
-            EntryError::InvalidColor => "entry:invalid-color",
-            EntryError::Io(_) => "entry:io",
-            EntryError::InvalidUrl(_) => "entry:invalid-url",
-            EntryError::InvalidId => "entry:invalid-id",
-            EntryError::NotFound => "entry:not-found",
-            EntryError::InTrash => "entry:in-trash",
-            EntryError::RestoreConflict => "entry:restore-conflict",
-            EntryError::AnnotationNotFound => "annotation:not-found",
-            EntryError::Malformed(_) => "entry:malformed",
-            EntryError::TooLarge { .. } => "entry:too-large",
-            EntryError::ColorChangeRequiresReplace => "entry:color-change-requires-replace",
-        }
+    // Stable code the UI matches on — generated into the UI's `ERROR_CODE`.
+    // See `crate::error::DomainError` for the funnel that carries it.
+    crate::error_codes! {
+        pub,
+        EntryError::ExternalEdit => "entry:external-edit",
+        EntryError::InvalidColor => "entry:invalid-color",
+        EntryError::Io(_) => "entry:io",
+        EntryError::InvalidUrl(_) => "entry:invalid-url",
+        EntryError::InvalidId => "entry:invalid-id",
+        EntryError::NotFound => "entry:not-found",
+        EntryError::InTrash => "entry:in-trash",
+        EntryError::RestoreConflict => "entry:restore-conflict",
+        EntryError::AnnotationNotFound => "annotation:not-found",
+        EntryError::Malformed(_) => "entry:malformed",
+        EntryError::TooLarge { .. } => "entry:too-large",
+        EntryError::ColorChangeRequiresReplace => "entry:color-change-requires-replace",
     }
 
     /// User-safe message (no file fragments, ids, or URLs). The full technical

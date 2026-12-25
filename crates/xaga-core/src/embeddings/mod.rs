@@ -33,20 +33,17 @@ pub enum EmbeddingsError {
 }
 
 impl EmbeddingsError {
-    /// Stable code the UI matches on — mirrored in `src/platform/errors.ts`.
-    pub fn code(&self) -> &'static str {
-        match self {
-            EmbeddingsError::Io(_) => "embeddings:io",
-            EmbeddingsError::ModelDownload(_) => "embeddings:model-download",
-            EmbeddingsError::Model(_) | EmbeddingsError::InvalidModelFile { .. } => {
-                "embeddings:model"
-            }
-            EmbeddingsError::Tokenize(_) => "embeddings:tokenize",
-            EmbeddingsError::LanceDb(_) => "embeddings:lancedb",
-            EmbeddingsError::Arrow(_) => "embeddings:arrow",
-            EmbeddingsError::Json(_) => "embeddings:json",
-            EmbeddingsError::Parse(_) => "embeddings:parse",
-        }
+    // Stable code the UI matches on — generated into the UI's `ERROR_CODE`.
+    crate::error_codes! {
+        pub,
+        EmbeddingsError::Io(_) => "embeddings:io",
+        EmbeddingsError::ModelDownload(_) => "embeddings:model-download",
+        EmbeddingsError::Model(_) | EmbeddingsError::InvalidModelFile { .. } => "embeddings:model",
+        EmbeddingsError::Tokenize(_) => "embeddings:tokenize",
+        EmbeddingsError::LanceDb(_) => "embeddings:lancedb",
+        EmbeddingsError::Arrow(_) => "embeddings:arrow",
+        EmbeddingsError::Json(_) => "embeddings:json",
+        EmbeddingsError::Parse(_) => "embeddings:parse",
     }
 
     /// User-safe message. Full detail stays in `Display`.

@@ -1,0 +1,107 @@
+{
+  "annotationTagChange": [
+    {
+      "annotationId": "annotation",
+      "assigned": false,
+      "entryId": "entry",
+      "tagId": "11111111-0000-4000-8000-000000000000"
+    }
+  ],
+  "entryTagChange": [
+    {
+      "assigned": true,
+      "entryId": "entry",
+      "tagId": "11111111-0000-4000-8000-000000000000"
+    }
+  ],
+  "feed": [
+    {
+      "articleView": null,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "entryCount": 3,
+      "id": "feed",
+      "isPinned": true,
+      "members": [
+        {
+          "__kind": "entry",
+          "id": "entry"
+        },
+        {
+          "__kind": "annotation",
+          "id": "annotation"
+        },
+        {
+          "__kind": "annotation",
+          "articleId": "entry",
+          "id": "annotation"
+        },
+        {
+          "__kind": "note",
+          "id": "note"
+        }
+      ],
+      "savedCount": 1,
+      "summary": null,
+      "title": "Feed",
+      "unreadCount": 2,
+      "updatedAt": null,
+      "url": "https://example.com/feed"
+    },
+    {
+      "articleView": "reader",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "entryCount": 3,
+      "id": "feed",
+      "isPinned": true,
+      "members": [
+        {
+          "__kind": "entry",
+          "id": "entry"
+        },
+        {
+          "__kind": "annotation",
+          "id": "annotation"
+        },
+        {
+          "__kind": "annotation",
+          "articleId": "entry",
+          "id": "annotation"
+        },
+        {
+          "__kind": "note",
+          "id": "note"
+        }
+      ],
+      "savedCount": 1,
+      "summary": null,
+      "title": "Feed",
+      "unreadCount": 2,
+      "updatedAt": "2026-01-02T00:00:00Z",
+      "url": "https://example.com/feed"
+    }
+  ],
+  "tagSnapshot": [
+    {
+      "deleting": [
+        "22222222-0000-4000-8000-000000000000"
+      ],
+      "merging": [
+        {
+          "destinationId": "44444444-0000-4000-8000-000000000000",
+          "destinationName": "Merged",
+          "sourceId": "33333333-0000-4000-8000-000000000000",
+          "survivorId": "44444444-0000-4000-8000-000000000000"
+        }
+      ],
+      "renaming": [
+        "11111111-0000-4000-8000-000000000000"
+      ],
+      "tags": [
+        {
+          "id": "11111111-0000-4000-8000-000000000000",
+          "name": "Tag"
+        }
+      ]
+    }
+  ]
+}

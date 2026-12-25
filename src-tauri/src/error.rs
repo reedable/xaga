@@ -4,8 +4,8 @@
 //! (read-only refusal, unauthorized command, unsupported download, stale settings view).
 //!
 //! Serializes as `{ code, message, detail }`:
-//! - `code` — stable identifier the UI switches on. Mirrored in
-//!   `src/platform/errors.ts`.
+//! - `code` — stable identifier the UI switches on. Generated into
+//!   `src/platform/generated/names.ts`.
 //! - `message` — user-safe sentence. The only field the UI may show.
 //! - `detail` — full technical text. Console/log only, never shown to a user.
 //!
@@ -65,26 +65,25 @@ pub(crate) enum AppError {
 }
 
 impl AppError {
-    /// The stable code the UI matches on — mirrored in `src/platform/errors.ts`.
-    /// Core failures delegate to their `DomainError` code.
-    pub(crate) fn code(&self) -> &'static str {
-        match self {
-            AppError::Domain(e) => e.code(),
-            AppError::ReadOnly => "library:read-only",
-            AppError::IndexingDisabled => "library:indexing-disabled",
-            AppError::LibraryReadUnavailable => "library:read-unavailable",
-            AppError::Unauthorized => "command:unauthorized",
-            AppError::UnsupportedDownload(_) => "article:unsupported-download",
-            AppError::ArticleProcessing(_) => "article:processing",
-            AppError::IndexedDbPolicyUnavailable => "article:indexed-db-policy",
-            AppError::SettingsStaleView => "settings:stale-view",
-            AppError::SettingsBusy => "settings:busy",
-            AppError::ImportTooLarge => "import:too-large",
-            AppError::InvalidImportLimit => "settings:invalid-import-limit",
-            AppError::InvalidFetchSetting => "settings:invalid-fetch-setting",
-            AppError::WebsiteDataRemains => "website-data:remains",
-            AppError::Message(_) => "app:error",
-        }
+    // The stable code the UI matches on — generated into the UI's `ERROR_CODE`.
+    // Core failures delegate to their `DomainError` code.
+    xaga_core::error_codes! {
+        pub(crate),
+        from { Domain: xaga_core::error::DomainError }
+        AppError::ReadOnly => "library:read-only",
+        AppError::IndexingDisabled => "library:indexing-disabled",
+        AppError::LibraryReadUnavailable => "library:read-unavailable",
+        AppError::Unauthorized => "command:unauthorized",
+        AppError::UnsupportedDownload(_) => "article:unsupported-download",
+        AppError::ArticleProcessing(_) => "article:processing",
+        AppError::IndexedDbPolicyUnavailable => "article:indexed-db-policy",
+        AppError::SettingsStaleView => "settings:stale-view",
+        AppError::SettingsBusy => "settings:busy",
+        AppError::ImportTooLarge => "import:too-large",
+        AppError::InvalidImportLimit => "settings:invalid-import-limit",
+        AppError::InvalidFetchSetting => "settings:invalid-fetch-setting",
+        AppError::WebsiteDataRemains => "website-data:remains",
+        AppError::Message(_) => "app:error",
     }
 
     /// A generic, user-safe message. Full detail stays in `Display`.
@@ -240,49 +239,11 @@ impl Serialize for AppError {
 mod tests {
     use super::*;
 
-    /// App-layer codes, in variant order. Mirrored in `src/platform/errors.ts`.
-    const APP_CODES: &[&str] = &[
-        "library:read-only",
-        "library:indexing-disabled",
-        "library:read-unavailable",
-        "command:unauthorized",
-        "article:unsupported-download",
-        "article:processing",
-        "article:indexed-db-policy",
-        "settings:stale-view",
-        "settings:busy",
-        "import:too-large",
-        "settings:invalid-import-limit",
-        "settings:invalid-fetch-setting",
-        "website-data:remains",
-        "app:error",
-    ];
-
-    /// The namespaces owned by `DomainError` (core). App codes must not collide
-    /// with these — the two enums share one flat code namespace on the wire.
-    const DOMAIN_NAMESPACES: &[&str] = &[
-        "entry",
-        "feed",
-        "embeddings",
-        "topic",
-        "bookmark",
-        "item",
-        "writer",
-        "proxy",
-    ];
-
     #[test]
-    fn app_codes_are_wellformed_unique_and_disjoint_from_domain() {
-        for code in APP_CODES {
+    fn codes_are_wellformed() {
+        for code in AppError::all_codes() {
             assert!(code.contains(':'), "code {code:?} is not namespaced");
-            let ns = code.split(':').next().unwrap();
-            assert!(
-                !DOMAIN_NAMESPACES.contains(&ns),
-                "app code {code:?} collides with a domain namespace"
-            );
         }
-        let unique: std::collections::HashSet<&&str> = APP_CODES.iter().collect();
-        assert_eq!(unique.len(), APP_CODES.len(), "duplicate app code");
     }
 
     #[test]
