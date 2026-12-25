@@ -392,13 +392,13 @@ const TRAINING = {
         ],
       },
       {
-        id: "shortcuts",
+        id: "favorites",
         level: "Applied",
         title: "Favorites point to saved material",
         objective:
           "Explain what a favorite saves and what happens when its destination is unavailable.",
         paragraphs: [
-          "A favorite can open an article, Feed, Topic, Tag, or the list of saved articles from a website. A Tag favorite opens Tags browsing with only that tag selected. Deleting the tag leaves its favorite as an unavailable favorite until the user removes it, and merging two tags keeps one favorite. A favorite points to existing content rather than making a copy. The library stores these references in `pins.yaml`.",
+          "A favorite can open an article, Feed, Topic, Tag, or the list of saved articles from a website. A Tag favorite opens Tags browsing with only that tag selected. Deleting the tag leaves its favorite as an unavailable favorite until the user removes it, and merging two tags keeps one favorite. A favorite points to existing content rather than making a copy. The library stores these references in `favorites.yaml`.",
           "A Smart Folder is also listed under Favorites. It saves criteria and lists whatever currently matches them. Deleting a Smart Folder deletes its criteria and favorite, and keeps the matching articles and annotations.",
           "When adding a favorite, choose the top level or an existing folder. A collection edit form shows the favorite’s current location. Saving a different location moves the favorite, and choosing No Favorite removes it.",
           "Favorites folders can have the same title in different locations. When an edit would create a duplicate folder path, Xaga shows the conflicting path and leaves the tree as it was. Existing duplicates stay visible so the user can resolve them.",
@@ -460,15 +460,15 @@ const TRAINING = {
         references: [
           {
             title: "Pin storage rules",
-            path: "../architecture/library/pins.md",
+            path: "../architecture/library/favorites.md",
           },
           {
             title: "Favorites for websites",
-            path: "../architecture/library/sites.md#shortcuts",
+            path: "../architecture/library/sites.md#favorites",
           },
           {
             title: "Resolving favorite destinations",
-            path: "../../src/hooks/useShortcutTargets.ts",
+            path: "../../src/hooks/useResolvedFavorites.ts",
           },
         ],
       },
@@ -1186,12 +1186,12 @@ const TRAINING = {
           "Keep the current list and the selected article separate when handling navigation.",
         paragraphs: [
           "Opening an article and choosing a different list are separate actions. A list can continue showing the articles you were browsing while the reading pane displays one selected article or annotation. Marking an article read or changing its bookmark updates it without rebuilding that list.",
-          "The router stores these choices separately. For an article shortcut, `articleScopeId` identifies the article whose list is open. `entryId` and `annotationId` identify the article or annotation currently selected in the reading pane. Selecting an annotation should move the reading pane to that passage without changing which article the list belongs to.",
+          "The router stores these choices separately. For an article favorite, `articleScopeId` identifies the article whose list is open. `entryId` and `annotationId` identify the article or annotation currently selected in the reading pane. Selecting an annotation should move the reading pane to that passage without changing which article the list belongs to.",
           "Date headings are presentation of the displayed rows. A list ordered newest first groups them by local calendar day under a pinned heading, while selection and scroll restoration still use row identity. Sorting a Topic by Most Relevant removes the headings without changing which articles are listed.",
           "Queries must follow the latest navigation. If a previous tag query finishes after the user changes their selection, ignore its result. Back and Forward restore selected tag IDs through navigation history; those IDs are not saved as library preferences.",
         ],
         example:
-          "Open a pinned article and select an annotation in its list. The reading pane moves to that passage, while the list still contains the same article and its annotations.",
+          "Open a favorite article and select an annotation in its list. The reading pane moves to that passage, while the list still contains the same article and its annotations.",
         questions: [
           {
             prompt:
@@ -1243,7 +1243,7 @@ const TRAINING = {
         ],
         references: [
           {
-            title: "List and article-shortcut behavior",
+            title: "List and article-favorite behavior",
             path: "../architecture/interface/list_view.md",
           },
           {
@@ -1743,7 +1743,7 @@ const TRAINING = {
           "Identify which file owns a value before changing it or rebuilding its database copy.",
         paragraphs: [
           "Xaga saves library content in files and uses LanceDB to query a database copy. The files are the source of truth: recovery must be able to rebuild the database from them. Command handlers apply saved user actions to the database; recovery reconciles it with the files.",
-          "Different files own different facts. `Entry` is the article type used by the code. Its Markdown file stores article content, read status, color, tags, and annotations. Feed Atom files store Feed membership. Topic Markdown stores the title, summary, and similarity threshold. `pins.yaml` stores favorites, `tags.yaml` stores tag IDs and unfinished tag operations, and `library.yaml` stores library-version information.",
+          "Different files own different facts. `Entry` is the article type used by the code. Its Markdown file stores article content, read status, color, tags, and annotations. Feed Atom files store Feed membership. Topic Markdown stores the title, summary, and similarity threshold. `favorites.yaml` stores favorites, `tags.yaml` stores tag IDs and unfinished tag operations, and `library.yaml` stores library-version information.",
           "A Topic’s results depend on similarity to the Topic’s embedding. Tags preserve the associations people make directly. A content checksum can detect edits to text while reading state and tags can change independently.",
         ],
         example:

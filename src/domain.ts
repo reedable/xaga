@@ -24,7 +24,7 @@ export type Countable = {
   unreadCount: number;
   savedCount: number;
 }; // authoritative summary stats
-export type Pinnable = ManagedEntity & { isPinned: boolean };
+export type Favoritable = ManagedEntity & { isFavorite: boolean };
 export type Colorable = ManagedEntity & { color?: string }; // Annotation (highlight), bookmarked Entry, Note
 
 // A typed, branded pointer to an entity (the brand matches the referenced entity's __kind).
@@ -81,7 +81,7 @@ export type TagSnapshot = {
 
 // ── Domain types (all branded) ──────────────────────────────────────────────────
 export type Entry = WebResource &
-  Pinnable &
+  Favoritable &
   Colorable & {
     readonly __kind: "entry";
     /** Undefined for an index row; null for a saved Entry without a resource. */
@@ -97,14 +97,14 @@ export type Entry = WebResource &
 // Feed adds a URL; Topic adds a semantic threshold and curated membership.
 export type Feed = ManagedCollection<Entry> &
   WebResource &
-  Pinnable & {
+  Favoritable & {
     articleView?: "summary" | "reader";
     readonly __kind: "feed"; // summary? (from ManagedEntity) = the .atom subtitle
     // createdAt is the preserved creation time of the local .atom file.
   };
 
 export type Topic = ManagedCollection<Entry | Annotation | Note> &
-  Pinnable & {
+  Favoritable & {
     readonly __kind: "topic";
     threshold?: number; // semantic threshold (Topic only)
     // NOT a Document — a Topic has no body content; its blurb is summary? (from ManagedEntity)

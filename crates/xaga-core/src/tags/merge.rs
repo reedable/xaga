@@ -138,7 +138,7 @@ mod tests {
             let article = articles::read_article(dir.path(), id).await.unwrap();
             let (_, tags) = writer.resolve_entry_tags(id.into()).await.unwrap();
             let mut row = EmbeddingEntry::from_article(&article, Some(vec![0.25; 384]), tags);
-            row.is_pinned = true;
+            row.is_favorite = true;
             rows.push(row);
         }
         if source_wins {
@@ -329,7 +329,7 @@ mod tests {
             assert_eq!(after.vector, before.vector);
             assert_eq!(after.color, before.color);
             assert_eq!(after.is_unread, before.is_unread);
-            assert_eq!(after.is_pinned, before.is_pinned);
+            assert_eq!(after.is_favorite, before.is_favorite);
             let store = Tags::read(dir.path()).await.unwrap();
             assert!(store.transitions.is_empty());
             assert_eq!(
@@ -455,60 +455,85 @@ mod tests {
         writer.shutdown().await;
     }
 
-    fn tag_pin(id: &str) -> crate::pins::PinTarget {
-        crate::pins::PinTarget::Tag { id: id.into() }
+    fn tag_favorite(id: &str) -> crate::favorites::FavoriteTarget {
+        crate::favorites::FavoriteTarget::Tag { id: id.into() }
     }
-    fn feed_pin(id: &str) -> crate::pins::PinTarget {
-        crate::pins::PinTarget::Feed { id: id.into() }
+    fn feed_favorite(id: &str) -> crate::favorites::FavoriteTarget {
+        crate::favorites::FavoriteTarget::Feed { id: id.into() }
     }
 
     #[tokio::test]
-    async fn tag_merge_replaces_pins_with_one_pin_on_the_survivor_in_the_destination_place() {
-        // (source pinned, destination pinned) with either tag surviving.
+    async fn tag_merge_replaces_favorites_with_one_favorite_on_the_survivor_in_the_destination_place()
+     {
+        // (source favorited, destination favorited) with either tag surviving.
         for source_wins in [false, true] {
-            for (source_pinned, destination_pinned) in
+            for (source_favorite, destination_favorite) in
                 [(true, true), (true, false), (false, true), (false, false)]
             {
                 let (dir, writer, db, source, destination) = fixture(source_wins).await;
                 let survivor = if source_wins { &source } else { &destination };
-                // Pins the merge must leave alone surround the tag pins.
-                writer.set_pin(feed_pin("first"), true).await.unwrap();
-                if source_pinned {
-                    writer.set_pin(tag_pin(&source), true).await.unwrap();
+                // Favorites the merge must leave alone surround the tag favorites.
+                writer
+                    .set_favorite(feed_favorite("first"), true)
+                    .await
+                    .unwrap();
+                if source_favorite {
+                    writer
+                        .set_favorite(tag_favorite(&source), true)
+                        .await
+                        .unwrap();
                 }
-                writer.set_pin(feed_pin("middle"), true).await.unwrap();
-                if destination_pinned {
-                    writer.set_pin(tag_pin(&destination), true).await.unwrap();
+                writer
+                    .set_favorite(feed_favorite("middle"), true)
+                    .await
+                    .unwrap();
+                if destination_favorite {
+                    writer
+                        .set_favorite(tag_favorite(&destination), true)
+                        .await
+                        .unwrap();
                 }
-                writer.set_pin(feed_pin("last"), true).await.unwrap();
+                writer
+                    .set_favorite(feed_favorite("last"), true)
+                    .await
+                    .unwrap();
                 begin(&writer, &db, source.clone(), destination.clone(), None)
                     .await
                     .unwrap();
-                // The pins change only when the conversion reaches its final step.
+                // The favorites change only when the conversion reaches its final step.
                 assert_eq!(
-                    crate::pins::Pins::read(dir.path()).await.unwrap().targets()[1..]
+                    crate::favorites::Favorites::read(dir.path())
+                        .await
+                        .unwrap()
+                        .targets()[1..]
                         .iter()
-                        .filter(|target| matches!(target, crate::pins::PinTarget::Tag { .. }))
+                        .filter(|target| matches!(
+                            target,
+                            crate::favorites::FavoriteTarget::Tag { .. }
+                        ))
                         .count(),
-                    usize::from(source_pinned) + usize::from(destination_pinned)
+                    usize::from(source_favorite) + usize::from(destination_favorite)
                 );
                 conversion::resume(&writer, &db).await.unwrap();
-                let mut expected = vec![feed_pin("first")];
-                if source_pinned && destination_pinned {
-                    // The destination's place is kept, and the other pin is removed.
-                    expected.extend([feed_pin("middle"), tag_pin(survivor)]);
-                } else if source_pinned {
-                    expected.extend([tag_pin(survivor), feed_pin("middle")]);
-                } else if destination_pinned {
-                    expected.extend([feed_pin("middle"), tag_pin(survivor)]);
+                let mut expected = vec![feed_favorite("first")];
+                if source_favorite && destination_favorite {
+                    // The destination's place is kept, and the other favorite is removed.
+                    expected.extend([feed_favorite("middle"), tag_favorite(survivor)]);
+                } else if source_favorite {
+                    expected.extend([tag_favorite(survivor), feed_favorite("middle")]);
+                } else if destination_favorite {
+                    expected.extend([feed_favorite("middle"), tag_favorite(survivor)]);
                 } else {
-                    expected.push(feed_pin("middle"));
+                    expected.push(feed_favorite("middle"));
                 }
-                expected.push(feed_pin("last"));
+                expected.push(feed_favorite("last"));
                 assert_eq!(
-                    crate::pins::Pins::read(dir.path()).await.unwrap().targets(),
+                    crate::favorites::Favorites::read(dir.path())
+                        .await
+                        .unwrap()
+                        .targets(),
                     expected,
-                    "source_wins={source_wins} source={source_pinned} destination={destination_pinned}"
+                    "source_wins={source_wins} source={source_favorite} destination={destination_favorite}"
                 );
                 writer.shutdown().await;
             }
@@ -582,15 +607,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tag_merge_pin_update_is_repeatable_after_an_interruption_before_retirement() {
+    async fn tag_merge_favorite_update_is_repeatable_after_an_interruption_before_retirement() {
         let (dir, original, db, source, destination) = fixture(true).await;
-        original.set_pin(tag_pin(&source), true).await.unwrap();
+        original
+            .set_favorite(tag_favorite(&source), true)
+            .await
+            .unwrap();
         begin(&original, &db, source.clone(), destination.clone(), None)
             .await
             .unwrap();
-        // The pin update committed, then the process stopped before Finish.
+        // The favorite update committed, then the process stopped before Finish.
         original
-            .merge_tag_pins(source.clone(), destination.clone(), source.clone())
+            .merge_tag_favorites(source.clone(), destination.clone(), source.clone())
             .await
             .unwrap();
         assert!(!Tags::read(dir.path()).await.unwrap().transitions.is_empty());
@@ -604,8 +632,11 @@ mod tests {
         conversion::resume(&reopened, &db).await.unwrap();
         assert!(Tags::read(dir.path()).await.unwrap().transitions.is_empty());
         assert_eq!(
-            crate::pins::Pins::read(dir.path()).await.unwrap().targets(),
-            vec![tag_pin(&source)]
+            crate::favorites::Favorites::read(dir.path())
+                .await
+                .unwrap()
+                .targets(),
+            vec![tag_favorite(&source)]
         );
         reopened.shutdown().await;
     }

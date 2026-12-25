@@ -158,7 +158,7 @@ macro_rules! app_from_domain {
 }
 app_from_domain!(
     xaga_core::tags::TagsError,
-    xaga_core::pins::PinsError,
+    xaga_core::favorites::FavoritesError,
     xaga_core::smart_folders::SmartFolderError,
     EntryError,
     FeedError,
@@ -197,11 +197,11 @@ impl AppError {
 
     /// The owned wire shape, for event payloads that need `Clone`.
     pub(crate) fn serialized(&self) -> SerializedError {
-        use xaga_core::pins::PinsError::DuplicateGroupPath;
+        use xaga_core::favorites::FavoritesError::DuplicateGroupPath;
         let message = match self {
             Self::Domain(
-                DomainError::Pins(DuplicateGroupPath(path))
-                | DomainError::Writer(WriterError::Pins(DuplicateGroupPath(path))),
+                DomainError::Favorites(DuplicateGroupPath(path))
+                | DomainError::Writer(WriterError::Favorites(DuplicateGroupPath(path))),
             ) => {
                 let path = path
                     .iter()
@@ -254,15 +254,15 @@ mod tests {
     }
 
     #[test]
-    fn shortcut_conflict_reports_the_path_to_the_ui() {
-        let error = AppError::from(WriterError::Pins(
-            xaga_core::pins::PinsError::DuplicateGroupPath(vec![
+    fn favorite_conflict_reports_the_path_to_the_ui() {
+        let error = AppError::from(WriterError::Favorites(
+            xaga_core::favorites::FavoritesError::DuplicateGroupPath(vec![
                 "Work / Research".into(),
                 "Notes".into(),
             ]),
         ));
         let payload = error.serialized();
-        assert_eq!(payload.code, "pins:duplicate-group-path");
+        assert_eq!(payload.code, "favorites:duplicate-group-path");
         assert!(payload.message.contains(r#""Work / Research" / "Notes""#));
         assert!(!payload.detail.contains("Work / Research"));
     }

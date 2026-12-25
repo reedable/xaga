@@ -32,7 +32,7 @@ export function useSites(abortControllerRef: RefObject<AbortController>) {
 
   return {
     ...context,
-    pinnedSites: context.pinnedSites ?? [],
+    favoriteSites: context.favoriteSites ?? [],
     listSiteEntries,
     loading,
     error,

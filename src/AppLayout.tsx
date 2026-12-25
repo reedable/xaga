@@ -42,7 +42,7 @@ import { SearchPanel } from "./components/search/SearchPanel";
 import { SearchResultList } from "./components/search/SearchResultList";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { TitleBar } from "./components/titlebar/TitleBar";
-import ShortcutsMenu from "./components/ShortcutsMenu";
+import FavoritesMenu from "./components/FavoritesMenu";
 import HistoryNavigationMenu from "./components/HistoryNavigationMenu";
 import { useErrorSink } from "./hooks/useErrorSink";
 import useAbortController from "./hooks/useAbortController";
@@ -209,7 +209,7 @@ export function AppLayout({
         label: "New Folder…",
         run: () => {
           setNewFolder({ parent: null, title: "" });
-          setExpandedList?.("SHORTCUTS");
+          setExpandedList?.("FAVORITES");
         },
       },
       {
@@ -217,7 +217,7 @@ export function AppLayout({
         label: "New Smart Folder…",
         run: () => {
           setEditingSmartFolder(null);
-          setExpandedList?.("SHORTCUTS");
+          setExpandedList?.("FAVORITES");
         },
       },
     ],
@@ -278,7 +278,7 @@ export function AppLayout({
   const handleDeleteTopic = useCallback(
     async (topic: Topic, smartFolderIds: string[]) => {
       await deleteTopic(topic.id, smartFolderIds);
-      // Pin lived in the topic `.md`; deleting the file removes it. No separate cleanup.
+      // Favorite lived in the topic `.md`; deleting the file removes it. No separate cleanup.
       await requestTopics();
     },
     [deleteTopic, requestTopics]
@@ -306,7 +306,7 @@ export function AppLayout({
   const handleDeleteFeed = useCallback(
     async (feed: { url: string; id: string }) => {
       await deleteFeed(feed.url);
-      // Pin lived in the feed `.atom`; deleting the file removes it. No separate cleanup.
+      // Favorite lived in the feed `.atom`; deleting the file removes it. No separate cleanup.
       await requestFeeds();
     },
     [deleteFeed, requestFeeds]
@@ -360,7 +360,7 @@ export function AppLayout({
     <ReadingPaneContext.Provider value={readingPane}>
       <div className={css.Root}>
         <HistoryNavigationMenu />
-        {indexing && <ShortcutsMenu />}
+        {indexing && <FavoritesMenu />}
         <TitleBar className={css.TitleBar} />
 
         <div ref={appRef} className={css.App}>

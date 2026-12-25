@@ -20,7 +20,7 @@ hostname is both the stable identity and displayed title.
 The UI domain represents this identity as `Site.id`, with `__kind: "site"` and
 summary counts. The platform maps the native `SiteSummary.hostname` field to
 `id` and `title`; there is no separate UI `Site.hostname`. Native commands and
-stored Site pin references retain their `hostname` fields. Navigation carries
+stored Site favorite references retain their `hostname` fields. Navigation carries
 `Site.id` in `siteHostname`, passing it to backend hostname parameters.
 
 ## Membership and counts
@@ -39,14 +39,14 @@ Entry-state events.
 Code: `crates/xaga-core/src/site.rs`, `crates/xaga-core/src/query/sites.rs`,
 `src-tauri/src/commands/sites.rs`.
 
-## Shortcuts
+## Favorites
 
-A Site can be pinned through the selected Site’s Settings dialog. Only its
-normalized hostname is stored in the shared [`pins.yaml` store](pins.md); Site
-membership remains derived. A pinned Site with no currently derived Entries
-remains navigable with zero total, unread and Saved counts. Pin changes never create a
-Site file or an entity cache row, and unpinning does not change Entry data or
-the current reading scope. Site pin writes use the shared writer and read-only checks.
+A Site can be added to Favorites through the selected Site’s Settings dialog. Only its
+normalized hostname is stored in the shared [`favorites.yaml` store](favorites.md); Site
+membership remains derived. A favorite Site with no currently derived Entries
+remains navigable with zero total, unread and Saved counts. Favorite changes never create a
+Site file or an entity cache row, and removing a favorite does not change Entry data or
+the current reading scope. Site favorite writes use the shared writer and read-only checks.
 
 Site targets require library version **0.12** and the explicit
 [CLI upgrade](../../library_upgrade.md) from older library versions.

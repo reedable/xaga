@@ -59,15 +59,15 @@ the next run.
   loads reacquire favicons for offline use when both image permissions are on.
   Read-only instances cannot replace them. Delete the
   Entry `.md` before its image directory (`save_article` and `persistence::images`).
-- **Smart Folder definition and shortcut:** a journal precedes the two writes, so
+- **Smart Folder definition and favorite:** a journal precedes the two writes, so
   an interrupted creation or removal is finished on the next writable startup or
-  Smart Folder change. See [Smart Folder shortcuts](../library/pins.md#smart-folder-shortcuts-024).
+  Smart Folder change. See [Smart Folder favorites](../library/favorites.md#smart-folder-favorites-024).
 - **Tag retirement and Smart Folders:** deleting or merging a Tag removes or
   replaces its ID in every Smart Folder's criteria before the transition record
   is finished. The step is the last one before retirement and is safe to repeat:
   a crash before it leaves the record, so recovery runs it again, and a crash
   after it leaves folders that no longer reference the Tag. Folder edits and this
-  step share the pin writer lane. Saving a folder drops Tag IDs the registry does
+  step share the favorite writer lane. Saving a folder drops Tag IDs the registry does
   not offer, so a late save cannot restore a retired ID. See
   [Smart Folder criteria](../library/organization_model.md#smart-folder-criteria).
 - **External changes:** startup recovery reconciles external edits and migrations
@@ -123,7 +123,7 @@ Losing history leaves nothing inconsistent. If this step fails, nothing else is
 deleted, the articles stay in Trash, and the user can try again.
 
 Empty Trash then records the confirmed articles and their relationship identities
-before changing saved Feeds, Topics, or pins. The existing writer lane for each
+before changing saved Feeds, Topics, or favorites. The existing writer lane for each
 store applies those changes. Repeating the changes preserves deletion markers
 and skips references already removed. The Entry lane then removes PDF bytes
 and Markdown, followed by the article-local image directory. The journal
@@ -195,22 +195,22 @@ interrupted batch does not remove rows.
 hard kill between those commits loses up to one batch of rows until recovery
 recreates them from the files.
 
-### Central pin membership
+### Favorites membership
 
-Pin mutations serialize on one library-writer lane and atomically replace
-`pins.yaml`. A crash leaves either the previous complete membership or the next
+Favorite mutations serialize on one library-writer lane and atomically replace
+`favorites.yaml`. A crash leaves either the previous complete membership or the next
 complete membership; entity files are untouched. Committed changes are announced
 to the UI without waiting for embedding work. The cache is derived from the store,
-with pin-state differences detected independently of content checksums during recovery.
+with favorite-state differences detected independently of content checksums during recovery.
 Missing targets never cause removal of a reference.
 
 The explicit shared conversion holds the library lock and scans legacy Entry, Topic,
 and Feed files. For each marker it commits the typed central reference first,
 then atomically replaces the entity file without the legacy marker. A crash in
-between leaves redundant legacy state, never a lost pin. Retrying merges with
+between leaves redundant legacy state, never a lost favorite. Retrying merges with
 already-transferred references, including unresolved references, and preserves
-sequence order and unrelated entity data. It reconciles cached pin state from the
-central store even when no markers remain. Runtime parsers never restore pins
+sequence order and unrelated entity data. It reconciles cached favorite state from the
+central store even when no markers remain. Runtime parsers never restore favorites
 from legacy markers. Conversion and cache errors make the CLI exit nonzero.
 
 ### Library version transitions
@@ -240,7 +240,7 @@ Cache sync compares color values and emits `bookmark:changed` for assignment,
 removal, and color-to-color changes. Recovery compares file color with cached
 color independently of content checksums and repairs changes not yet copied to the database when a crash occurred
 without recomputing unchanged content embeddings. Queued vector completion
-preserves cached color, reading state, and pin state rather than restoring the
+preserves cached color, reading state, and favorite state rather than restoring the
 older state snapshot carried by the embedding job.
 
 The offline 0.13 converter commits color and legacy bookmark-marker removal in

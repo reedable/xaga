@@ -253,7 +253,7 @@ export async function setSidebarVisible(page: Page, visible: boolean) {
   );
 }
 
-export async function addArticleShortcut(page: Page) {
-  await shareAction(page, "pin-toggle");
+export async function addArticleFavorite(page: Page) {
+  await shareAction(page, "favorite-toggle");
   await control(page.getByRole("dialog"), "button", "add").click();
 }

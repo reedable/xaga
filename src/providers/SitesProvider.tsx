@@ -12,7 +12,7 @@ import { emptySite } from "../sites";
 import type { Site } from "../types";
 import { debounced } from "../utils/Decorator";
 import sortByTitle from "../utils/sortByTitle";
-import { usePins } from "./PinsContext";
+import { useFavorites } from "./FavoritesContext";
 import SitesContext from "./SitesContext";
 
 export function SitesProvider({
@@ -23,7 +23,7 @@ export function SitesProvider({
   enabled?: boolean;
 }) {
   const platform = usePlatform();
-  const { pins } = usePins();
+  const { favorites } = useFavorites();
   const [rawSites, setSites] = useState<Site[]>();
   const sites = useMemo(() => rawSites ?? [], [rawSites]);
   const hasLoaded = !enabled || rawSites !== undefined;
@@ -57,20 +57,20 @@ export function SitesProvider({
     };
   }, [enabled, platform, refreshSites]);
 
-  const pinnedSites = useMemo(
+  const favoriteSites = useMemo(
     () =>
-      pins.flatMap((pin) => {
-        if (pin.type !== "site" || !hasLoaded) return [];
+      favorites.flatMap((favorite) => {
+        if (favorite.type !== "site" || !hasLoaded) return [];
         return [
-          sites.find((site) => site.id === pin.hostname) ??
-            emptySite(pin.hostname),
+          sites.find((site) => site.id === favorite.hostname) ??
+            emptySite(favorite.hostname),
         ];
       }),
-    [pins, sites, hasLoaded]
+    [favorites, sites, hasLoaded]
   );
   const value = useMemo(
-    () => ({ sites, pinnedSites, hasLoaded, refreshSites }),
-    [sites, pinnedSites, hasLoaded, refreshSites]
+    () => ({ sites, favoriteSites, hasLoaded, refreshSites }),
+    [sites, favoriteSites, hasLoaded, refreshSites]
   );
   return (
     <SitesContext.Provider value={value}>{children}</SitesContext.Provider>

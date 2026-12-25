@@ -19,7 +19,7 @@ import {
 import { errorMessage } from "../../platform/errors";
 import type { Topic } from "../../types";
 import { useTopicCreationCheck } from "../../hooks/useTopicCreationCheck";
-import { shortcutSaveError, useShortcutSelection } from "./ShortcutDestination";
+import { favoriteSaveError, useFavoriteSelection } from "./FavoriteDestination";
 import DeleteAlert from "./DeleteAlert";
 import SimilarTopicsDialog from "./SimilarTopicsDialog";
 import {
@@ -56,10 +56,10 @@ export default function EditTopicDialog({
 }: EditTopicDialogProps) {
   const readOnly = useLibraryReadOnly();
   const { pushError } = useErrorSink();
-  const shortcut = useShortcutSelection(
+  const favorite = useFavoriteSelection(
     topic ? { type: "topic", id: topic.id } : undefined
   );
-  const resetShortcut = shortcut.reset;
+  const resetFavorite = favorite.reset;
   const savedTopic = useRef<Topic | undefined>(undefined);
   const [saveError, setSaveError] = useState<string>();
   const [entitySaved, setEntitySaved] = useState(false);
@@ -79,7 +79,7 @@ export default function EditTopicDialog({
       savedTopic.current = undefined;
       setEntitySaved(false);
       setSaveError(undefined);
-      resetShortcut();
+      resetFavorite();
       resetForm({
         title: topic?.title ?? initialTitle,
         summary: topic?.summary,
@@ -87,7 +87,7 @@ export default function EditTopicDialog({
       });
     }
     wasOpen.current = open;
-  }, [open, topic, initialTitle, resetForm, resetShortcut]);
+  }, [open, topic, initialTitle, resetForm, resetFavorite]);
 
   async function saveDraft(draft: TopicFormValues) {
     const saved =
@@ -97,9 +97,9 @@ export default function EditTopicDialog({
     savedTopic.current = saved;
     setEntitySaved(true);
     try {
-      await shortcut.save({ type: "topic", id: saved.id });
+      await favorite.save({ type: "topic", id: saved.id });
     } catch (cause) {
-      throw shortcutSaveError("Topic", cause);
+      throw favoriteSaveError("Topic", cause);
     }
     await onSaved(saved);
     onClose();
@@ -215,7 +215,7 @@ export default function EditTopicDialog({
               )}
               <TopicFormFields
                 form={form}
-                shortcut={shortcut}
+                favorite={favorite}
                 entitySaved={entitySaved}
                 busy={busy || readOnly}
                 autoFocus

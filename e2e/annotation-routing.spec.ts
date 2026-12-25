@@ -6,7 +6,7 @@ import {
   articleButton,
   openArticle,
   reader,
-  addArticleShortcut,
+  addArticleFavorite,
 } from "./fixtures";
 
 const garden = "A garden for every season";
@@ -24,7 +24,7 @@ for (const scope of ["article", "all", "topic", "feed"] as const) {
     await reader(page).locator("article p").first().click({ clickCount: 3 });
     await control(page, "button", "violet").click();
     if (scope === "article") {
-      await addArticleShortcut(page);
+      await addArticleFavorite(page);
       await page.getByRole("button", { name: garden, exact: true }).click();
       // All Items also lists the annotation; wait for the article and its annotation.
       await expect(

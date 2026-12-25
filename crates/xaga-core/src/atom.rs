@@ -546,7 +546,7 @@ pub fn atom_to_xml(feed: &Atom) -> Result<Vec<u8>, String> {
 ///
 /// WARNING: Writing an existing feed through here would erase its entries.
 ///
-/// To update an existing feed (refresh/pin/rename): load the stored `.atom`
+/// To update an existing feed (refresh/favorite/rename): load the stored `.atom`
 /// with `parse_atom`, change it, write it back. `refresh_feed` gets new
 /// entries by fetching the self-link URL.
 pub(crate) fn feed_to_atom(feed: &Feed) -> Atom {
@@ -841,7 +841,7 @@ fn display_name(value: &str) -> Option<String> {
 }
 
 /// The feed's active entries as list rows, in document order. They are unread,
-/// unpinned and uncolored: the saved Atom carries no reading state.
+/// not a favorite and uncolored: the saved Atom carries no reading state.
 pub(crate) fn unread_entries(feed: &Atom) -> Vec<Entry> {
     active_entries(feed)
         .map(|entry| Entry {
@@ -898,7 +898,7 @@ pub(crate) fn atom_to_feed(
         updated_at: local_fields(feed, "publisher_updated")
             .any(|field| field.value.as_deref() == Some("true"))
             .then(|| feed.updated().to_rfc3339()),
-        is_pinned: false,
+        is_favorite: false,
         members: vec![],
         member_ids: None,
     }
@@ -929,7 +929,7 @@ pub(crate) fn atom_to_entry(feed: &Atom, e: &AtomEntry) -> Entry {
         updated_at,
         summary,
         is_unread: false,
-        is_pinned: false,
+        is_favorite: false,
         color: None,
     }
 }
@@ -1101,7 +1101,7 @@ mod tests {
             created_at: String::new(),
             updated_at: None,
             summary: None,
-            is_pinned: false,
+            is_favorite: false,
             entry_count: 0,
             unread_count: 0,
             saved_count: 0,

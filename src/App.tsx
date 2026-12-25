@@ -25,7 +25,7 @@ import { usePlatform } from "./platform/Platform";
 import { ExpandedListProvider } from "./providers/ExpandedListProvider";
 import { AllEntitiesCountsProvider } from "./providers/AllEntitiesCountsProvider";
 import SmartFoldersProvider from "./providers/SmartFoldersProvider";
-import PinsProvider from "./providers/PinsProvider";
+import FavoritesProvider from "./providers/FavoritesProvider";
 import FeedsProvider from "./providers/FeedsProvider";
 import { TopicsProvider } from "./providers/TopicsProvider";
 import { TagsProvider } from "./providers/TagsProvider";
@@ -114,7 +114,7 @@ export default function App({ entryPoint }: { entryPoint: string }) {
               <HistoryNavigationProvider>
                 <CollectionFilterProvider>
                   <ExpandedListProvider>
-                    <PinsProvider>
+                    <FavoritesProvider>
                       <HistoryCountsProvider
                         enabled={embeddingStartupState === "available"}
                       >
@@ -164,7 +164,7 @@ export default function App({ entryPoint }: { entryPoint: string }) {
                           </TopicsProvider>
                         </SmartFoldersProvider>
                       </HistoryCountsProvider>
-                    </PinsProvider>
+                    </FavoritesProvider>
                   </ExpandedListProvider>
                 </CollectionFilterProvider>
               </HistoryNavigationProvider>

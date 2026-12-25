@@ -301,38 +301,38 @@ pub async fn list_all_entities(
 }
 
 #[tauri::command]
-pub async fn set_entry_pinned(
+pub async fn set_entry_favorite(
     id: String,
-    pinned: bool,
+    favorited: bool,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Entry, AppError> {
     // Read before committing so a missing article cannot report a failed mutation
-    // after successfully creating a pin. Generic set_pin also permits unresolved references.
+    // after successfully creating a favorite. Generic set_favorite also permits unresolved references.
     let mut entry =
         entries::read_entry_with_writer(&state.library_path(), &id, state.writer().as_ref())
             .await?;
-    super::pins::set_pin(
-        xaga_core::pins::PinTarget::Entry { id },
-        pinned,
+    super::favorites::set_favorite(
+        xaga_core::favorites::FavoriteTarget::Entry { id },
+        favorited,
         None,
         app.clone(),
         state,
     )
     .await?;
-    entry.is_pinned = pinned;
+    entry.is_favorite = favorited;
     crate::events::emit_domain(
         &app,
-        xaga_core::events::DomainEvent::EntryPinChanged(entry.clone()),
+        xaga_core::events::DomainEvent::EntryFavoriteChanged(entry.clone()),
     );
     Ok(entry)
 }
 
 #[tauri::command]
-pub async fn list_pinned_entries(state: State<'_, AppState>) -> Result<Vec<Entry>, AppError> {
+pub async fn list_favorite_entries(state: State<'_, AppState>) -> Result<Vec<Entry>, AppError> {
     let dir = state.library_path();
-    let pins = xaga_core::pins::Pins::read(&dir).await?;
-    pins.list_entries(&dir).await.map_err(AppError::from)
+    let favorites = xaga_core::favorites::Favorites::read(&dir).await?;
+    favorites.list_entries(&dir).await.map_err(AppError::from)
 }
 
 /// A source-file read for article scopes; unlike read_article, this does not mark read.

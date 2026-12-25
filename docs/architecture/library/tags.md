@@ -19,7 +19,7 @@ spelling is retained for display until explicit rename. Empty names are refused;
 punctuation-only names are accepted. Duplicate IDs or comparison values are
 invalid. Reads never initialize a missing store, which represents no definitions.
 
-Registry reads and serialization are bounded to 12 MiB, matching the pin-store limit. This is a bound on definitions and active transition records, not on
+Registry reads and serialization are bounded to 12 MiB, matching the favorites store limit. This is a bound on definitions and active transition records, not on
 the number of article assignments. Malformed YAML, anchors, unknown fields,
 nonregular stores, and invalid records are refused before mutation. Serialization
 does not preserve YAML comments or formatting.
@@ -184,7 +184,7 @@ contracts. Read-only inspection shows assignments and disables writes and creati
 `listTagEntities(signal, tagIds, filter)`, `countTagUnread(signal, tagIds)` and
 `countTags(signal)` call native `list_tag_entities`, `count_tag_unread` and
 `count_tags`. All are read operations. `countTags` returns the unread and Saved
-counts of every Tag for the [collection filter](pins.md#collection-filter). It
+counts of every Tag for the [collection filter](favorites.md#collection-filter). It
 makes one scan of the tagged rows, so its cost does not grow with the number of
 Tags. An item that carries both participants of an active merge counts once for the
 surviving Tag.
@@ -235,7 +235,7 @@ file identity changes.
 Recovery loads the registry before discovering article labels, registers unknown
 names through the library writer, and compares resolved assignments independently
 of content checksums. Tag-only differences are repaired without changing existing vectors. Queued Entry vector
-completion preserves current cached assignments. Reading/color/pin updates do not
+completion preserves current cached assignments. Reading/color/favorite updates do not
 own tag assignments. Index-backed Entry summaries do not substitute indexed UUIDs
 for readable labels; article inspection reads the source-file labels.
 
@@ -276,9 +276,9 @@ internally; they cannot advance or retire newer progress.
 Sidebar tag rows and the tag options of the hidden-Sidebar collection dropdown
 share one context menu and prefilled edit dialog. A secondary click,
 Control-click, or the Menu key or Shift+F10 on a tag row or option opens the
-menu, whose items are **Edit Tag…** and the shortcut action. The row has no
-actions button, and its count stays visible. The shortcut action reads **Add
-to Favorites…** or **Move in Favorites…** by whether the pin exists.
+menu, whose items are **Edit Tag…** and the favorite action. The row has no
+actions button, and its count stays visible. The favorite action reads **Add
+to Favorites…** or **Move in Favorites…** by whether the favorite exists.
 Feed, Topic, Site, and History rows use the same kind of menu. Closing the menu
 returns focus to the row. Enter/form submission renames; Cancel/Escape
 dismiss without mutation. Dismissal restores focus to the invoking control.
@@ -356,7 +356,7 @@ are durable before mutation. Up to eight Entry-lane file patches remove matching
 labels without replacing other metadata or body bytes. Missing files are skipped;
 index false positives do not remove unrelated labels. A single partial-column
 cache update removes the UUID from that Entry batch, preserving other assignments,
-vectors, content, state, and pins. Only then do both checkpoints advance. Further
+vectors, content, state, and favorites. Only then do both checkpoints advance. Further
 batches retain the arriving priority and yield between service turns. Shutdown
 may leave work unfinished; the saved transition records the work to retry.
 
@@ -415,7 +415,7 @@ patches. Each patch rereads article and annotation assignments in that file. Mer
 collapses duplicate participant labels. It then changes only the cache's `tags`
 column on rows carrying the losing ID. Rows already carrying the survivor remove
 the loser; remaining rows replace it with the survivor in a second idempotent
-update. Unrelated labels, body, metadata, vectors, read/color state, and pins are
+update. Unrelated labels, body, metadata, vectors, read/color state, and favorites are
 preserved. Independently persisted file/index pending lists are replayed without
 dropping newly discovered file work, including after a cache reset.
 
@@ -426,8 +426,8 @@ of the survivor. This is session bookkeeping, not a persisted name alias or
 tombstone. Recovery remembers active participants before resuming conversion and
 then discovers source labels under the resulting registry.
 
-Before retirement, the same conversion step replaces pins on either tag with one
-pin on the survivor, in the [pin store](pins.md#tag-shortcuts-025). It then
+Before retirement, the same conversion step replaces favorites on either tag with one
+favorite on the survivor, in the [favorites store](favorites.md#tag-favorites-025). It then
 replaces the losing ID with the survivor in the criteria of every Smart Folder,
 once per folder. A resumed merge repeats both steps safely. Retirement then
 removes the losing definition.
@@ -514,7 +514,7 @@ batch of names/identities; it does not retain the article corpus.
 
 Conversion preserves article files already using the 0.13 representation,
 including organizational tags named `unread`, `bookmark`, or `pinned`. Legacy marker
-conversion follows the source version: unread markers before 0.10, pin markers
+conversion follows the source version: unread markers before 0.10, `pinned` markers
 before 0.11, and bookmark markers before 0.13. Unversioned libraries use the
 existing CLI legacy-conversion rules.
 

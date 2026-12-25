@@ -248,10 +248,10 @@ pub async fn read_entry_with_writer(
     writer: Option<&crate::library_writer::LibraryWriter>,
 ) -> Result<Entry, EntryError> {
     let mut entry = read_entry_file(library_dir, id, writer).await?;
-    entry.is_pinned = crate::pins::Pins::read(library_dir)
+    entry.is_favorite = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?
-        .contains(&crate::pins::PinTarget::Entry { id: id.into() });
+        .contains(&crate::favorites::FavoriteTarget::Entry { id: id.into() });
     Ok(entry)
 }
 
@@ -471,7 +471,7 @@ pub(crate) async fn set_entry_color(
     let path = find_entry_path(library_dir, id)
         .await?
         .ok_or(EntryError::NotFound)?;
-    let pins = crate::pins::Pins::read(library_dir)
+    let favorites = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?;
     let raw = crate::fs::read_md_capped(&path).await?;
@@ -492,7 +492,8 @@ pub(crate) async fn set_entry_color(
     crate::tags::CachedResolver::new(library_dir)
         .project_entity_tags(&mut entry, &mut [])
         .await;
-    entry.is_pinned = pins.contains(&crate::pins::PinTarget::Entry { id: id.into() });
+    entry.is_favorite =
+        favorites.contains(&crate::favorites::FavoriteTarget::Entry { id: id.into() });
     Ok(entry)
 }
 
@@ -524,10 +525,10 @@ pub(crate) async fn set_entry_unread(
     crate::tags::CachedResolver::new(library_dir)
         .project_entity_tags(&mut entry, &mut [])
         .await;
-    entry.is_pinned = crate::pins::Pins::read(library_dir)
+    entry.is_favorite = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?
-        .contains(&crate::pins::PinTarget::Entry { id: id.into() });
+        .contains(&crate::favorites::FavoriteTarget::Entry { id: id.into() });
     Ok(entry)
 }
 

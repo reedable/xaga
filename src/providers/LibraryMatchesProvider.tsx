@@ -14,7 +14,7 @@ import {
 import { debounced } from "../utils/Decorator";
 import { useHistoryNavigation } from "./HistoryNavigationContext";
 import { LibraryMatchesContext } from "./LibraryMatchesContext";
-import { usePins } from "./PinsContext";
+import { useFavorites } from "./FavoritesContext";
 import { useSmartFolders } from "./SmartFoldersContext";
 
 /**
@@ -26,7 +26,7 @@ export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
   const { pushError } = useErrorSink();
   const { filter, libraryFilter, libraryFiltering } = useCollectionFilter();
   const history = useHistoryNavigation();
-  const { pins } = usePins();
+  const { favorites } = useFavorites();
   const { folders } = useSmartFolders();
   const periodIds = useMemo(
     () =>
@@ -34,10 +34,12 @@ export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
         ...new Set([
           ...standardHistoryPeriods.map(historyPeriodId),
           ...(history?.years ?? []).map(String),
-          ...pins.flatMap((pin) => (pin.type === "history" ? [pin.id] : [])),
+          ...favorites.flatMap((favorite) =>
+            favorite.type === "history" ? [favorite.id] : []
+          ),
         ]),
       ]),
-    [history?.years, pins]
+    [history?.years, favorites]
   );
   const revision = history?.visitRevision;
   const requestKey = JSON.stringify([filter, libraryFilter]);

@@ -52,14 +52,14 @@ async fn repair_embeddings<S: RepairSink>(
             .await
             .map_err(std::io::Error::other)?;
     }
-    let pins = crate::pins::Pins::read(library_dir)
+    let favorites = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?;
-    let pin_targets: HashSet<_> = pins.targets().into_iter().collect();
+    let favorite_targets: HashSet<_> = favorites.targets().into_iter().collect();
     let trashed_ids = db.trashed_ids().await?;
-    let pinned_ids = db.pinned_ids(Kind::Entry).await?;
-    let pinned_topics = db.pinned_ids(Kind::Topic).await?;
-    let pinned_feeds = db.pinned_ids(Kind::Feed).await?;
+    let favorite_ids = db.favorite_ids(Kind::Entry).await?;
+    let favorite_topics = db.favorite_ids(Kind::Topic).await?;
+    let favorite_feeds = db.favorite_ids(Kind::Feed).await?;
     let db_meta = db.list_entries_meta().await?; // id → (checksum, reference, has_vector, kind, entities, is_unread)
 
     // Embedding is needed when the row is absent, its content changed, or its vector is missing.
@@ -108,12 +108,13 @@ async fn repair_embeddings<S: RepairSink>(
         &library::topics_dir(library_dir),
         &md_to_topic,
         |mut topic| {
-            topic.is_pinned = pin_targets.contains(&crate::pins::PinTarget::Topic {
-                id: topic.id.clone(),
-            });
+            topic.is_favorite =
+                favorite_targets.contains(&crate::favorites::FavoriteTarget::Topic {
+                    id: topic.id.clone(),
+                });
             fs_ids.insert(topic.id.clone());
             if needs_embedding(&topic.id, &checksum(&topic.title, topic_embed_text(&topic)))
-                || pinned_topics.contains(&topic.id) != topic.is_pinned
+                || favorite_topics.contains(&topic.id) != topic.is_favorite
             {
                 sink.topic(topic);
             }
@@ -250,8 +251,8 @@ async fn repair_embeddings<S: RepairSink>(
                 .get(id)
                 .is_none_or(|(_, _, _, _, _, _, _, stored)| stored != tags)
         });
-        article.meta.is_pinned = !is_trashed
-            && pin_targets.contains(&crate::pins::PinTarget::Entry {
+        article.meta.is_favorite = !is_trashed
+            && favorite_targets.contains(&crate::favorites::FavoriteTarget::Entry {
                 id: article.meta.id.clone(),
             });
         fs_ids.insert(article.meta.id.clone());
@@ -280,7 +281,7 @@ async fn repair_embeddings<S: RepairSink>(
             || state_differs
             || annotations_differ(&article)
             || annotation_tags_differ
-            || pinned_ids.contains(&article.meta.id) != article.meta.is_pinned
+            || favorite_ids.contains(&article.meta.id) != article.meta.is_favorite
         {
             article.meta.tag_ids = crate::domain::TagValues::Known(resolved_tags.clone());
             for annotation in &mut article.annotations {
@@ -337,7 +338,7 @@ async fn repair_embeddings<S: RepairSink>(
         .into_iter()
         .filter(|f| {
             needs_embedding(&f.id, &checksum(&f.title, feed_embed_text(f)))
-                || pinned_feeds.contains(&f.id) != f.is_pinned
+                || favorite_feeds.contains(&f.id) != f.is_favorite
                 || feed_dates
                     .get(&f.id)
                     .is_none_or(|(created_at, updated_at)| {
@@ -440,7 +441,7 @@ mod tests {
             entities: vec![],
             feeds: vec![],
             is_unread: false,
-            is_pinned: false,
+            is_favorite: false,
             is_trashed: false,
             vector: Some(vec![0.5f32; 384]),
         }
@@ -763,7 +764,7 @@ mod tests {
                         updated_at: None,
                         summary: None,
                         is_unread: false,
-                        is_pinned: false,
+                        is_favorite: false,
                         color: None,
                         tags: crate::domain::TagValues::Unknown,
                     },
@@ -1015,7 +1016,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pin_only_drift_is_repaired_without_content_changes() {
+    async fn favorite_only_drift_is_repaired_without_content_changes() {
         let dir = tempfile::tempdir().unwrap();
         let lib = dir.path();
         save_article(
@@ -1047,29 +1048,31 @@ mod tests {
             crate::library::acquire_lock(lib).unwrap(),
         );
         writer
-            .organize_pins(crate::pins::PinEdit::CreateGroup {
+            .organize_favorites(crate::favorites::FavoriteEdit::CreateGroup {
                 id: "group".into(),
                 title: "Group".into(),
                 parent: None,
             })
             .await
             .unwrap();
-        for pinned in [true, false] {
+        for favorited in [true, false] {
             writer
-                .set_pin(
-                    crate::pins::PinTarget::Entry {
+                .set_favorite(
+                    crate::favorites::FavoriteTarget::Entry {
                         id: article.meta.id.clone(),
                     },
-                    pinned,
+                    favorited,
                 )
                 .await
                 .unwrap();
-            if pinned {
+            if favorited {
                 writer
-                    .organize_pins(crate::pins::PinEdit::Move {
-                        node: crate::pins::PinNodeRef::Target(crate::pins::PinTarget::Entry {
-                            id: article.meta.id.clone(),
-                        }),
+                    .organize_favorites(crate::favorites::FavoriteEdit::Move {
+                        node: crate::favorites::FavoriteNodeRef::Target(
+                            crate::favorites::FavoriteTarget::Entry {
+                                id: article.meta.id.clone(),
+                            },
+                        ),
                         parent: Some("group".into()),
                     })
                     .await
@@ -1094,12 +1097,12 @@ mod tests {
             .await
             .unwrap();
             let row = db.get_entry(&article.meta.id).await.unwrap().unwrap();
-            assert_eq!(row.is_pinned, pinned);
+            assert_eq!(row.is_favorite, favorited);
             assert_eq!(row.vector, Some(vec![0.5; 384]));
-            let pins = db.filter_pinned_entries().await.unwrap();
-            assert_eq!(pins.len(), usize::from(pinned));
-            if pinned {
-                assert!(pins[0].is_pinned);
+            let favorites = db.filter_favorite_entries().await.unwrap();
+            assert_eq!(favorites.len(), usize::from(favorited));
+            if favorited {
+                assert!(favorites[0].is_favorite);
             }
             let mut sink = CollectingSink { articles: vec![] };
             repair_entity_embeddings(lib, &db, &mut sink, None)
@@ -1112,7 +1115,7 @@ mod tests {
             EmbeddingsDb::open(other.path())
                 .await
                 .unwrap()
-                .filter_pinned_entries()
+                .filter_favorite_entries()
                 .await
                 .unwrap()
                 .is_empty()

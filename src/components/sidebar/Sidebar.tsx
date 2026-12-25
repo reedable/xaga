@@ -33,12 +33,12 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useSidebar } from "../../hooks/useSidebar";
 import { useTopics } from "../../hooks/useTopics";
 import { useSites } from "../../hooks/useSites";
-import { useShortcutTargets } from "../../hooks/useShortcutTargets";
+import { useResolvedFavorites } from "../../hooks/useResolvedFavorites";
 import cx from "../../utils/cx";
 import Dropdown from "../Dropdown";
 import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import FeedList from "./FeedList";
-import ShortcutList from "./ShortcutList";
+import FavoriteList from "./FavoriteList";
 import css from "./Sidebar.module.css";
 import TopicList from "./TopicList";
 import TagList from "./TagList";
@@ -83,15 +83,15 @@ export function Sidebar({
 
   const { tags } = useTags();
   const {
-    targets: pinnedTargets,
-    missing: missingPins,
+    targets: resolvedFavorites,
+    missing: missingFavorites,
     hierarchy,
-  } = useShortcutTargets();
+  } = useResolvedFavorites();
   const { topics } = useTopics(abortControllerRef);
 
   const { loading, refreshing, feeds, refreshAllFeeds } =
     useFeeds(abortControllerRef);
-  const { selectShortcutTarget, state } = useRouter();
+  const { selectNavigationTarget, state } = useRouter();
   const counts = useAllEntitiesCounts();
   const matches = useLibraryMatches();
   const allEntities = useMemo(
@@ -142,7 +142,7 @@ export function Sidebar({
   );
 
   const historyEnabled = historyYears !== undefined;
-  const defaultList = indexing ? "SHORTCUTS" : "FEEDS";
+  const defaultList = indexing ? "FAVORITES" : "FEEDS";
   const availableList =
     expandedList === "HISTORY"
       ? historyEnabled
@@ -201,7 +201,7 @@ export function Sidebar({
           '[data-testid="sidebar-list-selector"] [role="combobox"]'
         )
       : listsRef.current?.querySelector<HTMLElement>(
-          `[data-testid="sidebar-${(expandedList ?? "SHORTCUTS").toLowerCase()}-toggle"]`
+          `[data-testid="sidebar-${(expandedList ?? "FAVORITES").toLowerCase()}-toggle"]`
         );
     target?.focus();
   }, [compact, expandedList]);
@@ -288,7 +288,7 @@ export function Sidebar({
           selected={
             !state.articleScopeId && state.shortcutId === ALL_ENTITIES.id
           }
-          onSelectCollection={selectShortcutTarget}
+          onSelectCollection={selectNavigationTarget}
           renderSecondaryAction={
             counts
               ? () =>
@@ -305,7 +305,7 @@ export function Sidebar({
           icon={TrashIcon}
           collection={TRASH}
           selected={state.shortcutId === TRASH.id}
-          onSelectCollection={selectShortcutTarget}
+          onSelectCollection={selectNavigationTarget}
         />
       </List>
 
@@ -320,17 +320,17 @@ export function Sidebar({
           <SidebarListLayoutContext.Provider value={{ compact }}>
             {indexing && (
               <>
-                <ShortcutList
-                  shortcuts={pinnedTargets}
+                <FavoriteList
+                  favorites={resolvedFavorites}
                   hierarchy={hierarchy}
                   filter={nameText}
-                  missing={missingPins}
+                  missing={missingFavorites}
                   onEditFeed={onEditFeed}
                   onEditTopic={onEditTopic}
                   onEditSite={onEditSite}
-                  onClickHeader={() => handleExpandedList("SHORTCUTS")}
+                  onClickHeader={() => handleExpandedList("FAVORITES")}
                   addActions={addActions.favorites}
-                  isExpanded={selectedList === "SHORTCUTS"}
+                  isExpanded={selectedList === "FAVORITES"}
                 />
 
                 <TopicList

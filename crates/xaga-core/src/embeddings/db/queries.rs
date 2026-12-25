@@ -85,7 +85,7 @@ fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
         entities: read_list("items"),
         feeds: read_list("feeds"),
         is_unread: get_bool("is_unread"),
-        is_pinned: get_bool("is_pinned"),
+        is_favorite: get_bool(FAVORITE_COLUMN),
         is_trashed: get_bool("is_trashed"),
         vector,
     }
@@ -140,9 +140,12 @@ impl EmbeddingsDb {
         }
     }
 
-    /// Entry pin identities, also used to detect pin-only drift during recovery.
-    pub(crate) async fn pinned_ids(&self, kind: Kind) -> Result<HashSet<String>, EmbeddingsError> {
-        self.ids_matching(filter::kind(kind).and(filter::is_pinned(true)))
+    /// Entry favorite identities, also used to detect favorite-only drift during recovery.
+    pub(crate) async fn favorite_ids(
+        &self,
+        kind: Kind,
+    ) -> Result<HashSet<String>, EmbeddingsError> {
+        self.ids_matching(filter::kind(kind).and(filter::is_favorite(true)))
             .await
     }
 
@@ -185,16 +188,19 @@ impl EmbeddingsDb {
         Ok(dates)
     }
 
-    /// Pinned article summaries, without reading vectors.
+    /// Favorite article summaries, without reading vectors.
     #[cfg(test)]
-    pub(crate) async fn filter_pinned_entries(&self) -> Result<Vec<Entry>, EmbeddingsError> {
+    pub(crate) async fn filter_favorite_entries(&self) -> Result<Vec<Entry>, EmbeddingsError> {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
             .select(Select::columns(&Self::SUMMARY_COLUMNS))
             .only_if_expr(
-                self.visible(filter::kind(Kind::Entry).and(filter::is_pinned(true)), None)
-                    .into_expr(),
+                self.visible(
+                    filter::kind(Kind::Entry).and(filter::is_favorite(true)),
+                    None,
+                )
+                .into_expr(),
             )
             .execute()
             .await?
@@ -267,7 +273,7 @@ impl EmbeddingsDb {
         "color",
         "summary",
         "is_unread",
-        "is_pinned",
+        FAVORITE_COLUMN,
         "tags",
         "items",
     ];

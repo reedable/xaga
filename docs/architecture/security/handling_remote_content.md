@@ -28,7 +28,7 @@ New feeds, feed items, bookmarks, and articles are saved only when their address
 ### What a hostile feed cannot rewrite
 
 - **Its own fetch URL.** Refresh fetches the stored `.atom`'s `<link rel="self">`, which is seeded from the user-entered URL; `apply_incoming_xml` merges id/title/entries from the fetched document but never overwrites feed-level links. A feed cannot repoint where its next refresh goes.
-- **Pin membership.** Pins live in the library’s separate `pins.yaml` store. Runtime Feed parsing does not interpret categories as pin state, so publisher categories cannot create or remove pins.
+- **Favorites membership.** Favorites live in the library’s separate `favorites.yaml` store. Runtime Feed parsing does not interpret categories as favorite state, so publisher categories cannot create or remove favorites.
 
 ### Persistence
 

@@ -26,7 +26,7 @@ for (const name of [
   "window_shutdown",
   "app_menus_theme",
   "error_console_window",
-  "shortcuts_menu",
+  "favorites_menu",
   "collection_filter_menu",
   "webview_policy",
   "website_data_webview",

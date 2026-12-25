@@ -19,7 +19,7 @@ libraries; retain their complete backups and note the app version and OS.
    the library. Extract it and verify the folder name contains the original
    version and local timestamp, saved files are present, and `.xaga` is absent.
    After restart, verify the same library opens and saved reading state, colors,
-   annotations, pins, and tags are present. For a library with manual Topic
+   annotations, favorites, and tags are present. For a library with manual Topic
    assignments, verify the migrated tags identify the assigned items.
 3. Repeat with a library in a parent directory where you cannot create a file.
    Confirm the backup fails, the dialog allows retry and other actions, and the

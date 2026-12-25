@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
     libraryFiltering: false,
     setLibraryFilter: () => {},
   } as CollectionFilterContextValue,
-  selectShortcutTarget: vi.fn(),
+  selectNavigationTarget: vi.fn(),
   allCounts: { entryCount: 5, unreadCount: 2, savedCount: 4 } as {
     entryCount: number;
     unreadCount: number;
@@ -108,9 +108,11 @@ vi.mock("./TagList", () => ({
 vi.mock("../../hooks/useAbortController", () => ({
   default: () => [undefined, { current: new AbortController() }],
 }));
-vi.mock("../../hooks/usePinnedEntries", () => ({ usePinnedEntries: () => [] }));
-vi.mock("../../hooks/useShortcutTargets", () => ({
-  useShortcutTargets: () => ({
+vi.mock("../../hooks/useFavoriteEntries", () => ({
+  useFavoriteEntries: () => [],
+}));
+vi.mock("../../hooks/useResolvedFavorites", () => ({
+  useResolvedFavorites: () => ({
     targets: [...mocks.feeds, ...mocks.topics],
     missing: [],
   }),
@@ -134,7 +136,7 @@ vi.mock("../../hooks/useSidebar", () => ({
 vi.mock("../../hooks/useTopics", () => ({
   useTopics: () => ({
     topics: mocks.topics,
-    pinnedTopicIds: ["topic-alpha", "topic-beta"],
+    favoriteTopicIds: ["topic-alpha", "topic-beta"],
   }),
 }));
 vi.mock("../../hooks/useFeeds", () => ({
@@ -142,7 +144,7 @@ vi.mock("../../hooks/useFeeds", () => ({
     loading: false,
     loadingFeedIds: mocks.loadingFeedIds,
     feeds: mocks.feeds,
-    pinnedFeedIds: ["feed-alpha", "feed-beta"],
+    favoriteFeedIds: ["feed-alpha", "feed-beta"],
     refreshAllFeeds: vi.fn(),
   }),
 }));
@@ -153,7 +155,7 @@ vi.mock("../../hooks/useSites", () => ({
 vi.mock("../../hooks/useRouter", () => ({
   default: () => ({
     state: mocks.state,
-    selectShortcutTarget: mocks.selectShortcutTarget,
+    selectNavigationTarget: mocks.selectNavigationTarget,
   }),
 }));
 vi.mock("../../hooks/useAllEntitiesCounts", () => ({
@@ -169,7 +171,7 @@ function listMock(section: string) {
     [key: string]: unknown;
   }) => {
     const collections =
-      (props.shortcuts as typeof mocks.topics | undefined) ??
+      (props.favorites as typeof mocks.topics | undefined) ??
       (props.topics as typeof mocks.topics | undefined) ??
       (props.feeds as typeof mocks.feeds | undefined) ??
       (props.sites as typeof mocks.sites | undefined) ??
@@ -178,12 +180,12 @@ function listMock(section: string) {
       <div
         data-section={section}
         data-filter={
-          section === "shortcuts" ? String(props.filter ?? "") : undefined
+          section === "favorites" ? String(props.filter ?? "") : undefined
         }
         data-titles={collections
           .filter(
             ({ title }) =>
-              section !== "shortcuts" ||
+              section !== "favorites" ||
               title.toLocaleLowerCase().includes(
                 String(props.filter ?? "")
                   .trim()
@@ -199,7 +201,7 @@ function listMock(section: string) {
   };
 }
 
-vi.mock("./ShortcutList", () => ({ default: listMock("shortcuts") }));
+vi.mock("./FavoriteList", () => ({ default: listMock("favorites") }));
 vi.mock("./TopicList", () => ({ default: listMock("topics") }));
 vi.mock("./FeedList", () => ({ default: listMock("feeds") }));
 vi.mock("./SiteList", () => ({ default: listMock("sites") }));
@@ -263,7 +265,7 @@ it("also keeps collections whose names contain the trimmed, case-insensitive lib
 
   expect(
     container
-      .querySelector('[data-section="shortcuts"]')
+      .querySelector('[data-section="favorites"]')
       ?.getAttribute("data-titles")
   ).toBe("Alpha Feed,Alpha Topic");
   expect(
@@ -314,7 +316,7 @@ it("keeps All Items and every section available with zero matches", async () => 
       ?.getAttribute("data-collection-count")
   ).toBeUndefined();
   await act(async () => allItems[0].click());
-  expect(mocks.selectShortcutTarget).toHaveBeenCalledWith(
+  expect(mocks.selectNavigationTarget).toHaveBeenCalledWith(
     expect.objectContaining({ title: "All Items", unreadCount: 2 })
   );
   const firstSection = container.querySelector("[data-section]");
@@ -325,7 +327,9 @@ it("keeps All Items and every section available with zero matches", async () => 
   ).toBeTruthy();
 });
 
-vi.mock("../../hooks/useMissingPins", () => ({ useMissingPins: () => [] }));
+vi.mock("../../hooks/useMissingFavorites", () => ({
+  useMissingFavorites: () => [],
+}));
 
 it("preserves All Items selection and shows no per-row progress while feeds load", async () => {
   const { ALL_ENTITIES } = await import("../../Shortcuts");
@@ -489,7 +493,7 @@ it("lists History after Tags, and after Feeds when indexing is off", async () =>
   };
 
   expect(await render(true)).toEqual([
-    "shortcuts",
+    "favorites",
     "topics",
     "feeds",
     "sites",

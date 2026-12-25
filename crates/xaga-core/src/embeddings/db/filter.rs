@@ -13,6 +13,7 @@ use datafusion_expr::{Expr, col, lit};
 use datafusion_functions::expr_fn::{coalesce, contains, lower};
 use datafusion_functions_nested::expr_fn::{array_has_all, array_has_any, array_length};
 
+use super::schema::FAVORITE_COLUMN;
 use crate::types::Kind;
 
 /// A LanceDB filter, built only by this module.
@@ -126,8 +127,8 @@ pub(crate) fn is_unread(value: bool) -> Filter {
     Filter(col("is_unread").eq(lit(value)))
 }
 
-pub(crate) fn is_pinned(value: bool) -> Filter {
-    Filter(col("is_pinned").eq(lit(value)))
+pub(crate) fn is_favorite(value: bool) -> Filter {
+    Filter(col(FAVORITE_COLUMN).eq(lit(value)))
 }
 
 pub(crate) fn is_trashed() -> Filter {
@@ -345,7 +346,7 @@ pub(crate) mod tests {
     fn state_filters_compare_fixed_columns_with_typed_values() {
         for (filter, column) in [
             (is_unread(true), "is_unread"),
-            (is_pinned(false), "is_pinned"),
+            (is_favorite(false), FAVORITE_COLUMN),
             (is_trashed(), "is_trashed"),
             (is_live(), "is_trashed"),
             (trash_differs(true), "is_trashed"),

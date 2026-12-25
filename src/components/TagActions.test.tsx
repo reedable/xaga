@@ -1,8 +1,8 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { PinsContext } from "../providers/PinsContext";
-import type { PinNode, PinTarget } from "../pins";
+import { FavoritesContext } from "../providers/FavoritesContext";
+import type { FavoriteNode, FavoriteTarget } from "../favorites";
 import { EMPTY_CRITERIA } from "../smartFolders";
 import { TagContextMenu } from "./TagActions";
 
@@ -71,11 +71,11 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
 });
-const noPins = {
-  pins: [],
+const noFavorites = {
+  favorites: [],
   tree: [],
-  setPin: vi.fn(),
-  organizePins: vi.fn(),
+  setFavorite: vi.fn(),
+  organizeFavorites: vi.fn(),
 };
 /** A secondary click on the Tag's row. */
 async function openMenu() {
@@ -89,11 +89,11 @@ async function openMenu() {
 }
 const renderActions = () =>
   root.render(
-    <PinsContext.Provider value={noPins}>
+    <FavoritesContext.Provider value={noFavorites}>
       <TagContextMenu tag={tag}>
         <button type="button">Row</button>
       </TagContextMenu>
-    </PinsContext.Provider>
+    </FavoritesContext.Provider>
   );
 async function menu() {
   await act(async () => renderActions());
@@ -228,7 +228,7 @@ it("disables conflicting actions while deleting", async () => {
   const items = [
     ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
   ];
-  // Editing is blocked, and so is changing the shortcut.
+  // Editing is blocked, and so is changing the favorite.
   expect(items.map((item) => item.getAttribute("aria-disabled"))).toEqual([
     "true",
     "true",
@@ -330,25 +330,25 @@ it("names affected folders and confirms again when the impact changes", async ()
   ]);
 });
 
-const pinTarget: PinTarget = { type: "tag", id: tag.id };
-const setPin = vi.fn();
-async function openWithPins(pins: PinNode[], testId: string) {
-  setPin.mockReset();
-  setPin.mockResolvedValue(undefined);
+const favoriteTarget: FavoriteTarget = { type: "tag", id: tag.id };
+const setFavorite = vi.fn();
+async function openWithFavorites(favorites: FavoriteNode[], testId: string) {
+  setFavorite.mockReset();
+  setFavorite.mockResolvedValue(undefined);
   await act(async () =>
     root.render(
-      <PinsContext.Provider
+      <FavoritesContext.Provider
         value={{
-          pins: pins.filter((node) => node.type !== "group"),
-          tree: pins,
-          setPin,
-          organizePins: vi.fn(),
+          favorites: favorites.filter((node) => node.type !== "group"),
+          tree: favorites,
+          setFavorite,
+          organizeFavorites: vi.fn(),
         }}
       >
         <TagContextMenu tag={tag}>
           <button type="button">Row</button>
         </TagContextMenu>
-      </PinsContext.Provider>
+      </FavoritesContext.Provider>
     )
   );
   await openMenu();
@@ -359,7 +359,7 @@ async function openWithPins(pins: PinNode[], testId: string) {
 async function choose(value: string) {
   await act(async () => {
     const select = document.querySelector<HTMLSelectElement>(
-      '[data-testid="shortcut-location"]'
+      '[data-testid="favorite-location"]'
     )!;
     Object.getOwnPropertyDescriptor(
       HTMLSelectElement.prototype,
@@ -368,67 +368,69 @@ async function choose(value: string) {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 }
-it("pins the tag at the chosen destination from its actions menu", async () => {
-  await openWithPins([], "tag-shortcut");
+it("favorites the tag at the chosen destination from its actions menu", async () => {
+  await openWithFavorites([], "tag-favorite");
   expect(document.body.textContent).toContain("Add “Research” to Favorites");
   const select = document.querySelector<HTMLSelectElement>(
-    '[data-testid="shortcut-location"]'
+    '[data-testid="favorite-location"]'
   )!;
-  // A tag with no pin starts at No Favorite, and saving that changes nothing.
+  // A tag with no favorite starts at No Favorite, and saving that changes nothing.
   expect(select.value).toBe("none");
   await choose("root");
-  await act(async () => button("save-shortcut").click());
-  expect(setPin).toHaveBeenCalledWith(pinTarget, true, {
+  await act(async () => button("save-favorite").click());
+  expect(setFavorite).toHaveBeenCalledWith(favoriteTarget, true, {
     parent: null,
     moveExisting: true,
   });
   expect(mocks.pushError).not.toHaveBeenCalled();
 });
-it("removes the pin when No Favorite is chosen", async () => {
-  await openWithPins([pinTarget], "tag-shortcut");
+it("removes the favorite when No Favorite is chosen", async () => {
+  await openWithFavorites([favoriteTarget], "tag-favorite");
   expect(document.body.textContent).toContain("Move “Research” in Favorites");
   expect(
     document.querySelector<HTMLSelectElement>(
-      '[data-testid="shortcut-location"]'
+      '[data-testid="favorite-location"]'
     )!.value
   ).toBe("root");
   await choose("none");
-  await act(async () => button("save-shortcut").click());
-  expect(setPin).toHaveBeenCalledOnce();
-  expect(setPin).toHaveBeenCalledWith(pinTarget, false);
+  await act(async () => button("save-favorite").click());
+  expect(setFavorite).toHaveBeenCalledOnce();
+  expect(setFavorite).toHaveBeenCalledWith(favoriteTarget, false);
 });
-it("leaves the pin unchanged when the destination is not changed", async () => {
-  await openWithPins([pinTarget], "tag-shortcut");
-  await act(async () => button("save-shortcut").click());
-  expect(setPin).not.toHaveBeenCalled();
+it("leaves the favorite unchanged when the destination is not changed", async () => {
+  await openWithFavorites([favoriteTarget], "tag-favorite");
+  await act(async () => button("save-favorite").click());
+  expect(setFavorite).not.toHaveBeenCalled();
 });
-it("does not offer shortcut changes in a read-only library", async () => {
+it("does not offer favorite changes in a read-only library", async () => {
   mocks.readOnly = true;
   await menu();
   expect(
     document
-      .querySelector('[data-testid="tag-shortcut"]')
+      .querySelector('[data-testid="tag-favorite"]')
       ?.getAttribute("aria-disabled")
   ).toBe("true");
 });
-it("warns that a pinned tag's shortcut stays after deletion", async () => {
-  await openWithPins([pinTarget], "edit-tag");
+it("warns that a favorited tag's favorite stays after deletion", async () => {
+  await openWithFavorites([favoriteTarget], "edit-tag");
   await act(async () => button("delete-tag").click());
   expect(
-    document.querySelector('[data-testid="pinned-warning"]')
+    document.querySelector('[data-testid="favorited-warning"]')
   ).not.toBeNull();
 });
-it("shows no pinned warning for a tag that is not pinned", async () => {
-  await openWithPins([], "edit-tag");
+it("shows no favorited warning for a tag that is not favorited", async () => {
+  await openWithFavorites([], "edit-tag");
   await act(async () => button("delete-tag").click());
   expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-  expect(document.querySelector('[data-testid="pinned-warning"]')).toBeNull();
+  expect(
+    document.querySelector('[data-testid="favorited-warning"]')
+  ).toBeNull();
 });
 it("saves the Favorite destination chosen in the Edit dialog with the name", async () => {
-  await openWithPins([], "edit-tag");
+  await openWithFavorites([], "edit-tag");
   await choose("root");
   await act(async () => button("rename").click());
-  expect(setPin).toHaveBeenCalledWith(pinTarget, true, {
+  expect(setFavorite).toHaveBeenCalledWith(favoriteTarget, true, {
     parent: null,
     moveExisting: true,
   });
@@ -436,8 +438,8 @@ it("saves the Favorite destination chosen in the Edit dialog with the name", asy
   expect(mocks.pushError).not.toHaveBeenCalled();
 });
 it("removes the favorite from the Edit dialog when No Favorite is chosen", async () => {
-  await openWithPins([pinTarget], "edit-tag");
+  await openWithFavorites([favoriteTarget], "edit-tag");
   await choose("none");
   await act(async () => button("rename").click());
-  expect(setPin).toHaveBeenCalledWith(pinTarget, false);
+  expect(setFavorite).toHaveBeenCalledWith(favoriteTarget, false);
 });

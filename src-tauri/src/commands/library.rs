@@ -33,8 +33,8 @@ pub(crate) async fn set_document_indexing(
         .set_document_indexing(application_version(&app), enabled)
         .await?;
     state.library.write().unwrap().document_indexing = enabled;
-    if let Err(error) = crate::shortcuts_menu::set_visible(&app, enabled) {
-        log::warn!("update Shortcuts menu: {error}");
+    if let Err(error) = crate::favorites_menu::set_visible(&app, enabled) {
+        log::warn!("update Favorites menu: {error}");
     }
     if enabled {
         crate::startup::emit_embedding_startup(&app, crate::EmbeddingStartupState::Initializing);
@@ -678,7 +678,7 @@ mod tests {
             .unwrap();
         *state.embeddings_read.lock().unwrap() = Some(db);
         drop(lock);
-        std::fs::write(library::pins_path(dir.path()), "bad: [").unwrap();
+        std::fs::write(library::favorites_path(dir.path()), "bad: [").unwrap();
         let failed =
             perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
         assert!(matches!(
@@ -691,7 +691,7 @@ mod tests {
         *state.library_upgrade.lock().unwrap() = failed;
         assert!(state.is_library_read_only());
         assert!(crate::ensure_library_reads_available(&state).is_ok());
-        std::fs::remove_file(library::pins_path(dir.path())).unwrap();
+        std::fs::remove_file(library::favorites_path(dir.path())).unwrap();
         let success =
             perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
         assert!(matches!(
@@ -747,7 +747,7 @@ mod tests {
         let state = crate::test_app_state::test_state(dir.path().into());
         let target = LibraryVersion::new(0, 19);
         std::fs::write(library::index_path(dir.path()), "fixture corrupt cache").unwrap();
-        std::fs::write(library::pins_path(dir.path()), "bad: [").unwrap();
+        std::fs::write(library::favorites_path(dir.path()), "bad: [").unwrap();
         let failed =
             perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
         assert!(matches!(
@@ -764,7 +764,7 @@ mod tests {
         ));
         assert!(crate::ensure_library_reads_available(&state).is_err());
         std::fs::remove_file(library::index_path(dir.path())).unwrap();
-        std::fs::remove_file(library::pins_path(dir.path())).unwrap();
+        std::fs::remove_file(library::favorites_path(dir.path())).unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
         drop(
             xaga_core::embeddings::EmbeddingsDb::open_writer(dir.path(), &lock)
@@ -915,13 +915,13 @@ mod tests {
         let (cli_dir, _) = fixture();
         let target = LibraryVersion::new(0, 19);
         let reader = Mutex::new(None);
-        std::fs::write(library::pins_path(app_dir.path()), "bad: [").unwrap();
+        std::fs::write(library::favorites_path(app_dir.path()), "bad: [").unwrap();
         assert!(matches!(
             perform_upgrade(app_dir.path(), target, false, &reader, |_| {}).await,
             UpgradeState::Failed { .. }
         ));
         assert!(library::open(app_dir.path(), target).unwrap().is_none());
-        std::fs::remove_file(library::pins_path(app_dir.path())).unwrap();
+        std::fs::remove_file(library::favorites_path(app_dir.path())).unwrap();
         let phases = Mutex::new(Vec::new());
         let result = perform_upgrade(app_dir.path(), target, false, &reader, |p| {
             phases.lock().unwrap().push(p.phase)

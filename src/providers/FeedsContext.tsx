@@ -22,14 +22,14 @@ export type FeedsContextType = {
   refreshAbortRef: RefObject<AbortController>;
   feeds: Feed[];
   hasLoaded?: boolean;
-  /** Derived from `feeds` (those with `isPinned`); the shared library pin store owns membership. */
-  pinnedFeedIds: Feed["id"][];
+  /** Derived from `feeds` (those with `isFavorite`); the shared library favorite store owns membership. */
+  favoriteFeedIds: Feed["id"][];
   setError: Dispatch<SetStateAction<unknown>>;
   setLoading: Dispatch<SetStateAction<boolean>>;
   setLoadingSet: Dispatch<SetStateAction<Set<string>>>;
   setRefreshing: Dispatch<SetStateAction<boolean>>;
   setFeeds: Dispatch<SetStateAction<Feed[]>>;
-  setFeedPinned: (id: Feed["id"], pinned: boolean) => void;
+  setFeedFavorite: (id: Feed["id"], favorited: boolean) => void;
 };
 
 const FeedsContext = createContext<FeedsContextType | null>(null);

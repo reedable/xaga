@@ -10,8 +10,8 @@ vi.mock("../../hooks/useLibraryReadOnly", () => ({
 vi.mock("../../hooks/useErrorSink", () => ({
   useErrorSink: () => ({ pushError: mocks.pushError }),
 }));
-vi.mock("../../providers/PinsContext", () => ({
-  usePins: () => ({ tree: [], setPin: vi.fn() }),
+vi.mock("../../providers/FavoritesContext", () => ({
+  useFavorites: () => ({ tree: [], setFavorite: vi.fn() }),
 }));
 vi.mock("../../platform/Platform", () => ({
   usePlatform: () => ({ searchSimilarTopics: vi.fn() }),

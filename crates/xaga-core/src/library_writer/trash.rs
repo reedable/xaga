@@ -89,7 +89,7 @@ impl LibraryWriter {
         let (resp, rx) = oneshot::channel();
         self.submit(
             Tier::Interactive,
-            Op::RemoveDeletedPins {
+            Op::RemoveDeletedFavorites {
                 ids: articles.clone(),
                 resp,
             },
@@ -200,13 +200,13 @@ mod tests {
             )
         };
         assert!(discover(feed.clone()).await.unwrap().is_some());
-        let target = crate::pins::PinTarget::Entry { id: id.clone() };
-        writer.set_pin(target.clone(), true).await.unwrap();
+        let target = crate::favorites::FavoriteTarget::Entry { id: id.clone() };
+        writer.set_favorite(target.clone(), true).await.unwrap();
         writer.move_article(id.clone(), true).await.unwrap();
-        let pins = crate::pins::Pins::read(library).await.unwrap();
-        assert!(pins.contains(&target));
+        let favorites = crate::favorites::Favorites::read(library).await.unwrap();
+        assert!(favorites.contains(&target));
         assert!(
-            !crate::pins::Pins::read_visible(library)
+            !crate::favorites::Favorites::read_visible(library)
                 .await
                 .unwrap()
                 .contains(&target)
@@ -221,7 +221,7 @@ mod tests {
         );
         writer.empty_trash(vec![id.clone()]).await.unwrap();
         assert!(
-            !crate::pins::Pins::read(library)
+            !crate::favorites::Favorites::read(library)
                 .await
                 .unwrap()
                 .contains(&target)
@@ -330,7 +330,7 @@ mod tests {
             ("metadata/reading-history/navigation/9.route", false),
             ("journal", false),
             ("metadata/feeds/blocked.atom", false),
-            ("metadata/pins.yaml", false),
+            ("metadata/favorites.yaml", false),
             ("trash/pdfs/0123456789ab.pdf", false),
         ];
         for (blocker, keeps_history) in blockers {

@@ -39,11 +39,11 @@ import useRouter from "../../hooks/useRouter";
 import { errorMessage } from "../../platform/errors";
 import { announceArticleMoved, onArticleMoved } from "../../events/trash";
 import { usePlatform } from "../../platform/Platform";
-import { usePins } from "../../providers/PinsContext";
-import ShortcutDestination, {
-  shortcutPlacement,
+import { useFavorites } from "../../providers/FavoritesContext";
+import FavoriteDestination, {
+  favoritePlacement,
   topLevel,
-} from "../dialogs/ShortcutDestination";
+} from "../dialogs/FavoriteDestination";
 import { isArticle, type Entry, type HtmlReaderView } from "../../types";
 import FaviconLoadError from "../../utils/FaviconLoadError";
 import { isLocalFaviconReference } from "../../utils/isLocalFaviconReference";
@@ -109,11 +109,11 @@ export function Toolbar({
   articleView,
 }: ToolbarProps) {
   const platform = usePlatform();
-  const { pins, setPin } = usePins();
+  const { favorites, setFavorite } = useFavorites();
   const libraryReadOnly = useLibraryReadOnly();
   const [movingArticle, setMovingArticle] = useState(false);
   const [restoreOffer, setRestoreOffer] = useState<Entry | null>(null);
-  const [pinning, setPinning] = useState(false);
+  const [savingFavorite, setSavingFavorite] = useState(false);
   const embeddingStartupState = useEmbeddingStartupState();
   const { pushError } = useErrorSink();
   const {
@@ -168,12 +168,12 @@ export function Toolbar({
       latestEntry && latestEntry.id === entryId
         ? {
             ...latestEntry,
-            isPinned: pins.some(
-              (pin) => pin.type === "entry" && pin.id === entryId
+            isFavorite: favorites.some(
+              (favorite) => favorite.type === "entry" && favorite.id === entryId
             ),
           }
         : null,
-    [latestEntry, entryId, pins]
+    [latestEntry, entryId, favorites]
   );
 
   const inTrash = isArticle(entry) && !!entry.isTrashed;
@@ -263,12 +263,12 @@ export function Toolbar({
     setBookmarkAnchor(null);
     setQrOpen(false);
   }
-  const [pinDialog, setPinDialog] = useState<{
+  const [favoriteDialog, setFavoriteDialog] = useState<{
     id: string;
     selection: string;
   } | null>(null);
-  const pinInFlight = useRef(false);
-  const [pinError, setPinError] = useState<string>();
+  const favoriteInFlight = useRef(false);
+  const [favoriteError, setFavoriteError] = useState<string>();
 
   const handleSearchToggle = useCallback(() => {
     if (isSearchOpen) clearSearch();
@@ -317,32 +317,33 @@ export function Toolbar({
     return () => window.removeEventListener("blur", close);
   }, []);
 
-  const savePin = useCallback(
+  const saveFavorite = useCallback(
     async (id: string, selection?: string) => {
-      if (isLibraryReadOnly || pinInFlight.current) return;
-      pinInFlight.current = true;
-      setPinning(true);
-      setPinError(undefined);
+      if (isLibraryReadOnly || favoriteInFlight.current) return;
+      favoriteInFlight.current = true;
+      setSavingFavorite(true);
+      setFavoriteError(undefined);
       try {
         const target = { type: "entry", id } as const;
-        if (selection === undefined) await setPin(target, false);
-        else await setPin(target, true, shortcutPlacement(selection, false));
-        setPinDialog(null);
+        if (selection === undefined) await setFavorite(target, false);
+        else
+          await setFavorite(target, true, favoritePlacement(selection, false));
+        setFavoriteDialog(null);
       } catch (error) {
-        if (selection !== undefined) setPinError(errorMessage(error));
+        if (selection !== undefined) setFavoriteError(errorMessage(error));
         pushError(error);
       } finally {
-        pinInFlight.current = false;
-        setPinning(false);
+        favoriteInFlight.current = false;
+        setSavingFavorite(false);
       }
     },
-    [isLibraryReadOnly, setPin, pushError]
+    [isLibraryReadOnly, setFavorite, pushError]
   );
 
   useEffect(
     () =>
       subscribe(() =>
-        platform.onEntryPinChanged((updated) => {
+        platform.onEntryFavoriteChanged((updated) => {
           if (updated.id === entryId) setLatestEntry(updated);
         })
       ),
@@ -442,7 +443,7 @@ export function Toolbar({
         if (entry.id === entryId)
           setLatestEntry((current) => ({
             ...entry,
-            isPinned: current?.isPinned ?? entry.isPinned,
+            isFavorite: current?.isFavorite ?? entry.isFavorite,
           }));
       }),
     [onBookmarkChanged, entryId]
@@ -461,7 +462,7 @@ export function Toolbar({
         if (entry)
           setLatestEntry((current) => ({
             ...entry,
-            isPinned: current?.isPinned ?? entry.isPinned,
+            isFavorite: current?.isFavorite ?? entry.isFavorite,
           }));
       }),
     [onUnreadChanged, entryId]
@@ -592,20 +593,22 @@ export function Toolbar({
             <Divider />
             {embeddingStartupState !== "disabled" && (
               <MenuItem
-                data-testid="pin-toggle"
-                disabled={!entry || isLibraryReadOnly || pinning}
+                data-testid="favorite-toggle"
+                disabled={!entry || isLibraryReadOnly || savingFavorite}
                 onClick={() => {
                   setShareAnchor(null);
                   if (!entry) return;
-                  if (entry.isPinned) void savePin(entry.id);
+                  if (entry.isFavorite) void saveFavorite(entry.id);
                   else {
-                    setPinError(undefined);
-                    setPinDialog({ id: entry.id, selection: topLevel });
+                    setFavoriteError(undefined);
+                    setFavoriteDialog({ id: entry.id, selection: topLevel });
                   }
                 }}
               >
-                <StarIcon filled={entry?.isPinned} className={css.MenuIcon} />
-                {entry?.isPinned ? "Remove from Favorites" : "Add to Favorites"}
+                <StarIcon filled={entry?.isFavorite} className={css.MenuIcon} />
+                {entry?.isFavorite
+                  ? "Remove from Favorites"
+                  : "Add to Favorites"}
               </MenuItem>
             )}
             <MenuItem
@@ -807,45 +810,52 @@ export function Toolbar({
 
           <Sheet
             kind="prompt"
-            open={embeddingStartupState !== "disabled" && pinDialog !== null}
+            open={
+              embeddingStartupState !== "disabled" && favoriteDialog !== null
+            }
             onClose={() => {
-              if (!pinInFlight.current) setPinDialog(null);
+              if (!favoriteInFlight.current) setFavoriteDialog(null);
             }}
-            aria-labelledby="article-shortcut-title"
+            aria-labelledby="article-favorite-title"
             transitionDuration={0}
             slotProps={{
               transition: { onExited: () => shareButtonRef.current?.focus() },
             }}
           >
-            {pinDialog && (
+            {favoriteDialog && (
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void savePin(pinDialog.id, pinDialog.selection);
+                  void saveFavorite(
+                    favoriteDialog.id,
+                    favoriteDialog.selection
+                  );
                 }}
               >
-                <DialogTitle id="article-shortcut-title">
+                <DialogTitle id="article-favorite-title">
                   Add to Favorites
                 </DialogTitle>
                 <DialogContent>
                   <DialogForm>
-                    {pinError && <Alert severity="error">{pinError}</Alert>}
-                    <ShortcutDestination
-                      value={pinDialog.selection}
+                    {favoriteError && (
+                      <Alert severity="error">{favoriteError}</Alert>
+                    )}
+                    <FavoriteDestination
+                      value={favoriteDialog.selection}
                       onChange={(selection) =>
-                        setPinDialog({ ...pinDialog, selection })
+                        setFavoriteDialog({ ...favoriteDialog, selection })
                       }
                       allowNone={false}
                       autoFocus
-                      disabled={pinning || isLibraryReadOnly}
+                      disabled={savingFavorite || isLibraryReadOnly}
                     />
                   </DialogForm>
                 </DialogContent>
                 <DialogActions>
                   <Button
                     data-testid="cancel"
-                    disabled={pinning}
-                    onClick={() => setPinDialog(null)}
+                    disabled={savingFavorite}
+                    onClick={() => setFavoriteDialog(null)}
                   >
                     Cancel
                   </Button>
@@ -853,7 +863,7 @@ export function Toolbar({
                     variant="primary"
                     data-testid="add"
                     type="submit"
-                    disabled={pinning || isLibraryReadOnly}
+                    disabled={savingFavorite || isLibraryReadOnly}
                   >
                     Add
                   </Button>

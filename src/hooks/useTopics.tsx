@@ -13,9 +13,9 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
   const {
     topics,
     hasLoaded = false,
-    pinnedTopicIds,
+    favoriteTopicIds,
     setTopics,
-    setTopicPinned,
+    setTopicFavorite,
   } = ctx;
 
   const platform = usePlatform();
@@ -88,8 +88,8 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
   return {
     topics,
     hasLoaded,
-    pinnedTopicIds,
-    setTopicPinned,
+    favoriteTopicIds,
+    setTopicFavorite,
     requestTopics,
     createTopic,
     saveTopic,

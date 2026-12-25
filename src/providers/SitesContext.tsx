@@ -4,7 +4,7 @@ import type { Site } from "../types";
 export type SitesContextType = {
   sites: Site[];
   hasLoaded?: boolean;
-  pinnedSites?: Site[];
+  favoriteSites?: Site[];
   refreshSites: () => Promise<void>;
 };
 

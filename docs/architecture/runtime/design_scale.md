@@ -58,7 +58,7 @@ fragment. The harness builds XML outside the timed intervals, calls the
 production parser once per document, and times the production conversion.
 A second conversion pass times ID construction, both empty-set scans, and
 vector cleanup separately. The measurements exclude filesystem I/O, Atom
-destruction, pin lookup, database work, and embedding. They are single runs
+destruction, favorite lookup, database work, and embedding. They are single runs
 and do not establish release-build or end-to-end recovery latency.
 
 | Feed layout                 | XML parse (s) | Production conversion (s) | Build IDs (s) | Scan both sets (s) | Drop IDs (s) |
@@ -73,9 +73,9 @@ cost. The separately timed ID pass can take longer than the production
 conversion because the measurements come from separate executions.
 
 Recovery and the feed embedding pipeline need the local ID, title, summary,
-and pin state to reconcile rows. The row projection also uses the feed URL as
+and favorite state to reconcile rows. The row projection also uses the feed URL as
 its source. Counts and members from the `Feed` value do not contribute to the row.
-Pin state comes from the library pin store. Since 0.18, recovery also compares
+Favorite state comes from the library favorites store. Since 0.18, recovery also compares
 Feed timestamps. The projected date lookup and index writes for Feeds without
 publisher dates are outside the measurements above and have not been measured at
 the design target. See [Feed timestamps](feed_refresh.md#feed-timestamps).
@@ -89,14 +89,14 @@ identity-repair path may reread a legacy file whose local ID needs stamping.
 
 | Option considered                         | Implementation and maintenance trade-off                                                                                                                                                                                                                                                                  |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Recovery-specific projection              | Makes the fields recovery consumes explicit. Reuse the Atom walk and share field extraction, or the recovery and listing paths can diverge on local IDs, self links, summaries, and pin projection.                                                                                                       |
+| Recovery-specific projection              | Makes the fields recovery consumes explicit. Reuse the Atom walk and share field extraction, or the recovery and listing paths can diverge on local IDs, self links, summaries, and favorite projection.                                                                                                  |
 | Shared conversion with conditional counts | Keeps field extraction and discovery shared. A fast path for two empty sets preserves the result at every caller and needs no new API. An explicit projection mode would express recovery intent but adds an option callers must select. Both retain the broad `Feed` result unless its type changes too. |
 | Retain the current conversion             | Requires no API or code changes. The link selection, URL normalization, hashing, and temporary ID allocations continue to scale with total stored memberships.                                                                                                                                            |
 
-Feed discovery now shares the Atom walk, metadata conversion, and pin projection.
+Feed discovery now shares the Atom walk, metadata conversion, and favorite projection.
 The feed list supplies a visitor that counts unread entries directly from each
-parsed feed. Recovery omits the visitor. Pin state comes from the same
-`pins.yaml` lookup for both callers. The timings above describe the baseline
+parsed feed. Recovery omits the visitor. Favorite state comes from the same
+`favorites.yaml` lookup for both callers. The timings above describe the baseline
 before this change.
 
 ## Article color query measurement
@@ -365,7 +365,7 @@ of a full-corpus transition, a hard process-memory ceiling, or latency under
 other storage, fragmentation, registry, document-size, or concurrent-work loads.
 Broad selections retain the existing cost of returning complete summary arrays.
 
-## Smart Folder shortcut counts
+## Smart Folder favorite counts
 
 Each count evaluates its folder in LanceDB
 (`crates/xaga-core/src/smart_folders.rs`, `evaluate`), and
@@ -398,7 +398,7 @@ LanceDB read them row by row for the rows a bitmap index selected: the Read stat
 and Color requests took 189.3 and 88.3 seconds. Evaluating the saved files instead
 took 496.0 seconds without criteria. The result does not establish a release-build
 time or the time of a folder with Topic criteria. Topic criteria then ran a vector
-query for each Topic; they now match the Topic IDs each row records. A pinned folder is counted one at a time, and each notification
+query for each Topic; they now match the Topic IDs each row records. A Smart Folder in Favorites is counted one at a time, and each notification
 schedules another count of every folder.
 
 In 0.30 the counts use expression filters through the Lance scanner, and the test
@@ -492,7 +492,7 @@ has the commands.
 
 ## Sidebar filter counts
 
-The [collection filter](../library/pins.md#collection-filter) shows a count beside every
+The [collection filter](../library/favorites.md#collection-filter) shows a count beside every
 collection: articles under All, or unread or Saved items. While the index is available,
 the Tag counts are requested under every choice, and the History counts under All and
 Saved.
@@ -511,7 +511,7 @@ and 200,000 annotations, of which 10,240 carry them. All 220,000 Tagged or
 annotation rows are Saved, and 10,000 Entries are unread.
 
 `count_entries` in `crates/xaga-core/src/library/reading_history.rs` counts every
-listed or pinned History period from the visits in memory. Under All it reads neither
+listed or favorite History period from the visits in memory. Under All it reads neither
 the index nor the article files. Under Saved it intersects the visits with the Saved
 IDs from one query. The `history_counts_at_design_scale` fixture has two million index
 rows, of which 50,000 are Saved, and 100,000 visited articles. Each has three visits,
@@ -549,7 +549,7 @@ visits.
 
 ## Library filter
 
-The [library filter](../library/pins.md#library-filter) sets a context query
+The [library filter](../library/favorites.md#library-filter) sets a context query
 that finds the matching items and that each Smart Folder query extends
 ([`match_library`](../../../crates/xaga-core/src/query/library_filter.rs)).
 The measurements are release builds on an Apple M1 Max with 32 GiB, on a
@@ -660,8 +660,8 @@ input, then saves that row by deleting and inserting it in two commits.
 
 Incremental recovery queues the ID of each Entry or Topic to correct and reads its
 file again when the message runs. Each corrected Entry therefore adds a read of its
-file, the tag registry, and the pin store. Each corrected Topic adds a read of its
-file and the pin store. This cost has not been measured. It grows with the number
+file, the tag registry, and the favorites store. Each corrected Topic adds a read of its
+file and the favorites store. This cost has not been measured. It grows with the number
 of corrected records, not with the size of the library.
 
 A targeted update can match the Entry by ID and by the checksum of the

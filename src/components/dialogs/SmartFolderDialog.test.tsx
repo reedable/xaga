@@ -13,11 +13,13 @@ import SmartFolderDialog from "./SmartFolderDialog";
 
 const state = vi.hoisted(() => ({
   readOnly: true,
-  tree: [] as import("../../pins").PinNode[],
-  setPin: vi.fn().mockResolvedValue(undefined),
-  organizePins: vi.fn().mockResolvedValue(undefined),
+  tree: [] as import("../../favorites").FavoriteNode[],
+  setFavorite: vi.fn().mockResolvedValue(undefined),
+  organizeFavorites: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../providers/PinsContext", () => ({ usePins: () => state }));
+vi.mock("../../providers/FavoritesContext", () => ({
+  useFavorites: () => state,
+}));
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => state.readOnly,
 }));
@@ -103,9 +105,9 @@ async function open(criteria: Partial<SmartFolderCriteria> = {}) {
         value={{
           topics,
           hasLoaded: true,
-          pinnedTopicIds: [],
+          favoriteTopicIds: [],
           setTopics: vi.fn(),
-          setTopicPinned: vi.fn(),
+          setTopicFavorite: vi.fn(),
         }}
       >
         <TagsContext value={{ tags, hasLoaded: true, unreadCount: null }}>
@@ -321,7 +323,7 @@ it("toggles colors with pressed swatch buttons", async () => {
 
 const destination = () =>
   document.querySelector<HTMLSelectElement>(
-    '[data-testid="shortcut-location"]'
+    '[data-testid="favorite-location"]'
   )!;
 
 it("moves the folder within Favorites from the Favorite destination, without offering No Favorite", async () => {
@@ -340,12 +342,12 @@ it("moves the folder within Favorites from the Favorite destination, without off
     destination().dispatchEvent(new Event("change", { bubbles: true }));
   });
   await save(editSmartFolder);
-  expect(state.organizePins).toHaveBeenCalledWith({
+  expect(state.organizeFavorites).toHaveBeenCalledWith({
     action: "move",
     node: { type: "smart-folder", id: "folder" },
     parent: "reading",
   });
-  expect(state.setPin).not.toHaveBeenCalled();
+  expect(state.setFavorite).not.toHaveBeenCalled();
   expect(setEditing).toHaveBeenCalledWith(undefined);
   await act(async () => root.unmount());
 });
@@ -354,23 +356,23 @@ it("does not move the folder when its destination is unchanged", async () => {
   state.tree = [{ type: "smart-folder", id: "folder" }];
   const { editSmartFolder, root } = await open();
   await save(editSmartFolder);
-  expect(state.organizePins).not.toHaveBeenCalled();
+  expect(state.organizeFavorites).not.toHaveBeenCalled();
   await act(async () => root.unmount());
 });
 
-it("deletes the folder through its shortcut and closes", async () => {
+it("deletes the folder through its favorite and closes", async () => {
   state.tree = [{ type: "smart-folder", id: "folder" }];
   const { setEditing, root } = await open();
   await act(async () =>
     document.querySelector<HTMLButtonElement>('[data-testid="delete"]')!.click()
   );
-  expect(state.setPin).not.toHaveBeenCalled();
+  expect(state.setFavorite).not.toHaveBeenCalled();
   await act(async () =>
     document
       .querySelector<HTMLButtonElement>('[data-testid="confirm-delete"]')!
       .click()
   );
-  expect(state.setPin).toHaveBeenCalledWith(
+  expect(state.setFavorite).toHaveBeenCalledWith(
     { type: "smart-folder", id: "folder" },
     false
   );
@@ -415,6 +417,6 @@ it("keeps Delete and the Favorite destination disabled in a read-only library", 
   await act(async () =>
     document.querySelector<HTMLButtonElement>('[data-testid="delete"]')!.click()
   );
-  expect(state.setPin).not.toHaveBeenCalled();
+  expect(state.setFavorite).not.toHaveBeenCalled();
   await act(async () => view.unmount());
 });

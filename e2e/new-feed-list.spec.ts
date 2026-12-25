@@ -15,7 +15,7 @@ async function addFeed(page: import("@playwright/test").Page) {
   const dialog = page.getByRole("dialog").filter({ hasText: "Add Feed" });
   await control(dialog, "textbox", "feed-url").fill(additionalFeedUrl);
   await control(dialog, "textbox", "collection-name").fill("A workshop");
-  await control(dialog, "combobox", "shortcut-location").selectOption("root");
+  await control(dialog, "combobox", "favorite-location").selectOption("root");
   await control(dialog, "button", "add").click();
   await expect(dialog).not.toBeVisible();
 }

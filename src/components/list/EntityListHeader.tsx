@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
-import { pinKey } from "../../pins";
-import { type ShortcutNode } from "../../utils/projectPinTree";
+import { favoriteKey } from "../../favorites";
+import { type ResolvedFavoriteNode } from "../../utils/projectFavoriteTree";
 import {
   Collapse,
   Fade,
@@ -16,7 +16,7 @@ import { IconButton } from "../controls/IconButton";
 import { SHORTCUTS, TRASH } from "../../Shortcuts";
 import { isEntry, isTopic } from "../../types";
 import cx from "../../utils/cx";
-import MissingShortcutsButton from "../sidebar/MissingShortcutsButton";
+import MissingFavoritesButton from "../sidebar/MissingFavoritesButton";
 import SidebarAddControl, {
   type AddActions,
 } from "../sidebar/SidebarAddControl";
@@ -33,7 +33,7 @@ import {
   TagIcon,
   TopicIcon,
   TrashIcon,
-  shortcutIcon,
+  favoriteIcon,
 } from "../collectionIcons";
 import Dropdown from "../Dropdown";
 import { GearIcon } from "../icons/GearIcon";
@@ -96,10 +96,10 @@ export function EntityListHeader({
     refreshSpin,
     loadingFeeds,
     handleRefresh,
-    shortcutHierarchy,
+    favoriteHierarchy,
     articleScopeId,
     articleOptions,
-    shortcutTargets,
+    resolvedFavorites,
     topics,
     feeds,
     tagOptions,
@@ -108,7 +108,7 @@ export function EntityListHeader({
     renaming,
     tags,
     siteOptions,
-    missingPins,
+    missingFavorites,
     historyPeriod,
     historyOptions,
     topicSort,
@@ -158,27 +158,27 @@ export function EntityListHeader({
     </ToolbarButtonGroup>
   );
 
-  function shortcutOptions(
-    nodes: ShortcutNode[],
+  function favoriteOptions(
+    nodes: ResolvedFavoriteNode[],
     depth = 0
   ): React.ReactNode[] {
     return nodes.flatMap((node): React.ReactNode[] => {
-      const key = pinKey(node.reference);
+      const key = favoriteKey(node.reference);
       if (!node.children) {
         return [
           <MenuItem
-            key={`pin:${key}`}
-            value={`pin:${key}`}
+            key={`favorite:${key}`}
+            value={`favorite:${key}`}
             disabled={!node.target}
             style={indent(depth)}
           >
-            {withIcon(node.target ? shortcutIcon(node.target) : MissingIcon)}
+            {withIcon(node.target ? favoriteIcon(node.target) : MissingIcon)}
             {node.title}
           </MenuItem>,
         ];
       }
       const children = node.children.length
-        ? shortcutOptions(node.children, depth + 1)
+        ? favoriteOptions(node.children, depth + 1)
         : [
             <MenuItem key={`empty:${key}`} disabled style={indent(depth + 1)}>
               No Favorites in Folder
@@ -288,7 +288,7 @@ export function EntityListHeader({
                   {title}
                 </MenuItem>
               ))}
-              {indexing && shortcutOptions(shortcutHierarchy)}
+              {indexing && favoriteOptions(favoriteHierarchy)}
               {articleScopeId &&
                 !articleOptions.some(
                   (entry) => entry.id === articleScopeId
@@ -301,7 +301,7 @@ export function EntityListHeader({
                 articleOptions
                   .filter(
                     (entry) =>
-                      !shortcutTargets.some(
+                      !resolvedFavorites.some(
                         (target) => isEntry(target) && target.id === entry.id
                       )
                   )
@@ -375,7 +375,7 @@ export function EntityListHeader({
             {menuTag && (
               <TagActions key={menuTag.id} tag={menuTag} rowMenu={tagMenu} />
             )}
-            {indexing && <MissingShortcutsButton targets={missingPins} />}
+            {indexing && <MissingFavoritesButton targets={missingFavorites} />}
           </div>
         </Collapse>
 

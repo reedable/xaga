@@ -32,7 +32,7 @@ function article(
     url: "https://example.org",
     createdAt: "2026-10-29",
 
-    isPinned: false,
+    isFavorite: false,
     content,
     annotations,
   };

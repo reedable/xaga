@@ -102,8 +102,8 @@ pub trait Countable {
     fn unread_count(&self) -> usize;
     fn saved_count(&self) -> usize;
 }
-pub trait Pinnable: ManagedEntity {
-    fn is_pinned(&self) -> bool;
+pub trait Favoritable: ManagedEntity {
+    fn is_favorite(&self) -> bool;
 }
 pub trait Colorable: ManagedEntity {
     fn color(&self) -> Option<&str>;
@@ -215,7 +215,7 @@ pub struct Entry {
     pub updated_at: Option<String>,
     pub summary: Option<String>,
     pub is_unread: bool,
-    pub is_pinned: bool,
+    pub is_favorite: bool,
     /// The bookmark color (from `Colorable`); `None` when uncolored.
     pub color: Option<String>,
 }
@@ -307,7 +307,7 @@ impl Entry {
         entry.serialize_field("summary", &self.summary)?;
         entry.serialize_field("is_unread", &self.is_unread)?;
         entry.serialize_field("is_trashed", &self.is_trashed)?;
-        entry.serialize_field("is_pinned", &self.is_pinned)?;
+        entry.serialize_field("is_favorite", &self.is_favorite)?;
         entry.serialize_field("color", &self.color)?;
         entry.serialize_field("effective_at", &effective_at(self))?;
         entry.end()
@@ -344,9 +344,9 @@ impl WebResource for Entry {
         &self.url
     }
 }
-impl Pinnable for Entry {
-    fn is_pinned(&self) -> bool {
-        self.is_pinned
+impl Favoritable for Entry {
+    fn is_favorite(&self) -> bool {
+        self.is_favorite
     }
 }
 impl Colorable for Entry {
@@ -376,7 +376,7 @@ pub struct Feed {
     pub created_at: String,
     pub updated_at: Option<String>,
     pub summary: Option<String>,
-    pub is_pinned: bool,
+    pub is_favorite: bool,
     pub entry_count: usize,
     pub unread_count: usize,
     pub saved_count: usize,
@@ -423,9 +423,9 @@ impl Countable for Feed {
         self.saved_count
     }
 }
-impl Pinnable for Feed {
-    fn is_pinned(&self) -> bool {
-        self.is_pinned
+impl Favoritable for Feed {
+    fn is_favorite(&self) -> bool {
+        self.is_favorite
     }
 }
 
@@ -439,7 +439,7 @@ pub struct Topic {
     pub updated_at: Option<String>,
     pub summary: Option<String>,
     pub threshold: Option<f32>,
-    pub is_pinned: bool,
+    pub is_favorite: bool,
     pub entry_count: usize,
     pub unread_count: usize,
     pub saved_count: usize,
@@ -477,9 +477,9 @@ impl Countable for Topic {
         self.saved_count
     }
 }
-impl Pinnable for Topic {
-    fn is_pinned(&self) -> bool {
-        self.is_pinned
+impl Favoritable for Topic {
+    fn is_favorite(&self) -> bool {
+        self.is_favorite
     }
 }
 
@@ -673,7 +673,7 @@ mod effective_date_tests {
             updated_at: updated.map(str::to_owned),
             summary: None,
             is_unread: true,
-            is_pinned: false,
+            is_favorite: false,
             color: None,
             tags: TagValues::Unknown,
         }
@@ -764,7 +764,7 @@ mod effective_date_tests {
             created_at: "2026-12-23T00:00:00Z".into(),
             url: "https://example.org".into(),
             is_unread: false,
-            is_pinned: false,
+            is_favorite: false,
             reference: Some("parent".into()),
             color: Some("red".into()),
             published_at: None,

@@ -622,7 +622,7 @@ mod tests {
             entities: Vec::new(),
             feeds: vec![],
             is_unread,
-            is_pinned: false,
+            is_favorite: false,
             is_trashed,
             vector: None,
         }

@@ -366,7 +366,7 @@ mod tests {
             summary: summary.to_string(),
             tags: tags.iter().map(ToString::to_string).collect(),
             is_unread: kind == Kind::Entry,
-            is_pinned: false,
+            is_favorite: false,
             is_trashed: false,
             topics: vec![],
             entities: vec![],

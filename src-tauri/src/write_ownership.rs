@@ -83,8 +83,8 @@ fn publish(app: &tauri::AppHandle) {
     if let Err(error) = crate::library_menu::update_imports(app, writable) {
         log::warn!("update import menu: {error}");
     }
-    if let Err(error) = crate::shortcuts_menu::set_visible(app, state.document_indexing()) {
-        log::warn!("update Shortcuts menu: {error}");
+    if let Err(error) = crate::favorites_menu::set_visible(app, state.document_indexing()) {
+        log::warn!("update Favorites menu: {error}");
     }
     crate::events::emit_domain(
         app,

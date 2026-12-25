@@ -42,7 +42,7 @@ pub struct StatePatch {
     pub is_unread: Option<bool>,
     /// `None` leaves color unchanged; `Some(None)` removes the marking.
     pub color: Option<Option<String>>,
-    pub is_pinned: Option<bool>,
+    pub is_favorite: Option<bool>,
 }
 
 /// The unit of work for the embedding service: a semantic action plus (where
@@ -1414,7 +1414,7 @@ async fn handle_job(
                 &entity.id,
                 state.is_unread,
                 state.color,
-                state.is_pinned,
+                state.is_favorite,
                 &events.unread,
                 &events.bookmarked,
             )

@@ -27,13 +27,13 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
     refreshingRef,
     refreshAbortRef,
     feeds,
-    pinnedFeedIds,
+    favoriteFeedIds,
     setError,
     setLoading,
     setLoadingSet,
     setRefreshing,
     setFeeds,
-    setFeedPinned,
+    setFeedFavorite,
   } = context;
 
   const platform = usePlatform();
@@ -155,12 +155,12 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
     loadingFeedIds,
     refreshing,
     feeds,
-    pinnedFeedIds,
+    favoriteFeedIds,
     requestFeeds,
     refreshAllFeeds,
     addFeed,
     updateFeedSettings,
     deleteFeed,
-    setFeedPinned,
+    setFeedFavorite,
   };
 }

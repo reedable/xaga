@@ -541,7 +541,7 @@ pub(super) fn initialize(
         let _ = main.show();
     }
 
-    shortcuts_menu::set_visible(app.handle(), document_indexing)?;
+    favorites_menu::set_visible(app.handle(), document_indexing)?;
     start_document_indexing(app.handle(), settings_path);
 
     // Logging is installed in every build so recovery and startup diagnostics are captured.

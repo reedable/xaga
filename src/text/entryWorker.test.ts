@@ -186,7 +186,7 @@ describe("processEntry — no fetchable markup survives ingestion", () => {
 // Rust's `is_remote` matches an `http`/`https` prefix, so a relative or
 // protocol-relative `src` that reached it unresolved would be left in the body
 // verbatim and fetch at render. Readability resolves against the injected
-// `<base>` before that, and this pins it.
+// `<base>` before that, and this favorites it.
 describe("processEntry — src shapes arrive absolute", () => {
   it.each([
     ["protocol-relative", "//cdn.test/a.png", "https://cdn.test/a.png"],

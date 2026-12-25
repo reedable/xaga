@@ -10,7 +10,7 @@ import ExpandedListContext, { type ListType } from "./ExpandedListContext";
 
 // View state, persisted client-side (IndexedDB) — not a backend user setting.
 const STORAGE_KEY = "sidebar.expandedList";
-const DEFAULT_EXPANDED: ListType = "SHORTCUTS";
+const DEFAULT_EXPANDED: ListType = "FAVORITES";
 
 /**
  * Single shared source for which sidebar section is expanded. Reads the persisted
@@ -24,9 +24,13 @@ export function ExpandedListProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    getViewState<ListType | null>(STORAGE_KEY)
+    getViewState<ListType | "SHORTCUTS" | null>(STORAGE_KEY)
       .then((value) => {
-        if (!cancelled) setExpandedListState(value ?? DEFAULT_EXPANDED);
+        if (cancelled) return;
+        // Versions before 0.33 saved Favorites as "SHORTCUTS".
+        setExpandedListState(
+          !value || value === "SHORTCUTS" ? DEFAULT_EXPANDED : value
+        );
       })
       .catch(console.error);
     return () => {

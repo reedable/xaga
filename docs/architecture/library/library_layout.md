@@ -11,7 +11,7 @@ Library/
 │   ├── library.yaml
 │   ├── favicons/
 │   ├── feeds/
-│   ├── pins.yaml
+│   ├── favorites.yaml
 │   ├── smart-folders.json
 │   ├── smart-folder-journal.json
 │   ├── tags.yaml
@@ -82,7 +82,7 @@ keep their original locations and references. Back up `trash/` and
 
 Each pending operation records the affected article before moving or deleting
 files. A completed move or restore removes its journal record. Empty Trash
-commits Feed suppression and removes saved Topic and pin references before
+commits Feed suppression and removes saved Topic and favorite references before
 removing the article files, then removes the article's image directory. Each
 store update uses its existing writer lane. Writable startup resumes pending
 work before indexing. LanceDB retains article and annotation rows while their
@@ -101,11 +101,11 @@ through these storage contracts:
   read. Writers omit read state rather than persisting false. Collection unread
   counts aggregate member Entry booleans.
 - **Topic `.md` files** store the Topic summary and similarity threshold. Older files can retain manual references used by the 0.26 upgrade.
-- **Pins** are owned by the library's ordered `pins.yaml` store of typed target
+- **Favorites** are owned by the library's ordered `favorites.yaml` store of typed target
   references. Feed categories, Topic/article tags, and LanceDB rows do not own
-  membership. Displayed pin state resolves central references against current
-  targets; unavailable references remain stored until explicitly unpinned.
-  See the [pin-store contract](pins.md).
+  membership. Displayed favorite state resolves central references against current
+  targets; unavailable references remain stored until explicitly removed.
+  See the [favorites store contract](favorites.md).
 - **`library.yaml`** owns each library’s completed major/minor version and any
   pending migration target, as well as the library’s document indexing preference. Core owns the file API; an application version is a
   runtime input for comparison, never a replacement for reading the selected
@@ -116,7 +116,7 @@ through these storage contracts:
 - **`smart-folders.json`** owns Smart Folder identities, user names, and criteria.
   Members, unread counts and Saved counts are derived from the current library.
   `smart-folder-journal.json` holds an unfinished creation or removal; see
-  [Smart Folder shortcuts](pins.md#smart-folder-shortcuts-024).
+  [Smart Folder favorites](favorites.md#smart-folder-favorites-024).
 - **`metadata/reading-history/`** owns recorded visits and saved Back/Forward
   destinations. Back it up with the visible library directories. `visits.log` holds
   the visits; see [Reading History](#reading-history). Navigation records use saved identities and
@@ -151,7 +151,7 @@ of its new articles; removing a Feed sends none. The embedding service then
 adds the Feed to the rows that joined and removes it from the rows that left.
 Each recovery reads every `.atom` and corrects the rows that differ, unless a
 Feed file could not be read. A row whose list was never filled reads as null;
-the [library filter](pins.md#library-filter) then reads the Feed files. An
+the [library filter](favorites.md#library-filter) then reads the Feed files. An
 article whose row is first written after its Feed's last write, such as one
 restored outside Xaga, gets its Feeds at that Feed's next refresh or the next
 recovery.

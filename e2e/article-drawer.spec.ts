@@ -8,7 +8,7 @@ import {
   articleButton,
   reader,
   control,
-  addArticleShortcut,
+  addArticleFavorite,
   chooseLibraryTag,
 } from "./fixtures";
 
@@ -262,12 +262,12 @@ test("backdrop dismissal and virtualized focus return retain the reader", async 
   await expect(page.getByTestId("entity-list-header")).toBeFocused();
 });
 
-test("annotation and article-shortcut activation reopen content in the current presentation", async ({
+test("annotation and article-favorite activation reopen content in the current presentation", async ({
   page,
 }) => {
   await startCapture(page);
   await openArticle(page, garden);
-  await addArticleShortcut(page);
+  await addArticleFavorite(page);
   await selectFilter(page, "all");
   const annotation = page.getByRole("button", {
     name: /^Begin with one question/,

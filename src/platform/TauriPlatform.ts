@@ -40,7 +40,7 @@ import {
   toAnyEmbeddedEntity,
   tagSchema,
   tagSnapshotSchema,
-  PinsSchema,
+  FavoritesSchema,
   AnnotationReplacementSchema,
   CollectionFilterSchema,
   HistoryCountsSchema,
@@ -62,12 +62,12 @@ import type {
   TagSnapshot,
 } from "../domain";
 import type {
-  PinTarget,
-  PinNode,
-  PinEdit,
-  PinChange,
-  ShortcutMenuItem,
-} from "../pins";
+  FavoriteTarget,
+  FavoriteNode,
+  FavoriteEdit,
+  FavoriteChange,
+  FavoriteMenuItem,
+} from "../favorites";
 import type { ImageRecovery } from "../text/imageReferences";
 import { errorCode, type AppError as SerializedAppError } from "./errors";
 import { emitDocumentConflict } from "../events/documentConflict";
@@ -827,14 +827,14 @@ export class TauriPlatform implements Platform {
     return ArticleSchema.transform(toArticle).parse(result);
   }
 
-  async setEntryPinned(id: string, pinned: boolean): Promise<Entry> {
-    const result = await invoke("set_entry_pinned", { id, pinned });
+  async setEntryFavorite(id: string, favorited: boolean): Promise<Entry> {
+    const result = await invoke("set_entry_favorite", { id, favorited });
     return EntrySchema.transform(toEntry).parse(result);
   }
 
-  async listPinnedEntries(signal: AbortSignal): Promise<Entry[]> {
+  async listFavoriteEntries(signal: AbortSignal): Promise<Entry[]> {
     const result = await decorate(invoke).with(abortable, { signal })<unknown>(
-      "list_pinned_entries"
+      "list_favorite_entries"
     );
     return EntriesSchema.parse(result);
   }
@@ -871,8 +871,10 @@ export class TauriPlatform implements Platform {
     return z.array(z.string()).parse(result);
   }
 
-  onEntryPinChanged(callback: (entry: Entry) => void): Promise<UnlistenFn> {
-    const name: DomainEvent = "entry-pin:changed";
+  onEntryFavoriteChanged(
+    callback: (entry: Entry) => void
+  ): Promise<UnlistenFn> {
+    const name: DomainEvent = "entry-favorite:changed";
     return listen<unknown>(name, (event) => {
       const result = parseNativePayload(
         name,
@@ -953,7 +955,7 @@ export class TauriPlatform implements Platform {
   // "Frontend type branding (`__kind`)".
   async createArticle(
     signal: AbortSignal,
-    article: Omit<Article, "id" | "createdAt" | "__kind" | "isPinned">,
+    article: Omit<Article, "id" | "createdAt" | "__kind" | "isFavorite">,
     imageData: Record<string, string> = {},
     diagnosticId?: string
   ): Promise<Article> {
@@ -1642,12 +1644,12 @@ export class TauriPlatform implements Platform {
     return listen(name, listener);
   }
 
-  setShortcutsMenu(items: ShortcutMenuItem[]): Promise<void> {
-    return invoke("set_shortcuts_menu", { items });
+  setFavoritesMenu(items: FavoriteMenuItem[]): Promise<void> {
+    return invoke("set_favorites_menu", { items });
   }
 
-  onShortcutMenuSelected(callback: (key: string) => void): Promise<UnlistenFn> {
-    const name: AppEvent = "menu:shortcut";
+  onFavoriteMenuSelected(callback: (key: string) => void): Promise<UnlistenFn> {
+    const name: AppEvent = "menu:favorite";
     return listen<string>(name, (event) => callback(event.payload));
   }
 
@@ -1844,37 +1846,38 @@ export class TauriPlatform implements Platform {
     );
   }
 
-  async listPins(signal: AbortSignal): Promise<PinNode[]> {
-    const result = await invoke("list_pins");
+  async listFavorites(signal: AbortSignal): Promise<FavoriteNode[]> {
+    const result = await invoke("list_favorites");
     signal.throwIfAborted();
-    return PinsSchema.parse(result).pins;
+    return FavoritesSchema.parse(result).favorites;
   }
 
-  organizePins(edit: PinEdit): Promise<void> {
-    return invoke("organize_pins", { edit });
+  organizeFavorites(edit: FavoriteEdit): Promise<void> {
+    return invoke("organize_favorites", { edit });
   }
 
-  setPin(
-    target: PinTarget,
-    pinned: boolean,
-    placement?: import("../pins").PinPlacement
+  setFavorite(
+    target: FavoriteTarget,
+    favorited: boolean,
+    placement?: import("../favorites").FavoritePlacement
   ): Promise<void> {
-    return invoke("set_pin", {
+    return invoke("set_favorite", {
       target,
-      pinned,
+      favorited,
       ...(placement && { placement }),
     });
   }
 
-  async onPinChanged(
-    callback: (change: PinChange) => void
+  async onFavoriteChanged(
+    callback: (change: FavoriteChange) => void
   ): Promise<UnlistenFn> {
-    const stop = await listen<PinChange>("pin:changed", (event) =>
+    const stop = await listen<FavoriteChange>("favorite:changed", (event) =>
       callback(event.payload)
     );
     try {
-      const organized = await listen<PinEdit>("pins:organized", (event) =>
-        callback({ edit: event.payload })
+      const organized = await listen<FavoriteEdit>(
+        "favorites:organized",
+        (event) => callback({ edit: event.payload })
       );
       return () => {
         stop();
@@ -1886,18 +1889,18 @@ export class TauriPlatform implements Platform {
     }
   }
 
-  setFeedPinned(id: string, pinned: boolean): Promise<void> {
+  setFeedFavorite(id: string, favorited: boolean): Promise<void> {
     return decorate(invoke).with(logged, {
       logger,
-      name: "set_feed_pinned",
-    })<void>("set_feed_pinned", { id, pinned });
+      name: "set_feed_favorite",
+    })<void>("set_feed_favorite", { id, favorited });
   }
 
-  setTopicPinned(id: string, pinned: boolean): Promise<void> {
+  setTopicFavorite(id: string, favorited: boolean): Promise<void> {
     return decorate(invoke).with(logged, {
       logger,
-      name: "set_topic_pinned",
-    })<void>("set_topic_pinned", { id, pinned });
+      name: "set_topic_favorite",
+    })<void>("set_topic_favorite", { id, favorited });
   }
 
   getPublisherJavascriptAllowed(): Promise<boolean> {

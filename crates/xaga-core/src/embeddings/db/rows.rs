@@ -69,7 +69,7 @@ pub(crate) type ListChange<'a> = &'a (dyn Fn(&str, &[String]) -> Vec<String> + S
 #[derive(Default)]
 pub(crate) struct RowUpdate<'a> {
     pub(crate) is_unread: Option<bool>,
-    pub(crate) is_pinned: Option<bool>,
+    pub(crate) is_favorite: Option<bool>,
     pub(crate) is_trashed: Option<bool>,
     pub(crate) color: Option<&'a str>,
     pub(crate) tags: Option<TagChange<'a>>,
@@ -218,7 +218,7 @@ async fn merge(
         .collect();
     for (name, value) in [
         ("is_unread", update.is_unread),
-        ("is_pinned", update.is_pinned),
+        (super::schema::FAVORITE_COLUMN, update.is_favorite),
         ("is_trashed", update.is_trashed),
     ] {
         if let Some(value) = value {
