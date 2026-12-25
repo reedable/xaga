@@ -60,7 +60,7 @@ async fn repair_embeddings<S: RepairSink>(
     let favorite_ids = db.favorite_ids(Kind::Entry).await?;
     let favorite_topics = db.favorite_ids(Kind::Topic).await?;
     let favorite_feeds = db.favorite_ids(Kind::Feed).await?;
-    let db_meta = db.list_entries_meta().await?; // id → (checksum, reference, has_vector, kind, entities, is_unread)
+    let db_meta = db.list_entries_meta().await?;
 
     // Embedding is needed when the row is absent, its content changed, or its vector is missing.
     let needs_embedding = |id: &str, cksum: &str| -> bool {

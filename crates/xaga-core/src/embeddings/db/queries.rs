@@ -2,6 +2,33 @@ use super::filter::{self, Filter};
 use super::rows;
 use super::*;
 
+/// A row's metadata, as recovery compares it with the library files: checksum, reference,
+/// whether it has a vector, kind, items, unread state, color and Tag IDs. `reference` is
+/// the parent article of an annotation row and empty for other rows. `items` lists the
+/// annotations recorded for an Entry row.
+pub(crate) type EntryMeta = (
+    String,
+    String,
+    bool,
+    String,
+    Vec<String>,
+    bool,
+    String,
+    Vec<String>,
+);
+
+/// The columns [`EntryMeta`] is built from.
+const META_COLUMNS: [&str; 8] = [
+    "id",
+    "checksum",
+    "reference",
+    "kind",
+    "items",
+    "is_unread",
+    "color",
+    "tags",
+];
+
 /// Tag IDs reach LanceDB only as canonical version 4 UUIDs.
 fn validate_tag_ids(ids: &[String]) -> Result<(), EmbeddingsError> {
     for id in ids {
@@ -847,44 +874,50 @@ impl EmbeddingsDb {
         })
     }
 
-    /// Returns a map of `id → (checksum, reference, has_vector, kind)` for every row.
-    /// `reference` is non-empty only for annotation rows (it holds the parent article ID).
-    /// `has_vector` is false for rows inserted before their embedding was computed.
-    /// `kind` is the row-kind discriminator ("entry" | "annotation" | "topic" | "feed").
-    /// Used by recovery to determine which files need (re-)embedding.
-    /// Returns `id → (checksum, reference, has_vector, kind, entities, is_unread)` for every row, in one full scan.
-    /// `entities` is the row's membership list — for entry rows, the recorded annotation membership that
-    /// recovery diffs against the `.md` to gate the annotation reconcile without a per-entry query.
+    /// Returns every row's [`EntryMeta`] by ID, for recovery to compare with the library files.
+    /// Reads no vector values into the result: one query reads the metadata and another finds
+    /// the rows without a vector. Both read one table version, so a write between them cannot
+    /// make a row without a vector look embedded.
     pub(crate) async fn list_entries_meta(
         &self,
-    ) -> Result<
-        HashMap<
-            String,
-            (
-                String,
-                String,
-                bool,
-                String,
-                Vec<String>,
-                bool,
-                String,
-                Vec<String>,
-            ),
-        >,
-        EmbeddingsError,
-    > {
-        let batches: Vec<RecordBatch> = self
-            .table
-            .query()
-            .execute()
-            .await?
-            .try_collect()
-            .await
-            .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
+    ) -> Result<HashMap<String, EntryMeta>, EmbeddingsError> {
+        let snapshot = rows::snapshot(&self.table).await?;
+        let batches = Self::meta_batches(&snapshot).await?;
+        let pending = Self::pending_ids(&snapshot).await?;
+        Ok(Self::entries_meta(&batches, &pending))
+    }
 
+    /// The IDs of the rows whose embedding has not been computed.
+    pub(super) async fn pending_ids(
+        snapshot: &lance::Dataset,
+    ) -> Result<HashSet<String>, EmbeddingsError> {
+        let batches = rows::scan(snapshot, &["id"], Some(filter::lacks_vector())).await?;
+        Ok(batches
+            .iter()
+            .filter_map(|batch| batch.column_by_name("id"))
+            .filter_map(|column| column.as_any().downcast_ref::<StringArray>())
+            .flat_map(|ids| ids.iter().flatten().map(str::to_owned))
+            .collect())
+    }
+
+    pub(super) async fn meta_batches(
+        snapshot: &lance::Dataset,
+    ) -> Result<Vec<RecordBatch>, EmbeddingsError> {
+        // A table created before a column existed reads it as empty.
+        let columns: Vec<&str> = META_COLUMNS
+            .into_iter()
+            .filter(|name| snapshot.schema().field(name).is_some())
+            .collect();
+        Ok(rows::scan(snapshot, &columns, None).await?)
+    }
+
+    pub(super) fn entries_meta(
+        batches: &[RecordBatch],
+        pending: &HashSet<String>,
+    ) -> HashMap<String, EntryMeta> {
         let mut map = HashMap::new();
 
-        for batch in &batches {
+        for batch in batches {
             let ids = batch
                 .column_by_name("id")
                 .and_then(|c| c.as_any().downcast_ref::<StringArray>());
@@ -896,10 +929,6 @@ impl EmbeddingsDb {
             let references = batch
                 .column_by_name("reference")
                 .and_then(|c| c.as_any().downcast_ref::<StringArray>());
-
-            let vectors = batch
-                .column_by_name("vector")
-                .and_then(|c| c.as_any().downcast_ref::<FixedSizeListArray>());
 
             let kinds = batch
                 .column_by_name("kind")
@@ -921,7 +950,7 @@ impl EmbeddingsDb {
             if let (Some(ids), Some(checksums)) = (ids, checksums) {
                 for i in 0..batch.num_rows() {
                     let reference = references.map_or(String::new(), |a| a.value(i).to_string());
-                    let has_vector = vectors.map_or(false, |v| !v.is_null(i));
+                    let has_vector = !pending.contains(ids.value(i));
                     let kind = kinds.map_or(String::new(), |a| a.value(i).to_string());
                     let entity_ids = entities
                         .filter(|a| !a.is_null(i))
@@ -962,7 +991,7 @@ impl EmbeddingsDb {
             }
         }
 
-        Ok(map)
+        map
     }
 
     /// Returns a map of `id → checksum` for all annotation rows belonging to `article_id`.

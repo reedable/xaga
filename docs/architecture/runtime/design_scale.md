@@ -444,48 +444,48 @@ rows; the estimates span a linear extrapolation and one following the growth fro
 ## Recovery metadata read
 
 Recovery builds a map of every index row before it walks the library files
-(`crates/xaga-core/src/embeddings/db/queries.rs`, `list_entries_meta`). Its query
-returns every column, including the vectors, although the map records only whether
-a row has one.
+(`crates/xaga-core/src/embeddings/db/queries.rs`, `list_entries_meta`). The map
+records only whether a row has a vector. One query reads the metadata columns and a
+second finds the IDs of the rows without a vector. Both read the same version of the
+table, so a write between them cannot make a row without a vector look embedded.
 
-The `recovery_metadata_at_design_scale` test compares that query with two others
-that give the same map. One query adds `vector IS NOT NULL` to the metadata columns.
-The two-query read selects the metadata columns, then the IDs of the rows without a
-vector. In the synthetic table, 89% of rows are Entries, 10% are annotations, and 1%
-are Feeds and Topics; 2% of rows have no vector.
+The `recovery_metadata_at_design_scale` test compares that read with two single
+queries that give the same map: one returns every column, as recovery did
+before, and one adds `vector IS NOT NULL` to the metadata columns. In the synthetic
+table, 89% of rows are Entries, 10% are annotations, and 1% are Feeds and Topics; 2%
+of rows have no vector.
 
 Release builds on an Apple M1 Max with macOS 27.2.1 measured these medians. Each
-memory sample is the peak physical footprint of its own process. The single
-projection peaked during the query; the other reads peaked once the map was built,
-with the query results still in memory:
+memory sample is the peak physical footprint of its own process. Each time is from 30
+rounds that ran the three reads in turn, and includes building the map:
 
-| Rows    | Read           | Runs | Peak memory | Query results held |
-| ------- | -------------- | ---: | ----------: | -----------------: |
-| 100,000 | Every column   |   30 |     462 MiB |            375 MiB |
-| 100,000 | One projection |   30 |     300 MiB |             91 MiB |
-| 100,000 | Two queries    |   30 |     260 MiB |             18 MiB |
-| 400,000 | Every column   |    5 |   1,484 MiB |          1,491 MiB |
-| 400,000 | Two queries    |    5 |     677 MiB |             74 MiB |
+| Rows    | Read           | Memory runs | Peak memory |   Time |
+| ------- | -------------- | ----------: | ----------: | -----: |
+| 100,000 | Every column   |          10 |     463 MiB |  61 ms |
+| 100,000 | One projection |          30 |     300 MiB | 155 ms |
+| 100,000 | Two queries    |          10 |     262 MiB |  65 ms |
+| 400,000 | Every column   |           5 |   1,479 MiB | 276 ms |
+| 400,000 | One projection |           – |           – | 671 ms |
+| 400,000 | Two queries    |           5 |     675 MiB | 302 ms |
 
-The size of the query results is the sum over batches, which counts a buffer that
-batches share more than once.
+The memory of the single projection is from an earlier run on the same table. Other
+work was running on the machine, and the times of one read varied by up to a factor of
+two. In an earlier run at 400,000 rows, two queries were slightly faster than every
+column, so the times show no clear difference between those two.
 
-Reading only the metadata columns, without vector presence, peaked at 91 MiB and
-339 MiB. Finding the rows without a vector therefore added about 170 MiB at 100,000
-rows and 340 MiB at 400,000.
-
-At 100,000 rows, 30 rounds that ran each read in turn took a median of 136 ms with
-every column, 231 ms with one projection, and 186 ms with two queries, including
-building the map. Other work was running on the machine and the samples varied by
-more than a factor of two. At 400,000 rows, on a quieter machine, every column and
-two queries each took about 0.25 seconds.
+Finding the rows without a vector still reads the vectors, and adds temporary memory:
+about 170 MiB at 100,000 rows and 340 MiB at 400,000. Decoding 8,192 rows at a time,
+Lance's default, raised the peak of the two queries to 326 MiB and 788 MiB. The scan
+therefore decodes 1,024 rows at a time, as LanceDB's own queries do
+(`crates/xaga-core/src/embeddings/db/rows.rs`, `SCAN_BATCH_ROWS`).
 
 At two million rows, extrapolation gives a peak of about 6.8 GiB with every column and
 2.0–2.8 GiB with two queries. The first figure and the upper end of the second
 continue the growth between the two measured sizes. The lower end assumes that
 finding the rows without a vector adds no more memory than at 400,000 rows. No size
 above 400,000 rows was measured. The figures exclude the rest of recovery, such as
-the file walk, and libraries with more tags or annotations on each Entry.
+the file walk, and libraries with more tags or annotations on each Entry. The map
+itself still grows with the table.
 
 [Design-scale benchmarks](../../development/verification.md#design-scale-benchmarks)
 has the commands.

@@ -243,6 +243,10 @@ pub(crate) fn has_vector() -> Filter {
     Filter(col("vector").is_not_null())
 }
 
+pub(crate) fn lacks_vector() -> Filter {
+    Filter(col("vector").is_null())
+}
+
 pub(crate) fn has_legacy_tag(tag: &str) -> Filter {
     Filter(datafusion_functions_nested::expr_fn::array_has(
         col("tags"),

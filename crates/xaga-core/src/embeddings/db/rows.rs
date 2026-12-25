@@ -10,6 +10,7 @@ use arrow_array::{
 };
 use arrow_schema::{Field, Schema};
 use futures::TryStreamExt;
+use lance::Dataset;
 use lancedb::query::{ExecutableQuery, QueryBase, Select};
 
 use super::filter::Filter;
@@ -19,6 +20,10 @@ use crate::types::Kind;
 pub(crate) const UPDATE_BATCH_ROWS: usize = 1024;
 /// Rows a single `merge_insert` updates when a write covers the whole table.
 pub(crate) const BULK_UPDATE_BATCH_ROWS: usize = 8192;
+
+/// Rows a snapshot scan decodes at a time, as LanceDB's own queries do. Lance's default,
+/// 8192, holds more vectors in memory at once when the filter reads them.
+const SCAN_BATCH_ROWS: usize = 1024;
 
 /// The number of rows that match `filter`, or of every row.
 pub(crate) async fn count(
@@ -30,13 +35,7 @@ pub(crate) async fn count(
     };
     // LanceDB 0.33 accepts only SQL text in `count_rows`; the Lance scanner it
     // delegates to accepts the expression.
-    let dataset = table
-        .dataset()
-        .ok_or_else(|| lancedb::Error::NotSupported {
-            message: "row counts need a local table".into(),
-        })?
-        .get()
-        .await?;
+    let dataset = snapshot(table).await?;
     let mut scanner = dataset.scan();
     scanner.filter_expr(filter.into_expr());
     scanner
@@ -44,6 +43,39 @@ pub(crate) async fn count(
         .map_err(lance_error)?
         .with_row_id();
     Ok(scanner.count_rows().await.map_err(lance_error)? as usize)
+}
+
+/// The table version the handle reads now. Every scan of the snapshot reads that
+/// version, whatever is committed in between.
+pub(crate) async fn snapshot(table: &lancedb::Table) -> Result<Arc<Dataset>, lancedb::Error> {
+    table
+        .dataset()
+        .ok_or_else(|| lancedb::Error::NotSupported {
+            message: "table snapshots need a local table".into(),
+        })?
+        .get()
+        .await
+}
+
+/// Reads `columns` of the snapshot's rows that match `filter`, or of every row.
+pub(crate) async fn scan(
+    snapshot: &Dataset,
+    columns: &[&str],
+    filter: Option<Filter>,
+) -> Result<Vec<RecordBatch>, lancedb::Error> {
+    let mut scanner = snapshot.scan();
+    scanner.project(columns).map_err(lance_error)?;
+    scanner.batch_size(SCAN_BATCH_ROWS);
+    if let Some(filter) = filter {
+        scanner.filter_expr(filter.into_expr());
+    }
+    scanner
+        .try_into_stream()
+        .await
+        .map_err(lance_error)?
+        .try_collect()
+        .await
+        .map_err(lance_error)
 }
 
 fn lance_error(error: lance::Error) -> lancedb::Error {
