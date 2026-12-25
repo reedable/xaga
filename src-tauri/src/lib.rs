@@ -50,6 +50,8 @@ mod native;
 mod resource_download;
 mod run_log;
 mod shortcuts_menu;
+#[cfg(test)]
+mod typescript;
 mod ui_network;
 #[cfg(target_os = "macos")]
 mod website_data;

@@ -20,7 +20,6 @@ import {
   EntryFailuresSchema,
   ListEntitiesSchema,
   TagsSchema,
-  FeedSchema,
   toFeed,
   EntrySchema,
   BookmarkResultSchema,
@@ -39,8 +38,6 @@ import {
   toArticle,
   AnyEmbeddedEntitySchema,
   toAnyEmbeddedEntity,
-  entryTagChangeSchema,
-  annotationTagChangeSchema,
   tagSchema,
   tagSnapshotSchema,
   PinsSchema,
@@ -86,6 +83,11 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import type { AppEvent, DomainEvent } from "./events";
+import {
+  annotationTagChangeSchema,
+  entryTagChangeSchema,
+  feedSchema,
+} from "./native/generated/schemas";
 import type {
   ArticleDiagnostic,
   ArticleDiagnosticOutcome,
@@ -539,7 +541,7 @@ export class TauriPlatform implements Platform {
       .with(logged, { logger, name });
 
     const results = await invoker<unknown[]>(name);
-    return parseNativeItems(name, FeedSchema.transform(toFeed), results);
+    return parseNativeItems(name, feedSchema.transform(toFeed), results);
   }
 
   async addFeed(
@@ -579,7 +581,7 @@ export class TauriPlatform implements Platform {
       title,
       articleView: articleView ?? null,
     });
-    return FeedSchema.transform(toFeed).parse(result);
+    return feedSchema.transform(toFeed).parse(result);
   }
 
   async removeFeed(signal: AbortSignal, feedUrl: string): Promise<string> {
@@ -1308,7 +1310,7 @@ export class TauriPlatform implements Platform {
     const listener = decorate((e) => {
       const result = parseNativePayload(
         name,
-        FeedSchema.transform(toFeed),
+        feedSchema.transform(toFeed),
         e.payload
       );
       if (result.success) callback(result.data);

@@ -130,22 +130,23 @@ pub enum WriterError {
 }
 
 impl WriterError {
-    /// Stable code the UI matches on. Wrapped errors delegate to the inner
-    /// code — a write that fails on an entry surfaces as `entry:*`, not a
-    /// generic writer code. Mirrored in `src/platform/errors.ts`.
-    pub fn code(&self) -> &'static str {
-        match self {
-            WriterError::LibraryFormat(_) => "writer:library-format",
-            WriterError::Tags(e) => e.code(),
-            WriterError::SmartFolders(e) => e.code(),
-            WriterError::Pins(e) => e.code(),
-            WriterError::Entry(e) => e.code(),
-            WriterError::Topic(e) => e.code(),
-            WriterError::Feed(e) => e.code(),
-            WriterError::ShuttingDown => "writer:shutting-down",
-            WriterError::OwnershipLost => "writer:ownership-lost",
-            WriterError::Closed => "writer:closed",
+    // Stable code the UI matches on. Wrapped errors delegate to the inner
+    // code — a write that fails on an entry surfaces as `entry:*`, not a
+    // generic writer code. Generated into the UI's `ERROR_CODE`.
+    crate::error_codes! {
+        pub,
+        from {
+            Tags: crate::tags::TagsError,
+            SmartFolders: crate::smart_folders::SmartFolderError,
+            Pins: crate::pins::PinsError,
+            Entry: EntryError,
+            Topic: TopicsError,
+            Feed: FeedError,
         }
+        WriterError::LibraryFormat(_) => "writer:library-format",
+        WriterError::ShuttingDown => "writer:shutting-down",
+        WriterError::OwnershipLost => "writer:ownership-lost",
+        WriterError::Closed => "writer:closed",
     }
 
     /// User-safe message. Full detail stays in `Display`.

@@ -6,5 +6,9 @@
   "trailingComma": "es5",
   "printWidth": 80,
   "sortPackageJson": false,
-  "ignorePatterns": ["**/*.toml", "assets/**/*.icon/**"]
+  "ignorePatterns": [
+    "**/*.toml",
+    "assets/**/*.icon/**",
+    "src/platform/**/generated/**"
+  ]
 }

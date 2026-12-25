@@ -1,6 +1,6 @@
 [package]
 name = "xaga"
-version = "0.32.1-dev"
+version = "0.33.0-dev"
 description = "Privacy-Focused Personal Knowledge Management"
 edition = "2024"
 
@@ -56,6 +56,8 @@ objc2-web-kit = { version = "0.3", default-features = false, features = ["std", 
 
 [dev-dependencies]
 tauri = { version = "2.12.1", features = ["test"] }
+xaga-core = { path = "../crates/xaga-core", features = ["typescript"] }
+ts-rs = "12"
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }

@@ -89,6 +89,12 @@ reconciles its index from the library when you turn indexing back on.
    or a folder in **Favorite destination**.
 4. Click **Add**, then select the feed to browse its articles.
 
+To see the description a feed's publisher supplies, right-click the feed in the
+sidebar and choose **Edit Feed…**. You can select and copy the text under
+**Description**, but not edit it. Xaga updates it when the feed refreshes, and
+omits it when the publisher supplies none. Search also uses it to find feeds by
+meaning.
+
 If feeds fail to refresh, a notification shows the number of failures. Choose
 **Details** to read each feed’s name and failure reason. The list scrolls, and the
 notification stays until you dismiss it. Use **Refresh library** to try again.

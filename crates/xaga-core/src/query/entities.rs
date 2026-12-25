@@ -46,13 +46,12 @@ pub enum EntityError {
 }
 
 impl EntityError {
-    /// Stable code the UI matches on. Embeddings failures delegate to the inner
-    /// code. Mirrored in `src/platform/errors.ts`.
-    pub fn code(&self) -> &'static str {
-        match self {
-            EntityError::Embeddings(e) => e.code(),
-            EntityError::Io(_) => "entity:io",
-        }
+    // Stable code the UI matches on. Embeddings failures delegate to the inner
+    // code. Generated into the UI's `ERROR_CODE`.
+    crate::error_codes! {
+        pub,
+        from { Embeddings: crate::embeddings::EmbeddingsError }
+        EntityError::Io(_) => "entity:io",
     }
 
     /// User-safe message. Full detail stays in `Display`.

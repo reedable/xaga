@@ -1,5 +1,10 @@
 import { ERROR_CODE, isAppError, type AppError } from "../errors";
 import { z } from "zod";
+import {
+  feedSchema,
+  tagSchema as generatedTagSchema,
+  tagSnapshotSchema as generatedTagSnapshotSchema,
+} from "./generated/schemas";
 import { COLLECTION_FILTERS } from "../../collectionFilter";
 import type { PinNode } from "../../pins";
 import type {
@@ -72,34 +77,26 @@ const toManagedEntity = (
   updatedAt: data.updated_at ?? undefined,
 });
 
-export const FeedSchema = ManagedEntitySchema.extend({
-  article_view: z.enum(["summary", "reader"]).nullish(),
-  url: z.string(),
-  entry_count: z.number(),
-  unread_count: z.number(),
-  saved_count: z.number(),
-  is_pinned: z.boolean(),
-});
-
 const ReferenceSchema = z.object({
   __kind: z.enum(["entry", "annotation", "note"]),
   id: z.string(),
   articleId: z.string().optional(),
 });
 
-export const toFeed = (data: z.infer<typeof FeedSchema>): Feed => {
-  return {
-    ...toManagedEntity(data),
-    __kind: "feed",
-    articleView: data.article_view ?? undefined,
-    url: data.url,
-    entryCount: data.entry_count,
-    unreadCount: data.unread_count,
-    savedCount: data.saved_count,
-    isPinned: data.is_pinned,
-    members: [],
-  };
-};
+/** Add what only the UI knows to a generated Feed payload. */
+export const toFeed = ({
+  articleView,
+  summary,
+  updatedAt,
+  ...feed
+}: z.infer<typeof feedSchema>): Feed => ({
+  ...feed,
+  __kind: "feed",
+  articleView: articleView ?? undefined,
+  summary: summary ?? undefined,
+  updatedAt: updatedAt ?? undefined,
+  members: [],
+});
 
 const collectionMatches = z
   .array(z.object({ id: z.string(), count: z.number() }))
@@ -363,7 +360,7 @@ function toEmbedded(data: z.infer<typeof EmbeddedSchema>): {
 const EmbeddedEntrySchema = EntrySchema.extend(EmbeddedSchema.shape).extend({
   kind: z.string(),
 });
-const EmbeddedFeedSchema = FeedSchema.extend(EmbeddedSchema.shape).extend({
+const EmbeddedFeedSchema = feedSchema.extend(EmbeddedSchema.shape).extend({
   kind: z.string(),
 });
 const EmbeddedTopicSchema = TopicSchema.extend(EmbeddedSchema.shape).extend({
@@ -394,7 +391,7 @@ export const toAnyEmbeddedEntity = (
   }
   if ("kind" in data && data.kind === "feed") {
     return {
-      ...toFeed(data as z.infer<typeof EmbeddedFeedSchema>),
+      ...toFeed(feedSchema.parse(data)),
       ...toEmbedded(data as z.infer<typeof EmbeddedSchema>),
     };
   }
@@ -416,32 +413,13 @@ export const toAnyEmbeddedEntity = (
   };
 };
 
-export const entryTagChangeSchema = z.object({
-  entryId: z.string(),
-  tagId: z.uuid({ version: "v4" }),
-  assigned: z.boolean(),
-});
-export const annotationTagChangeSchema = entryTagChangeSchema.extend({
-  annotationId: z.string(),
-});
-export const tagSchema = z
-  .object({
-    id: z.uuid({ version: "v4" }),
-    name: z.string().min(1),
-  })
-  .transform(({ id, name }) => ({ id, title: name, __kind: "tag" as const }));
-export const tagSnapshotSchema = z.object({
+export const tagSchema = generatedTagSchema.transform(({ id, name }) => ({
+  id,
+  title: name,
+  __kind: "tag" as const,
+}));
+export const tagSnapshotSchema = generatedTagSnapshotSchema.extend({
   tags: z.array(tagSchema),
-  renaming: z.array(z.uuid({ version: "v4" })),
-  deleting: z.array(z.uuid({ version: "v4" })),
-  merging: z.array(
-    z.object({
-      sourceId: z.uuid({ version: "v4" }),
-      destinationId: z.uuid({ version: "v4" }),
-      survivorId: z.uuid({ version: "v4" }),
-      destinationName: z.string(),
-    })
-  ),
 });
 
 const target = z.union([
@@ -493,12 +471,12 @@ export const HistoryCountsSchema = z.array(CountSchema);
 export const TagCountsSchema = z.array(CountsSchema.extend({ id: z.string() }));
 
 export const AddedFeedSchema = z.object({
-  feed: FeedSchema.transform(toFeed),
+  feed: feedSchema.transform(toFeed),
   entries: z.array(EntrySchema.transform(toEntry)).optional(),
 });
 
 export const FeedRefreshOutcomeSchema = z.object({
-  feeds: z.array(FeedSchema.transform(toFeed)),
+  feeds: z.array(feedSchema.transform(toFeed)),
   failures: z.array(
     z.object({
       id: z.string(),

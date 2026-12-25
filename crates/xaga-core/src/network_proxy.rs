@@ -32,13 +32,12 @@ pub enum ProxyError {
 }
 
 impl ProxyError {
-    /// Stable code the UI matches on — mirrored in `src/platform/errors.ts`.
-    pub fn code(&self) -> &'static str {
-        match self {
-            ProxyError::BadRequest => "proxy:bad-request",
-            ProxyError::Dns => "proxy:dns",
-            ProxyError::Blocked => "proxy:blocked",
-        }
+    // Stable code the UI matches on — generated into the UI's `ERROR_CODE`.
+    crate::error_codes! {
+        pub,
+        ProxyError::BadRequest => "proxy:bad-request",
+        ProxyError::Dns => "proxy:dns",
+        ProxyError::Blocked => "proxy:blocked",
     }
 
     /// User-safe message. Full detail stays in `Display`.

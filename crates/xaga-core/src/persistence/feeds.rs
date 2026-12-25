@@ -65,21 +65,20 @@ pub enum FeedError {
 }
 
 impl FeedError {
-    /// Stable code the UI matches on — mirrored in `src/platform/errors.ts`.
-    pub fn code(&self) -> &'static str {
-        match self {
-            FeedError::InvalidUrl(_) => "feed:invalid-url",
-            FeedError::Http { .. } => "feed:http",
-            FeedError::Io(_) => "feed:io",
-            FeedError::AtomParse(_) => "feed:atom-parse",
-            FeedError::FeedParse(_) => "feed:parse",
-            FeedError::NotFound(_) => "feed:not-found",
-            FeedError::MissingSelfLink(_) => "feed:missing-self-link",
-            FeedError::BodyTooLarge { .. } => "feed:body-too-large",
-            FeedError::HttpBlocked { .. } => "feed:http-blocked",
-            FeedError::Writer(_) => "feed:writer",
-            FeedError::SavedRefresh { .. } => "feed:saved-refresh",
-        }
+    // Stable code the UI matches on — generated into the UI's `ERROR_CODE`.
+    crate::error_codes! {
+        pub,
+        FeedError::InvalidUrl(_) => "feed:invalid-url",
+        FeedError::Http { .. } => "feed:http",
+        FeedError::Io(_) => "feed:io",
+        FeedError::AtomParse(_) => "feed:atom-parse",
+        FeedError::FeedParse(_) => "feed:parse",
+        FeedError::NotFound(_) => "feed:not-found",
+        FeedError::MissingSelfLink(_) => "feed:missing-self-link",
+        FeedError::BodyTooLarge { .. } => "feed:body-too-large",
+        FeedError::HttpBlocked { .. } => "feed:http-blocked",
+        FeedError::Writer(_) => "feed:writer",
+        FeedError::SavedRefresh { .. } => "feed:saved-refresh",
     }
 
     /// The failure for logs, which must not name the Feed or quote its content.
@@ -1493,6 +1492,64 @@ mod tests {
             .to_vec();
         expected.sort();
         assert_eq!(members, expected);
+        writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_refresh_updates_an_existing_feeds_description_and_a_failed_one_keeps_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let id = "feed";
+        let ids = FeedStateIds::default();
+        let atom = seed_atom(id.into(), "https://example.test/feed".into());
+        write_feed_atom(library, id, &atom, false, WriteToken::for_test())
+            .await
+            .unwrap();
+        let view = Some(ArticleView::Reader);
+        let original =
+            update_feed_settings(library, id, "My name", view, &ids, WriteToken::for_test())
+                .await
+                .unwrap();
+        assert_eq!(original.summary, None);
+        let writer = LibraryWriter::start(
+            library.to_path_buf(),
+            crate::library::acquire_lock(library).unwrap(),
+        );
+
+        let described = |description: &str| {
+            format!(
+                "<rss version=\"2.0\"><channel><title>Publisher</title>\
+                <link>https://example.test/</link>{description}</channel></rss>"
+            )
+        };
+        for (body, succeeds, expected) in [
+            (
+                described("<description>&lt;b&gt;Field&lt;/b&gt; notes</description>"),
+                true,
+                Some("Field notes"),
+            ),
+            ("not a feed".into(), false, Some("Field notes")),
+            (described(""), true, None),
+        ] {
+            let (port, _request) = serve_once(xml_response(body.as_bytes(), false));
+            let result = refresh_feed(
+                &reqwest::Client::new(),
+                library,
+                &writer,
+                id,
+                Some(&format!("http://127.0.0.1:{port}/")),
+                &ids,
+                2,
+                1 << 20,
+            )
+            .await;
+            assert_eq!(result.is_ok(), succeeds, "{result:?}");
+            let saved = read_feed(library, id, &ids, &HashSet::new()).await.unwrap();
+            assert_eq!(saved.summary.as_deref(), expected);
+            assert_eq!(saved.title, "My name");
+            assert_eq!(saved.article_view, view);
+            assert_eq!(saved.created_at, original.created_at);
+        }
         writer.shutdown().await;
     }
 

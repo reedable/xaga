@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use chrono::{DateTime, FixedOffset, Utc};
 
+use crate::html_text::html_to_text;
 use crate::types::{ArticleView, Entry, Feed};
 use crate::util::{feed_entry_id, normalize_url, url_hash12};
 
@@ -572,7 +573,7 @@ pub(crate) fn set_title(feed: &mut Atom, title: &str) {
 
 /// Apply a freshly-fetched raw feed onto `existing`: parse it (`atom_parser `), take its `<id>` (or
 /// `fallback_id` when absent), merge in new entries (duplicates skipped, all sorted newest-first),
-/// and refresh `<updated>`. Returns the newly-added entries as `AtomEntry`s (storage form — the
+/// replace the description, and refresh `<updated>`. Returns the newly-added entries as `AtomEntry`s (storage form — the
 /// caller converts to domain `Entry` only where it needs to). The parse error is returned as a `String`.
 pub(crate) fn apply_incoming_xml(
     atom: &mut Atom,
@@ -599,6 +600,8 @@ pub(crate) fn apply_incoming_xml(
             &fallback,
         )));
     }
+
+    atom.set_subtitle(incoming_description(&incoming_atom.description));
 
     let prefix = local_namespace_prefix(atom);
     let new_entries: Vec<AtomEntry> = incoming_atom
@@ -942,6 +945,15 @@ fn incoming_title<'a>(title: &'a Option<atom_parser::model::Text>, fallback: &'a
         .unwrap_or(fallback)
 }
 
+/// The publisher's description as plain text, or `None` when it has no text. Every
+/// format can carry HTML here, including those that declare plain text.
+fn incoming_description(
+    description: &Option<atom_parser::model::Text>,
+) -> Option<atom_persistence::Text> {
+    let text = html_to_text(&description.as_ref()?.content);
+    (!text.is_empty()).then(|| atom_persistence::Text::plain(text))
+}
+
 /// Normalise every HTTP(S) link `href` on an entry in-place.
 /// Falls back to the raw href when `normalize_url` rejects the URL.
 /// Used as a shared helper by `to_atom_entry`.
@@ -1162,6 +1174,64 @@ mod tests {
                 .iter()
                 .any(|entry| entry.id() == "old-id")
         );
+    }
+
+    // ── Description ──────────────────────────────────────────────────────────
+
+    /// The description after `atom` is written to its file and read back.
+    fn saved_description(atom: &Atom) -> Option<String> {
+        let xml = String::from_utf8(atom_to_xml(atom).unwrap()).unwrap();
+        atom_to_feed("feed", &parse_atom(&xml).unwrap(), 0, 0, String::new()).summary
+    }
+
+    fn rss_described(description: &str) -> String {
+        format!(
+            r#"<rss version="2.0"><channel><title>Feed</title>
+            <link>https://example.test/</link>{description}</channel></rss>"#
+        )
+    }
+
+    #[test]
+    fn every_feed_format_saves_its_description_as_plain_text() {
+        let expected = Some("Q&A for <curious> readers Weekly".to_owned());
+        for incoming in [
+            rss_described(
+                "<description><![CDATA[<p>Q&amp;A for &lt;curious&gt; <b>read</b>ers</p><p>Weekly</p>]]></description>",
+            ),
+            r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                xmlns="http://purl.org/rss/1.0/"><channel rdf:about="https://example.test/">
+                <title>Feed</title><link>https://example.test/</link>
+                <description>&lt;p&gt;Q&amp;amp;A for &amp;lt;curious&amp;gt; readers&lt;/p&gt;Weekly</description>
+                </channel></rdf:RDF>"#
+                .into(),
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>f</id><title>F</title>
+                <updated>2026-12-12T18:30:00Z</updated>
+                <subtitle type="html">&lt;p&gt;Q&amp;amp;A for &amp;lt;curious&amp;gt; readers&lt;/p&gt;Weekly</subtitle>
+                </feed>"#
+                .into(),
+            r#"{"version":"https://jsonfeed.org/version/1.1","title":"Feed","items":[],
+                "description":"<p>Q&amp;A for &lt;curious&gt; readers</p>Weekly"}"#
+                .into(),
+        ] {
+            assert_eq!(saved_description(&refreshed(&incoming)), expected, "{incoming}");
+        }
+    }
+
+    #[test]
+    fn a_refresh_adds_replaces_and_clears_the_description() {
+        let mut atom = refreshed(&rss_described(""));
+        assert_eq!(saved_description(&atom), None);
+
+        for (incoming, expected) in [
+            ("<description>First</description>", Some("First")),
+            ("<description>Second</description>", Some("Second")),
+            ("", None),
+            ("<description>Third</description>", Some("Third")),
+            ("<description>&lt;br&gt;</description>", None),
+        ] {
+            refresh(&mut atom, &rss_described(incoming));
+            assert_eq!(saved_description(&atom).as_deref(), expected);
+        }
     }
 
     // ── Entry dates ────────────────────────────────────────────────────────────

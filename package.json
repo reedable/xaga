@@ -1,6 +1,6 @@
 {
   "name": "xaga",
-  "version": "0.32.1-dev",
+  "version": "0.33.0-dev",
   "private": true,
   "type": "module",
   "scripts": {
@@ -47,6 +47,8 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "typecheck": "tsc -b",
+    "types:generate": "node scripts/generate-types.mjs",
+    "types:check": "node scripts/generate-types.mjs --check",
     "github:login": "gh auth login -h github.com -p https -w"
   },
   "dependencies": {
@@ -99,8 +101,14 @@
     "knip": "^6.17.1",
     "oxfmt": "^0.77.0",
     "oxlint": "^1.92.0",
+    "ts-to-zod": "^5.1.0",
     "typescript": "^7.0.2",
     "vite": "^8.0.1",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "ts-to-zod": {
+      "typescript": "^5.9.3"
+    }
   }
 }

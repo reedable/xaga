@@ -135,14 +135,13 @@ pub enum SmartFolderError {
 }
 
 impl SmartFolderError {
-    pub(crate) fn code(&self) -> &'static str {
-        match self {
-            Self::Invalid => "smart-folder:invalid",
-            Self::NotFound => "smart-folder:not-found",
-            Self::ImpactChanged => "smart-folder:impact-changed",
-            Self::MissingCriteria { .. } => "smart-folder:missing-criteria",
-            _ => "smart-folder:unavailable",
-        }
+    crate::error_codes! {
+        pub(crate),
+        Self::Invalid => "smart-folder:invalid",
+        Self::NotFound => "smart-folder:not-found",
+        Self::ImpactChanged => "smart-folder:impact-changed",
+        Self::MissingCriteria { .. } => "smart-folder:missing-criteria",
+        _ => "smart-folder:unavailable",
     }
 
     pub(crate) fn user_message(&self) -> &'static str {

@@ -33,15 +33,14 @@ impl From<crate::fs::ReadMdError> for TopicsError {
 }
 
 impl TopicsError {
-    /// Stable code the UI matches on — mirrored in `src/platform/errors.ts`.
-    pub fn code(&self) -> &'static str {
-        match self {
-            TopicsError::ExternalEdit => "topic:external-edit",
-            TopicsError::Io(_) => "topic:io",
-            TopicsError::NotFound => "topic:not-found",
-            TopicsError::Malformed(_) => "topic:malformed",
-            TopicsError::TooLarge { .. } => "topic:too-large",
-        }
+    // Stable code the UI matches on — generated into the UI's `ERROR_CODE`.
+    crate::error_codes! {
+        pub,
+        TopicsError::ExternalEdit => "topic:external-edit",
+        TopicsError::Io(_) => "topic:io",
+        TopicsError::NotFound => "topic:not-found",
+        TopicsError::Malformed(_) => "topic:malformed",
+        TopicsError::TooLarge { .. } => "topic:too-large",
     }
 
     /// User-safe message. Full detail stays in `Display`.
