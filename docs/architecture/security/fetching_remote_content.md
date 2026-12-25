@@ -149,6 +149,8 @@ The resolver is injectable (`HostResolver` trait) so tests can simulate DNS — 
 
 The `http_allowed` setting (default `false`) is enforced in the proxy, not in the clients: when off, absolute-form `http://` requests are refused with status `HTTP_BLOCKED_STATUS` (470, defined in `persistence/feeds.rs`) and a plain-text explanation body. For requests routed through the proxy, this check applies to the feed client, loader webview, subresources, and redirect hops — a `https → http` downgrade redirect from any client arrives as absolute-form http and is refused. The non-standard status lets fetch paths distinguish "blocked by the user's own setting" from a real server 4xx: `fetch_xml` maps it to `FeedError::HttpBlocked`, and the webview surfaces the explanation body. The proxy holds the setting handle and reads it per request; it starts before settings load, and the value is `false` (blocked) until seeded.
 
+The setting does not change addresses. `normalize_url` and the feed `fetch_url` rewrite `http://` to `https://` whatever its value, so saved addresses and the first request for a feed use HTTPS. An item's ID is derived from its normalized address. If the rewrite depended on the setting, changing the setting would give the same address a different ID. A feed that is available only over HTTP therefore cannot be added.
+
 ### CONNECT port policy
 
 `CONNECT` establishes an opaque tunnel: once one is up, the proxy cannot see the bytes flowing through it, so it cannot tell TLS from plaintext (or any other protocol) inside the tunnel. The plaintext-HTTP refusal above only sees absolute-form `http://` requests — it does not fire for a `CONNECT host:80` that then carries plaintext HTTP through the tunnel.

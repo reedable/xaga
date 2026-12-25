@@ -242,6 +242,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_article_saved_with_an_address_that_is_not_a_web_page_can_be_deleted() {
+        let directory = tempfile::tempdir().unwrap();
+        let library = directory.path();
+        let lock = crate::library::acquire_lock(library).unwrap();
+        let writer = LibraryWriter::start(library.to_owned(), lock);
+        let url = "file:///private/notes.html";
+        let id = crate::util::url_hash12(&crate::util::normalize_url(url).unwrap());
+        let path = crate::library::entry_path(library, &id);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            format!("---\nid: {id:?}\nsource: {url}\ntitle: Saved\n---\n\nBody\n"),
+        )
+        .unwrap();
+
+        let found = crate::persistence::articles::find_saved_article(library, url, Some(&writer))
+            .await
+            .unwrap();
+        assert_eq!(found.unwrap().meta.title, "Saved");
+        writer.move_article(id.clone(), true).await.unwrap();
+        assert!(!path.exists());
+        assert_eq!(writer.empty_trash(vec![id.clone()]).await.unwrap(), [id]);
+        assert!(
+            crate::persistence::entries::list_trashed_entries(library)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        writer.shutdown().await;
+    }
+
+    #[tokio::test]
     async fn empty_trash_only_reclaims_unused_candidate_favicons_and_article_images() {
         use crate::library;
         let directory = tempfile::tempdir().unwrap();

@@ -7,7 +7,7 @@ use crate::{
     library_writer::WriteToken,
     md::{Markdown, md_to_entry},
     types::Entry,
-    util::{normalize_url, url_hash12},
+    util::{is_web_url, normalize_url, url_hash12},
 };
 
 #[derive(Debug, Error)]
@@ -16,6 +16,8 @@ pub enum EntryError {
     Io(#[from] std::io::Error),
     #[error("Invalid URL: {0}")]
     InvalidUrl(#[from] url::ParseError),
+    #[error("the address is not HTTP or HTTPS")]
+    UnsupportedScheme,
     #[error("Invalid id")]
     InvalidId,
     #[error("Article is in Trash")]
@@ -55,7 +57,7 @@ impl EntryError {
         EntryError::ExternalEdit => "entry:external-edit",
         EntryError::InvalidColor => "entry:invalid-color",
         EntryError::Io(_) => "entry:io",
-        EntryError::InvalidUrl(_) => "entry:invalid-url",
+        EntryError::InvalidUrl(_) | EntryError::UnsupportedScheme => "entry:invalid-url",
         EntryError::InvalidId => "entry:invalid-id",
         EntryError::NotFound => "entry:not-found",
         EntryError::InTrash => "entry:in-trash",
@@ -73,7 +75,9 @@ impl EntryError {
             EntryError::ExternalEdit => "This item changed outside Xaga. Your change wasn’t saved.",
             EntryError::InvalidColor => "Choose a color from the swatch palette.",
             EntryError::Io(_) => "Couldn't read or write this item.",
-            EntryError::InvalidUrl(_) => "This item's address is invalid.",
+            EntryError::InvalidUrl(_) | EntryError::UnsupportedScheme => {
+                "This item's address is invalid."
+            }
             EntryError::InvalidId => "This item's identifier is invalid.",
             EntryError::NotFound => "This item could not be found.",
             EntryError::InTrash => "Restore this article from Trash before changing it.",
@@ -202,6 +206,9 @@ async fn write_initial_entry(
     let path = if let Some(path) = existing {
         path
     } else {
+        if !is_web_url(&normalized) {
+            return Err(EntryError::UnsupportedScheme);
+        }
         // Feed discovery and bookmark import leave already-saved entries untouched.
         let path = crate::library::entry_path(library_dir, &hash12);
         let mut updates = vec![
@@ -735,6 +742,37 @@ mod tests {
             std::fs::read_to_string(crate::library::entry_path(dir.path(), &imported.id)).unwrap();
         assert!(!crate::md::test_frontmatter_values(&raw).contains_key("is_unread"));
         assert!(imported.color.is_some());
+    }
+
+    #[tokio::test]
+    async fn an_address_that_is_not_a_web_page_is_saved_only_if_it_already_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = "file:///private/notes.html";
+        let id = url_hash12(&normalize_url(url).unwrap());
+        let path = crate::library::entry_path(dir.path(), &id);
+        let write = || {
+            write_entry(
+                dir.path(),
+                url,
+                "New",
+                None,
+                None,
+                None,
+                WriteToken::for_test(),
+            )
+        };
+        let error = write().await.unwrap_err();
+        assert!(matches!(error, EntryError::UnsupportedScheme));
+        assert_eq!(error.code(), "entry:invalid-url");
+        assert!(!path.exists());
+
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            format!("---\nid: {id:?}\nsource: {url}\ntitle: Saved\n---\n\nBody\n"),
+        )
+        .unwrap();
+        assert_eq!(write().await.unwrap().title, "Saved");
     }
 
     #[tokio::test]

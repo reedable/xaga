@@ -7,7 +7,7 @@ use thiserror::Error;
 use crate::{
     library_writer::{BookmarkOutcome, LibraryWriter, Tier as WriteTier},
     types::Entry,
-    util::{normalize_url, url_hash12},
+    util::{is_web_url, normalize_url, url_hash12},
 };
 
 #[derive(Debug, Error)]
@@ -114,8 +114,8 @@ fn parse(html: &str) -> Vec<Entry> {
         };
 
         let normalized = match normalize_url(href) {
-            Ok(n) => n,
-            Err(_) => continue,
+            Ok(n) if is_web_url(&n) => n,
+            _ => continue,
         };
 
         let title = a.text().collect::<String>();
@@ -303,6 +303,29 @@ mod tests {
                 .all(|line| !line.to_lowercase().contains("private")),
             "{warnings:?}"
         );
+        writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn skips_addresses_that_are_not_web_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = crate::library::acquire_lock(dir.path()).unwrap();
+        let writer = LibraryWriter::start(dir.path().to_owned(), lock);
+        let result = import_bookmarks(
+            &writer,
+            "<DL>
+             <DT><A HREF='javascript:void(0)'>Bookmarklet</A>
+             <DT><A HREF='http://example.org/page'>Page</A>
+             <DT><A HREF='file:///private/notes.html'>Local file</A>
+             <DT><A HREF='not an address'>Malformed</A>
+             </DL>",
+        )
+        .await
+        .unwrap();
+        assert!(result.failed.is_empty());
+        assert!(result.updated.is_empty());
+        assert_eq!(result.added.len(), 1);
+        assert_eq!(result.added[0].url, "https://example.org/page");
         writer.shutdown().await;
     }
 

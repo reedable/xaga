@@ -61,6 +61,9 @@ pub(crate) async fn save_article(
     let (path, file_exists) = match find_entry_path(library_dir, id).await? {
         Some(p) => (p, true),
         None => {
+            if !crate::util::is_web_url(&normalized) {
+                return Err(EntryError::UnsupportedScheme);
+            }
             // No existing file (e.g. bookmark with no synced entry) — create in entries/.
             let entries_path = crate::library::entry_path(library_dir, id);
             tokio::fs::create_dir_all(entries_path.parent().unwrap()).await?;
@@ -662,6 +665,32 @@ Original body
             Some("../images/abcdef123456/112233445566")
         );
         assert_eq!(article.content, "New body");
+    }
+
+    #[tokio::test]
+    async fn an_article_that_is_not_a_web_page_is_updated_but_not_created() {
+        let dir = tempfile::tempdir().unwrap();
+        let images = no_data();
+        let save = || {
+            save_article(
+                dir.path(),
+                "abcdef123456",
+                "data:text/html,hello",
+                "Title",
+                None,
+                None,
+                None,
+                None,
+                "New body",
+                &images,
+                WriteToken::for_test(),
+            )
+        };
+        assert!(matches!(save().await, Err(EntryError::UnsupportedScheme)));
+        assert!(!crate::library::entry_path(dir.path(), "abcdef123456").exists());
+
+        user_document(dir.path());
+        assert_eq!(save().await.unwrap().content, "New body");
     }
 
     #[tokio::test]

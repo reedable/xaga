@@ -8,7 +8,7 @@ export function SecuritySettings() {
         <FetchSwitch
           setting="httpAllowed"
           label="Allow unencrypted HTTP"
-          description="Off by default. Allows HTTP requests routed through Xaga’s network proxy, including feed requests and article-loader requests that use the proxy. HTTP traffic can be read and changed in transit. Changes apply to new proxy requests; existing connections are unaffected. WebKit can bypass the proxy for some local requests, so this control does not enforce all webview traffic."
+          description="Off by default. Allows HTTP requests routed through Xaga’s network proxy, including feed requests and article-loader requests that use the proxy. HTTP traffic can be read and changed in transit. Xaga still changes http:// to https:// when it saves an address or requests a feed. Changes apply to new proxy requests; existing connections are unaffected. WebKit can bypass the proxy for some local requests, so this control does not enforce all webview traffic."
         />
         <FetchSwitch
           setting="connectNonstandardPortsAllowed"

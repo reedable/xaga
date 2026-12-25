@@ -84,7 +84,8 @@ reconciles its index from the library when you turn indexing back on.
 1. Click **New**, the **+** at the top of the sidebar, and choose **New Feed…**. With the
    sidebar hidden, **New** is above the article list.
 2. Enter the feed's address in **URL**. Use the RSS or Atom feed address supplied
-   by the website.
+   by the website. The address must start with `http://` or `https://`. Xaga changes
+   `http://` to `https://`, so it can't add a feed that is available only over HTTP.
 3. Optionally enter a **Name**. To keep a favorite, choose **Top Level**
    or a folder in **Favorite destination**.
 4. Click **Add**, then select the feed to browse its articles.
@@ -702,7 +703,9 @@ and bookmarks.
 ### Security
 
 **Allow unencrypted HTTP** is off by default. Enabling it allows HTTP requests
-routed through Xaga’s proxy; traffic can be read and changed in transit.
+routed through Xaga’s proxy; traffic can be read and changed in transit. With this
+setting on or off, Xaga changes `http://` to `https://` when it saves an address or
+requests a feed. The setting still applies when a website redirects to HTTP.
 **Allow HTTPS connections on other ports** is also off by default: CONNECT
 tunnels are restricted to port 443. Enabling it permits tunnels to any port,
 increasing the services a website can reach. Address checks still apply, but the
