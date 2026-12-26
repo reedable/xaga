@@ -147,6 +147,11 @@ annotations do not count. Names come from the registry, so a file that still
 carries an old name during a rename exports the current one. A Tag that is being deleted
 is left out, and a name that is not registered yet is exported as it is.
 
+An export does not wait for a rename or merge, and does not stop one. If one ends during
+the export, an article that had the Tag at the start is still included. Names are the ones
+that are current after all files have been read. An article with a name that was retired
+during the export has its tags read again.
+
 `TAGS` follows Firefox: names are joined by commas, and import splits on every comma.
 A name that contains one arrives as several tags. Import trims each name, ignores
 empty ones, and looks it up or creates it through `create_tag`, so the comparison
@@ -553,10 +558,11 @@ reconciles cache batches even when files do not need rewriting. Only successful
 conversion, reconciliation, and required index creation completes the version.
 
 The converter reuses core cache maintenance at startup, every 100 batches, and
-before completing the manifest. Core compacts and prunes fragments, ensures
+before completing the manifest. Core compacts fragments, deletes the versions from
+before its [previous compaction](../runtime/index_access.md#freshness), ensures
 scalar indexes, and brings existing indexes up to date. The converter then checks
 its direct table handle out to the latest version so it cannot retain a version
-that maintenance pruned. Maintenance failure leaves the upgrade pending.
+that later maintenance deletes. Maintenance failure leaves the upgrade pending.
 
 Measured scaling and extrapolation assumptions are recorded in
 [Design scale](../runtime/design_scale.md#tag-migration-scaling).

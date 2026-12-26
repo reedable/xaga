@@ -247,6 +247,11 @@ it("offers an update on loader close and saves only after Update", async () => {
   await closeLoader();
   expect(document.querySelector("[role=dialog]")).not.toBeNull();
   expect(mocks.save).not.toHaveBeenCalled();
+  // Updating replaces saved text, so its button is not the default.
+  expect(document.querySelector("[role=dialog] [data-variant=primary]")).toBe(
+    null
+  );
+  expect(document.activeElement?.closest("button") ?? null).toBeNull();
   await act(() => clickDialogButton("update-article"));
   expect(mocks.save).toHaveBeenCalledExactlyOnceWith(mocks.article, extracted);
   expectReaderTitle("Updated");

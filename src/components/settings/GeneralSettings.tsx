@@ -315,7 +315,8 @@ function ReadingHistorySetting() {
         <DialogContent>
           <DialogContentText>
             This library’s saved reading visits and Back/Forward history will be
-            deleted. You can’t undo this action.
+            deleted. Your articles and their read status will stay. You can’t
+            undo this action.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
