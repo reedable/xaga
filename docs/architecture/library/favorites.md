@@ -502,8 +502,8 @@ order prevent scrolled descendants from showing through headings. Actions and
 unread counts retain their existing visibility and accessibility contracts.
 
 Group labels stay on one line and truncate with an ellipsis. The full name
-remains in the accessible button name and is available on hover. Resizing the
-Sidebar does not wrap group labels.
+remains in the accessible button name. The label has no tooltip, because it would
+repeat visible text. Resizing the Sidebar does not wrap group labels.
 
 The five-level cap is fixed. There is no adaptive heading selection or reserved
 space for favorites. A sufficiently short viewport or enlarged heading text can

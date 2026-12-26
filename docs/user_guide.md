@@ -283,8 +283,8 @@ the group appears above the article list, at its right edge. The collection's ow
 is the name of the form it opens, such as **Edit Topic…** or **Site Settings…**.
 
 Drag the right edge of the sidebar or article list to change its width. Each
-column resizes independently. Sidebar group labels stay on one line; hover over
-a shortened label to see its full name. The sidebar ranges from `15rem` to `22.5rem` and
+column resizes independently. Sidebar group labels stay on one line; widen the
+sidebar to see more of a shortened label. The sidebar ranges from `15rem` to `22.5rem` and
 the article list from `20rem` to `30rem`. To resize with the keyboard, Tab to the
 edge, then use **←** and **→**. **Home** selects the minimum width and **End**
 selects the maximum.
