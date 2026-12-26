@@ -175,7 +175,7 @@ test("History counts and filters every period and keeps its visit order", async 
   await selectFilter(page, "all");
   await expectCountToMatchList(page, today);
 
-  // Unread keeps every period without a number, whether or not it lists anything.
+  // Unread keeps a period that lists nothing, without a number.
   await selectFilter(page, "unread");
   const count = rowOf(today).locator("[data-collection-count]");
   await expect(listRows(page)).toHaveCount(0);
@@ -191,7 +191,7 @@ test("History counts and filters every period and keeps its visit order", async 
   });
   await today.click();
   await expect(listRows(page)).toHaveCount(1);
-  await expect(count).toHaveCount(0);
+  await expectCountToMatchList(page, today);
 
   // Reading from an Unread list keeps the article there until the list reloads.
   await articleButton(page, water).click();
@@ -199,7 +199,13 @@ test("History counts and filters every period and keeps its visit order", async 
     water
   );
   await expect(today).toBeVisible();
+  await expect(count).toHaveCount(0);
   await expect(articleButton(page, water)).toBeVisible();
+
+  // Marking it unread again restores the count.
+  await shareAction(page, "toggle-read");
+  await expect(count).toHaveText("1");
+  await expect(listRows(page)).toHaveCount(1);
 
   await selectFilter(page, "saved");
   await expect(listRows(page)).toHaveCount(2);

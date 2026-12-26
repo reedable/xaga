@@ -4,12 +4,13 @@ import useRouter from "../../hooks/useRouter";
 import {
   historyCollection,
   historyPeriodId,
+  matchesHistoryCount,
   standardHistoryPeriods,
   type HistoryPeriod,
 } from "../../readingHistory";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useHistoryCounts } from "../../providers/HistoryCountsContext";
-import { matchesCount, nameMatches } from "../../utils/collectionCounts";
+import { nameMatches } from "../../utils/collectionCounts";
 import { useLibraryMatches } from "../../providers/LibraryMatchesContext";
 import CollectionContextMenu from "./CollectionContextMenu";
 import RowCount from "./RowCount";
@@ -49,7 +50,7 @@ export default function HistoryList({
     }))
     .filter(
       ({ collection }) =>
-        matchesCount(collection, countKind) ||
+        matchesHistoryCount(collection, countKind) ||
         nameMatches(collection.title, filter)
     );
   return (

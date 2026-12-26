@@ -12,9 +12,15 @@ import { useHistoryNavigation } from "./HistoryNavigationContext";
 import { HistoryCountsContext } from "./HistoryCountsContext";
 import { useFavorites } from "./FavoritesContext";
 
+const COUNT_FIELDS = {
+  all: "entryCount",
+  unread: "unreadCount",
+  saved: "savedCount",
+} as const;
+
 /**
- * Counts every listed or favorited History period in one request, under All and Saved.
- * Unread has no counts: they would need the read state of every visited article.
+ * Counts every listed or favorited History period in one request, for the All, Unread,
+ * or Saved choice.
  */
 export function HistoryCountsProvider({
   children,
@@ -25,7 +31,11 @@ export function HistoryCountsProvider({
 }) {
   const history = useHistoryNavigation();
   const { countKind, countAll } = useCollectionFilter();
-  const kind = countAll ? "all" : countKind === "saved" ? "saved" : undefined;
+  const kind = countAll
+    ? "all"
+    : countKind === "unread" || countKind === "saved"
+      ? countKind
+      : undefined;
   const active = enabled && (history?.enabled ?? false);
   const years = history?.years;
   const { favorites } = useFavorites();
@@ -47,6 +57,7 @@ export function HistoryCountsProvider({
   const read = useCallback(
     async (platform: Platform, signal: AbortSignal) => {
       void revision;
+      if (!kind) return undefined;
       const periods = (JSON.parse(periodIds) as string[]).flatMap(
         (id): HistoryPeriod[] => {
           const period = historyPeriodFromId(id);
@@ -57,10 +68,10 @@ export function HistoryCountsProvider({
         signal,
         periods,
         new Date().toISOString(),
-        kind === "saved"
+        kind
       );
       const none = { entryCount: 0, unreadCount: 0, savedCount: 0 };
-      const field = kind === "saved" ? "savedCount" : "entryCount";
+      const field = COUNT_FIELDS[kind];
       return {
         kind,
         counts: new Map(

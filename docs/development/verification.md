@@ -71,9 +71,10 @@ cargo test --release --locked -p xaga-core --lib annotation_tag_scaling -- --ign
 # History counts (XAGA_HISTORY_ARTICLES sets the number of visited articles)
 cargo test --release --locked -p xaga-core --lib history_counts_at_design_scale -- --ignored --nocapture
 
-# Unread articles in History: build fixtures, then measure each way to find them
+# Unread articles in History: build fixtures, measure what Xaga does (count-unread and
+# list-unread), then the other ways to find them
 export XAGA_HISTORY_UNREAD_DIR="$(mktemp -d)"
-for step in build-index build-history ids stream lookup column count list list-among column-writes; do
+for step in build-index build-history count-unread list-unread ids stream lookup column count list list-among column-writes; do
   XAGA_HISTORY_UNREAD_STEP=$step cargo test --release --locked -p xaga-core --lib history_unread_at_design_scale -- --ignored --nocapture
 done
 

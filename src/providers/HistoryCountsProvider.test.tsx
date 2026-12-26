@@ -107,10 +107,10 @@ it("counts again after a visit and drops the counts when History is off", async 
   expect(mocks.platform.countHistoryEntries).toHaveBeenCalledTimes(2);
 });
 
-it("counts All or Saved, and neither counts nor shows a number under Unread", async () => {
+it("counts for the All, Saved, or Unread choice, and shows only that choice's counts", async () => {
   const { countHistoryEntries } = mocks.platform;
   await render();
-  expect(countHistoryEntries.mock.lastCall![3]).toBe(false);
+  expect(countHistoryEntries.mock.lastCall![3]).toBe("all");
 
   // Until the Saved counts arrive, the All counts are not shown in their place.
   let finish = (_counts: number[]) => {};
@@ -119,13 +119,23 @@ it("counts All or Saved, and neither counts nor shows a number under Unread", as
   );
   mocks.filter = { countKind: "saved", countAll: false };
   await render();
-  expect(countHistoryEntries.mock.lastCall![3]).toBe(true);
+  expect(countHistoryEntries.mock.lastCall![3]).toBe("saved");
   expect(counts).toBeUndefined();
   await act(async () => finish([7, 0, 0, 0, 0, 0]));
   expect(counts!.get("today")!.savedCount).toBe(7);
 
   mocks.filter = { countKind: "unread", countAll: false };
   await render();
+  expect(countHistoryEntries.mock.lastCall![3]).toBe("unread");
+  expect(counts!.get("lastSevenDays")).toEqual({
+    entryCount: 0,
+    unreadCount: 1,
+    savedCount: 0,
+  });
+
+  // A library filter shows matches instead, so nothing is counted.
+  mocks.filter = { countKind: "match", countAll: false };
+  await render();
   expect(counts).toBeUndefined();
-  expect(countHistoryEntries).toHaveBeenCalledTimes(2);
+  expect(countHistoryEntries).toHaveBeenCalledTimes(3);
 });
