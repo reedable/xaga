@@ -226,6 +226,15 @@ startup adds the column without rewriting the table or its vectors, and recovery
 it. Until then, and in a read-only library whose index lacks the column, the Feed list
 parses every Feed file.
 
+## Import dates in 0.34
+
+Entry frontmatter gains an optional `imported` date for the
+[Imported view](organization_model.md#imported), and the index a nullable `imported_at`
+column. The explicit upgrade advances the manifest without rewriting Entry files, because
+nothing identifies articles imported earlier. Writable index startup adds the column
+without rewriting the table or its vectors. A read-only library whose index lacks the
+column lists nothing in Imported.
+
 ## Commented articles in the index in 0.34
 
 The derived LanceDB index adds `has_comment` to each article's row, and an article with a

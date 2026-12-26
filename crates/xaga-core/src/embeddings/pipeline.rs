@@ -113,6 +113,7 @@ pub(crate) fn annotation_embedding_entry(
         entities: vec![],
         feeds: vec![],
         feed_details: None,
+        imported_at: String::new(),
         has_comment: false,
         is_unread: false,
         is_favorite: false,
@@ -440,6 +441,7 @@ fn changed_entry_row(
             e.checksum != row.checksum
                 || e.tags != row.tags
                 || e.color != row.color
+                || e.imported_at != row.imported_at
                 || e.is_unread != row.is_unread
                 || e.summary != row.summary
                 || e.is_favorite != row.is_favorite
@@ -540,7 +542,7 @@ pub(crate) async fn sync_entry_rows(
     Ok(complete)
 }
 
-/// Copies the reading state and color of saved Entries to their existing rows,
+/// Copies the reading state, color and import date of saved Entries to their existing rows,
 /// with one commit per distinct value. Entries without a row are skipped.
 pub(crate) async fn apply_saved_states(
     db: &EmbeddingsDb,
@@ -558,6 +560,8 @@ pub(crate) async fn apply_saved_states(
 
     let mut unread: std::collections::HashMap<bool, Vec<Entry>> = Default::default();
     let mut colors: std::collections::HashMap<String, Vec<Entry>> = Default::default();
+    let import_dates = db.import_dates(Some(&ids)).await?;
+    let mut imports: std::collections::HashMap<String, Vec<String>> = Default::default();
     for mut entry in saved {
         let Some(row) = indexed.get(&entry.id) else {
             continue;
@@ -568,6 +572,12 @@ pub(crate) async fn apply_saved_states(
         if row.color.clone().unwrap_or_default() != color {
             colors.entry(color).or_default().push(entry.clone());
         }
+        if let Some(imported_at) = &entry.imported_at
+            && import_dates.get(&entry.id) != Some(imported_at)
+        {
+            let ids = imports.entry(imported_at.clone()).or_default();
+            ids.push(entry.id.clone());
+        }
         if row.is_unread != entry.is_unread {
             unread.entry(entry.is_unread).or_default().push(entry);
         }
@@ -576,6 +586,11 @@ pub(crate) async fn apply_saved_states(
     // A failed commit must not discard the others.
     let ids = |entries: &[Entry]| -> Vec<String> { entries.iter().map(|e| e.id.clone()).collect() };
     let mut result = Ok(());
+    for (imported_at, ids) in imports {
+        if let Err(error) = db.set_import_date_batch(&ids, &imported_at).await {
+            result = Err(error);
+        }
+    }
     for (is_unread, entries) in unread {
         match db.set_unread_batch(&ids(&entries), is_unread).await {
             Ok(()) => {
@@ -741,6 +756,7 @@ fn entry_from_row(row: &EmbeddingEntry) -> Entry {
     let opt = |s: &str| (!s.is_empty()).then(|| s.to_string());
     Entry {
         resource_reference: Default::default(),
+        imported_at: opt(&row.imported_at),
         tag_ids: crate::domain::TagValues::Known(row.tags.clone()),
         is_trashed: row.is_trashed,
         has_comment: Some(row.has_comment),
@@ -1090,6 +1106,7 @@ mod tests {
             note: None,
             meta: Entry {
                 resource_reference: Default::default(),
+                imported_at: None,
                 tag_ids: Default::default(),
                 is_trashed: false,
                 has_comment: None,

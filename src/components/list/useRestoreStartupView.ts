@@ -9,7 +9,7 @@ import useRouter from "../../hooks/useRouter";
 import { usePlatform } from "../../platform/Platform";
 import { useNavigationState } from "../../providers/NavigationContext";
 import { historyPeriodFromId } from "../../readingHistory";
-import { ALL_ENTITIES, TRASH } from "../../Shortcuts";
+import { ALL_ENTITIES, IMPORTED, TRASH } from "../../Shortcuts";
 import type { NavigationState } from "../../types";
 import { readStartupView, type StartupCollection } from "./startupViewSnapshot";
 
@@ -21,6 +21,8 @@ function collectionState(collection: StartupCollection): NavigationState {
   switch (collection.kind) {
     case "all":
       return { shortcutId: ALL_ENTITIES.id };
+    case "imported":
+      return { shortcutId: IMPORTED.id };
     case "trash":
       return { shortcutId: TRASH.id };
     case "article":

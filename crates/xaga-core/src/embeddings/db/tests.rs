@@ -439,6 +439,7 @@ fn sample(id: &str, kind: &str, vector: Option<Vec<f32>>) -> EmbeddingEntry {
         entities: vec![],
         feeds: vec![],
         feed_details: None,
+        imported_at: String::new(),
         has_comment: false,
         is_unread: true,
         is_favorite: true,
@@ -817,6 +818,7 @@ async fn saved_ids_are_the_entries_with_a_color_a_tag_or_an_annotation() {
         summary: String::new(),
         tags: vec![],
         feed_details: None,
+        imported_at: String::new(),
         has_comment: false,
         is_unread: false,
         is_favorite: false,
@@ -1669,6 +1671,7 @@ async fn a_table_without_the_record_of_comments_can_be_read_and_upgraded() {
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
     let mut colored = sample("colored", "entry", None);
     colored.color = "red".into();
+    colored.imported_at = "2026-01-01T00:00:00Z".into();
     db.add_batch(vec![sample("plain", "entry", None), colored])
         .await
         .unwrap();
@@ -1680,6 +1683,7 @@ async fn a_table_without_the_record_of_comments_can_be_read_and_upgraded() {
     let criteria = EntityCriteria::default();
     let matching = old.list_embedded_matching(&criteria).await.unwrap();
     assert_eq!(matching.len(), 2);
+    assert_eq!(old.list_imported_entries(saved).await.unwrap().len(), 1);
 
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
     assert!(db.commented_ids().await.unwrap().is_empty());

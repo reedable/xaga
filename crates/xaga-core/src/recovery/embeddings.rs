@@ -67,6 +67,7 @@ async fn repair_embeddings<S: RepairSink>(
     let favorite_topics = db.favorite_ids(Kind::Topic).await?;
     let favorite_feeds = db.favorite_ids(Kind::Feed).await?;
     let db_meta = db.list_entries_meta().await?;
+    let import_dates = db.import_dates(None).await?;
 
     // Embedding is needed when the row is absent, its content changed, or its vector is missing.
     let needs_embedding = |id: &str, cksum: &str| -> bool {
@@ -301,6 +302,7 @@ async fn repair_embeddings<S: RepairSink>(
             || state_differs
             || annotations_differ(&article)
             || annotation_tags_differ
+            || import_dates.get(&article.meta.id) != article.meta.imported_at.as_ref()
             || favorite_ids.contains(&article.meta.id) != article.meta.is_favorite
         {
             article.meta.tag_ids = crate::domain::TagValues::Known(resolved_tags.clone());
@@ -461,6 +463,7 @@ mod tests {
             entities: vec![],
             feeds: vec![],
             feed_details: None,
+            imported_at: String::new(),
             has_comment: false,
             is_unread: false,
             is_favorite: false,
@@ -901,6 +904,7 @@ mod tests {
                     note: None,
                     meta: crate::types::Entry {
                         resource_reference: Default::default(),
+                        imported_at: None,
                         tag_ids: Default::default(),
                         is_trashed: false,
                         has_comment: None,
@@ -1101,6 +1105,64 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(residue.to_delete, vec!["deleted"]);
+    }
+
+    #[tokio::test]
+    async fn recovery_restores_import_dates_from_the_saved_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = library::entry_path(dir.path(), "entry");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let date = "2026-12-26T10:00:00+00:00";
+        let document = |imported: &str| {
+            format!("---\nsource: https://example.org/a\ntitle: Saved\n{imported}---\n\nBody\n")
+        };
+        std::fs::write(&path, document(&format!("imported: {date}\n"))).unwrap();
+        let article = read_article(dir.path(), "entry").await.unwrap();
+        assert_eq!(article.meta.imported_at.as_deref(), Some(date));
+        let row = || EmbeddingEntry::from_article(&article, Some(vec![0.1; 384]), Vec::new());
+
+        // An index from before the column has no dates, and reads as having none.
+        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        db.upsert(row()).await.unwrap();
+        db.drop_column("imported_at").await;
+        assert!(db.import_dates(None).await.unwrap().is_empty());
+        let listed = db.list_imported_entries(crate::types::EntityFilter::All);
+        assert!(listed.await.unwrap().is_empty());
+
+        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        // A date missing from the index is restored, and one the file lost is removed.
+        for (imported, expected) in [
+            (format!("imported: {date}\n"), Some(date)),
+            (String::new(), None),
+        ] {
+            std::fs::write(&path, document(&imported)).unwrap();
+            let mut sink = CollectingSink { articles: vec![] };
+            repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+                .await
+                .unwrap();
+            assert_eq!(sink.articles, ["entry"]);
+            let article = read_article(dir.path(), "entry").await.unwrap();
+            let (unread, _) = flume::unbounded();
+            let (bookmarked, _) = flume::unbounded();
+            let (annotations, _) = flume::unbounded();
+            crate::embeddings::pipeline::sync_entry_row(
+                &article,
+                &db,
+                &unread,
+                &bookmarked,
+                &annotations,
+            )
+            .await
+            .unwrap();
+            let stored = db.get_entry("entry").await.unwrap().unwrap();
+            assert_eq!(stored.imported_at, expected.unwrap_or_default());
+            assert!(stored.vector.is_some());
+            let mut sink = CollectingSink { articles: vec![] };
+            repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+                .await
+                .unwrap();
+            assert!(sink.articles.is_empty());
+        }
     }
 
     #[tokio::test]

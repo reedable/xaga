@@ -178,6 +178,11 @@ pub(crate) fn saved_derived(kind_filter: Option<Kind>) -> Filter {
     }
 }
 
+/// Entries that a bookmark import listed. A missing date reads as not imported.
+pub(crate) fn is_imported() -> Filter {
+    Filter(col("imported_at").not_eq(lit("")))
+}
+
 /// Article rows recorded as having a comment.
 pub(crate) fn has_comment() -> Filter {
     Filter(col("has_comment").eq(lit(true)))
@@ -363,6 +368,7 @@ pub(crate) mod tests {
             (is_saved_column(), "is_saved"),
             (has_comment(), "has_comment"),
             (has_color(), "color"),
+            (is_imported(), "imported_at"),
             (has_tags(), "tags"),
             (has_vector(), "vector"),
         ] {

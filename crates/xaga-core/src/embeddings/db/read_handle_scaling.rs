@@ -37,6 +37,7 @@ fn row(i: usize) -> EmbeddingEntry {
         entities: vec![],
         feeds: vec![],
         feed_details: None,
+        imported_at: String::new(),
         has_comment: false,
         is_unread: true,
         is_favorite: false,

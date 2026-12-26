@@ -76,6 +76,7 @@ mod tests {
             summary: String::new(),
             tags,
             feed_details: None,
+            imported_at: String::new(),
             has_comment: false,
             is_unread,
             is_favorite: false,
