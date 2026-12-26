@@ -263,8 +263,9 @@ mod model_download_tests {
 pub async fn get_all_entities_counts(
     state: State<'_, AppState>,
 ) -> Result<xaga_core::embeddings::AllEntitiesCounts, AppError> {
-    let db = state.open_index().await?;
-    Ok(db.all_entities_counts().await?)
+    let index = state.open_index().await?;
+    let read = index.read(|db| async { Ok(db.all_entities_counts().await?) });
+    read.await
 }
 
 #[tauri::command]
@@ -274,7 +275,11 @@ pub async fn list_all_entities(
 ) -> Result<Vec<ListEntity>, AppError> {
     let entity_filter = parse_entity_filter(entity_filter)?;
     match state.open_index().await {
-        Ok(db) => Ok(entities::list_all_entities(&db, entity_filter).await?),
+        Ok(index) => {
+            let read = index
+                .read(|db| async { Ok(entities::list_all_entities(db, entity_filter).await?) });
+            read.await
+        }
         Err(AppError::IndexingDisabled) => Ok(entities::list_entities_from_files(
             &state.library_path(),
             entity_filter,
@@ -292,7 +297,11 @@ pub async fn list_imported_entries(
 ) -> Result<Vec<imported::ImportedEntry>, AppError> {
     let entity_filter = parse_entity_filter(entity_filter)?;
     match state.open_index().await {
-        Ok(db) => Ok(imported::list_imported_entries(&db, entity_filter).await?),
+        Ok(index) => {
+            let read = index
+                .read(|db| async { Ok(imported::list_imported_entries(db, entity_filter).await?) });
+            read.await
+        }
         Err(AppError::IndexingDisabled) => Ok(imported::list_imported_entries_from_files(
             &state.library_path(),
             entity_filter,

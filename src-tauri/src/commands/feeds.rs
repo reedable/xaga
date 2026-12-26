@@ -231,7 +231,10 @@ pub async fn list_entries(
         .map_err(AppError::from)?;
 
     let entries = match state.open_index().await {
-        Ok(db) => db.list_entries_by_ids(&ids).await?,
+        Ok(index) => {
+            let read = index.read(|db| async { Ok(db.list_entries_by_ids(&ids).await?) });
+            read.await?
+        }
         Err(AppError::IndexingDisabled) => {
             xaga_core::persistence::entries::list_entries_from_files(
                 &library,

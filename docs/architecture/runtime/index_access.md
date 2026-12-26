@@ -13,7 +13,10 @@ App commands read the index only through `AppState::open_index`
    `IndexRead`, indexing cannot be turned off and a rebuild cannot delete the index.
 2. Checks the [index status](#index-status), which covers the indexing setting and a
    library upgrade. If the index is not ready, the command returns that error.
-3. Moves the handle to the latest saved version.
+
+`IndexRead::read` is the only access to the open index. The command passes its whole read
+as a closure, which runs on the latest saved version, and [once more](#failed-reads) if it
+failed and that version was replaced.
 
 A command takes the guard once. A second read of the same lock can wait forever behind a
 waiting writer, so helpers receive the open index instead of opening it again. Core query
@@ -42,10 +45,29 @@ Compaction replaces small files, but keeps the replaced ones until the next comp
 deletes only the versions from before the previous compaction, or from before the index was
 opened for writing if it is the first. A query therefore finishes when one compaction runs
 during it, in any Xaga process. One that is still running when a second compaction finishes
-can fail with a LanceDB “Not found” error. A new read succeeds.
+can fail with a LanceDB “Not found” error. The command then [reads again](#failed-reads).
 
 Until the next compaction, the index also takes the disk space of the replaced files, and
 they still hold the text of deleted items.
+
+## Failed reads
+
+A failed read is an error only if the index cannot answer from its latest version.
+`EmbeddingsDb::read_latest` decides this by comparing versions, not by the text of the
+error:
+
+| When the read fails                                       | Result                                                     |
+| --------------------------------------------------------- | ---------------------------------------------------------- |
+| A newer version was saved after the read started          | It runs once more from the latest version.                 |
+| Its version is still the latest, or the second read fails | The command returns the error, or marks counts as unknown. |
+
+The closure builds its whole result from the handle it receives, so the second run uses the
+same filter and options and keeps nothing from the first. The view keeps its loading state
+meanwhile, and only the log records the repeat. This applies at launch, later in a session,
+and in a read-only window while another Xaga process maintains the index.
+
+Any saved change makes a newer version, so a read that failed for another reason may also
+run again. That costs one read and returns the same error.
 
 ## Index status
 
@@ -64,9 +86,9 @@ start of the embedding service.
 The status is derived when it is read, from the indexing setting, the upgrade and rebuild
 states, and `AppState::embeddings_read`, which holds either the open handle or why there
 is none. `publish_status` sends `index:status-changed` when the derived value changes, so
-code that changes one of those inputs calls it. A read that fails while the index is Ready
-returns its own error and does not change the status. No status change deletes or
-recreates an index.
+code that changes one of those inputs calls it. A [failed read](#failed-reads) while the
+index is Ready returns its own error and does not change the status. No status change
+deletes or recreates an index.
 
 ### Unfinished builds
 
@@ -94,8 +116,8 @@ index after the model loads.
 - In every other status, a command that needs the index returns that status's error. It
   never returns an empty list or zero instead.
 - Feeds and Topics are still listed, because their files name them. `countPending` marks
-  their counts as unknown. A failed read of the counts also leaves them unknown and does
-  not fail the list.
+  their counts as unknown. A [failed read](#failed-reads) of the counts also leaves them
+  unknown and does not fail the list.
 - Without the index, the Feed list parses every Feed file. With it, the list parses only
   the [files that changed](../library/library_layout.md#data-ownership-and-derived-indexes)
   since they were indexed.

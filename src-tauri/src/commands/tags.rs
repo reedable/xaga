@@ -248,8 +248,10 @@ pub async fn list_tag_entities(
 ) -> Result<Vec<xaga_core::types::ListEntity>, AppError> {
     let filter = super::parse_entity_filter(entity_filter)?;
     let registry = Tags::read(&state.library_path()).await?;
-    let db = state.open_index().await?;
-    Ok(tags::list_tag_entities(&registry, &db, &tag_ids, filter).await?)
+    let index = state.open_index().await?;
+    let read = index
+        .read(|db| async { Ok(tags::list_tag_entities(&registry, db, &tag_ids, filter).await?) });
+    read.await
 }
 
 #[tauri::command]
@@ -258,8 +260,10 @@ pub async fn count_tag_unread(
     state: State<'_, AppState>,
 ) -> Result<usize, AppError> {
     let registry = Tags::read(&state.library_path()).await?;
-    let db = state.open_index().await?;
-    Ok(tags::count_tag_unread(&registry, &db, &tag_ids).await?)
+    let index = state.open_index().await?;
+    let read =
+        index.read(|db| async { Ok(tags::count_tag_unread(&registry, db, &tag_ids).await?) });
+    read.await
 }
 
 #[tauri::command]
@@ -267,8 +271,9 @@ pub async fn count_tags(
     state: State<'_, AppState>,
 ) -> Result<Vec<xaga_core::embeddings::TagCounts>, AppError> {
     let registry = Tags::read(&state.library_path()).await?;
-    let db = state.open_index().await?;
-    Ok(tags::count_tags(&registry, &db).await?)
+    let index = state.open_index().await?;
+    let read = index.read(|db| async { Ok(tags::count_tags(&registry, db).await?) });
+    read.await
 }
 
 #[cfg(test)]
