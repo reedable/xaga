@@ -564,19 +564,18 @@ CPU time divided by its runs, and memory is its peak physical footprint. The loa
 was between 30 and 115 from other work, so elapsed times are high and varied by up to a
 factor of seven; CPU time and memory are the better comparison.
 
-| Read                                                                | Results   |   Time |    CPU |  Memory |
-| ------------------------------------------------------------------- | --------- | -----: | -----: | ------: |
-| **Feed list**, `list_feeds`                                         | 1,000     | 22.3 s | 14.0 s | 352 MiB |
-| Of which, unread and Saved ID sets                                  | 1,240,000 |  1.4 s |  0.6 s | 345 MiB |
-| Of which, reading and parsing the Feed files                        | 1,000     |  8.3 s |  7.6 s |  22 MiB |
-| Alternative: scan every row's `feeds`, `is_unread` and `is_saved`   | 1,000     |  0.7 s |  0.3 s |  22 MiB |
-| Alternative: the same columns, for rows found by the state indexes  | 1,000     |  3.8 s |  3.6 s | 224 MiB |
-| Alternative: two count queries for each Feed                        | 1,000     |  6.4 s |  1.5 s |  22 MiB |
-| **Topic counts**, `topic_counts`                                    | 170       |  1.1 s |  2.0 s | 368 MiB |
-| Alternative: the same rows, reading only `topics` and the two flags | 170       |  0.4 s |  0.6 s |  21 MiB |
-| Alternative: three count queries for each Topic                     | 170       |  0.3 s |  0.2 s |  14 MiB |
-| **Embedding status**, `get_embedding_status`                        | 2 kinds   | 11.7 s |  8.8 s | 925 MiB |
-| Of which, the totals for each kind                                  | 4 kinds   |   2 ms |      — |  14 MiB |
+| Read                                                               | Results   |   Time |    CPU |  Memory |
+| ------------------------------------------------------------------ | --------- | -----: | -----: | ------: |
+| **Feed list**, `list_feeds`                                        | 1,000     | 22.3 s | 14.0 s | 352 MiB |
+| Of which, unread and Saved ID sets                                 | 1,240,000 |  1.4 s |  0.6 s | 345 MiB |
+| Of which, reading and parsing the Feed files                       | 1,000     |  8.3 s |  7.6 s |  22 MiB |
+| Alternative: scan every row's `feeds`, `is_unread` and `is_saved`  | 1,000     |  0.7 s |  0.3 s |  22 MiB |
+| Alternative: the same columns, for rows found by the state indexes | 1,000     |  3.8 s |  3.6 s | 224 MiB |
+| Alternative: two count queries for each Feed                       | 1,000     |  6.4 s |  1.5 s |  22 MiB |
+| **Topic counts**, `topic_counts`                                   | 170       |  0.2 s |  0.4 s |  21 MiB |
+| Alternative: three count queries for each Topic                    | 170       |  0.3 s |  0.2 s |  14 MiB |
+| **Embedding status**, `get_embedding_status`                       | 2 kinds   | 11.7 s |  8.8 s | 925 MiB |
+| Of which, the totals for each kind                                 | 4 kinds   |   2 ms |      — |  14 MiB |
 
 - **Feed list:** the ID sets and the files account for 8.2 s of the 14.0 s of CPU time.
   The rest, about 5.8 s, is matching: `count_feed_entries_in` normalizes and hashes every
@@ -586,7 +585,10 @@ factor of seven; CPU time and memory are the better comparison.
 - **ID sets:** cost follows the number of IDs returned. Counting the million unread
   Entries took about 1 ms; reading their IDs took 2.2 s and 285 MiB. The 240,000 Saved IDs
   took 0.3 s, and the 20,000 bookmarked IDs 0.04 s.
-- **Topics:** `topic_counts` reads each member's full summary, and uses three columns.
+- **Topics:** `topic_counts` reads four columns: the kind, the Topics and the two flags.
+  Reading each member's full summary instead took 1.1 s, 2.0 s of CPU time and 368 MiB.
+  The current figures are from a later run on the same day, with a load average of about
+  140, so compare CPU time and memory rather than elapsed time.
 - **Embedding status:** the filter `vector IS NOT NULL` reads the vector column. Only the
   CLI uses this count.
 - **Growth:** from 200,000 to two million rows, with ten times as many Feeds, the Feed
