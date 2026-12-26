@@ -59,6 +59,7 @@ async fn verify_native_proxy_routing(app: &tauri::AppHandle) {
             download_active: false,
             partial: None,
             favicon_source: None,
+            follow_up_pages: None,
         },
     );
     let downloads = loader_download::LoaderDownloads::new(pending.clone(), id.clone(), attempt);

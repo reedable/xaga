@@ -194,6 +194,10 @@ impl LoaderDownloads {
         let Some(request) = pending.get_mut(&self.id) else {
             return Err(DownloadRejection::NoConsumer);
         };
+        // The load already has a page; a later download is the user's browsing.
+        if request.follow_up_pages.is_some() {
+            return Err(DownloadRejection::NoConsumer);
+        }
         if self.claimed.swap(true, Ordering::SeqCst) {
             return Err(DownloadRejection::AlreadyClaimed);
         }
@@ -387,6 +391,7 @@ mod tests {
                     ..Default::default()
                 }),
                 favicon_source: None,
+                follow_up_pages: None,
             },
         );
         (LoaderDownloads::new(pending, "1".into(), attempt), rx)

@@ -234,6 +234,7 @@ pub(crate) async fn load_article(
         let indexed_db_allowed = *state.indexed_db_allowed.read().unwrap();
         let easyprivacy_enabled = *state.easyprivacy_enabled.read().unwrap();
         let easyprivacy_rules = article_loader::easyprivacy_rules(easyprivacy_enabled);
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
         let capture = article_loader::load_via_webview(
             &app,
             &pending,
@@ -281,18 +282,17 @@ pub(crate) async fn load_article(
                 "PDF bytes were not delivered by native download".into(),
             ));
         }
-        let article = crate::article_processor::process_capture(
+        let (mime_type, article) = crate::article_processor::process_loader_capture(
             &app,
             &attempt,
             &url,
-            capture.html,
-            capture.favicon,
-            capture.favicon_data,
+            capture,
+            deadline,
             keep_open || !load_remote_image,
         )
         .await?;
         Ok(LoadArticleResult {
-            mime_type: capture.mime_type,
+            mime_type,
             article: Some(article),
             pdf_base64: None,
             pdf_entry_id: None,

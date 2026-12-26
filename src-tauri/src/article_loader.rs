@@ -24,6 +24,70 @@ pub struct LoaderCapture {
     /// That favicon's bytes as a `data:` URI, if the fetch succeeded.
     pub favicon_data: Option<String>,
     pub(crate) favicon_candidates: Vec<String>,
+    /// Set for a visible article load, whose window can still load the article
+    /// after a page that has none, such as a bot check.
+    pub(crate) next: Option<NextCapture>,
+}
+
+/// Waits for the capture after the one that carries it. Dropping it ends the wait,
+/// so later pages in the window have no request to complete.
+pub(crate) struct NextCapture {
+    pending: PendingRequests,
+    id: String,
+    rx: oneshot::Receiver<LoaderCapture>,
+    registered: bool,
+}
+
+impl std::fmt::Debug for NextCapture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NextCapture").field("id", &self.id).finish()
+    }
+}
+
+impl Drop for NextCapture {
+    fn drop(&mut self) {
+        if self.registered {
+            self.pending
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&self.id);
+        }
+    }
+}
+
+impl NextCapture {
+    /// Returns `None` if the window closes, the load is cancelled, or the
+    /// deadline passes without a usable snapshot.
+    pub(crate) async fn receive(
+        mut self,
+        app: &AppHandle,
+        deadline: tokio::time::Instant,
+        attempt: &ArticleLoadAttempt,
+    ) -> Option<LoaderCapture> {
+        attempt.add_event(
+            "native",
+            "capture_wait",
+            ArticleDiagnosticOutcome::Started,
+            "",
+            "captured page has no article; waiting for the window to load another page",
+        );
+        let mut result = tokio::time::timeout_at(deadline, &mut self.rx).await;
+        if result.is_err() {
+            attempt.add_failed_event(
+                "capture_wait",
+                "article:timeout",
+                "capture deadline expired; attempting immediate snapshot of available content",
+            );
+            let window = app.get_webview_window(&format!("loader-{}", self.id))?;
+            evaluate_capture_script(&window, "window.__xagaCaptureOnTimeout()").ok()?;
+            result = tokio::time::timeout(std::time::Duration::from_secs(1), &mut self.rx).await;
+        }
+        let capture = result.ok()?.ok()?;
+        // Delivery replaced this request with the one that `capture.next` owns.
+        self.registered = false;
+        attempt.add_succeeded_event("capture");
+        Some(capture)
+    }
 }
 
 /// Native purpose chooses the consumer, independently of page-reported MIME.
@@ -51,12 +115,55 @@ pub struct PendingRequest {
     pub partial: Option<LoaderCapture>,
     /// Native URL of the article whose HTML is already captured.
     pub(super) favicon_source: Option<tauri::Url>,
+    /// Addresses of the article, set once a visible load has delivered a capture.
+    /// Only a capture from one of them can complete this request: the user can
+    /// browse elsewhere in the window.
+    pub(crate) follow_up_pages: Option<Vec<String>>,
+}
+
+impl PendingRequest {
+    pub(crate) fn accepts_page(&self, url: Option<&tauri::Url>, mime_type: &str) -> bool {
+        self.follow_up_pages.as_ref().is_none_or(|pages| {
+            mime_type != "application/pdf"
+                && url.is_some_and(|url| {
+                    pages
+                        .iter()
+                        .any(|page| crate::loader_identity::same_page(page, url.as_str()))
+                })
+        })
+    }
+
+    /// Delivers `capture` and leaves a request registered for the window's next
+    /// page. Registering under the caller's lock leaves no gap in which that page
+    /// could be captured without a request.
+    pub(crate) fn deliver_and_await_next(
+        mut self,
+        mut capture: LoaderCapture,
+        id: String,
+        article_pages: Vec<String>,
+        pending: &PendingRequests,
+        mut map: std::sync::MutexGuard<'_, HashMap<String, PendingRequest>>,
+    ) {
+        let (tx, rx) = oneshot::channel();
+        let delivery = std::mem::replace(&mut self.tx, tx);
+        self.follow_up_pages.get_or_insert(article_pages);
+        capture.next = Some(NextCapture {
+            pending: pending.clone(),
+            id: id.clone(),
+            rx,
+            registered: true,
+        });
+        map.insert(id, self);
+        // An undelivered capture is dropped here, and its `next` takes the lock.
+        drop(map);
+        let _ = delivery.send(capture);
+    }
 }
 
 pub type PendingRequests = Arc<Mutex<HashMap<String, PendingRequest>>>;
 
-// A completed HTML capture removes its pending request while a visible loader
-// stays open. That absence must still allow a fresh capture when the user closes it.
+// A visible loader stays open after its load ends, with no pending request. That
+// absence must still allow a fresh capture when the user closes it.
 fn capture_on_close(request: Option<&PendingRequest>, closing: &AtomicBool) -> bool {
     !request.is_some_and(|request| request.download_active) && !closing.swap(true, Ordering::SeqCst)
 }
@@ -338,6 +445,7 @@ async fn load_one(
             download_active: false,
             partial: None,
             favicon_source: None,
+            follow_up_pages: None,
         },
     );
 
@@ -752,7 +860,12 @@ async fn load_one(
         }
     }
 
-    let request = pending.lock().map_err(|e| e.to_string())?.remove(&id);
+    // A capture with a `next` owns the request that is registered now.
+    let request = if matches!(&result, Ok(Ok(capture)) if capture.next.is_some()) {
+        None
+    } else {
+        pending.lock().map_err(|e| e.to_string())?.remove(&id)
+    };
     let had_download = request
         .as_ref()
         .is_some_and(|request| request.download_active);
@@ -849,6 +962,7 @@ mod diagnostic_tests {
                 ..Default::default()
             }),
             favicon_source: None,
+            follow_up_pages: None,
         };
         let recovered = recover_favicon_timeout(Some(request), &attempt).unwrap();
         assert_eq!(recovered.html, "original article");
