@@ -260,6 +260,13 @@ ignores any saved ListView text or tag filters.
 
 Aborted or superseded queries cannot replace a newer collection or filter result.
 
+## Lists that cannot be read
+
+A list that needs the library index explains why the index cannot serve it, and a failed
+read offers **Retry**. In both cases the ListView keeps the rows of the open list. It
+removes rows of a list that was open before, and does not say that the open list is empty.
+[Index access](../runtime/index_access.md#what-the-ui-shows) describes each state.
+
 ## Article favorites
 
 An article favorite sets which Article and its Annotations the list contains,
@@ -426,7 +433,8 @@ place. If they differ, **Update** replaces **Updating…**. It appears beside
 the saved view when the sidebar is hidden or shows **Read-only**. Activating
 **Update** applies the checked result without writing to the library, keeps the
 article open, and restores the selection and current scroll anchor if present
-in the new list. If the check fails, the saved rows stay visible with **Retry**.
+in the new list. If the check fails, the saved rows stay visible with **Retry**. If the
+index cannot be used, its notice appears above the saved rows instead of **Retry**.
 
 Topics use **Most Recent** while similarity ranking is unavailable. The sort
 button still opens its menu, where **Most Relevant** is disabled with the reason

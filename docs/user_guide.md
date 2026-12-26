@@ -80,13 +80,33 @@ counts are unavailable. If your current view is unavailable, Xaga opens
 **All Items**. Ordinary library changes still save. Xaga keeps the saved data and
 reconciles its index from the library when you turn indexing back on.
 
+### When the index isn't ready
+
+Lists, counts, Topics, Sites, Tags, Smart Folders, Text Search, and related items use the
+index. If the index can't supply them, Xaga says why:
+
+| Message                                             | What it means                                                        | What to do                                                                                                          |
+| --------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| **Preparing the library index…**                    | Xaga is opening or replacing the index.                              | Wait. The list loads when the index is ready.                                                                       |
+| **This library has no index**                       | Xaga has not built an index for this library.                        | Follow the message: [download the search model](#download-the-search-model), or open the library with write access. |
+| **Xaga hasn’t finished building the library index** | You see what is available so far. Some items may be missing.         | Wait for the build to finish. If it doesn't finish after a restart, [rebuild the index](#rebuild-the-index).        |
+| **The library index is unavailable**                | Xaga couldn't open the index. Your saved articles are not affected.  | Restart Xaga. If that doesn't help, [rebuild the index](#rebuild-the-index).                                        |
+| **Xaga couldn’t load this list**, or other results  | Reading the index failed once. Results that were already shown stay. | Choose **Retry**.                                                                                                   |
+
+Feeds and Topics stay in the sidebar without counts while their counts are unknown. You
+can still open **Trash**, **History**, and articles that you find there or in **Favorites**.
+Filtering by Tag needs the index. Words in **Filter library** then filter only the open list.
+
+If only the search model is missing or couldn't start, Text Search is unavailable, but
+lists, counts, and related items still work.
+
 ### Rebuild the index
 
 The index is a copy of what your library files contain, arranged for fast lists,
 counts, and search. Rebuild it if:
 
-- Xaga says that it couldn’t start Text Search or index updates, and restarting does
-  not help.
+- Xaga says that the library index is unavailable or that it couldn’t start the search
+  model, and restarting does not help.
 - Lists, counts, Topics, or search results are wrong or missing saved articles.
 
 Choose **Settings → General → Rebuild Index…**. Xaga first says about how long the

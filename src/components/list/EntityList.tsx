@@ -31,6 +31,8 @@ import {
   type SelectChangeEvent,
 } from "@mui/material";
 import { Alert } from "../controls/Alert";
+import { IndexNotice, ReadErrorNotice } from "../IndexNotice";
+import { useLibraryMatchesError } from "../../providers/LibraryMatchesContext";
 import { Button } from "../controls/Button";
 import {
   useCallback,
@@ -185,6 +187,7 @@ export function EntityList({
     replaceAnnotationSelection,
   });
   const { libraryFilter } = useCollectionFilter();
+  const matchesError = useLibraryMatchesError();
   const [dismissedStartupView, dismissStartupView] = useState(false);
   const [comparison, setComparison] = useState<
     | { kind: "match" }
@@ -688,7 +691,9 @@ export function EntityList({
             snapshot={savedView}
             onRangeChanged={handleSavedRange}
             retry={
-              !startupPending && !comparison ? data.retryStartupList : undefined
+              !startupPending && !comparison && !data.indexBlocked
+                ? data.retryList
+                : undefined
             }
             apply={
               hasStartupUpdate && (readOnly || isSelectableHeader)
@@ -722,6 +727,19 @@ export function EntityList({
         </Collapse>
       </div>
 
+      {!startupPending && data.indexProblem && (
+        <IndexNotice problem={data.indexProblem} />
+      )}
+      {!showingStartupView && data.readFailed && (
+        <ReadErrorNotice subject="this list" onRetry={data.retryList} />
+      )}
+      {!showingStartupView && data.libraryPending && matchesError && (
+        <ReadErrorNotice
+          subject="the items that match the library filter"
+          onRetry={matchesError.retry}
+        />
+      )}
+
       {!showingStartupView && folderUnavailable && (
         <div className={cx(css.List, css.Placeholder)}>
           <Alert severity="info" data-testid="smart-folder-error">
@@ -754,11 +772,14 @@ export function EntityList({
         !loading &&
         entities.length === 0 && (
           <div className={cx(css.List, css.Placeholder)}>
-            <Typography component="div" variant="body2" color="text.disabled">
-              {selectedScope.id === TRASH.id
-                ? "Trash is empty"
-                : getEmptyMessage(articleScopeId ? "all" : filter)}
-            </Typography>
+            {/* A list that could not be read is not known to be empty. */}
+            {!data.indexBlocked && !data.readFailed && (
+              <Typography component="div" variant="body2" color="text.disabled">
+                {selectedScope.id === TRASH.id
+                  ? "Trash is empty"
+                  : getEmptyMessage(articleScopeId ? "all" : filter)}
+              </Typography>
+            )}
           </div>
         )}
 

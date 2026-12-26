@@ -15,6 +15,8 @@ import { type EmbeddingStartupState, usePlatform } from "../platform/Platform";
 
 import ArticleDiagnosticsDialog from "./dialogs/ArticleDiagnosticsDialog";
 import { EmbeddingStartupStatusContext } from "../providers/EmbeddingStartupContext";
+import { useIndexStatus } from "../providers/IndexStatusContext";
+import { IndexProblemText } from "./IndexNotice";
 
 const invalidDetails = {
   invalid_removed:
@@ -43,6 +45,8 @@ export function ModelDownloadControl({
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [pending, setPending] = useState(false);
   const [actionFailed, setActionFailed] = useState(false);
+  const indexStatus = useIndexStatus();
+  const [dismissed, setDismissed] = useState<typeof indexStatus>();
 
   useEffect(() => {
     if (state !== "missing") return;
@@ -102,6 +106,27 @@ export function ModelDownloadControl({
   const failed = state === "unavailable";
   const total = status.totalBytes;
   const received = status.bytesReceived ?? 0;
+  // Without the index, Text Search cannot start either. That is one cause, so report the
+  // index and not the model. A model to download has its own action, so it comes first.
+  const indexProblem =
+    indexStatus?.state === "failed" ||
+    (indexStatus?.state === "not_built" && readOnly && failed)
+      ? indexStatus.state
+      : undefined;
+  if (indexProblem && !canDownload && !working)
+    return indexStatus === dismissed ? null : (
+      <Snackbar open anchorOrigin={{ vertical: "top", horizontal: "center" }}>
+        <Alert
+          data-testid="index-unavailable"
+          data-problem={indexProblem}
+          notification
+          severity={indexProblem === "failed" ? "error" : "info"}
+          onClose={() => setDismissed(indexStatus)}
+        >
+          <IndexProblemText problem={indexProblem} />
+        </Alert>
+      </Snackbar>
+    );
   if (!canDownload && !working && !failed) return null;
 
   const dismiss = async () => {
@@ -174,7 +199,7 @@ export function ModelDownloadControl({
           {state === "validating" && "Verifying the search model…"}
           {state === "installing" && "Installing the search model…"}
           {failed &&
-            "Xaga couldn’t start Text Search or index updates. Restart Xaga to retry. If that doesn’t help, rebuild the library index in Settings → General."}
+            "Xaga couldn’t start the search model. Text Search is unavailable, and changes you save reach the index after the model starts. Restart Xaga to retry. If that doesn’t help, rebuild the library index in Settings → General."}
           {(state === "download_failed" || failed) && status.error && (
             <details>
               <summary>Details</summary>
@@ -196,8 +221,7 @@ export function ModelDownloadControl({
               {total != null && ` of ${total.toLocaleString()}`}
             </span>
           )}
-          {state === "initializing" &&
-            "Preparing semantic search and related items…"}
+          {state === "initializing" && "Preparing Text Search…"}
           {working && (
             <LinearProgress
               aria-label="Search model setup progress"

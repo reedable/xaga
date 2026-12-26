@@ -2039,3 +2039,60 @@ async fn destroy_deletes_healthy_damaged_and_missing_indexes_and_nothing_else() 
     assert!(!retired.exists());
     assert_eq!(std::fs::read_to_string(kept).unwrap(), "kept");
 }
+
+#[tokio::test]
+async fn topic_counts_cover_entries_and_annotations_with_and_without_the_saved_column() {
+    use crate::query::topics::{TopicCounts, topic_counts};
+
+    let row = |id: &str, kind: &str, topics: &[&str]| {
+        let mut row = sample(id, kind, None);
+        row.is_unread = false;
+        row.topics = topics.iter().map(|&id| id.into()).collect();
+        row
+    };
+    let mut unread = row("unread", "entry", &["one", "two"]);
+    unread.is_unread = true;
+    let mut colored = row("colored", "entry", &["one"]);
+    colored.color = "red".into();
+    let mut tagged = row("tagged", "entry", &["one"]);
+    tagged.tags = vec![TAG_A.into()];
+    let mut annotated = row("annotated", "entry", &["one"]);
+    annotated.entities = vec!["note".into()];
+    // An annotation is never unread, whatever its row records.
+    let mut note = row("note", "annotation", &["one", "two"]);
+    note.reference = "annotated".into();
+    note.is_unread = true;
+    let mut trashed = row("trashed", "entry", &["one", "trash-only"]);
+    trashed.is_unread = true;
+    trashed.color = "red".into();
+    trashed.is_trashed = true;
+    let rows = vec![
+        unread,
+        colored,
+        tagged,
+        annotated,
+        note,
+        trashed,
+        row("no-topic", "entry", &[]),
+        row("topic", "topic", &["one"]),
+    ];
+    let counts = |entry_count, unread_count, saved_count| TopicCounts {
+        entry_count,
+        unread_count,
+        saved_count,
+    };
+    let expected = HashMap::from([
+        ("one".to_owned(), counts(5, 1, 4)),
+        ("two".to_owned(), counts(2, 1, 1)),
+    ]);
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    db.add_batch(rows).await.unwrap();
+    assert_eq!(topic_counts(&db).await.unwrap(), expected);
+
+    db.table.drop_columns(&["is_saved"]).await.unwrap();
+    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    assert!(!old.has_saved_column);
+    assert_eq!(topic_counts(&old).await.unwrap(), expected);
+}

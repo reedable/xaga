@@ -8,6 +8,7 @@ import {
 } from "react";
 import { onSavedStateChanged } from "../events/savedChanges";
 import { subscribe } from "../hooks/useEvents";
+import { useIndexReadErrors } from "../hooks/useIndexReadErrors";
 import { usePlatform } from "../platform/Platform";
 import type { AllEntitiesCounts } from "../types";
 import { debounced } from "../utils/Decorator";
@@ -22,18 +23,20 @@ export function AllEntitiesCountsProvider({
   const indexReady = useIndexStatus()?.state === "ready";
   const [counts, setCounts] = useState<AllEntitiesCounts | null>(null);
 
+  const reportError = useIndexReadErrors();
+
   const refresh = useCallback(async () => {
     if (!indexReady) return;
     try {
       setCounts(await platform.getAllEntitiesCounts());
-    } catch {
-      setCounts(null);
+    } catch (error) {
+      reportError(error);
     }
-  }, [indexReady, platform]);
+  }, [indexReady, platform, reportError]);
 
   useEffect(() => {
     if (!indexReady) return;
-    void platform.getAllEntitiesCounts().then(setCounts, () => setCounts(null));
+    void platform.getAllEntitiesCounts().then(setCounts, reportError);
     const refreshAfterChange = debounced(refresh, { wait: 400 });
     const stopUnread = subscribe(() =>
       platform.onUnreadChanged(refreshAfterChange)
@@ -47,7 +50,7 @@ export function AllEntitiesCountsProvider({
       stopUnread();
       stopEmbeddings();
     };
-  }, [indexReady, platform, refresh]);
+  }, [indexReady, platform, refresh, reportError]);
 
   const value = useMemo(
     () => (indexReady ? counts : null),
