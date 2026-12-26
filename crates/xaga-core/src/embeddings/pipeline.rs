@@ -10,7 +10,7 @@ use super::{EmbeddingsDb, EmbeddingsError};
 use crate::types::{Annotation, Article, Entry, Feed, Kind, ListEntity, Topic};
 
 /// Compares old and new state; sends the entry to the appropriate channels
-/// when reading state or color changes.
+/// when reading state, color, or having a comment changes.
 fn emit_entry_changes(
     entry: &Entry,
     old: Option<&EmbeddingEntry>,
@@ -19,15 +19,15 @@ fn emit_entry_changes(
 ) {
     let old_unread = old.is_some_and(|row| row.is_unread);
     let old_color = old.map(|row| row.color.as_str()).unwrap_or("");
+    let old_comment = old.is_some_and(|row| row.has_comment);
     let new_unread = entry.is_unread;
     let new_color = entry.color.as_deref().unwrap_or("");
-    if old_unread != new_unread || old_color != new_color {
-        if old_unread != new_unread {
-            let _ = unread_tx.send(vec![entry.clone()]);
-        }
-        if old_color != new_color {
-            let _ = bookmarked_tx.send(entry.clone());
-        }
+    let new_comment = entry.has_comment.unwrap_or(old_comment);
+    if old_unread != new_unread {
+        let _ = unread_tx.send(vec![entry.clone()]);
+    }
+    if old_color != new_color || old_comment != new_comment {
+        let _ = bookmarked_tx.send(entry.clone());
     }
 }
 
@@ -114,6 +114,7 @@ pub(crate) fn annotation_embedding_entry(
         feeds: vec![],
         feed_details: None,
         imported_at: String::new(),
+        has_comment: false,
         is_unread: false,
         is_favorite: false,
         is_trashed: entry.is_trashed,
@@ -422,6 +423,9 @@ fn changed_entry_row(
     tag_changes: Option<&std::collections::HashMap<String, bool>>,
 ) -> Option<EmbeddingEntry> {
     let mut row = EmbeddingEntry::from_entry(snapshot.entry, snapshot.body, None, tags);
+    if snapshot.entry.has_comment.is_none() {
+        row.has_comment = existing.is_some_and(|row| row.has_comment);
+    }
     if let Some(changes) = tag_changes {
         for (id, assigned) in changes {
             row.tags.retain(|existing| existing != id);
@@ -442,6 +446,7 @@ fn changed_entry_row(
                 || e.summary != row.summary
                 || e.is_favorite != row.is_favorite
                 || e.is_trashed != row.is_trashed
+                || e.has_comment != row.has_comment
         }
     };
     if !changed {
@@ -754,6 +759,7 @@ fn entry_from_row(row: &EmbeddingEntry) -> Entry {
         imported_at: opt(&row.imported_at),
         tag_ids: crate::domain::TagValues::Known(row.tags.clone()),
         is_trashed: row.is_trashed,
+        has_comment: Some(row.has_comment),
         has_annotations: Some(!row.entities.is_empty()),
         tags: crate::domain::TagValues::Unknown,
         id: row.id.clone(),
@@ -820,6 +826,26 @@ pub(crate) async fn apply_state(
         let _ = unread_tx.send(vec![entry.clone()]);
     }
     if new_color != old_color {
+        let _ = bookmarked_tx.send(entry);
+    }
+    Ok(true)
+}
+
+/// Records whether an article has a comment, and emits the change. An article whose
+/// record is already right is not written. Returns false when it has no row.
+pub(crate) async fn apply_comment(
+    db: &EmbeddingsDb,
+    id: &str,
+    has_comment: bool,
+    bookmarked_tx: &flume::Sender<Entry>,
+) -> Result<bool, EmbeddingsError> {
+    let Some(mut row) = db.get_entry(id).await? else {
+        return Ok(false);
+    };
+    if row.has_comment != has_comment {
+        row.has_comment = has_comment;
+        let entry = entry_from_row(&row);
+        db.set_comment_batch(&[id.to_owned()], has_comment).await?;
         let _ = bookmarked_tx.send(entry);
     }
     Ok(true)
@@ -1083,6 +1109,7 @@ mod tests {
                 imported_at: None,
                 tag_ids: Default::default(),
                 is_trashed: false,
+                has_comment: None,
                 has_annotations: None,
                 tags: crate::domain::TagValues::Unknown,
                 id: "article-1".to_string(),

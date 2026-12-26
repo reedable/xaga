@@ -47,8 +47,8 @@ pub(super) fn make_schema() -> Arc<Schema> {
             true,
         ),
         Field::new("is_trashed", DataType::Boolean, true),
-        // Derived from kind, color, tags and items (`crate::saved::index_expression`) so
-        // Saved is a bitmap-indexed predicate that reads no list column.
+        // Derived from kind, color, has_comment, tags and items (`crate::saved::row_is_saved`)
+        // so Saved is a bitmap-indexed predicate that reads no list column.
         Field::new("is_saved", DataType::Boolean, true),
         // The Feeds whose `.atom` lists the Entry. Nullable so it can be added to an
         // existing table without rewriting it; recovery fills it from the `.atom` files.
@@ -62,6 +62,8 @@ pub(super) fn make_schema() -> Arc<Schema> {
         // When a bookmark import last listed the Entry, empty or null when none did.
         // Nullable for the same reason as `feeds`; recovery fills it from the Entry files.
         Field::new("imported_at", DataType::Utf8, true),
+        // Whether an Entry has a comment; null reads as none. Nullable for the same reason.
+        Field::new("has_comment", DataType::Boolean, true),
     ]))
 }
 
@@ -99,6 +101,7 @@ pub(super) fn entries_to_batch(
     let mut saved = Vec::with_capacity(n);
     let mut feed_details = Vec::with_capacity(n);
     let mut imported_ats = Vec::with_capacity(n);
+    let mut commented = Vec::with_capacity(n);
 
     let mut tags_builder = ListBuilder::new(StringBuilder::new());
     let mut topics_builder = ListBuilder::new(StringBuilder::new());
@@ -112,9 +115,11 @@ pub(super) fn entries_to_batch(
         saved.push(crate::saved::row_is_saved(
             entry.kind,
             &entry.color,
+            entry.has_comment,
             &entry.tags,
             &entry.entities,
         ));
+        commented.push(entry.has_comment);
         feed_details.push(
             entry
                 .feed_details
@@ -203,6 +208,7 @@ pub(super) fn entries_to_batch(
             Arc::new(feeds_builder.finish()),
             Arc::new(StringArray::from(feed_details)),
             Arc::new(StringArray::from(imported_ats)),
+            Arc::new(BooleanArray::from(commented)),
         ],
     )?)
 }
@@ -240,6 +246,7 @@ pub(super) struct BatchSummaryColumns<'a> {
     kinds: Option<&'a StringArray>,
     tags: Option<&'a ListArray>,
     items: Option<&'a ListArray>,
+    commented: Option<&'a BooleanArray>,
 }
 
 impl<'a> BatchSummaryColumns<'a> {
@@ -252,6 +259,9 @@ impl<'a> BatchSummaryColumns<'a> {
         Some(Self {
             tags: list("tags"),
             items: list("items"),
+            commented: batch
+                .column_by_name("has_comment")
+                .and_then(|c| c.as_any().downcast_ref::<BooleanArray>()),
             ids: batch
                 .column_by_name("id")?
                 .as_any()
@@ -336,6 +346,10 @@ impl<'a> BatchSummaryColumns<'a> {
                 },
             ),
             is_trashed: false,
+            has_comment: self
+                .commented
+                .filter(|values| values.is_valid(i))
+                .map(|values| values.value(i)),
             has_annotations: self
                 .items
                 .filter(|items| items.is_valid(i))

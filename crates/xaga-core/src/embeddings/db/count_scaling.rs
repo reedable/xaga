@@ -102,6 +102,7 @@ fn fixture_row(i: usize, scale: Scale) -> EmbeddingEntry {
         feeds: list(!annotation, feed_id(i / 10 % scale.feeds)),
         feed_details: None,
         imported_at: String::new(),
+        has_comment: false,
         is_unread: i % 2 == 1,
         is_favorite: false,
         is_trashed: false,

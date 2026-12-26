@@ -653,6 +653,7 @@ mod tests {
             feeds: vec![],
             feed_details: None,
             imported_at: String::new(),
+            has_comment: false,
             is_unread,
             is_favorite: false,
             is_trashed,

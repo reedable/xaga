@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  articleButton,
   selectFilterFromMenu,
   control,
   expect,
@@ -60,6 +61,38 @@ test("saves and clears a comment on an unbookmarked article", async ({
   await expect(dialog).toHaveCount(0);
   await opener.click();
   await expect(field).toHaveValue("");
+});
+
+test("a comment makes an article Saved, and clearing it keeps the open list", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await openArticle(page, water);
+  const { opener, dialog, field } = bookmarkEditor(page);
+  await selectFilterFromMenu(page, "saved");
+  await expect(articleButton(page, water)).toHaveCount(0);
+
+  await selectFilterFromMenu(page, "all");
+  await openArticle(page, water);
+  await opener.click();
+  await field.fill("Follow this upstream");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await selectFilterFromMenu(page, "saved");
+  await expect(articleButton(page, water)).toBeVisible();
+
+  await articleButton(page, water).click();
+  await opener.click();
+  await field.fill("");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(articleButton(page, water)).toBeVisible();
+
+  await selectFilterFromMenu(page, "all");
+  await selectFilterFromMenu(page, "saved");
+  await expect(articleButton(page, water)).toHaveCount(0);
 });
 
 test("keeps article and passage comments separate and preserves comments through color changes", async ({

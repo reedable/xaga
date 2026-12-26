@@ -76,9 +76,21 @@ test("first PDF bookmark reaches Saved and removal preserves the viewer and list
   await expect(viewer).toHaveAttribute("data-test-viewer", "original");
   await remove(); // Retrying an already committed removal is still possible.
 
-  await selectFilter(page, "all");
-  await expectFilter(page, "all");
-  await selectFilter(page, "saved");
+  const reopenSaved = async () => {
+    await selectFilter(page, "all");
+    await expectFilter(page, "all");
+    await selectFilter(page, "saved");
+    await expectFilter(page, "saved");
+  };
+  await reopenSaved();
+  await expect(row).toBeVisible(); // The comment keeps the PDF Saved.
+
+  await toggle.click();
+  await comment.fill("");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+  await reopenSaved();
   await expect(row).toHaveCount(0);
 });
 

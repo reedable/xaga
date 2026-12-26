@@ -502,6 +502,7 @@ export interface Platform {
     callback: (isLibraryReadOnly: boolean) => void
   ): Promise<UnlistenFn>;
   onUnreadChanged(callback: (entries: Entry[]) => void): Promise<UnlistenFn>;
+  /** An article's bookmark color, or whether the article has a comment, changed. */
   onBookmarkChanged(callback: (entry: Entry) => void): Promise<UnlistenFn>;
   onAnnotationChanged(
     callback: (entity: ListEntity) => void

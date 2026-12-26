@@ -62,6 +62,7 @@ async fn repair_embeddings<S: RepairSink>(
         .map_err(std::io::Error::other)?;
     let favorite_targets: HashSet<_> = favorites.targets().into_iter().collect();
     let trashed_ids = db.trashed_ids().await?;
+    let commented_ids = db.commented_ids().await?;
     let favorite_ids = db.favorite_ids(Kind::Entry).await?;
     let favorite_topics = db.favorite_ids(Kind::Topic).await?;
     let favorite_feeds = db.favorite_ids(Kind::Feed).await?;
@@ -294,6 +295,7 @@ async fn repair_embeddings<S: RepairSink>(
                 *unread != article.meta.is_unread
                     || color.as_str() != article.meta.color.as_deref().unwrap_or("")
                     || stored_tags != &resolved_tags
+                    || article.meta.has_comment != Some(commented_ids.contains(&article.meta.id))
             },
         );
         if needs_row
@@ -462,6 +464,7 @@ mod tests {
             feeds: vec![],
             feed_details: None,
             imported_at: String::new(),
+            has_comment: false,
             is_unread: false,
             is_favorite: false,
             is_trashed: false,
@@ -533,6 +536,102 @@ mod tests {
         sink.articles.sort();
         assert_eq!(sink.articles, ["edited", "first", "second"]);
         writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn recovery_records_which_articles_have_a_comment() {
+        struct Entries(Vec<crate::types::Entry>);
+        impl RepairSink for Entries {
+            fn topic(&mut self, _: crate::types::Topic) {}
+            fn entry(&mut self, entry: crate::types::Entry) {
+                self.0.push(entry);
+            }
+            fn article(
+                &mut self,
+                article: Article,
+                _: Vec<String>,
+                _: crate::tags::AnnotationTagIds,
+            ) {
+                self.0.push(article.meta);
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let document = |id: &str, note: &str| {
+            let path = library::entry_path(library, id);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let raw = format!(
+                "---\nsource: https://example.org/{id}\ntitle: {id}\ncreated: 2026-01-01T00:00:00Z\nsummary: S\n{note}---\n"
+            );
+            std::fs::write(path, raw).unwrap();
+        };
+        document("commented", "note: Mine\n");
+        document("plain", "");
+        let (events, _changes) = flume::unbounded();
+        let unread = flume::unbounded().0;
+        let annotation = flume::unbounded().0;
+        let repair = async |db: &EmbeddingsDb| {
+            let mut found = Entries(vec![]);
+            repair_entity_embeddings(library, db, &mut found, None)
+                .await
+                .unwrap();
+            for entry in &found.0 {
+                let mut row = db.get_entry(&entry.id).await.unwrap();
+                if row.is_none() {
+                    crate::embeddings::pipeline::sync_snapshot_row(
+                        entry.into(),
+                        db,
+                        &unread,
+                        &events,
+                        &annotation,
+                        None,
+                        None,
+                        None,
+                    )
+                    .await
+                    .unwrap();
+                    row = db.get_entry(&entry.id).await.unwrap();
+                } else {
+                    crate::embeddings::pipeline::sync_entry_rows(
+                        &[entry.into()],
+                        db,
+                        &unread,
+                        &events,
+                        &annotation,
+                    )
+                    .await
+                    .unwrap();
+                }
+                // A complete row has a vector, so only its state can differ.
+                let mut row = db.get_entry(&row.unwrap().id).await.unwrap().unwrap();
+                row.vector = Some(vec![0.5; 384]);
+                db.upsert(row).await.unwrap();
+            }
+            let mut ids: Vec<_> = found.0.into_iter().map(|entry| entry.id).collect();
+            ids.sort();
+            ids
+        };
+        let commented = |id: &str| HashSet::from([id.to_owned()]);
+
+        // A rebuilt index has the record.
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        assert_eq!(repair(&db).await, ["commented", "plain"]);
+        assert_eq!(db.saved_ids().await.unwrap(), commented("commented"));
+
+        // An index from before the record gains it, by correcting only the commented article.
+        db.drop_column("has_comment").await;
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        assert_eq!(repair(&db).await, ["commented"]);
+        assert_eq!(db.commented_ids().await.unwrap(), commented("commented"));
+        assert!(repair(&db).await.is_empty());
+
+        // Comments changed outside Xaga.
+        document("commented", "");
+        document("plain", "note: Added\n");
+        assert_eq!(repair(&db).await, ["commented", "plain"]);
+        assert_eq!(db.saved_ids().await.unwrap(), commented("plain"));
+        assert!(repair(&db).await.is_empty());
     }
 
     #[tokio::test]
@@ -808,6 +907,7 @@ mod tests {
                         imported_at: None,
                         tag_ids: Default::default(),
                         is_trashed: false,
+                        has_comment: None,
                         has_annotations: None,
                         id: "absent".into(),
                         url: "https://example.org/a".into(),

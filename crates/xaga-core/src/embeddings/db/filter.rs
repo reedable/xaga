@@ -159,10 +159,11 @@ pub(crate) fn is_saved_column() -> Filter {
 /// or an upgrade rewrites color and tags in place; a `merge_insert` of every row
 /// took minutes at design scale.
 pub(crate) const IS_SAVED_SQL: &str = "coalesce(kind = 'annotation' OR color != '' \
-     OR array_length(tags) > 0 OR array_length(items) > 0, false)";
+     OR has_comment OR array_length(tags) > 0 OR array_length(items) > 0, false)";
 
 /// Saved rows of `kind`, or of every kind, derived from `color`, `tags` and
-/// `items`, for a table without a derived `is_saved`.
+/// `items`, for a table without a derived `is_saved`. Such a table is older than
+/// `has_comment`, so an article Saved only for its comment is not found.
 pub(crate) fn saved_derived(kind_filter: Option<Kind>) -> Filter {
     let entry = Filter(
         col("color")
@@ -180,6 +181,11 @@ pub(crate) fn saved_derived(kind_filter: Option<Kind>) -> Filter {
 /// Entries that a bookmark import listed. A missing date reads as not imported.
 pub(crate) fn is_imported() -> Filter {
     Filter(col("imported_at").not_eq(lit("")))
+}
+
+/// Article rows recorded as having a comment.
+pub(crate) fn has_comment() -> Filter {
+    Filter(col("has_comment").eq(lit(true)))
 }
 
 pub(crate) fn has_color() -> Filter {
@@ -360,6 +366,7 @@ pub(crate) mod tests {
             (is_live(), "is_trashed"),
             (trash_differs(true), "is_trashed"),
             (is_saved_column(), "is_saved"),
+            (has_comment(), "has_comment"),
             (has_color(), "color"),
             (is_imported(), "imported_at"),
             (has_tags(), "tags"),

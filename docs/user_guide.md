@@ -311,7 +311,7 @@ buttons. The green button leaves full screen.
 2. Choose a color. For example, choose blue for something you want to revisit.
 3. Choose **All Items**, then [**Saved**](#filter-collections-and-items) at the top
    of the sidebar, to find your bookmark. Saved shows
-   articles and PDFs you tagged, bookmarked, or annotated, along with their
+   articles and PDFs you tagged, bookmarked, commented on, or annotated, along with their
    annotations as separate rows.
 
 <picture>
@@ -324,11 +324,12 @@ bookmark, click the trash can, then **Delete Bookmark**. The article or PDF and 
 comment stay in your library. For a PDF open in your default viewer, use the
 toolbar in Xaga. Some legacy PDFs open without these controls.
 
-To add a whole-article comment, type in the comment field (**Add a comment**) in the same pop-up. You can
-do this before choosing a bookmark color. Xaga saves when you leave the field or
-close the pop-up. Clear the field to remove the comment, or press Esc while
-editing to restore its opening value. In a read-only library, you can view
-saved comments and colors.
+To add a whole-article comment, type in the comment field (**Add a comment**) in
+the same pop-up. You can do this before choosing a bookmark color. Xaga saves
+when you leave the field or close the pop-up. Clear the field to remove the
+comment, or press Esc while editing to restore its opening value. An article or
+PDF with a comment is under [**Saved**](#filter-collections-and-items), even
+without a color. In a read-only library, you can view saved comments and colors.
 
 ## Keep a passage and a comment
 
@@ -494,11 +495,11 @@ unless you choose another list.
 Choose **All**, **Unread**, or **Saved** at the top of the sidebar, above
 **All Items**. Your choice applies to the sidebar and to the open list together:
 
-| Choice     | Sidebar collections                                              | Open list                                                                     |
-| ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| **All**    | Every collection, by name, with its article count                | Every item                                                                    |
-| **Unread** | Those with unread articles, most unread first, with their counts | Articles you have not read                                                    |
-| **Saved**  | Those with saved items, most saved first, with their counts      | Articles and PDFs you tagged, bookmarked, or annotated, and their annotations |
+| Choice     | Sidebar collections                                              | Open list                                                                                   |
+| ---------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **All**    | Every collection, by name, with its article count                | Every item                                                                                  |
+| **Unread** | Those with unread articles, most unread first, with their counts | Articles you have not read                                                                  |
+| **Saved**  | Those with saved items, most saved first, with their counts      | Articles and PDFs you tagged, bookmarked, commented on, or annotated, and their annotations |
 
 Under **All**, **All Items** shows how many articles your library holds, read and
 unread, without annotations or items in Trash. It shows 0 for an empty library, and

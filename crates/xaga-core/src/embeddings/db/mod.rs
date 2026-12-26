@@ -126,6 +126,8 @@ pub struct EmbeddingEntry {
     pub is_unread: bool,
     pub is_favorite: bool,
     pub is_trashed: bool,
+    /// For Entry rows: whether the article has a comment. Its text is not indexed.
+    pub has_comment: bool,
     /// `None` until the embedding is computed (row may be inserted before embedding).
     pub vector: Option<Vec<f32>>,
 }

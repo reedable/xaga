@@ -69,6 +69,7 @@ struct RowFields {
     tags: Vec<String>,
     is_unread: bool,
     is_trashed: bool,
+    has_comment: bool,
 }
 
 impl EmbeddingEntry {
@@ -102,6 +103,7 @@ impl EmbeddingEntry {
             is_unread: fields.is_unread,
             is_favorite: entity.is_favorite(),
             is_trashed: fields.is_trashed,
+            has_comment: fields.has_comment,
             vector,
         }
     }
@@ -135,6 +137,7 @@ impl EmbeddingEntry {
                 tags,
                 is_unread: meta.is_unread,
                 is_trashed: meta.is_trashed,
+                has_comment: meta.has_comment.unwrap_or_default(),
             },
         )
     }
@@ -158,6 +161,7 @@ impl EmbeddingEntry {
                 tags: Vec::new(),
                 is_unread: false,
                 is_trashed: false,
+                has_comment: false,
             },
         );
         Self {
@@ -204,6 +208,7 @@ impl EmbeddingEntry {
                 tags: Vec::new(),
                 is_unread: false,
                 is_trashed: false,
+                has_comment: false,
             },
         )
     }
@@ -244,6 +249,7 @@ mod tests {
                 imported_at: None,
                 tag_ids: Default::default(),
                 is_trashed: false,
+                has_comment: None,
                 has_annotations: None,
                 id: "entry".into(),
                 url: "https://example.com/article".into(),
