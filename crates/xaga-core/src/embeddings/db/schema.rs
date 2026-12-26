@@ -57,6 +57,8 @@ pub(super) fn make_schema() -> Arc<Schema> {
             DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
             true,
         ),
+        // [`FeedDetails`] as JSON, null on other rows. Nullable for the same reason as `feeds`.
+        Field::new("feed_details", DataType::Utf8, true),
     ]))
 }
 
@@ -92,6 +94,7 @@ pub(super) fn entries_to_batch(
     let mut favorited = Vec::with_capacity(n);
     let mut trashed = Vec::with_capacity(n);
     let mut saved = Vec::with_capacity(n);
+    let mut feed_details = Vec::with_capacity(n);
 
     let mut tags_builder = ListBuilder::new(StringBuilder::new());
     let mut topics_builder = ListBuilder::new(StringBuilder::new());
@@ -108,6 +111,13 @@ pub(super) fn entries_to_batch(
             &entry.tags,
             &entry.entities,
         ));
+        feed_details.push(
+            entry
+                .feed_details
+                .map(|details| serde_json::to_string(&details))
+                .transpose()
+                .map_err(|error| EmbeddingsError::Parse(error.to_string()))?,
+        );
         ids.push(entry.id);
         kinds.push(entry.kind.as_str().to_string());
         sources.push(entry.source);
@@ -186,6 +196,7 @@ pub(super) fn entries_to_batch(
             Arc::new(BooleanArray::from(trashed)),
             Arc::new(BooleanArray::from(saved)),
             Arc::new(feeds_builder.finish()),
+            Arc::new(StringArray::from(feed_details)),
         ],
     )?)
 }

@@ -217,6 +217,15 @@ the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
 index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).
 
+## Feed details in the index in 0.34
+
+The derived LanceDB index adds each Feed row's `feed_details`; see
+[Data ownership and derived indexes](library_layout.md#data-ownership-and-derived-indexes).
+The explicit upgrade advances the manifest without rewriting Feed files. Writable index
+startup adds the column without rewriting the table or its vectors, and recovery fills
+it. Until then, and in a read-only library whose index lacks the column, the Feed list
+parses every Feed file.
+
 ## Favorites file in 0.33
 
 `metadata/favorites.yaml` replaces `metadata/pins.yaml`, and its top-level key is

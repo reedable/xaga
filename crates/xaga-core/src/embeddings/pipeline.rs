@@ -112,6 +112,7 @@ pub(crate) fn annotation_embedding_entry(
         topics,
         entities: vec![],
         feeds: vec![],
+        feed_details: None,
         is_unread: false,
         is_favorite: false,
         is_trashed: entry.is_trashed,
@@ -824,13 +825,14 @@ pub(crate) async fn apply_entry_tag(
     Ok(true)
 }
 
-/// Upsert a Feed row without computing a vector. Date and favorite changes preserve
-/// a vector whose inputs are still current.
+/// Upsert a Feed row without computing a vector. A change of anything but the title and
+/// summary keeps the vector.
 pub(crate) async fn sync_feed_row(feed: &Feed, db: &EmbeddingsDb) -> Result<(), EmbeddingsError> {
     let mut row = EmbeddingEntry::from_feed(feed, None);
     if let Some(existing) = db.get_entry(&feed.id).await? {
         if existing.kind == Kind::Feed && existing.checksum == row.checksum {
             if existing.is_favorite == feed.is_favorite
+                && existing.feed_details == row.feed_details
                 && feed_dates_match(feed, &existing.created_at, &existing.updated_at)
             {
                 return Ok(());
@@ -988,6 +990,7 @@ mod tests {
             count_pending: false,
             members: vec![],
             member_ids: None,
+            file: None,
         };
         let mut wrong_kind = EmbeddingEntry::from_feed(&feed, Some(vec![0.25; 384]));
         wrong_kind.kind = Kind::Topic;

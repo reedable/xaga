@@ -161,6 +161,16 @@ article whose row is first written after its Feed's last write, such as one
 restored outside Xaga, gets its Feeds at that Feed's next refresh or the next
 recovery.
 
+Each Feed row holds the title, address, description, and dates from its `.atom`. Its
+`feed_details` column adds the article view, the number of articles, whether the
+publisher gave the update date, and the size and modification time of the `.atom` the
+row was built from. The Feed list reads the directory of Feed files, and uses a row
+only while its file still has that size and time. It parses every other file, so an
+edit, a new Feed, or a change made outside Xaga shows before the index has it, and a
+removed Feed does not come back. A change that keeps both the size and the time is not
+seen until the next recovery. Each write of a Feed file sends its new values to the
+embedding service. Each recovery reads every `.atom` and corrects the rows that differ.
+
 See [LanceDB write paths](../runtime/single_writer_library_lock.md#lancedb-write-paths) for
 permitted producers and [Crash Consistency](../runtime/crash_consistency.md) for write
 ordering and recovery.

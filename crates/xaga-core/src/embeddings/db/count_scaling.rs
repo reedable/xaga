@@ -100,6 +100,7 @@ fn fixture_row(i: usize, scale: Scale) -> EmbeddingEntry {
             vec![]
         },
         feeds: list(!annotation, feed_id(i / 10 % scale.feeds)),
+        feed_details: None,
         is_unread: i % 2 == 1,
         is_favorite: false,
         is_trashed: false,
@@ -145,7 +146,17 @@ async fn build_fixture(dir: &Path, scale: Scale) {
         let batch = (start..(start + BATCH).min(scale.rows)).map(|i| fixture_row(i, scale));
         db.add_batch(batch.collect()).await.unwrap();
     }
+    index_feeds(dir, &db).await;
     db.ensure_indexes().await.unwrap();
+}
+
+async fn index_feeds(dir: &Path, db: &EmbeddingsDb) {
+    let found = discover_feeds(dir, None, None, false, None, "Feed discovery").await;
+    let feeds = found.unwrap().0;
+    let rows = feeds
+        .iter()
+        .map(|feed| EmbeddingEntry::from_feed(feed, None));
+    db.add_batch(rows.collect()).await.unwrap();
 }
 
 /// Counts the rows matching `matching` for each ID in the list `column`, in one pass
@@ -397,7 +408,7 @@ async fn collection_counts_at_design_scale() {
         // Reading and parsing every Feed file, without counting.
         "feed-files" => {
             time(label, rounds, || async {
-                let found = discover_feeds(dir, None, false, None, "Feed discovery").await;
+                let found = discover_feeds(dir, None, None, false, None, "Feed discovery").await;
                 found.unwrap().0.len()
             })
             .await
@@ -407,6 +418,22 @@ async fn collection_counts_at_design_scale() {
                 let counts = read_feed_counts(db).await.unwrap();
                 let feeds = list_counted_feeds(dir, &counts, None).await.unwrap();
                 feeds.iter().map(|feed| feed.unread_count).sum()
+            })
+            .await
+        }
+        // The list while the index has no Feed details: one scan, and every file parsed.
+        "feed-list-parsed" => {
+            time(label, rounds, || async {
+                db.count_feeds().await.unwrap();
+                let found = discover_feeds(dir, None, None, false, None, "Feed discovery").await;
+                found.unwrap().0.len()
+            })
+            .await
+        }
+        // The details of every Feed, without the counts.
+        "feed-rows" => {
+            time(label, rounds, || async {
+                db.feed_rows().await.unwrap().len()
             })
             .await
         }

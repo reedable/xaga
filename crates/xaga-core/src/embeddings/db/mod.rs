@@ -117,11 +117,26 @@ pub struct EmbeddingEntry {
     /// For Entry rows: the Feeds whose `.atom` lists the Entry, as Feed IDs. Feed
     /// membership is owned by the `.atom` files; see [`EmbeddingsDb::set_feed_members`].
     pub feeds: Vec<String>,
+    /// For Feed rows: what the Feed list needs beside the other columns. `None` until a
+    /// Feed write or recovery fills it.
+    pub feed_details: Option<FeedDetails>,
     pub is_unread: bool,
     pub is_favorite: bool,
     pub is_trashed: bool,
     /// `None` until the embedding is computed (row may be inserted before embedding).
     pub vector: Option<Vec<f32>>,
+}
+
+/// The details of a Feed that only its row has, saved as JSON in one column.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedDetails {
+    pub(crate) article_view: Option<crate::types::ArticleView>,
+    pub(crate) entry_count: usize,
+    /// Whether the row's `updated_at` is the publisher's date, not when it was indexed.
+    pub(crate) publisher_dated: bool,
+    /// The `.atom` file the row was built from.
+    pub(crate) file: crate::fs::FileStamp,
 }
 
 #[derive(Clone)]
@@ -144,6 +159,8 @@ pub struct EmbeddingsDb {
 mod bulk_insert_scaling;
 #[cfg(test)]
 mod count_scaling;
+#[cfg(test)]
+mod history_unread_scaling;
 #[cfg(test)]
 mod recovery_meta_scaling;
 #[cfg(test)]
