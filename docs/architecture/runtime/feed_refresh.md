@@ -61,6 +61,14 @@ removes the saved one, and a failed refresh leaves it.
 The Feed's embedding covers its title and description. Saving a different
 description, or removing it, replaces the vector.
 
+## Unchanged Feeds
+
+A refresh that would save the same contents does not write the Feed file. The file keeps
+its modification time, so the
+[details in the index](../library/library_layout.md#data-ownership-and-derived-indexes)
+stay current. A Feed without a publisher date gets a new local time at each refresh, so
+its file is always written.
+
 ## Feed timestamps
 
 This section covers the Feed's own dates. [Entry timestamps](entry_timestamps.md)

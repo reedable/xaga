@@ -224,6 +224,7 @@ mod tests {
             count_pending: false,
             members: Vec::new(),
             member_ids: None,
+            file: None,
         };
         let saved = vec![
             (feed("first"), articles.by_ref().take(2).collect()),

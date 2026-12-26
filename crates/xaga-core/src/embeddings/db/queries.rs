@@ -141,6 +141,8 @@ fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
         topics: read_list("topics"),
         entities: read_list("items"),
         feeds: read_list("feeds"),
+        // Details that cannot be read count as missing, so the `.atom` file is used.
+        feed_details: serde_json::from_str(&get_str("feed_details")).ok(),
         is_unread: get_bool("is_unread"),
         is_favorite: get_bool(FAVORITE_COLUMN),
         is_trashed: get_bool("is_trashed"),
@@ -206,43 +208,39 @@ impl EmbeddingsDb {
             .await
     }
 
-    pub(crate) async fn feed_dates(
+    /// Every Feed row by ID, without its vector or the columns that Feeds do not use.
+    pub(crate) async fn feed_rows(
         &self,
-    ) -> Result<HashMap<String, (String, String)>, EmbeddingsError> {
-        let batches: Vec<RecordBatch> = self
+    ) -> Result<HashMap<String, EmbeddingEntry>, EmbeddingsError> {
+        let mut columns = vec![
+            "id",
+            "kind",
+            "source",
+            "title",
+            "created_at",
+            "updated_at",
+            "summary",
+        ];
+        // A table opened read-only can predate the column.
+        let schema = self.table.schema().await?;
+        if schema.field_with_name("feed_details").is_ok() {
+            columns.push("feed_details");
+        }
+        let mut batches = self
             .table
             .query()
             .only_if_expr(filter::kind(Kind::Feed).into_expr())
-            .select(Select::columns(&["id", "created_at", "updated_at"]))
+            .select(Select::columns(&columns))
             .execute()
-            .await?
-            .try_collect()
-            .await
-            .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
-
-        let mut dates = HashMap::new();
-        for batch in &batches {
-            let column = |name| {
-                batch
-                    .column_by_name(name)
-                    .and_then(|array| array.as_any().downcast_ref::<StringArray>())
-                    .ok_or_else(|| {
-                        EmbeddingsError::LanceDb(format!("invalid feed date column: {name}"))
-                    })
-            };
-            let (ids, created, updated) =
-                (column("id")?, column("created_at")?, column("updated_at")?);
-            for index in 0..batch.num_rows() {
-                dates.insert(
-                    ids.value(index).to_owned(),
-                    (
-                        created.value(index).to_owned(),
-                        updated.value(index).to_owned(),
-                    ),
-                );
+            .await?;
+        let mut rows = HashMap::new();
+        while let Some(batch) = batches.try_next().await? {
+            for i in 0..batch.num_rows() {
+                let row = embedding_entry_at(&batch, i);
+                rows.insert(row.id.clone(), row);
             }
         }
-        Ok(dates)
+        Ok(rows)
     }
 
     /// Favorite article summaries, without reading vectors.

@@ -13,6 +13,7 @@ use crate::{
         set_feed_created_at, set_title, unread_entries,
     },
     embeddings::{EmbeddingsDb, EmbeddingsError},
+    fs::FileStamp,
     library_writer::{LibraryWriter, Tier as WriteTier, WriteToken},
     types::{ArticleView, Entry, Feed},
     util::{is_web_url, normalize_url, url_hash12},
@@ -35,11 +36,19 @@ pub struct FeedCount {
     pub(crate) saved: usize,
 }
 
+/// What the index records about the Feeds, by Feed ID.
+#[derive(Debug)]
+pub struct IndexedFeeds {
+    /// A Feed that is absent has neither unread nor Saved articles.
+    counts: HashMap<String, FeedCount>,
+    /// Each Feed as its file was when it was indexed. Feeds without saved details are absent.
+    feeds: HashMap<String, Feed>,
+}
+
 /// Where [`list_counted_feeds`] gets its unread and Saved counts.
 #[derive(Debug)]
 pub enum FeedCounts {
-    /// Counted by Feed ID from the index. A Feed that is absent has neither.
-    Indexed(HashMap<String, FeedCount>),
+    Indexed(IndexedFeeds),
     /// The index does not record every article's Feeds yet, so these IDs are matched
     /// with the articles in each Feed file.
     Files(FeedStateIds),
@@ -47,13 +56,19 @@ pub enum FeedCounts {
     Unknown,
 }
 
-/// Reads the counts of every Feed in one scan of the index, or the article IDs to match
-/// with the Feed files until recovery has recorded the Feeds of every article.
+/// Reads the counts of every Feed in one scan of the index, and the details of each Feed.
+/// Until recovery has recorded the Feeds of every article, reads the article IDs to match
+/// with the Feed files instead.
 pub async fn read_feed_counts(
     db: &EmbeddingsDb,
 ) -> std::result::Result<FeedCounts, EmbeddingsError> {
     if let Some(counts) = db.count_feeds().await? {
-        return Ok(FeedCounts::Indexed(counts));
+        let rows = db.feed_rows().await?;
+        let feeds = rows
+            .into_iter()
+            .filter_map(|(id, row)| Some((id, row.into_feed()?)))
+            .collect();
+        return Ok(FeedCounts::Indexed(IndexedFeeds { counts, feeds }));
     }
     let (unread, saved) = tokio::try_join!(db.unread_ids(), db.saved_ids())?;
     Ok(FeedCounts::Files(FeedStateIds {
@@ -252,13 +267,9 @@ pub async fn add_feed(
 
     match commit_via_writer(writer, &id, &atom, new_entries, false).await {
         Ok((atom, created)) => {
-            let mut feed = project_saved_feed(
-                library_dir,
-                atom_to_feed_with_ids(&id, &atom, ids, created_at(&path, &atom)),
-            )
-            .await;
-            feed.member_ids = Some(entry_ids(&atom));
-            Ok((feed, created))
+            let created_at = created_at(&path, &atom.atom);
+            let feed = atom.into_feed(&id, ids, created_at);
+            Ok((project_saved_feed(library_dir, feed).await, created))
         }
         Err(e) => {
             commit_via_writer(writer, &id, &empty_atom, Vec::new(), false).await?;
@@ -335,6 +346,7 @@ fn seed_atom(id: String, url: String) -> Atom {
         count_pending: false,
         members: vec![],
         member_ids: None,
+        file: None,
     })
 }
 
@@ -376,13 +388,8 @@ async fn refresh_feed(
         .await
         .map_err(saved_refresh_error)?;
 
-    let mut feed = project_saved_feed(
-        library_dir,
-        atom_to_feed_with_ids(id, &saved, ids, created_at),
-    )
-    .await;
-    feed.member_ids = Some(entry_ids(&saved));
-    Ok((feed, created))
+    let feed = saved.into_feed(id, ids, created_at);
+    Ok((project_saved_feed(library_dir, feed).await, created))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -435,7 +442,7 @@ async fn commit_via_writer(
     atom: &Atom,
     new_entries: Vec<AtomEntry>,
     require_exists: bool,
-) -> Result<(Atom, Vec<Entry>)> {
+) -> Result<(SavedAtom, Vec<Entry>)> {
     let mut created = Vec::new();
     let suppression = std::sync::Arc::new(crate::library_writer::FeedSuppression::new(id.into()));
     for atom_entry in &new_entries {
@@ -470,7 +477,28 @@ async fn commit_via_writer(
         )
         .await
         .map_err(|e| FeedError::Writer(e.to_string()))?;
-    Ok((saved.unwrap_or_else(|| atom.clone()), created))
+    let saved = saved.unwrap_or_else(|| SavedAtom {
+        atom: atom.clone(),
+        file: None,
+    });
+    Ok((saved, created))
+}
+
+/// A Feed's contents after a write.
+pub(crate) struct SavedAtom {
+    pub(crate) atom: Atom,
+    /// The file that holds them, or `None` if the Feed was removed instead.
+    file: Option<FileStamp>,
+}
+
+impl SavedAtom {
+    /// The Feed with the article IDs it lists.
+    fn into_feed(self, id: &str, ids: &FeedStateIds, created_at: String) -> Feed {
+        let mut feed = atom_to_feed_with_ids(id, &self.atom, ids, created_at);
+        feed.member_ids = Some(entry_ids(&self.atom));
+        feed.file = self.file;
+        feed
+    }
 }
 
 /// Write a feed's `.atom` file. Invoked by the writer's `WriteFeedAtom` op, on the feed
@@ -485,7 +513,7 @@ pub(crate) async fn write_feed_atom(
     atom: &Atom,
     require_exists: bool,
     token: WriteToken,
-) -> Result<Option<Atom>> {
+) -> Result<Option<SavedAtom>> {
     if require_exists && !tokio::fs::try_exists(crate::library::feed_path(library_dir, id)).await? {
         log::info!("feed refresh: a feed was removed during fetch — not resurrecting");
         return Ok(None);
@@ -533,11 +561,7 @@ pub async fn refresh_all_feeds(
             let (saved, created) =
                 commit_via_writer(writer, &id, &existing, new_entries, true).await?;
             Ok((
-                project_favorite(
-                    library_dir,
-                    atom_to_feed_with_ids(&id, &saved, ids, created_at),
-                )
-                .await?,
+                project_favorite(library_dir, saved.into_feed(&id, ids, created_at)).await?,
                 created,
             ))
         }
@@ -566,6 +590,7 @@ pub async fn list_feeds_with_writer(
     };
     let (mut feeds, _) = discover_feeds(
         library_dir,
+        None,
         Some(&summarize),
         false,
         writer,
@@ -578,7 +603,9 @@ pub async fn list_feeds_with_writer(
     Ok(feeds)
 }
 
-/// Lists every saved Feed with `counts`. Everything else comes from the Feed files.
+/// Lists every saved Feed with `counts`. The Feed files name the Feeds. The index gives the
+/// details of each Feed whose file has not changed since it was indexed, and only the
+/// other files are parsed.
 pub async fn list_counted_feeds(
     library_dir: &Path,
     counts: &FeedCounts,
@@ -586,13 +613,15 @@ pub async fn list_counted_feeds(
 ) -> Result<Vec<Feed>> {
     let counts = match counts {
         FeedCounts::Files(ids) => return list_feeds_with_writer(library_dir, ids, writer).await,
-        FeedCounts::Indexed(counts) => Some(counts),
+        FeedCounts::Indexed(indexed) => Some(indexed),
         FeedCounts::Unknown => None,
     };
-    let (mut feeds, _) = discover_feeds(library_dir, None, false, writer, "Feed discovery").await?;
+    let indexed = counts.map(|indexed| &indexed.feeds);
+    let (mut feeds, _) =
+        discover_feeds(library_dir, indexed, None, false, writer, "Feed discovery").await?;
     for feed in &mut feeds {
         feed.count_pending = counts.is_none();
-        let count = counts.and_then(|counts| counts.get(&feed.id));
+        let count = counts.and_then(|indexed| indexed.counts.get(&feed.id));
         let count = count.copied().unwrap_or_default();
         feed.unread_count = count.unread;
         feed.saved_count = count.saved;
@@ -643,21 +672,30 @@ pub(super) fn preserve_created_at(
 /// Counts a parsed Feed's unread and Saved entries, in that order.
 type FeedCountVisitor<'a> = dyn Fn(&Atom) -> (usize, usize) + Sync + 'a;
 
-/// Every saved Feed. With `with_members`, each carries the article IDs its `.atom`
-/// lists in [`Feed::member_ids`].
+/// Every saved Feed. A Feed in `indexed` is used as it is while its file is unchanged, and
+/// every other file is parsed. With `with_members`, each parsed Feed carries the article
+/// IDs its `.atom` lists in [`Feed::member_ids`].
 pub(crate) async fn discover_feeds(
     library_dir: &Path,
+    indexed: Option<&HashMap<String, Feed>>,
     summarize: Option<&FeedCountVisitor<'_>>,
     with_members: bool,
     writer: Option<&LibraryWriter>,
     operation: &str,
 ) -> Result<(Vec<Feed>, crate::fs::WalkOutcome)> {
     let mut feeds: Vec<Feed> = Vec::new();
+    let mut current: Vec<Feed> = Vec::new();
 
-    let outcome = super::walk::for_each_atom_with_writer(
+    let outcome = super::walk::for_each_changed_atom(
         &crate::library::feeds_dir(library_dir),
         operation,
-        |path, atom_feed| {
+        |path, stamp| {
+            let feed = indexed.and_then(|feeds| feeds.get(&crate::util::entity_id(path)));
+            let feed = feed.filter(|feed| feed.file == Some(stamp));
+            current.extend(feed.cloned());
+            feed.is_some()
+        },
+        |path, atom_feed, stamp| {
             let id = crate::util::entity_id(&path);
             let (unread_count, saved_count) = summarize.map_or((0, 0), |visit| visit(&atom_feed));
             let mut feed = atom_to_feed(
@@ -670,13 +708,15 @@ pub(crate) async fn discover_feeds(
             if with_members {
                 feed.member_ids = Some(entry_ids(&atom_feed));
             }
+            feed.file = Some(stamp);
             feeds.push(feed);
         },
         writer,
     )
     .await;
+    feeds.append(&mut current);
 
-    // for_each_atom yields in directory order; sort by id for a stable listing.
+    // The files are found in directory order; sort by id for a stable listing.
     let favorites = crate::favorites::Favorites::read(library_dir)
         .await
         .map_err(std::io::Error::other)?;
@@ -729,12 +769,10 @@ pub(crate) async fn update_feed_settings(
     let created_at = created_at(&path, &feed);
     set_title(&mut feed, new_title);
     crate::atom::set_feed_article_view(&mut feed, article_view);
-    let feed = write_atom_atomic(library_dir, id, &feed, false, token).await?;
-    Ok(project_saved_feed(
-        library_dir,
-        atom_to_feed_with_ids(id, &feed, ids, created_at),
-    )
-    .await)
+    let saved = write_atom_atomic(library_dir, id, &feed, false, token).await?;
+    let mut feed = atom_to_feed_with_ids(id, &saved.atom, ids, created_at);
+    feed.file = saved.file;
+    Ok(project_saved_feed(library_dir, feed).await)
 }
 
 pub(crate) async fn read_deleted_urls(
@@ -754,27 +792,32 @@ pub(crate) async fn read_deleted_urls(
     }
 }
 
+/// Marks the articles at `urls` deleted in a Feed. Returns the saved Feed if it listed any
+/// of them.
 pub(crate) async fn mark_articles_deleted(
     library_dir: &Path,
     feed_id: &str,
     urls: &HashSet<String>,
     token: WriteToken,
-) -> Result<bool> {
+) -> Result<Option<Feed>> {
     validate_lookup(feed_id)?;
     let path = crate::library::feed_path(library_dir, feed_id);
     let raw = match tokio::fs::read_to_string(&path).await {
         Ok(raw) => raw,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
     };
     let mut atom = parse_atom(&raw).map_err(FeedError::AtomParse)?;
     crate::atom::resolve_local_id(&atom, &path).map_err(FeedError::AtomParse)?;
     if !crate::atom::mark_articles_deleted(&mut atom, urls) {
-        return Ok(false);
+        return Ok(None);
     }
+    let created_at = created_at(&path, &atom);
     let contents = atom_to_xml(&atom).map_err(FeedError::AtomParse)?;
-    crate::fs::write_atomic_async(path, contents, token).await?;
-    Ok(true)
+    crate::fs::write_atomic_async(path.clone(), contents, token).await?;
+    let mut feed = atom_to_feed(feed_id, &atom, 0, 0, created_at);
+    feed.file = Some(FileStamp::read(&path).await?);
+    Ok(Some(project_saved_feed(library_dir, feed).await))
 }
 
 /// Remove a feed (deletes `{id}.atom`).
@@ -922,16 +965,19 @@ async fn fetch_xml(
     Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
+/// Saves a Feed file and returns what it holds. Contents that are already saved are not
+/// written again, so a refresh that finds nothing new leaves the indexed Feed current.
 async fn write_atom_atomic(
     library_dir: &Path,
     id: &str,
     atom: &Atom,
     preserve_settings: bool,
     token: WriteToken,
-) -> Result<Atom> {
+) -> Result<SavedAtom> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
     let mut atom = atom.clone();
+    let mut previous = None;
     match tokio::fs::read_to_string(&path).await {
         Ok(raw) => {
             let saved = parse_atom(&raw).map_err(FeedError::AtomParse)?;
@@ -948,14 +994,21 @@ async fn write_atom_atomic(
                     crate::atom::feed_article_view(&saved),
                 );
             }
+            previous = Some(raw);
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(e.into()),
     }
     crate::atom::ensure_local_id(&mut atom, &path).map_err(FeedError::AtomParse)?;
     let buf = atom_to_xml(&atom).map_err(FeedError::AtomParse)?;
-    crate::fs::write_atomic_async(crate::library::feed_path(library_dir, id), buf, token).await?;
-    Ok(atom)
+    if previous.is_some_and(|previous| previous.as_bytes() == buf) {
+        token.ensure_owned()?;
+    } else {
+        crate::fs::write_atomic_async(path.clone(), buf, token).await?;
+    }
+    // Every write to this file runs on the Feed's lane, so this is the file just written.
+    let file = Some(FileStamp::read(&path).await?);
+    Ok(SavedAtom { atom, file })
 }
 
 #[cfg(test)]
@@ -1009,6 +1062,7 @@ mod tests {
             topics: vec![],
             entities: vec![],
             feeds: vec![],
+            feed_details: None,
             is_unread: false,
             is_favorite: false,
             is_trashed: false,
@@ -1138,6 +1192,105 @@ mod tests {
                 .iter()
                 .all(|feed| (feed.unread_count, feed.saved_count) == (0, 0))
         );
+    }
+
+    /// The list from the index, and the same list from the files alone.
+    async fn both_lists(library: &Path, db: &EmbeddingsDb) -> [serde_json::Value; 2] {
+        let counts = read_feed_counts(db).await.unwrap();
+        assert!(matches!(counts, FeedCounts::Indexed(_)));
+        let indexed = list_counted_feeds(library, &counts, None).await.unwrap();
+        let ids = FeedStateIds::default();
+        let parsed = list_feeds(library, &ids).await.unwrap();
+        [&indexed, &parsed].map(|feeds| serde_json::to_value(feeds).unwrap())
+    }
+
+    #[tokio::test]
+    async fn the_feed_list_parses_only_the_files_that_changed_since_they_were_indexed() {
+        use crate::embeddings::EmbeddingEntry;
+
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        for feed in ["edited", "kept", "removed"] {
+            save_feed(library, feed, &["one", "two"]);
+        }
+        let ids = FeedStateIds::default();
+        let title = "Described";
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:xaga="urn:xaga:atom">
+            <id>described</id><title>Described</title><subtitle>About it</subtitle>
+            <updated>2026-02-01T00:00:00Z</updated>
+            <xaga:publisher_updated>true</xaga:publisher_updated>
+            <link rel="self" href="https://example.test/described"/></feed>"#;
+        std::fs::write(crate::library::feed_path(library, "described"), xml).unwrap();
+        let view = Some(ArticleView::Reader);
+        let token = WriteToken::for_test;
+        update_feed_settings(library, "described", title, view, &ids, token())
+            .await
+            .unwrap();
+        let favorites = library.join("metadata/favorites.yaml");
+        std::fs::create_dir_all(favorites.parent().unwrap()).unwrap();
+        std::fs::write(favorites, "favorites:\n- type: feed\n  id: kept\n").unwrap();
+
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        let (feeds, _) = discover_feeds(library, None, None, false, None, "Test")
+            .await
+            .unwrap();
+        let rows = feeds
+            .iter()
+            .map(|feed| EmbeddingEntry::from_feed(feed, None));
+        db.add_batch(rows.collect()).await.unwrap();
+        let [indexed, parsed] = both_lists(library, &db).await;
+        assert_eq!(indexed, parsed);
+
+        // Only the index has this title, so the list shows it while the file is unchanged.
+        let mut kept = db.get_entry("kept").await.unwrap().unwrap();
+        kept.title = "From the index".into();
+        db.upsert(kept).await.unwrap();
+        let titles = |feeds: &serde_json::Value| {
+            let feeds = feeds.as_array().unwrap().iter();
+            feeds
+                .map(|feed| feed["title"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let [indexed, _] = both_lists(library, &db).await;
+        let expected = ["Described", "edited", "From the index", "removed"];
+        assert_eq!(titles(&indexed), expected);
+
+        // The index has none of these changes yet.
+        update_feed_settings(library, "edited", "My name", None, &ids, token())
+            .await
+            .unwrap();
+        remove_feed(library, "removed", token()).await.unwrap();
+        save_feed(library, "added", &["three"]);
+        let [indexed, _] = both_lists(library, &db).await;
+        let expected = ["added", "Described", "My name", "From the index"];
+        assert_eq!(titles(&indexed), expected);
+
+        // A table from before the details existed still lists every Feed.
+        db.drop_column("feed_details").await;
+        let old = EmbeddingsDb::open_readonly(library).await.unwrap();
+        let [indexed, parsed] = both_lists(library, &old).await;
+        assert_eq!(indexed, parsed);
+    }
+
+    #[tokio::test]
+    async fn saving_the_same_feed_again_leaves_its_file_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        std::fs::create_dir_all(crate::library::feeds_dir(library)).unwrap();
+        let mut atom = seed_atom("feed".into(), "https://example.test/feed".into());
+        let save = async |atom: &Atom| {
+            let saved = write_feed_atom(library, "feed", atom, false, WriteToken::for_test());
+            saved.await.unwrap().unwrap()
+        };
+        // The second write adds the creation time, which a new file does not record.
+        save(&atom).await;
+        let saved = save(&atom).await;
+        let path = crate::library::feed_path(library, "feed");
+        assert_eq!(saved.file, Some(FileStamp::read(&path).await.unwrap()));
+        assert_eq!(save(&atom).await.file, saved.file);
+
+        crate::atom::set_self_link_url(&mut atom, "https://example.test/moved");
+        assert_ne!(save(&atom).await.file, saved.file);
     }
 
     #[tokio::test]
@@ -1314,9 +1467,10 @@ mod tests {
         let listed = list_feeds_with_writer(lib, &ids, Some(&writer))
             .await
             .unwrap();
-        let (recovered, outcome) = discover_feeds(lib, None, false, Some(&writer), "Feed recovery")
-            .await
-            .unwrap();
+        let (recovered, outcome) =
+            discover_feeds(lib, None, None, false, Some(&writer), "Feed recovery")
+                .await
+                .unwrap();
         assert_eq!(outcome, WalkOutcome::Enumerated);
         let [listed] = listed.as_slice() else {
             panic!("expected one listed feed")
@@ -1670,6 +1824,9 @@ mod tests {
             articles.is_empty(),
             "no-new-article refresh is still successful"
         );
+        // The index records each article's Feeds from these.
+        assert_eq!(feed.member_ids.as_deref(), Some(&[][..]));
+        assert!(feed.file.is_some());
 
         let failure = results.iter().find(|(id, _, _)| id == "bad").unwrap();
         assert_eq!(failure.1, "Unavailable feed");
@@ -1905,6 +2062,7 @@ mod tests {
             count_pending: false,
             members: vec![],
             member_ids: None,
+            file: None,
         });
         let path = crate::library::feed_path(lib, id);
 

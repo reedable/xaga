@@ -98,6 +98,7 @@ fn samples() -> String {
             Reference::Note { id: "note".into() },
         ],
         member_ids: Some(vec!["never sent".into()]),
+        file: None,
     };
     let samples = json!({
         "feed": [

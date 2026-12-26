@@ -890,7 +890,10 @@ pub(crate) fn atom_to_feed(
         article_view: feed_article_view(feed),
         url: self_link_url(feed).unwrap_or_default(),
         title: feed.title().value.clone(),
-        summary: feed.subtitle().map(|s| s.value.clone()),
+        summary: feed
+            .subtitle()
+            .map(|s| s.value.clone())
+            .filter(|summary| !summary.is_empty()),
         entry_count: active_entries(feed).count(),
         unread_count,
         saved_count,
@@ -902,6 +905,7 @@ pub(crate) fn atom_to_feed(
         is_favorite: false,
         members: vec![],
         member_ids: None,
+        file: None,
     }
 }
 
@@ -1109,6 +1113,7 @@ mod tests {
             count_pending: false,
             members: vec![],
             member_ids: None,
+            file: None,
         };
         let atom = feed_to_atom(&feed);
         assert_eq!(atom_to_feed("feed", &atom, 0, 0, String::new()).url, url);
