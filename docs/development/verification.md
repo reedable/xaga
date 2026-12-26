@@ -71,6 +71,12 @@ cargo test --release --locked -p xaga-core --lib annotation_tag_scaling -- --ign
 # History counts (XAGA_HISTORY_ARTICLES sets the number of visited articles)
 cargo test --release --locked -p xaga-core --lib history_counts_at_design_scale -- --ignored --nocapture
 
+# Unread articles in History: build fixtures, then measure each way to find them
+export XAGA_HISTORY_UNREAD_DIR="$(mktemp -d)"
+for step in build-index build-history ids stream lookup column count list list-among column-writes; do
+  XAGA_HISTORY_UNREAD_STEP=$step cargo test --release --locked -p xaga-core --lib history_unread_at_design_scale -- --ignored --nocapture
+done
+
 # Smart Folder counts (two million LanceDB rows; XAGA_SMART_FOLDER_ENTRIES sets a smaller multiple of 20)
 cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored --nocapture
 
@@ -95,6 +101,13 @@ The count benchmark accepts more steps, listed in
 `XAGA_COUNT_TOPICS`, `XAGA_COUNT_CONTENT` and `XAGA_COUNT_VECTORS=0` change the fixture, and
 `XAGA_COUNT_COLLECTIONS` sets how many Feeds or Topics `feed-queries` and `topic-queries`
 count. For peak memory, run the emitted test executable under `/usr/bin/time -l`.
+
+The unread History benchmark uses one million unread and 100,000 visited articles.
+`XAGA_HISTORY_UNREAD_IN_20` sets how many of every 20 articles are unread, from 0 to 19,
+and `XAGA_HISTORY_UNREAD_VISITED` sets the number visited. Build a fixture for each value.
+`XAGA_HISTORY_UNREAD_BATCH` and `XAGA_HISTORY_UNREAD_PARALLEL` change the lookups, and
+`XAGA_HISTORY_UNREAD_ROUNDS` the number of rounds. Run `column-writes` last, because it
+changes the index.
 
 For the tag upgrade curve, run the scaling point with `XAGA_TAG_SCALE_ROWS`
 set to 2048, 4096, 8192, 16384, 32768, 65536, and 131072. To measure peak memory
