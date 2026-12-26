@@ -60,7 +60,7 @@ impl Match {
 }
 
 /// The query that `filter` sets, which each Collection's query extends. `None`
-/// when a chosen Tag is gone, so nothing can match.
+/// when a chosen Tag cannot be used, so nothing can match.
 async fn context(
     library_dir: &Path,
     filter: &LibraryFilter,
@@ -76,14 +76,10 @@ async fn context(
         .await
         .map_err(std::io::Error::other)?
         .snapshot();
-    let retired = filter
-        .tag_ids
-        .iter()
-        .any(|id| visible.deleting.contains(id) || !visible.tags.iter().any(|tag| &tag.id == id));
-    if retired {
+    let Ok(selection) = visible.select(&filter.tag_ids) else {
         return Ok(None);
-    }
-    criteria.tag_groups = visible.identity_groups(filter.tag_ids.iter().cloned());
+    };
+    criteria.tag_groups = selection.groups;
     Ok(Some(criteria))
 }
 
@@ -215,16 +211,11 @@ pub async fn match_library(
         }
     }
 
-    let merged: HashMap<String, String> = Tags::read(library_dir)
+    let merged = Tags::read(library_dir)
         .await
         .map_err(std::io::Error::other)?
         .snapshot()
-        .merging
-        .into_iter()
-        .flat_map(|merge| {
-            [merge.source_id, merge.destination_id].map(|id| (id, merge.survivor_id.clone()))
-        })
-        .collect();
+        .survivors();
     let mut tags: HashMap<String, usize> = HashMap::new();
     for item in &passing {
         let ids: HashSet<&String> = item

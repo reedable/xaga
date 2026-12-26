@@ -29,7 +29,11 @@ import {
   type SmartFolderCriteria,
   type SmartFolderMatch,
 } from "../../smartFolders";
-import { sortTagsByName, tagNameComparison } from "../../utils/tags";
+import {
+  resolveMergedTagIds,
+  sortTagsByName,
+  tagNameComparison,
+} from "../../utils/tags";
 import { LITERAL_INPUT } from "../../utils/literalInput";
 import { UpDownChevron } from "../icons/Chevrons";
 import SegmentedControl from "../SegmentedControl";
@@ -72,10 +76,15 @@ function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
   const topics = topicsContext?.topics ?? [];
   const tags = tagsContext?.tags ?? [];
   const [name, setName] = useState(folder?.name ?? "");
-  const [criteria, setCriteria] = useState<SmartFolderCriteria>({
+  const [draft, setCriteria] = useState<SmartFolderCriteria>({
     ...EMPTY_CRITERIA,
     ...folder?.criteria,
   });
+  // A Tag being merged away is shown and saved as the Tag that remains.
+  const criteria = {
+    ...draft,
+    tagIds: resolveMergedTagIds(draft.tagIds, tagsContext?.merging ?? []),
+  };
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const disabled = busy || readOnly;

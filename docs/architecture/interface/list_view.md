@@ -303,8 +303,10 @@ update the displayed rows.
 Deleting or merging a Tag updates the folders that reference it, and the list of
 folders refreshes when the Tag changes. A folder left with no criteria lists every
 article and annotation. A folder with an unavailable Topic stays selected and shows
-an Error state in place of rows. A Tag becomes unavailable to a folder only through
-an edit of `smart-folders.json`. The reading pane keeps its item. Removing the open folder lists
+an Error state in place of rows. A folder also shows it while one of its Tags is
+being deleted, or when `smart-folders.json` was edited to name an unknown Tag. A
+folder whose Tag is being merged stays available, by the
+[selection rule](../library/tags.md#tag-query-api) that Tag browsing uses. The reading pane keeps its item. Removing the open folder lists
 All Items and keeps the reading pane's item. Back and Forward skip history entries
 saved with a removed folder.
 

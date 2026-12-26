@@ -518,17 +518,33 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
             .unread_count,
         0
     );
-    assert!(matches!(
-        evaluate_saved(dir, loser, false, &db).await,
-        Err(SmartFolderError::MissingCriteria { topic_ids, tag_ids })
-            if tag_ids == [loser] && topic_ids.is_empty()
-    ));
+    // A folder saved with the losing ID stays available under the survivor's name.
+    let path = library::smart_folders_path(dir);
+    let before = std::fs::read(&path).unwrap();
+    let resolved = evaluate_saved(dir, loser, false, &db).await.unwrap();
+    assert_eq!(resolved.tag_names[loser], "Current name");
+    assert_eq!(resolved.unread_count, 1);
+    assert_eq!(std::fs::read(&path).unwrap(), before);
     assert_eq!(
         list_referencing(dir, None, Some(loser))
             .await
             .unwrap()
             .len(),
         1
+    );
+    // Saving it during the merge records the survivor, once.
+    save(
+        &writer,
+        loser,
+        Criteria {
+            tag_ids: vec![loser.into(), winner.into()],
+            ..Criteria::default()
+        },
+    )
+    .await;
+    assert_eq!(
+        read(dir, loser).await.unwrap().criteria.tag_ids,
+        [winner.to_owned()]
     );
     writer.shutdown().await;
 }

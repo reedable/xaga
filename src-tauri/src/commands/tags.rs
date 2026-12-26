@@ -2,6 +2,7 @@ use crate::{AppState, error::AppError};
 use tauri::State;
 use xaga_core::{
     library_writer::LibraryWriter,
+    query::tags,
     tags::{Tag, Tags},
 };
 
@@ -223,37 +224,6 @@ async fn assign_in_library(
     Ok(change)
 }
 
-fn selected_ids(
-    registry: &Tags,
-    ids: &[String],
-) -> Result<Option<Vec<String>>, xaga_core::tags::TagsError> {
-    let resolver = registry.resolver();
-    let mut resolved = Vec::new();
-    for id in ids {
-        let Some(tag) = registry.tags.iter().find(|tag| tag.id == *id) else {
-            return Ok(None);
-        };
-        let targets = resolver.resolve(std::slice::from_ref(&tag.name))?;
-        if targets.is_empty() {
-            return Ok(None);
-        }
-        for target in targets {
-            if !resolved.contains(&target) {
-                resolved.push(target);
-            }
-        }
-    }
-    Ok(Some(resolved))
-}
-
-fn selected_groups(
-    registry: &Tags,
-    ids: &[String],
-) -> Result<Option<Vec<Vec<String>>>, xaga_core::tags::TagsError> {
-    let snapshot = registry.snapshot();
-    Ok(selected_ids(registry, ids)?.map(|ids| snapshot.identity_groups(ids)))
-}
-
 #[tauri::command]
 pub async fn list_tag_entities(
     tag_ids: Vec<String>,
@@ -262,17 +232,14 @@ pub async fn list_tag_entities(
 ) -> Result<Vec<xaga_core::types::ListEntity>, AppError> {
     let _indexing = state.require_document_indexing().await?;
     let filter = super::parse_entity_filter(entity_filter)?;
-    let Some(ids) = selected_groups(&Tags::read(&state.library_path()).await?, &tag_ids)? else {
-        return Ok(vec![]);
-    };
+    let registry = Tags::read(&state.library_path()).await?;
     let db = state
         .embeddings_read
         .lock()
         .unwrap()
         .clone()
         .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
-    db.reload().await?;
-    Ok(db.list_tag_entity_groups(&ids, filter).await?)
+    Ok(tags::list_tag_entities(&registry, &db, &tag_ids, filter).await?)
 }
 
 #[tauri::command]
@@ -281,43 +248,29 @@ pub async fn count_tag_unread(
     state: State<'_, AppState>,
 ) -> Result<usize, AppError> {
     let _indexing = state.require_document_indexing().await?;
-    let Some(ids) = selected_groups(&Tags::read(&state.library_path()).await?, &tag_ids)? else {
-        return Ok(0);
-    };
+    let registry = Tags::read(&state.library_path()).await?;
     let db = state
         .embeddings_read
         .lock()
         .unwrap()
         .clone()
         .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
-    db.reload().await?;
-    Ok(db.count_tag_group_unread(&ids).await?)
+    Ok(tags::count_tag_unread(&registry, &db, &tag_ids).await?)
 }
 
-/// The unread and Saved counts of every Tag with an assignment. Tags being merged
-/// are counted together under the surviving ID.
 #[tauri::command]
 pub async fn count_tags(
     state: State<'_, AppState>,
 ) -> Result<Vec<xaga_core::embeddings::TagCounts>, AppError> {
     let _indexing = state.require_document_indexing().await?;
-    let merged = Tags::read(&state.library_path())
-        .await?
-        .snapshot()
-        .merging
-        .into_iter()
-        .flat_map(|merge| {
-            [merge.source_id, merge.destination_id].map(|id| (id, merge.survivor_id.clone()))
-        })
-        .collect();
+    let registry = Tags::read(&state.library_path()).await?;
     let db = state
         .embeddings_read
         .lock()
         .unwrap()
         .clone()
         .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
-    db.reload().await?;
-    Ok(db.count_tags(&merged).await?)
+    Ok(tags::count_tags(&registry, &db).await?)
 }
 
 #[cfg(test)]
@@ -392,30 +345,11 @@ mod tests {
         writer.shutdown().await;
     }
 
-    #[tokio::test]
-    async fn tag_browsing_selection_follows_definitions_without_writing_or_losing_missing_ids() {
-        let dir = tempfile::tempdir().unwrap();
-        let writer = writer(dir.path());
-        let tag = writer.create_tag("Research".into()).await.unwrap().tag;
-        writer.shutdown().await;
-        let path = xaga_core::library::tags_path(dir.path());
-        let raw = std::fs::read_to_string(&path)
-            .unwrap()
-            .replace("Research", "Renamed");
-        std::fs::write(&path, &raw).unwrap();
-        let store = Tags::read(dir.path()).await.unwrap();
-        assert_eq!(
-            selected_ids(&store, std::slice::from_ref(&tag.id)).unwrap(),
-            Some(vec![tag.id.clone()])
-        );
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), raw);
-        std::fs::write(&path, "tags: []\n").unwrap();
-        let store = Tags::read(dir.path()).await.unwrap();
-        assert_eq!(selected_ids(&store, &[tag.id]).unwrap(), None);
-        assert_eq!(selected_ids(&store, &[]).unwrap(), Some(vec![]));
-        assert!(!super::super::is_write_refused("list_tag_entities", true));
-        assert!(!super::super::is_write_refused("count_tag_unread", true));
-        assert!(!super::super::is_write_refused("count_tags", true));
+    #[test]
+    fn tag_browsing_is_available_read_only() {
+        for command in ["list_tag_entities", "count_tag_unread", "count_tags"] {
+            assert!(!super::super::is_write_refused(command, true));
+        }
     }
 
     #[tokio::test]
