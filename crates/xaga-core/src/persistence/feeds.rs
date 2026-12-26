@@ -532,14 +532,13 @@ pub async fn refresh_all_feeds(
                 fetch_and_merge(client, &mut existing, &id, timeout_secs, max_body_bytes).await?;
             let (saved, created) =
                 commit_via_writer(writer, &id, &existing, new_entries, true).await?;
-            Ok((
-                project_favorite(
-                    library_dir,
-                    atom_to_feed_with_ids(&id, &saved, ids, created_at),
-                )
-                .await?,
-                created,
-            ))
+            let mut feed = project_favorite(
+                library_dir,
+                atom_to_feed_with_ids(&id, &saved, ids, created_at),
+            )
+            .await?;
+            feed.member_ids = Some(entry_ids(&saved));
+            Ok((feed, created))
         }
         .await;
         results.push((id, title, result));
@@ -1675,6 +1674,52 @@ mod tests {
         assert_eq!(failure.1, "Unavailable feed");
         assert!(failure.2.is_err());
         writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn refreshing_every_feed_counts_its_new_articles_in_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        save_feed(library, "feed", &["known"]);
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>feed</id><title>Feed</title>
+            <updated>2026-01-02T00:00:00Z</updated>
+            <entry><id>new</id><title>New</title><updated>2026-01-02T00:00:00Z</updated>
+                <link rel="alternate" href="https://example.test/new"/></entry></feed>"#;
+        let (port, _request) = serve_once(xml_response(xml.as_bytes(), false));
+        let path = crate::library::feed_path(library, "feed");
+        let mut atom = parse_atom(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        crate::atom::set_self_link_url(&mut atom, &format!("http://127.0.0.1:{port}/"));
+        std::fs::write(&path, atom_to_xml(&atom).unwrap()).unwrap();
+        let lock = crate::library::acquire_lock(library).unwrap();
+        let writer = LibraryWriter::start(library.into(), lock);
+
+        let mut results = refresh_all_feeds(
+            &reqwest::Client::new(),
+            library,
+            &writer,
+            &FeedStateIds::default(),
+            &HashSet::new(),
+            2,
+            1 << 20,
+        )
+        .await;
+        let (mut feed, created) = results.remove(0).2.unwrap();
+        writer.shutdown().await;
+        assert_eq!(created.len(), 1);
+        let mut members = feed.member_ids.take().unwrap();
+        members.sort();
+        let mut expected = ["known", "new"].map(article);
+        expected.sort();
+        assert_eq!(members, expected);
+
+        // The app writes the new article's row, then records the Feed's articles.
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        let mut row = index_row(created[0].id.clone(), crate::types::Kind::Entry);
+        row.is_unread = true;
+        db.add_batch(vec![row]).await.unwrap();
+        db.set_feed_members(&feed.id, &members).await.unwrap();
+        let counts = db.count_feeds().await.unwrap().unwrap();
+        assert_eq!(counts["feed"].unread, 1);
     }
 
     #[tokio::test]
