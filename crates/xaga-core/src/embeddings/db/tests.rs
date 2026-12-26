@@ -1891,7 +1891,7 @@ async fn feed_membership_follows_each_feed_and_survives_other_writes() {
     assert_eq!(rows["a"], feeds(&[]));
     assert_eq!(rows["b"], feeds(&["f1", "f2"]));
 
-    // A removed Feed leaves every row.
+    // A deleted Feed leaves every row.
     db.set_feed_members("f2", &[]).await.unwrap();
     let rows = memberships(&db).await;
     assert_eq!(rows["b"], feeds(&["f1"]));

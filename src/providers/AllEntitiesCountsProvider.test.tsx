@@ -12,7 +12,7 @@ const platform = vi.hoisted(() => ({
   onBookmarkChanged: vi.fn().mockResolvedValue(() => {}),
   onAnnotationChanged: vi.fn().mockResolvedValue(() => {}),
   onAnnotationReplaced: vi.fn().mockResolvedValue(() => {}),
-  onAnnotationRemoved: vi.fn().mockResolvedValue(() => {}),
+  onAnnotationDeleted: vi.fn().mockResolvedValue(() => {}),
   onEntryTagsChanged: vi.fn().mockResolvedValue(() => {}),
   onAnnotationTagsChanged: vi.fn().mockResolvedValue(() => {}),
   onTagsChanged: vi.fn().mockResolvedValue(() => {}),

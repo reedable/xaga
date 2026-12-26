@@ -15,7 +15,7 @@ export function onSavedStateChanged(
     subscribe(() => platform.onBookmarkChanged(callback)),
     subscribe(() => platform.onAnnotationChanged(callback)),
     subscribe(() => platform.onAnnotationReplaced(callback)),
-    subscribe(() => platform.onAnnotationRemoved(callback)),
+    subscribe(() => platform.onAnnotationDeleted(callback)),
     subscribe(() => platform.onEntryTagsChanged(callback)),
     subscribe(() => platform.onAnnotationTagsChanged(callback)),
     subscribe(() => platform.onTagsChanged(callback)),

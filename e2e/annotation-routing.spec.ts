@@ -77,8 +77,8 @@ for (const scope of ["article", "all", "topic", "feed"] as const) {
       .locator("mark")
       .filter({ hasText: "Small changes" })
       .click();
-    await control(page, "button", "remove-marking").click();
-    await control(page, "button", "confirm-remove").click();
+    await control(page, "button", "delete-marking").click();
+    await control(page, "button", "confirm-delete-marking").click();
     await expect(reader(page).locator("mark")).toHaveCount(0);
     await expect(articleButton(page, garden)).toHaveClass(/Mui-selected/);
     if (scope !== "feed") await expect(annotation).toHaveCount(0);

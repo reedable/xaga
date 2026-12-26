@@ -327,14 +327,14 @@ impl LibraryWriter {
         .await
     }
 
-    pub async fn remove_annotation(
+    pub async fn delete_annotation(
         &self,
         tier: Tier,
         article_id: String,
         annotation_id: String,
     ) -> Result<Article, WriterError> {
         let (resp, rx) = oneshot::channel();
-        let op = Op::RemoveAnnotation {
+        let op = Op::DeleteAnnotation {
             article_id,
             annotation_id,
             resp,
@@ -807,9 +807,9 @@ impl LibraryWriter {
         self.submit(tier, op, rx).await
     }
 
-    pub async fn remove_feed(&self, tier: Tier, id: String) -> Result<(), WriterError> {
+    pub async fn delete_feed(&self, tier: Tier, id: String) -> Result<(), WriterError> {
         let (resp, rx) = oneshot::channel();
-        let op = Op::RemoveFeed { id, resp };
+        let op = Op::DeleteFeed { id, resp };
         self.submit(tier, op, rx).await
     }
 

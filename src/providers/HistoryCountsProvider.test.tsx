@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => {
       onBookmarkChanged: subscription(),
       onAnnotationChanged: subscription(),
       onAnnotationReplaced: subscription(),
-      onAnnotationRemoved: subscription(),
+      onAnnotationDeleted: subscription(),
       onEntryTagsChanged: subscription(),
       onAnnotationTagsChanged: subscription(),
       onTagsChanged: subscription(),

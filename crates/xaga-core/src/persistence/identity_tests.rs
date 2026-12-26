@@ -294,7 +294,7 @@ async fn atom_writes_repair_missing_local_identity_and_reject_stale_conflicting_
     );
     assert!(
         writer
-            .remove_feed(Tier::Interactive, "local".into())
+            .delete_feed(Tier::Interactive, "local".into())
             .await
             .is_err()
     );

@@ -101,7 +101,7 @@ frames within a wall-clock recording window.
 - Opening an article, changing read status, and checking Unread membership and
   aggregate/feed counts after the providers update.
 - Choosing and changing a bookmark color, verifying accessible labels and article
-  text alignment, revisiting the article in Saved, and removing the bookmark.
+  text alignment, revisiting the article in Saved, and deleting the bookmark.
   The workflow compares the article button’s accessibility tree before assignment,
   after recoloring, and after removal without prescribing announcement wording.
   Component tests check distinct label text for all six colors; browser coverage
@@ -274,7 +274,7 @@ check.
 
 `e2e/smart-folders.spec.ts` covers Smart Folder creation, opening at All,
 criteria edits, removal, the Tag deletion warning and the folder's updated
-criteria, and Back past a removed folder. The capture platform does not verify
+criteria, and Back past a deleted folder. The capture platform does not verify
 native persistence or the creation journal.
 
 ## Sticky group headings

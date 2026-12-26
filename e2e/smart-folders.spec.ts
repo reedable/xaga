@@ -48,7 +48,7 @@ async function folderAction(page: Page, action: string) {
   await page.getByTestId(action).click();
 }
 
-test("creates, opens, edits, and removes a Smart Folder", async ({ page }) => {
+test("creates, opens, edits, and deletes a Smart Folder", async ({ page }) => {
   const dialog = await openCreation(page);
   await control(dialog, "button", "save").click();
   await expect(dialog).toBeHidden();
@@ -186,7 +186,7 @@ test("deleting a referenced Tag removes it from the folder's criteria", async ({
   ).toHaveCount(0);
 });
 
-test("Back skips a history entry for a removed Smart Folder", async ({
+test("Back skips a history entry for a deleted Smart Folder", async ({
   page,
 }) => {
   await control(await openCreation(page), "button", "save").click();

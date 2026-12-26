@@ -418,7 +418,7 @@ Interactive favorite writer lane. A move removes and appends the node in one ato
 store replacement; destinations inside the moved subtree are refused. New favorites
 append at root by default. An explicit placement can append directly to any
 existing group. New groups and moved nodes append in their destination.
-Removing a group replaces it with its children at the same stored position,
+Deleting a group replaces it with its children at the same stored position,
 preserving child order and all target favorites. **Remove from Favorites** in the toolbar finds its target at
 any depth.
 

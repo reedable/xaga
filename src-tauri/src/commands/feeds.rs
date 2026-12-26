@@ -199,11 +199,11 @@ pub async fn update_feed_settings(
 }
 
 #[tauri::command]
-pub async fn remove_feed(url: String, state: State<'_, AppState>) -> Result<String, AppError> {
+pub async fn delete_feed(url: String, state: State<'_, AppState>) -> Result<String, AppError> {
     let writer = crate::commands::require_writer(&state)?;
     let feed_id = feeds::url_to_feed_id(&url).map_err(AppError::from)?;
     writer
-        .remove_feed(WriteTier::Interactive, feed_id.clone())
+        .delete_feed(WriteTier::Interactive, feed_id.clone())
         .await
         .map_err(AppError::from)?;
     state.enqueue(

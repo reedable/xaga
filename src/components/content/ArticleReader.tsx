@@ -119,7 +119,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       setAnnotationsFromArticle,
       saveAnnotation,
       replaceAnnotation,
-      removeAnnotation,
+      deleteAnnotation,
     } = useAnnotations(abortControllerRef);
 
     const htmlReaderStyle: HtmlReaderStyle = useMemo(
@@ -507,7 +507,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
                   inspectedAnnotationId={inspectedAnnotationId}
                   onSaveAnnotation={saveAnnotation}
                   onReplaceAnnotation={replaceAnnotation}
-                  onRemoveAnnotation={removeAnnotation}
+                  onDeleteAnnotation={deleteAnnotation}
                 />
               )
             )}

@@ -233,7 +233,7 @@ export default function FavoriteTree({
   async function deleteNode({ reference }: ResolvedFavoriteNode) {
     const deleted =
       reference.type === "group"
-        ? await edit({ action: "removeGroup", id: reference.id })
+        ? await edit({ action: "deleteGroup", id: reference.id })
         : await execute(() => setFavorite(reference, false));
     if (deleted) setDeletion(undefined);
   }

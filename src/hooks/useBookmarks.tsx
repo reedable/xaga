@@ -23,13 +23,13 @@ export function useBookmarks(abortControllerRef: RefObject<AbortController>) {
     [abortControllerRef, platform]
   );
 
-  const removeBookmark = useCallback(
+  const deleteBookmark = useCallback(
     async (entry: Entry) => {
       const signal = abortControllerRef.current.signal;
       setError(null);
       setLoading(true);
       try {
-        return await platform.removeBookmark(signal, entry.id);
+        return await platform.deleteBookmark(signal, entry.id);
       } catch (e) {
         setError(e);
       } finally {
@@ -39,5 +39,5 @@ export function useBookmarks(abortControllerRef: RefObject<AbortController>) {
     [abortControllerRef, platform]
   );
 
-  return { loading, error, addBookmark, removeBookmark };
+  return { loading, error, addBookmark, deleteBookmark };
 }

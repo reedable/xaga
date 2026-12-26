@@ -108,7 +108,7 @@ pub enum FavoriteEdit {
         id: String,
         title: String,
     },
-    RemoveGroup {
+    DeleteGroup {
         id: String,
     },
     Move {
@@ -394,7 +394,7 @@ impl Favorites {
                     return Err(invalid());
                 }
             }
-            FavoriteEdit::RemoveGroup { id } => {
+            FavoriteEdit::DeleteGroup { id } => {
                 take_node(&mut self.favorites, &FavoriteNodeRef::Group { id }, true)
                     .ok_or_else(invalid)?;
             }
@@ -778,7 +778,7 @@ mod tests {
             (move_group("first", Some("work")), vec!["Work", "Research"]),
             (move_group("other", Some("work")), vec!["Work", "Research"]),
             (
-                FavoriteEdit::RemoveGroup {
+                FavoriteEdit::DeleteGroup {
                     id: "drafts".into(),
                 },
                 vec!["Work", "Research"],
@@ -811,7 +811,7 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(
-            writer.organize_favorites(FavoriteEdit::RemoveGroup { id: "work".into() }).await,
+            writer.organize_favorites(FavoriteEdit::DeleteGroup { id: "work".into() }).await,
             Err(WriterError::Favorites(FavoritesError::DuplicateGroupPath(path))) if path == ["Personal", "Research"]
         ));
         writer.shutdown().await;
@@ -1003,7 +1003,7 @@ mod tests {
                     move_existing: false,
                 })
             ),
-            writer.organize_favorites(FavoriteEdit::RemoveGroup { id: "work".into() })
+            writer.organize_favorites(FavoriteEdit::DeleteGroup { id: "work".into() })
         );
         assert!(removed.is_ok());
         let store = Favorites::read(dir.path()).await.unwrap();
@@ -1086,7 +1086,7 @@ mod tests {
             .await
             .unwrap();
         writer
-            .organize_favorites(FavoriteEdit::RemoveGroup { id: "outer".into() })
+            .organize_favorites(FavoriteEdit::DeleteGroup { id: "outer".into() })
             .await
             .unwrap();
         let store = Favorites::read(dir.path()).await.unwrap();
@@ -1135,7 +1135,7 @@ mod tests {
             ],
         };
         favorites
-            .edit(FavoriteEdit::RemoveGroup { id: "outer".into() })
+            .edit(FavoriteEdit::DeleteGroup { id: "outer".into() })
             .unwrap();
         assert_eq!(
             favorites.favorites,
@@ -1152,7 +1152,7 @@ mod tests {
             ]
         );
         favorites
-            .edit(FavoriteEdit::RemoveGroup {
+            .edit(FavoriteEdit::DeleteGroup {
                 id: "nested".into(),
             })
             .unwrap();

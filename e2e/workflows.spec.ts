@@ -131,7 +131,7 @@ test("read status updates Unread membership and collection counts", async ({
   );
 });
 
-test("a colored bookmark appears in Saved and can be removed", async ({
+test("a colored bookmark appears in Saved and can be deleted", async ({
   page,
 }) => {
   await openArticle(page, water);
@@ -179,8 +179,8 @@ test("a colored bookmark appears in Saved and can be removed", async ({
     .poll(() => articleButton(page, water).ariaSnapshot())
     .not.toBe(blueLabel);
   await control(page, "button", "bookmark-toggle").click();
-  await control(palette, "button", "remove-marking").click();
-  await control(palette, "button", "confirm-remove").click();
+  await control(palette, "button", "delete-marking").click();
+  await control(palette, "button", "confirm-delete-marking").click();
   await expect(control(page, "button", "bookmark-toggle")).toBeEnabled();
   await expect(articleButton(page, water)).toBeVisible();
   await expect(articleButton(page, water)).toHaveAttribute(

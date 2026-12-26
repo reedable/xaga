@@ -44,7 +44,7 @@ const mocks = vi.hoisted(() => ({
     loading: false,
     error: null,
     addBookmark: vi.fn(),
-    removeBookmark: vi.fn(),
+    deleteBookmark: vi.fn(),
   },
   entries: { markEntryRead: vi.fn(), markEntryUnread: vi.fn() },
   articles: { loadArticleByUrl: vi.fn(), loading: false },
@@ -311,12 +311,12 @@ const paletteButton = (label: string) =>
   document.querySelector<HTMLButtonElement>(
     `[role="dialog"][data-testid="bookmark-palette"] button[data-color="${label}"], [role="dialog"] button[data-testid="${label}"]`
   )!;
-it("assigns, recolors, and removes a bookmark without losing article context", async () => {
+it("assigns, recolors, and deletes a bookmark without losing article context", async () => {
   mocks.bookmarks.addBookmark.mockImplementation(async (entry, color) => ({
     entry: { ...entry, color },
     indexUpdated: true,
   }));
-  mocks.bookmarks.removeBookmark.mockImplementation(async (entry) => ({
+  mocks.bookmarks.deleteBookmark.mockImplementation(async (entry) => ({
     entry: { ...entry, color: undefined },
     indexUpdated: true,
   }));
@@ -342,12 +342,14 @@ it("assigns, recolors, and removes a bookmark without losing article context", a
     "violet"
   );
   await act(async () => button("bookmark-toggle").click());
-  await act(async () => paletteButton("remove-marking").click());
+  await act(async () => paletteButton("delete-marking").click());
   const confirmation = Array.from(
     document.querySelectorAll<HTMLButtonElement>("button")
-  ).find((item) => item.getAttribute("data-testid") === "confirm-remove")!;
+  ).find(
+    (item) => item.getAttribute("data-testid") === "confirm-delete-marking"
+  )!;
   await act(async () => confirmation.click());
-  expect(mocks.bookmarks.removeBookmark).toHaveBeenCalledOnce();
+  expect(mocks.bookmarks.deleteBookmark).toHaveBeenCalledOnce();
   expect(button("bookmark-toggle")).not.toBeNull();
   expect(mocks.router.selectUrl).not.toHaveBeenCalled();
 });

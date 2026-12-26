@@ -33,7 +33,7 @@ const events = {
     return () => {};
   },
   onFind: () => () => {},
-  onAnnotationRemoved: (callback: (id: string) => void) => {
+  onAnnotationDeleted: (callback: (id: string) => void) => {
     mocks.removed = callback;
     return () => {};
   },
@@ -98,7 +98,7 @@ beforeEach(async () => {
         entryId="article"
         annotations={[annotation]}
         onSaveAnnotation={mocks.save}
-        onRemoveAnnotation={mocks.remove}
+        onDeleteAnnotation={mocks.remove}
         onOpenInspector={mocks.open}
       />
     )
@@ -219,7 +219,7 @@ it("keeps the tooltip through drawer interaction and resumes dismissal after clo
         entryId="article"
         annotations={[annotation]}
         onSaveAnnotation={mocks.save}
-        onRemoveAnnotation={mocks.remove}
+        onDeleteAnnotation={mocks.remove}
         onOpenInspector={mocks.open}
         inspectedAnnotationId={inspectedAnnotationId}
       />
@@ -327,7 +327,7 @@ it("keeps annotation inspection available in read-only mode without offering cha
   await highlight();
   expect(container.querySelector("textarea")?.readOnly).toBe(true);
   expect(container.querySelector("textarea")?.readOnly).toBe(true);
-  expect(button("remove-marking").disabled).toBe(true);
+  expect(button("delete-marking").disabled).toBe(true);
   expect(button("blue").disabled).toBe(true);
   await act(async () => button("annotation-details").click());
   expect(mocks.open).toHaveBeenCalled();
@@ -345,9 +345,10 @@ it("reports a refused annotation removal without hiding the saved highlight", as
   await highlight();
   const frame = container.querySelector("iframe")!;
   const post = vi.spyOn(frame.contentWindow!, "postMessage");
-  await act(async () => button("remove-marking").click());
+  await act(async () => button("delete-marking").click());
   const confirm = Array.from(container.querySelectorAll("button")).find(
-    (control) => control.getAttribute("data-testid") === "confirm-remove"
+    (control) =>
+      control.getAttribute("data-testid") === "confirm-delete-marking"
   )!;
   await act(async () => confirm.click());
   expect(mocks.pushError).toHaveBeenCalledWith(error);

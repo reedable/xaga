@@ -111,7 +111,7 @@ export class MockPlatform implements Platform {
   private upgradePolls = 0;
   private refreshAttempts = 0;
   private failPdfBookmarkWrite = true;
-  private failPdfBookmarkRemovalIndex = true;
+  private failPdfBookmarkDeletionIndex = true;
   private failPdfTagWrite = true;
   private scenario = new URLSearchParams(location.search).get("scenario");
   private listeners = new Map<EventName, Set<(value: never) => void>>();
@@ -1249,7 +1249,7 @@ export class MockPlatform implements Platform {
     feed.articleView = articleView;
     return this.project(feed);
   };
-  removeFeed: Platform["removeFeed"] = async (_signal, url) => {
+  deleteFeed: Platform["deleteFeed"] = async (_signal, url) => {
     this.data.feeds = this.data.feeds.filter((f) => f.url !== url);
     this.changed();
     return url;
@@ -1403,7 +1403,7 @@ export class MockPlatform implements Platform {
       indexUpdated: true,
     };
   };
-  removeBookmark: Platform["removeBookmark"] = async (_signal, id) => {
+  deleteBookmark: Platform["deleteBookmark"] = async (_signal, id) => {
     const entry = this.entryChange(
       id,
       { color: undefined },
@@ -1412,9 +1412,9 @@ export class MockPlatform implements Platform {
     if (
       id === capturePdf.id &&
       this.scenario === "pdf-bookmarks" &&
-      this.failPdfBookmarkRemovalIndex
+      this.failPdfBookmarkDeletionIndex
     ) {
-      this.failPdfBookmarkRemovalIndex = false;
+      this.failPdfBookmarkDeletionIndex = false;
       this.emit("onError", {
         code: "app:error",
         message: "Could not update fixture Saved index.",
@@ -1511,11 +1511,11 @@ export class MockPlatform implements Platform {
     return this.project(article);
   };
 
-  removeAnnotation: Platform["removeAnnotation"] = async (_signal, input) => {
+  deleteAnnotation: Platform["deleteAnnotation"] = async (_signal, input) => {
     const article = this.article(input.reference);
     article.annotations = article.annotations.filter((a) => a.id !== input.id);
     delete this.data.assignments[input.id];
-    this.emit("onAnnotationRemoved", input.id);
+    this.emit("onAnnotationDeleted", input.id);
     this.changed();
     return this.project(article);
   };
@@ -2485,8 +2485,8 @@ export class MockPlatform implements Platform {
     this.subscribe("onAnnotationChanged", callback);
   onAnnotationReplaced: Platform["onAnnotationReplaced"] = (callback) =>
     this.subscribe("onAnnotationReplaced", callback);
-  onAnnotationRemoved: Platform["onAnnotationRemoved"] = (callback) =>
-    this.subscribe("onAnnotationRemoved", callback);
+  onAnnotationDeleted: Platform["onAnnotationDeleted"] = (callback) =>
+    this.subscribe("onAnnotationDeleted", callback);
   onFaviconChanged: Platform["onFaviconChanged"] = (callback) =>
     this.subscribe("onFaviconChanged", callback);
   onEmbeddingsChanged: Platform["onEmbeddingsChanged"] = (callback) =>
@@ -2615,7 +2615,7 @@ export class MockPlatform implements Platform {
         node.title = edit.title.trim();
       } else {
         position.siblings.splice(position.index, 1);
-        if (edit.action === "removeGroup") {
+        if (edit.action === "deleteGroup") {
           if (node.type !== "group") return invalid();
           position.siblings.splice(position.index, 0, ...node.children);
         } else container(edit.parent).push(node);
