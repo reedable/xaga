@@ -10,7 +10,10 @@ use std::time::Instant;
 use super::filter::{self, Filter};
 use super::schema::EMBEDDING_DIM;
 use super::*;
-use crate::persistence::feeds::{FeedStateIds, discover_feeds, list_feeds_with_writer};
+use crate::persistence::feeds::{
+    FeedCounts, FeedStateIds, discover_feeds, list_counted_feeds, list_feeds_with_writer,
+    read_feed_counts,
+};
 use crate::query::topics::{TopicCounts, topic_counts};
 
 const TAG: &str = "46fa4a27-1ddf-448a-a5e6-95691a29c602";
@@ -197,44 +200,6 @@ async fn feed_counts(db: &EmbeddingsDb) -> HashMap<String, TopicCounts> {
     count_by(db, "feeds", filter::kind(Kind::Entry).and(matching)).await
 }
 
-/// The same counts, reading every row in order instead of fetching the matching rows
-/// that the state indexes find.
-async fn scanned_feed_counts(db: &EmbeddingsDb) -> HashMap<String, TopicCounts> {
-    let columns = ["kind", "is_trashed", "feeds", "is_unread", "is_saved"];
-    let query = db.table.query().select(Select::columns(&columns));
-    let mut batches = query.execute().await.unwrap();
-    let mut counts = HashMap::<String, TopicCounts>::new();
-    while let Some(batch) = batches.try_next().await.unwrap() {
-        let flags = |name: &str| {
-            let column = batch.column_by_name(name).unwrap();
-            column.as_any().downcast_ref::<BooleanArray>().unwrap()
-        };
-        let (trashed, unread, saved) = (flags("is_trashed"), flags("is_unread"), flags("is_saved"));
-        let kinds = batch.column_by_name("kind").unwrap();
-        let kinds = kinds.as_any().downcast_ref::<StringArray>().unwrap();
-        let lists = batch.column_by_name("feeds").unwrap();
-        let lists = lists.as_any().downcast_ref::<ListArray>().unwrap();
-        for row in 0..batch.num_rows() {
-            let counted = unread.value(row) || saved.value(row);
-            if !counted || trashed.value(row) || kinds.value(row) != Kind::Entry.as_str() {
-                continue;
-            }
-            let ids = lists.value(row);
-            let ids = ids.as_any().downcast_ref::<StringArray>().unwrap();
-            for id in ids.iter().flatten() {
-                if !counts.contains_key(id) {
-                    counts.insert(id.to_owned(), TopicCounts::default());
-                }
-                let count = counts.get_mut(id).unwrap();
-                count.entry_count += 1;
-                count.unread_count += usize::from(unread.value(row));
-                count.saved_count += usize::from(saved.value(row));
-            }
-        }
-    }
-    counts
-}
-
 async fn state_ids(db: &EmbeddingsDb) -> FeedStateIds {
     let (unread, saved) = tokio::try_join!(db.unread_ids(), db.saved_ids()).unwrap();
     FeedStateIds {
@@ -268,7 +233,15 @@ async fn counts_from_row_membership_equal_the_listed_counts() {
         .unwrap();
     assert_eq!(feeds.len(), scale.feeds);
     let counts = feed_counts(&db).await;
-    assert_eq!(scanned_feed_counts(&db).await, counts);
+    let scanned = read_feed_counts(&db).await.unwrap();
+    assert!(matches!(scanned, FeedCounts::Indexed(_)));
+    let scanned = list_counted_feeds(dir.path(), &scanned, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(&scanned).unwrap(),
+        serde_json::to_value(&feeds).unwrap()
+    );
     for feed in &feeds {
         assert!(feed.unread_count > 0 && feed.saved_count > 0);
         assert_eq!(counts[&feed.id].unread_count, feed.unread_count);
@@ -431,6 +404,15 @@ async fn collection_counts_at_design_scale() {
         }
         "feed-list" => {
             time(label, rounds, || async {
+                let counts = read_feed_counts(db).await.unwrap();
+                let feeds = list_counted_feeds(dir, &counts, None).await.unwrap();
+                feeds.iter().map(|feed| feed.unread_count).sum()
+            })
+            .await
+        }
+        // The list while some article has no recorded Feeds: ID sets matched with the files.
+        "feed-list-files" => {
+            time(label, rounds, || async {
                 let ids = state_ids(db).await;
                 let feeds = list_feeds_with_writer(dir, &ids, None).await.unwrap();
                 feeds.iter().map(|feed| feed.unread_count).sum()
@@ -449,8 +431,8 @@ async fn collection_counts_at_design_scale() {
         }
         "feed-scan-counts" => {
             time(label, rounds, || async {
-                let counts = scanned_feed_counts(db).await;
-                counts.values().map(|feed| feed.unread_count).sum()
+                let counts = db.count_feeds().await.unwrap().unwrap();
+                counts.values().map(|feed| feed.unread).sum()
             })
             .await
         }

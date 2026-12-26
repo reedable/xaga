@@ -1,6 +1,7 @@
 use super::filter::{self, Filter};
 use super::rows;
 use super::*;
+use crate::persistence::feeds::FeedCount;
 use crate::query::topics::TopicCounts;
 
 /// A row's metadata, as recovery compares it with the library files: checksum, reference,
@@ -497,14 +498,7 @@ impl EmbeddingsDb {
     pub(crate) async fn count_topics(
         &self,
     ) -> Result<HashMap<String, TopicCounts>, EmbeddingsError> {
-        // A table opened read-only before it gained `is_saved` has only the columns it
-        // derives from.
-        let saved_columns: &[&str] = if self.has_saved_column {
-            &["is_saved"]
-        } else {
-            &["color", "tags", "items"]
-        };
-        let columns = [&["kind", "topics", "is_unread"], saved_columns].concat();
+        let columns = [&["kind", "topics", "is_unread"], self.saved_columns()].concat();
         let members =
             filter::kind_in(&[Kind::Entry, Kind::Annotation]).and(filter::in_some_topic());
         let mut batches = self
@@ -519,11 +513,7 @@ impl EmbeddingsDb {
             let kinds: &StringArray = column(&batch, "kind")?;
             let topics: &ListArray = column(&batch, "topics")?;
             let unread: &BooleanArray = column(&batch, "is_unread")?;
-            let saved = if self.has_saved_column {
-                column::<BooleanArray>(&batch, "is_saved")?.clone()
-            } else {
-                derived_saved(&batch)?
-            };
+            let saved = self.saved_flags(&batch)?;
             for row in 0..batch.num_rows() {
                 let is_unread = unread.value(row) && kinds.value(row) == Kind::Entry.as_str();
                 for id in list_at(topics, row).unwrap_or_default() {
@@ -535,6 +525,86 @@ impl EmbeddingsDb {
             }
         }
         Ok(counts)
+    }
+
+    /// Counts the unread and Saved Entries outside Trash in every Feed, from the Feed IDs
+    /// each row records. Feeds without such an Entry are absent. `None` while any Entry
+    /// outside Trash has no recorded Feed IDs, because the counts would then be too low.
+    ///
+    /// This reads every row and checks its values here. A filter would use the state
+    /// indexes, which is slower when they match many rows.
+    pub(crate) async fn count_feeds(
+        &self,
+    ) -> Result<Option<HashMap<String, FeedCount>>, EmbeddingsError> {
+        if self.table.schema().await?.field_with_name("feeds").is_err() {
+            return Ok(None);
+        }
+        let columns = [
+            &["kind", "is_trashed", "feeds", "is_unread"],
+            self.saved_columns(),
+        ]
+        .concat();
+        let mut batches = self
+            .table
+            .query()
+            .select(Select::columns(&columns))
+            .execute()
+            .await?;
+        let mut counts = HashMap::<String, FeedCount>::new();
+        while let Some(batch) = batches.try_next().await? {
+            let kinds: &StringArray = column(&batch, "kind")?;
+            let trashed: &BooleanArray = column(&batch, "is_trashed")?;
+            let feeds: &ListArray = column(&batch, "feeds")?;
+            let unread: &BooleanArray = column(&batch, "is_unread")?;
+            let saved = self.saved_flags(&batch)?;
+            for row in 0..batch.num_rows() {
+                if trashed.value(row) || kinds.value(row) != Kind::Entry.as_str() {
+                    continue;
+                }
+                if feeds.is_null(row) {
+                    return Ok(None);
+                }
+                let (is_unread, is_saved) = (unread.value(row), saved.value(row));
+                if !is_unread && !is_saved {
+                    continue;
+                }
+                let ids = feeds.value(row);
+                let ids: &StringArray = ids
+                    .as_any()
+                    .downcast_ref()
+                    .ok_or_else(|| EmbeddingsError::Parse("unexpected feeds column".into()))?;
+                for id in ids.iter().flatten() {
+                    // Most rows name a Feed already counted, so only a new one is copied.
+                    if !counts.contains_key(id) {
+                        counts.insert(id.to_owned(), FeedCount::default());
+                    }
+                    if let Some(count) = counts.get_mut(id) {
+                        count.unread += usize::from(is_unread);
+                        count.saved += usize::from(is_saved);
+                    }
+                }
+            }
+        }
+        Ok(Some(counts))
+    }
+
+    /// The columns [`Self::saved_flags`] reads, besides `kind`. A table opened read-only
+    /// before it gained `is_saved` has only the columns it derives from.
+    fn saved_columns(&self) -> &'static [&'static str] {
+        if self.has_saved_column {
+            &["is_saved"]
+        } else {
+            &["color", "tags", "items"]
+        }
+    }
+
+    /// Whether each row of a query that selected [`Self::saved_columns`] is Saved.
+    fn saved_flags(&self, batch: &RecordBatch) -> Result<BooleanArray, EmbeddingsError> {
+        if self.has_saved_column {
+            column::<BooleanArray>(batch, "is_saved").cloned()
+        } else {
+            derived_saved(batch)
+        }
     }
 
     /// Every Entry row's Feed IDs, sorted; `None` where they were never filled.

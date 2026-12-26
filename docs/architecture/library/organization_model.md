@@ -91,9 +91,13 @@ Feeds, Topics and Sites carry a Saved count beside their entry count and unread
 count. It is the number of articles and annotations in the collection that the
 Saved rule accepts, each counted once, and equals the number the ListView shows
 for that collection under the Saved filter. A Feed lists only articles, and its
-Atom file stores no Saved state. The Feed count therefore joins the Atom entries
-with the Saved Entry IDs that LanceDB returns for the Saved filter, as unread
-counts join the unread IDs. A Topic counts the Saved items among the entities
+Atom file stores no read or Saved state. The Feed list therefore takes both counts
+from one scan of the index, where each article records the Feeds that list it. Until
+recovery has recorded the Feeds of every article outside Trash, the list matches the
+articles in each Atom file with the unread and Saved Entry IDs from LanceDB instead.
+The counts returned after adding, refreshing or editing a Feed, and those printed by
+`xaga feeds list`, always do. While a refresh is being indexed, the Feed list can
+briefly differ from the Atom files. A Topic counts the Saved items among the entities
 its ListView lists, and a Site counts the Saved Entries in the same index read
 as its other counts. A favorite Smart Folder carries both counts from its
 evaluation. `count_tags` returns both counts for every Tag.
