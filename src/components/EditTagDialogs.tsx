@@ -253,16 +253,7 @@ export function EditTagDialogs({
         onClick={(event) => event.stopPropagation()}
         aria-labelledby={`rename-${tag.id}`}
       >
-        <form
-          onSubmit={
-            destination
-              ? (event) => {
-                  event.preventDefault();
-                  void confirmMerge();
-                }
-              : submit
-          }
-        >
+        <form onSubmit={submit}>
           <DialogTitle id={`rename-${tag.id}`}>
             {destination ? "Merge Tags?" : "Edit Tag"}
           </DialogTitle>
@@ -271,10 +262,13 @@ export function EditTagDialogs({
               <>
                 <DialogContentText>
                   Combine “{tag.title}” and “{destination.title}” into a single
-                  tag named <strong>“{destination.title}”</strong>.
+                  tag named <strong>“{destination.title}”</strong>. Everything
+                  with either tag will stay in your library and have the merged
+                  tag.
                 </DialogContentText>
                 <DialogContentText sx={{ mt: 2 }}>
-                  This cannot be undone.
+                  Xaga won’t keep a record of which tag each item had. You can’t
+                  undo this action.
                   {destinationBusy && " Waiting for tag changes to finish."}
                   {error && <span role="alert"> {error}</span>}
                 </DialogContentText>
@@ -357,27 +351,33 @@ export function EditTagDialogs({
                 Delete Tag…
               </Button>
             )}
-            <Button
-              data-testid="cancel"
-              autoFocus={!!destination}
-              disabled={saving}
-              onClick={close}
-            >
+            <Button data-testid="cancel" disabled={saving} onClick={close}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              data-testid={destination ? "merge" : "rename"}
-              type="submit"
-              disabled={
-                saving ||
-                busy ||
-                readOnly ||
-                (destination ? destinationBusy || !impact : !name.trim())
-              }
-            >
-              {destination ? "Merge" : "Save"}
-            </Button>
+            {destination ? (
+              // A separate button, so focus on Save does not move to Merge
+              // and Return does not confirm.
+              <Button
+                key="merge"
+                data-testid="merge"
+                disabled={
+                  saving || busy || readOnly || destinationBusy || !impact
+                }
+                onClick={() => void confirmMerge()}
+              >
+                Merge
+              </Button>
+            ) : (
+              <Button
+                key="rename"
+                variant="primary"
+                data-testid="rename"
+                type="submit"
+                disabled={saving || busy || readOnly || !name.trim()}
+              >
+                Save
+              </Button>
+            )}
           </DialogActions>
         </form>
       </Sheet>
