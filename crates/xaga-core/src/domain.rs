@@ -202,6 +202,9 @@ impl From<&Reference> for Kind {
 pub struct Entry {
     pub is_trashed: bool,
     pub resource_reference: ResourceReference,
+    /// Whether the article has a comment of its own, as opposed to one on an annotation.
+    /// None when the source cannot report it.
+    pub(crate) has_comment: Option<bool>,
     /// None when the source cannot report whether the article has annotations.
     pub(crate) has_annotations: Option<bool>,
     /// Readable file labels; an empty list explicitly carries no assignments.
@@ -675,6 +678,7 @@ mod effective_date_tests {
             resource_reference: Default::default(),
             tag_ids: Default::default(),
             is_trashed: false,
+            has_comment: None,
             has_annotations: None,
             id: "entry".into(),
             url: "https://example.org".into(),

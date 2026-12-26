@@ -652,6 +652,7 @@ mod tests {
             entities: Vec::new(),
             feeds: vec![],
             feed_details: None,
+            has_comment: false,
             is_unread,
             is_favorite: false,
             is_trashed,

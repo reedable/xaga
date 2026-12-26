@@ -357,6 +357,7 @@ mod tests {
             summary: summary.to_string(),
             tags: tags.iter().map(ToString::to_string).collect(),
             feed_details: None,
+            has_comment: false,
             is_unread: kind == Kind::Entry,
             is_favorite: false,
             is_trashed: false,

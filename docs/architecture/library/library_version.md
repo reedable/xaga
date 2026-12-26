@@ -226,6 +226,15 @@ startup adds the column without rewriting the table or its vectors, and recovery
 it. Until then, and in a read-only library whose index lacks the column, the Feed list
 parses every Feed file.
 
+## Commented articles in the index in 0.34
+
+The derived LanceDB index adds `has_comment` to each article's row, and an article with a
+comment is [Saved](organization_model.md#saved). The explicit upgrade reads the article
+files, including those in Trash, and records the ones with a comment. It does not change
+the files or the vectors. An article file or an index that cannot be read does not stop
+the upgrade: recovery compares the record with the files and corrects it. Writable
+index startup adds the column when a table lacks it, and recovery fills it.
+
 ## Favorites file in 0.33
 
 `metadata/favorites.yaml` replaces `metadata/pins.yaml`, and its top-level key is

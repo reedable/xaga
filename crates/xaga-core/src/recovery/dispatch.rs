@@ -416,6 +416,7 @@ mod tests {
                 resource_reference: Default::default(),
                 tag_ids: Default::default(),
                 is_trashed: false,
+                has_comment: None,
                 has_annotations: None,
                 id: id.into(),
                 tags: crate::domain::TagValues::Unknown,

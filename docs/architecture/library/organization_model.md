@@ -67,25 +67,28 @@ The library upgrade converts former manual Topic associations into direct tags.
 
 ## Saved
 
-Saved filters the current list. An article or stored PDF qualifies when it has
-a tag, a bookmark, or at least one annotation. An annotation qualifies as an
-independent result in any list that already includes it. Article and annotation
-tag assignments remain independent.
+Saved filters the current list. An article or stored PDF qualifies when it has a
+tag, a bookmark, a comment, or at least one annotation. An annotation qualifies
+as an independent result in any list that already includes it. Article and
+annotation tag assignments remain independent.
 
-The authoritative predicates live in `crates/xaga-core/src/saved.rs`.
-Markdown supplies readable tag labels and annotation presence. LanceDB supplies
-tag IDs and indexed annotation IDs. An Atom-only preview has no local Saved
-metadata. Missing association data is represented as unknown.
+The authoritative predicates live in `crates/xaga-core/src/saved.rs`. Markdown
+supplies readable tag labels, and whether an article has a comment or
+annotations. LanceDB supplies tag IDs, indexed annotation IDs, and
+`has_comment`. An article's row records only that it has a comment, not the
+text. An Atom-only preview has no local Saved metadata. Missing association data
+is represented as unknown.
 
-LanceDB derives an `is_saved` column from the same rule, and every Saved
-LanceDB predicate is `is_saved = true`, which its bitmap index answers without
-reading the `tags` or `items` lists. Each write that changes a row's color or tags
-derives `is_saved` in the same update. A database test checks the Rust rule and
-`is_saved` against the same fixtures. A table created before 0.29 is opened only
-read-only until the upgrade, and there the Saved LanceDB predicate is the
-expression that `is_saved` derives. List payloads carry
-`is_saved` for each article and annotation, which the ListView uses when it
-filters results locally.
+LanceDB derives an `is_saved` column from the same rule, and every Saved LanceDB
+predicate is `is_saved = true`, which its bitmap index answers without reading
+the `tags` or `items` lists. Each write that changes a row's color, tags or
+`has_comment` derives `is_saved` in the same update. A database test checks the
+Rust rule and `is_saved` against the same fixtures. A table created before 0.29
+is opened only read-only until the upgrade, and there the Saved LanceDB
+predicate is the expression that `is_saved` derived before it covered comments.
+A table created before 0.34 has no `has_comment`, so until the upgrade a comment
+alone does not make an article Saved. List payloads carry `is_saved` for each
+article and annotation, which the ListView uses when it filters results locally.
 
 Feeds, Topics and Sites carry a Saved count beside their entry count and unread
 count. It is the number of articles and annotations in the collection that the
@@ -256,19 +259,21 @@ Screen readers receive “Bookmarked, [color]” alongside the title. Assignment
 recoloring, and removal update the indicator while preserving open-list membership
 under the [ListView contract](../interface/list_view.md). Annotation presentation is unchanged.
 
-[Exporting a Tag](tags.md#tags-in-bookmark-files) includes its articles whether or not
-they have a color. Every color-marked Entry is eligible for bookmark export,
-including formats unable to carry color. Saved includes marked articles, stored PDFs,
-and annotations. Article marking uses swatch interaction without comment input;
-whole-article comments are stored independently in optional Entry frontmatter `note`.
-A missing field means no comment. Setting a nonempty comment stores its exact text;
-clearing with null or an empty string removes the field. Recoloring and removing a
-bookmark preserve the comment; editing or clearing the comment preserves color,
-article body, and passage annotations. Loaded `Article.note` carries the comment.
-The trusted `set_article_note` command uses the serialized Entry writer lane and
-requires a writable library. Whole-article comments are not copied into LanceDB
-or embedded. The [bookmark pop-up](../interface/article_inspector.md#comments-and-colors)
-edits the comment for the open article or stored PDF. Passage comments are stored with
+[Exporting a Tag](tags.md#tags-in-bookmark-files) includes its articles whether
+or not they have a color. Every color-marked Entry is eligible for bookmark
+export, including formats unable to carry color. Saved includes marked articles,
+stored PDFs, and annotations. Article marking uses swatch interaction without
+comment input; whole-article comments are stored independently in optional Entry
+frontmatter `note`. A missing field means no comment. Setting a nonempty comment
+stores its exact text; clearing with null or an empty string removes the field.
+Recoloring and removing a bookmark preserve the comment, and a commented article
+stays Saved; editing or clearing the comment preserves color, article body, and
+passage annotations. Loaded `Article.note` carries the comment. The trusted
+`set_article_note` command uses the serialized Entry writer lane and requires a
+writable library. Whole-article comments are not copied into LanceDB or
+embedded; the index records only that the article [has one](#saved). The
+[bookmark pop-up](../interface/article_inspector.md#comments-and-colors) edits
+the comment for the open article or stored PDF. Passage comments are stored with
 the Annotation and enter its embedding.
 
 ## Tags

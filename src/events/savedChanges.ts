@@ -4,8 +4,8 @@ import { onArticleMoved, onTrashEmptied } from "./trash";
 
 /**
  * Calls `callback` when an article or annotation can gain or lose its Saved state, or
- * leave the library: a bookmark color, an annotation, a tag assignment or definition,
- * or Trash. Returns a function that stops every subscription.
+ * leave the library: a bookmark color or article comment, an annotation, a tag
+ * assignment or definition, or Trash. Returns a function that stops every subscription.
  */
 export function onSavedStateChanged(
   platform: Platform,

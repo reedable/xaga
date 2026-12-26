@@ -320,11 +320,12 @@ export class MockPlatform implements Platform {
   }
   // The capture platform supplies the same payload fields as the native backend.
   private isSaved(entry: Entry) {
+    const article = this.data.articles.find(({ id }) => id === entry.id);
     return (
       !!entry.color ||
+      !!article?.note ||
       !!this.data.assignments[entry.id]?.length ||
-      !!this.data.articles.find((article) => article.id === entry.id)
-        ?.annotations.length
+      !!article?.annotations.length
     );
   }
   private annotations() {
@@ -1476,7 +1477,10 @@ export class MockPlatform implements Platform {
       if (!annotation) throw new Error("Annotation missing");
       annotation.content = note;
     } else {
+      const hadComment = !!article.note;
       article.note = note || undefined;
+      if (hadComment !== !!article.note)
+        this.emit("onBookmarkChanged", this.project(article));
     }
     this.changed();
     return this.project(article);

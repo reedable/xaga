@@ -91,6 +91,7 @@ impl Scale {
             is_trashed: false,
             vector: None,
             feed_details: None,
+            has_comment: false,
         }
     }
 }

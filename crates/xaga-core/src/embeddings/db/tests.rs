@@ -1,4 +1,4 @@
-use super::filter::{self, Filter};
+use super::filter;
 use super::rows;
 use super::schema::EMBEDDING_DIM;
 use super::*;
@@ -439,6 +439,7 @@ fn sample(id: &str, kind: &str, vector: Option<Vec<f32>>) -> EmbeddingEntry {
         entities: vec![],
         feeds: vec![],
         feed_details: None,
+        has_comment: false,
         is_unread: true,
         is_favorite: true,
         is_trashed: false,
@@ -461,10 +462,14 @@ async fn saved_rust_and_index_predicates_select_the_same_entities() {
     annotated.entities = vec!["annotation".into()];
     let mut annotation = sample("annotation", "annotation", None);
     annotation.reference = "annotated".into();
+    let mut commented = sample("commented", "entry", None);
+    commented.has_comment = true;
     let plain = sample("plain", "entry", None);
-    db.add_batch(vec![bookmarked, tagged, annotated, annotation, plain])
-        .await
-        .unwrap();
+    db.add_batch(vec![
+        bookmarked, tagged, annotated, annotation, commented, plain,
+    ])
+    .await
+    .unwrap();
 
     let rust: BTreeSet<_> = db
         .filter_entities(EntityFilter::All)
@@ -483,9 +488,15 @@ async fn saved_rust_and_index_predicates_select_the_same_entities() {
         .collect();
     assert_eq!(
         rust,
-        ["annotated", "annotation", "bookmarked", "tagged"]
-            .map(String::from)
-            .into()
+        [
+            "annotated",
+            "annotation",
+            "bookmarked",
+            "commented",
+            "tagged"
+        ]
+        .map(String::from)
+        .into()
     );
     assert_eq!(index, rust);
 }
@@ -806,6 +817,7 @@ async fn saved_ids_are_the_entries_with_a_color_a_tag_or_an_annotation() {
         summary: String::new(),
         tags: vec![],
         feed_details: None,
+        has_comment: false,
         is_unread: false,
         is_favorite: false,
         is_trashed: false,
@@ -1616,15 +1628,64 @@ async fn readonly_queries_accept_a_table_without_the_trash_column() {
 
 /// Asserts that `is_saved` selects exactly the rows the expression it derives from selects.
 async fn assert_saved_state_is_derived(db: &EmbeddingsDb) -> usize {
-    let derived = filter::saved_derived(None);
-    let count = |matching: Filter| rows::count(&db.table, Some(matching));
-    let saved = count(filter::is_saved_column()).await.unwrap();
-    assert_eq!(count(derived.clone()).await.unwrap(), saved);
+    let derived = filter::IS_SAVED_SQL;
+    let count = |matching: String| db.table.count_rows(Some(matching));
+    let saved = count("is_saved".into()).await.unwrap();
+    assert_eq!(count(derived.into()).await.unwrap(), saved);
     assert_eq!(
-        count(filter::is_saved_column().and(derived)).await.unwrap(),
+        count(format!("is_saved AND {derived}")).await.unwrap(),
         saved
     );
     saved
+}
+
+#[tokio::test]
+async fn a_comment_keeps_an_article_saved_when_its_color_and_tags_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    db.add_batch(vec![sample("commented", "entry", Some(vec![0.5; 384]))])
+        .await
+        .unwrap();
+    let id = ["commented".to_owned()];
+    db.set_comment_batch(&id, true).await.unwrap();
+    db.set_color_batch(&id, "blue").await.unwrap();
+    db.set_entry_tag_ids("commented", &[TAG_A.into()])
+        .await
+        .unwrap();
+    db.set_color_batch(&id, "").await.unwrap();
+    db.set_entry_tag_ids("commented", &[]).await.unwrap();
+    assert_eq!(assert_saved_state_is_derived(&db).await, 1);
+    assert_eq!(db.commented_ids().await.unwrap(), HashSet::from(id.clone()));
+
+    db.set_comment_batch(&id, false).await.unwrap();
+    assert_eq!(assert_saved_state_is_derived(&db).await, 0);
+    let row = db.get_entry("commented").await.unwrap().unwrap();
+    assert!(row.vector.is_some());
+}
+
+#[tokio::test]
+async fn a_table_without_the_record_of_comments_can_be_read_and_upgraded() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let mut colored = sample("colored", "entry", None);
+    colored.color = "red".into();
+    db.add_batch(vec![sample("plain", "entry", None), colored])
+        .await
+        .unwrap();
+    db.drop_column("has_comment").await;
+
+    let saved = crate::types::EntityFilter::Saved;
+    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    assert_eq!(old.filter_entities(saved).await.unwrap().len(), 1);
+    let criteria = EntityCriteria::default();
+    let matching = old.list_embedded_matching(&criteria).await.unwrap();
+    assert_eq!(matching.len(), 2);
+
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    assert!(db.commented_ids().await.unwrap().is_empty());
+    assert_eq!(assert_saved_state_is_derived(&db).await, 1);
+    db.set_comment_batch(&["plain".into()], true).await.unwrap();
+    assert_eq!(assert_saved_state_is_derived(&db).await, 2);
 }
 
 #[tokio::test]

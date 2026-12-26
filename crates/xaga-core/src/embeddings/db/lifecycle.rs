@@ -149,6 +149,26 @@ impl EmbeddingsDb {
                         )
                         .await?;
                 }
+                // Recovery fills which articles have a comment; until then none is Saved for it.
+                if table
+                    .schema()
+                    .await?
+                    .field_with_name("has_comment")
+                    .is_err()
+                {
+                    log::info!("EmbeddingsDb: adding 'has_comment' column to existing table");
+                    let comment_schema = Arc::new(Schema::new(vec![Field::new(
+                        "has_comment",
+                        DataType::Boolean,
+                        true,
+                    )]));
+                    table
+                        .add_columns(
+                            lancedb::table::NewColumnTransform::AllNulls(comment_schema),
+                            None,
+                        )
+                        .await?;
+                }
                 // Unlike the columns above, `is_saved` is derived from each row in the
                 // same commit, so no row is ever without it. This rewrites every fragment once.
                 if table.schema().await?.field_with_name("is_saved").is_err() {

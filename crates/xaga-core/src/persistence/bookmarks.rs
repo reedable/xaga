@@ -216,6 +216,7 @@ fn parse(html: &str) -> Vec<Bookmark> {
             resource_reference: Default::default(),
             tag_ids: Default::default(),
             is_trashed: false,
+            has_comment: None,
             has_annotations: None,
             tags: TagValues::Unknown,
             id: url_hash12(&normalized),

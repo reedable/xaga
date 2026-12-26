@@ -290,15 +290,17 @@ manifest, and reopening always rechecks compatibility and lock ownership. See [l
 
 Article color assignment, recoloring, and removal serialize in the Entry writer
 lane. One atomic frontmatter patch writes `color`, or removes it when unmarked,
-without modifying annotations, organizational tags, reading state, or body.
-The command carries the committed optional color in `StatePatch`: an absent
-patch field leaves color unchanged; an explicitly absent value removes it.
-Cache sync compares color values and emits `bookmark:changed` for assignment,
-removal, and color-to-color changes. Recovery compares file color with cached
-color independently of content checksums and repairs changes not yet copied to the database when a crash occurred
-without recomputing unchanged content embeddings. Queued vector completion
-preserves cached color, reading state, and favorite state rather than restoring the
-older state snapshot carried by the embedding job.
+without modifying annotations, organizational tags, reading state, or body. The
+command carries the committed optional color in `StatePatch`: an absent patch
+field leaves color unchanged; an explicitly absent value removes it. Cache sync
+compares color values and emits `bookmark:changed` for assignment, removal, and
+color-to-color changes. A first or cleared comment also emits it. Recovery
+records again which articles have a comment when the index differs from the
+files. Recovery compares file color with cached color independently of content
+checksums and repairs changes not yet copied to the database when a crash
+occurred without recomputing unchanged content embeddings. Queued vector
+completion preserves cached color, reading state, and favorite state rather than
+restoring the older state snapshot carried by the embedding job.
 
 The offline 0.13 converter commits color and legacy bookmark-marker removal in
 the same atomic replacement under the library lock. A valid existing palette

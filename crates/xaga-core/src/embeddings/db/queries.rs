@@ -74,6 +74,8 @@ fn derived_saved(batch: &RecordBatch) -> Result<BooleanArray, EmbeddingsError> {
         crate::saved::row_is_saved(
             kinds.value(row).parse().unwrap_or(Kind::Entry),
             colors.value(row),
+            // A table without `is_saved` is older than the record of comments.
+            false,
             &list_at(tags, row).unwrap_or_default(),
             &list_at(items, row).unwrap_or_default(),
         )
@@ -146,6 +148,7 @@ fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
         is_unread: get_bool("is_unread"),
         is_favorite: get_bool(FAVORITE_COLUMN),
         is_trashed: get_bool("is_trashed"),
+        has_comment: get_bool("has_comment"),
         vector,
     }
 }
@@ -249,7 +252,7 @@ impl EmbeddingsDb {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .select(Select::columns(&self.summary_columns()))
             .only_if_expr(
                 self.visible(
                     filter::kind(Kind::Entry).and(filter::is_favorite(true)),
@@ -275,6 +278,11 @@ impl EmbeddingsDb {
     async fn state_ids(&self, state: Filter) -> Result<HashSet<String>, EmbeddingsError> {
         self.ids_matching(filter::kind(Kind::Entry).and(state))
             .await
+    }
+
+    /// The articles recorded as having a comment, in Trash or not.
+    pub(crate) async fn commented_ids(&self) -> Result<HashSet<String>, EmbeddingsError> {
+        self.scan_ids(filter::has_comment()).await
     }
 
     pub(crate) async fn trashed_ids(&self) -> Result<HashSet<String>, EmbeddingsError> {
@@ -343,7 +351,7 @@ impl EmbeddingsDb {
 
     /// Columns needed to build an `Entry` — everything except the vector, so these
     /// list reads never touch the large embedding column.
-    pub(super) const SUMMARY_COLUMNS: [&'static str; 14] = [
+    pub(super) const SUMMARY_COLUMNS: [&'static str; 15] = [
         "id",
         "kind",
         "source",
@@ -358,7 +366,17 @@ impl EmbeddingsDb {
         FAVORITE_COLUMN,
         "tags",
         "items",
+        "has_comment",
     ];
+
+    /// The [`Self::SUMMARY_COLUMNS`] this table has. One opened read-only can predate
+    /// `has_comment`.
+    fn summary_columns(&self) -> Vec<&'static str> {
+        Self::SUMMARY_COLUMNS
+            .into_iter()
+            .filter(|name| *name != "has_comment" || self.schema.field_with_name(name).is_ok())
+            .collect()
+    }
 
     /// Fetches entry rows for the given ids (e.g. a feed's atom-supplied id set),
     /// served by the scalar `id` index. Order is not guaranteed; callers sort.
@@ -370,7 +388,7 @@ impl EmbeddingsDb {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .select(Select::columns(&self.summary_columns()))
             .only_if_expr(self.visible(filter::id_in(ids), None).into_expr())
             .execute()
             .await?
@@ -390,7 +408,7 @@ impl EmbeddingsDb {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .select(Select::columns(&self.summary_columns()))
             .only_if_expr(self.visible(matching, None).into_expr())
             .execute()
             .await?
@@ -458,7 +476,7 @@ impl EmbeddingsDb {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .select(Select::columns(&self.summary_columns()))
             .only_if_expr(self.visible(matching, None).into_expr())
             .execute()
             .await?
@@ -475,7 +493,7 @@ impl EmbeddingsDb {
         criteria: &EntityCriteria,
     ) -> Result<Vec<IndexedRow>, EmbeddingsError> {
         let matching = self.criteria_filter(criteria)?;
-        let mut columns = Self::SUMMARY_COLUMNS.to_vec();
+        let mut columns = self.summary_columns();
         columns.push("topics");
         if self.table.schema().await?.field_with_name("feeds").is_ok() {
             columns.push("feeds");
@@ -841,7 +859,7 @@ impl EmbeddingsDb {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .select(Select::columns(&self.summary_columns()))
             .only_if_expr(self.visible(matching, None).into_expr())
             .execute()
             .await?
@@ -935,7 +953,7 @@ impl EmbeddingsDb {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .select(Select::columns(&self.summary_columns()))
             .only_if_expr(self.visible(filter::kind(Kind::Entry), None).into_expr())
             .execute()
             .await?
@@ -951,7 +969,7 @@ impl EmbeddingsDb {
         let batches: Vec<RecordBatch> = self
             .table
             .query()
-            .select(Select::columns(&Self::SUMMARY_COLUMNS))
+            .select(Select::columns(&self.summary_columns()))
             .only_if_expr(
                 self.visible(filter::kind(Kind::Entry).and(filter::has_color()), None)
                     .into_expr(),

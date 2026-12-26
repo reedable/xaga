@@ -62,7 +62,7 @@ message does to the row decides what it carries and what it may write.
 | ---------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------- |
 | Creates or replaces a projection   | The object the producer saved or read     | `Upsert`, `UpsertBatch`, `SyncAnnotations`                                        |
 | Completes a vector                 | The object whose text is embedded         | `Embed`                                                                           |
-| Applies one change                 | The identity and the new value            | `SyncState`, `SyncBookmark`, `SetEntryTag`, `SetAnnotationTag`                    |
+| Applies one change                 | The identity and the new value            | `SyncState`, `SyncBookmark`, `SyncComment`, `SetEntryTag`, `SetAnnotationTag`     |
 | Copies what is saved now           | The identity; the consumer reads the file | `UpsertSavedEntry`, `UpsertSavedTopic`, `SyncStateBatch`, `ReconcileArticleTrash` |
 | Sets a complete membership         | The owner and every member                | `SetFeedMembers`, `ReconcileFeedMembers`                                          |
 | Deletes or continues a tag process | The identity                              | `Delete`, `DeleteBatch`, `DeleteTag`, `ContinueTagConversion`                     |

@@ -156,14 +156,15 @@ const TRAINING = {
         ],
       },
       {
-        id: "markings",
+        id: "markings-and-saved",
         level: "Introduction",
         title: "Read status, bookmarks, and tags",
-        objective: "Distinguish read status, bookmark color, and tags.",
+        objective:
+          "Distinguish read status, bookmark color, and tags, and tell which articles are Saved.",
         paragraphs: [
           "Read status, bookmarks, and tags answer different questions about an article. Read or unread records read status. A bookmark marks a whole article or stored PDF with a color. Tags are labels you choose to organize it.",
           "Bookmark colors are Red, Orange, Yellow, Green, Blue, and Violet. Changing the color keeps the article bookmarked; removing the color removes the bookmark. Xaga uses the color itself to record the bookmark rather than saving an extra yes/no value.",
-          "Articles and annotations can each have several tags. Open a highlighted passage’s Annotation details and select Tags to assign labels directly to that annotation. Its parent and siblings keep their own assignments. Removing Research from one target leaves the Research tag available elsewhere. Saved includes articles and PDFs you tagged, bookmarked, or annotated. Annotations also appear as separate results when they belong to the current list.",
+          "Articles and annotations can each have several tags. Open a highlighted passage’s Annotation details and select Tags to assign labels directly to that annotation. Its parent and siblings keep their own assignments. Removing Research from one target leaves the Research tag available elsewhere. An article or PDF is Saved when it has at least one of these: a bookmark color, a tag, a comment, or an annotation. Removing one leaves it Saved while it has another. Read status does not count. Annotations also appear as separate results when they belong to the current list.",
           "In Find or create a tag, Return and Command-Return do different things. Return assigns a tag you already have: the one with exactly the name you typed, or the only one that contains it. If several tags match and none is exact, Return does nothing. Command-Return creates a tag with the name you typed and assigns it. If that name already exists, it assigns the existing tag. Return never creates a tag, so a typing mistake cannot add one by accident, and neither key removes a tag. To rename or delete a tag everywhere, right-click it in the Inspector or the sidebar and choose Edit Tag…. Show Tags in Sidebar, below the tags, takes you there.",
         ],
         example:
@@ -171,23 +172,24 @@ const TRAINING = {
         questions: [
           {
             prompt:
-              "You change an article’s bookmark color from Blue to Violet. What happens?",
+              "An unread article has a Blue bookmark and a comment, and no tags or annotations. You remove the bookmark. Is the article still Saved?",
             answers: [
               {
-                text: "The article stays bookmarked, now in Violet.",
+                text: "Yes. Its comment keeps it Saved.",
                 feedback:
-                  "Giving the article another bookmark color keeps it bookmarked.",
+                  "A color, a tag, a comment, or an annotation is each enough on its own.",
                 correct: true,
               },
               {
-                text: "The article becomes unbookmarked until you turn bookmarking on again.",
+                text: "No. Only a bookmark color makes an article Saved.",
                 feedback:
-                  "The color itself records the bookmark; there is no separate yes/no value to switch on.",
+                  "A bookmark is one of four reasons. A tag, a comment, or an annotation also makes an article Saved.",
                 correct: false,
               },
               {
-                text: "The article becomes unread again.",
-                feedback: "Bookmark color and read status are independent.",
+                text: "Yes, but only until you mark it as read.",
+                feedback:
+                  "Read status is independent of Saved. The comment keeps the article Saved either way.",
                 correct: false,
               },
             ],
@@ -218,6 +220,10 @@ const TRAINING = {
           },
         ],
         references: [
+          {
+            title: "Saved",
+            path: "../architecture/library/organization_model.md#saved",
+          },
           {
             title: "Read status, bookmarks, and color",
             path: "../architecture/library/organization_model.md#reading-state-bookmarks-and-color",

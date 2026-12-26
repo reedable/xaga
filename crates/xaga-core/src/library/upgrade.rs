@@ -59,6 +59,7 @@ struct Conversion {
     rendered: Option<String>,
     is_unread: bool,
     color: Option<String>,
+    has_comment: bool,
     tags: Vec<String>,
 }
 
@@ -240,6 +241,7 @@ fn convert_legacy(raw: &str, convert_reading_state: bool) -> Result<Conversion, 
         Some(_) => return Err("is_unread must be a boolean".into()),
     };
     let is_unread = existing.unwrap_or(legacy_unread);
+    let has_comment = matches!(fields.get("note"), Some(Value::String(note)) if !note.is_empty());
     if !legacy_unread
         && !legacy_bookmark
         && existing != Some(false)
@@ -249,6 +251,7 @@ fn convert_legacy(raw: &str, convert_reading_state: bool) -> Result<Conversion, 
             rendered: None,
             is_unread,
             color,
+            has_comment,
             tags,
         });
     }
@@ -296,6 +299,7 @@ fn convert_legacy(raw: &str, convert_reading_state: bool) -> Result<Conversion, 
         rendered: Some(rendered),
         is_unread,
         color,
+        has_comment,
         tags: tags
             .into_iter()
             .filter(|t| (!convert_reading_state || t != "unread") && t != "bookmark")
@@ -360,7 +364,7 @@ pub(super) fn write_atomic(path: &Path, raw: &str, _lock: &FileLock) -> Result<(
 
 /// Update only existing cache rows, preserving vectors, memberships and all other
 /// columns. Missing rows remain reconstructible by normal recovery.
-type EntryState = (String, bool, Option<String>, Vec<String>);
+type EntryState = (String, bool, Option<String>, bool, Vec<String>);
 
 async fn reconcile(
     table: &lancedb::Table,
@@ -379,7 +383,7 @@ async fn reconcile(
     }
     let resolver = registry.resolver();
     let mut resolved = Vec::with_capacity(states.len());
-    for (id, unread, color, names) in states {
+    for (id, unread, color, has_comment, names) in states {
         if color
             .as_deref()
             .is_some_and(|value| !crate::types::COLOR_NAMES.contains(&value))
@@ -390,6 +394,7 @@ async fn reconcile(
             id.as_str(),
             *unread,
             color.as_deref().unwrap_or_default(),
+            *has_comment,
             resolver.resolve(names)?,
         ));
     }
@@ -400,6 +405,7 @@ async fn reconcile(
         Field::new("kind", DataType::Utf8, false),
         Field::new("is_unread", DataType::Boolean, false),
         Field::new("color", DataType::Utf8, false),
+        Field::new("has_comment", DataType::Boolean, true),
         Field::new(
             "tags",
             DataType::List(Arc::new(Field::new("item", DataType::Utf8, true))),
@@ -407,7 +413,7 @@ async fn reconcile(
         ),
     ]));
     let mut tags = ListBuilder::new(StringBuilder::new());
-    for (_, _, _, ids) in &resolved {
+    for (.., ids) in &resolved {
         for id in ids {
             tags.values().append_value(id);
         }
@@ -423,6 +429,9 @@ async fn reconcile(
         )),
         Arc::new(StringArray::from(
             resolved.iter().map(|row| row.2).collect::<Vec<_>>(),
+        )),
+        Arc::new(BooleanArray::from(
+            resolved.iter().map(|row| row.3).collect::<Vec<_>>(),
         )),
         Arc::new(tags.finish()),
     ];
@@ -637,6 +646,61 @@ async fn rename_favorites_store(
     }
 }
 
+/// The index records which articles have a comment since 0.34. The next recovery corrects
+/// the record too, so a file or an index that cannot be read does not hold up the upgrade.
+async fn record_comments(
+    dir: &Path,
+    lock: &FileLock,
+    source: Option<library::LibraryVersion>,
+    target: library::LibraryVersion,
+    report: &mut UpgradeReport,
+) {
+    let comment_version = library::LibraryVersion::new(0, 34);
+    if !report.errors.is_empty()
+        || target < comment_version
+        || source.is_some_and(|version| version >= comment_version)
+        || !library::index_path(dir).is_dir()
+    {
+        return;
+    }
+    let result = async {
+        checkpoint(dir, "comments")?;
+        let db = EmbeddingsDb::open_writer(dir, lock).await?;
+        let mut commented = Vec::with_capacity(CACHE_BATCH_SIZE);
+        let mut recorded = 0;
+        let trash = library::trash_dir(dir);
+        library::check_trash_entry_roots(dir)?;
+        let documents =
+            library::scan_entry_documents(dir).chain(library::scan_entry_documents(&trash));
+        futures::pin_mut!(documents);
+        while let Some(document) = documents.next().await {
+            let (path, selected) = document?;
+            if !selected {
+                continue;
+            }
+            let parsed = read_capped(&path)
+                .and_then(|raw| Ok(crate::md::parse_document(&raw)?.0.has_comment()));
+            match parsed {
+                Ok(true) => commented.push(crate::util::entity_id(&path)),
+                Ok(false) => {}
+                Err(error) => log::warn!("comment of an article was not recorded: {error}"),
+            }
+            if commented.len() == CACHE_BATCH_SIZE {
+                db.set_comment_batch(&commented, true).await?;
+                recorded += commented.len();
+                commented.clear();
+            }
+        }
+        db.set_comment_batch(&commented, true).await?;
+        Ok::<_, Error>(recorded + commented.len())
+    }
+    .await;
+    match result {
+        Ok(recorded) => report.reconciled += recorded,
+        Err(error) => log::warn!("comments were left for recovery to record: {error}"),
+    }
+}
+
 /// Date range and Document type left Smart Folder criteria in 0.29.
 async fn retire_smart_folder_criteria(
     dir: &Path,
@@ -802,6 +866,7 @@ pub async fn upgrade_library(
         retire_smart_folder_criteria(dir, lock, source_version, target, &mut report).await;
         convert_history_visits(dir, source_version, target, &mut report).await;
         rename_favorites_store(dir, lock, target, &mut report).await;
+        record_comments(dir, lock, source_version, target, &mut report).await;
         if report.errors.is_empty() {
             if let Err(error) = complete_upgrade(dir, target, upgrade) {
                 report
@@ -984,6 +1049,7 @@ pub async fn upgrade_library(
                     Conversion {
                         rendered: None,
                         is_unread: fm.is_unread.unwrap_or(false),
+                        has_comment: fm.has_comment(),
                         color: fm.color,
                         tags: fm.tags,
                     }
@@ -999,6 +1065,7 @@ pub async fn upgrade_library(
                     id.to_owned(),
                     conversion.is_unread,
                     conversion.color,
+                    conversion.has_comment,
                     conversion.tags,
                 ));
                 Ok(())
@@ -1155,7 +1222,7 @@ async fn reconcile_report(
         return;
     }
     let mut resolver = registry.resolver();
-    for (_, _, _, names) in states.iter() {
+    for (.., names) in states.iter() {
         if resolver.resolve(names).is_err() {
             if let Err(error) = registry.discover(names) {
                 report
@@ -1299,6 +1366,72 @@ mod tests {
         assert!(!values(&false_without_tags).contains_key("is_unread"));
         let unsupported = document("tags: [unread]\nimages: {old: unsupported}");
         assert!(!values(&convert(&unsupported).unwrap().rendered.unwrap()).contains_key("images"));
+    }
+
+    #[tokio::test]
+    async fn upgrade_records_which_articles_have_a_comment_without_changing_their_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let lock = library::acquire_lock(root).unwrap();
+        fs::create_dir_all(root.join("metadata")).unwrap();
+        library::LibraryManifest::begin_upgrade(root, library::LibraryVersion::new(0, 33), &lock)
+            .unwrap()
+            .unwrap()
+            .complete()
+            .unwrap();
+        let write = |root: &Path, id: &str, raw: &str| {
+            let path = library::entry_path(root, id);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, raw).unwrap();
+            path
+        };
+        let raw = |id: &str, note: &str| {
+            format!(
+                "---\nsource: https://example.org/{id}\ntitle: T\ncreated: 2026-01-01T00:00:00Z\n{note}---\n"
+            )
+        };
+        let commented = write(root, "commented", &raw("commented", "note: Mine # kept\n"));
+        write(root, "plain", &raw("plain", ""));
+        let trash = library::trash_dir(root);
+        write(&trash, "trashed", &raw("trashed", "note: Mine\n"));
+        write(root, "broken", "not an article");
+
+        let db = EmbeddingsDb::open(root).await.unwrap();
+        let mut rows = Vec::new();
+        for id in ["commented", "plain", "trashed"] {
+            let entry = crate::md::md_to_entry(crate::md::Markdown {
+                id: id.into(),
+                fm: crate::md::parse_frontmatter(&raw(id, "")).unwrap(),
+                body: String::new(),
+            });
+            let vector = Some(vec![0.5; 384]);
+            rows.push(crate::embeddings::db::EmbeddingEntry::from_entry(
+                &entry,
+                "",
+                vector,
+                vec![],
+            ));
+        }
+        db.add_batch(rows).await.unwrap();
+        db.drop_column("has_comment").await;
+        drop(db);
+
+        let report = run_upgrade(root, &lock).await;
+        assert!(report.errors.is_empty(), "{report:?}");
+        let db = EmbeddingsDb::open_readonly(root).await.unwrap();
+        let recorded = db.commented_ids().await.unwrap();
+        assert_eq!(
+            recorded,
+            std::collections::HashSet::from(["commented", "trashed"].map(String::from))
+        );
+        assert!(db.saved_ids().await.unwrap().contains("commented"));
+        assert!(!db.saved_ids().await.unwrap().contains("plain"));
+        let row = db.get_entry("commented").await.unwrap().unwrap();
+        assert!(row.vector.is_some());
+        assert_eq!(
+            fs::read_to_string(commented).unwrap(),
+            raw("commented", "note: Mine # kept\n")
+        );
     }
 
     #[tokio::test]
@@ -1830,7 +1963,7 @@ custom:
         )
         .await
         .unwrap();
-        seed(dir.path(), "read-entry", "color: blue");
+        seed(dir.path(), "read-entry", "color: blue\nnote: Mine");
         let mut read_article = read_article(dir.path(), "read-entry").await.unwrap();
         read_article.annotations.clear();
         crate::embeddings::sync_entry_row(
@@ -1932,7 +2065,7 @@ custom:
         );
         let row = db.get_entry("entry").await.unwrap().unwrap();
         let read_row = db.get_entry("read-entry").await.unwrap().unwrap();
-        assert!(!read_row.is_unread && !read_row.color.is_empty());
+        assert!(!read_row.is_unread && !read_row.color.is_empty() && read_row.has_comment);
         assert!(read_row.tags.is_empty());
         assert!(row.is_unread && !row.color.is_empty() && row.is_favorite);
         assert_eq!(
