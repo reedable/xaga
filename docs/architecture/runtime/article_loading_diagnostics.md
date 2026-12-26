@@ -193,7 +193,9 @@ a warning. Neither record names the addresses.
 A successful `render` step means reading pane HTML/blob preparation succeeded. It does
 not establish successful painting or decoding inside WebKit's built-in PDF
 viewer. Subsequent visible-browser HTML extraction starts a separate attempt;
-page-script milestones are collected only while the initial request is pending.
+page-script milestones are collected only while the load's request is pending.
+A visible load can record a failed `readability` step and still succeed, because it
+[waits for the window's next page](../security/fetching_remote_content.md#visible-loader-wait-for-the-article).
 Native navigation observations remain associated with that browser's original
 attempt. When a diagnostic ID is present, frontend load and image-recovery
 cancellation also calls `cancel_article_load`: it marks the attempt cancelled,

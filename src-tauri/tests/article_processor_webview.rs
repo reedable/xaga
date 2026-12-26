@@ -22,13 +22,27 @@ fn main() {
     let completed = passed.clone();
     let mut context = app_context();
     context.config_mut().app.windows.clear();
+    let handler: Box<tauri::ipc::InvokeHandler<tauri::Wry>> = Box::new(tauri::generate_handler![
+        article_processor::read_processor_capture,
+        article_processor::receive_processed_article,
+        commands::loader_capture::receive_html,
+        commands::loader_capture::capture_and_close_loader,
+        commands::loader_capture::add_loader_diagnostic_event,
+        commands::loader_capture::loader_will_unload,
+        commands::loader_capture::loader_page_loaded,
+    ]);
     tauri::Builder::default()
+        .manage(article_loader::PendingRequests::default())
+        .manage(loader_identity::LoaderSessions::default())
         .manage(article_processor::PendingProcessors::default())
         .manage(article_diagnostics::ArticleDiagnostics::default())
-        .invoke_handler(tauri::generate_handler![
-            article_processor::read_processor_capture,
-            article_processor::receive_processed_article
-        ])
+        .invoke_handler(move |invoke| {
+            if !article_loader_bridge::authorizes(&invoke.message) {
+                invoke.resolver.reject(error::AppError::Unauthorized);
+                return true;
+            }
+            handler(invoke)
+        })
         .setup(move |app| {
             let app = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -262,6 +276,238 @@ async fn verify(app: tauri::AppHandle) {
         "article:processing"
     );
     assert_eq!(attempt.get_last_step(), "readability");
+
+    verify_visible_load_waits_for_article(&app, &server).await;
+}
+
+/// A bot check answers the article's address first and reloads into the article.
+#[cfg(target_os = "macos")]
+async fn verify_visible_load_waits_for_article(
+    app: &tauri::AppHandle,
+    server: &resource_server::Server,
+) {
+    let origin = format!("http://localhost:{}", server.address.port());
+    app.add_capability(
+        tauri::ipc::CapabilityBuilder::new("visible-load-fixture")
+            .window("loader-*")
+            .local(false)
+            .remote(format!("{origin}/*"))
+            .permission("allow-loader-callbacks"),
+    )
+    .unwrap();
+
+    let (reloaded, unsettled, unchanged, elsewhere, closed) = tokio::join!(
+        load_visible(app, server, &origin, "reloaded", "location.reload()", ""),
+        // The page changes more often than the loader's settle delay.
+        load_visible(
+            app,
+            server,
+            &origin,
+            "unsettled",
+            "location.reload()",
+            "<b id=ad></b><script>setInterval(() => { ad.textContent = Date.now(); }, 50);</script>",
+        ),
+        load_visible(app, server, &origin, "unchanged", "", ""),
+        load_visible(
+            app,
+            server,
+            &origin,
+            "elsewhere",
+            "location.href = '/elsewhere/other'",
+            "",
+        ),
+        load_visible(app, server, &origin, "closed", "CLOSE", ""),
+    );
+
+    for (name, load) in [("reloaded", &reloaded), ("unsettled", &unsettled)] {
+        let article = load.article.as_ref().unwrap_or_else(|error| {
+            panic!("{name}: {error}; {}", load.report);
+        });
+        assert!(
+            article["markdown"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("Text of {name}.")),
+            "{name}: {article}"
+        );
+    }
+    assert!(reloaded.elapsed < VISIBLE_DEADLINE, "waited for deadline");
+    for (name, load) in [
+        ("unchanged", &unchanged),
+        ("elsewhere", &elsewhere),
+        ("closed", &closed),
+    ] {
+        assert_eq!(
+            load.article.as_ref().err().map(String::as_str),
+            Some("Article processing failed: Could not extract article content"),
+            "{name}: {}",
+            load.report
+        );
+    }
+    assert!(closed.elapsed < VISIBLE_DEADLINE, "close did not end wait");
+    eprintln!("PASS: a visible load waits for the article after a page without one");
+}
+
+#[cfg(target_os = "macos")]
+const VISIBLE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(8);
+
+#[cfg(target_os = "macos")]
+struct VisibleLoad {
+    article: Result<serde_json::Value, String>,
+    elapsed: std::time::Duration,
+    report: serde_json::Value,
+}
+
+/// Loads a page without an article, which runs `action` after its capture.
+/// The same address then returns the article followed by `article_extra`.
+#[cfg(target_os = "macos")]
+async fn load_visible(
+    app: &tauri::AppHandle,
+    server: &resource_server::Server,
+    origin: &str,
+    name: &str,
+    action: &str,
+    article_extra: &str,
+) -> VisibleLoad {
+    use std::{sync::atomic::Ordering, time::Duration};
+
+    let path = format!("/{name}");
+    let article = |text: &str| {
+        let paragraph = format!(
+            "<p>Text of {text}. {}</p>",
+            "Several words here, and more. ".repeat(12)
+        );
+        format!(
+            "<!doctype html><title>{text}</title><article><h1>{text}</h1>{}</article>{article_extra}",
+            paragraph.repeat(4)
+        )
+        .into_bytes()
+    };
+    let closes = action == "CLOSE";
+    let script = if closes { "" } else { action };
+    // Later than the first capture, which follows 300 ms without DOM changes.
+    let check = server.add_response(
+        &path,
+        format!(
+            "<!doctype html><title>Check</title><body><script>setTimeout(() => {{ {script} }}, 900)</script></body>"
+        )
+        .into_bytes(),
+        "text/html",
+        None,
+        None,
+    );
+    server.add_response(
+        &format!("{path}/other"),
+        article("another page"),
+        "text/html",
+        None,
+        None,
+    );
+
+    let attempt = app
+        .state::<article_diagnostics::ArticleDiagnostics>()
+        .create_attempt("visible");
+    let proxy = Arc::new(
+        network_proxy::start_scoped(
+            network_proxy::ProxyConfig::deny_all()
+                .with_local_endpoint("localhost".into(), server.address)
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
+    );
+    let pending = app
+        .state::<article_loader::PendingRequests>()
+        .inner()
+        .clone();
+    let url = format!("{origin}{path}");
+    let started = std::time::Instant::now();
+    let deadline = tokio::time::Instant::now() + VISIBLE_DEADLINE;
+    let load = async {
+        let capture = article_loader::load_via_webview(
+            app,
+            &pending,
+            &url,
+            VISIBLE_DEADLINE.as_secs(),
+            Some(fetch_client::DEFAULT_MAX_REDIRECTS),
+            true,
+            article_loader::LoaderPurpose::Article,
+            true,
+            false,
+            true,
+            false,
+            Ok(None),
+            &[],
+            true,
+            proxy,
+            attempt.clone(),
+        )
+        .await
+        .unwrap();
+        article_processor::process_loader_capture(app, &attempt, &url, capture, deadline, true)
+            .await
+    };
+    let window = || {
+        let sessions = app.state::<loader_identity::LoaderSessions>();
+        app.webview_windows()
+            .into_iter()
+            .find(|(label, _)| sessions.source_url(label).as_deref() == Some(&url))
+            .map(|(_, window)| window)
+    };
+    let serve = async {
+        while !check.seen.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        server.add_response(&path, article(name), "text/html", None, None);
+        if closes {
+            let waiting = || {
+                let report = serde_json::to_value(attempt.get_diagnostic()).unwrap();
+                report["events"].as_array().unwrap().iter().any(|event| {
+                    event["step"] == "capture_wait"
+                        && event["detail"].as_str().unwrap().contains("another page")
+                })
+            };
+            // Close regardless, so a load that never waits fails its assertion.
+            let _ = tokio::time::timeout(Duration::from_secs(5), async {
+                while !waiting() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await;
+            window().unwrap().close().unwrap();
+        }
+    };
+    let (result, ()) = tokio::join!(load, serve);
+    let elapsed = started.elapsed();
+    assert!(
+        !pending
+            .lock()
+            .unwrap()
+            .values()
+            .any(|request| request.attempt.get_id() == attempt.get_id()),
+        "{name}: request outlived its load"
+    );
+    if closes {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while window().is_some() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("closed window is still open");
+    } else {
+        window()
+            .unwrap_or_else(|| panic!("{name}: visible window did not stay open"))
+            .destroy()
+            .unwrap();
+    }
+    VisibleLoad {
+        article: result
+            .map(|(_, article)| serde_json::to_value(article).unwrap())
+            .map_err(|error| error.to_string()),
+        elapsed,
+        report: serde_json::to_value(attempt.get_diagnostic()).unwrap(),
+    }
 }
 
 #[cfg(target_os = "macos")]
