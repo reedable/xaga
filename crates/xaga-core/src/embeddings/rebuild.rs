@@ -168,7 +168,7 @@ pub struct RebuildEstimate {
 
 // Measured per 270-word article on an Apple M1 Max.
 // See docs/architecture/runtime/design_scale.md#index-rebuild.
-const ROW_SECONDS: f64 = 0.000_13;
+const ROW_SECONDS: f64 = 0.000_09;
 const VECTOR_SECONDS: f64 = 0.062;
 
 impl RebuildEstimate {

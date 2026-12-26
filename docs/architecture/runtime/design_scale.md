@@ -925,7 +925,8 @@ in its own process, as a release build on an Apple M1 Max with 32 GB of memory a
 27.2, on December 26, 2026. Memory is the peak physical footprint, with a limit of 10 GiB
 for each run. No run reached it.
 
-- **Current** is `dispatch_recovery`.
+- **Current** is `dispatch_recovery` before it read four files at once and inserted 4,096
+  rows at a time.
 - **Scan alone** drops each record as it is read. It shows what the scan itself keeps.
 - **Batches** writes rows during the scan through a channel that holds one batch, and
   drops each record. It is a test of the row stage only. It does not compute vectors, add
@@ -961,8 +962,8 @@ others ran twice, and the table gives the higher peak. Repeated peaks differed b
   from the service loop and the measured time. The wait itself was not measured.
 
 Time for each article grew from about 0.12 ms at 100,000 articles to 0.39 ms at two
-million, so the 0.13 ms in [Index rebuild](#index-rebuild) is too low for large libraries.
-The cause was not measured.
+million. The 0.09 ms in [Index rebuild](#index-rebuild) was measured up to 100,000
+articles, so it is probably too low for large libraries. The cause was not measured.
 
 Every article was in one Feed. There were 1,000 Feeds and 170 Topics, and no annotations,
 tags, or Trash. The test discards queued Topics. Memory while vectors are computed was not
@@ -979,29 +980,31 @@ second computes one vector at a time and writes it to its row.
 [Estimate](../../../crates/xaga-core/src/embeddings/rebuild.rs)
 
 `index_rebuild_at_design_scale` rebuilds a temporary library of synthetic 270-word
-articles through the embedding service. Each size ran once with a release build on an
-Apple M1 Max with 32 GB of memory and macOS 27.2, on December 25, 2026. Other builds were
-running on the machine.
+articles through the embedding service. These are release builds on an Apple M1 Max with
+32 GB of memory and macOS 27.2. Row times are from December 26, 2026: the median of three
+runs, or of six for 100,000 articles. Vector times are from one run on December 25. Other
+work was running on the machine.
 
 | Articles |   Rows | Per article | Vectors | Per article |
 | -------: | -----: | ----------: | ------: | ----------: |
-|      250 | 0.04 s |     0.16 ms |  14.8 s |       59 ms |
-|    1,000 | 0.12 s |     0.12 ms |  59.8 s |       60 ms |
-|    4,000 | 0.51 s |     0.13 ms | 248.1 s |       62 ms |
-|   10,000 | 1.29 s |     0.13 ms |       — |           — |
-|   50,000 | 5.91 s |     0.12 ms |       — |           — |
-|  100,000 | 12.8 s |     0.13 ms |       — |           — |
+|      250 | 0.03 s |     0.12 ms |  14.8 s |       59 ms |
+|    1,000 | 0.09 s |     0.09 ms |  59.8 s |       60 ms |
+|    4,000 | 0.41 s |     0.10 ms | 248.1 s |       62 ms |
+|   10,000 | 1.15 s |     0.12 ms |       — |           — |
+|   50,000 | 4.58 s |     0.09 ms |       — |           — |
+|  100,000 | 8.82 s |     0.09 ms |       — |           — |
 
 Both stages grew linearly over the measured sizes. Reading the files took about 90% of
 the first stage from 1,000 articles up, so its progress counts files. The app multiplies the number of
-Entries, Topics, and Feeds by 0.13 ms and 62 ms to say how long each stage takes. At
+Entries, Topics, and Feeds by 0.09 ms and 62 ms to say how long each stage takes. At
 those rates, vectors would take about 10 minutes for 10,000 articles and 1.7 hours for
 100,000. Vectors were not measured above 4,000 articles.
 
 The app presents the times as approximate because these can make a rebuild slower:
 
 - a slower Mac, or other work on it. An earlier run of 250 articles, with more builds
-  running, took 101 ms for each vector.
+  running, took 101 ms for each vector. On an overloaded Mac, the row stage for 100,000
+  articles took up to 126 s.
 - annotations, which the count leaves out and which each need a vector;
 - longer articles;
 - files that are not in the file cache. The fixture had just written its files;
@@ -1013,8 +1016,10 @@ for the command.
 
 ## Fresh recovery reads and batches
 
-A fresh recovery reads one source file at a time, keeps every record in memory, and then
-inserts the rows in batches of 1,024. The batch size is `BULK_BATCH`.
+Recovery reads four Entry files at once and handles them in the order they were listed.
+A fresh recovery keeps every record in memory, and then inserts the rows in batches of
+4,096. The values are `ENTRY_READS` and `BULK_BATCH`. Before December 26, 2026, recovery
+read one file at a time and inserted 1,024 rows at a time.
 [Source walk](../../../crates/xaga-core/src/recovery/embeddings.rs) ·
 [Bulk insertion](../../../crates/xaga-core/src/recovery/dispatch.rs)
 
@@ -1026,8 +1031,8 @@ average between 6 and 31, so small differences mean little.
 ### Reads
 
 The table gives the time per file for 20,000 files with 1.7 KB of text. "As now" parses
-on the service's thread. "One task" reads and parses each file in one task on the
-blocking pool. Both return the files in the order they were listed.
+on the service's thread, as recovery does. "One task" reads and parses each file in one
+task on the blocking pool. Both return the files in the order they were listed.
 
 | Files at once | Warm, as now | Warm, one task |   Cold, as now | Cold, one task |
 | ------------: | -----------: | -------------: | -------------: | -------------: |
@@ -1059,13 +1064,29 @@ With 100,000 rows and 1.7 KB of text, batches of 256 took 18 to 22 µs for each 
 memory was 113 to 120 MiB for 1,024 and 4,096, 174 to 177 MiB for 16,384, and 331 to
 332 MiB for 65,536.
 
+### The row stage
+
+`index_rebuild_at_design_scale` compared recovery before and after both changes, with
+100,000 articles, on December 26, 2026. The two versions ran in alternating order, six
+times each, at load averages between 13 and 25. The table gives the median and the range.
+
+|                  |                Before |              After |
+| ---------------- | --------------------: | -----------------: |
+| Reading files    | 12.8 s (10.7 to 27.0) | 8.1 s (7.7 to 8.9) |
+| Inserting rows   |    1.2 s (1.1 to 2.6) | 0.8 s (0.7 to 0.8) |
+| Row stage        | 13.9 s (11.8 to 29.6) | 8.8 s (8.5 to 9.7) |
+| Interactive wait | 13.9 s (11.9 to 29.8) | 8.8 s (8.5 to 9.7) |
+| Peak memory      |               664 MiB |            666 MiB |
+
+Sixteen earlier runs, at load averages between 27 and 81, are left out. Bursts of other
+work slowed both versions, and the row stage took between 10 and 126 s. Neither version was
+faster in all of those pairs.
+
 ### Interactive work
 
 The embedding service waits for recovery to insert every row before it takes another
-message. In two rebuilds of 20,000 articles, an Interactive message sent at the start
-was answered after 2.18 and 2.20 s, when the row stage ended at 2.17 and 2.19 s. Faster
-reads and larger batches shorten this wait but do not remove it.
+message. In the runs above, an Interactive message sent at the start was answered when the
+row stage ended. Faster reads and larger batches shorten this wait but do not remove it.
 
-The full row stage has not been measured with two million files, with concurrent reads
-in recovery itself, or for files that need an ID or a new Tag, which the library writer
-saves one at a time. Memory for the records that recovery keeps is not included above.
+The full row stage has not been measured with two million files, or for files that need
+an ID or a new Tag, which the library writer saves one at a time.
