@@ -1,0 +1,408 @@
+//! Reads through the embedding service's handle while the service writes, compacts and
+//! prunes through it, beside the same reads through connections of their own.
+//!
+//! The measurement changes a copy of the fixture that `collection_counts_at_design_scale`
+//! builds.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use super::filter;
+use super::schema::EMBEDDING_DIM;
+use super::*;
+
+/// Jobs between compactions, as in the embedding service's loop.
+const COMPACT_INTERVAL: usize = 100;
+/// Entries whose reading state one job changes, as Mark All Read sends them.
+const STATE_BATCH: usize = 64;
+/// Rows that the writer replaces and the readers look up.
+const REPLACED: usize = 16;
+
+fn row(i: usize) -> EmbeddingEntry {
+    EmbeddingEntry {
+        id: format!("row{i:09}"),
+        kind: Kind::Entry,
+        source: format!("https://example.com/{i}"),
+        title: format!("Article {i}"),
+        created_at: "2026-01-01T00:00:00Z".into(),
+        published_at: "2026-01-01T00:00:00Z".into(),
+        updated_at: "2026-01-01T00:00:00Z".into(),
+        checksum: i.to_string(),
+        reference: String::new(),
+        color: String::new(),
+        summary: "A sentence from the article. ".repeat(8),
+        tags: vec![],
+        topics: vec![],
+        entities: vec![],
+        feeds: vec![],
+        is_unread: true,
+        is_favorite: false,
+        is_trashed: false,
+        vector: Some(vec![0.1; EMBEDDING_DIM as usize]),
+    }
+}
+
+async fn version(db: &EmbeddingsDb) -> u64 {
+    db.table.version().await.unwrap()
+}
+
+/// A refresh moves every clone, never back, and leaves a started read at its version.
+#[tokio::test]
+async fn clones_share_one_version_and_a_started_read_keeps_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = EmbeddingsDb::open(dir.path()).await.unwrap();
+    service.add_batch((0..10).map(row).collect()).await.unwrap();
+    let reader = service.clone();
+    let other = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+
+    let started = reader.table.query().execute().await.unwrap();
+    other.add_batch((10..15).map(row).collect()).await.unwrap();
+    assert_eq!(service.count().await.unwrap(), 10);
+    reader.reload().await.unwrap();
+    assert_eq!(version(&service).await, version(&other).await);
+    assert_eq!(service.count().await.unwrap(), 15);
+
+    service.add_batch(vec![row(15)]).await.unwrap();
+    assert_eq!(reader.count().await.unwrap(), 16);
+
+    let batches: Vec<RecordBatch> = started.try_collect().await.unwrap();
+    assert_eq!(batches.iter().map(RecordBatch::num_rows).sum::<usize>(), 10);
+}
+
+async fn read_rows(
+    started: lancedb::arrow::SendableRecordBatchStream,
+) -> Result<usize, lancedb::Error> {
+    let batches: Vec<RecordBatch> = started.try_collect().await?;
+    Ok(batches.iter().map(RecordBatch::num_rows).sum())
+}
+
+async fn small_fragments(dir: &Path) -> EmbeddingsDb {
+    let service = EmbeddingsDb::open(dir).await.unwrap();
+    for start in 0..4 {
+        let rows = (start * 100..(start + 1) * 100).map(row);
+        service.add_batch(rows.collect()).await.unwrap();
+    }
+    service
+}
+
+/// Compaction deletes the files of older versions, including one that a started read uses.
+#[tokio::test]
+async fn compaction_fails_a_started_read_but_not_a_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = small_fragments(dir.path()).await;
+    let started = service.table.query().execute().await.unwrap();
+    service.compact().await.unwrap();
+    let error = read_rows(started).await.unwrap_err();
+    assert!(error.to_string().contains("ot found"), "{error}");
+    assert_eq!(service.count().await.unwrap(), 400);
+}
+
+/// Deleting only the versions before the previous compaction leaves a started read its
+/// files for one compaction, and deletes them at the next.
+#[tokio::test]
+async fn pruning_one_compaction_later_keeps_a_started_read() {
+    use lancedb::table::OptimizeAction;
+    let dir = tempfile::tempdir().unwrap();
+    let service = small_fragments(dir.path()).await;
+    let mut previous = version(&service).await;
+    let first = service.table.query().execute().await.unwrap();
+    let second = service.table.query().execute().await.unwrap();
+    let compact_and_prune = async |before: u64| {
+        let compact = OptimizeAction::Compact {
+            options: Default::default(),
+            remap_options: None,
+        };
+        service.table.optimize(compact).await.unwrap();
+        let latest = service.table.dataset().unwrap().get().await.unwrap();
+        let policy = lance::dataset::cleanup::CleanupPolicy {
+            before_version: Some(before),
+            delete_unverified: true,
+            error_if_tagged_old_versions: false,
+            ..Default::default()
+        };
+        latest.cleanup_with_policy(policy).await.unwrap();
+        latest.version().version
+    };
+    previous = compact_and_prune(previous).await;
+    assert_eq!(read_rows(first).await.unwrap(), 400);
+    service.add_batch(vec![row(400)]).await.unwrap();
+    compact_and_prune(previous).await;
+    assert!(read_rows(second).await.is_err());
+    assert_eq!(service.count().await.unwrap(), 401);
+}
+
+/// The times of one operation in milliseconds.
+#[derive(Default)]
+struct Times(Vec<f64>);
+
+impl Times {
+    fn add(&mut self, started: Instant) {
+        self.0.push(started.elapsed().as_secs_f64() * 1000.0);
+    }
+
+    fn report(&mut self, label: &str) {
+        self.0.sort_by(f64::total_cmp);
+        let at = |q: f64| self.0[((self.0.len() - 1) as f64 * q) as usize];
+        if !self.0.is_empty() {
+            println!(
+                "{label:<22} n={:<6} median_ms={:<9.3} p95_ms={:<9.3} max_ms={:.3}",
+                self.0.len(),
+                at(0.5),
+                at(0.95),
+                at(1.0)
+            );
+        }
+    }
+}
+
+#[derive(Default)]
+struct Observed {
+    times: BTreeMap<String, Times>,
+    errors: BTreeMap<String, (usize, String)>,
+    /// Handles behind the last finished commit, before and after the refresh.
+    behind_before: usize,
+    behind_after: usize,
+    /// Lookups of a replaced row, and those that found no row.
+    lookups: usize,
+    missing: usize,
+}
+
+impl Observed {
+    fn merge(&mut self, other: Self) {
+        for (label, times) in other.times {
+            self.times.entry(label).or_default().0.extend(times.0);
+        }
+        for (label, (count, message)) in other.errors {
+            self.errors.entry(label).or_insert((0, message)).0 += count;
+        }
+        self.behind_before += other.behind_before;
+        self.behind_after += other.behind_after;
+        self.lookups += other.lookups;
+        self.missing += other.missing;
+    }
+}
+
+/// Lists the Saved rows, timing the wait for the query, for its rows, and for the Entries
+/// made from them.
+async fn read_in_stages(db: &EmbeddingsDb, seen: &mut Observed) -> Result<(), EmbeddingsError> {
+    let started = Instant::now();
+    let stream = db
+        .table
+        .query()
+        .select(Select::columns(&EmbeddingsDb::SUMMARY_COLUMNS))
+        .only_if_expr(db.visible(db.saved(None), None).into_expr())
+        .execute()
+        .await?;
+    let planned = Instant::now();
+    let batches: Vec<RecordBatch> = stream.try_collect().await?;
+    let fetched = Instant::now();
+    let entries = entries_from_batches(&batches);
+    let stage = |from: Instant, to: Instant| (to - from).as_secs_f64() * 1000.0;
+    for (label, ms) in [
+        ("saved: plan", stage(started, planned)),
+        ("saved: fetch rows", stage(planned, fetched)),
+        ("saved: make entries", stage(fetched, Instant::now())),
+    ] {
+        seen.times.entry(label.into()).or_default().0.push(ms);
+    }
+    assert!(!entries.is_empty());
+    Ok(())
+}
+
+async fn read_until(
+    db: EmbeddingsDb,
+    reader: usize,
+    ids: Arc<Vec<String>>,
+    committed: Arc<AtomicU64>,
+    stop: Arc<AtomicBool>,
+) -> Observed {
+    let mut seen = Observed::default();
+    for round in reader.. {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let last = committed.load(Ordering::SeqCst);
+        seen.behind_before += usize::from(version(&db).await < last);
+        let started = Instant::now();
+        let refreshed = db.reload().await;
+        seen.times.entry("refresh".into()).or_default().add(started);
+        seen.behind_after += usize::from(version(&db).await < last);
+
+        let at = (round * 7919) % (ids.len() - 200);
+        let started = Instant::now();
+        let (label, result) = match (refreshed, round % 6) {
+            (Err(error), _) => ("refresh", Err(error)),
+            (_, 0) => ("counts", db.all_entities_counts().await.map(drop)),
+            (_, 1) => (
+                "list 100 by id",
+                db.list_entries_by_ids(&ids[at..at + 100]).await.map(drop),
+            ),
+            (_, 2) => (
+                "related",
+                db.search_related(&ids[at], Some(20), None, None, None)
+                    .await
+                    .map(drop),
+            ),
+            (_, 3) => ("unread ids", db.unread_ids().await.map(drop)),
+            (_, 4) => ("saved list", read_in_stages(&db, &mut seen).await),
+            _ => {
+                let found = db.get_entry(&ids[round / 6 % REPLACED]).await;
+                seen.lookups += 1;
+                seen.missing += usize::from(matches!(found, Ok(None)));
+                ("lookup", found.map(drop))
+            }
+        };
+        match result {
+            Ok(()) => seen.times.entry(label.into()).or_default().add(started),
+            Err(error) => {
+                let message = error.to_string();
+                seen.errors.entry(label.into()).or_insert((0, message)).0 += 1;
+            }
+        }
+    }
+    seen
+}
+
+/// Alternates a reading-state batch and a row replacement, compacting as the service does.
+async fn write_until(
+    db: EmbeddingsDb,
+    ids: Arc<Vec<String>>,
+    committed: Arc<AtomicU64>,
+    stop: Arc<AtomicBool>,
+) -> Observed {
+    let mut seen = Observed::default();
+    for job in 1.. {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let started = Instant::now();
+        let (label, result) = if job % 2 == 0 {
+            let at = REPLACED + (job * STATE_BATCH) % (ids.len() - REPLACED - STATE_BATCH);
+            let changed = &ids[at..at + STATE_BATCH];
+            let unread = job % 4 == 0;
+            (
+                "write: state batch",
+                db.set_unread_batch(changed, unread).await,
+            )
+        } else {
+            let entry = db.get_entry(&ids[job / 2 % REPLACED]).await;
+            let result = match entry {
+                Ok(entry) => {
+                    db.upsert(entry.expect("only this task replaces rows"))
+                        .await
+                }
+                Err(error) => Err(error),
+            };
+            ("write: replace row", result)
+        };
+        match result {
+            Ok(()) => seen.times.entry(label.into()).or_default().add(started),
+            Err(error) => {
+                let message = error.to_string();
+                seen.errors.entry(label.into()).or_insert((0, message)).0 += 1;
+            }
+        }
+        if job % COMPACT_INTERVAL == 0 {
+            let started = Instant::now();
+            match db.compact().await {
+                Ok(()) => seen
+                    .times
+                    .entry("write: compact".into())
+                    .or_default()
+                    .add(started),
+                Err(error) => {
+                    let message = error.to_string();
+                    let errors = seen.errors.entry("write: compact".into());
+                    errors.or_insert((0, message)).0 += 1;
+                }
+            }
+        }
+        committed.store(version(&db).await, Ordering::SeqCst);
+    }
+    seen
+}
+
+/// Runs the readers and the writer on `XAGA_READ_HANDLE_DIR` for `XAGA_READ_HANDLE_SECONDS`.
+/// `XAGA_READ_HANDLE_READERS` sets the readers, `XAGA_READ_HANDLE_SEPARATE=1` gives each its
+/// own connection, and `XAGA_READ_HANDLE_WRITES=0` leaves out the writer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 10)]
+#[ignore = "design-scale measurement; changes the library in XAGA_READ_HANDLE_DIR"]
+async fn read_handle_at_design_scale() {
+    let setting = |name: &str, default: usize| {
+        std::env::var(format!("XAGA_READ_HANDLE_{name}"))
+            .map_or(default, |value| value.parse().unwrap())
+    };
+    let dir = std::env::var("XAGA_READ_HANDLE_DIR").expect("XAGA_READ_HANDLE_DIR");
+    let dir = Path::new(&dir);
+    let (readers, separate) = (setting("READERS", 4), setting("SEPARATE", 0) != 0);
+    let (writes, seconds) = (setting("WRITES", 1) != 0, setting("SECONDS", 60));
+
+    let service = EmbeddingsDb::open_readonly(dir).await.unwrap();
+    let batches: Vec<RecordBatch> = service
+        .table
+        .query()
+        .select(Select::columns(&["id"]))
+        .only_if_expr(
+            filter::kind(Kind::Entry)
+                .and(filter::has_vector())
+                .into_expr(),
+        )
+        .limit(50_000)
+        .execute()
+        .await
+        .unwrap()
+        .try_collect()
+        .await
+        .unwrap();
+    let ids = batches.iter().flat_map(|batch| {
+        let ids = batch.column(0).as_any().downcast_ref::<StringArray>();
+        ids.unwrap().iter().flatten().map(str::to_owned)
+    });
+    let ids = Arc::new(ids.collect::<Vec<_>>());
+    let committed = Arc::new(AtomicU64::new(version(&service).await));
+    let stop = Arc::new(AtomicBool::new(false));
+
+    let mut tasks = Vec::new();
+    for reader in 0..readers {
+        let db = if separate {
+            EmbeddingsDb::open_readonly(dir).await.unwrap()
+        } else {
+            service.clone()
+        };
+        let shared = (ids.clone(), committed.clone(), stop.clone());
+        tasks.push(tokio::spawn(read_until(
+            db, reader, shared.0, shared.1, shared.2,
+        )));
+    }
+    if writes {
+        let shared = (ids.clone(), committed.clone(), stop.clone());
+        tasks.push(tokio::spawn(write_until(
+            service.clone(),
+            shared.0,
+            shared.1,
+            shared.2,
+        )));
+    }
+    let started = Instant::now();
+    tokio::time::sleep(Duration::from_secs(seconds as u64)).await;
+    stop.store(true, Ordering::Relaxed);
+    let mut seen = Observed::default();
+    for task in tasks {
+        seen.merge(task.await.unwrap());
+    }
+    println!(
+        "readers={readers} separate={separate} writes={writes} seconds={:.1}",
+        started.elapsed().as_secs_f64()
+    );
+    for (label, times) in &mut seen.times {
+        times.report(label);
+    }
+    println!(
+        "behind before refresh={} after refresh={} lookups={} missing={}",
+        seen.behind_before, seen.behind_after, seen.lookups, seen.missing
+    );
+    for (label, (count, message)) in &seen.errors {
+        println!("ERROR {label} count={count} first={message}");
+    }
+}

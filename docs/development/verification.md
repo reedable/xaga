@@ -74,6 +74,11 @@ for step in build refresh status unread-ids saved-ids state-ids feed-files feed-
   XAGA_COUNT_STEP=$step cargo test --release --locked -p xaga-core --lib collection_counts_at_design_scale -- --ignored --nocapture
 done
 
+# Reads while the index changes: measure a copy of the count fixture, because each run changes it
+export XAGA_READ_HANDLE_DIR="$(mktemp -d)/library"
+cp -cR "$XAGA_COUNT_DIR" "$XAGA_READ_HANDLE_DIR"
+cargo test --release --locked -p xaga-core --lib read_handle_at_design_scale -- --ignored --nocapture
+
 # Recovery metadata read: build a table, then measure each read in its own process
 export XAGA_RECOVERY_META_DIR="$(mktemp -d)" XAGA_RECOVERY_META_ROWS=100000
 for step in build all projected without-presence production; do
@@ -89,6 +94,10 @@ The count benchmark accepts more steps, listed in
 `XAGA_COUNT_TOPICS`, `XAGA_COUNT_CONTENT` and `XAGA_COUNT_VECTORS=0` change the fixture, and
 `XAGA_COUNT_COLLECTIONS` sets how many Feeds or Topics `feed-queries` and `topic-queries`
 count. For peak memory, run the emitted test executable under `/usr/bin/time -l`.
+
+`XAGA_READ_HANDLE_READERS` sets the number of readers, `XAGA_READ_HANDLE_SEPARATE=1` gives each
+its own connection, `XAGA_READ_HANDLE_WRITES=0` leaves out the writer, and
+`XAGA_READ_HANDLE_SECONDS` sets the length of the run.
 
 For the tag upgrade curve, run the scaling point with `XAGA_TAG_SCALE_ROWS`
 set to 2048, 4096, 8192, 16384, 32768, 65536, and 131072. To measure peak memory
