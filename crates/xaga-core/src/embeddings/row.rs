@@ -65,6 +65,7 @@ struct RowFields {
     published_at: String,
     updated_at: String,
     color: String,
+    imported_at: String,
     tags: Vec<String>,
     is_unread: bool,
     is_trashed: bool,
@@ -97,6 +98,7 @@ impl EmbeddingEntry {
             // Feed membership is set from the `.atom` files, never from the entity.
             feeds: Vec::new(),
             feed_details: None,
+            imported_at: fields.imported_at,
             is_unread: fields.is_unread,
             is_favorite: entity.is_favorite(),
             is_trashed: fields.is_trashed,
@@ -129,6 +131,7 @@ impl EmbeddingEntry {
                 published_at: meta.published_at.clone().unwrap_or_default(),
                 updated_at: meta.updated_at.clone().unwrap_or_default(),
                 color: meta.color.clone().unwrap_or_default(),
+                imported_at: meta.imported_at.clone().unwrap_or_default(),
                 tags,
                 is_unread: meta.is_unread,
                 is_trashed: meta.is_trashed,
@@ -151,6 +154,7 @@ impl EmbeddingEntry {
                     .clone()
                     .unwrap_or_else(|| chrono::Utc::now().to_rfc3339()),
                 color: String::new(),
+                imported_at: String::new(),
                 tags: Vec::new(),
                 is_unread: false,
                 is_trashed: false,
@@ -196,6 +200,7 @@ impl EmbeddingEntry {
                 published_at: String::new(),
                 updated_at: topic.updated_at.clone().unwrap_or_default(),
                 color: String::new(),
+                imported_at: String::new(),
                 tags: Vec::new(),
                 is_unread: false,
                 is_trashed: false,
@@ -236,6 +241,7 @@ mod tests {
             note: None,
             meta: Entry {
                 resource_reference: Default::default(),
+                imported_at: None,
                 tag_ids: Default::default(),
                 is_trashed: false,
                 has_annotations: None,

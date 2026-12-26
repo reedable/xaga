@@ -53,9 +53,9 @@ pub(crate) async fn import_bookmarks(
     // This is user-initiated CRUD (the user ran the import and is waiting), so they ride
     // Interactive (T1); a new article's embedding follows to Regular via `embed_follow`, per
     // the priority definitions in the embedding service's `run_loop`. A new Entry carries its
-    // parsed payload. An existing Entry only received a bookmark color and tags. Each tag
+    // parsed payload. An existing Entry only received a bookmark color, tags and an import date. Each tag
     // is its own job, because the service must remember it over older queued snapshots. The
-    // batch then copies the saved colors to the rows. Batches are queued one at a time so
+    // batch then copies the saved colors and import dates to the rows. Batches are queued one at a time so
     // another change waits behind at most one of them.
     for tag in result.created_tags {
         emit(DomainEvent::TagCreated(tag));
@@ -69,6 +69,10 @@ pub(crate) async fn import_bookmarks(
             emit(DomainEvent::EntryTagsChanged(change));
         }
         state.sync_saved_states(ids).await;
+    }
+    // The UI reads Imported again when the import ends, so wait for the new rows too.
+    if updated_ids.is_empty() {
+        state.sync_saved_states(Vec::new()).await;
     }
 
     Ok(BookmarkImportResult {

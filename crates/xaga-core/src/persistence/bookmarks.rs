@@ -214,6 +214,7 @@ fn parse(html: &str) -> Vec<Bookmark> {
 
         let entry = Entry {
             resource_reference: Default::default(),
+            imported_at: None,
             tag_ids: Default::default(),
             is_trashed: false,
             has_annotations: None,
@@ -248,7 +249,7 @@ pub struct BookmarkImportResult {
     /// [`Entry`] values for Entries newly created by the import, so the caller can enqueue their
     /// indexing without re-reading the files.
     pub added: Vec<Entry>,
-    /// Entries that already existed, carrying their committed color for cache updates.
+    /// Entries that already existed, carrying their committed state for cache updates.
     pub updated: Vec<Entry>,
     /// Tags that the `updated` Entries gained.
     pub tag_changes: Vec<EntryTagChange>,
@@ -261,9 +262,10 @@ pub struct BookmarkImportResult {
 /// Parses `html` as a Netscape bookmark file and creates or updates Entries.
 ///
 /// For each URL:
-/// - If an Entry already exists: apply the supplied palette color and add the tags.
+/// - If an Entry already exists: apply the supplied palette color, if any, and add the tags.
 /// - Otherwise: atomically create a read Entry with its supplied color and tags.
-/// - A bookmark with neither a color nor tags becomes Blue.
+///
+/// Every Entry records the time of this import, which is the same for the whole file.
 ///
 /// Each tag name selects the Tag that has it, or creates one. An Entry whose tags cannot
 /// be saved is reported as failed and is not changed.
@@ -283,6 +285,7 @@ pub async fn import_bookmarks(
     let mut failed: Vec<String> = Vec::new();
     // Tag IDs by name, so each name is looked up in the registry once.
     let mut known_tags: HashMap<String, String> = HashMap::new();
+    let imported_at = chrono::Utc::now().to_rfc3339();
 
     // Bookmarks are user-authored intent (not re-derivable), so imports write on the
     // Interactive tier — the shutdown drain must not drop them. The existing-vs-new
@@ -313,6 +316,7 @@ pub async fn import_bookmarks(
                 entry.summary,
                 entry.color,
                 tag_ids,
+                imported_at.clone(),
             )
             .await
         {
@@ -520,32 +524,32 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn imports_fallback_and_export_all_marked_articles() {
+    async fn imports_only_the_colors_in_the_file_and_exports_marked_articles() {
         let dir = tempfile::tempdir().unwrap();
         let lock = crate::library::acquire_lock(dir.path()).unwrap();
         let writer = LibraryWriter::start(dir.path().to_owned(), lock);
-        let html = "<DL><DT><A HREF='https://example.org/blue'>Blue fallback</A><DT><A HREF='https://example.org/green' COLOR='green'>Green</A></DL>";
+        let html = "<DL><DT><A HREF='https://example.org/plain'>Plain</A><DT><A HREF='https://example.org/green' COLOR='green'>Green</A></DL>";
         let result = import_bookmarks(&writer, html).await.unwrap();
         assert_eq!(result.added.len(), 2);
         let colors: Vec<_> = result
             .added
             .iter()
-            .map(|entry| entry.color.as_deref().unwrap())
+            .map(|entry| entry.color.as_deref())
             .collect();
-        assert_eq!(colors, ["blue", "green"]);
+        assert_eq!(colors, [None, Some("green")]);
         let exported = dir.path().join("bookmarks.html");
         export_bookmarks(dir.path(), &exported).await.unwrap();
         let html = tokio::fs::read_to_string(exported).await.unwrap();
-        assert_eq!(parse(&html).len(), 2);
+        assert_eq!(parse(&html).len(), 1);
         assert!(html.contains("COLOR=\"green\""));
-        // A colorless import uses the specified Blue fallback for existing Entries too.
+        // A colorless import keeps the color of an existing Entry.
         let result = import_bookmarks(
             &writer,
             "<DL><DT><A HREF='https://example.org/green'>Again</A></DL>",
         )
         .await
         .unwrap();
-        assert_eq!(result.updated[0].color.as_deref(), Some("blue"));
+        assert_eq!(result.updated[0].color.as_deref(), Some("green"));
         writer.shutdown().await;
     }
 
@@ -580,7 +584,7 @@ mod tests {
         assert!(result.failed.is_empty());
         assert_eq!(result.added.len(), 1);
         assert_eq!(result.added[0].title, "First title");
-        assert_eq!(result.added[0].color.as_deref(), Some("blue"));
+        assert_eq!(result.added[0].color, None);
         assert_eq!(result.updated.len(), 1);
         assert_eq!(result.updated[0].id, id);
         assert_eq!(result.updated[0].color.as_deref(), Some("green"));
@@ -594,7 +598,7 @@ mod tests {
         );
         let added = read_article(dir.path(), &result.added[0].id).await.unwrap();
         assert_eq!(added.meta.title, "First title");
-        assert_eq!(added.meta.color.as_deref(), Some("blue"));
+        assert_eq!(added.meta.color, None);
         writer.shutdown().await;
     }
 
@@ -753,12 +757,21 @@ mod tests {
 
         let result = library.import(html).await;
         assert!(result.tag_changes.is_empty() && result.created_tags.is_empty());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), document);
+        // Only the import date changes when the same file is imported again.
+        let undated = |document: &str| -> Vec<String> {
+            let lines = document
+                .lines()
+                .filter(|line| !line.starts_with("imported:"));
+            lines.map(str::to_owned).collect()
+        };
+        let again = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(undated(&again), undated(&document));
+        assert_ne!(again, document);
         library.writer.shutdown().await;
     }
 
     #[tokio::test]
-    async fn tags_decide_whether_a_colorless_bookmark_becomes_blue() {
+    async fn a_bookmark_without_a_supported_color_gets_none() {
         let library = Library::open();
         library
             .import(
@@ -767,14 +780,16 @@ mod tests {
                  <DT><A HREF='https://example.org/both' TAGS='a' COLOR='green'>Both</A>
                  <DT><A HREF='https://example.org/neither'>Neither</A>
                  <DT><A HREF='https://example.org/blank' TAGS=' , '>Blank</A>
+                 <DT><A HREF='https://example.org/other' COLOR='pink'>Other</A>
                  </DL>",
             )
             .await;
         for (page, color) in [
             ("tagged", None),
             ("both", Some("green")),
-            ("neither", Some("blue")),
-            ("blank", Some("blue")),
+            ("neither", None),
+            ("blank", None),
+            ("other", None),
         ] {
             let entry = library.entry(&format!("https://example.org/{page}")).await;
             assert_eq!(entry.color.as_deref(), color, "{page}");
@@ -884,6 +899,25 @@ mod tests {
             .import("<DL><DT><A HREF='https://example.org/a' TAGS='old,gone,Unlisted'>A</A></DL>")
             .await;
         let id = library.tag_id("old").await;
+        // A rename finds the files to change through the index.
+        let entry = library.entry("https://example.org/a").await;
+        let db = crate::embeddings::EmbeddingsDb::open(library.dir.path())
+            .await
+            .unwrap();
+        db.upsert(crate::embeddings::EmbeddingEntry::from_entry(
+            &entry,
+            "",
+            None,
+            vec![id.clone()],
+        ))
+        .await
+        .unwrap();
+        // Hold the rename before it changes any file.
+        let permits = library.writer.rename_permits.clone();
+        let held = permits
+            .acquire_many_owned(library.writer.rename_permits.available_permits() as u32)
+            .await
+            .unwrap();
         library
             .writer
             .rename_tag(id.clone(), "New".into())
@@ -891,6 +925,37 @@ mod tests {
             .unwrap();
         let gone = library.tag_id("gone").await;
         library.writer.delete_tag(gone.clone()).await.unwrap();
+        let labels = async || library.entry("https://example.org/a").await.tags;
+        assert!(
+            labels()
+                .await
+                .as_deref()
+                .unwrap()
+                .contains(&"old".to_owned())
+        );
+        let html = library.export(&id).await.unwrap();
+        assert!(html.contains("TAGS=\"New,Unlisted\""), "{html}");
+
+        drop(held);
+        let renamed = async {
+            loop {
+                let tags = Tags::read(library.dir.path()).await.unwrap();
+                if tags.snapshot().renaming.is_empty() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), renamed)
+            .await
+            .unwrap();
+        assert!(
+            labels()
+                .await
+                .as_deref()
+                .unwrap()
+                .contains(&"New".to_owned())
+        );
         let html = library.export(&id).await.unwrap();
         assert!(html.contains("TAGS=\"New,Unlisted\""), "{html}");
         assert!(matches!(
@@ -936,6 +1001,98 @@ mod tests {
             Err(BookmarksError::Io(_))
         ));
         assert!(!export.exists());
+        library.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn imported_lists_every_article_of_the_latest_import_first() {
+        use crate::{
+            embeddings::{EmbeddingsDb, pipeline::apply_saved_states},
+            query::imported::{list_imported_entries, list_imported_entries_from_files},
+            types::EntityFilter,
+        };
+
+        let library = Library::open();
+        let dir = library.dir.path();
+        let page = |name: &str| format!("https://example.org/{name}");
+        let html = |names: &[&str]| {
+            let items: String = names
+                .iter()
+                .map(|name| format!("<DT><A HREF='{}'>{name}</A>", page(name)))
+                .collect();
+            format!("<DL>{items}</DL>")
+        };
+        let from_files = async || {
+            let listed = list_imported_entries_from_files(dir, EntityFilter::All, None).await;
+            let titles = listed.into_iter().map(|item| item.entry.title);
+            titles.collect::<Vec<_>>()
+        };
+
+        // An article saved without an import is not listed.
+        let own = crate::util::url_hash12(&page("own"));
+        let own_path = crate::library::entry_path(dir, &own);
+        std::fs::create_dir_all(own_path.parent().unwrap()).unwrap();
+        let own_document = format!(
+            "---\nid: {own}\nsource: {}\ntitle: own\ncreated: '2026-01-01T00:00:00Z'\n---\n",
+            page("own")
+        );
+        std::fs::write(&own_path, own_document).unwrap();
+        assert!(from_files().await.is_empty());
+
+        let first = library.import(&html(&["a", "b"])).await;
+        assert_eq!(from_files().await.len(), 2);
+        assert!(first.added.iter().all(|entry| !entry.is_saved()));
+        let date = first.added[0].imported_at.clone();
+        assert!(date.is_some());
+        assert_eq!(first.added[1].imported_at, date);
+
+        // The index gets the dates from new rows, and from the saved files for old ones.
+        let db = EmbeddingsDb::open(dir).await.unwrap();
+        let index = async |entries: &[Entry]| {
+            for entry in entries {
+                let row = crate::embeddings::EmbeddingEntry::from_entry(entry, "", None, vec![]);
+                db.upsert(row).await.unwrap();
+            }
+        };
+        index(&first.added).await;
+        index(&[library.entry(&page("own")).await]).await;
+        let from_index = async |filter| {
+            let listed = list_imported_entries(&db, filter).await.unwrap();
+            let items = listed
+                .into_iter()
+                .map(|item| (item.entry.title, item.imported_at));
+            items.collect::<Vec<_>>()
+        };
+        assert_eq!(from_index(EntityFilter::All).await.len(), 2);
+        assert!(from_index(EntityFilter::Saved).await.is_empty());
+
+        // The second import moves an article it shares with the first, and adds one that
+        // was already in the library.
+        let second = library.import(&html(&["b", "own"])).await;
+        let (unread, _) = flume::unbounded();
+        let (bookmarked, _) = flume::unbounded();
+        apply_saved_states(&db, second.updated, &unread, &bookmarked)
+            .await
+            .unwrap();
+        let listed = from_index(EntityFilter::All).await;
+        assert_eq!(listed[2], ("a".into(), date.unwrap()));
+        assert_eq!(listed[0].1, listed[1].1);
+        let titles: Vec<_> = listed.into_iter().map(|(title, _)| title).collect();
+        assert_eq!(titles, from_files().await);
+
+        // Trash hides an article, and restoring it lists it again.
+        let id = first.added[0].id.clone();
+        for trashed in [true, false] {
+            library
+                .writer
+                .move_article(id.clone(), trashed)
+                .await
+                .unwrap();
+            db.set_article_trash(&id, trashed).await.unwrap();
+            let expected = if trashed { 2 } else { 3 };
+            assert_eq!(from_files().await.len(), expected);
+            assert_eq!(from_index(EntityFilter::All).await.len(), expected);
+        }
         library.writer.shutdown().await;
     }
 }

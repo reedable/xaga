@@ -4,12 +4,12 @@ import SidebarAddControl, { type AddActions } from "./SidebarAddControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import SidebarToggle from "./SidebarToggle";
 import { NameHighlightContext } from "./NameHighlightContext";
-import { AllItemsIcon, TrashIcon } from "../collectionIcons";
+import { AllItemsIcon, ImportedIcon, TrashIcon } from "../collectionIcons";
 import { RefreshLibraryButton } from "../RefreshLibraryButton";
 import { List, MenuItem } from "@mui/material";
 import { Button } from "../controls/Button";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ALL_ENTITIES, TRASH } from "../../Shortcuts";
+import { ALL_ENTITIES, IMPORTED, TRASH } from "../../Shortcuts";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
 import useRouter from "../../hooks/useRouter";
 import SidebarEntity from "./SidebarEntity";
@@ -299,6 +299,13 @@ export function Sidebar({
                   )
               : undefined
           }
+        />
+        <SidebarEntity
+          testId="imported"
+          icon={ImportedIcon}
+          collection={IMPORTED}
+          selected={state.shortcutId === IMPORTED.id}
+          onSelectCollection={selectNavigationTarget}
         />
         <SidebarEntity
           testId="trash"

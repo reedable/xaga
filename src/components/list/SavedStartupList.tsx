@@ -12,7 +12,7 @@ import cx from "../../utils/cx";
 import formatDate from "../../utils/formatDate";
 import { DateHeading } from "./DateHeading";
 import { useLocalDay } from "../../hooks/useLocalDay";
-import { groupByLocalDay, groupByVisitDay, isDateOrdered } from "./dateGroups";
+import { groupByLocalDay, groupByListedDay, isDateOrdered } from "./dateGroups";
 import Quotes from "../Quotes";
 import css from "./EntityList.module.css";
 import type { StartupView } from "./useRestoreStartupView";
@@ -49,9 +49,15 @@ export function SavedStartupList({
   const today = useLocalDay();
   const groups = useMemo(() => {
     if (collection.kind === "history")
-      return groupByVisitDay(
+      return groupByListedDay(
         snapshot.rows,
         ({ visitedAt }) => visitedAt,
+        today
+      );
+    if (collection.kind === "imported")
+      return groupByListedDay(
+        snapshot.rows,
+        ({ importedAt }) => importedAt,
         today
       );
     return isDateOrdered({

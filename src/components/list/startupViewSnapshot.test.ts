@@ -100,3 +100,24 @@ it("compares ordered summaries in the anchored viewport", () => {
   );
   expect(matchesStartupViewport(saved, [secondRow])).toBe(false);
 });
+
+it("restores Imported with the date of each import", async () => {
+  const row = {
+    id: "article",
+    articleId: "article",
+    kind: "entry" as const,
+    title: "Article",
+    // Rust writes the offset and microseconds.
+    importedAt: "2026-12-26T10:00:00.123456+00:00",
+  };
+  await saveStartupView(first, {
+    ...snapshot,
+    collection: { kind: "imported" },
+    anchor: row.id,
+    rows: [row],
+  });
+  expect(await readStartupView(first)).toMatchObject({
+    collection: { kind: "imported" },
+    rows: [row],
+  });
+});

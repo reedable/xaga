@@ -59,6 +59,9 @@ pub(super) fn make_schema() -> Arc<Schema> {
         ),
         // [`FeedDetails`] as JSON, null on other rows. Nullable for the same reason as `feeds`.
         Field::new("feed_details", DataType::Utf8, true),
+        // When a bookmark import last listed the Entry, empty or null when none did.
+        // Nullable for the same reason as `feeds`; recovery fills it from the Entry files.
+        Field::new("imported_at", DataType::Utf8, true),
     ]))
 }
 
@@ -95,6 +98,7 @@ pub(super) fn entries_to_batch(
     let mut trashed = Vec::with_capacity(n);
     let mut saved = Vec::with_capacity(n);
     let mut feed_details = Vec::with_capacity(n);
+    let mut imported_ats = Vec::with_capacity(n);
 
     let mut tags_builder = ListBuilder::new(StringBuilder::new());
     let mut topics_builder = ListBuilder::new(StringBuilder::new());
@@ -118,6 +122,7 @@ pub(super) fn entries_to_batch(
                 .transpose()
                 .map_err(|error| EmbeddingsError::Parse(error.to_string()))?,
         );
+        imported_ats.push(entry.imported_at);
         ids.push(entry.id);
         kinds.push(entry.kind.as_str().to_string());
         sources.push(entry.source);
@@ -197,6 +202,7 @@ pub(super) fn entries_to_batch(
             Arc::new(BooleanArray::from(saved)),
             Arc::new(feeds_builder.finish()),
             Arc::new(StringArray::from(feed_details)),
+            Arc::new(StringArray::from(imported_ats)),
         ],
     )?)
 }
@@ -315,6 +321,7 @@ impl<'a> BatchSummaryColumns<'a> {
         let publisher_dated = self.kind_at(i) != Kind::Annotation;
         Entry {
             resource_reference: Default::default(),
+            imported_at: None,
             tag_ids: self.tags.filter(|tags| tags.is_valid(i)).map_or(
                 crate::domain::TagValues::Unknown,
                 |tags| {

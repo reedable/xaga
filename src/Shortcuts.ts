@@ -10,10 +10,17 @@ export const ALL_ENTITIES: Shortcut = {
   filter: "all",
 };
 
+/** Articles that a bookmark import listed, grouped by import date. */
+export const IMPORTED: Shortcut = {
+  ...ALL_ENTITIES,
+  id: "__IMPORTED__",
+  title: "Imported",
+};
+
 export const TRASH: Shortcut = {
   ...ALL_ENTITIES,
   id: "__TRASH__",
   title: "Trash",
 };
 
-export const SHORTCUTS: Shortcut[] = [ALL_ENTITIES, TRASH];
+export const SHORTCUTS: Shortcut[] = [ALL_ENTITIES, IMPORTED, TRASH];
