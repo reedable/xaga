@@ -867,6 +867,66 @@ costs at the design-scale row count. Full-rebuild completion time,
 compaction over a prolonged run, and end-to-end foreground latency remain
 unmeasured.
 
+## Fresh recovery memory
+
+A fresh recovery fills an empty index. It keeps every parsed record until the scan of the
+files ends, then inserts the rows and moves each record to the embedding queue, which has
+no limit. A record stays there until its vector is computed. The embedding service waits
+for the scan and the inserts, so nothing leaves the queue before the last row is written.
+[Recovery dispatch](../../../crates/xaga-core/src/recovery/dispatch.rs) ·
+[Service loop](../../../crates/xaga-core/src/embeddings/service.rs)
+
+`fresh_recovery_memory_at_design_scale` measures that stage without a model. Each step ran
+in its own process, as a release build on an Apple M1 Max with 32 GB of memory and macOS
+27.2, on December 26, 2026. Memory is the peak physical footprint, with a limit of 10 GiB
+for each run. No run reached it.
+
+- **Current** is `dispatch_recovery`.
+- **Scan alone** drops each record as it is read. It shows what the scan itself keeps.
+- **Batches** writes rows during the scan through a channel that holds one batch, and
+  drops each record. It is a test of the row stage only. It does not compute vectors, add
+  Feed rows, or record the Feeds of each article.
+
+|  Articles |   Text |   Current | Scan alone | Batches of 1,024 | Batches of 8,192 | Queued messages | Current, time |
+| --------: | -----: | --------: | ---------: | ---------------: | ---------------: | --------------: | ------------: |
+|   100,000 | 1.7 KB |   316 MiB |     45 MiB |           65 MiB |                — |         101,005 |          12 s |
+|   250,000 | 1.7 KB |   800 MiB |    115 MiB |          149 MiB |                — |         251,005 |       39–47 s |
+|   500,000 | 1.7 KB | 1,621 MiB |    219 MiB |          319 MiB |                — |         501,005 |     126–155 s |
+| 1,000,000 | 1.7 KB | 3,196 MiB |    421 MiB |          754 MiB |                — |       1,001,005 |     305–342 s |
+| 2,000,000 | 1.7 KB | 6,648 MiB |    830 MiB |        1,544 MiB |          854 MiB |       2,001,005 |         778 s |
+|   100,000 |  10 KB | 1,189 MiB |     45 MiB |           65 MiB |                — |         101,005 |       18–21 s |
+|   500,000 |  10 KB | 5,982 MiB |    217 MiB |          311 MiB |                — |         501,005 |         214 s |
+
+The sizes of 100,000 and 2,000,000 with 1.7 KB, and 500,000 with 10 KB, ran once. The
+others ran twice, and the table gives the higher peak. Repeated peaks differed by at most
+23 MiB.
+
+- **Where memory accumulates.** Records and their text take most of it. Each article adds
+  about 3.4 KiB with 1.7 KB of text and about 12 KiB with 10 KB. At that rate, one million
+  articles with 10 KB of text would need about 12 GiB. That size was not measured.
+- **Two phases.** At two million articles, memory reached 4,564 MiB during the scan and
+  6,648 MiB during the inserts. The queue then held 5,435 MiB.
+- **What the scan keeps.** The scan grows by about 0.4 KiB for each article even when
+  records are dropped. It keeps the ID of every record and the Feeds of every article. The
+  share of each was not measured.
+- **Batch size.** Batches of 1,024 used 714 MiB more than the scan alone at two million
+  articles, and batches of 8,192 used 24 MiB more. Article length made no difference. The
+  number of commits is the likely cause, but it was not isolated.
+- **Waiting.** The service handles no Interactive message and no shutdown request during
+  this stage, so at two million articles they could wait about 13 minutes. This follows
+  from the service loop and the measured time. The wait itself was not measured.
+
+Time for each article grew from about 0.12 ms at 100,000 articles to 0.39 ms at two
+million, so the 0.13 ms in [Index rebuild](#index-rebuild) is too low for large libraries.
+The cause was not measured.
+
+Every article was in one Feed. There were 1,000 Feeds and 170 Topics, and no annotations,
+tags, or Trash. The test discards queued Topics. Memory while vectors are computed was not
+measured.
+
+See [Design-scale benchmarks](../../development/verification.md#design-scale-benchmarks)
+for the command.
+
 ## Index rebuild
 
 A rebuild has two stages. The first reads every file and bulk-inserts the rows. The
