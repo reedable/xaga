@@ -63,12 +63,42 @@ pub(crate) async fn scan(
     columns: &[&str],
     filter: Option<Filter>,
 ) -> Result<Vec<RecordBatch>, lancedb::Error> {
+    read(scanner(snapshot, columns, filter)?).await
+}
+
+/// Reads at most `limit` of the rows that match `filter`, in table order, after the first `skip`.
+pub(crate) async fn scan_page(
+    snapshot: &Dataset,
+    columns: &[&str],
+    filter: Filter,
+    limit: usize,
+    skip: usize,
+) -> Result<Vec<RecordBatch>, lancedb::Error> {
+    let mut scanner = scanner(snapshot, columns, Some(filter))?;
+    scanner
+        .scan_in_order(true)
+        .limit(Some(limit as i64), Some(skip as i64))
+        .map_err(lance_error)?;
+    read(scanner).await
+}
+
+fn scanner(
+    snapshot: &Dataset,
+    columns: &[&str],
+    filter: Option<Filter>,
+) -> Result<lance::dataset::scanner::Scanner, lancedb::Error> {
     let mut scanner = snapshot.scan();
     scanner.project(columns).map_err(lance_error)?;
     scanner.batch_size(SCAN_BATCH_ROWS);
     if let Some(filter) = filter {
         scanner.filter_expr(filter.into_expr());
     }
+    Ok(scanner)
+}
+
+async fn read(
+    scanner: lance::dataset::scanner::Scanner,
+) -> Result<Vec<RecordBatch>, lancedb::Error> {
     scanner
         .try_into_stream()
         .await

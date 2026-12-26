@@ -104,6 +104,7 @@ impl IndexBuild {
 }
 
 /// The embedding service's side of a rebuild's progress.
+#[derive(Clone)]
 pub struct RebuildReporter(watch::Sender<RebuildProgress>);
 
 impl RebuildReporter {
@@ -116,15 +117,7 @@ impl RebuildReporter {
         (Self(sender), receiver)
     }
 
-    /// Replaces the number of rows to add, once recovery has found what is missing.
-    pub(crate) fn set_row_total(&self, total: usize) {
-        self.0.send_modify(|progress| {
-            if let RebuildProgress::Rows { .. } = progress {
-                *progress = RebuildProgress::Rows { done: 0, total };
-            }
-        });
-    }
-
+    /// Counts a file that the first stage has read.
     pub(crate) fn record_row(&self) {
         self.0.send_modify(|progress| {
             if let RebuildProgress::Rows { done, total } = progress {

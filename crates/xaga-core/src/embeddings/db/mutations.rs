@@ -274,8 +274,18 @@ impl EmbeddingsDb {
             })
             .map(|(id, _)| id)
             .collect();
+        self.replace_feeds(&stale, expected).await?;
+        Ok(stale.len())
+    }
+
+    /// Gives the Entry rows `ids` the Feed IDs that `expected` lists for them.
+    pub(crate) async fn replace_feeds(
+        &self,
+        ids: &[String],
+        expected: &HashMap<String, Vec<String>>,
+    ) -> Result<(), EmbeddingsError> {
         let change = |id: &str, _: &[String]| expected.get(id).cloned().unwrap_or_default();
-        for ids in stale.chunks(rows::UPDATE_BATCH_ROWS) {
+        for ids in ids.chunks(rows::UPDATE_BATCH_ROWS) {
             self.update_rows(
                 filter::kind(Kind::Entry).and(filter::id_in(ids)),
                 &rows::RowUpdate {
@@ -285,7 +295,7 @@ impl EmbeddingsDb {
             )
             .await?;
         }
-        Ok(stale.len())
+        Ok(())
     }
 
     /// Inserts an embedding row, replacing any existing row with the same id.

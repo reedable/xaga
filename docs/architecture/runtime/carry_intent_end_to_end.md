@@ -77,7 +77,14 @@ message does to the row decides what it carries and what it may write.
 - **Carrying an object does not bound memory.** Queued objects hold their content
   until they run, so the producer has to limit how many it queues.
 
-Recovery follows the first rule by queuing `UpsertSavedEntry` and `UpsertSavedTopic`.
+Routine recovery follows the first rule by queuing `UpsertSavedEntry` and `UpsertSavedTopic`.
 The user can change an article or Topic while its message waits, so the consumer
 reads the file when the message runs. It skips a file that is gone. See
 [Queued vector completion](crash_consistency.md#queued-vector-completion).
+
+A build of the whole index queues neither objects nor IDs. Its scan passes rows to the
+service through a channel that holds one batch, and the scan waits while the channel is
+full. A row can still be older than a change that the service has already applied. The
+service therefore notes the ID in each message it handles while the scan runs. When a batch
+contains a noted record, the service writes that record from its file instead. See
+[Stages of a build](crash_consistency.md#stages-of-a-build).

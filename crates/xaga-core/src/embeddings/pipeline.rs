@@ -31,7 +31,7 @@ fn emit_entry_changes(
     }
 }
 
-async fn compute_vector(
+pub(super) async fn compute_vector(
     embedder: &Arc<Embedder>,
     title: String,
     body: String,
