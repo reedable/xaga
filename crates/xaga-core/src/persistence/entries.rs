@@ -165,6 +165,7 @@ pub(crate) async fn write_read_entry(
     published_at: Option<&str>,
     updated_at: Option<&str>,
     summary: Option<&str>,
+    tags: &[String],
     color: Option<&str>,
     _token: WriteToken,
 ) -> Result<Entry, EntryError> {
@@ -176,7 +177,7 @@ pub(crate) async fn write_read_entry(
         published_at,
         updated_at,
         summary,
-        &[],
+        tags,
         false,
         color,
         _token,
@@ -483,7 +484,18 @@ pub(crate) async fn set_entry_color(
         token,
     )
     .await?;
-    let fm = crate::md::parse_indexed(&rendered, &path)?.0;
+    project_document(library_dir, id, &path, &rendered, &favorites).await
+}
+
+/// The Entry of a document that was just read or written.
+async fn project_document(
+    library_dir: &Path,
+    id: &str,
+    path: &Path,
+    document: &str,
+    favorites: &crate::favorites::Favorites,
+) -> Result<Entry, EntryError> {
+    let fm = crate::md::parse_indexed(document, path)?.0;
     let mut entry = md_to_entry(Markdown {
         id: id.to_owned(),
         fm,
@@ -495,6 +507,84 @@ pub(crate) async fn set_entry_color(
     entry.is_favorite =
         favorites.contains(&crate::favorites::FavoriteTarget::Entry { id: id.into() });
     Ok(entry)
+}
+
+/// The names that assign `tag_ids` to a new Entry.
+pub(crate) async fn assignment_names(
+    library_dir: &Path,
+    tag_ids: &[String],
+) -> Result<Vec<String>, crate::tags::TagsError> {
+    if tag_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let registry = crate::tags::Tags::read(library_dir).await?;
+    let mut assigned = std::collections::HashSet::new();
+    let mut names = Vec::new();
+    for id in tag_ids {
+        let (id, name) = registry.assignment(id)?;
+        if assigned.insert(id) {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
+/// Adds an imported color and tags to a saved Entry inside its lane, in one write. The
+/// Entry keeps its color when `color` is `None`, and always keeps its other tags. Returns
+/// the tags that it gained. A file that already agrees is not rewritten.
+pub(crate) async fn add_bookmark(
+    library_dir: &Path,
+    id: &str,
+    color: Option<String>,
+    tag_ids: &[String],
+    token: WriteToken,
+) -> Result<(Entry, Vec<crate::tags::EntryTagChange>), crate::library_writer::WriterError> {
+    validate_color(color.as_deref())?;
+    let path = find_entry_path(library_dir, id)
+        .await?
+        .ok_or(EntryError::NotFound)?;
+    let favorites = crate::favorites::Favorites::read(library_dir).await?;
+    let mut document = crate::fs::read_md_capped(&path)
+        .await
+        .map_err(EntryError::from)?;
+    let fm = crate::md::parse_indexed(&document, &path)
+        .map_err(EntryError::from)?
+        .0;
+    let mut names = fm.tags;
+    let mut changes = Vec::new();
+    if !tag_ids.is_empty() {
+        let registry = crate::tags::Tags::read(library_dir).await?;
+        let resolver = registry.resolver();
+        let mut assigned: std::collections::HashSet<String> = names
+            .iter()
+            .filter_map(|name| resolver.lookup(name).flatten().map(str::to_owned))
+            .collect();
+        for tag in tag_ids {
+            let (tag_id, name) = registry.assignment(tag)?;
+            if assigned.insert(tag_id.clone()) {
+                names.push(name);
+                changes.push(crate::tags::EntryTagChange {
+                    entry_id: id.into(),
+                    tag_id,
+                    assigned: true,
+                });
+            }
+        }
+    }
+    let mut updates = Vec::new();
+    if color.is_some() && color != fm.color {
+        updates.push(("color", serde_json::json!(color)));
+    }
+    if !changes.is_empty() {
+        updates.push(("tags", serde_json::json!(names)));
+    }
+    if !updates.is_empty() {
+        document =
+            super::documents::upsert_from_snapshot(&path, &updates, None, Some(document), token)
+                .await?;
+    }
+    let entry = project_document(library_dir, id, &path, &document, &favorites).await?;
+    Ok((entry, changes))
 }
 
 /// Reading state is independent of tags. Call inside the entry lane.
@@ -733,6 +823,7 @@ mod tests {
             None,
             None,
             None,
+            &[],
             Some("blue"),
             WriteToken::for_test(),
         )
@@ -809,6 +900,7 @@ mod tests {
             None,
             None,
             None,
+            &[],
             None,
             WriteToken::for_test(),
         )

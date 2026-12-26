@@ -127,7 +127,7 @@ test("a tag row has no actions button, keeps its count on hover, and opens a con
   await tag.focus();
   await page.keyboard.press("ContextMenu");
   await expect(menu(page)).toBeVisible();
-  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  await expect(page.getByRole("menuitem")).toHaveCount(3);
   await page.mouse.click(1000, 400);
   await expect(menu(page)).toHaveCount(0);
   await expect(tag).toBeFocused();

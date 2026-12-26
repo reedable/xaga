@@ -218,8 +218,9 @@ pub(super) enum Op {
     /// Bookmark an entry — the bookmark-import path — deciding existing-vs-new INSIDE the
     /// entry lane so a concurrent create (a feed carrying the same URL) cannot slip between
     /// the check and the write and cause the bookmark color to be silently dropped. If the
-    /// entry exists, the bookmark color is ensured; otherwise a read (already-read) entry is
-    /// created carrying the color.
+    /// entry exists, the bookmark color is ensured and the tags are added; otherwise a read
+    /// (already-read) entry is created carrying both. One write saves the color and the
+    /// tags, so an entry whose tags cannot be saved is left as it was.
     BookmarkEntry {
         url: String,
         title: String,
@@ -228,6 +229,7 @@ pub(super) enum Op {
         updated_at: Option<String>,
         summary: Option<String>,
         color: Option<String>,
+        tag_ids: Vec<String>,
         resp: oneshot::Sender<Result<BookmarkOutcome, WriterError>>,
     },
     SaveTopic {
@@ -983,19 +985,24 @@ impl Op {
                 updated_at,
                 summary,
                 color,
+                tag_ids,
                 resp,
             } => {
                 // Existing-vs-new decided INSIDE the entry lane: a concurrent create of the
                 // same URL (a feed) cannot slip between the check and the write, so the
                 // bookmark color is never silently dropped.
                 let r = async {
-                    let id = crate::util::url_hash12(&crate::util::normalize_url(&url)?);
+                    let id = crate::util::url_hash12(
+                        &crate::util::normalize_url(&url).map_err(EntryError::from)?,
+                    );
+                    // Tags already organize the article, so it needs no fallback color.
+                    let color = color.or_else(|| tag_ids.is_empty().then(|| "blue".into()));
                     let outcome = if entries::find_entry_path(library_dir, &id).await?.is_some() {
-                        let color = color.or_else(|| Some("blue".into()));
-                        let entry =
-                            entries::set_entry_color(library_dir, &id, color, token).await?;
-                        BookmarkOutcome::Updated(entry)
+                        let (entry, changes) =
+                            entries::add_bookmark(library_dir, &id, color, &tag_ids, token).await?;
+                        BookmarkOutcome::Updated(Box::new(entry), changes)
                     } else {
+                        let tags = entries::assignment_names(library_dir, &tag_ids).await?;
                         let article = entries::write_read_entry(
                             library_dir,
                             &url,
@@ -1004,16 +1011,16 @@ impl Op {
                             published_at.as_deref(),
                             updated_at.as_deref(),
                             summary.as_deref(),
-                            Some(color.as_deref().unwrap_or("blue")),
+                            &tags,
+                            color.as_deref(),
                             token,
                         )
                         .await?;
                         BookmarkOutcome::Added(Box::new(article))
                     };
-                    Ok::<BookmarkOutcome, EntryError>(outcome)
+                    Ok::<BookmarkOutcome, WriterError>(outcome)
                 }
-                .await
-                .map_err(WriterError::from);
+                .await;
                 let _ = resp.send(r);
             }
             Op::SaveTopic {

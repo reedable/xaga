@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   deleteTag: vi.fn(),
   listSmartFoldersReferencing: vi.fn(),
   previewTagMerge: vi.fn(),
+  exportTaggedArticles: vi.fn(),
   deleting: [] as string[],
   pushError: vi.fn(),
   readOnly: false,
@@ -42,6 +43,7 @@ beforeEach(() => {
   mocks.deleting = [];
   mocks.listSmartFoldersReferencing.mockResolvedValue([]);
   mocks.previewTagMerge.mockResolvedValue(tag.id);
+  mocks.exportTaggedArticles.mockResolvedValue(undefined);
   mocks.readTagStatus.mockResolvedValue({
     tags: [tag],
     renaming: [],
@@ -228,8 +230,9 @@ it("disables conflicting actions while deleting", async () => {
   const items = [
     ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
   ];
-  // Editing is blocked, and so is changing the favorite.
+  // Editing is blocked, and so are exporting and changing the favorite.
   expect(items.map((item) => item.getAttribute("aria-disabled"))).toEqual([
+    "true",
     "true",
     "true",
   ]);
@@ -442,4 +445,44 @@ it("removes the favorite from the Edit dialog when No Favorite is chosen", async
   await choose("none");
   await act(async () => button("rename").click());
   expect(setFavorite).toHaveBeenCalledWith(favoriteTarget, false);
+});
+
+it("exports the tag's articles from the dialog and from the menu", async () => {
+  await dialog();
+  const exportButton = button("export-tag");
+  expect(exportButton.textContent).toBe("Export Articles…");
+  expect(
+    document.getElementById(exportButton.getAttribute("aria-describedby")!)
+      ?.textContent
+  ).toContain("all their tags");
+  await act(async () => exportButton.click());
+  expect(mocks.exportTaggedArticles).toHaveBeenCalledExactlyOnceWith(tag.id);
+  // Unsaved edits in the dialog stay.
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  await act(async () => button("cancel").click());
+
+  const failure = new Error("fixture-export");
+  mocks.exportTaggedArticles.mockRejectedValueOnce(failure);
+  await openMenu();
+  await act(async () =>
+    document
+      .querySelector<HTMLElement>(
+        '[role="menuitem"][data-testid="export-tag"]'
+      )!
+      .click()
+  );
+  expect(mocks.exportTaggedArticles).toHaveBeenCalledTimes(2);
+  expect(mocks.pushError).toHaveBeenCalledExactlyOnceWith(failure);
+});
+
+it("exports in a read-only library, but not a tag that is being deleted", async () => {
+  mocks.readOnly = true;
+  await menu();
+  const item = () =>
+    document.querySelector('[role="menuitem"][data-testid="export-tag"]')!;
+  expect(item().getAttribute("aria-disabled")).not.toBe("true");
+  mocks.readOnly = false;
+  mocks.deleting = [tag.id];
+  await act(async () => renderActions());
+  expect(item().getAttribute("aria-disabled")).toBe("true");
 });

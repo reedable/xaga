@@ -1869,6 +1869,21 @@ export class MockPlatform implements Platform {
     this.emit("onTagCreated", tag);
     return structuredClone(tag);
   };
+  /** Stands in for choosing a file in the native save dialog. */
+  exportTaggedArticles: Platform["exportTaggedArticles"] = async (tagId) => {
+    const found = this.data.articles.some((article) =>
+      this.data.assignments[article.id]?.includes(tagId)
+    );
+    this.emit("onBookmarksExported", {
+      error: found
+        ? null
+        : {
+            code: "bookmark:no-tagged-articles",
+            message: "No articles have this tag, so no file was saved.",
+            detail: "",
+          },
+    });
+  };
   readAnnotationTags: Platform["readAnnotationTags"] = async (
     _signal,
     entryId,

@@ -92,7 +92,8 @@ Edit button. Each Edit dialog offers a **Favorite destination**:
 
 - Feed, Topic, Site, and Tag: **No Favorite** removes the favorite and a folder
   moves it. Feed and Topic also offer Delete, and a Tag offers rename, merge, and
-  Delete with the confirmations of its row menu (`EditTagDialogs.tsx`).
+  Delete with the confirmations of its row menu (`EditTagDialogs.tsx`). A Tag also
+  offers **Export Articles…**, which leaves the form open.
 - History Collection: a name, a Favorite destination, and **Remove from
   Favorites** while it is a favorite, the shape of the Site dialog
   (`EditFavoriteDialog.tsx`).
@@ -100,7 +101,8 @@ Edit button. Each Edit dialog offers a **Favorite destination**:
   that moves it within Favorites, and Delete, which removes the definition with
   its favorite. It has no **No Favorite**, because it exists only in Favorites.
 
-Read-only libraries disable every change.
+Read-only libraries disable every change. Exporting a Tag changes nothing and stays
+available.
 
 ## Footer bulk actions
 

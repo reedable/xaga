@@ -1824,6 +1824,10 @@ export class TauriPlatform implements Platform {
     return tagSchema.parse(await invoke("create_tag", { name }));
   }
 
+  async exportTaggedArticles(tagId: string): Promise<void> {
+    await invoke("export_tagged_articles", { id: tagId });
+  }
+
   onTagCreated(callback: (tag: Tag) => void): Promise<UnlistenFn> {
     const name: DomainEvent = "tag:created";
     return listen<unknown>(name, (event) =>

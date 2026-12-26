@@ -439,8 +439,9 @@ impl LibraryWriter {
     }
 
     /// Bookmark an entry (bookmark-import path): ensure it exists as a read entry and
-    /// carries the bookmark color, deciding existing-vs-new inside the entry lane so a
-    /// concurrent create cannot cause the marking to be dropped.
+    /// carries the bookmark color and the tags, deciding existing-vs-new inside the entry
+    /// lane so a concurrent create cannot cause the marking to be dropped. An entry that
+    /// has neither a color nor tags becomes Blue.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn bookmark_entry(
         &self,
@@ -452,6 +453,7 @@ impl LibraryWriter {
         updated_at: Option<String>,
         summary: Option<String>,
         color: Option<String>,
+        tag_ids: Vec<String>,
     ) -> Result<BookmarkOutcome, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::BookmarkEntry {
@@ -462,6 +464,7 @@ impl LibraryWriter {
             updated_at,
             summary,
             color,
+            tag_ids,
             resp,
         };
         self.submit(tier, op, rx).await

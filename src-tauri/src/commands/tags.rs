@@ -224,6 +224,22 @@ async fn assign_in_library(
     Ok(change)
 }
 
+/// Asks the user where to save the articles of one Tag. The path stays in Rust, and
+/// `bookmarks:exported` reports the outcome.
+#[tauri::command]
+pub async fn export_tagged_articles(
+    id: String,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    let snapshot = Tags::read(&state.library_path()).await?.snapshot();
+    let tag = snapshot
+        .selected(&id)
+        .ok_or_else(|| xaga_core::tags::TagsError::Invalid("unknown tag ID".into()))?;
+    crate::native::export_tagged_articles_dialog(&app, tag.id.clone(), &tag.name);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn list_tag_entities(
     tag_ids: Vec<String>,
@@ -329,7 +345,12 @@ mod tests {
 
     #[test]
     fn tag_browsing_is_available_read_only() {
-        for command in ["list_tag_entities", "count_tag_unread", "count_tags"] {
+        for command in [
+            "list_tag_entities",
+            "count_tag_unread",
+            "count_tags",
+            "export_tagged_articles",
+        ] {
             assert!(!super::super::is_write_refused(command, true));
         }
     }

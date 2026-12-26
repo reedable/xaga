@@ -44,8 +44,10 @@ assigned to scheduling tiers.
 - **Bookmark import saves first, then indexes in batches.** After
   `import_bookmarks` has saved every bookmark file, new Entries queue through
   `enqueue_entries` as Interactive `UpsertBatch` jobs, with each embedding
-  following at Regular priority. Existing Entries that only received a color
-  queue as `SyncStateBatch`, one batch at a time, copying the saved color. Their
+  following at Regular priority. Existing Entries that only received a color and
+  tags queue as `SyncStateBatch`, one batch at a time, copying the saved color. Each
+  tag that such an Entry gained queues before its batch as `SetEntryTag`, because the
+  service must remember it over an earlier removal of the same tag. Their
   files stay authoritative, and recovery repairs the index after an interruption.
 - **External changes use recovery.** Migrations and external editors such as
   Obsidian have no command handler reporting their changes. Recovery reconciles

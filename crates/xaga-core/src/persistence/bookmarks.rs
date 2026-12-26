@@ -1,11 +1,14 @@
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 
 use chrono::DateTime;
 use scraper::{ElementRef, Html, Selector};
 use thiserror::Error;
 
 use crate::{
+    domain::TagValues,
+    fs::WalkOutcome,
     library_writer::{BookmarkOutcome, LibraryWriter, Tier as WriteTier},
+    tags::{EntryTagChange, Tag, Tags, TagsError},
     types::Entry,
     util::{is_web_url, normalize_url, url_hash12},
 };
@@ -16,14 +19,23 @@ pub enum BookmarksError {
     Io(#[from] std::io::Error),
     #[error("Invalid URL: {0}")]
     InvalidUrl(#[from] url::ParseError),
+    #[error(transparent)]
+    Tags(#[from] TagsError),
+    #[error("no article has the exported tag")]
+    NoTaggedArticles,
+    #[error("some article files could not be read for the export")]
+    ExportIncomplete,
 }
 
 impl BookmarksError {
     // Stable code the UI matches on — generated into the UI's `ERROR_CODE`.
     crate::error_codes! {
         pub,
+        from { Tags: TagsError }
         BookmarksError::Io(_) => "bookmark:io",
         BookmarksError::InvalidUrl(_) => "bookmark:invalid-url",
+        BookmarksError::NoTaggedArticles => "bookmark:no-tagged-articles",
+        BookmarksError::ExportIncomplete => "bookmark:export-incomplete",
     }
 
     /// User-safe message. Full detail stays in `Display`.
@@ -31,6 +43,13 @@ impl BookmarksError {
         match self {
             BookmarksError::Io(_) => "Couldn't read or write bookmark data.",
             BookmarksError::InvalidUrl(_) => "This bookmark's address is invalid.",
+            BookmarksError::Tags(error) => error.user_message(),
+            BookmarksError::NoTaggedArticles => {
+                "No articles have this tag, so no file was saved. Annotations with the tag can’t be exported."
+            }
+            BookmarksError::ExportIncomplete => {
+                "The file was saved, but Xaga couldn’t read some articles. Any of them with this tag are missing from the file."
+            }
         }
     }
 }
@@ -58,7 +77,18 @@ fn unix_to_rfc3339(ts: i64) -> String {
 
 // ── Render ────────────────────────────────────────────────────────────────────
 
-fn render(entries: &[Entry]) -> String {
+/// Separates tag names in `TAGS`. As in Firefox, nothing escapes one inside a name.
+const TAG_SEPARATOR: &str = ",";
+
+struct Bookmark {
+    entry: Entry,
+    /// The `ADD_DATE` attribute, which is omitted when the date is unknown.
+    added_at: Option<i64>,
+    /// Names for the `TAGS` attribute, which is omitted when there are none.
+    tags: Vec<String>,
+}
+
+fn render(bookmarks: &[Bookmark]) -> String {
     let mut out = String::from(
         "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n\
          <!-- This is an automatically generated file.\n\
@@ -70,9 +100,17 @@ fn render(entries: &[Entry]) -> String {
          <DL><p>\n",
     );
 
-    for e in entries {
-        let add_date = rfc3339_to_unix(&e.created_at).unwrap_or(0);
-        let mut attrs = format!("HREF=\"{}\" ADD_DATE=\"{add_date}\"", escape_html(&e.url));
+    for Bookmark {
+        entry: e,
+        added_at,
+        tags,
+    } in bookmarks
+    {
+        let mut attrs = format!("HREF=\"{}\"", escape_html(&e.url));
+
+        if let Some(ts) = added_at {
+            attrs.push_str(&format!(" ADD_DATE=\"{ts}\""));
+        }
 
         if let Some(color) = &e.color {
             attrs.push_str(&format!(" COLOR=\"{}\"", escape_html(color)));
@@ -84,6 +122,11 @@ fn render(entries: &[Entry]) -> String {
 
         if let Some(ts) = e.updated_at.as_deref().and_then(rfc3339_to_unix) {
             attrs.push_str(&format!(" LAST_MODIFIED=\"{ts}\""));
+        }
+
+        if !tags.is_empty() {
+            let tags = escape_html(&tags.join(TAG_SEPARATOR));
+            attrs.push_str(&format!(" TAGS=\"{tags}\""));
         }
 
         out.push_str(&format!(
@@ -102,10 +145,10 @@ fn render(entries: &[Entry]) -> String {
 
 // ── Parse ─────────────────────────────────────────────────────────────────────
 
-fn parse(html: &str) -> Vec<Entry> {
+fn parse(html: &str) -> Vec<Bookmark> {
     let doc = Html::parse_document(html);
     let a_sel = Selector::parse("dl dt a").unwrap();
-    let mut entries = Vec::new();
+    let mut bookmarks = Vec::new();
 
     for a in doc.select(&a_sel) {
         let href = match a.value().attr("href") {
@@ -159,12 +202,22 @@ fn parse(html: &str) -> Vec<Entry> {
             None
         })();
 
-        entries.push(Entry {
+        let tags = a
+            .value()
+            .attr("tags")
+            .unwrap_or_default()
+            .split(TAG_SEPARATOR)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect();
+
+        let entry = Entry {
             resource_reference: Default::default(),
             tag_ids: Default::default(),
             is_trashed: false,
             has_annotations: None,
-            tags: crate::domain::TagValues::Unknown,
+            tags: TagValues::Unknown,
             id: url_hash12(&normalized),
             url: normalized,
             title,
@@ -179,9 +232,14 @@ fn parse(html: &str) -> Vec<Entry> {
                 .attr("color")
                 .filter(|color| crate::domain::COLOR_NAMES.contains(color))
                 .map(str::to_owned),
+        };
+        bookmarks.push(Bookmark {
+            added_at: rfc3339_to_unix(&entry.created_at),
+            entry,
+            tags,
         });
     }
-    entries
+    bookmarks
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -192,6 +250,10 @@ pub struct BookmarkImportResult {
     pub added: Vec<Entry>,
     /// Entries that already existed, carrying their committed color for cache updates.
     pub updated: Vec<Entry>,
+    /// Tags that the `updated` Entries gained.
+    pub tag_changes: Vec<EntryTagChange>,
+    /// Tags that the import created.
+    pub created_tags: Vec<Tag>,
     /// URLs that could not be processed.
     pub failed: Vec<String>,
 }
@@ -199,8 +261,12 @@ pub struct BookmarkImportResult {
 /// Parses `html` as a Netscape bookmark file and creates or updates Entries.
 ///
 /// For each URL:
-/// - If an Entry already exists: apply the supplied palette color, otherwise use Blue.
-/// - Otherwise: atomically create a read Entry with its supplied color or Blue.
+/// - If an Entry already exists: apply the supplied palette color and add the tags.
+/// - Otherwise: atomically create a read Entry with its supplied color and tags.
+/// - A bookmark with neither a color nor tags becomes Blue.
+///
+/// Each tag name selects the Tag that has it, or creates one. An Entry whose tags cannot
+/// be saved is reported as failed and is not changed.
 ///
 /// Duplicate URLs within the file are skipped after the first occurrence.
 /// The caller is responsible for queuing embed messages for the returned ids.
@@ -212,16 +278,29 @@ pub async fn import_bookmarks(
     let mut seen = std::collections::HashSet::new();
     let mut added: Vec<Entry> = Vec::new();
     let mut updated: Vec<Entry> = Vec::new();
+    let mut tag_changes: Vec<EntryTagChange> = Vec::new();
+    let mut created_tags: Vec<Tag> = Vec::new();
     let mut failed: Vec<String> = Vec::new();
+    // Tag IDs by name, so each name is looked up in the registry once.
+    let mut known_tags: HashMap<String, String> = HashMap::new();
 
     // Bookmarks are user-authored intent (not re-derivable), so imports write on the
     // Interactive tier — the shutdown drain must not drop them. The existing-vs-new
     // decision lives INSIDE the entry lane (one `bookmark_entry` op), so a concurrent
     // create of the same URL can never cause the bookmark color to be silently dropped.
-    for entry in parsed {
+    for Bookmark { entry, tags, .. } in parsed {
         if !seen.insert(entry.url.clone()) {
             continue;
         }
+
+        let tag_ids = match tag_ids(writer, tags, &mut known_tags, &mut created_tags).await {
+            Ok(ids) => ids,
+            Err(error) => {
+                log::warn!("import_bookmarks: failed tags: {}", error.code());
+                failed.push(entry.url);
+                continue;
+            }
+        };
 
         match writer
             .bookmark_entry(
@@ -233,11 +312,15 @@ pub async fn import_bookmarks(
                 entry.updated_at,
                 entry.summary,
                 entry.color,
+                tag_ids,
             )
             .await
         {
             Ok(BookmarkOutcome::Added(article)) => added.push(*article),
-            Ok(BookmarkOutcome::Updated(id)) => updated.push(id),
+            Ok(BookmarkOutcome::Updated(entry, changes)) => {
+                updated.push(*entry);
+                tag_changes.extend(changes);
+            }
             Err(error) => {
                 log::warn!("import_bookmarks: failed entry: {}", error.code());
                 failed.push(entry.url);
@@ -248,8 +331,33 @@ pub async fn import_bookmarks(
     Ok(BookmarkImportResult {
         added,
         updated,
+        tag_changes,
+        created_tags,
         failed,
     })
+}
+
+/// The IDs of the Tags with these names. Creates the Tags that do not exist yet.
+async fn tag_ids(
+    writer: &LibraryWriter,
+    names: Vec<String>,
+    known: &mut HashMap<String, String>,
+    created: &mut Vec<Tag>,
+) -> Result<Vec<String>, crate::library_writer::WriterError> {
+    let mut ids = Vec::with_capacity(names.len());
+    for name in names {
+        if let Some(id) = known.get(&name) {
+            ids.push(id.clone());
+            continue;
+        }
+        let result = writer.create_tag(name.clone()).await?;
+        ids.push(result.tag.id.clone());
+        known.insert(name, result.tag.id.clone());
+        if result.created {
+            created.push(result.tag);
+        }
+    }
+    Ok(ids)
 }
 
 /// Exports all bookmarked entries as a Netscape bookmark file to `dest_path`.
@@ -267,9 +375,91 @@ pub async fn export_bookmarks_with_writer(
     super::walk::for_each_entry(library_dir, |(entry, _)| entries.push(entry), writer).await;
 
     entries.retain(|e| e.color.is_some());
+    let bookmarks: Vec<_> = entries
+        .into_iter()
+        .map(|entry| Bookmark {
+            added_at: Some(rfc3339_to_unix(&entry.created_at).unwrap_or(0)),
+            entry,
+            tags: Vec::new(),
+        })
+        .collect();
 
-    tokio::fs::write(dest_path, render(&entries).as_bytes()).await?;
+    tokio::fs::write(dest_path, render(&bookmarks).as_bytes()).await?;
     Ok(())
+}
+
+/// Exports every article that has the Tag `tag_id` directly to `dest_path`, with all of
+/// its tags. Reads the saved files, so the result does not depend on the index.
+///
+/// Writes no file when no article has the Tag. When some files cannot be read, writes the
+/// others and returns [`BookmarksError::ExportIncomplete`].
+pub async fn export_tagged_articles(
+    library_dir: &Path,
+    tag_id: &str,
+    dest_path: &Path,
+    writer: Option<&LibraryWriter>,
+) -> Result<(), BookmarksError> {
+    let registry = Tags::read(library_dir).await?;
+    let snapshot = registry.snapshot();
+    let resolver = registry.resolver();
+    let names: HashMap<&str, &str> = snapshot
+        .tags
+        .iter()
+        .map(|tag| (tag.id.as_str(), tag.name.as_str()))
+        .collect();
+    let selected = snapshot
+        .selected(tag_id)
+        .ok_or_else(|| TagsError::Invalid("unknown tag ID".into()))?;
+
+    let mut bookmarks: Vec<Bookmark> = Vec::new();
+    let mut complete = true;
+    let outcome = super::walk::for_each_entry(
+        library_dir,
+        |(entry, _)| {
+            // The walk leaves the IDs unknown when it cannot read the registry.
+            let TagValues::Known(ids) = &entry.tag_ids else {
+                complete = false;
+                return;
+            };
+            if !ids.contains(&selected.id) {
+                return;
+            }
+            let mut tags: Vec<String> = Vec::new();
+            for label in entry.tags.as_deref().unwrap_or_default() {
+                let name = match resolver.lookup(label) {
+                    // A file edited outside Xaga can hold a name that is not registered yet.
+                    None => label.trim(),
+                    Some(None) => continue,
+                    Some(Some(id)) => names.get(id).copied().unwrap_or(label),
+                };
+                if !tags.iter().any(|tag| tag == name) {
+                    tags.push(name.to_owned());
+                }
+            }
+            bookmarks.push(Bookmark {
+                added_at: rfc3339_to_unix(&entry.created_at),
+                entry,
+                tags,
+            });
+        },
+        writer,
+    )
+    .await;
+    complete &= outcome == WalkOutcome::Enumerated;
+
+    if bookmarks.is_empty() {
+        return Err(if complete {
+            BookmarksError::NoTaggedArticles
+        } else {
+            std::io::Error::other("article files could not be read").into()
+        });
+    }
+    tokio::fs::write(dest_path, render(&bookmarks).as_bytes()).await?;
+    if complete {
+        Ok(())
+    } else {
+        Err(BookmarksError::ExportIncomplete)
+    }
 }
 
 #[cfg(test)]
@@ -406,5 +596,346 @@ mod tests {
         assert_eq!(added.meta.title, "First title");
         assert_eq!(added.meta.color.as_deref(), Some("blue"));
         writer.shutdown().await;
+    }
+
+    struct Library {
+        dir: tempfile::TempDir,
+        writer: LibraryWriter,
+    }
+
+    impl Library {
+        fn open() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let lock = crate::library::acquire_lock(dir.path()).unwrap();
+            let writer = LibraryWriter::start(dir.path().to_owned(), lock);
+            Self { dir, writer }
+        }
+
+        async fn import(&self, html: &str) -> BookmarkImportResult {
+            import_bookmarks(&self.writer, html).await.unwrap()
+        }
+
+        async fn tag_id(&self, name: &str) -> String {
+            let tag = self.writer.create_tag(name.into()).await.unwrap();
+            assert!(!tag.created, "{name:?} should exist");
+            tag.tag.id
+        }
+
+        async fn export(&self, tag_id: &str) -> Result<String, BookmarksError> {
+            let path = self.dir.path().join("export.html");
+            let result = export_tagged_articles(self.dir.path(), tag_id, &path, None).await;
+            match result {
+                Ok(()) => Ok(std::fs::read_to_string(path).unwrap()),
+                Err(error) => Err(error),
+            }
+        }
+
+        /// The saved Entry and the names of its tags.
+        async fn entry(&self, url: &str) -> Entry {
+            let id = url_hash12(&normalize_url(url).unwrap());
+            super::super::entries::read_entry(self.dir.path(), &id)
+                .await
+                .unwrap()
+        }
+
+        async fn tag_names(&self) -> Vec<String> {
+            let tags = Tags::read(self.dir.path()).await.unwrap().tags;
+            tags.into_iter().map(|tag| tag.name).collect()
+        }
+    }
+
+    fn known(names: &[&str]) -> TagValues {
+        TagValues::Known(names.iter().map(|name| (*name).to_owned()).collect())
+    }
+
+    #[tokio::test]
+    async fn tagged_articles_move_to_another_library() {
+        let source = Library::open();
+        source
+            .import(
+                "<DL>
+                 <DT><A HREF='https://example.org/one' ADD_DATE='1700000000' PUBLISHED_AT='1600000000' LAST_MODIFIED='1650000000' TAGS='research,\"Quotes\" &amp; <more>,研究'>One</A>
+                 <DD>First summary
+                 <DT><A HREF='https://example.org/two' COLOR='green' TAGS='research'>Two</A>
+                 <DT><A HREF='https://example.org/other' TAGS='other'>Other</A>
+                 <DT><A HREF='https://example.org/untagged' COLOR='red'>Untagged</A>
+                 <DT><A HREF='https://example.org/trashed' TAGS='research'>Trashed</A>
+                 </DL>",
+            )
+            .await;
+        let trashed = url_hash12("https://example.org/trashed");
+        source.writer.move_article(trashed, true).await.unwrap();
+
+        let html = source
+            .export(&source.tag_id("Research").await)
+            .await
+            .unwrap();
+        for absent in ["Other", "Untagged", "Trashed"] {
+            assert!(!html.contains(absent), "{absent} in {html}");
+        }
+
+        let target = Library::open();
+        let result = target.import(&html).await;
+        assert!(result.failed.is_empty());
+        assert_eq!(result.added.len(), 2);
+        assert_eq!(
+            target.tag_names().await.len(),
+            3,
+            "{:?}",
+            target.tag_names().await
+        );
+        for url in ["https://example.org/one", "https://example.org/two"] {
+            let (before, after) = (source.entry(url).await, target.entry(url).await);
+            assert_eq!(after.tags, before.tags);
+            assert_eq!(after.title, before.title);
+            assert_eq!(after.summary, before.summary);
+            assert_eq!(after.created_at, before.created_at);
+            assert_eq!(after.published_at, before.published_at);
+            assert_eq!(after.updated_at, before.updated_at);
+            assert_eq!(after.color, before.color);
+            assert!(!after.is_unread);
+        }
+        let one = target.entry("https://example.org/one").await;
+        assert_eq!(
+            one.tags,
+            known(&["research", "\"Quotes\" & <more>", "研究"])
+        );
+        assert_eq!(one.color, None);
+        source.writer.shutdown().await;
+        target.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn an_existing_article_gains_tags_and_keeps_everything_else() {
+        let library = Library::open();
+        let url = "https://example.org/existing";
+        let id = url_hash12(url);
+        let path = crate::library::entry_path(library.dir.path(), &id);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            format!(
+                "---\nid: {id}\nsource: {url}\ntitle: Original\nsummary: Mine\ncreated: '2026-01-01T00:00:00+00:00'\ncolor: red\nnote: My comment\nis_unread: true\ntags: [Research, Keep]\nannotations: [{{id: note, text: [passage], occurrence: [0], color: blue, reference: {id}, created_at: '2026-01-01'}}]\n---\n\nA passage.\n"
+            ),
+        )
+        .unwrap();
+        for name in ["Research", "Keep"] {
+            library.writer.create_tag(name.into()).await.unwrap();
+        }
+        let html = "<DL><DT><A HREF='https://example.org/existing' ADD_DATE='1' TAGS=' RESEARCH ,, New,new'>Replacement</A><DD>Theirs</DL>";
+        let result = library.import(html).await;
+        assert!(result.added.is_empty() && result.failed.is_empty());
+        assert_eq!(result.updated.len(), 1);
+        let created: Vec<_> = result.created_tags.iter().map(|tag| &tag.name).collect();
+        assert_eq!(created, ["New"]);
+        assert_eq!(
+            result
+                .tag_changes
+                .iter()
+                .map(|change| (&change.entry_id, &change.tag_id, change.assigned))
+                .collect::<Vec<_>>(),
+            [(&id, &result.created_tags[0].id, true)]
+        );
+
+        let saved = super::super::articles::read_article(library.dir.path(), &id)
+            .await
+            .unwrap();
+        assert_eq!(saved.meta.tags, known(&["Research", "Keep", "New"]));
+        assert_eq!(saved.meta.title, "Original");
+        assert_eq!(saved.meta.summary.as_deref(), Some("Mine"));
+        assert_eq!(saved.meta.created_at, "2026-01-01T00:00:00+00:00");
+        assert_eq!(saved.meta.color.as_deref(), Some("red"));
+        assert!(saved.meta.is_unread);
+        assert_eq!(saved.annotations.len(), 1);
+        assert!(saved.content.contains("A passage."));
+        let document = std::fs::read_to_string(&path).unwrap();
+        assert!(document.contains("My comment"));
+
+        let result = library.import(html).await;
+        assert!(result.tag_changes.is_empty() && result.created_tags.is_empty());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), document);
+        library.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn tags_decide_whether_a_colorless_bookmark_becomes_blue() {
+        let library = Library::open();
+        library
+            .import(
+                "<DL>
+                 <DT><A HREF='https://example.org/tagged' TAGS='a'>Tagged</A>
+                 <DT><A HREF='https://example.org/both' TAGS='a' COLOR='green'>Both</A>
+                 <DT><A HREF='https://example.org/neither'>Neither</A>
+                 <DT><A HREF='https://example.org/blank' TAGS=' , '>Blank</A>
+                 </DL>",
+            )
+            .await;
+        for (page, color) in [
+            ("tagged", None),
+            ("both", Some("green")),
+            ("neither", Some("blue")),
+            ("blank", Some("blue")),
+        ] {
+            let entry = library.entry(&format!("https://example.org/{page}")).await;
+            assert_eq!(entry.color.as_deref(), color, "{page}");
+        }
+        library.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_comma_in_a_tag_name_separates_tags_as_in_firefox() {
+        let library = Library::open();
+        let result = library
+            .import("<DL><DT><A HREF='https://example.org/a' TAGS='paper'>A</A></DL>")
+            .await;
+        let tag = library
+            .writer
+            .create_tag("Smith, J".into())
+            .await
+            .unwrap()
+            .tag
+            .id;
+        library
+            .writer
+            .set_entry_tag(result.added[0].id.clone(), tag.clone(), true)
+            .await
+            .unwrap();
+        let html = library.export(&tag).await.unwrap();
+        assert!(html.contains("TAGS=\"paper,Smith, J\""), "{html}");
+        let target = Library::open();
+        target.import(&html).await;
+        assert_eq!(target.tag_names().await, ["paper", "Smith", "J"]);
+        library.writer.shutdown().await;
+        target.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn imports_a_file_exported_by_firefox() {
+        let library = Library::open();
+        // The layout and attributes that BookmarkHTMLUtils.sys.mjs writes.
+        let result = library
+            .import(
+                r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<!-- This is an automatically generated file.
+     It will be read and overwritten.
+     DO NOT EDIT! -->
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks Menu</H1>
+
+<DL><p>
+    <DT><H3 ADD_DATE="1700000000" LAST_MODIFIED="1700000001">Reading</H3>
+    <DL><p>
+        <DT><A HREF="https://example.org/a" ADD_DATE="1700000000" LAST_MODIFIED="1700000001" ICON_URI="https://example.org/favicon.ico" ICON="data:image/png;base64,AAAA" TAGS="research,to read">A &amp; B</A>
+        <DT><A HREF="place:sort=8&amp;maxResults=10" ADD_DATE="1700000000">Most Visited</A>
+    </DL><p>
+    <HR>    <DT><A HREF="https://example.org/plain" ADD_DATE="1700000000">Plain</A>
+</DL>
+"#,
+            )
+            .await;
+        assert!(result.failed.is_empty());
+        assert_eq!(result.added.len(), 2);
+        let entry = library.entry("https://example.org/a").await;
+        assert_eq!(entry.title, "A & B");
+        assert_eq!(entry.tags, known(&["research", "to read"]));
+        assert_eq!(entry.color, None);
+        library.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn an_article_whose_tags_cannot_be_saved_fails_alone() {
+        let library = Library::open();
+        let deleting = library
+            .writer
+            .create_tag("Going".into())
+            .await
+            .unwrap()
+            .tag
+            .id;
+        library.writer.delete_tag(deleting).await.unwrap();
+        library
+            .import("<DL><DT><A HREF='https://example.org/trashed' TAGS='a'>T</A></DL>")
+            .await;
+        let trashed = url_hash12("https://example.org/trashed");
+        library.writer.move_article(trashed, true).await.unwrap();
+        let result = library
+            .import(
+                "<DL>
+                 <DT><A HREF='https://example.org/refused' TAGS='a,going'>Refused</A>
+                 <DT><A HREF='https://example.org/trashed' TAGS='a'>Trashed</A>
+                 <DT><A HREF='https://example.org/kept' TAGS='a'>Kept</A>
+                 </DL>",
+            )
+            .await;
+        assert_eq!(
+            result.failed,
+            ["https://example.org/refused", "https://example.org/trashed"]
+        );
+        assert_eq!(result.added.len(), 1);
+        assert_eq!(result.added[0].url, "https://example.org/kept");
+        library.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn an_export_uses_current_tag_names_and_leaves_out_deleted_tags() {
+        let library = Library::open();
+        library
+            .import("<DL><DT><A HREF='https://example.org/a' TAGS='old,gone,Unlisted'>A</A></DL>")
+            .await;
+        let id = library.tag_id("old").await;
+        library
+            .writer
+            .rename_tag(id.clone(), "New".into())
+            .await
+            .unwrap();
+        let gone = library.tag_id("gone").await;
+        library.writer.delete_tag(gone.clone()).await.unwrap();
+        let html = library.export(&id).await.unwrap();
+        assert!(html.contains("TAGS=\"New,Unlisted\""), "{html}");
+        assert!(matches!(
+            library.export(&gone).await,
+            Err(BookmarksError::Tags(_))
+        ));
+        library.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn an_export_reports_what_it_could_not_include() {
+        let library = Library::open();
+        let export = library.dir.path().join("export.html");
+        let empty = library
+            .writer
+            .create_tag("Empty".into())
+            .await
+            .unwrap()
+            .tag
+            .id;
+        assert!(matches!(
+            library.export(&empty).await,
+            Err(BookmarksError::NoTaggedArticles)
+        ));
+        assert!(!export.exists());
+
+        library
+            .import("<DL><DT><A HREF='https://example.org/a' TAGS='a'>Kept</A></DL>")
+            .await;
+        let broken = crate::library::entry_path(library.dir.path(), "0123456789ab");
+        std::fs::create_dir_all(broken.parent().unwrap()).unwrap();
+        std::fs::write(&broken, "---\ntitle: [unclosed\n---\n").unwrap();
+        let tag = library.tag_id("a").await;
+        assert!(matches!(
+            library.export(&tag).await,
+            Err(BookmarksError::ExportIncomplete)
+        ));
+        assert!(std::fs::read_to_string(&export).unwrap().contains("Kept"));
+
+        std::fs::remove_file(&export).unwrap();
+        assert!(matches!(
+            library.export(&empty).await,
+            Err(BookmarksError::Io(_))
+        ));
+        assert!(!export.exists());
+        library.writer.shutdown().await;
     }
 }

@@ -136,6 +136,25 @@ closing the Inspector does not cancel an assignment already requested. External
 article edits remain a recovery concern, following the existing reconciliation
 contract. This API uses the existing 0.14 storage format.
 
+## Tags in bookmark files
+
+`exportTaggedArticles(tagId)` invokes native `export_tagged_articles`, which opens
+the save dialog and passes the ID to `export_tagged_articles` in
+`persistence/bookmarks.rs`. The export reads the Entry files, so it does not depend on
+the index, and it works in a read-only library. It includes each Entry outside Trash
+whose own assignments resolve to the Tag, with every other tag of the Entry. Tags on
+annotations do not count. Names come from the registry, so a file that still
+carries an old name during a rename exports the current one. A Tag that is being deleted
+is left out, and a name that is not registered yet is exported as it is.
+
+`TAGS` follows Firefox: names are joined by commas, and import splits on every comma.
+A name that contains one arrives as several tags. Import trims each name, ignores
+empty ones, and looks it up or creates it through `create_tag`, so the comparison
+rules above apply. `Op::BookmarkEntry` carries the resolved IDs and saves the color and
+tags in one write inside the Entry lane. If a tag cannot be saved, for example
+because it is being deleted, the Entry is not changed and counts as failed. An
+existing Entry only gains tags, and its file is not rewritten when nothing changed.
+
 ## Annotation assignment API (0.16)
 
 Each annotation frontmatter record has an optional `tags` sequence of readable
@@ -287,7 +306,7 @@ internally; they cannot advance or retire newer progress.
 Sidebar tag rows and the tag options of the hidden-Sidebar collection dropdown
 share one context menu and prefilled edit dialog. A secondary click,
 Control-click, or the Menu key or Shift+F10 on a tag row or option opens the
-menu, whose items are **Edit Tag…** and the favorite action. The row has no
+menu, whose items are **Edit Tag…**, **Export Articles…**, and the favorite action. The row has no
 actions button, and its count stays visible. The favorite action reads **Add
 to Favorites…** or **Move in Favorites…** by whether the favorite exists.
 Feed, Topic, Site, and History rows use the same kind of menu. Closing the menu

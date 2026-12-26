@@ -130,7 +130,7 @@ pub(crate) struct TagSelection {
 impl TagSnapshot {
     /// The Tag that `id` selects, or `None` when it is being deleted or is not in the
     /// registry. While a merge is unfinished, its losing ID selects the survivor.
-    pub(crate) fn selected(&self, id: &str) -> Option<&Tag> {
+    pub fn selected(&self, id: &str) -> Option<&Tag> {
         let id = self
             .merging
             .iter()
@@ -693,6 +693,12 @@ pub struct TagResolver {
     deleting_names: HashMap<String, String>,
 }
 impl TagResolver {
+    /// The Tag ID that `label` names. The outer `None` means that no Tag has the name,
+    /// and the inner one that the Tag is being deleted.
+    pub(crate) fn lookup(&self, label: &str) -> Option<Option<&str>> {
+        self.names.get(&key(label)).map(Option::as_deref)
+    }
+
     pub(crate) fn matches_all(&self, labels: &[String], selected: &[String]) -> bool {
         if selected.is_empty() {
             return true;

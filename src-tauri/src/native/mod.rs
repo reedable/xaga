@@ -1,5 +1,6 @@
-//! Native-only orchestration: operations reachable from the app shell (menu),
-//! never exposed on the webview invoke surface.
+//! Native-only orchestration: operations that act on a file the user picks in a
+//! native dialog. The app shell (menu) starts most of them. A command can start one
+//! too, but it never passes or receives the path.
 //!
 //! These take ambient authority (a filesystem path) that must not come from the
 //! renderer. Each `*_dialog` helper opens the file dialog on the Rust side and
@@ -103,7 +104,8 @@ pub(crate) fn import_bookmarks_dialog(app: &AppHandle) {
             };
             tauri::async_runtime::spawn(async move {
                 let state = app.state::<AppState>();
-                let outcome = match bookmarks::import_bookmarks(state.inner(), &path).await {
+                let emit = |event| crate::events::emit_domain(&app, event);
+                let outcome = match bookmarks::import_bookmarks(state.inner(), &path, emit).await {
                     Ok(result) => crate::events::Outcome {
                         result: Some(result),
                         error: None,
@@ -138,6 +140,38 @@ pub(crate) fn export_bookmarks_dialog(app: &AppHandle) {
                     .err();
                 if let Some(ref e) = error {
                     log::warn!("export_bookmarks: {}", e.code());
+                }
+                crate::events::emit_app(
+                    &app,
+                    crate::events::AppEvent::BookmarksExported(crate::events::Outcome {
+                        result: None,
+                        error: error
+                            .as_ref()
+                            .map(crate::error::AppError::import_export_error),
+                    }),
+                );
+            });
+        });
+}
+
+/// Exports the articles of one Tag. `tag_name` only suggests the file name.
+pub(crate) fn export_tagged_articles_dialog(app: &AppHandle, tag_id: String, tag_name: &str) {
+    let app = app.clone();
+    app.dialog()
+        .file()
+        .add_filter("Bookmarks", &["html"])
+        .set_file_name(bookmarks::tag_file_name(tag_name))
+        .save_file(move |picked| {
+            let Some(path) = picked_path(picked) else {
+                return;
+            };
+            tauri::async_runtime::spawn(async move {
+                let state = app.state::<AppState>();
+                let error = bookmarks::export_tagged_articles(state.inner(), &tag_id, &path)
+                    .await
+                    .err();
+                if let Some(ref e) = error {
+                    log::warn!("export_tagged_articles: {}", e.code());
                 }
                 crate::events::emit_app(
                     &app,

@@ -458,6 +458,7 @@ async fn bookmark_racing_feed_create_keeps_the_color() {
             None,
             None,
             None,
+            Vec::new(),
         )
         .await
     });
