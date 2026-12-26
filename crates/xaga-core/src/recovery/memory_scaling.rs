@@ -10,6 +10,7 @@
 //! - `walk` runs the scan alone and drops each record: what the scan itself retains.
 //! - `chunked` passes records through a bounded channel to a task that writes each batch
 //!   and drops it. It models only the row stage of the bounded designs, not the vectors.
+//!   `XAGA_REINDEX_BATCH` sets the rows in a batch and the size of the channel.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -26,7 +27,6 @@ use crate::embeddings::{
 };
 use crate::library_writer::LibraryWriter;
 
-const BATCH: usize = 1024;
 const MIB: f64 = 1024.0 * 1024.0;
 
 fn setting(name: &str, default: usize) -> usize {
@@ -193,11 +193,11 @@ impl RepairSink for ChunkedSink {
     }
 }
 
-async fn write_rows(db: EmbeddingsDb, rows: flume::Receiver<EmbeddingEntry>) {
-    let mut batch = Vec::with_capacity(BATCH);
+async fn write_rows(db: EmbeddingsDb, rows: flume::Receiver<EmbeddingEntry>, size: usize) {
+    let mut batch = Vec::with_capacity(size);
     while let Ok(row) = rows.recv_async().await {
         batch.push(row);
-        if batch.len() == BATCH {
+        if batch.len() == size {
             db.add_batch(std::mem::take(&mut batch)).await.unwrap();
         }
     }
@@ -276,8 +276,9 @@ async fn fresh_recovery_memory_at_design_scale() {
             assert_eq!(sink.records, entries + topics);
         }
         "chunked" => {
-            let (sender, receiver) = flume::bounded(BATCH);
-            let rows = tokio::spawn(write_rows(db.clone(), receiver));
+            let batch = setting("XAGA_REINDEX_BATCH", 1_024);
+            let (sender, receiver) = flume::bounded(batch);
+            let rows = tokio::spawn(write_rows(db.clone(), receiver, batch));
             let mut sink = ChunkedSink {
                 rows: sender,
                 records: 0,
