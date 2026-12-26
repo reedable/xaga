@@ -37,6 +37,8 @@ fn row(i: usize) -> EmbeddingEntry {
         entities: vec![],
         feeds: vec![],
         feed_details: None,
+        imported_at: String::new(),
+        has_comment: false,
         is_unread: true,
         is_favorite: false,
         is_trashed: false,
@@ -405,5 +407,100 @@ async fn read_handle_at_design_scale() {
     );
     for (label, (count, message)) in &seen.errors {
         println!("ERROR {label} count={count} first={message}");
+    }
+}
+
+/// SPIKE: the reads of a launch, together, while the startup compaction runs, on clones of
+/// the index in `XAGA_SPIKE_DIR`. Each case first replaces some rows, as a session would.
+#[tokio::test(flavor = "multi_thread", worker_threads = 10)]
+#[ignore = "spike reproduction"]
+async fn spike_first_list_during_startup_compaction() {
+    use crate::query::entities::list_all_entities;
+    use crate::types::EntityFilter::All;
+    let source = std::env::var("XAGA_SPIKE_DIR").unwrap();
+    fn clone_dir(from: &Path) -> tempfile::TempDir {
+        let to = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new("cp")
+            .arg("-Rc")
+            .arg(format!("{}/.", from.display()))
+            .arg(to.path())
+            .status();
+        assert!(status.unwrap().success());
+        to
+    }
+    for changed in [1usize, 20, 80] {
+        let fixture = clone_dir(Path::new(&source));
+        let db = EmbeddingsDb::open(fixture.path()).await.unwrap();
+        let ids: Vec<String> = db.unread_ids().await.unwrap().into_iter().collect();
+        for id in ids.iter().take(changed) {
+            let entry = db.get_entry(id).await.unwrap().unwrap();
+            db.upsert(entry).await.unwrap();
+        }
+        drop(db);
+        let probe = clone_dir(fixture.path());
+        let db = EmbeddingsDb::open(probe.path()).await.unwrap();
+        let started = Instant::now();
+        let rows = list_all_entities(&db, All).await.unwrap().len();
+        let list_time = started.elapsed();
+        let started = Instant::now();
+        db.compact().await.unwrap();
+        let compact_time = started.elapsed();
+        drop(db);
+        let (mut runs, mut list_failed, mut other_failed) = ([0; 12], [0; 12], [0; 12]);
+        let mut second_launch_failed = 0;
+        let mut message = String::new();
+        let deadline = Instant::now() + Duration::from_secs(16);
+        for attempt in 0.. {
+            if Instant::now() > deadline {
+                break;
+            }
+            let step = attempt % 12;
+            let dir = clone_dir(fixture.path());
+            for launch in 0..2 {
+                let service = EmbeddingsDb::open(dir.path()).await.unwrap();
+                let reader = service.clone();
+                let compaction = tokio::spawn(async move { service.compact().await });
+                tokio::time::sleep(compact_time * step as u32 / 10).await;
+                let others: Vec<_> = (0..8)
+                    .map(|i| {
+                        let db = reader.clone();
+                        tokio::spawn(async move {
+                            db.reload().await?;
+                            match i % 3 {
+                                0 => db.all_entities_counts().await.map(drop),
+                                1 => db.unread_ids().await.map(drop),
+                                _ => db.saved_ids().await.map(drop),
+                            }
+                        })
+                    })
+                    .collect();
+                let list = async {
+                    reader.reload().await?;
+                    list_all_entities(&reader, All)
+                        .await
+                        .map_err(|error| EmbeddingsError::LanceDb(error.to_string()))
+                }
+                .await;
+                for other in others {
+                    other_failed[step] += usize::from(other.await.unwrap().is_err());
+                }
+                compaction.await.unwrap().unwrap();
+                if let Err(error) = list {
+                    message = error.to_string();
+                    if launch == 0 {
+                        list_failed[step] += 1;
+                    } else {
+                        second_launch_failed += 1;
+                    }
+                    reader.reload().await.unwrap();
+                    assert_eq!(list_all_entities(&reader, All).await.unwrap().len(), rows);
+                }
+            }
+            runs[step] += 1;
+        }
+        println!(
+            "SPIKE changed={changed} rows={rows} list={list_time:?} compact={compact_time:?} runs={runs:?} list_failed={list_failed:?} second_launch_failed={second_launch_failed} other_failed={other_failed:?} error={}",
+            message.chars().take(400).collect::<String>()
+        );
     }
 }

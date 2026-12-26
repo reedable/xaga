@@ -23,12 +23,12 @@
 
 ## UI copy
 
-Distinguish operations as well as nouns. [Destructive actions](../interface/destructive_actions.md)
-defines Delete, Remove, Move, Clear, Merge, and Update. Removing a favorite does not delete its
-destination. Removing a tag from one article does not delete the tag definition.
-Saved includes tagged, bookmarked, and annotated articles, plus annotations as
-independent results within the current list. Name the specific Xaga object the
-action changes.
+Distinguish operations as well as nouns. [Destructive
+actions](../interface/destructive_actions.md) defines Delete, Remove, Move,
+Clear, Merge, and Update. Removing a favorite does not delete its destination.
+Removing a tag from one article does not delete the tag definition. Saved includes tagged, bookmarked,
+commented, and annotated articles, plus annotations as independent results
+within the current list. Name the specific Xaga object the action changes.
 
 Capitalization follows the shared
 [writing style](https://github.com/reedable/reedable/blob/main/docs/writing/writing-style.md#capitalization):

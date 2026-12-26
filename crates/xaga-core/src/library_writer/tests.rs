@@ -457,8 +457,9 @@ async fn bookmark_racing_feed_create_keeps_the_color() {
             None,
             None,
             None,
-            None,
+            Some("blue".into()),
             Vec::new(),
+            "2026-12-26T00:00:00Z".into(),
         )
         .await
     });

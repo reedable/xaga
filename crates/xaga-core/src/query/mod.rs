@@ -7,6 +7,7 @@
 pub mod entities;
 pub mod filter;
 pub mod history;
+pub mod imported;
 pub mod library_filter;
 pub mod sites;
 pub mod tags;

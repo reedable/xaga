@@ -44,8 +44,10 @@ assigned to scheduling tiers.
 - **Bookmark import saves first, then indexes in batches.** After
   `import_bookmarks` has saved every bookmark file, new Entries queue through
   `enqueue_entries` as Interactive `UpsertBatch` jobs, with each embedding
-  following at Regular priority. Existing Entries that only received a color and
-  tags queue as `SyncStateBatch`, one batch at a time, copying the saved color. Each
+  following at Regular priority. Existing Entries that only received a color,
+  tags and an import date queue as `SyncStateBatch`, one batch at a time, copying the
+  saved color and date. The import reports its result after the index has them, so that
+  an open Imported list can read again. Each
   tag that such an Entry gained queues before its batch as `SetEntryTag`, because the
   service must remember it over an earlier removal of the same tag. Their
   files stay authoritative, and recovery repairs the index after an interruption.
@@ -62,7 +64,7 @@ message does to the row decides what it carries and what it may write.
 | ---------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------- |
 | Creates or replaces a projection   | The object the producer saved or read     | `Upsert`, `UpsertBatch`, `SyncAnnotations`                                        |
 | Completes a vector                 | The object whose text is embedded         | `Embed`                                                                           |
-| Applies one change                 | The identity and the new value            | `SyncState`, `SyncBookmark`, `SetEntryTag`, `SetAnnotationTag`                    |
+| Applies one change                 | The identity and the new value            | `SyncState`, `SyncBookmark`, `SyncComment`, `SetEntryTag`, `SetAnnotationTag`     |
 | Copies what is saved now           | The identity; the consumer reads the file | `UpsertSavedEntry`, `UpsertSavedTopic`, `SyncStateBatch`, `ReconcileArticleTrash` |
 | Sets a complete membership         | The owner and every member                | `SetFeedMembers`, `ReconcileFeedMembers`                                          |
 | Deletes or continues a tag process | The identity                              | `Delete`, `DeleteBatch`, `DeleteTag`, `ContinueTagConversion`                     |

@@ -96,14 +96,16 @@ pub(crate) type TagChange<'a> = &'a (dyn Fn(&[String]) -> Vec<String> + Sync);
 pub(crate) type ListChange<'a> = &'a (dyn Fn(&str, &[String]) -> Vec<String> + Sync);
 
 /// New values for the columns an update changes. Every other column keeps its
-/// value. Whenever `color` or `tags` changes, the row's `is_saved` is derived again,
+/// value. Whenever `color`, `tags` or `has_comment` changes, the row's `is_saved` is derived again,
 /// in the same commit.
 #[derive(Default)]
 pub(crate) struct RowUpdate<'a> {
     pub(crate) is_unread: Option<bool>,
     pub(crate) is_favorite: Option<bool>,
     pub(crate) is_trashed: Option<bool>,
+    pub(crate) has_comment: Option<bool>,
     pub(crate) color: Option<&'a str>,
+    pub(crate) imported_at: Option<&'a str>,
     pub(crate) tags: Option<TagChange<'a>>,
     pub(crate) feeds: Option<ListChange<'a>>,
     pub(crate) topics: Option<ListChange<'a>>,
@@ -113,6 +115,7 @@ struct Current {
     id: String,
     kind: Kind,
     color: String,
+    has_comment: bool,
     tags: Vec<String>,
     items: Vec<String>,
     feeds: Vec<String>,
@@ -153,10 +156,14 @@ pub(crate) async fn update(
     let schema = table.schema().await?;
     let has_items = schema.field_with_name("items").is_ok();
     let has_saved = schema.field_with_name("is_saved").is_ok();
-    let derive_saved = has_saved && (update.color.is_some() || update.tags.is_some());
+    let derive_saved = has_saved
+        && (update.color.is_some() || update.tags.is_some() || update.has_comment.is_some());
     let mut columns = vec!["id", "kind", "color", "tags"];
     if has_items {
         columns.push("items");
+    }
+    if schema.field_with_name("has_comment").is_ok() {
+        columns.push("has_comment");
     }
     if update.feeds.is_some() {
         columns.push("feeds");
@@ -188,6 +195,9 @@ pub(crate) async fn update(
         let items = batch
             .column_by_name("items")
             .and_then(|column| column.as_any().downcast_ref::<ListArray>());
+        let commented = batch
+            .column_by_name("has_comment")
+            .and_then(|column| column.as_any().downcast_ref::<BooleanArray>());
         let feeds = batch
             .column_by_name("feeds")
             .and_then(|column| column.as_any().downcast_ref::<ListArray>());
@@ -202,6 +212,8 @@ pub(crate) async fn update(
                 id: ids.value(row).to_owned(),
                 kind: strings(kinds, row).parse().unwrap_or(Kind::Entry),
                 color: strings(colors, row),
+                has_comment: commented
+                    .is_some_and(|values| values.is_valid(row) && values.value(row)),
                 tags: list(tags, row),
                 items: list(items, row),
                 feeds: list(feeds, row),
@@ -252,11 +264,16 @@ async fn merge(
         ("is_unread", update.is_unread),
         (super::schema::FAVORITE_COLUMN, update.is_favorite),
         ("is_trashed", update.is_trashed),
+        ("has_comment", update.has_comment),
     ] {
         if let Some(value) = value {
             fields.push(field(name)?);
             arrays.push(Arc::new(BooleanArray::from(vec![value; rows.len()])));
         }
+    }
+    if let Some(imported_at) = update.imported_at {
+        fields.push(field("imported_at")?);
+        arrays.push(Arc::new(StringArray::from(vec![imported_at; rows.len()])));
     }
     if update.color.is_some() {
         fields.push(field("color")?);
@@ -312,7 +329,8 @@ async fn merge(
                 .zip(&new_colors)
                 .zip(&new_tags)
                 .map(|((row, color), tags)| {
-                    crate::saved::row_is_saved(row.kind, color, tags, &row.items)
+                    let has_comment = update.has_comment.unwrap_or(row.has_comment);
+                    crate::saved::row_is_saved(row.kind, color, has_comment, tags, &row.items)
                 })
                 .collect::<Vec<_>>(),
         )));

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import {
   groupByLocalDay,
-  groupByVisitDay,
+  groupByListedDay,
   isDateOrdered,
   undatedLabel,
 } from "./dateGroups";
@@ -59,7 +59,7 @@ it("names today and yesterday, then uses calendar dates, for visits", () => {
     at(2026, 11, 31, 0),
     at(2026, 11, 30, 23, 59),
   ];
-  const groups = groupByVisitDay(
+  const groups = groupByListedDay(
     rows,
     (row) => row.toISOString(),
     firstOfYear
@@ -72,5 +72,5 @@ it("names today and yesterday, then uses calendar dates, for visits", () => {
 
 it("leaves rows ungrouped until every one has a visit", () => {
   const visits = ["2026-12-21T12:00:00Z", undefined];
-  expect(groupByVisitDay(visits, (row) => row, now)).toBeUndefined();
+  expect(groupByListedDay(visits, (row) => row, now)).toBeUndefined();
 });

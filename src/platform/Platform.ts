@@ -32,6 +32,7 @@ import type {
   HtmlReaderView,
   ImportOutcome,
   BookmarkImportOutcome,
+  ImportedEntry,
   ExportOutcome,
   ManagedEntity,
   ListEntity,
@@ -332,6 +333,11 @@ export interface Platform {
   readArticleScope(signal: AbortSignal, id: string): Promise<Article>;
   /** Usable author names the saved Feeds hold for the article, in source order. */
   readArticleAuthors(signal: AbortSignal, id: string): Promise<string[]>;
+  /** Imported articles outside Trash, latest import first. */
+  listImportedEntries(
+    signal: AbortSignal,
+    filter: CollectionFilter
+  ): Promise<ImportedEntry[]>;
   listTrashedEntries(signal: AbortSignal): Promise<Entry[]>;
   setArticleTrashed(id: string, trashed: boolean): Promise<Article>;
   emptyTrash(ids: string[]): Promise<string[]>;
@@ -496,6 +502,7 @@ export interface Platform {
     callback: (isLibraryReadOnly: boolean) => void
   ): Promise<UnlistenFn>;
   onUnreadChanged(callback: (entries: Entry[]) => void): Promise<UnlistenFn>;
+  /** An article's bookmark color, or whether the article has a comment, changed. */
   onBookmarkChanged(callback: (entry: Entry) => void): Promise<UnlistenFn>;
   onAnnotationChanged(
     callback: (entity: ListEntity) => void

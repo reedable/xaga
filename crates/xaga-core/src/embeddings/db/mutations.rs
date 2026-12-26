@@ -161,6 +161,38 @@ impl EmbeddingsDb {
         .await
     }
 
+    /// Sets the import date on the existing Entry rows for `ids` in one commit.
+    pub(crate) async fn set_import_date_batch(
+        &self,
+        ids: &[String],
+        imported_at: &str,
+    ) -> Result<(), EmbeddingsError> {
+        self.set_entry_columns(
+            ids,
+            &rows::RowUpdate {
+                imported_at: Some(imported_at),
+                ..Default::default()
+            },
+        )
+        .await
+    }
+
+    /// Records whether the existing Entry rows for `ids` have a comment, in one commit.
+    pub(crate) async fn set_comment_batch(
+        &self,
+        ids: &[String],
+        has_comment: bool,
+    ) -> Result<(), EmbeddingsError> {
+        self.set_entry_columns(
+            ids,
+            &rows::RowUpdate {
+                has_comment: Some(has_comment),
+                ..Default::default()
+            },
+        )
+        .await
+    }
+
     async fn set_entry_columns(
         &self,
         ids: &[String],

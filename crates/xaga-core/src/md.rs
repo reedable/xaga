@@ -174,7 +174,7 @@ pub(crate) fn md_to_topic(md: Markdown) -> Topic {
 pub(crate) fn md_to_article(mut md: Markdown) -> Article {
     let content = std::mem::take(&mut md.body);
     let favicon = md.fm.favicon.take();
-    let note = md.fm.note.take();
+    let note = md.fm.note.clone();
     let (meta, mut annotations) = md_to_entry_with_annotations(md);
 
     for annotation in &mut annotations {
@@ -192,6 +192,7 @@ pub(crate) fn md_to_article(mut md: Markdown) -> Article {
 
 /// Converts .md storage format to Entry domain object
 pub(crate) fn md_to_entry(md: Markdown) -> Entry {
+    let has_comment = md.fm.has_comment();
     let is_unread = md.fm.is_unread.unwrap_or(false);
     let id = md.fm.id.unwrap_or(md.id);
     let resource_reference = md
@@ -209,6 +210,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
         resource_reference,
         tag_ids: Default::default(),
         is_trashed: false,
+        has_comment: Some(has_comment),
         has_annotations: Some(!md.fm.annotations.is_empty()),
         id,
         url: md.fm.source,
@@ -220,6 +222,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
         is_unread,
         is_favorite: false,
         color: md.fm.color,
+        imported_at: md.fm.imported_at,
         tags: crate::domain::TagValues::Known(md.fm.tags),
     }
 }
@@ -242,6 +245,7 @@ pub struct Frontmatter {
     pub created_at: String,
     pub published_at: Option<String>,
     pub updated_at: Option<String>,
+    pub imported_at: Option<String>,
     pub summary: Option<String>,
     pub note: Option<String>,
     pub annotations: Vec<Annotation>,
@@ -251,6 +255,13 @@ pub struct Frontmatter {
     pub color: Option<String>,
     pub favicon: Option<String>,
     pub entities: Vec<Reference>,
+}
+
+impl Frontmatter {
+    /// Whether the document has a whole-article comment.
+    pub(crate) fn has_comment(&self) -> bool {
+        self.note.as_deref().is_some_and(|note| !note.is_empty())
+    }
 }
 
 /// Parses only the header fields from a `---`-delimited document.
@@ -325,6 +336,8 @@ struct FrontmatterRaw {
     published: Option<String>,
     #[serde(default)]
     updated: Option<String>,
+    #[serde(default)]
+    imported: Option<String>,
     #[serde(default)]
     summary: Option<String>,
     #[serde(default)]
@@ -518,6 +531,7 @@ pub(crate) fn parse_document_with_diagnostic(
             created_at: fm.created,
             published_at: fm.published,
             updated_at: fm.updated,
+            imported_at: fm.imported,
             summary: fm.summary,
             note: fm.note,
             annotations: fm.annotations.into_iter().map(Into::into).collect(),

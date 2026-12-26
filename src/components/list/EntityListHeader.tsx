@@ -13,7 +13,7 @@ import {
 } from "@mui/material";
 import { useLayoutMotion } from "../../hooks/useLayoutMotion";
 import { IconButton } from "../controls/IconButton";
-import { SHORTCUTS, TRASH } from "../../Shortcuts";
+import { ALL_ENTITIES, IMPORTED, SHORTCUTS, TRASH } from "../../Shortcuts";
 import { isEntry, isTopic } from "../../types";
 import cx from "../../utils/cx";
 import MissingFavoritesButton from "../sidebar/MissingFavoritesButton";
@@ -28,6 +28,7 @@ import {
   ArticleIcon,
   FeedIcon,
   HistoryIcon,
+  ImportedIcon,
   MissingIcon,
   SiteIcon,
   TagIcon,
@@ -61,6 +62,12 @@ type HeaderProps = {
   setHeaderOpen: (open: boolean) => void;
   headerValues: string[];
   handleCollectionChange: (event: SelectChangeEvent<string[]>) => void;
+};
+
+const shortcutIcons = {
+  [ALL_ENTITIES.id]: AllItemsIcon,
+  [IMPORTED.id]: ImportedIcon,
+  [TRASH.id]: TrashIcon,
 };
 
 export function EntityListHeader({
@@ -270,7 +277,7 @@ export function EntityListHeader({
             >
               {SHORTCUTS.map((s) => (
                 <MenuItem key={s.id} value={s.id}>
-                  {withIcon(s.id === TRASH.id ? TrashIcon : AllItemsIcon)}
+                  {withIcon(shortcutIcons[s.id])}
                   <span>{s.title}</span>
                 </MenuItem>
               ))}

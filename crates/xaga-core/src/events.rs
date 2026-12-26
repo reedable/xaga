@@ -27,7 +27,7 @@ pub enum DomainEvent {
     TagCreated(crate::tags::Tag),
     /// An entry's unread state changed.
     UnreadChanged(Vec<Entry>),
-    /// An entry's bookmark state (or color) changed.
+    /// An entry's bookmark color, or whether the entry has a comment, changed.
     BookmarkChanged(Entry),
     FavoritesOrganized(crate::favorites::FavoriteEdit),
     /// A Smart Folder definition was created, edited, or removed.

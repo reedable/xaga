@@ -561,10 +561,11 @@ pub async fn clear_webview_history(app: AppHandle) -> Result<(), AppError> {
 
 /// Store an article or passage comment. Only passage comments enter the annotation index.
 #[tauri::command]
-pub(crate) async fn set_article_note(
+pub(crate) async fn set_article_note<R: tauri::Runtime>(
     id: String,
     annotation_id: Option<String>,
     note: Option<String>,
+    app: AppHandle<R>,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let writer = crate::commands::require_writer(&state)?;
@@ -587,10 +588,30 @@ pub(crate) async fn set_article_note(
         );
         return Ok(article);
     }
-    writer
-        .set_article_note(xaga_core::library_writer::Tier::Interactive, id, note)
+    let article = writer
+        .set_article_note(
+            xaga_core::library_writer::Tier::Interactive,
+            id.clone(),
+            note,
+        )
         .await
-        .map_err(AppError::from)
+        .map_err(AppError::from)?;
+    // A comment makes the article Saved.
+    if state.document_indexing() {
+        state.enqueue(
+            Tier::Interactive,
+            Message::SyncComment {
+                id,
+                has_comment: article.note.as_deref().is_some_and(|note| !note.is_empty()),
+            },
+        );
+    } else {
+        crate::events::emit_domain(
+            &app,
+            xaga_core::events::DomainEvent::BookmarkChanged(article.meta.clone()),
+        );
+    }
+    Ok(article)
 }
 
 #[cfg(test)]

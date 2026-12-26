@@ -49,7 +49,7 @@ import { useSites } from "../../hooks/useSites";
 import { useTopics } from "../../hooks/useTopics";
 import { usePlatform } from "../../platform/Platform";
 import { useTags } from "../../providers/TagsContext";
-import { ALL_ENTITIES, SHORTCUTS, TRASH } from "../../Shortcuts";
+import { ALL_ENTITIES, IMPORTED, SHORTCUTS, TRASH } from "../../Shortcuts";
 import { emptySite } from "../../sites";
 import {
   isEntry,
@@ -339,6 +339,14 @@ export function useEntityListData({
   const [visits, setVisits] = useState<ReadonlyMap<string, VisitedEntry>>(
     new Map()
   );
+  const [importDates, setImportDates] = useState<ReadonlyMap<string, string>>(
+    new Map()
+  );
+  /** When the import that lists an article in Imported was made. */
+  const findImportedAt = useCallback(
+    (entryId: string) => importDates.get(entryId),
+    [importDates]
+  );
   const findSavedVisitView = savedHistory?.findVisitView;
   /** When the visit that lists an article in this History Collection was made. */
   const findVisitedAt = useCallback(
@@ -626,6 +634,18 @@ export function useEntityListData({
               entities: startupView ? historyEntries : undefined,
             });
           }
+        } else if (selectedList.id === IMPORTED.id) {
+          const imported = await platform.listImportedEntries(signal, filter);
+          if (!signal.aborted && request === listRequestRef.current)
+            setImportDates(
+              new Map(
+                imported.map(({ entry, importedAt }) => [entry.id, importedAt])
+              )
+            );
+          commit(
+            imported.map(({ entry }) => entry),
+            { kind: "imported" }
+          );
         } else if (selectedList.id === TRASH.id) {
           commit(await platform.listTrashedEntries(signal), {
             kind: "trash",
@@ -778,6 +798,16 @@ export function useEntityListData({
       void subscription.then((dispose) => dispose()).catch(pushError);
     };
   }, [historyPeriod, platform, pushError, requestEntities, selectedScope]);
+
+  useEffect(() => {
+    if (selectedScope.id !== IMPORTED.id) return;
+    const subscription = platform.onBookmarksImported(() => {
+      void requestEntities(selectedScope);
+    });
+    return () => {
+      void subscription.then((dispose) => dispose()).catch(pushError);
+    };
+  }, [platform, pushError, requestEntities, selectedScope]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshRevision((revision) => revision + 1);
@@ -1063,6 +1093,7 @@ export function useEntityListData({
     historyPeriod,
     findVisitedAt,
     findVisitView,
+    findImportedAt,
     historyOptions,
     filter,
     tags,

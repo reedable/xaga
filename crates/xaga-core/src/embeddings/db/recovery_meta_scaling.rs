@@ -181,6 +181,8 @@ fn fixture_row(i: usize) -> EmbeddingEntry {
             vec![]
         },
         feed_details: None,
+        imported_at: String::new(),
+        has_comment: false,
         is_unread: is_entry && i.is_multiple_of(2),
         is_favorite: false,
         is_trashed: false,

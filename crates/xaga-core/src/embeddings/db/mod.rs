@@ -120,9 +120,14 @@ pub struct EmbeddingEntry {
     /// For Feed rows: what the Feed list needs beside the other columns. `None` until a
     /// Feed write or recovery fills it.
     pub feed_details: Option<FeedDetails>,
+    /// For Entry rows: when the latest bookmark import listed the article. Empty when
+    /// none did.
+    pub imported_at: String,
     pub is_unread: bool,
     pub is_favorite: bool,
     pub is_trashed: bool,
+    /// For Entry rows: whether the article has a comment. Its text is not indexed.
+    pub has_comment: bool,
     /// `None` until the embedding is computed (row may be inserted before embedding).
     pub vector: Option<Vec<f32>>,
 }

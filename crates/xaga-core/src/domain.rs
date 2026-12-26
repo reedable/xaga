@@ -202,6 +202,9 @@ impl From<&Reference> for Kind {
 pub struct Entry {
     pub is_trashed: bool,
     pub resource_reference: ResourceReference,
+    /// Whether the article has a comment of its own, as opposed to one on an annotation.
+    /// None when the source cannot report it.
+    pub(crate) has_comment: Option<bool>,
     /// None when the source cannot report whether the article has annotations.
     pub(crate) has_annotations: Option<bool>,
     /// Readable file labels; an empty list explicitly carries no assignments.
@@ -218,6 +221,9 @@ pub struct Entry {
     pub is_favorite: bool,
     /// The bookmark color (from `Colorable`); `None` when uncolored.
     pub color: Option<String>,
+    /// When the latest bookmark import listed the article. `None` when none did, and in
+    /// entries built from the index's summary columns.
+    pub imported_at: Option<String>,
 }
 
 /// Tag names or IDs carried in an entity snapshot.
@@ -673,8 +679,10 @@ mod effective_date_tests {
     fn entry(updated: Option<&str>, published: Option<&str>, created: &str) -> Entry {
         Entry {
             resource_reference: Default::default(),
+            imported_at: None,
             tag_ids: Default::default(),
             is_trashed: false,
+            has_comment: None,
             has_annotations: None,
             id: "entry".into(),
             url: "https://example.org".into(),

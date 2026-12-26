@@ -73,8 +73,8 @@ choice.
 library. Indexing is on by default, uses computation, and makes browsing faster.
 You can change the setting with or without the search model installed.
 
-With indexing off, you can browse saved articles in **All Items**, Feeds, **Trash**,
-and **History** when enabled. You can also use the list's text **Filter**. Xaga reads saved files directly, which can take
+With indexing off, you can browse saved articles in **All Items**, **Imported**, Feeds,
+**Trash**, and **History** when enabled. You can also use the list's text **Filter**. Xaga reads saved files directly, which can take
 longer. Text Search, Topics, Sites, Tags, Favorites, the Inspector, and unread
 counts are unavailable. If your current view is unavailable, Xaga opens
 **All Items**. Ordinary library changes still save. Xaga keeps the saved data and
@@ -221,7 +221,8 @@ the current year, and stays at the top of the list until the next day's heading
 replaces it. Items without a usable date appear last under **Undated**. Sorting
 a Topic by **Most Relevant** removes the headings, and sorting it by **Most
 Recent** restores them. **History** Collections use the day you last
-[visited each article](#revisit-articles-with-history). Trash and an article's
+[visited each article](#revisit-articles-with-history), and **Imported** uses the day you
+last imported it. Trash and an article's
 own list have no headings. Screen readers announce each date heading in
 reading order, and keyboard focus moves between items only.
 
@@ -315,7 +316,7 @@ buttons. The green button leaves full screen.
 2. Choose a color. For example, choose blue for something you want to revisit.
 3. Choose **All Items**, then [**Saved**](#filter-collections-and-items) at the top
    of the sidebar, to find your bookmark. Saved shows
-   articles and PDFs you tagged, bookmarked, or annotated, along with their
+   articles and PDFs you tagged, bookmarked, commented on, or annotated, along with their
    annotations as separate rows.
 
 <picture>
@@ -328,11 +329,12 @@ bookmark, click the trash can, then **Delete Bookmark**. The article or PDF and 
 comment stay in your library. For a PDF open in your default viewer, use the
 toolbar in Xaga. Some legacy PDFs open without these controls.
 
-To add a whole-article comment, type in the comment field (**Add a comment**) in the same pop-up. You can
-do this before choosing a bookmark color. Xaga saves when you leave the field or
-close the pop-up. Clear the field to remove the comment, or press Esc while
-editing to restore its opening value. In a read-only library, you can view
-saved comments and colors.
+To add a whole-article comment, type in the comment field (**Add a comment**) in
+the same pop-up. You can do this before choosing a bookmark color. Xaga saves
+when you leave the field or close the pop-up. Clear the field to remove the
+comment, or press Esc while editing to restore its opening value. An article or
+PDF with a comment is under [**Saved**](#filter-collections-and-items), even
+without a color. In a read-only library, you can view saved comments and colors.
 
 ## Keep a passage and a comment
 
@@ -454,8 +456,20 @@ read, the file was saved without them.
 When you import, Xaga uses the tags you already have and creates the others. An
 article that is already in the library gains the tags in the file and keeps its other
 tags, title, summary, comment, and annotations. If the file has a bookmark color for
-it, that color replaces the current one. An article that has tags but no color is not
-bookmarked. One that has neither gets a Blue bookmark.
+it, that color replaces the current one. Otherwise its bookmark stays as it is, and a
+new article gets no bookmark.
+
+### Find what you imported
+
+Choose **Imported**, between **All Items** and **Trash**, to see every article from the
+bookmarks files you imported, including those that were already in your library. The
+latest import comes first, under the day you made it. An article that you import again
+moves to the latest import and is listed once. Moving an article to **Trash** removes it
+from **Imported**, and restoring it lists it again.
+
+Importing an article does not make it **Saved**. Tag, bookmark, or annotate the ones you
+want to find there. Articles that you imported before Xaga 0.34 are not listed, and keep
+the Blue bookmark that Xaga gave them.
 
 You can also import a bookmarks file from another app. Xaga reads tags that Firefox
 exports. As in Firefox, a comma separates two tags, so a tag named “Smith, J” arrives
@@ -466,7 +480,7 @@ as two tags, “Smith” and “J”.
 When your window is too short for the section headers and their contents, a
 **Collection list** dropdown appears below **Trash**. Choose Favorites,
 Topics, Feeds, Sites, Tags, or History from the lists available in your library.
-The list scrolls while All Items, Trash, and the selector stay visible. Section
+The list scrolls while All Items, Imported, Trash, and the selector stay visible. Section
 headers and their numbers of matches are hidden in this layout.
 
 <picture>
@@ -486,11 +500,11 @@ unless you choose another list.
 Choose **All**, **Unread**, or **Saved** at the top of the sidebar, above
 **All Items**. Your choice applies to the sidebar and to the open list together:
 
-| Choice     | Sidebar collections                                              | Open list                                                                     |
-| ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| **All**    | Every collection, by name, with its article count                | Every item                                                                    |
-| **Unread** | Those with unread articles, most unread first, with their counts | Articles you have not read                                                    |
-| **Saved**  | Those with saved items, most saved first, with their counts      | Articles and PDFs you tagged, bookmarked, or annotated, and their annotations |
+| Choice     | Sidebar collections                                              | Open list                                                                                   |
+| ---------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **All**    | Every collection, by name, with its article count                | Every item                                                                                  |
+| **Unread** | Those with unread articles, most unread first, with their counts | Articles you have not read                                                                  |
+| **Saved**  | Those with saved items, most saved first, with their counts      | Articles and PDFs you tagged, bookmarked, commented on, or annotated, and their annotations |
 
 Under **All**, **All Items** shows how many articles your library holds, read and
 unread, without annotations or items in Trash. It shows 0 for an empty library, and
@@ -513,7 +527,7 @@ with the same count are listed by name, and History keeps its order. Under
 **Favorites** and inside each folder, favorites are listed before folders, so
 opening a folder does not push them out of view. A favorite
 folder shows the total for the favorites inside it, and is hidden when none of them
-match. **All Items**, **Trash**, and article favorites always stay available. If a
+match. **All Items**, **Imported**, **Trash**, and article favorites always stay available. If a
 collection stops matching while you have it open, its list and the reading pane stay
 open. Selecting another collection keeps your choice.
 

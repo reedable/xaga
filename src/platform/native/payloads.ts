@@ -494,6 +494,17 @@ export const VisitedEntriesSchema = z.array(
       articleView: article_view,
     }))
 );
+export const ImportedEntriesSchema = z.array(
+  z
+    .object({
+      entry: EntrySchema.transform(toEntry),
+      imported_at: z.string(),
+    })
+    .transform(({ entry, imported_at }) => ({
+      entry,
+      importedAt: imported_at,
+    }))
+);
 export const ListEntitiesSchema = z.array(
   ListEntitySchema.transform(toListEntity)
 );

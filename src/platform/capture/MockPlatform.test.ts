@@ -206,6 +206,11 @@ describe("capture platform", () => {
     await platform.deleteTag("projects", []);
     expect(await platform.readEntryTags(signal(), "garden")).toEqual([]);
     await platform.removeBookmark(signal(), "wood");
+    // Its comment keeps the article Saved without a bookmark.
+    expect(
+      (await platform.listAllEntities(signal(), "saved")).map(({ id }) => id)
+    ).toEqual(["wood"]);
+    await platform.setArticleNote("wood", undefined, "");
     expect(await platform.listAllEntities(signal(), "saved")).toEqual([]);
   });
 

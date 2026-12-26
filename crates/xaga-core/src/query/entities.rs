@@ -359,8 +359,10 @@ mod tests {
         EmbeddedEntry {
             entry: Entry {
                 resource_reference: Default::default(),
+                imported_at: None,
                 tag_ids: Default::default(),
                 is_trashed: false,
+                has_comment: None,
                 has_annotations: None,
                 tags: crate::domain::TagValues::Unknown,
                 id: id.to_string(),
@@ -378,6 +380,28 @@ mod tests {
             similarity,
             reference: String::new(),
         }
+    }
+
+    #[tokio::test]
+    async fn a_commented_article_is_saved_when_listed_from_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let library = directory.path();
+        for (id, note) in [
+            ("commented", "note: Mine\n"),
+            ("empty", "note: ''\n"),
+            ("plain", ""),
+        ] {
+            let path = crate::library::entry_path(library, id);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let raw = format!(
+                "---\nsource: https://example.org/{id}\ntitle: {id}\ncreated: 2026-01-01T00:00:00Z\n{note}---\n"
+            );
+            std::fs::write(path, raw).unwrap();
+        }
+        let saved = list_entities_from_files(library, EntityFilter::Saved, None).await;
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].id, "commented");
+        assert!(saved[0].is_saved);
     }
 
     #[tokio::test]

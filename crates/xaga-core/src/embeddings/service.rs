@@ -88,6 +88,11 @@ pub enum Message {
         color: Option<String>,
         response: tokio::sync::oneshot::Sender<Result<(), EmbeddingsError>>,
     },
+    /// Record whether a saved article has a comment, creating its row when needed.
+    SyncComment {
+        id: String,
+        has_comment: bool,
+    },
     /// Reconcile the index with the Article's current authoritative location.
     ReconcileArticleTrash {
         id: String,
@@ -964,6 +969,19 @@ async fn sync_bookmark(
     sync_saved_entry(library, db, events, id).await
 }
 
+async fn sync_comment(
+    library: &std::path::Path,
+    db: &EmbeddingsDb,
+    events: &Events,
+    id: &str,
+    has_comment: bool,
+) -> Result<(), EmbeddingsError> {
+    if !super::pipeline::apply_comment(db, id, has_comment, &events.bookmarked).await? {
+        sync_saved_entry(library, db, events, id).await?;
+    }
+    Ok(())
+}
+
 // A newly stored PDF may have no row. Publish its saved fields without vector work.
 async fn sync_saved_entry(
     library: &std::path::Path,
@@ -1524,6 +1542,11 @@ async fn handle_job(
             let result = sync_bookmark(writer.library_dir(), db, events, &id, color).await;
             let _ = response.send(result);
         }
+        Message::SyncComment { id, has_comment } => {
+            if let Err(e) = sync_comment(writer.library_dir(), db, events, &id, has_comment).await {
+                log::error!("sync_comment failed: {e}");
+            }
+        }
         Message::ReconcileArticleTrash { id, response } => {
             let result = reconcile_article_trash(writer, db, events, &id)
                 .await
@@ -1936,6 +1959,62 @@ mod pdf_entry_tests {
                 b"%PDF-refreshed"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_comment_updates_saved_and_reports_only_a_first_or_cleared_comment() {
+        let directory = tempfile::tempdir().unwrap();
+        let library = directory.path();
+        let url = "https://example.org/paper";
+        let id = crate::util::url_hash12(url);
+        let token = WriteToken::for_test();
+        pdfs::save(library, url, Some(b"%PDF-original".to_vec()), token)
+            .await
+            .unwrap();
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        let (bookmarked, changes) = flume::unbounded();
+        let events = Events {
+            unread: flume::unbounded().0,
+            bookmarked,
+            annotation: flume::unbounded().0,
+        };
+
+        // The first comment creates the row of a PDF that has none.
+        for (note, reported) in [
+            ("First", Some(true)),
+            ("Edited", None),
+            ("", Some(false)),
+            ("Again", Some(true)),
+        ] {
+            let article = crate::persistence::articles::set_article_note(
+                library,
+                &id,
+                Some(note.into()),
+                token,
+            )
+            .await
+            .unwrap();
+            let has_comment = article.note.is_some();
+            sync_comment(library, &db, &events, &id, has_comment)
+                .await
+                .unwrap();
+            assert_eq!(
+                changes.try_iter().map(|e| e.is_saved()).next(),
+                reported,
+                "{note:?}"
+            );
+            let saved = db.filter_entities(EntityFilter::Saved).await.unwrap();
+            assert_eq!(saved.len(), usize::from(has_comment), "{note:?}");
+        }
+
+        // Removing the bookmark leaves the commented article Saved.
+        for color in [Some("blue".to_owned()), None] {
+            sync_bookmark(library, &db, &events, &id, color)
+                .await
+                .unwrap();
+            assert!(changes.try_recv().unwrap().is_saved());
+        }
+        assert_eq!(db.saved_ids().await.unwrap().len(), 1);
     }
 
     #[tokio::test]
