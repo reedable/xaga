@@ -8,7 +8,7 @@ use std::path::Path;
 
 use crate::embeddings::pipeline::annotation_checksum;
 use crate::embeddings::row::{
-    article_embed_text, checksum, feed_dates_match, feed_embed_text, topic_embed_text,
+    article_embed_text, checksum, feed_dates_match, feed_details, feed_embed_text, topic_embed_text,
 };
 use crate::embeddings::{EmbeddingsDb, EmbeddingsError};
 use crate::fs::WalkOutcome;
@@ -297,12 +297,13 @@ async fn repair_embeddings<S: RepairSink>(
         }
     }
 
-    // Feed dates are independent of vector inputs. Reconcile a missing publisher
+    // Feed dates and details are independent of vector inputs. Reconcile a missing publisher
     // date during recovery as well, since the source cannot restore a prior index time.
-    let feed_dates = db.feed_dates().await?;
+    let feed_rows = db.feed_rows().await?;
 
     let (all_feeds, feeds_outcome) = match crate::persistence::feeds::discover_feeds(
         library_dir,
+        None,
         None,
         true,
         writer,
@@ -339,11 +340,10 @@ async fn repair_embeddings<S: RepairSink>(
         .filter(|f| {
             needs_embedding(&f.id, &checksum(&f.title, feed_embed_text(f)))
                 || favorite_feeds.contains(&f.id) != f.is_favorite
-                || feed_dates
-                    .get(&f.id)
-                    .is_none_or(|(created_at, updated_at)| {
-                        !feed_dates_match(f, created_at, updated_at)
-                    })
+                || feed_rows.get(&f.id).is_none_or(|row| {
+                    !feed_dates_match(f, &row.created_at, &row.updated_at)
+                        || row.feed_details != feed_details(f)
+                })
         })
         .collect();
 
@@ -440,6 +440,7 @@ mod tests {
             topics: vec![],
             entities: vec![],
             feeds: vec![],
+            feed_details: None,
             is_unread: false,
             is_favorite: false,
             is_trashed: false,
@@ -530,6 +531,7 @@ mod tests {
         let (feeds, _) = crate::persistence::feeds::discover_feeds(
             dir.path(),
             None,
+            None,
             false,
             None,
             "Feed recovery",
@@ -557,6 +559,35 @@ mod tests {
             .await
             .unwrap();
         assert!(residue.to_embed_feeds.is_empty());
+
+        // An upgraded library's table has no details, and an edit made outside Xaga leaves
+        // outdated ones. Recovery finds both, and the correction keeps the vector.
+        db.drop_column("feed_details").await;
+        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        for edited in [false, true] {
+            if edited {
+                let entry = r#"<entry><id>e</id><title>E</title><updated>2026-01-01T00:00:00Z</updated><link href="https://example.test/e"/></entry></feed>"#;
+                let xml = std::fs::read_to_string(&path).unwrap();
+                std::fs::write(&path, xml.replace("</feed>", entry)).unwrap();
+            }
+            let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+                .await
+                .unwrap();
+            let [outdated] = &residue.to_embed_feeds[..] else {
+                panic!("the Feed's details must be corrected")
+            };
+            assert_eq!(outdated.entry_count, usize::from(edited));
+            crate::embeddings::pipeline::sync_feed_row(outdated, &db)
+                .await
+                .unwrap();
+            let row = db.get_entry("feed").await.unwrap().unwrap();
+            assert_eq!(row.feed_details, feed_details(outdated));
+            assert!(row.vector.is_some());
+            let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+                .await
+                .unwrap();
+            assert!(residue.to_embed_feeds.is_empty());
+        }
 
         let mut undated = feed.clone();
         undated.updated_at = None;

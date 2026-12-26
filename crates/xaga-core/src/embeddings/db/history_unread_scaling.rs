@@ -89,6 +89,7 @@ impl Scale {
             is_favorite: self.is_visited(row),
             is_trashed: false,
             vector: None,
+            feed_details: None,
         }
     }
 }

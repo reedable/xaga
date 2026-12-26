@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
-use xaga_core::embeddings::{EntityRef, Message, StatePatch, Tier};
+use xaga_core::embeddings::{EntityRef, Message, Payload, StatePatch, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::persistence::articles;
 use xaga_core::types::{Article, Kind};
@@ -761,9 +761,12 @@ pub(crate) async fn empty_trash(
     ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, AppError> {
-    let deleted = super::require_writer(&state)?.empty_trash(ids).await?;
-    for id in &deleted {
+    let emptied = super::require_writer(&state)?.empty_trash(ids).await?;
+    for feed in emptied.feeds {
+        state.enqueue(Tier::Interactive, Message::Upsert(Payload::Feed(feed)));
+    }
+    for id in &emptied.articles {
         state.reconcile_article_trash(id.clone()).await;
     }
-    Ok(deleted)
+    Ok(emptied.articles)
 }

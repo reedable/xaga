@@ -390,6 +390,10 @@ pub struct Feed {
     /// index can record each article's Feeds. Never sent to the frontend.
     #[serde(skip)]
     pub member_ids: Option<Vec<String>>,
+    /// The saved `.atom` these values came from, so the index can tell whether its copy
+    /// is current. Never sent to the frontend.
+    #[serde(skip)]
+    pub file: Option<crate::fs::FileStamp>,
 }
 
 impl Entity for Feed {

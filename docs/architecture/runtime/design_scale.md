@@ -500,8 +500,10 @@ Saved.
 The Feed list counts unread and Saved articles in one scan of the index
 (`EmbeddingsDb::count_feeds`). It reloads after any
 bookmark, annotation, tag, Trash or index drain notification, with a one-second
-debounce (`src/providers/FeedsProvider.tsx`), and each reload parses every Feed's
-Atom file. Topics and Sites reload on the same notifications.
+debounce (`src/providers/FeedsProvider.tsx`). Each reload takes the Feeds' details from
+the index and parses only the Atom files that
+[changed since they were indexed](../library/library_layout.md#data-ownership-and-derived-indexes).
+Topics and Sites reload on the same notifications.
 [Feed, Topic and embedding status counts](#feed-topic-and-embedding-status-counts) has
 measurements of the Feed and Topic paths. The Site path has not been measured at the
 design target.
@@ -566,10 +568,12 @@ factor of seven; CPU time and memory are the better comparison.
 
 | Read                                                               | Results   |   Time |    CPU |  Memory |
 | ------------------------------------------------------------------ | --------- | -----: | -----: | ------: |
-| **Feed list**, `list_feeds`                                        | 1,000     |  8.1 s |  8.2 s |  28 MiB |
-| Of which, one scan of the index, `count_feeds`                     | 1,000     |  0.7 s |  0.5 s |  20 MiB |
-| Of which, reading and parsing the Feed files                       | 1,000     |  8.3 s |  7.6 s |  22 MiB |
-| **Feed list** while an article has no recorded Feeds               | 1,000     | 13.3 s | 13.5 s | 333 MiB |
+| **Feed list**, `list_feeds`                                        | 1,000     |  0.4 s |  0.3 s |  23 MiB |
+| Of which, one scan of the index, `count_feeds`                     | 1,000     |  0.2 s |  0.3 s |  20 MiB |
+| Of which, every Feed's details, `feed_rows`                        | 1,000     |   2 ms |      — |  16 MiB |
+| **Feed list** while the index has no Feed details                  | 1,000     |  8.8 s |  8.2 s |  29 MiB |
+| Of which, reading and parsing the Feed files                       | 1,000     |  7.8 s |  7.3 s |  21 MiB |
+| **Feed list** while an article has no recorded Feeds               | 1,000     | 13.3 s | 12.2 s | 331 MiB |
 | Of which, unread and Saved ID sets                                 | 1,240,000 |  1.4 s |  0.6 s | 345 MiB |
 | Alternative: the same columns, for rows found by the state indexes | 1,000     |  3.8 s |  3.6 s | 224 MiB |
 | Alternative: two count queries for each Feed                       | 1,000     |  6.4 s |  1.5 s |  22 MiB |
@@ -579,14 +583,17 @@ factor of seven; CPU time and memory are the better comparison.
 | Of which, the totals for each kind                                 | 4 kinds   |   2 ms |      — |  14 MiB |
 
 - **Feed list:** `count_feeds` reads every row and checks the flags in Rust, because a
-  filter that uses the state indexes is slower. Almost all of the remaining cost is
-  parsing the Feed files, which give each Feed's title, settings and number of articles.
+  filter that uses the state indexes is slower. The list reads each Feed file's size and
+  modification time, and parses none of the files while the index is current. The first
+  list after Xaga opens costs the same as later ones.
+- **Feed list without details:** until recovery has saved every Feed's details, as after
+  an upgrade, the list parses the files that lack them. One changed Feed costs one file.
 - **Feed list from the files:** until recovery has recorded every article's Feeds, the
   list loads the ID sets instead, and `count_feed_entries_in` normalizes and hashes every
   link in every file, once for the unread count and again for the Saved count.
-- **Feed list runs:** both lists and the scan were measured again, one after another,
-  late on the same day, with a load average falling from 67 to 23. The other Feed rows
-  are from the earlier runs, so the parts do not add up exactly.
+- **Feed list runs:** the three lists, the scan, the details and the parsing were measured
+  again on 2026-12-26, in ten runs each, with a load average between 37 and 76. The ID
+  sets and the alternatives are from the earlier runs, so the parts do not add up exactly.
 - **ID sets:** cost follows the number of IDs returned. Counting the million unread
   Entries took about 1 ms; reading their IDs took 2.2 s and 285 MiB. The 240,000 Saved IDs
   took 0.3 s, and the 20,000 bookmarked IDs 0.04 s.

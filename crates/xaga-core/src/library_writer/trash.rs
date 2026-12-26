@@ -1,6 +1,15 @@
 use super::*;
 use std::{collections::HashSet, io, path::Path};
 
+/// What emptying Trash changed.
+#[derive(Debug, Default)]
+pub struct EmptiedTrash {
+    /// The IDs of the deleted articles.
+    pub articles: Vec<String>,
+    /// The Feeds that listed any of them, as saved without them.
+    pub feeds: Vec<crate::types::Feed>,
+}
+
 impl LibraryWriter {
     /// Complete previously confirmed deletions before starting ordinary browsing.
     pub async fn resume_trash_deletions(&self) -> Result<(), WriterError> {
@@ -14,7 +23,7 @@ impl LibraryWriter {
     pub async fn empty_trash(
         &self,
         confirmed_ids: Vec<String>,
-    ) -> Result<Vec<String>, WriterError> {
+    ) -> Result<EmptiedTrash, WriterError> {
         let _guard = self.trash_deletion.lock().await;
         let pending = crate::library::trash::pending_deletions(self.library_dir())
             .map_err(EntryError::from)?;
@@ -23,9 +32,9 @@ impl LibraryWriter {
             .await
     }
 
-    async fn delete_trash_items(&self, ids: Vec<String>) -> Result<Vec<String>, WriterError> {
+    async fn delete_trash_items(&self, ids: Vec<String>) -> Result<EmptiedTrash, WriterError> {
         if ids.is_empty() {
-            return Ok(Vec::new());
+            return Ok(EmptiedTrash::default());
         }
         // History goes first, before any deletion is pending. Losing it leaves nothing
         // inconsistent, and a failure here leaves every article in Trash.
@@ -64,25 +73,28 @@ impl LibraryWriter {
             articles.insert(id);
         }
         if articles.is_empty() {
-            return Ok(Vec::new());
+            return Ok(EmptiedTrash::default());
         }
+        let mut feeds = Vec::new();
 
         let library = self.library_dir();
         let urls = Arc::new(urls);
         if !urls.is_empty() {
             for id in record_ids(&crate::library::feeds_dir(library), "atom").await? {
                 let (resp, rx) = oneshot::channel();
-                self.submit(
-                    Tier::Interactive,
-                    Op::MarkFeedArticlesDeleted {
-                        id,
-                        urls: urls.clone(),
-                        revision: self.feed_suppression_revision.clone(),
-                        resp,
-                    },
-                    rx,
-                )
-                .await?;
+                let changed = self
+                    .submit(
+                        Tier::Interactive,
+                        Op::MarkFeedArticlesDeleted {
+                            id,
+                            urls: urls.clone(),
+                            revision: self.feed_suppression_revision.clone(),
+                            resp,
+                        },
+                        rx,
+                    )
+                    .await?;
+                feeds.extend(changed);
             }
         }
         let articles = Arc::new(articles);
@@ -122,7 +134,10 @@ impl LibraryWriter {
         for id in articles.iter() {
             self.finish_trash_deletion(id.clone(), true).await?;
         }
-        Ok(articles.iter().cloned().collect())
+        Ok(EmptiedTrash {
+            articles: articles.iter().cloned().collect(),
+            feeds,
+        })
     }
 
     async fn finish_trash_deletion(&self, id: String, retire: bool) -> Result<(), WriterError> {
@@ -219,7 +234,16 @@ mod tests {
                 .id,
             id
         );
-        writer.empty_trash(vec![id.clone()]).await.unwrap();
+        let emptied = writer.empty_trash(vec![id.clone()]).await.unwrap();
+        let [changed] = &emptied.feeds[..] else {
+            panic!("one Feed listed the article")
+        };
+        assert_eq!((changed.id.as_str(), changed.entry_count), ("same", 0));
+        let ids = crate::persistence::feeds::FeedStateIds::default();
+        let listed = crate::persistence::feeds::list_feeds(library, &ids)
+            .await
+            .unwrap();
+        assert_eq!(changed.file, listed[0].file);
         assert!(
             !crate::favorites::Favorites::read(library)
                 .await
@@ -263,7 +287,8 @@ mod tests {
         assert_eq!(found.unwrap().meta.title, "Saved");
         writer.move_article(id.clone(), true).await.unwrap();
         assert!(!path.exists());
-        assert_eq!(writer.empty_trash(vec![id.clone()]).await.unwrap(), [id]);
+        let emptied = writer.empty_trash(vec![id.clone()]).await.unwrap();
+        assert_eq!(emptied.articles, [id]);
         assert!(
             crate::persistence::entries::list_trashed_entries(library)
                 .await
@@ -305,10 +330,8 @@ mod tests {
         article("second", &shared);
         writer.move_article("first".into(), true).await.unwrap();
         writer.move_article("second".into(), true).await.unwrap();
-        assert_eq!(
-            writer.empty_trash(vec!["first".into()]).await.unwrap(),
-            ["first"]
-        );
+        let emptied = writer.empty_trash(vec!["first".into()]).await.unwrap();
+        assert_eq!(emptied.articles, ["first"]);
         assert!(library::favicon_path(library, hash).is_file());
         assert!(!library::entry_images_dir(library, "first").exists());
         assert!(library::entry_images_dir(library, "second").is_dir());
@@ -380,7 +403,7 @@ mod tests {
                 "{blocker}"
             );
             let removed = writer.empty_trash(vec![ID.into()]).await.unwrap();
-            assert_eq!(removed, [ID], "{blocker}");
+            assert_eq!(removed.articles, [ID], "{blocker}");
             assert!(!library::entry_path(&library::trash_dir(library), ID).exists());
             assert!(!reading_history::has_saved_history(library).unwrap());
             writer.shutdown().await;

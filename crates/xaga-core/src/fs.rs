@@ -303,39 +303,79 @@ where
     .await
 }
 
+/// The files in one directory, in directory order.
+pub(crate) struct FileWalk {
+    entries: Option<tokio::fs::ReadDir>,
+    pub(crate) outcome: WalkOutcome,
+}
+
+impl FileWalk {
+    pub(crate) async fn open(dir: &Path) -> Self {
+        // A missing directory is a trustworthy empty; any *other* open error (permission denied,
+        // etc.) leaves the contents unknown. `exists()` is deliberately not used here — it also
+        // returns false on a permission error, which would collapse "denied" into "absent" and
+        // re-open the hole.
+        let (entries, outcome) = match tokio::fs::read_dir(dir).await {
+            Ok(entries) => (Some(entries), WalkOutcome::Enumerated),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (None, WalkOutcome::Enumerated),
+            Err(_) => (None, WalkOutcome::Unreadable),
+        };
+        Self { entries, outcome }
+    }
+
+    /// The path of the next file with the extension `ext`.
+    pub(crate) async fn next(&mut self, ext: &str) -> Option<PathBuf> {
+        let entries = self.entries.as_mut()?;
+        loop {
+            match entries.next_entry().await {
+                Ok(Some(entry)) => {
+                    let path = entry.path();
+                    if path.extension().and_then(|e| e.to_str()) == Some(ext) {
+                        return Some(path);
+                    }
+                }
+                Ok(None) => return None,
+                // Iteration failed partway: the remaining entries are unseen, so the view is
+                // incomplete.
+                Err(_) => {
+                    self.outcome = WalkOutcome::Unreadable;
+                    return None;
+                }
+            }
+        }
+    }
+}
+
+/// The size and modification time of a saved file. Every atomic write publishes a new
+/// file, so a copy of the contents with an equal stamp is current.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FileStamp {
+    size: u64,
+    /// Nanoseconds since the Unix epoch.
+    modified: i64,
+}
+
+impl FileStamp {
+    pub(crate) async fn read(path: &Path) -> std::io::Result<Self> {
+        let metadata = tokio::fs::metadata(path).await?;
+        let modified = chrono::DateTime::<chrono::Utc>::from(metadata.modified()?);
+        Ok(Self {
+            size: metadata.len(),
+            modified: modified
+                .timestamp_nanos_opt()
+                .ok_or_else(|| std::io::Error::other("modification time out of range"))?,
+        })
+    }
+}
+
 pub(crate) async fn for_each_file_async<F, Fut>(dir: &Path, ext: &str, mut visit: F) -> WalkOutcome
 where
     F: FnMut(PathBuf, String) -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
-    // A missing directory is a trustworthy empty; any *other* open error (permission denied, etc.)
-    // leaves the contents unknown. `exists()` is deliberately not used here — it also returns false
-    // on a permission error, which would collapse "denied" into "absent" and re-open the hole.
-    let mut dir_entries = match tokio::fs::read_dir(dir).await {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return WalkOutcome::Enumerated,
-        Err(_) => return WalkOutcome::Unreadable,
-    };
+    let mut files = FileWalk::open(dir).await;
 
-    let mut outcome = WalkOutcome::Enumerated;
-
-    loop {
-        let dir_entry = match dir_entries.next_entry().await {
-            Ok(Some(entry)) => entry,
-            Ok(None) => break,
-            // Iteration failed partway: the remaining entries are unseen, so the view is incomplete.
-            Err(_) => {
-                outcome = WalkOutcome::Unreadable;
-                break;
-            }
-        };
-
-        let path = dir_entry.path();
-
-        if path.extension().and_then(|e| e.to_str()) != Some(ext) {
-            continue;
-        }
-
+    while let Some(path) = files.next(ext).await {
         // `.md` reads go through the size-bounded reader; `.atom` reads are not
         // capped here. A file we could not read — including a `.md` over the cap
         // — leaves its id unaccounted for: keep walking, but flag the view
@@ -348,7 +388,7 @@ where
         let raw = match read {
             Ok(r) => r,
             Err(()) => {
-                outcome = WalkOutcome::Unreadable;
+                files.outcome = WalkOutcome::Unreadable;
                 continue;
             }
         };
@@ -358,7 +398,7 @@ where
         tokio::task::yield_now().await;
     }
 
-    outcome
+    files.outcome
 }
 
 #[cfg(test)]
