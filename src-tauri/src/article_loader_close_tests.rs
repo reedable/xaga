@@ -13,13 +13,14 @@ fn request(download_active: bool) -> PendingRequest {
         download_active,
         partial: None,
         favicon_source: None,
+        follow_up_pages: None,
     }
 }
 
 #[test]
 fn closing_visible_loader_after_initial_capture_requests_update_capture_once() {
     let mut pending = HashMap::from([("article", request(false))]);
-    // receive_html consumes the initial request, leaving the visible window open.
+    // The finished load removes its request, leaving the visible window open.
     pending.remove("article");
     let closing = AtomicBool::new(false);
     assert!(capture_on_close(pending.get("article"), &closing));

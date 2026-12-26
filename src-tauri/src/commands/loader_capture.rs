@@ -132,7 +132,7 @@ pub(crate) async fn receive_html(
         return Ok(false);
     };
 
-    if request.download_active {
+    if request.download_active || !request.accepts_page(current_url.as_ref(), &mime_type) {
         map.insert(id, request);
         return Ok(false);
     }
@@ -234,6 +234,17 @@ pub(crate) async fn receive_html(
             "navigation refused",
         );
         // Navigation refused: fall through and complete without favicon bytes.
+    }
+
+    if request.keep_open && capture.mime_type != "application/pdf" {
+        let article_pages = window
+            .state::<crate::loader_identity::LoaderSessions>()
+            .source_url(window.label())
+            .into_iter()
+            .chain(current_url.map(String::from))
+            .collect();
+        request.deliver_and_await_next(capture, id, article_pages, &pending, map);
+        return Ok(true);
     }
 
     drop(map);

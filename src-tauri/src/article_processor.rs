@@ -10,9 +10,12 @@ use std::{
 use tauri::{AppHandle, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::oneshot;
 
-use crate::{article_diagnostics::ArticleLoadAttempt, error::AppError};
+use crate::{
+    article_diagnostics::ArticleLoadAttempt, article_loader::LoaderCapture, error::AppError,
+};
 
 const PAGE: &str = "article_processor.html";
+const NO_ARTICLE_CONTENT: &str = "Could not extract article content";
 const WINDOW_PREFIX: &str = "article_processor-";
 static PROCESSOR_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -69,6 +72,50 @@ impl<R: Runtime> Drop for ProcessorRequest<R> {
         if let Some(window) = self.app.get_webview_window(&self.label) {
             let _ = window.destroy();
         }
+    }
+}
+
+/// Extracts the article from a load's capture. A visible window can first show a
+/// page without an article, such as a bot check, and then load the article. Until
+/// `deadline`, a page without an article gives way to the window's next page.
+pub(crate) async fn process_loader_capture(
+    app: &AppHandle,
+    attempt: &ArticleLoadAttempt,
+    url: &str,
+    mut capture: LoaderCapture,
+    deadline: tokio::time::Instant,
+    use_declared_favicon: bool,
+) -> Result<(String, ProcessedArticle), AppError> {
+    loop {
+        // Held during extraction, so a page that loads meanwhile is not missed.
+        let next = capture.next.take();
+        let error = match process_capture(
+            app,
+            attempt,
+            url,
+            capture.html,
+            capture.favicon,
+            capture.favicon_data,
+            use_declared_favicon,
+        )
+        .await
+        {
+            Ok(article) => return Ok((capture.mime_type, article)),
+            Err(error) => error,
+        };
+        let has_no_article =
+            matches!(&error, AppError::ArticleProcessing(reason) if reason == NO_ARTICLE_CONTENT);
+        let Some(next) = next.filter(|_| has_no_article && tokio::time::Instant::now() < deadline)
+        else {
+            return Err(error);
+        };
+        capture = match next.receive(app, deadline, attempt).await {
+            Some(capture) => capture,
+            None if attempt.is_cancelled() => {
+                return Err(AppError::Message("load cancelled".into()));
+            }
+            None => return Err(error),
+        };
     }
 }
 
@@ -170,7 +217,7 @@ async fn process<R: Runtime>(
     }
     result
         .article
-        .ok_or_else(|| AppError::ArticleProcessing("Could not extract article content".into()))
+        .ok_or_else(|| AppError::ArticleProcessing(NO_ARTICLE_CONTENT.into()))
 }
 
 #[tauri::command]

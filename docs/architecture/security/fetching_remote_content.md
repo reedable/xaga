@@ -380,14 +380,33 @@ page-visible characteristics and the received user agent, not remote-origin
 privacy behavior, TLS fingerprints, private Safari browsing, or population
 uniqueness. Raw measurements contain machine characteristics and remain in /tmp.
 
+## Visible loader: wait for the article
+
+A site can answer the article's address with a page that has no article, such as a
+bot check, and then load the article in the same window. When Readability finds no
+article in a visible loader's capture, the load waits for the window's next page and
+extracts that instead. It repeats this until the article load timeout, then takes one
+last snapshot. The load fails with the extraction error if no page has an article,
+or as soon as the user closes the window. Xaga does not detect or answer the check.
+
+Only a capture from the article's source URL, or from the URL of the first captured
+page, can complete the wait. The user can browse elsewhere in the window without
+saving another page as the article. Downloads are rejected during the wait. The
+pending request for the next page is registered together with the delivery of the
+current capture, and is removed when the load ends.
+
+Hidden loaders close after their first capture and do not wait.
+
+`article_processor_webview` checks this with the production loader and processor.
+
 ## Visible loader: offer to update on close
 
 A user-opened article loader remains open after its initial capture. When the
 user closes it, the loader sends the current capture to Rust and closes. Rust
 checks the loader’s current URL before processing the capture. For a matching
 HTML page, it sends the main window a `loader:closed` processing notice and then
-a result with the same capture ID. Completing the initial capture removes the
-pending loader request. The registered loader session remains available for
+a result with the same capture ID. The end of the load removes the pending
+loader request. The registered loader session remains available for
 the close capture.
 
 For the current article, when native attribution confirms the same page and HTML
