@@ -138,12 +138,15 @@ contract. This API uses the existing 0.14 storage format.
 
 ## Tags in bookmark files
 
-`exportTaggedArticles(tagId)` invokes native `export_tagged_articles`, which opens
-the save dialog and passes the ID to `export_tagged_articles` in
-`persistence/bookmarks.rs`. The export reads the Entry files, so it does not depend on
-the index, and it works in a read-only library. It includes each Entry outside Trash
-whose own assignments resolve to the Tag, with every other tag of the Entry. Tags on
-annotations do not count. Names come from the registry, so a file that still
+`export_articles` in `persistence/bookmarks.rs` writes every export. **Export Saved
+Articles…** in the File menu passes `ExportedArticles::Saved`, which selects the Entries
+that [`entry_is_saved`](organization_model.md#saved) accepts.
+`exportTaggedArticles(tagId)` invokes native `export_tagged_articles`, which opens the
+save dialog and passes `ExportedArticles::Tagged` with the ID, which selects the Entries
+whose own assignments resolve to the Tag. Tags on annotations do not count.
+
+Both read the Entry files, so they do not depend on the index, and they work in a
+read-only library. They leave out Trash and write every tag of each Entry. Names come from the registry, so a file that still
 carries an old name during a rename exports the current one. A Tag that is being deleted
 is left out, and a name that is not registered yet is exported as it is.
 

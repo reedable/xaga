@@ -20,6 +20,7 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
+use xaga_core::persistence::bookmarks::ExportedArticles;
 
 use crate::AppState;
 
@@ -123,55 +124,34 @@ pub(crate) fn import_bookmarks_dialog(app: &AppHandle) {
         });
 }
 
-pub(crate) fn export_bookmarks_dialog(app: &AppHandle) {
-    let app = app.clone();
-    app.dialog()
-        .file()
-        .add_filter("Bookmarks", &["html"])
-        .set_file_name("bookmarks.html")
-        .save_file(move |picked| {
-            let Some(path) = picked_path(picked) else {
-                return;
-            };
-            tauri::async_runtime::spawn(async move {
-                let state = app.state::<AppState>();
-                let error = bookmarks::export_bookmarks(state.inner(), &path)
-                    .await
-                    .err();
-                if let Some(ref e) = error {
-                    log::warn!("export_bookmarks: {}", e.code());
-                }
-                crate::events::emit_app(
-                    &app,
-                    crate::events::AppEvent::BookmarksExported(crate::events::Outcome {
-                        result: None,
-                        error: error
-                            .as_ref()
-                            .map(crate::error::AppError::import_export_error),
-                    }),
-                );
-            });
-        });
+/// Exports every Saved article.
+pub(crate) fn export_saved_articles_dialog(app: &AppHandle) {
+    export_articles_dialog(app, ExportedArticles::Saved, "Saved Articles.html".into());
 }
 
 /// Exports the articles of one Tag. `tag_name` only suggests the file name.
 pub(crate) fn export_tagged_articles_dialog(app: &AppHandle, tag_id: String, tag_name: &str) {
+    let file_name = bookmarks::tag_file_name(tag_name);
+    export_articles_dialog(app, ExportedArticles::Tagged(tag_id), file_name);
+}
+
+fn export_articles_dialog(app: &AppHandle, articles: ExportedArticles, file_name: String) {
     let app = app.clone();
     app.dialog()
         .file()
         .add_filter("Bookmarks", &["html"])
-        .set_file_name(bookmarks::tag_file_name(tag_name))
+        .set_file_name(file_name)
         .save_file(move |picked| {
             let Some(path) = picked_path(picked) else {
                 return;
             };
             tauri::async_runtime::spawn(async move {
                 let state = app.state::<AppState>();
-                let error = bookmarks::export_tagged_articles(state.inner(), &tag_id, &path)
+                let error = bookmarks::export_articles(state.inner(), &articles, &path)
                     .await
                     .err();
                 if let Some(ref e) = error {
-                    log::warn!("export_tagged_articles: {}", e.code());
+                    log::warn!("export_articles: {}", e.code());
                 }
                 crate::events::emit_app(
                     &app,

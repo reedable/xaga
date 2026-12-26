@@ -111,8 +111,8 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             )?,
             &MenuItem::with_id(
                 app,
-                "export_bookmarks",
-                "Export Bookmarks\u{2026}",
+                "export_saved_articles",
+                "Export Saved Articles\u{2026}",
                 true,
                 None::<&str>,
             )?,
@@ -281,7 +281,7 @@ pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
         "import_feeds" => native::import_feeds_dialog(app),
         "export_feeds" => native::export_feeds_dialog(app),
         "import_bookmarks" => native::import_bookmarks_dialog(app),
-        "export_bookmarks" => native::export_bookmarks_dialog(app),
+        "export_saved_articles" => native::export_saved_articles_dialog(app),
         "open_settings" => {
             if let Some(win) = app.get_webview_window("settings") {
                 win.show().ok();

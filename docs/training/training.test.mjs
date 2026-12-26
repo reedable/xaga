@@ -64,7 +64,7 @@ test("three progressive tracks, complete questions, valid references and Markdow
     assert.equal(Object.keys(p.tracks).length, 3);
     for (const [trackId, track] of Object.entries(p.tracks)) {
       const introCount = trackId === "product" ? 4 : 3;
-      const appliedCount = { product: 5, interface: 3, engineering: 4 }[
+      const appliedCount = { product: 6, interface: 3, engineering: 4 }[
         trackId
       ];
       const advancedCount = trackId === "engineering" ? 4 : 3;

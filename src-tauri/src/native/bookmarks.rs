@@ -9,7 +9,7 @@ use std::path::Path;
 use serde::Serialize;
 use xaga_core::embeddings::{INDEX_BATCH_SIZE, Message, Tier};
 use xaga_core::events::DomainEvent;
-use xaga_core::persistence::bookmarks;
+use xaga_core::persistence::bookmarks::{self, ExportedArticles};
 use xaga_core::tags::EntryTagChange;
 
 use crate::AppState;
@@ -103,20 +103,13 @@ fn update_batches(
         .collect()
 }
 
-pub(crate) async fn export_bookmarks(state: &AppState, file_path: &Path) -> Result<(), AppError> {
-    let data_dir = state.library_path();
-    bookmarks::export_bookmarks_with_writer(&data_dir, file_path, state.writer().as_ref())
-        .await
-        .map_err(AppError::from)
-}
-
-pub(crate) async fn export_tagged_articles(
+pub(crate) async fn export_articles(
     state: &AppState,
-    tag_id: &str,
+    articles: &ExportedArticles,
     file_path: &Path,
 ) -> Result<(), AppError> {
     let data_dir = state.library_path();
-    bookmarks::export_tagged_articles(&data_dir, tag_id, file_path, state.writer().as_ref())
+    bookmarks::export_articles(&data_dir, articles, file_path, state.writer().as_ref())
         .await
         .map_err(AppError::from)
 }

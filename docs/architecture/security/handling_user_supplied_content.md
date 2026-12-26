@@ -28,6 +28,10 @@ Extracted entries are persisted through `write_read_entry` / `add_bookmark` (`pe
 
 Each entry also records when it was imported. Xaga supplies that date; the file cannot.
 
+### What an exported file holds
+
+**Export Saved Articles…** writes every article and stored PDF that the [Saved rule](../library/organization_model.md#saved) accepts, and exporting a Tag writes the articles that have it. Both leave out Trash. The file holds the fields above, including **all** the tags of each article, so it can reveal more than the user meant to share; the User Guide says to check them first. It never holds comments, annotations or their tags, article text, images, or PDF files. Text is HTML-escaped when it is written.
+
 ## What a hostile import file cannot do
 
 - **Choose its own path or bypass the dialog.** Both `import_feeds` and `import_bookmarks` are `pub(crate)` functions, not `#[tauri::command]`s — the file dialog runs in Rust and the chosen path never round-trips through the webview (`native/feeds.rs`, `native/bookmarks.rs`). A compromised renderer has no invoke door to redirect an import at an arbitrary file.
