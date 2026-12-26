@@ -404,18 +404,15 @@ pub async fn export_tagged_articles(
     writer: Option<&LibraryWriter>,
 ) -> Result<(), BookmarksError> {
     let registry = Tags::read(library_dir).await?;
-    let snapshot = registry.snapshot();
-    let resolver = registry.resolver();
-    let names: HashMap<&str, &str> = snapshot
-        .tags
-        .iter()
-        .map(|tag| (tag.id.as_str(), tag.name.as_str()))
-        .collect();
-    let selected = snapshot
+    let before = registry.resolver();
+    let selected = registry
+        .snapshot()
         .selected(tag_id)
-        .ok_or_else(|| TagsError::Invalid("unknown tag ID".into()))?;
+        .ok_or_else(|| TagsError::Invalid("unknown tag ID".into()))?
+        .id
+        .clone();
 
-    let mut bookmarks: Vec<Bookmark> = Vec::new();
+    let mut entries: Vec<Entry> = Vec::new();
     let mut complete = true;
     let outcome = super::walk::for_each_entry(
         library_dir,
@@ -425,31 +422,60 @@ pub async fn export_tagged_articles(
                 complete = false;
                 return;
             };
-            if !ids.contains(&selected.id) {
-                return;
+            // A rename or merge can retire a name after the walk reads it from the file and
+            // before the walk looks it up, so names also count as they did at the start.
+            let labels = entry.tags.as_deref().unwrap_or_default();
+            if ids.contains(&selected)
+                || labels
+                    .iter()
+                    .any(|label| before.lookup(label) == Some(Some(&selected)))
+            {
+                entries.push(entry);
             }
-            let mut tags: Vec<String> = Vec::new();
-            for label in entry.tags.as_deref().unwrap_or_default() {
-                let name = match resolver.lookup(label) {
-                    // A file edited outside Xaga can hold a name that is not registered yet.
-                    None => label.trim(),
-                    Some(None) => continue,
-                    Some(Some(id)) => names.get(id).copied().unwrap_or(label),
-                };
-                if !tags.iter().any(|tag| tag == name) {
-                    tags.push(name.to_owned());
-                }
-            }
-            bookmarks.push(Bookmark {
-                added_at: rfc3339_to_unix(&entry.created_at),
-                entry,
-                tags,
-            });
         },
         writer,
     )
     .await;
     complete &= outcome == WalkOutcome::Enumerated;
+
+    let registry = Tags::read(library_dir).await?;
+    let after = registry.resolver();
+    let snapshot = registry.snapshot();
+    let names: HashMap<&str, &str> = snapshot
+        .tags
+        .iter()
+        .map(|tag| (tag.id.as_str(), tag.name.as_str()))
+        .collect();
+    let mut bookmarks: Vec<Bookmark> = Vec::with_capacity(entries.len());
+    for mut entry in entries {
+        let labels = entry.tags.as_deref().unwrap_or_default();
+        // The file has the current name by the time a rename or merge retires the old one.
+        if labels
+            .iter()
+            .any(|label| before.lookup(label).is_some() && after.lookup(label).is_none())
+        {
+            if let Ok(current) = super::entries::read_entry(library_dir, &entry.id).await {
+                entry.tags = current.tags;
+            }
+        }
+        let mut tags: Vec<String> = Vec::new();
+        for label in entry.tags.as_deref().unwrap_or_default() {
+            let name = match after.lookup(label) {
+                // A file edited outside Xaga can hold a name that is not registered yet.
+                None => label.trim(),
+                Some(None) => continue,
+                Some(Some(id)) => names.get(id).copied().unwrap_or(label),
+            };
+            if !tags.iter().any(|tag| tag == name) {
+                tags.push(name.to_owned());
+            }
+        }
+        bookmarks.push(Bookmark {
+            added_at: rfc3339_to_unix(&entry.created_at),
+            entry,
+            tags,
+        });
+    }
 
     if bookmarks.is_empty() {
         return Err(if complete {
@@ -632,6 +658,59 @@ mod tests {
                 Ok(()) => Ok(std::fs::read_to_string(path).unwrap()),
                 Err(error) => Err(error),
             }
+        }
+
+        /// Exports while `change` runs after `files` articles were read and before their
+        /// tags are looked up.
+        async fn export_during(
+            &self,
+            tag_id: &str,
+            files: u32,
+            change: impl Future<Output = ()>,
+        ) -> Result<String, BookmarksError> {
+            use super::super::walk::{READ_PAUSE, ReadPause};
+            let pause = std::sync::Arc::new(ReadPause {
+                read: tokio::sync::Semaphore::new(0),
+                resume: tokio::sync::Semaphore::new(0),
+            });
+            let export = READ_PAUSE.scope(pause.clone(), self.export(tag_id));
+            let change = async {
+                pause.read.acquire_many(files).await.unwrap().forget();
+                change.await;
+                pause.resume.add_permits(files as usize);
+            };
+            let both = async { tokio::join!(export, change).0 };
+            tokio::time::timeout(std::time::Duration::from_secs(20), both)
+                .await
+                .unwrap()
+        }
+
+        /// Indexes the article with these Tags, which is how a rename or merge finds it.
+        async fn index(&self, url: &str, tag_ids: &[&String]) -> crate::embeddings::EmbeddingsDb {
+            let entry = self.entry(url).await;
+            let db = crate::embeddings::EmbeddingsDb::open(self.dir.path())
+                .await
+                .unwrap();
+            let ids = tag_ids.iter().map(|id| (*id).clone()).collect();
+            let row = crate::embeddings::EmbeddingEntry::from_entry(&entry, "", None, ids);
+            db.upsert(row).await.unwrap();
+            db
+        }
+
+        /// Waits until no Tag is being renamed.
+        async fn renames_end(&self) {
+            let renamed = async {
+                loop {
+                    let tags = Tags::read(self.dir.path()).await.unwrap();
+                    if tags.snapshot().renaming.is_empty() {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                }
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(20), renamed)
+                .await
+                .unwrap();
         }
 
         /// The saved Entry and the names of its tags.
@@ -899,19 +978,7 @@ mod tests {
             .import("<DL><DT><A HREF='https://example.org/a' TAGS='old,gone,Unlisted'>A</A></DL>")
             .await;
         let id = library.tag_id("old").await;
-        // A rename finds the files to change through the index.
-        let entry = library.entry("https://example.org/a").await;
-        let db = crate::embeddings::EmbeddingsDb::open(library.dir.path())
-            .await
-            .unwrap();
-        db.upsert(crate::embeddings::EmbeddingEntry::from_entry(
-            &entry,
-            "",
-            None,
-            vec![id.clone()],
-        ))
-        .await
-        .unwrap();
+        library.index("https://example.org/a", &[&id]).await;
         // Hold the rename before it changes any file.
         let permits = library.writer.rename_permits.clone();
         let held = permits
@@ -937,18 +1004,7 @@ mod tests {
         assert!(html.contains("TAGS=\"New,Unlisted\""), "{html}");
 
         drop(held);
-        let renamed = async {
-            loop {
-                let tags = Tags::read(library.dir.path()).await.unwrap();
-                if tags.snapshot().renaming.is_empty() {
-                    break;
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-            }
-        };
-        tokio::time::timeout(std::time::Duration::from_secs(20), renamed)
-            .await
-            .unwrap();
+        library.renames_end().await;
         assert!(
             labels()
                 .await
@@ -963,6 +1019,96 @@ mod tests {
             Err(BookmarksError::Tags(_))
         ));
         library.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn an_export_includes_articles_whose_rename_ends_before_the_tag_lookup() {
+        let library = Library::open();
+        library
+            .import(
+                "<DL><DT><A HREF='https://example.org/a' TAGS='old'>A</A>
+                 <DT><A HREF='https://example.org/b' TAGS='Kept,old'>B</A>
+                 <DT><A HREF='https://example.org/c' TAGS='Kept'>C</A></DL>",
+            )
+            .await;
+        let id = library.tag_id("old").await;
+        for url in ["https://example.org/a", "https://example.org/b"] {
+            library.index(url, &[&id]).await;
+        }
+        let rename = async {
+            let renamed = library.writer.rename_tag(id.clone(), "New".into());
+            renamed.await.unwrap();
+            library.renames_end().await;
+        };
+        let html = library.export_during(&id, 3, rename).await.unwrap();
+        assert!(html.contains("TAGS=\"New\""), "{html}");
+        assert!(html.contains("TAGS=\"Kept,New\""), "{html}");
+        assert!(!html.contains("https://example.org/c"), "{html}");
+        library.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn an_export_includes_articles_whose_merge_ends_before_the_tag_lookup() {
+        use crate::tags::{Mutation, conversion};
+        // Either Tag can survive, and the merge can start before or during the export.
+        for (source_count, started) in [(0, false), (9, false), (0, true), (9, true)] {
+            let library = Library::open();
+            library
+                .import(
+                    "<DL><DT><A HREF='https://example.org/source' TAGS='Source'>Source</A>
+                     <DT><A HREF='https://example.org/both' TAGS='Source,Exported'>Both</A>
+                     <DT><A HREF='https://example.org/exported' TAGS='Exported'>Exported</A></DL>",
+                )
+                .await;
+            let source = library.tag_id("Source").await;
+            let exported = library.tag_id("Exported").await;
+            library
+                .index("https://example.org/source", &[&source])
+                .await;
+            library
+                .index("https://example.org/both", &[&source, &exported])
+                .await;
+            let db = library
+                .index("https://example.org/exported", &[&exported])
+                .await;
+            let start = async || {
+                let merge = Mutation::Merge {
+                    source: source.clone(),
+                    destination: exported.clone(),
+                    source_count,
+                    destination_count: 5,
+                };
+                library.writer.mutate_tags(merge).await.unwrap();
+            };
+            if started {
+                start().await;
+            }
+            let merge = async {
+                if !started {
+                    start().await;
+                }
+                while conversion::step(&library.writer, &db, &source)
+                    .await
+                    .unwrap()
+                {}
+                let tags = Tags::read(library.dir.path()).await.unwrap();
+                assert!(tags.snapshot().merging.is_empty());
+            };
+            let html = library.export_during(&exported, 3, merge).await.unwrap();
+            let case = format!("source_count {source_count}, started {started}: {html}");
+            for url in ["https://example.org/both", "https://example.org/exported"] {
+                assert!(html.contains(url), "{case}");
+            }
+            // The article had the exported Tag at the start only if the merge had begun.
+            if started {
+                assert!(html.contains("https://example.org/source"), "{case}");
+            }
+            assert!(
+                !html.contains("Source\"") && !html.contains("Source,"),
+                "{case}"
+            );
+            library.writer.shutdown().await;
+        }
     }
 
     #[tokio::test]

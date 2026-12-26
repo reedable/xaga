@@ -147,6 +147,11 @@ annotations do not count. Names come from the registry, so a file that still
 carries an old name during a rename exports the current one. A Tag that is being deleted
 is left out, and a name that is not registered yet is exported as it is.
 
+An export does not wait for a rename or merge, and does not stop one. If one ends during
+the export, an article that had the Tag at the start is still included. Names are the ones
+that are current after all files have been read. An article with a name that was retired
+during the export has its tags read again.
+
 `TAGS` follows Firefox: names are joined by commas, and import splits on every comma.
 A name that contains one arrives as several tags. Import trims each name, ignores
 empty ones, and looks it up or creates it through `create_tag`, so the comparison
