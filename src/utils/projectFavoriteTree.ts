@@ -4,7 +4,11 @@ import {
   type FavoriteNodeRef,
   type FavoriteTarget,
 } from "../favorites";
-import { historyPeriodId, type HistoryCollection } from "../readingHistory";
+import {
+  historyPeriodId,
+  matchesHistoryCount,
+  type HistoryCollection,
+} from "../readingHistory";
 import type { Collection, Countable, Entry } from "../types";
 import type { CountKind } from "../collectionFilter";
 import {
@@ -148,7 +152,10 @@ function filterFavoriteTreeByCountOrName(
     }
     const counted =
       !!countKind &&
-      (node.reference.type === "entry" || matchesCount(node, countKind));
+      (node.reference.type === "entry" ||
+        (node.reference.type === "history"
+          ? matchesHistoryCount(node, countKind)
+          : matchesCount(node, countKind)));
     return counted ||
       (!node.target && nameMatches(favoriteKey(node.reference), text))
       ? [node]

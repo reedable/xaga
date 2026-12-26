@@ -233,6 +233,26 @@ it("keeps favorites with Saved items, the groups that hold them, and article fav
     unreadCount: 4,
     savedCount: 1,
   });
+
+  // Unread keeps a History period with no unread articles, but no other favorite.
+  const none = new Map([
+    ["today", { entryCount: 3, unreadCount: 0, savedCount: 0 }],
+  ]);
+  const unread = projectFavoriteTree(
+    [
+      { type: "history", id: "today" },
+      { type: "tag", id: "unused" },
+    ],
+    [
+      historyCollection({ type: "today" }, none),
+      { __kind: "tag", id: "unused", title: "Unused", ...counts },
+    ] as ResolvedFavorite[],
+    null,
+    () => false
+  );
+  expect(keys(filterFavoriteTree(unread, "", "unread"))).toEqual([
+    "history:today",
+  ]);
 });
 
 it("lists folders after favorites at every level, whatever their totals", () => {

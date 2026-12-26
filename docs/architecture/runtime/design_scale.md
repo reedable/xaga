@@ -494,8 +494,7 @@ has the commands.
 
 The [collection filter](../library/favorites.md#collection-filter) shows a count beside every
 collection: articles under All, or unread or Saved items. While the index is available,
-the Tag counts are requested under every choice, and the History counts under All and
-Saved.
+the Tag and History counts are requested under every choice.
 
 The Feed list counts unread and Saved articles in one scan of the index
 (`EmbeddingsDb::count_feeds`). It reloads after any
@@ -517,7 +516,9 @@ annotation rows are Saved, and 10,000 Entries are unread.
 `count_entries` in `crates/xaga-core/src/library/reading_history.rs` counts every
 listed or favorite History period from the visits in memory. Under All it reads neither
 the index nor the article files. Under Saved it intersects the visits with the Saved
-IDs from one query. The `history_counts_at_design_scale` fixture has two million index
+IDs from one query. Under Unread it intersects them with the unread IDs of visited
+articles; see [Unread articles in History](#unread-articles-in-history). The
+`history_counts_at_design_scale` fixture has two million index
 rows, of which 50,000 are Saved, and 100,000 visited articles. Each has three visits,
 and each visit has one change of view: 600,000 records in all.
 
@@ -704,14 +705,32 @@ has not been measured at the design target.
 
 ### Unread articles in History
 
-The sidebar shows no unread count for History. The `history_unread_at_design_scale`
-fixture compares ways to find the visited articles that are unread. It has two million
+`crates/xaga-core/src/query/history.rs` finds the visited articles that are unread. It
+streams the unread IDs from the index and keeps only the visited ones, for the sidebar
+counts and for a list opened under **Unread**. The `history_unread_at_design_scale`
+fixture measures this and compares other ways to find them. It has two million
 index rows without vectors, and 20,000 or 100,000 visited articles with three visits
 each over 300 days. Only 50 visited articles are unread, because opening an article
 marks it read. Unread articles that were never visited make up the rest of the backlog.
 
-Release-build runs on an Apple M1 Max with macOS 27.2.1 on 2026-12-26 measured each step
-in its own process, in two passes of seven rounds. The load average was between 1.8 and
+Release-build runs on an Apple M1 Max with macOS 27.2.1 on 2026-12-26 measured whole
+requests, in two passes of seven rounds. Each figure covers finding the articles, and
+then counting four periods or reading the listed files. A range gives the medians of the
+passes and, for the lists, of Last 30 days and Year to date:
+
+| Request            | Visited | 100,000 unread | 1 million unread | 1.9 million unread | Peak memory |
+| ------------------ | ------: | -------------: | ---------------: | -----------------: | ----------: |
+| Count four periods |  20,000 |       23–24 ms |         84–85 ms |             102 ms |           – |
+| Count four periods | 100,000 |       45–46 ms |       114–115 ms |         141–142 ms |   65–69 MiB |
+| List under Unread  |  20,000 |       23–34 ms |            95 ms |         113–127 ms |           – |
+| List under Unread  | 100,000 |       27–80 ms |        87–148 ms |         104–175 ms |   80–88 MiB |
+
+The load average was between 7 and 9 from other work, without compilers running. The
+first round took up to three times as long as the median. Peak memory is for the whole
+test process, from one run of one round for each backlog.
+
+The rest of this section compares the ways that were considered. Those runs, on the same
+day, measured each step in its own process, in two passes of seven rounds. The load average was between 1.8 and
 4.4. A range gives the medians of the two passes. The first pass was often slower, so
 small differences mean little. With 100,000 visited articles:
 
@@ -736,9 +755,9 @@ one million unread articles, recording a visit took 22 ms at the median. Clearin
 100,000 visits took 15 s, and setting them again in updates of 1,024 took 425 s, each
 in one run.
 
-Opening a period under **Unread** reads the file of every article visited in it.
-`list_entries` can instead be given the unread visited IDs, and then reads only those
-files. The second column leaves out the time to find the IDs:
+Without the index, opening a period under **Unread** reads the file of every article
+visited in it. Given the unread visited IDs, `list_entries` reads only those files. The
+second column leaves out the time to find the IDs:
 
 | Visited | Period       | Every file read | Unread IDs given |
 | ------: | ------------ | --------------: | ---------------: |
