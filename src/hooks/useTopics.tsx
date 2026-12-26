@@ -65,11 +65,7 @@ export function useTopics(abortControllerRef: RefObject<AbortController>) {
   const listTopicEntities = useCallback(
     async (id: string, filter: Filter, sort: TopicSort) => {
       const signal = abortControllerRef.current.signal;
-      try {
-        return await platform.listTopicEntities(signal, id, filter, sort);
-      } catch {
-        return undefined;
-      }
+      return await platform.listTopicEntities(signal, id, filter, sort);
     },
     [abortControllerRef, platform]
   );

@@ -573,7 +573,21 @@ export class MockPlatform implements Platform {
     );
     this.applyDocumentIndexing(enabled);
   };
+  private indexStatus?: IndexStatus;
+  /** Stands in for a change of the native index status while the app runs. */
+  setIndexStatus(status: IndexStatus | undefined) {
+    this.indexStatus = status;
+    void this.getIndexStatus().then((current) =>
+      this.emit("onIndexStatusChanged", current)
+    );
+  }
+  private indexReadsFail = false;
+  /** Makes reads of the index fail while its status stays the same. */
+  setIndexReadsFail(fail: boolean) {
+    this.indexReadsFail = fail;
+  }
   getIndexStatus: Platform["getIndexStatus"] = async () => {
+    if (this.indexStatus) return this.indexStatus;
     if ((await this.isLibraryReadOnly()) && !this.readOnlyContinued)
       return { state: "preparing" };
     if (!this.documentIndexing) return { state: "off" };
@@ -600,18 +614,21 @@ export class MockPlatform implements Platform {
     const stops = await Promise.all([
       this.onEmbeddingStartupChanged(announce),
       this.onIndexRebuildChanged(announce),
+      this.subscribe("onIndexStatusChanged", announce),
     ]);
     return () => stops.forEach((stop) => stop());
   };
   private async requireIndex() {
     const status: IndexStatus = await this.getIndexStatus();
-    if (status.state === "not_built" || status.state === "failed")
-      throw {
-        code:
-          status.state === "failed" ? "index:unavailable" : "index:not-built",
-        message: "The library index can’t be read.",
-        detail: "",
-      };
+    const code = {
+      preparing: "index:preparing",
+      not_built: "index:not-built",
+      failed: "index:unavailable",
+      off: undefined,
+      ready: this.indexReadsFail ? "app:error" : undefined,
+    }[status.state];
+    if (code)
+      throw { code, message: "The library index can’t be read.", detail: "" };
   }
   /** Feeds and Topics are listed without the index, but their counts are not known. */
   private async markUnknownCounts<T extends { countPending?: boolean }>(
@@ -883,6 +900,7 @@ export class MockPlatform implements Platform {
     saved
   ) => {
     signal.throwIfAborted();
+    if (saved) await this.requireIndex();
     return periods.map((period) => {
       const { rows } = this.historyRows(period, asOf);
       return saved
@@ -1238,6 +1256,7 @@ export class MockPlatform implements Platform {
     // The index has not caught up with a feed that was just added.
     if (this.scenario === "new-feed-unindexed" && url === additionalFeedUrl)
       return [];
+    await this.requireIndex();
     const ids =
       this.data.feeds.find((f) => f.url === url)?.members.map((m) => m.id) ??
       [];
@@ -1567,6 +1586,7 @@ export class MockPlatform implements Platform {
   };
   listSimilarTopics: Platform["listSimilarTopics"] = async (signal, id) => {
     signal.throwIfAborted();
+    await this.requireIndex();
     if (id === "water") return [];
     if (id === "wood") return null;
     const topic = this.data.topics.find(({ id }) => id === "observations");
@@ -1595,6 +1615,7 @@ export class MockPlatform implements Platform {
         signal.throwIfAborted();
       }
     }
+    await this.requireIndex();
     const ids = this.topic(id).members.map((m) => m.id);
     if (id === "observations" && this.scenario === "topic-matches") {
       ids.push(
@@ -1612,30 +1633,34 @@ export class MockPlatform implements Platform {
       filter
     );
   };
-  listSites: Platform["listSites"] = async () =>
-    [...new Set(this.data.articles.map((a) => new URL(a.url).hostname))].map(
-      (hostname) => ({
-        __kind: "site",
-        id: hostname,
-        title: hostname,
-        ...this.collectionCounts(
-          this.data.articles
-            .filter((a) => new URL(a.url).hostname === hostname)
-            .map((a) => a.id)
-        ),
-      })
-    );
+  listSites: Platform["listSites"] = async () => {
+    await this.requireIndex();
+    return [
+      ...new Set(this.data.articles.map((a) => new URL(a.url).hostname)),
+    ].map((hostname) => ({
+      __kind: "site",
+      id: hostname,
+      title: hostname,
+      ...this.collectionCounts(
+        this.data.articles
+          .filter((a) => new URL(a.url).hostname === hostname)
+          .map((a) => a.id)
+      ),
+    }));
+  };
   listSiteEntries: Platform["listSiteEntries"] = async (
     _signal,
     hostname,
     filter
-  ) =>
-    this.filter(
+  ) => {
+    await this.requireIndex();
+    return this.filter(
       this.data.articles
         .filter((a) => new URL(a.url).hostname === hostname)
         .map((a) => this.project(a)),
       filter
     ) as Entry[];
+  };
   private referencing(reference: { topicId?: string; tagId?: string }) {
     return this.smartFolders.filter(
       (folder) =>
@@ -1715,6 +1740,7 @@ export class MockPlatform implements Platform {
     id,
     includeEntities
   ) => {
+    await this.requireIndex();
     const folder = this.smartFolders.find((value) => value.id === id);
     if (!folder)
       throw {
@@ -2299,6 +2325,7 @@ export class MockPlatform implements Platform {
     limit
   ) => {
     signal.throwIfAborted();
+    await this.requireIndex();
     if (this.scenario !== "reader-overflow") return [];
     return this.data.articles
       .filter(
@@ -2320,6 +2347,7 @@ export class MockPlatform implements Platform {
     limit
   ) => {
     signal.throwIfAborted();
+    await this.requireIndex();
     const query = text.trim().toLowerCase();
     return [
       ...this.data.articles,

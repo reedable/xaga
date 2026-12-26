@@ -7,25 +7,18 @@ import {
 } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useIndexStatus } from "../../providers/IndexStatusContext";
-import { useErrorSink } from "../../hooks/useErrorSink";
+import { useIndexProblem } from "../../hooks/useIndexProblem";
+import {
+  isIndexStatusError,
+  useIndexReadErrors,
+} from "../../hooks/useIndexReadErrors";
 import { useEvents } from "../../hooks/useEvents";
 import { usePlatform } from "../../platform/Platform";
-import { errorCode, isAppError } from "../../platform/errors";
 import type { Topic } from "../../types";
+import { IndexNotice, ReadErrorNotice } from "../IndexNotice";
 
 type TopicMatch = Pick<Topic, "id" | "title">;
-type Result = TopicMatch[] | "loading" | "unavailable" | "error";
-
-const loadError =
-  "Couldn't load similar Topics. Select another item, then return to try again.";
-
-/** The index became unavailable after the request was sent. */
-const unavailableCodes: ReadonlySet<string | undefined> = new Set([
-  "library:indexing-disabled",
-  "index:preparing",
-  "index:not-built",
-  "index:unavailable",
-]);
+type Result = TopicMatch[] | "loading" | "unavailable";
 
 export function SimilarTopics({
   entityId,
@@ -39,7 +32,10 @@ export function SimilarTopics({
   const platform = usePlatform();
   const index = useIndexStatus()?.state;
   const { onEmbeddingsChanged } = useEvents();
-  const { pushError } = useErrorSink();
+  const problem = useIndexProblem("vectors");
+  const reportError = useIndexReadErrors();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Result>("loading");
 
   useEffect(() => {
@@ -51,23 +47,16 @@ export function SimilarTopics({
       controller?.abort();
       controller = new AbortController();
       const { signal } = controller;
-      setResult("loading");
       try {
         const topics = await platform.listSimilarTopics(signal, entityId);
-        if (!signal.aborted) setResult(topics ?? "unavailable");
+        if (signal.aborted) return;
+        setResult(topics ?? "unavailable");
+        setFailed(false);
       } catch (error) {
         if (signal.aborted) return;
-        if (unavailableCodes.has(errorCode(error))) {
-          setResult("unavailable");
-          return;
-        }
-        setResult("error");
-        pushError({
-          ...(isAppError(error)
-            ? error
-            : { code: "app:error", detail: String(error) }),
-          message: loadError,
-        });
+        if (isIndexStatusError(error)) return;
+        setFailed(true);
+        reportError(error);
       }
     };
     void refresh();
@@ -83,46 +72,62 @@ export function SimilarTopics({
     entityId,
     onEmbeddingsChanged,
     platform,
-    pushError,
+    reportError,
     refreshOnEmbeddingChange,
     index,
+    // An index that has since been completed can hold more Topics.
+    problem,
+    attempt,
   ]);
 
-  const state =
-    index === undefined || index === "preparing"
-      ? "loading"
-      : index === "ready"
-        ? result
-        : "unavailable";
+  if (problem && problem !== "incomplete")
+    return <IndexNotice problem={problem} />;
+  const state = index === "off" ? "unavailable" : result;
+  const notices = (
+    <>
+      {problem && <IndexNotice problem={problem} />}
+      {failed && (
+        <ReadErrorNotice
+          subject="similar Topics"
+          onRetry={() => setAttempt((value) => value + 1)}
+        />
+      )}
+    </>
+  );
 
   if (Array.isArray(state) && state.length > 0) {
     return (
-      <List aria-label="Similar Topics">
-        {state.map(({ id, title }) => (
-          <ListItem key={id} disablePadding>
-            <ListItemButton component="button" onClick={() => onSelect(id)}>
-              <ListItemText
-                primary={title}
-                slotProps={{ primary: { variant: "body2" } }}
-              />
-            </ListItemButton>
-          </ListItem>
-        ))}
-      </List>
+      <>
+        {notices}
+        <List aria-label="Similar Topics">
+          {state.map(({ id, title }) => (
+            <ListItem key={id} disablePadding>
+              <ListItemButton component="button" onClick={() => onSelect(id)}>
+                <ListItemText
+                  primary={title}
+                  slotProps={{ primary: { variant: "body2" } }}
+                />
+              </ListItemButton>
+            </ListItem>
+          ))}
+        </List>
+      </>
     );
   }
+  if (failed) return notices;
 
   const message =
     state === "loading"
       ? "Loading similar Topics…"
       : state === "unavailable"
         ? "Similar Topics are unavailable."
-        : state === "error"
-          ? loadError
-          : "No similar Topics.";
+        : "No similar Topics.";
   return (
-    <Typography role="status" variant="body2" sx={{ p: 2 }}>
-      {message}
-    </Typography>
+    <>
+      {notices}
+      <Typography role="status" variant="body2" sx={{ p: 2 }}>
+        {message}
+      </Typography>
+    </>
   );
 }

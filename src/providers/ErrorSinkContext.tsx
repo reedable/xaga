@@ -6,8 +6,11 @@ export type ErrorSinkContextType = {
    * any caught value; a serialized `AppError` shows its user-safe `message`,
    * anything else shows a generic message. The technical `detail` is logged,
    * never shown.
+   *
+   * Errors with the same `cause` share one notification while it waits or is
+   * shown. The Error Console still retains each of them.
    */
-  pushError: (e: unknown) => void;
+  pushError: (e: unknown, cause?: "index-read") => void;
 };
 
 const ErrorSinkContext = createContext<ErrorSinkContextType | null>(null);

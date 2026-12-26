@@ -1,6 +1,7 @@
 use super::filter::{self, Filter};
 use super::rows;
 use super::*;
+use crate::query::topics::TopicCounts;
 
 /// A row's metadata, as recovery compares it with the library files: checksum, reference,
 /// whether it has a vector, kind, items, unread state, color and Tag IDs. `reference` is
@@ -49,6 +50,34 @@ fn list_at(array: &ListArray, row: usize) -> Option<Vec<String>> {
     let values = array.value(row);
     let values = values.as_any().downcast_ref::<StringArray>()?;
     Some(values.iter().flatten().map(str::to_owned).collect())
+}
+
+/// The column `name` of a query result.
+fn column<'a, T: Array + 'static>(
+    batch: &'a RecordBatch,
+    name: &str,
+) -> Result<&'a T, EmbeddingsError> {
+    batch
+        .column_by_name(name)
+        .and_then(|column| column.as_any().downcast_ref())
+        .ok_or_else(|| EmbeddingsError::Parse(format!("unexpected {name} column")))
+}
+
+/// The `is_saved` value of each row, from the columns it derives from.
+fn derived_saved(batch: &RecordBatch) -> Result<BooleanArray, EmbeddingsError> {
+    let kinds: &StringArray = column(batch, "kind")?;
+    let colors: &StringArray = column(batch, "color")?;
+    let tags: &ListArray = column(batch, "tags")?;
+    let items: &ListArray = column(batch, "items")?;
+    let saved = (0..batch.num_rows()).map(|row| {
+        crate::saved::row_is_saved(
+            kinds.value(row).parse().unwrap_or(Kind::Entry),
+            colors.value(row),
+            &list_at(tags, row).unwrap_or_default(),
+            &list_at(items, row).unwrap_or_default(),
+        )
+    });
+    Ok(BooleanArray::from(saved.collect::<Vec<_>>()))
 }
 
 fn embedding_entry_at(batch: &RecordBatch, i: usize) -> EmbeddingEntry {
@@ -419,18 +448,7 @@ impl EmbeddingsDb {
         &self,
         criteria: &EntityCriteria,
     ) -> Result<Vec<IndexedRow>, EmbeddingsError> {
-        self.list_indexed(self.criteria_filter(criteria)?).await
-    }
-
-    /// The Entries and annotations outside Trash that belong to some Topic.
-    pub(crate) async fn list_topic_members(&self) -> Result<Vec<IndexedRow>, EmbeddingsError> {
-        self.list_indexed(
-            filter::kind_in(&[Kind::Entry, Kind::Annotation]).and(filter::in_some_topic()),
-        )
-        .await
-    }
-
-    async fn list_indexed(&self, matching: Filter) -> Result<Vec<IndexedRow>, EmbeddingsError> {
+        let matching = self.criteria_filter(criteria)?;
         let mut columns = Self::SUMMARY_COLUMNS.to_vec();
         columns.push("topics");
         if self.table.schema().await?.field_with_name("feeds").is_ok() {
@@ -472,6 +490,51 @@ impl EmbeddingsDb {
             }));
         }
         Ok(items)
+    }
+
+    /// Counts the Entries and annotations outside Trash in every Topic, in one pass over
+    /// the rows that belong to one. Topics without a row are absent.
+    pub(crate) async fn count_topics(
+        &self,
+    ) -> Result<HashMap<String, TopicCounts>, EmbeddingsError> {
+        // A table opened read-only before it gained `is_saved` has only the columns it
+        // derives from.
+        let saved_columns: &[&str] = if self.has_saved_column {
+            &["is_saved"]
+        } else {
+            &["color", "tags", "items"]
+        };
+        let columns = [&["kind", "topics", "is_unread"], saved_columns].concat();
+        let members =
+            filter::kind_in(&[Kind::Entry, Kind::Annotation]).and(filter::in_some_topic());
+        let mut batches = self
+            .table
+            .query()
+            .select(Select::columns(&columns))
+            .only_if_expr(self.visible(members, None).into_expr())
+            .execute()
+            .await?;
+        let mut counts = HashMap::<String, TopicCounts>::new();
+        while let Some(batch) = batches.try_next().await? {
+            let kinds: &StringArray = column(&batch, "kind")?;
+            let topics: &ListArray = column(&batch, "topics")?;
+            let unread: &BooleanArray = column(&batch, "is_unread")?;
+            let saved = if self.has_saved_column {
+                column::<BooleanArray>(&batch, "is_saved")?.clone()
+            } else {
+                derived_saved(&batch)?
+            };
+            for row in 0..batch.num_rows() {
+                let is_unread = unread.value(row) && kinds.value(row) == Kind::Entry.as_str();
+                for id in list_at(topics, row).unwrap_or_default() {
+                    let count = counts.entry(id).or_default();
+                    count.entry_count += 1;
+                    count.unread_count += usize::from(is_unread);
+                    count.saved_count += usize::from(saved.value(row));
+                }
+            }
+        }
+        Ok(counts)
     }
 
     /// Every Entry row's Feed IDs, sorted; `None` where they were never filled.

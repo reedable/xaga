@@ -7,13 +7,12 @@ use xaga_core::types::{ArticleView, Entry, Feed};
 use super::parse_entity_filter;
 use crate::AppState;
 use crate::error::AppError;
-use crate::library_index::{read_feed_state_ids, read_feed_write_ids};
+use crate::library_index::{read_feed_list_ids, read_feed_write_ids};
 
 #[tauri::command]
 pub async fn list_feeds(state: State<'_, AppState>) -> Result<Vec<Feed>, AppError> {
     let library = state.library_path();
-    let index = state.open_index_if_ready().await?;
-    let ids = read_feed_state_ids(index.as_deref()).await?;
+    let ids = read_feed_list_ids(&state).await;
     feeds::list_feeds_with_writer(&library, &ids, state.writer().as_ref())
         .await
         .map_err(AppError::from)

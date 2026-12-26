@@ -84,17 +84,7 @@ pub struct TopicCounts {
 pub async fn topic_counts(
     db: &crate::embeddings::EmbeddingsDb,
 ) -> Result<std::collections::HashMap<String, TopicCounts>, crate::embeddings::EmbeddingsError> {
-    let mut counts = std::collections::HashMap::<String, TopicCounts>::new();
-    for item in db.list_topic_members().await? {
-        let row = topic_list_entity(item.row);
-        for id in item.topic_ids {
-            let counts = counts.entry(id).or_default();
-            counts.entry_count += 1;
-            counts.unread_count += usize::from(row.reference.is_none() && row.is_unread);
-            counts.saved_count += usize::from(row.is_saved);
-        }
-    }
-    Ok(counts)
+    db.count_topics().await
 }
 
 /// Fails unless the Topic `id` has a file.

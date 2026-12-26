@@ -78,7 +78,8 @@ const mocks = vi.hoisted(() => {
     scrollIntoView: vi.fn(({ done }: { done?: () => void }) => done?.()),
     tagEntries: vi.fn(),
     embeddingState: "unavailable",
-    indexState: "failed",
+    indexState: "ready" as string,
+    missing: "nothing",
     tagContext: {
       tags: [
         { id: "tag-a", title: "Research", __kind: "tag" as const },
@@ -111,7 +112,10 @@ const mocks = vi.hoisted(() => {
   };
 });
 vi.mock("../../providers/IndexStatusContext", () => ({
-  useIndexStatus: () => ({ state: mocks.indexState }),
+  useIndexStatus: () => ({
+    state: mocks.indexState,
+    missing: mocks.missing,
+  }),
 }));
 vi.mock("../../hooks/useEmbeddingStartupState", () => ({
   useEmbeddingStartupState: () => mocks.embeddingState,
@@ -306,7 +310,8 @@ async function selectFilter(filter: CollectionFilter) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.embeddingState = "unavailable";
-  mocks.indexState = "failed";
+  mocks.indexState = "ready";
+  mocks.missing = "nothing";
   article = {
     __kind: "entry",
     id: "article",
@@ -654,7 +659,7 @@ it.each(["feed", "topic", "site"] as const)(
       expect(mocks.topics.listTopicEntities).toHaveBeenCalledWith(
         topic.id,
         "saved",
-        "timestamp"
+        "similarity"
       );
     if (kind === "site")
       expect(mocks.sites.listSiteEntries).toHaveBeenCalledWith(
@@ -1367,6 +1372,9 @@ it("keeps a live Topic list and its sort when similarity ranking becomes availab
   const scope = { topicId: topic.id, filter: "all" as const };
   mocks.indexState = "not_built";
   await render(scope);
+  expect(mocks.topics.listTopicEntities).not.toHaveBeenCalled();
+  mocks.indexState = "ready";
+  await render(scope);
   expect(mocks.topics.listTopicEntities).toHaveBeenCalledExactlyOnceWith(
     topic.id,
     "all",
@@ -1380,7 +1388,11 @@ it("keeps a live Topic list and its sort when similarity ranking becomes availab
   mocks.indexState = "ready";
   await render(scope);
   expect(rows()[0]).toBe(firstRow);
-  expect(mocks.topics.listTopicEntities).toHaveBeenCalledTimes(1);
+  expect(mocks.topics.listTopicEntities).toHaveBeenLastCalledWith(
+    topic.id,
+    "all",
+    "timestamp"
+  );
 });
 
 it("groups a date-ordered list under headings outside the row sequence", async () => {
@@ -1494,4 +1506,125 @@ it("names a Smart Folder's Edit button View criteria only in a read-only library
   expect(label()).toBe("View criteria…");
   library.readOnly = false;
   library.folderIds = [];
+});
+
+const problem = () =>
+  container
+    .querySelector('[data-testid="index-notice"]')
+    ?.getAttribute("data-problem");
+const readError = () => container.querySelector('[data-testid="read-error"]');
+const allItems = { shortcutId: ALL_ENTITIES.id, filter: "all" as const };
+
+it.each(["preparing", "not_built", "failed"])(
+  "explains an index that is %s instead of reading or showing an empty list",
+  async (state) => {
+    mocks.entries.listAllEntities.mockResolvedValue([article]);
+    // The first list of a starting window has its own progress.
+    mocks.indexState = "failed";
+    await render(allItems);
+    mocks.indexState = state;
+    await render(allItems);
+    expect(problem()).toBe(state);
+    expect(container.textContent).not.toContain("No items");
+    expect(mocks.entries.listAllEntities).not.toHaveBeenCalled();
+
+    mocks.indexState = "ready";
+    await render(allItems);
+    expect(problem()).toBeUndefined();
+    expect(rows()).toHaveLength(1);
+    expect(mocks.sink.pushError).not.toHaveBeenCalled();
+  }
+);
+
+it("starts with the progress of the first list and no notice, then loads or explains it", async () => {
+  mocks.entries.listAllEntities.mockResolvedValue([article]);
+  mocks.indexState = "preparing";
+  await render(allItems);
+  expect(container.textContent).toContain("Initializing list…");
+  expect(problem()).toBeUndefined();
+  mocks.indexState = "failed";
+  await render(allItems);
+  expect(container.textContent).not.toContain("Initializing list…");
+  expect(problem()).toBe("failed");
+});
+
+it("keeps the open list, but not another one, when the index becomes unavailable", async () => {
+  mocks.entries.listAllEntities.mockResolvedValue([article]);
+  await render(allItems);
+  expect(rows()).toHaveLength(1);
+  mocks.indexState = "failed";
+  await render(allItems);
+  expect(rows()).toHaveLength(1);
+  expect(problem()).toBe("failed");
+  await selectFilter("saved");
+  expect(rows()).toHaveLength(0);
+  expect(container.textContent).not.toContain("No saved items");
+});
+
+it("shows an article's items without the index", async () => {
+  mocks.indexState = "failed";
+  await render();
+  expect(rows()).toHaveLength(3);
+  expect(problem()).toBeUndefined();
+});
+
+it("marks a list incomplete only for the part it needs, and reads it again when that is built", async () => {
+  mocks.entries.listAllEntities.mockResolvedValue([]);
+  mocks.missing = "rows";
+  await render(allItems);
+  expect(problem()).toBe("incomplete");
+  mocks.entries.listAllEntities.mockResolvedValue([article]);
+  mocks.missing = "vectors";
+  await render(allItems);
+  expect(problem()).toBeUndefined();
+  expect(rows()).toHaveLength(1);
+});
+
+it("keeps a Topic marked incomplete until its vectors are built", async () => {
+  mocks.topics.listTopicEntities.mockResolvedValue([article]);
+  mocks.topics.topics = [
+    {
+      __kind: "topic",
+      id: "topic",
+      title: "Topic",
+      createdAt: "2026-01-01",
+      members: [],
+      isFavorite: false,
+      entryCount: 1,
+      unreadCount: 0,
+      savedCount: 0,
+    },
+  ];
+  mocks.missing = "vectors";
+  await render({ topicId: "topic", filter: "all" });
+  expect(problem()).toBe("incomplete");
+  expect(rows()).toHaveLength(1);
+});
+
+it("reports a failed read with Retry and keeps the rows of the same list", async () => {
+  const failure = new Error("fixture read failure");
+  mocks.entries.listAllEntities.mockResolvedValue([article]);
+  await render(allItems);
+  mocks.entries.listAllEntities.mockRejectedValue(failure);
+  await act(async () => mocks.callbacks.onFeedsRefreshed(undefined as never));
+  expect(readError()).not.toBeNull();
+  expect(rows()).toHaveLength(1);
+  expect(mocks.sink.pushError).toHaveBeenCalledExactlyOnceWith(
+    failure,
+    "index-read"
+  );
+
+  await selectFilter("saved");
+  expect(readError()).not.toBeNull();
+  expect(rows()).toHaveLength(0);
+  expect(container.textContent).not.toContain("No saved items");
+
+  mocks.entries.listAllEntities.mockResolvedValue([article]);
+  await act(async () =>
+    readError()!
+      .querySelector<HTMLButtonElement>('[data-testid="retry-read"]')!
+      .click()
+  );
+  expect(readError()).toBeNull();
+  expect(rows()).toHaveLength(1);
 });

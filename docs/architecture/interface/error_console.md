@@ -6,6 +6,10 @@ suppression run before retention. This does not expand which failures produce
 notifications. Toast ordering, expiration, dismissal, and existing Details
 behavior remain independent of history.
 
+Failed background reads of the library index share a cause. While one of their
+notifications waits or is shown, later ones add none, but history retains each failure.
+See [Index access](../runtime/index_access.md#what-the-ui-shows).
+
 ## Shared session state
 
 `src-tauri/src/error_console.rs` owns one in-memory history for the Xaga process.
