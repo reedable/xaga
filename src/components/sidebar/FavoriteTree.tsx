@@ -316,7 +316,7 @@ export default function FavoriteTree({
                 aria-expanded={!!isOpen}
               >
                 <RightChevron className={css.GroupChevron} />
-                <span className={css.GroupTitle} title={node.title}>
+                <span className={css.GroupTitle}>
                   <HighlightedName name={node.title} />
                 </span>
                 <span className={css.NodeCount}>

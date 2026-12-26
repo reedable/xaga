@@ -130,7 +130,9 @@ test("group labels stay on one line through renaming, font scaling, and column r
   await scrollGroup(page, "research", 300);
   await stacked(page, ["research", "background", "sources"]);
   expect((await geometry(page, "research")).height).toBe(before.height);
-  const label = heading(page, "research").locator("span[title]");
+  const label = groupButton(page, "research").getByText(title);
+  // The visible label is enough; a tooltip would only repeat it.
+  await expect(label).not.toHaveAttribute("title");
   await expect(groupButton(page, "research")).toHaveAccessibleName(
     new RegExp(title)
   );
