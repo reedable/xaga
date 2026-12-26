@@ -14,7 +14,7 @@ use crate::embeddings::row::{
 use crate::embeddings::{EmbeddingsDb, EmbeddingsError};
 use crate::fs::WalkOutcome;
 use crate::library;
-use crate::md::{md_to_article, md_to_topic};
+use crate::md::md_to_topic;
 use crate::persistence::walk::for_each_md_with_writer;
 use crate::types::{Article, Feed, Kind};
 
@@ -168,16 +168,19 @@ async fn repair_embeddings<S: RepairSink>(
                 }
                 let is_trashed = path.starts_with(trash);
                 let identity_writer = writer.filter(|_| selected && !is_trashed);
-                let raw =
-                    crate::persistence::walk::read_entry(&path, identity_writer, "Entry recovery")
-                        .await;
-                Ok::<_, std::io::Error>(Some((path, selected, is_trashed, raw)))
+                let article = crate::persistence::walk::read_parsed_entry(
+                    &path,
+                    identity_writer,
+                    "Entry recovery",
+                )
+                .await;
+                Ok::<_, std::io::Error>(Some((path, selected, is_trashed, article)))
             }
         })
         .buffered(ENTRY_READS);
     futures::pin_mut!(documents);
     while let Some(document) = documents.next().await {
-        let (path, selected, is_trashed, raw) = match document {
+        let (path, selected, is_trashed, article) = match document {
             Ok(Some(document)) => document,
             Ok(None) => continue,
             Err(error) => {
@@ -197,27 +200,24 @@ async fn repair_embeddings<S: RepairSink>(
             favicon_scan.set(None);
             continue;
         }
-        let Ok(raw) = raw else {
+        let Ok(mut article) = article else {
             if selected {
                 entries_outcome = WalkOutcome::Unreadable;
             }
             favicon_scan.set(None);
             continue;
         };
-        let (fm, body) = crate::md::parse_indexed(&raw, &path).expect("validated read");
         if favicon_scan.get().is_some()
-            && let Some(hash) = fm.favicon.as_deref().and_then(library::parse_favicon_ref)
+            && let Some(hash) = article
+                .favicon
+                .as_deref()
+                .and_then(library::parse_favicon_ref)
         {
             favicons.insert(hash.to_ascii_lowercase());
         }
         if !selected {
             continue;
         }
-        let mut article = md_to_article(crate::md::Markdown {
-            id: crate::util::entity_id(&path),
-            fm,
-            body,
-        });
         article.meta.is_trashed = is_trashed;
         let names = article.meta.tags.as_deref().unwrap_or_default();
         let observations = tags.observation_ids(names);
@@ -901,6 +901,66 @@ mod tests {
         let saved = std::fs::read_to_string(library::tags_path(library)).unwrap();
         assert_eq!(saved.matches("Shared").count(), 1, "{saved}");
         writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn one_rejected_file_among_overlapping_reads_is_skipped_and_logged_once() {
+        crate::test_log::record();
+
+        const FILES: usize = ENTRY_READS * 2 + 1;
+        let too_large = " ".repeat(crate::fs::MAX_MD_BYTES as usize + 1);
+        // Padding gives the malformed file an error position no other test produces.
+        let malformed = format!("---\ntitle: \"{}private\\q\"\n---\nBody", "x".repeat(6543));
+        for (name, rejected, warnings) in [
+            (
+                "conflicting ID",
+                "---\nid: other\ntitle: Saved\n---\nBody",
+                0,
+            ),
+            ("over the size limit", &too_large, 0),
+            ("malformed", &malformed, 1),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let library = dir.path();
+            let path = |index| library::entry_path(library, &format!("entry-{index}"));
+            for index in 0..FILES {
+                write_entry(&path(index), "");
+            }
+            std::fs::write(path(ENTRY_READS), rejected).unwrap();
+            let writer = crate::library_writer::LibraryWriter::start(
+                library.into(),
+                library::acquire_lock(library).unwrap(),
+            );
+            let db = EmbeddingsDb::open(library).await.unwrap();
+            let mut sink = CollectingSink { articles: vec![] };
+            let residue = repair_startup_embeddings(library, &db, &mut sink, &writer)
+                .await
+                .unwrap();
+            assert!(!residue.complete, "{name}");
+            sink.articles.sort();
+            let expected: Vec<_> = (0..FILES)
+                .filter(|index| *index != ENTRY_READS)
+                .map(|index| format!("entry-{index}"))
+                .collect();
+            assert_eq!(sink.articles, expected, "{name}");
+            assert_eq!(
+                std::fs::read_to_string(path(ENTRY_READS)).unwrap(),
+                rejected,
+                "{name}"
+            );
+            for id in expected {
+                let raw = std::fs::read_to_string(library::entry_path(library, &id)).unwrap();
+                assert!(raw.contains(&format!("id: \"{id}\"\n")), "{name}: {raw}");
+            }
+            let logged: Vec<_> = crate::test_log::warnings("xaga_core::persistence::walk")
+                .into_iter()
+                .filter(|line| line.contains("Entry recovery") && line.contains(" 65"))
+                .collect();
+            assert_eq!(logged.len(), warnings, "{name}: {logged:?}");
+            assert!(!logged.iter().any(|line| line.contains("private")));
+            assert!(!logged.iter().any(|line| line.contains("entry-")));
+            writer.shutdown().await;
+        }
     }
 
     #[tokio::test]

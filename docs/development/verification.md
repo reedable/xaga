@@ -106,6 +106,9 @@ export XAGA_REINDEX_DIR="$(mktemp -d)" XAGA_REINDEX_ENTRIES=100000 XAGA_REINDEX_
 for step in build current walk chunked; do
   XAGA_REINDEX_STEP=$step cargo test --release --locked -p xaga-core --lib fresh_recovery_memory_at_design_scale -- --ignored --nocapture
 done
+
+# Time of a recovery that changes nothing, with the same files
+XAGA_REINDEX_STEP=unchanged cargo test --release --locked -p xaga-core --lib fresh_recovery_memory_at_design_scale -- --ignored --nocapture
 ```
 
 The fresh recovery benchmark stops when it passes `XAGA_REINDEX_BUDGET_MIB`, 2,048 by default.

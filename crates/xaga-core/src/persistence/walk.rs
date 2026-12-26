@@ -50,6 +50,35 @@ pub(crate) async fn read_entry(
     .await
 }
 
+/// Reads, checks, and parses an Entry file in one task on the blocking pool. Reading with
+/// Tokio's file API instead hands each step of the read to another thread and back.
+pub(crate) async fn read_parsed_entry(
+    path: &Path,
+    writer: Option<&LibraryWriter>,
+    operation: &'static str,
+) -> Result<crate::domain::Article, super::entries::EntryError> {
+    let read = || {
+        let path = path.to_owned();
+        in_blocking_task(move || {
+            let raw = crate::fs::read_md_capped_blocking(&path)?;
+            let (fm, body) = parse_markdown(&raw, &path, operation)?;
+            let has_id = fm.id.is_some();
+            let id = crate::util::entity_id(&path);
+            Ok((crate::md::md_to_article(Markdown { id, fm, body }), has_id))
+        })
+    };
+    identity::read_with_saved_id(path, writer, Record::Entry, read).await
+}
+
+/// A panic in `task` is an error, so that one bad file cannot stop a scan.
+async fn in_blocking_task<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, super::entries::EntryError> + Send + 'static,
+) -> Result<T, super::entries::EntryError> {
+    tokio::task::spawn_blocking(task)
+        .await
+        .unwrap_or_else(|error| Err(std::io::Error::other(error).into()))
+}
+
 pub(crate) async fn for_each_md_with_writer<T, P, V>(
     dir: &Path,
     parse: &P,
@@ -224,4 +253,18 @@ where
         }
     }
     outcome
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_panic_while_parsing_is_an_error() {
+        let result = in_blocking_task::<()>(|| panic!("injected")).await;
+        assert!(matches!(
+            result,
+            Err(super::super::entries::EntryError::Io(_))
+        ));
+    }
 }
