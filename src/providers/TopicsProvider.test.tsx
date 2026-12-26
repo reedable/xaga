@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TopicsProvider } from "./TopicsProvider";
 
+const mocks = vi.hoisted(() => ({ index: "preparing" }));
 const platform = vi.hoisted(() => ({
   listTopics: vi.fn(),
   onUnreadChanged: vi.fn().mockResolvedValue(() => {}),
@@ -16,8 +17,8 @@ const platform = vi.hoisted(() => ({
   onTagsChanged: vi.fn().mockResolvedValue(() => {}),
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => platform }));
-vi.mock("../hooks/useEmbeddingStartupState", () => ({
-  useEmbeddingStartupState: () => "ready",
+vi.mock("../providers/IndexStatusContext", () => ({
+  useIndexStatus: () => ({ state: mocks.index }),
 }));
 vi.mock("../hooks/useErrorSink", () => ({
   useErrorSink: () => ({ pushError: vi.fn() }),
@@ -30,6 +31,7 @@ vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let root: ReturnType<typeof createRoot>;
 beforeEach(async () => {
   vi.useFakeTimers();
+  mocks.index = "ready";
   platform.listTopics.mockResolvedValue([]);
   root = createRoot(document.createElement("div"));
   await act(async () => root.render(<TopicsProvider>{null}</TopicsProvider>));
@@ -57,4 +59,17 @@ it.each([
   });
 
   expect(platform.listTopics).toHaveBeenCalledTimes(1);
+});
+
+it("lists the Topics again when the index can or can no longer be read", async () => {
+  for (const [index, calls] of [
+    ["ready", 0],
+    ["preparing", 1],
+    ["failed", 1],
+    ["ready", 2],
+  ] as const) {
+    mocks.index = index;
+    await act(async () => root.render(<TopicsProvider>{null}</TopicsProvider>));
+    expect(platform.listTopics).toHaveBeenCalledTimes(calls);
+  }
 });

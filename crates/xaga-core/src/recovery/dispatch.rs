@@ -12,7 +12,7 @@ use crate::types::{Article, Entry, Feed, Kind, Topic};
 
 use super::RepairSink;
 use super::embeddings::repair_startup_embeddings;
-use crate::embeddings::RebuildReporter;
+use crate::embeddings::{BuildStage, RebuildReporter};
 
 /// Sink for the service path. Incremental recovery queues the ID of each Topic and Entry to correct
 /// as it is walked. The service reads the file again when the message runs, because the user can
@@ -176,7 +176,14 @@ pub(crate) async fn dispatch_recovery(
     // bulk-insert path instead of per-row upserts.
     let fresh = db.count().await.unwrap_or(1) == 0;
 
-    let mut sink = DispatchSink::new(fresh, senders, rebuild);
+    // Recorded before the first row, so that quitting cannot make a partial index look
+    // complete. A build that resumes keeps the stage it had reached.
+    if fresh && rebuild.is_some() {
+        BuildStage::Rows.save(library_dir);
+    }
+
+    // A resumed build adds its rows when the queued corrections run, and counts them then.
+    let mut sink = DispatchSink::new(fresh, senders, rebuild.filter(|_| fresh));
 
     let residue = match repair_startup_embeddings(library_dir, db, &mut sink, writer).await {
         Ok(residue) => residue,
@@ -185,21 +192,21 @@ pub(crate) async fn dispatch_recovery(
             if let Some(response) = reconciled {
                 let _ = response.send(false);
             }
-            if rebuild.is_some() {
-                senders.enqueue(
-                    Tier::Maintenance,
-                    Message::FinishRebuild { complete: false },
-                );
+            if let Some(rebuild) = rebuild {
+                rebuild.finish(false);
             }
             return;
         }
     };
 
     let feed_count = residue.to_embed_feeds.len();
-    let complete = sink
+    if let Some(rebuild) = rebuild.filter(|_| !fresh) {
+        rebuild.set_row_total(sink.topic_count + sink.article_count + feed_count);
+    }
+    let written = sink
         .flush(db, residue.to_embed_feeds, residue.feed_members.as_ref())
-        .await
-        && residue.complete;
+        .await;
+    let complete = written && residue.complete;
     log::info!(
         "recovery: {} topics + {} articles repaired, {} feeds to repair, {} to delete",
         sink.topic_count,
@@ -243,8 +250,16 @@ pub(crate) async fn dispatch_recovery(
     senders.enqueue(Tier::Maintenance, Message::Compact);
     senders.enqueue(Tier::Maintenance, Message::EnsureIndexes);
     if let Some(rebuild) = rebuild {
-        rebuild.start_vectors(sink.article_count + feed_count);
-        senders.enqueue(Tier::Maintenance, Message::FinishRebuild { complete });
+        if fresh {
+            if written {
+                BuildStage::Vectors.save(library_dir);
+            }
+            rebuild.start_vectors(sink.article_count + feed_count);
+            senders.enqueue(Tier::Maintenance, Message::FinishRebuild { complete });
+        } else {
+            // The queued corrections add the rows, and queue the embeddings after them.
+            senders.enqueue(Tier::Maintenance, Message::StartVectors { complete });
+        }
     }
 }
 
@@ -353,6 +368,7 @@ mod tests {
                 entry_count: 0,
                 unread_count: 0,
                 saved_count: 0,
+                count_pending: false,
                 members: vec![],
             })
             .collect();
@@ -501,7 +517,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_rebuild_writes_feeds_with_the_rows_and_ends_after_the_last_vector() {
-        use crate::embeddings::RebuildProgress;
+        use crate::embeddings::{IndexBuild, RebuildProgress};
         let dir = tempfile::tempdir().unwrap();
         let library = dir.path();
         let url = "https://a.example/1";
@@ -527,7 +543,7 @@ mod tests {
             .await
             .unwrap();
         let (senders, queued) = Senders::for_maintenance_test();
-        let (reporter, progress) = RebuildReporter::new(2);
+        let (reporter, progress) = RebuildReporter::new(IndexBuild::new(2));
 
         dispatch_recovery(library, &db, &senders, &writer, None, Some(&reporter)).await;
 
@@ -553,6 +569,37 @@ mod tests {
             queued.last(),
             Some(Message::FinishRebuild { complete: true })
         ));
+
+        // Quitting here leaves a build that the next start resumes at its vectors.
+        let resumed = IndexBuild::find_unfinished(library, &db).await.unwrap();
+        assert_eq!(resumed.unwrap().stage(), BuildStage::Vectors);
+
+        // Quitting between two batches of rows leaves one that still lacks rows.
+        BuildStage::Rows.save(library);
+        let build = IndexBuild::find_unfinished(library, &db)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(build.stage(), BuildStage::Rows);
+        let added = crate::library::entry_path(library, "abcdef123456");
+        std::fs::write(added, "---\nsource: https://a.example/2\ntitle: B\n---\n").unwrap();
+        let (senders, queued) = Senders::for_maintenance_test();
+        let (reporter, progress) = RebuildReporter::new(build);
+        dispatch_recovery(library, &db, &senders, &writer, None, Some(&reporter)).await;
+        assert_eq!(
+            *progress.borrow(),
+            RebuildProgress::Rows { done: 0, total: 3 },
+            "one row and two vectors are missing"
+        );
+        assert!(matches!(
+            queued.drain().last(),
+            Some(Message::StartVectors { complete: true })
+        ));
+        assert_eq!(BuildStage::read(library), Some(BuildStage::Rows));
+
+        BuildStage::clear(library);
+        let routine = IndexBuild::find_unfinished(library, &db).await.unwrap();
+        assert!(routine.is_none(), "routine recovery is not a build");
         writer.shutdown().await;
     }
 }

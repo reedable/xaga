@@ -19,6 +19,7 @@
 - [Design Scale](runtime/design_scale.md)
 - [Entry timestamps](runtime/entry_timestamps.md)
 - [Feed refresh](runtime/feed_refresh.md)
+- [Index access](runtime/index_access.md)
 - [Layer Ownership](runtime/layer_ownership.md)
 - [Single-writer account lock](runtime/single_writer_account_lock.md)
 - [Single-writer library lock](runtime/single_writer_library_lock.md)

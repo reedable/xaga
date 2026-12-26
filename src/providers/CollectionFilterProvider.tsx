@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CollectionFilter, CountKind } from "../collectionFilter";
 import { emptyLibraryFilter, isLibraryFilterSet } from "../libraryFilter";
-import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
+import { useIndexStatus } from "./IndexStatusContext";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
 import { usePlatform } from "../platform/Platform";
@@ -19,7 +19,6 @@ export function CollectionFilterProvider({
 }) {
   const platform = usePlatform();
   const { pushError } = useErrorSink();
-  const startup = useEmbeddingStartupState();
   const [filter, setFilter] = useState<CollectionFilter>("all");
 
   useEffect(
@@ -30,8 +29,8 @@ export function CollectionFilterProvider({
     void platform.setCollectionFilterMenu(filter).catch(pushError);
   }, [filter, platform, pushError]);
 
-  // Every count reads zero until the index opens.
-  const counted = startup !== "disabled" && startup !== "initializing";
+  // Counts and the library filter come from the index.
+  const counted = useIndexStatus()?.state === "ready";
   const [libraryFilter, setLibraryFilter] = useState(emptyLibraryFilter);
   const libraryFiltering = counted && isLibraryFilterSet(libraryFilter);
   const countKind: CountKind | null = libraryFiltering

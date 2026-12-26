@@ -10,9 +10,17 @@ articleId?: string, } | { "__kind": "note", id: string, };
 
 export type Feed = { id: string, articleView: ArticleView | null, url: string, title: string, createdAt: string, updatedAt: string | null, summary: string | null, isFavorite: boolean, entryCount: number, unreadCount: number, savedCount: number, 
 /**
+ * The index could not be read, so the unread and Saved counts are unknown.
+ */
+countPending?: boolean, 
+/**
  * The feed's entries, as references (`ManagedCollection<Entry>` membership).
  */
 members: Array<Reference>, };
+
+export type MissingPart = "nothing" | "rows" | "vectors";
+
+export type IndexStatus = { "state": "off" } | { "state": "preparing" } | { "state": "not_built" } | { "state": "ready", missing: MissingPart, } | { "state": "failed" };
 
 export type RebuildState = { "state": "idle" } | { "state": "preparing" } | { "state": "rows", done: number, total: number, } | { "state": "vectors", done: number, total: number, } | { "state": "failed" };
 

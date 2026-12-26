@@ -68,18 +68,10 @@ pub async fn evaluate_smart_folder(
     include_entities: bool,
     state: State<'_, AppState>,
 ) -> Result<Evaluation, AppError> {
-    crate::ensure_library_reads_available(&state)?;
     let path = state.library_path();
     let folder = smart_folders::read(&path, &id).await?;
-    let _indexing = state.require_document_indexing().await?;
-    let db = state
-        .embeddings_read
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
     let started = std::time::Instant::now();
-    db.reload().await?;
+    let db = state.open_index().await?;
     let evaluation = smart_folders::evaluate(
         &path,
         folder,

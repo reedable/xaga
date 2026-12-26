@@ -5,8 +5,8 @@ import type { RebuildState } from "../platform/Platform";
 import { Alert } from "./controls/Alert";
 import { IndexRebuildProgress } from "./IndexRebuildProgress";
 
-/** Explains incomplete lists and counts in the main window while a rebuild fills them,
- *  and reports a failed rebuild. Otherwise shows `children`, the search model's notice,
+/** Explains incomplete lists and counts in the main window while a build fills them,
+ *  and reports a build that failed. Otherwise shows `children`, the search model's notice,
  *  which has the same place in the window. */
 export function IndexRebuildNotice({ children }: { children: ReactNode }) {
   const rebuild = useIndexRebuild();
@@ -23,8 +23,8 @@ export function IndexRebuildNotice({ children }: { children: ReactNode }) {
           severity="warning"
           onClose={() => setDismissed(rebuild)}
         >
-          The library index is incomplete because its rebuild didn’t finish. Try
-          again in Settings → General.
+          The library index is incomplete because Xaga didn’t finish building
+          it. Rebuild it in Settings → General.
         </Alert>
       ) : (
         <Alert

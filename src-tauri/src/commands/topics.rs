@@ -49,23 +49,20 @@ pub async fn create_topic(
 
 #[tauri::command]
 pub async fn list_topics(state: State<'_, AppState>) -> Result<Vec<Topic>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
     let data_dir = state.library_path();
     let mut topics = topics::list_topics_with_writer(&data_dir, state.writer().as_ref())
         .await
         .map_err(AppError::from)?;
 
     // Each row records the Topics it belongs to, so every Topic counts in one pass.
-    crate::ensure_library_reads_available(&state)?;
-    let db = state.embeddings_read.lock().unwrap().clone();
-    let counts = match db {
-        Some(db) => xaga_core::query::topics::topic_counts(&db)
-            .await
-            .map_err(AppError::from)?,
-        None => Default::default(),
+    let counts = match state.open_index_if_ready().await? {
+        Some(db) => Some(xaga_core::query::topics::topic_counts(&db).await?),
+        None => None,
     };
     for topic in &mut topics {
-        let counts = counts.get(&topic.id).copied().unwrap_or_default();
+        topic.count_pending = counts.is_none();
+        let counts = counts.as_ref().and_then(|counts| counts.get(&topic.id));
+        let counts = counts.copied().unwrap_or_default();
         topic.entry_count = counts.entry_count;
         topic.unread_count = counts.unread_count;
         topic.saved_count = counts.saved_count;
@@ -116,12 +113,13 @@ pub async fn list_topic_entities(
     sort: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<ListEntity>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
     let data_dir = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
     let sort = parse_entity_sort(sort)?;
-    xaga_core::query::topics::list_topic_entities_with_writer(
+    let db = state.open_index().await?;
+    xaga_core::query::topics::list_topic_entities(
         &data_dir,
+        &db,
         &id,
         entity_filter,
         sort,
@@ -136,13 +134,10 @@ pub async fn list_similar_topics(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<Option<Vec<xaga_core::query::topics::SimilarTopic>>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
     let path = crate::settings_path()?;
     let threshold = crate::load_settings(&path)
         .inspector_topic_similarity_threshold
         .unwrap_or(0.8);
-    Ok(
-        xaga_core::query::topics::list_similar_topics(&state.library_path(), &id, threshold)
-            .await?,
-    )
+    let db = state.open_index().await?;
+    Ok(xaga_core::query::topics::list_similar_topics(&db, &id, threshold).await?)
 }

@@ -250,6 +250,7 @@ mod tests {
             entry_count: 1,
             unread_count: 1,
             saved_count: 0,
+            count_pending: false,
             members: vec![Reference::Entry { id: "entry".into() }],
         };
         let row = EmbeddingEntry::from_topic(&topic, Some(vec![0.25]));
@@ -276,6 +277,7 @@ mod tests {
             entry_count: 1,
             unread_count: 1,
             saved_count: 0,
+            count_pending: false,
             members: vec![Reference::Entry { id: "entry".into() }],
             member_ids: None,
         };

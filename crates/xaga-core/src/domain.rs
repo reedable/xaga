@@ -380,6 +380,10 @@ pub struct Feed {
     pub entry_count: usize,
     pub unread_count: usize,
     pub saved_count: usize,
+    /// The index could not be read, so the unread and Saved counts are unknown.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<bool>"))]
+    pub count_pending: bool,
     /// The feed's entries, as references (`ManagedCollection<Entry>` membership).
     pub members: Vec<Reference>,
     /// The article IDs the saved `.atom` lists, when a Feed write read them, so the
@@ -443,6 +447,9 @@ pub struct Topic {
     pub entry_count: usize,
     pub unread_count: usize,
     pub saved_count: usize,
+    /// The index could not be read, so every count is unknown.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub count_pending: bool,
     /// Curated members (`ManagedCollection<Entry | Annotation | Note>` membership).
     pub members: Vec<Reference>,
 }

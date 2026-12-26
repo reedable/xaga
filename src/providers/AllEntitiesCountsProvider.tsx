@@ -1,4 +1,4 @@
-import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
+import { useIndexStatus } from "./IndexStatusContext";
 import {
   useCallback,
   useEffect,
@@ -19,23 +19,20 @@ export function AllEntitiesCountsProvider({
   children: ReactNode;
 }) {
   const platform = usePlatform();
-  const startup = useEmbeddingStartupState();
-  const indexing = startup !== "disabled";
-  // The counts are null until the index opens.
-  const initializing = startup === "initializing";
+  const indexReady = useIndexStatus()?.state === "ready";
   const [counts, setCounts] = useState<AllEntitiesCounts | null>(null);
 
   const refresh = useCallback(async () => {
-    if (!indexing) return;
+    if (!indexReady) return;
     try {
       setCounts(await platform.getAllEntitiesCounts());
     } catch {
       setCounts(null);
     }
-  }, [indexing, platform]);
+  }, [indexReady, platform]);
 
   useEffect(() => {
-    if (!indexing) return;
+    if (!indexReady) return;
     void platform.getAllEntitiesCounts().then(setCounts, () => setCounts(null));
     const refreshAfterChange = debounced(refresh, { wait: 400 });
     const stopUnread = subscribe(() =>
@@ -50,9 +47,12 @@ export function AllEntitiesCountsProvider({
       stopUnread();
       stopEmbeddings();
     };
-  }, [indexing, initializing, platform, refresh]);
+  }, [indexReady, platform, refresh]);
 
-  const value = useMemo(() => (indexing ? counts : null), [indexing, counts]);
+  const value = useMemo(
+    () => (indexReady ? counts : null),
+    [indexReady, counts]
+  );
   return (
     <AllEntitiesCountsContext.Provider value={value}>
       {children}

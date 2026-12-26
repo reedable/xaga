@@ -498,7 +498,7 @@ the Tag counts are requested under every choice, and the History counts under Al
 Saved.
 
 Feeds read the Saved Entry IDs from LanceDB into a set beside the unread IDs
-(`EmbeddingsDb::saved_ids`, `get_feed_state_ids`). The Feed list reloads after any
+(`EmbeddingsDb::saved_ids`, `read_feed_state_ids`). The Feed list reloads after any
 bookmark, annotation, tag, Trash or index drain notification, with a one-second
 debounce (`src/providers/FeedsProvider.tsx`), and each reload parses every Feed's
 Atom file. Topics and Sites reload on the same notifications.
@@ -600,6 +600,27 @@ entries in each file. They agree in the fixture. They can differ while a refresh
 being indexed, or for rows whose Feed IDs were never filled. The figures exclude IPC,
 rendering, a cold file cache, concurrent index writes, and articles in several Feeds or
 Topics.
+
+## Index refresh on every read
+
+Every app read first moves its index handle to the latest saved version.
+[Index access](index_access.md#freshness)
+
+The `refresh` step of `collection_counts_at_design_scale` times that refresh alone. The
+fixture has two million index rows without vectors, because a refresh reads only the
+table's metadata. A second connection to the same table changes one row before each
+refresh in the second case. These are three runs of 200 refreshes each, with a release
+build on an Apple M1 Max with macOS 27.2 on December 25, 2026. The load average was about
+8 from other work.
+
+| Since the last refresh           | Median of each run      | Slowest |
+| -------------------------------- | ----------------------- | ------: |
+| Nothing was saved                | 0.06, 0.12, and 0.11 ms | 0.21 ms |
+| Another connection saved one row | 0.22, 0.24, and 0.23 ms | 0.35 ms |
+
+On the same fixture, counting the unread Entries, one of the fastest reads, took 2.0 ms.
+The figures exclude a cold file cache, a library on a network drive, and any cached index
+data that a read has to load again after the version changes.
 
 ## Library filter
 

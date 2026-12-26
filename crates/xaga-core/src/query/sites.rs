@@ -9,7 +9,6 @@ use crate::{
 
 /// Returns every Site represented by an Entry URL, grouped from one index read.
 pub async fn list_sites(db: &EmbeddingsDb) -> Result<Vec<SiteSummary>, EmbeddingsError> {
-    db.reload().await?;
     let mut summaries = BTreeMap::<String, SiteSummary>::new();
 
     for entry in db.list_entries().await? {
@@ -37,7 +36,6 @@ pub async fn list_site_entries(
     hostname: &str,
     entity_filter: EntityFilter,
 ) -> Result<Vec<Entry>, EmbeddingsError> {
-    db.reload().await?;
     let entries = db
         .list_entries()
         .await?

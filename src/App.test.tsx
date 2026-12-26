@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     | "awaiting_library_choice"
     | "available"
     | "unavailable",
+  index: { state: "ready" } as { state: string } | undefined,
   pushError: vi.fn(),
   platform: {
     onShutdown: vi.fn().mockResolvedValue(() => {}),
@@ -24,6 +25,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("./hooks/useEmbeddingStartupState", () => ({
   useEmbeddingStartupState: () => mocks.startupState,
+}));
+vi.mock("./providers/IndexStatusContext", () => ({
+  useIndexStatus: () => mocks.index,
 }));
 vi.mock("./hooks/useErrorSink", () => ({
   useErrorSink: () => ({ pushError: mocks.pushError }),
@@ -86,6 +90,7 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.index = { state: "ready" };
   container = document.createElement("div");
   root = createRoot(container);
 });
@@ -111,8 +116,14 @@ it("renders the main application when embeddings are available", async () => {
   expect(container.querySelector("[data-sites-enabled='true']")).not.toBeNull();
 });
 
-it("renders the main application when embeddings are unavailable", async () => {
+it("keeps index-backed lists on when only the search model is unavailable", async () => {
   await renderWith("unavailable");
+  expect(container.querySelector("[data-sites-enabled='true']")).not.toBeNull();
+});
+
+it("renders the main application when the index is unavailable", async () => {
+  mocks.index = { state: "failed" };
+  await renderWith("available");
   expect(container.querySelector("[data-testid='app-layout']")).not.toBeNull();
   expect(
     container.querySelector("[data-sites-enabled='false']")

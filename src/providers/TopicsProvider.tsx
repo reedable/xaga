@@ -1,4 +1,4 @@
-import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
+import { useIndexStatus } from "./IndexStatusContext";
 import { useFavorites } from "./FavoritesContext";
 import {
   useCallback,
@@ -20,8 +20,9 @@ import TopicsContext, { type TopicsContextType } from "./TopicsContext";
 
 export function TopicsProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
-  const startup = useEmbeddingStartupState();
-  const indexing = startup !== "disabled";
+  const index = useIndexStatus()?.state;
+  const indexing = index !== "off";
+  const indexReady = index === "ready";
   const { pushError } = useErrorSink();
   const [rawTopics, setRawTopics] = useState<Topic[] | undefined>();
   const setTopics = useCallback((update: SetStateAction<Topic[]>) => {
@@ -69,15 +70,15 @@ export function TopicsProvider({ children }: { children: ReactNode }) {
     return subscribe(() => platform.onEmbeddingsChanged(refresh));
   }, [indexing, platform, refreshTopics]);
 
-  // Counts read while the index was initializing are zero.
-  const wasInitializing = useRef(false);
+  // Counts are known only while the index can be read.
+  const wasReady = useRef(indexReady);
   useEffect(() => {
-    if (wasInitializing.current && startup === "available")
-      void platform.listTopics(new AbortController().signal).then((results) => {
-        if (results) setTopics([...results].sort(sortByTitle));
-      }, pushError);
-    wasInitializing.current = startup === "initializing";
-  }, [startup, platform, setTopics, pushError]);
+    if (wasReady.current === indexReady) return;
+    wasReady.current = indexReady;
+    void platform.listTopics(new AbortController().signal).then((results) => {
+      if (results) setTopics([...results].sort(sortByTitle));
+    }, pushError);
+  }, [indexReady, platform, setTopics, pushError]);
 
   const value = useMemo<TopicsContextType>(
     () => ({

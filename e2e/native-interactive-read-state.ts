@@ -8,6 +8,7 @@ import { PlatformContext } from "../src/platform/Platform";
 import { TauriPlatform } from "../src/platform/TauriPlatform";
 import { CollectionFilterContext } from "../src/providers/CollectionFilterContext";
 import { AllEntitiesCountsProvider } from "../src/providers/AllEntitiesCountsProvider";
+import { IndexStatusProvider } from "../src/providers/IndexStatusProvider";
 
 const id = "interactive-read-state";
 const readState = document.querySelector<HTMLOutputElement>("#read-state")!;
@@ -111,8 +112,10 @@ createRoot(document.querySelector("#counts")!).render(
           setLibraryFilter: () => {},
         },
       },
-      createElement(AllEntitiesCountsProvider, {
-        children: createElement(CountProbe),
+      createElement(IndexStatusProvider, {
+        children: createElement(AllEntitiesCountsProvider, {
+          children: createElement(CountProbe),
+        }),
       })
     )
   )

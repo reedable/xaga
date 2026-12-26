@@ -16,7 +16,6 @@ pub async fn list_tag_entities(
     let Ok(selection) = registry.snapshot().select(tag_ids) else {
         return Ok(Vec::new());
     };
-    db.reload().await?;
     db.list_tag_entity_groups(&selection.groups, entity_filter)
         .await
 }
@@ -31,7 +30,6 @@ pub async fn count_tag_unread(
     let Ok(selection) = registry.snapshot().select(tag_ids) else {
         return Ok(0);
     };
-    db.reload().await?;
     db.count_tag_group_unread(&selection.groups).await
 }
 
@@ -41,7 +39,6 @@ pub async fn count_tags(
     registry: &Tags,
     db: &EmbeddingsDb,
 ) -> Result<Vec<TagCounts>, EmbeddingsError> {
-    db.reload().await?;
     db.count_tags(&registry.snapshot().survivors()).await
 }
 

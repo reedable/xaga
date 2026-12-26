@@ -52,5 +52,9 @@ async fn read_feed_state_ids(data_dir: &Path) -> FeedStateIds {
     };
     let unread = db.unread_ids().await.unwrap_or_else(|e| die(e));
     let saved = db.saved_ids().await.unwrap_or_else(|e| die(e));
-    FeedStateIds { unread, saved }
+    FeedStateIds {
+        unread,
+        saved,
+        unknown: false,
+    }
 }

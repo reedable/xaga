@@ -27,8 +27,24 @@ export const feedSchema = z.object({
     entryCount: z.number(),
     unreadCount: z.number(),
     savedCount: z.number(),
+    countPending: z.boolean().optional(),
     members: z.array(referenceSchema)
 });
+
+export const missingPartSchema = z.union([z.literal("nothing"), z.literal("rows"), z.literal("vectors")]);
+
+export const indexStatusSchema = z.union([z.object({
+        "state": z.literal("off")
+    }), z.object({
+        "state": z.literal("preparing")
+    }), z.object({
+        "state": z.literal("not_built")
+    }), z.object({
+        "state": z.literal("ready"),
+        missing: missingPartSchema
+    }), z.object({
+        "state": z.literal("failed")
+    })]);
 
 export const rebuildStateSchema = z.union([z.object({
         "state": z.literal("idle")

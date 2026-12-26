@@ -176,6 +176,7 @@ export const TopicSchema = ManagedEntitySchema.extend({
   entry_count: z.number(),
   unread_count: z.number(),
   saved_count: z.number(),
+  count_pending: z.boolean().optional(),
   is_favorite: z.boolean(),
   members: z.array(ReferenceSchema).optional(),
 });
@@ -192,6 +193,7 @@ export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
   entryCount: data.entry_count,
   unreadCount: data.unread_count,
   savedCount: data.saved_count,
+  ...(data.count_pending && { countPending: true }),
   isFavorite: data.is_favorite,
   members: data.members ?? [],
 });

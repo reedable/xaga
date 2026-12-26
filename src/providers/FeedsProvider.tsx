@@ -1,4 +1,4 @@
-import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
+import { useIndexStatus } from "./IndexStatusContext";
 import { useFavorites } from "./FavoritesContext";
 import {
   useCallback,
@@ -23,8 +23,9 @@ import FeedsContext, { type FeedsContextType } from "./FeedsContext";
 
 export default function FeedsProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
-  const startup = useEmbeddingStartupState();
-  const indexing = startup !== "disabled";
+  const index = useIndexStatus()?.state;
+  const indexing = index !== "off";
+  const indexReady = index === "ready";
   useBookmarkImportEvents();
   const { pushError } = useErrorSink();
   const [error, setError] = useState<unknown>(null);
@@ -90,15 +91,15 @@ export default function FeedsProvider({ children }: { children: ReactNode }) {
     return () => stops.forEach((stop) => stop());
   }, [indexing, platform, refreshFeeds]);
 
-  // Counts read while the index was initializing are zero.
-  const wasInitializing = useRef(false);
+  // Counts are known only while the index can be read.
+  const wasReady = useRef(indexReady);
   useEffect(() => {
-    if (wasInitializing.current && startup === "available")
-      void platform.listFeeds(new AbortController().signal).then((results) => {
-        if (results) setFeeds([...results].sort(sortByTitle));
-      }, pushError);
-    wasInitializing.current = startup === "initializing";
-  }, [startup, platform, setFeeds, pushError]);
+    if (wasReady.current === indexReady) return;
+    wasReady.current = indexReady;
+    void platform.listFeeds(new AbortController().signal).then((results) => {
+      if (results) setFeeds([...results].sort(sortByTitle));
+    }, pushError);
+  }, [indexReady, platform, setFeeds, pushError]);
 
   // Import/export are orchestrated natively (no webview command — see
   // docs/architecture/security/command_surface.md); the outcome arrives by event. On

@@ -5,14 +5,15 @@ use xaga_core::persistence::feeds;
 use xaga_core::types::{ArticleView, Entry, Feed};
 
 use super::parse_entity_filter;
+use crate::AppState;
 use crate::error::AppError;
-use crate::{AppState, get_bookmarked_ids, get_feed_state_ids};
+use crate::library_index::{read_feed_state_ids, read_feed_write_ids};
 
 #[tauri::command]
 pub async fn list_feeds(state: State<'_, AppState>) -> Result<Vec<Feed>, AppError> {
-    let _indexing = state.indexing_reads.read().await;
     let library = state.library_path();
-    let ids = get_feed_state_ids(&state).await?;
+    let index = state.open_index_if_ready().await?;
+    let ids = read_feed_state_ids(index.as_deref()).await?;
     feeds::list_feeds_with_writer(&library, &ids, state.writer().as_ref())
         .await
         .map_err(AppError::from)
@@ -128,13 +129,7 @@ pub async fn refresh_all_feeds(
         *state.referer_allowed.read().unwrap(),
         *state.gzip_allowed.read().unwrap(),
     );
-    let (ids, bookmarked) = {
-        let _indexing = state.indexing_reads.read().await;
-        (
-            get_feed_state_ids(&state).await?,
-            get_bookmarked_ids(&state).await?,
-        )
-    };
+    let (ids, bookmarked) = read_feed_write_ids(&state).await;
     let results = feeds::refresh_all_feeds(
         &client,
         &library,
@@ -187,9 +182,8 @@ pub async fn update_feed_settings(
     article_view: Option<ArticleView>,
     state: State<'_, AppState>,
 ) -> Result<Feed, AppError> {
-    let _indexing = state.indexing_reads.read().await;
     let writer = crate::commands::require_writer(&state)?;
-    let ids = get_feed_state_ids(&state).await?;
+    let (ids, _) = read_feed_write_ids(&state).await;
 
     let feed = writer
         .update_feed_settings(WriteTier::Interactive, id, title, article_view, ids)
@@ -237,20 +231,17 @@ pub async fn list_entries(
         .await
         .map_err(AppError::from)?;
 
-    let indexing = state.indexing_reads.read().await;
-    let entries = if state.document_indexing() {
-        let db = state.embeddings_read.lock().unwrap().clone();
-        let db =
-            db.ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
-        db.list_entries_by_ids(&ids).await?
-    } else {
-        drop(indexing);
-        xaga_core::persistence::entries::list_entries_from_files(
-            &library,
-            ids,
-            state.writer().as_ref(),
-        )
-        .await
+    let entries = match state.open_index().await {
+        Ok(db) => db.list_entries_by_ids(&ids).await?,
+        Err(AppError::IndexingDisabled) => {
+            xaga_core::persistence::entries::list_entries_from_files(
+                &library,
+                ids,
+                state.writer().as_ref(),
+            )
+            .await
+        }
+        Err(error) => return Err(error),
     };
     let mut entities = xaga_core::query::filter::filter_entities(entries, &entity_filter)
         .await

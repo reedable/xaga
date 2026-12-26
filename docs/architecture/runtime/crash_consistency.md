@@ -122,9 +122,30 @@ Recovery of an empty index writes each row with its Feeds. It does not queue
 older than a Feed change saved in the meantime. The `rename_tag` command is refused until
 the rows are written, because it finds its files through them.
 
-A crash after step 4 leaves an empty or partial index. Startup recovery completes it, as
-it does any other missing row or vector. Progress is not saved, so the app does not
-report it after a restart.
+A crash after step 4 leaves an empty or partial index. The next start resumes the build.
+
+### Unfinished builds
+
+A first build and a rebuild both fill an empty index. `.xaga/embeddings.building` records
+which part is still missing, so that a partial index is not reported as complete after
+Xaga quits (`BuildStage` in `crates/xaga-core/src/embeddings/rebuild.rs`):
+
+1. Recovery writes `rows` before it adds the first row.
+2. It writes `vectors` once every row is written.
+3. The embedding service removes the file after the last queued vector. If some rows could
+   not be written, the file stays at `rows` and the next start resumes the build.
+
+At startup, `EmbeddingService::unfinished_build` looks for an empty index or this file. If
+it finds either and the library has records, startup recovery reports its progress like a
+rebuild. Otherwise recovery is routine and is not reported.
+
+A resumed build adds its missing rows through queued corrections. `Message::StartVectors`
+follows them in the queue and marks the point where only vectors are missing. A file that
+cannot be read does not keep a build unfinished, because every later start would report it
+again.
+
+The file is derived data. Without it, recovery still completes the index but does not
+report the build.
 
 ### PDF representation replacement
 

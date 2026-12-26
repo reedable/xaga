@@ -70,7 +70,7 @@ cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored 
 
 # Feed, Topic and embedding status counts: build 4 GB of fixtures, then measure each read
 export XAGA_COUNT_DIR="$(mktemp -d)"
-for step in build status unread-ids saved-ids state-ids feed-files feed-list feed-scan-counts topic-counts topic-row-counts; do
+for step in build refresh status unread-ids saved-ids state-ids feed-files feed-list feed-scan-counts topic-counts topic-row-counts; do
   XAGA_COUNT_STEP=$step cargo test --release --locked -p xaga-core --lib collection_counts_at_design_scale -- --ignored --nocapture
 done
 

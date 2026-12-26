@@ -30,7 +30,9 @@ identity. Filenames provide lookup indexes validated against the record.
 See [persisted entity identity](persisted_entity_identity.md).
 
 `.xaga/embeddings.deleted/` exists only while the index is being deleted. See
-[index rebuild](../runtime/crash_consistency.md#index-rebuild).
+[index rebuild](../runtime/crash_consistency.md#index-rebuild). The file
+`.xaga/embeddings.building` exists only while a build of the whole index is unfinished. See
+[unfinished builds](../runtime/crash_consistency.md#unfinished-builds).
 
 ## Entry location contract
 

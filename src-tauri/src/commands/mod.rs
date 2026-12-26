@@ -264,6 +264,7 @@ pub(crate) fn is_library_open_gate_allowed(command: &str) -> bool {
             | "get_library_upgrade"
             | "is_library_read_only"
             | "embedding_startup_state"
+            | "get_index_status"
             | "take_ui_errors"
             | "retain_error_notification"
             | "read_error_console"
@@ -282,6 +283,7 @@ mod library_open_gate_tests {
         for command in [
             "get_library_status",
             "get_library_upgrade",
+            "get_index_status",
             "quit_app",
             "get_theme",
         ] {

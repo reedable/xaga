@@ -242,7 +242,11 @@ async fn narrow_topic_counts(db: &EmbeddingsDb) -> HashMap<String, TopicCounts> 
 
 async fn state_ids(db: &EmbeddingsDb) -> FeedStateIds {
     let (unread, saved) = tokio::try_join!(db.unread_ids(), db.saved_ids()).unwrap();
-    FeedStateIds { unread, saved }
+    FeedStateIds {
+        unread,
+        saved,
+        unknown: false,
+    }
 }
 
 async fn count(db: &EmbeddingsDb, matching: Filter) -> usize {
@@ -319,6 +323,31 @@ async fn collection_counts_at_design_scale() {
         content: setting("XAGA_COUNT_CONTENT", 0),
         vectors: setting("XAGA_COUNT_VECTORS", 1) != 0,
     };
+    // The time each app read spends moving its handle to the latest version, without and
+    // with a version that another connection committed since the previous read.
+    if step == "refresh" {
+        let reader = EmbeddingsDb::open_readonly(dir).await.unwrap();
+        let other = EmbeddingsDb::open_readonly(dir).await.unwrap();
+        for changed in [false, true] {
+            let mut times = Vec::new();
+            for round in 0..rounds {
+                if changed {
+                    let row = article_id(round * 10 + 1);
+                    other.set_article_trash(&row, round % 2 == 0).await.unwrap();
+                }
+                let started = Instant::now();
+                reader.reload().await.unwrap();
+                times.push(started.elapsed().as_secs_f64() * 1000.0);
+            }
+            times.sort_by(f64::total_cmp);
+            println!(
+                "refresh changed={changed} rounds={rounds} median_ms={:.3} max_ms={:.3}",
+                times[rounds / 2],
+                times[rounds - 1]
+            );
+        }
+        return;
+    }
     if step == "build" {
         let started = Instant::now();
         build_fixture(dir, scale).await;

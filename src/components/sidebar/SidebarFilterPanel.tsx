@@ -4,7 +4,7 @@ import {
   type CollectionFilter,
 } from "../../collectionFilter";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
-import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import { useIndexStatus } from "../../providers/IndexStatusContext";
 import { useTags } from "../../providers/TagsContext";
 import SegmentedControl from "../SegmentedControl";
 import TagTextFilter from "../TagTextFilter";
@@ -22,7 +22,7 @@ export default function SidebarFilterPanel() {
   const { filter, setFilter, libraryFilter, setLibraryFilter } =
     useCollectionFilter();
   const { tags, deleting = [] } = useTags();
-  const tagsAvailable = useEmbeddingStartupState() === "available";
+  const tagsAvailable = useIndexStatus()?.state === "ready";
 
   return (
     <div className={css.Panel}>

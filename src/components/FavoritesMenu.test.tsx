@@ -35,6 +35,9 @@ const mocks = vi.hoisted(() => ({
   setFavorite: vi.fn(),
   storage: { getViewState: vi.fn(), setViewState: vi.fn() },
 }));
+vi.mock("../providers/IndexStatusContext", () => ({
+  useIndexStatus: () => ({ state: "ready" }),
+}));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => mocks.platform }));
 vi.mock("../hooks/useFavoriteEntries", () => ({
   useFavoriteEntries: () => mocks.entries,

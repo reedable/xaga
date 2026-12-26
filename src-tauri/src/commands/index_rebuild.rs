@@ -80,7 +80,7 @@ pub(crate) async fn rebuild_index(
 ) -> Result<(), AppError> {
     let result = rebuild(
         &state,
-        |rebuild| events::emit_app(&app, AppEvent::IndexRebuildChanged(rebuild)),
+        |rebuild| announce(&app, rebuild),
         |service| crate::startup::forward_service_events(&app, service),
     )
     .await;
@@ -92,15 +92,28 @@ pub(crate) async fn rebuild_index(
     Ok(())
 }
 
+fn announce(app: &AppHandle, rebuild: RebuildState) {
+    events::emit_app(app, AppEvent::IndexRebuildChanged(rebuild));
+    crate::library_index::publish_status(app);
+}
+
+/// Reports a first build, or a build that Xaga resumed after quitting.
+pub(crate) fn track(app: &AppHandle, progress: watch::Receiver<RebuildProgress>) {
+    let current = (*progress.borrow()).into();
+    publish(&app.state::<AppState>(), current, |rebuild| {
+        announce(app, rebuild)
+    });
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { report(&app, progress).await });
+}
+
 /// Passes progress to the UI until the rebuild ends or its service stops.
 async fn report(app: &AppHandle, mut progress: watch::Receiver<RebuildProgress>) {
     let state = app.state::<AppState>();
     let mut had_rows = false;
     loop {
         let current = *progress.borrow_and_update();
-        publish(&state, current.into(), |rebuild| {
-            events::emit_app(app, AppEvent::IndexRebuildChanged(rebuild))
-        });
+        publish(&state, current.into(), |rebuild| announce(app, rebuild));
         let ended = matches!(
             current,
             RebuildProgress::Finished | RebuildProgress::Incomplete
@@ -116,7 +129,7 @@ async fn report(app: &AppHandle, mut progress: watch::Receiver<RebuildProgress>)
         tokio::time::sleep(Duration::from_millis(250)).await;
         if progress.changed().await.is_err() {
             publish(&state, interrupted(&state), |rebuild| {
-                events::emit_app(app, AppEvent::IndexRebuildChanged(rebuild))
+                announce(app, rebuild)
             });
             return;
         }
@@ -167,7 +180,7 @@ async fn rebuild(
     if let Some(service) = service {
         service.shutdown().await;
     }
-    state.embeddings_read.lock().unwrap().take();
+    state.close_index();
 
     let library = state.library_path();
     let deleted = async {
@@ -195,7 +208,7 @@ async fn rebuild(
     let progress = match started {
         Ok(service) => {
             install(&service);
-            *state.embeddings_read.lock().unwrap() = Some(service.read_handle());
+            state.install_service_index(service.read_handle());
             *state.embedding_query_model.lock().unwrap() = Some(service.embedder());
             *state.embedding_startup_state.write().unwrap() =
                 EmbeddingStartupState::Available.into();
@@ -214,6 +227,7 @@ async fn rebuild(
         }
         Err(error) => {
             log::error!("index rebuild: embedding service failed: {error}");
+            state.open_index_reader(true).await;
             *state.embedding_startup_state.write().unwrap() = EmbeddingStartupStatus {
                 error: Some(error.to_string()),
                 ..EmbeddingStartupState::Unavailable.into()

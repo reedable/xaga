@@ -7,7 +7,7 @@ import type { LibraryFilter } from "../../libraryFilter";
 import { emitDocumentConflict } from "../../events/documentConflict";
 import type { FetchSettings } from "../fetchSettings";
 import type { CollectionFilter } from "../../collectionFilter";
-import type { Platform, RebuildState } from "../Platform";
+import type { IndexStatus, Platform, RebuildState } from "../Platform";
 import type {
   Annotation,
   Entry,
@@ -573,6 +573,59 @@ export class MockPlatform implements Platform {
     );
     this.applyDocumentIndexing(enabled);
   };
+  getIndexStatus: Platform["getIndexStatus"] = async () => {
+    if ((await this.isLibraryReadOnly()) && !this.readOnlyContinued)
+      return { state: "preparing" };
+    if (!this.documentIndexing) return { state: "off" };
+    if (this.scenario === "index-not-built") return { state: "not_built" };
+    if (
+      this.scenario === "index-failed" ||
+      (this.scenario === "upgrade-read-failure" &&
+        this.upgrade.state === "failed")
+    )
+      return { state: "failed" };
+    if (
+      this.scenario?.startsWith("startup-view-") &&
+      this.modelState.state !== "available"
+    )
+      return { state: "preparing" };
+    const { state } = await this.getIndexRebuild();
+    if (state === "preparing") return { state };
+    const missing =
+      state === "vectors" ? state : state === "idle" ? "nothing" : "rows";
+    return { state: "ready", missing };
+  };
+  onIndexStatusChanged: Platform["onIndexStatusChanged"] = async (callback) => {
+    const announce = () => void this.getIndexStatus().then(callback);
+    const stops = await Promise.all([
+      this.onEmbeddingStartupChanged(announce),
+      this.onIndexRebuildChanged(announce),
+    ]);
+    return () => stops.forEach((stop) => stop());
+  };
+  private async requireIndex() {
+    const status: IndexStatus = await this.getIndexStatus();
+    if (status.state === "not_built" || status.state === "failed")
+      throw {
+        code:
+          status.state === "failed" ? "index:unavailable" : "index:not-built",
+        message: "The library index can’t be read.",
+        detail: "",
+      };
+  }
+  /** Feeds and Topics are listed without the index, but their counts are not known. */
+  private async markUnknownCounts<T extends { countPending?: boolean }>(
+    collections: T[]
+  ): Promise<T[]> {
+    const { state } = await this.getIndexStatus();
+    if (state === "ready") return collections;
+    return collections.map((value) => ({
+      ...value,
+      unreadCount: 0,
+      savedCount: 0,
+      countPending: true,
+    }));
+  }
   private indexRebuildAttempts = 0;
   private setIndexRebuild(rebuild: RebuildState) {
     globalThis.localStorage?.setItem(
@@ -1112,11 +1165,13 @@ export class MockPlatform implements Platform {
   setHistoryNavigation: Platform["setHistoryNavigation"] = async () => {};
   setFavoritesMenu: Platform["setFavoritesMenu"] = async () => {};
   listFeeds: Platform["listFeeds"] = async () =>
-    this.data.feeds.map((f) =>
-      this.project({
-        ...f,
-        ...this.collectionCounts(f.members.map((m) => m.id)),
-      })
+    this.markUnknownCounts(
+      this.data.feeds.map((f) =>
+        this.project({
+          ...f,
+          ...this.collectionCounts(f.members.map((m) => m.id)),
+        })
+      )
     );
   addFeed: Platform["addFeed"] = async (signal, url, savedId) => {
     signal.throwIfAborted();
@@ -1193,8 +1248,9 @@ export class MockPlatform implements Platform {
       filter
     ) as Entry[];
   };
-  listAllEntities: Platform["listAllEntities"] = async (_signal, filter) =>
-    this.filter(
+  listAllEntities: Platform["listAllEntities"] = async (_signal, filter) => {
+    await this.requireIndex();
+    return this.filter(
       [
         ...this.data.articles
           .filter((article) => !article.isTrashed)
@@ -1203,15 +1259,13 @@ export class MockPlatform implements Platform {
       ],
       filter
     );
-  getAllEntitiesCounts: Platform["getAllEntitiesCounts"] = async () =>
-    this.scenario === "upgrade-read-failure" && this.upgrade.state === "failed"
-      ? null
-      : {
-          ...this.counts(this.data.articles.map((a) => a.id)),
-          savedCount: (
-            await this.listAllEntities(new AbortController().signal, "saved")
-          ).length,
-        };
+  };
+  getAllEntitiesCounts: Platform["getAllEntitiesCounts"] = async () => ({
+    ...this.counts(this.data.articles.map((a) => a.id)),
+    savedCount: (
+      await this.listAllEntities(new AbortController().signal, "saved")
+    ).length,
+  });
   readEntry: Platform["readEntry"] = async (_signal, id) =>
     this.project(this.article(id));
   listTrashedEntries: Platform["listTrashedEntries"] = async () =>
@@ -1449,11 +1503,13 @@ export class MockPlatform implements Platform {
     return this.project(article);
   };
   listTopics: Platform["listTopics"] = async () =>
-    this.data.topics.map((t) =>
-      this.project({
-        ...t,
-        ...this.collectionCounts(t.members.map((m) => m.id)),
-      })
+    this.markUnknownCounts(
+      this.data.topics.map((t) =>
+        this.project({
+          ...t,
+          ...this.collectionCounts(t.members.map((m) => m.id)),
+        })
+      )
     );
   readTopic: Platform["readTopic"] = async (signal, id) =>
     (await this.listTopics(signal)).find((t) => t.id === id) ??

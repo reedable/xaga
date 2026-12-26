@@ -154,9 +154,16 @@ it("maps the Saved count of Feeds, Topics and Smart Folder evaluations", async (
   ).resolves.toMatchObject({ entryCount: 6, unreadCount: 1, savedCount: 4 });
 });
 
-it("keeps All Entities counts unavailable when the cache is unavailable", async () => {
-  invokeMock.mockResolvedValueOnce(null);
-  await expect(new TauriPlatform().getAllEntitiesCounts()).resolves.toBeNull();
+it("rejects All Entities counts when the index is unavailable", async () => {
+  const error = {
+    code: "index:not-built",
+    message: "Fixture index",
+    detail: "",
+  };
+  invokeMock.mockRejectedValueOnce(error);
+  await expect(
+    new TauriPlatform().getAllEntitiesCounts()
+  ).rejects.toMatchObject({ code: "index:not-built" });
 });
 
 it("preserves native download evidence when reading diagnostics", async () => {

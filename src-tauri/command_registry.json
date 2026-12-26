@@ -133,6 +133,7 @@
     "commands::index_rebuild::rebuild_index",
     "commands::index_rebuild::estimate_index_rebuild",
     "commands::index_rebuild::get_index_rebuild",
+    "library_index::get_index_status",
     "commands::entries::list_favorite_entries",
     "commands::entries::read_article_scope",
     "commands::entries::read_article_authors",

@@ -18,6 +18,12 @@ const platform = vi.hoisted(() => ({
   onTagsChanged: vi.fn().mockResolvedValue(() => {}),
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => platform }));
+const mocks = vi.hoisted(() => ({
+  index: { state: "ready" } as { state: string },
+}));
+vi.mock("./IndexStatusContext", () => ({
+  useIndexStatus: () => mocks.index,
+}));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 let counts: AllEntitiesCounts | null = null;
@@ -30,10 +36,20 @@ function Capture() {
 }
 
 let root: ReturnType<typeof createRoot>;
+async function render() {
+  await act(async () => {
+    root.render(
+      <AllEntitiesCountsProvider>
+        <Capture />
+      </AllEntitiesCountsProvider>
+    );
+  });
+}
 beforeEach(async () => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   counts = null;
+  mocks.index = { state: "ready" };
   platform.getAllEntitiesCounts.mockResolvedValue({
     entryCount: 10,
     unreadCount: 3,
@@ -42,13 +58,7 @@ beforeEach(async () => {
   platform.onUnreadChanged.mockResolvedValue(() => {});
   platform.onEmbeddingsChanged.mockResolvedValue(() => {});
   root = createRoot(document.createElement("div"));
-  await act(async () => {
-    root.render(
-      <AllEntitiesCountsProvider>
-        <Capture />
-      </AllEntitiesCountsProvider>
-    );
-  });
+  await render();
 });
 
 afterEach(async () => {
@@ -73,4 +83,14 @@ it("coalesces unread, Saved and embedding changes into one refresh", async () =>
   });
 
   expect(platform.getAllEntitiesCounts).toHaveBeenCalledTimes(2);
+});
+
+it("keeps counts unknown until the index is ready, then loads them", async () => {
+  mocks.index = { state: "failed" };
+  await render();
+  expect(counts).toBeNull();
+
+  mocks.index = { state: "ready" };
+  await render();
+  expect(counts).toEqual({ entryCount: 10, unreadCount: 3, savedCount: 4 });
 });

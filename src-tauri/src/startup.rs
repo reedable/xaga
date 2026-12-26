@@ -99,6 +99,7 @@ pub(crate) fn emit_embedding_status(app: &tauri::AppHandle, status: EmbeddingSta
             xaga_core::events::DomainEvent::EmbeddingStartupChanged(status),
         );
     }
+    library_index::publish_status(app);
 }
 
 pub(crate) fn emit_embedding_startup(app: &tauri::AppHandle, state: EmbeddingStartupState) {
@@ -226,7 +227,7 @@ pub(super) fn prepare() -> Startup {
     let embedding_service: Arc<Mutex<Option<EmbeddingService>>> = Arc::new(Mutex::new(None));
     let embedding_query_model: Arc<Mutex<Option<Arc<Embedder>>>> = Arc::new(Mutex::new(None));
     let embedding_startup_state = Arc::new(RwLock::new(EmbeddingStartupStatus::default()));
-    let embeddings_read: Arc<Mutex<Option<EmbeddingsDb>>> = Arc::new(Mutex::new(None));
+    let embeddings_read = Arc::new(Mutex::new(Err(library_index::ClosedIndex::Preparing)));
     let allowed_domains: Arc<RwLock<Vec<String>>> = Arc::new(RwLock::new(Vec::new()));
     let load_remote_image = Arc::new(RwLock::new(DEFAULT_LOAD_REMOTE_IMAGE));
     let remote_images_allowed =
@@ -269,6 +270,8 @@ pub(super) fn prepare() -> Startup {
         index_rebuild: Default::default(),
         embedding_startup_state,
         embeddings_read,
+        waiting_build: Default::default(),
+        published_index_status: Default::default(),
         allowed_domains,
         named_stores_supported,
         inline_pdf_reader,
@@ -759,11 +762,11 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
         if !missing {
             publish(EmbeddingStartupState::Initializing);
         }
-        // Preserve existing derived reads even if the model is unavailable.
-        if (missing || service_lock.is_none())
-            && let Ok(db) = EmbeddingsDb::open_readonly(&lib_path).await
-        {
-            *state.embeddings_read.lock().unwrap() = Some(db);
+        // Reads do not need the model. With write access and a model, the service opens
+        // the index below.
+        let writable = service_lock.is_some();
+        if missing || !writable {
+            state.open_index_reader(writable).await;
         }
         if missing {
             publish(EmbeddingStartupState::Missing);
@@ -825,11 +828,17 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
                     }
                     None => EmbeddingStartupState::InvalidBusy,
                 };
+                if writable {
+                    state.open_index_reader(true).await;
+                }
                 publish(status);
                 return;
             }
             Err(error) => {
                 log::error!("startup: model initialization failed: {error}");
+                if writable {
+                    state.open_index_reader(true).await;
+                }
                 emit_embedding_status(
                     &app_handle,
                     EmbeddingStartupStatus {
@@ -855,42 +864,24 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
         // never running unlocked.
         let Some(_library_lock) = service_lock else {
             log::warn!("startup: read-only library — embedding service not started");
-            // Non-holders READ ("the library lock was only ever supposed to
-            // protect concurrent write to the database" — owner): open a
-            // standalone read-only handle and query model so embedding
-            // reads and semantic text queries remain available. The
-            // handle is version-pinned at open (reads do not reload per-call):
-            // this instance sees the library as of ITS startup; the writer's
-            // later commits appear after relaunch — same visibility rule as the
-            // `.md` side (no live watcher; recovery-at-startup is the answer).
-            let db = EmbeddingsDb::open_readonly(&lib_path).await;
-            let (db_available, db_error) = match db {
-                Ok(db) => {
-                    *state.embeddings_read.lock().unwrap() = Some(db);
-                    // A subsequent normal startup can recover a handle
-                    // that the immediate post-conversion reopen lacked.
-                    use commands::library::UpgradeState;
-                    if let UpgradeState::Failed { read_error, .. }
-                    | UpgradeState::Succeeded { read_error, .. } = &mut *app_handle
-                        .state::<AppState>()
-                        .library_upgrade
-                        .lock()
-                        .unwrap()
-                    {
-                        *read_error = None;
-                    }
-                    (true, None)
+            // The handle opened above serves reads without the lock. Each read moves it to
+            // the latest version that the writer saved.
+            let db_available = state.embeddings_read.lock().unwrap().is_ok();
+            if db_available {
+                // This also recovers a handle that the reopen after an upgrade lacked.
+                use commands::library::UpgradeState;
+                if let UpgradeState::Failed { read_error, .. }
+                | UpgradeState::Succeeded { read_error, .. } =
+                    &mut *state.library_upgrade.lock().unwrap()
+                {
+                    *read_error = None;
                 }
-                Err(e) => {
-                    log::error!("startup: read-only embeddings open failed: {e}");
-                    (false, Some(e.to_string()))
-                }
-            };
+            }
             *state.embedding_query_model.lock().unwrap() = Some(model);
             emit_embedding_status(
                 &app_handle,
                 EmbeddingStartupStatus {
-                    error: db_error,
+                    error: (!db_available).then(|| "the library index is not open".into()),
                     ..if db_available {
                         EmbeddingStartupState::Available
                     } else {
@@ -906,20 +897,21 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
             .await
         {
             Ok(svc) => {
-                // The read handle shares the service's write handle (same underlying table
-                // state), so command reads see the service's writes — and the synchronous
-                // post-compaction reload — without any per-read reload.
-                *state.embeddings_read.lock().unwrap() = Some(svc.read_handle());
+                let build = svc.unfinished_build(&lib_path).await;
                 *state.embedding_query_model.lock().unwrap() = Some(svc.embedder());
-
                 forward_service_events(&app_handle, &svc);
-
-                svc.trigger_recovery(lib_path.clone());
+                let recovery = svc.start_recovery(lib_path.clone(), build);
+                // Before the handle, so that a partial index is never reported as complete.
+                if let Some(progress) = recovery.progress {
+                    commands::index_rebuild::track(&app_handle, progress);
+                }
+                state.install_service_index(svc.read_handle());
                 *state.embedding_service.lock().unwrap() = Some(svc);
                 publish(EmbeddingStartupState::Available);
             }
             Err(e) => {
                 log::error!("startup: embedding service failed: {e}");
+                state.open_index_reader(true).await;
                 emit_embedding_status(
                     &app_handle,
                     EmbeddingStartupStatus {

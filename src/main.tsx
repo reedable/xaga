@@ -12,6 +12,7 @@ import { isCaptureMode } from "./platform/captureMode";
 import { AppearanceProvider } from "./providers/AppearanceProvider";
 import { SettingsProvider } from "./providers/SettingsProvider";
 import { EmbeddingStartupProvider } from "./providers/EmbeddingStartupProvider";
+import { IndexStatusProvider } from "./providers/IndexStatusProvider";
 import { decorate, logged } from "./utils/Decorator";
 import Logger from "./utils/Logger";
 
@@ -90,7 +91,9 @@ createRoot(root!).render(
             handleMenuActions={entryPoint !== "error-console"}
           >
             <EmbeddingStartupProvider>
-              <App entryPoint={entryPoint} />
+              <IndexStatusProvider>
+                <App entryPoint={entryPoint} />
+              </IndexStatusProvider>
             </EmbeddingStartupProvider>
           </AppearanceProvider>
         </SettingsProvider>

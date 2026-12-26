@@ -5,7 +5,7 @@ import useAbortController from "../../hooks/useAbortController";
 import { useEvents } from "../../hooks/useEvents";
 import useRelatedEntities from "../../hooks/useRelatedEntities";
 import useRouter from "../../hooks/useRouter";
-import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import { useIndexStatus } from "../../providers/IndexStatusContext";
 import {
   isPartialAnnotation,
   type Ranked,
@@ -29,7 +29,7 @@ export function RelatedEntityList({
   entityId,
   refreshOnEmbeddingChange = false,
 }: RelatedEntityListProps) {
-  const embeddingStartupState = useEmbeddingStartupState();
+  const indexReady = useIndexStatus()?.state === "ready";
   const { selectEntity } = useRouter();
   const [abort, abortControllerRef] = useAbortController();
   const { queryByEntity } = useRelatedEntities(abortControllerRef);
@@ -82,7 +82,7 @@ export function RelatedEntityList({
   );
 
   useEffect(() => {
-    if (embeddingStartupState !== "available") return;
+    if (!indexReady) return;
     let active = true;
     const refresh = () => {
       if (!active) return;
@@ -103,7 +103,7 @@ export function RelatedEntityList({
     abort,
     requestRelatedEntities,
     entityId,
-    embeddingStartupState,
+    indexReady,
     onEmbeddingsChanged,
     refreshOnEmbeddingChange,
   ]);
@@ -148,8 +148,7 @@ export function RelatedEntityList({
     });
   }, [onAnnotationReplaced]);
 
-  if (embeddingStartupState !== "available" || embeddedEntities.length === 0)
-    return null;
+  if (!indexReady || embeddedEntities.length === 0) return null;
 
   return (
     <div className={cx(className, css.RelatedEntityList)}>

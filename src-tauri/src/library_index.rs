@@ -1,0 +1,408 @@
+//! The app's access to the library index, and why it cannot be used.
+//! See docs/architecture/runtime/index_access.md.
+
+use tauri::{Manager, State};
+use xaga_core::embeddings::{BuildStage, EmbeddingsDb, EmbeddingsError, IndexBuild};
+use xaga_core::persistence::feeds::FeedStateIds;
+
+use crate::AppState;
+use crate::commands::index_rebuild::RebuildState;
+use crate::commands::library::UpgradeState;
+use crate::error::AppError;
+use crate::events::{self, AppEvent};
+
+/// Whether the index can be read. The search model has its own status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub(crate) enum IndexStatus {
+    /// **Index documents** is off.
+    Off,
+    /// The index is not open yet.
+    Preparing,
+    /// No index exists, and none can be built without the search model or write access.
+    NotBuilt,
+    Ready {
+        missing: MissingPart,
+    },
+    /// An index exists but could not be opened.
+    Failed,
+}
+
+/// What a first build or a full rebuild still has to add.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MissingPart {
+    Nothing,
+    /// Lists and counts are incomplete, and so is everything that needs vectors.
+    Rows,
+    /// Text Search, related items, and Topic membership are incomplete.
+    Vectors,
+}
+
+/// Why there is no index handle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClosedIndex {
+    Preparing,
+    NotBuilt,
+    Failed,
+}
+
+/// The open index, or why it is not open.
+pub(crate) type IndexHandle = Result<EmbeddingsDb, ClosedIndex>;
+
+impl From<&EmbeddingsError> for ClosedIndex {
+    fn from(error: &EmbeddingsError) -> Self {
+        match error {
+            EmbeddingsError::Io(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                Self::NotBuilt
+            }
+            _ => Self::Failed,
+        }
+    }
+}
+
+/// An index handle at the latest saved version. While it is held, indexing cannot be
+/// turned off and a rebuild cannot delete the index.
+pub(crate) struct IndexRead<'a> {
+    db: EmbeddingsDb,
+    _reads: tokio::sync::RwLockReadGuard<'a, ()>,
+}
+
+impl std::ops::Deref for IndexRead<'_> {
+    type Target = EmbeddingsDb;
+    fn deref(&self) -> &EmbeddingsDb {
+        &self.db
+    }
+}
+
+impl AppState {
+    pub(crate) fn index_status(&self) -> IndexStatus {
+        if !self.document_indexing() {
+            return IndexStatus::Off;
+        }
+        let rebuild = *self.index_rebuild.read().unwrap();
+        if rebuild == RebuildState::Preparing
+            || matches!(
+                *self.library_upgrade.lock().unwrap(),
+                UpgradeState::Running { .. }
+            )
+        {
+            return IndexStatus::Preparing;
+        }
+        match &*self.embeddings_read.lock().unwrap() {
+            Ok(_) => IndexStatus::Ready {
+                missing: match (rebuild, *self.waiting_build.read().unwrap()) {
+                    // A build that ended early may lack either part.
+                    (RebuildState::Rows { .. } | RebuildState::Failed, _)
+                    | (_, Some(BuildStage::Rows)) => MissingPart::Rows,
+                    (RebuildState::Vectors { .. }, _) | (_, Some(BuildStage::Vectors)) => {
+                        MissingPart::Vectors
+                    }
+                    _ => MissingPart::Nothing,
+                },
+            },
+            Err(ClosedIndex::Preparing) => IndexStatus::Preparing,
+            Err(ClosedIndex::NotBuilt) => IndexStatus::NotBuilt,
+            Err(ClosedIndex::Failed) => IndexStatus::Failed,
+        }
+    }
+
+    /// The only way a command reads the index. Checks the indexing setting, the library
+    /// upgrade, and the index status, then moves the handle to the latest saved version.
+    pub(crate) async fn open_index(&self) -> Result<IndexRead<'_>, AppError> {
+        let reads = self.require_document_indexing().await?;
+        let db = match self.index_status() {
+            IndexStatus::Off => return Err(AppError::IndexingDisabled),
+            IndexStatus::Preparing => return Err(AppError::IndexPreparing),
+            IndexStatus::NotBuilt => return Err(AppError::IndexNotBuilt),
+            IndexStatus::Failed => return Err(AppError::IndexUnavailable),
+            // An upgrade can detach the handle after the status is read.
+            IndexStatus::Ready { .. } => self
+                .embeddings_read
+                .lock()
+                .unwrap()
+                .clone()
+                .map_err(|_| AppError::IndexPreparing)?,
+        };
+        db.reload().await?;
+        Ok(IndexRead { db, _reads: reads })
+    }
+
+    /// Like [`Self::open_index`], for a command that also works without the index.
+    /// `None` when the index cannot be used; a read that fails is still an error.
+    pub(crate) async fn open_index_if_ready(&self) -> Result<Option<IndexRead<'_>>, AppError> {
+        match self.open_index().await {
+            Ok(index) => Ok(Some(index)),
+            Err(
+                AppError::IndexingDisabled
+                | AppError::IndexPreparing
+                | AppError::IndexNotBuilt
+                | AppError::IndexUnavailable,
+            ) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Opens the index for reading while no embedding service can. `waits_for_model` is
+    /// whether this window would otherwise finish an unfinished build.
+    pub(crate) async fn open_index_reader(&self, waits_for_model: bool) {
+        let library = self.library_path();
+        let opened = EmbeddingsDb::open_readonly(&library).await;
+        let build = match &opened {
+            Ok(db) if waits_for_model => IndexBuild::find_unfinished(&library, db)
+                .await
+                .inspect_err(|error| log::warn!("library index: unfinished build: {error}"))
+                .ok()
+                .flatten(),
+            _ => None,
+        };
+        *self.waiting_build.write().unwrap() = build.map(|build| build.stage());
+        *self.embeddings_read.lock().unwrap() = to_handle(opened);
+    }
+
+    /// Gives commands the embedding service's index.
+    pub(crate) fn install_service_index(&self, db: EmbeddingsDb) {
+        *self.waiting_build.write().unwrap() = None;
+        *self.embeddings_read.lock().unwrap() = Ok(db);
+    }
+
+    /// Drops the handle because the index is about to be opened again, or turned off.
+    pub(crate) fn close_index(&self) {
+        *self.embeddings_read.lock().unwrap() = Err(ClosedIndex::Preparing);
+    }
+}
+
+/// Logs why an index could not be opened.
+pub(crate) fn to_handle(opened: Result<EmbeddingsDb, EmbeddingsError>) -> IndexHandle {
+    opened.map_err(|error| {
+        let reason = ClosedIndex::from(&error);
+        match reason {
+            ClosedIndex::NotBuilt => log::info!("library index: none exists"),
+            _ => log::error!("library index: could not be opened: {error}"),
+        }
+        reason
+    })
+}
+
+/// Sends the status to the UI if it changed since it was last sent.
+pub(crate) fn publish_status(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    // Held while sending, so that two changes cannot arrive in the wrong order.
+    let mut published = state.published_index_status.lock().unwrap();
+    let status = state.index_status();
+    if *published != Some(status) {
+        *published = Some(status);
+        events::emit_app(app, AppEvent::IndexStatusChanged(status));
+    }
+}
+
+#[tauri::command]
+pub(crate) fn get_index_status(state: State<'_, AppState>) -> IndexStatus {
+    state.index_status()
+}
+
+/// The article IDs a Feed write joins with its Atom entries, and the bookmarked ones.
+/// A Feed can be saved without them, so a failed read leaves its counts unknown.
+pub(crate) async fn read_feed_write_ids(
+    state: &AppState,
+) -> (FeedStateIds, std::collections::HashSet<String>) {
+    let read = async {
+        let index = state.open_index_if_ready().await?;
+        let ids = read_feed_state_ids(index.as_deref()).await?;
+        let bookmarked = match &index {
+            Some(index) => index.get_bookmarked_ids().await?,
+            None => Default::default(),
+        };
+        Ok::<_, AppError>((ids, bookmarked))
+    };
+    read.await.unwrap_or_else(|error| {
+        log::error!("library index: Feed counts could not be read: {error}");
+        let ids = FeedStateIds {
+            unknown: true,
+            ..Default::default()
+        };
+        (ids, Default::default())
+    })
+}
+
+/// The unread and Saved article IDs that a Feed's counts join with its Atom entries.
+/// They are marked unknown when the index cannot be used.
+pub(crate) async fn read_feed_state_ids(
+    index: Option<&EmbeddingsDb>,
+) -> Result<FeedStateIds, AppError> {
+    let Some(index) = index else {
+        return Ok(FeedStateIds {
+            unknown: true,
+            ..Default::default()
+        });
+    };
+    let (unread, saved) = tokio::try_join!(index.unread_ids(), index.saved_ids())?;
+    Ok(FeedStateIds {
+        unread,
+        saved,
+        unknown: false,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xaga_core::embeddings::EmbeddingService;
+    use xaga_core::library;
+    use xaga_core::library_writer::LibraryWriter;
+
+    fn fixture() -> (tempfile::TempDir, AppState) {
+        let dir = tempfile::tempdir().unwrap();
+        let state = crate::test_app_state::test_state(dir.path().to_path_buf());
+        (dir, state)
+    }
+
+    async fn create_index(library: &std::path::Path) {
+        let lock = library::acquire_lock(library).unwrap();
+        EmbeddingsDb::open_writer(library, &lock).await.unwrap();
+    }
+
+    fn save_entry(library: &std::path::Path, id: &str) {
+        let path = library::entry_path(library, id);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let text = format!("---\nid: \"{id}\"\nsource: https://a.example/{id}\ntitle: A\n---\n");
+        std::fs::write(path, text).unwrap();
+    }
+
+    const READY: IndexStatus = IndexStatus::Ready {
+        missing: MissingPart::Nothing,
+    };
+
+    async fn error_code(state: &AppState) -> &'static str {
+        state.open_index().await.err().expect("no index").code()
+    }
+
+    #[tokio::test]
+    async fn each_status_has_its_own_error_and_opens_nothing() {
+        let (dir, state) = fixture();
+        assert_eq!(state.index_status(), IndexStatus::Preparing);
+        assert_eq!(error_code(&state).await, "index:preparing");
+
+        state.open_index_reader(false).await;
+        assert_eq!(state.index_status(), IndexStatus::NotBuilt);
+        assert_eq!(error_code(&state).await, "index:not-built");
+        assert!(!library::index_path(dir.path()).exists());
+        assert!(state.open_index_if_ready().await.unwrap().is_none());
+
+        let index = library::index_path(dir.path());
+        std::fs::create_dir_all(index.parent().unwrap()).unwrap();
+        std::fs::write(&index, "damaged").unwrap();
+        state.open_index_reader(false).await;
+        assert_eq!(state.index_status(), IndexStatus::Failed);
+        assert_eq!(error_code(&state).await, "index:unavailable");
+        assert_eq!(std::fs::read_to_string(&index).unwrap(), "damaged");
+
+        // A directory without the table holds no index either.
+        std::fs::remove_file(&index).unwrap();
+        std::fs::create_dir(&index).unwrap();
+        state.open_index_reader(false).await;
+        assert_eq!(state.index_status(), IndexStatus::NotBuilt);
+
+        create_index(dir.path()).await;
+        state.open_index_reader(false).await;
+        assert_eq!(state.index_status(), READY);
+        assert!(state.open_index().await.is_ok());
+
+        *state.library_upgrade.lock().unwrap() = UpgradeState::Running { progress: None };
+        assert_eq!(state.index_status(), IndexStatus::Preparing);
+        assert_eq!(error_code(&state).await, "index:preparing");
+        *state.library_upgrade.lock().unwrap() = Default::default();
+
+        state.library.write().unwrap().document_indexing = false;
+        assert_eq!(state.index_status(), IndexStatus::Off);
+        assert_eq!(error_code(&state).await, "library:indexing-disabled");
+    }
+
+    #[tokio::test]
+    async fn an_unfinished_build_names_the_missing_part() {
+        let (dir, state) = fixture();
+        create_index(dir.path()).await;
+        state.open_index_reader(true).await;
+        assert_eq!(state.index_status(), READY, "an empty library is complete");
+        for (rebuild, missing) in [
+            (RebuildState::Rows { done: 1, total: 2 }, MissingPart::Rows),
+            (
+                RebuildState::Vectors { done: 1, total: 2 },
+                MissingPart::Vectors,
+            ),
+            (RebuildState::Failed, MissingPart::Rows),
+            (RebuildState::Idle, MissingPart::Nothing),
+        ] {
+            *state.index_rebuild.write().unwrap() = rebuild;
+            assert_eq!(state.index_status(), IndexStatus::Ready { missing });
+        }
+        *state.index_rebuild.write().unwrap() = RebuildState::Preparing;
+        assert_eq!(state.index_status(), IndexStatus::Preparing);
+        *state.index_rebuild.write().unwrap() = RebuildState::Idle;
+
+        // Quit before the first row was added, then started without the search model.
+        save_entry(dir.path(), "abcdef123456");
+        state.open_index_reader(true).await;
+        let missing = MissingPart::Rows;
+        assert_eq!(state.index_status(), IndexStatus::Ready { missing });
+        assert!(state.open_index().await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_failed_read_keeps_its_own_error_and_the_status() {
+        let (dir, state) = fixture();
+        create_index(dir.path()).await;
+        state.open_index_reader(false).await;
+        std::fs::remove_dir_all(library::index_path(dir.path())).unwrap();
+        for _ in 0..2 {
+            assert!(!error_code(&state).await.starts_with("index:"));
+            assert_eq!(state.index_status(), READY);
+        }
+        assert!(state.open_index_if_ready().await.is_err());
+        let (ids, _) = read_feed_write_ids(&state).await;
+        assert!(ids.unknown, "a Feed can still be saved");
+    }
+
+    #[tokio::test]
+    async fn feed_counts_are_unknown_without_an_index() {
+        let (dir, state) = fixture();
+        assert!(read_feed_state_ids(None).await.unwrap().unknown);
+        assert!(read_feed_write_ids(&state).await.0.unknown);
+        create_index(dir.path()).await;
+        state.open_index_reader(false).await;
+        assert!(!read_feed_write_ids(&state).await.0.unknown);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the installed embedding model"]
+    async fn a_read_only_window_sees_what_another_process_saves() {
+        let (dir, state) = fixture();
+        let writer = LibraryWriter::start(
+            dir.path().into(),
+            library::acquire_lock(dir.path()).unwrap(),
+        );
+        let model = xaga_core::embeddings::load_default_embedder()
+            .await
+            .unwrap();
+        let service = EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model)
+            .await
+            .unwrap();
+        // Its own connection, as in another process.
+        state.open_index_reader(false).await;
+        for (id, count) in [("abcdef123456", 1), ("abcdef123457", 2)] {
+            save_entry(dir.path(), id);
+            assert!(service.recover(dir.path().into()).await);
+            let index = state.open_index().await.unwrap();
+            assert_eq!(
+                index.all_entities_counts().await.unwrap().entry_count,
+                count
+            );
+        }
+        service.shutdown().await;
+        writer.shutdown().await;
+    }
+}

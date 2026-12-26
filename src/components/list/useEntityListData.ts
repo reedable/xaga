@@ -14,7 +14,7 @@ import {
 import { useHistoryNavigation } from "../../providers/HistoryNavigationContext";
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
-import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import { useIndexStatus } from "../../providers/IndexStatusContext";
 import FeedsContext from "../../providers/FeedsContext";
 import TopicsContext from "../../providers/TopicsContext";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
@@ -95,14 +95,14 @@ export function useEntityListData({
   readOnly,
   replaceAnnotationSelection,
 }: DataOptions) {
-  const startup = useEmbeddingStartupState();
-  const indexing = startup !== "disabled";
-  const initializing = startup === "initializing";
+  const index = useIndexStatus()?.state;
+  const indexing = index !== "off";
+  const initializing = index === "preparing";
   const [initializingAtMount] = useState(initializing);
   const [liveRequestSettled, setLiveRequestSettled] = useState(false);
   const deferStartupList =
     initializingAtMount && !liveRequestSettled && initializing;
-  const semanticReady = startup === "available";
+  const indexReady = index === "ready";
   // Back, Forward and opening an article restore the route as a new object; keep
   // the period while its ID is unchanged so the open list is not read again.
   const historyPeriodKey =
@@ -349,11 +349,11 @@ export function useEntityListData({
   const historyLibraryKey =
     historyPeriod && JSON.stringify([libraryFiltering, libraryFilter]);
   const [chosenTopicSort, setTopicSort] = useState<TopicSort>(
-    semanticReady ? "similarity" : "timestamp"
+    indexReady ? "similarity" : "timestamp"
   );
-  if (!semanticReady && chosenTopicSort === "similarity")
+  if (!indexReady && chosenTopicSort === "similarity")
     setTopicSort("timestamp");
-  const topicSort = semanticReady ? chosenTopicSort : "timestamp";
+  const topicSort = indexReady ? chosenTopicSort : "timestamp";
   const [appliedStartupView, setAppliedStartupView] = useState<StartupView>();
   if (startupView && startupView !== appliedStartupView) {
     setAppliedStartupView(startupView);
@@ -1009,7 +1009,7 @@ export function useEntityListData({
     topicSort,
     setTopicSort,
     initializing,
-    semanticReady,
+    indexReady,
     liveRequestSettled,
     displayEntities,
     snapshotResult:

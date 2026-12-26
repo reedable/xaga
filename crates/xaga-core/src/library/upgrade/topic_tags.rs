@@ -385,9 +385,11 @@ mod tests {
         .unwrap();
         let matches = crate::query::topics::list_topic_entities(
             dir,
+            &db,
             "topic",
             EntityFilter::All,
             EntitySort::Similarity,
+            None,
         )
         .await
         .unwrap();

@@ -12,6 +12,9 @@ use xaga_core::library_writer::LibraryWriter;
 use crate::commands::library::UpgradeState;
 use crate::{AppState, EmbeddingStartupState};
 
+/// The progress of an unfinished build that the new writer took over.
+type BuildProgress = tokio::sync::watch::Receiver<xaga_core::embeddings::RebuildProgress>;
+
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
     Unchanged,
@@ -32,8 +35,11 @@ pub(crate) fn on_focus(app: &tauri::AppHandle) {
         let state = app.state::<AppState>();
         let version = &app.package_info().version;
         let version = LibraryVersion::new(version.major, version.minor);
-        let Some((_transition, outcome)) = reconcile_if_idle(&state, version, |service| {
-            crate::startup::forward_service_events(&app, service)
+        let Some((_transition, outcome)) = reconcile_if_idle(&state, version, |service, build| {
+            crate::startup::forward_service_events(&app, service);
+            if let Some(progress) = build {
+                crate::commands::index_rebuild::track(&app, progress);
+            }
         })
         .await
         else {
@@ -97,6 +103,7 @@ fn publish(app: &tauri::AppHandle) {
     if state.document_indexing() {
         crate::events::emit_domain(app, DomainEvent::EmbeddingChanged);
     }
+    crate::library_index::publish_status(app);
 }
 
 /// Skips the focus when a transition is already running. The returned guard keeps
@@ -104,7 +111,7 @@ fn publish(app: &tauri::AppHandle) {
 async fn reconcile_if_idle(
     state: &AppState,
     version: LibraryVersion,
-    install: impl FnOnce(&EmbeddingService),
+    install: impl FnOnce(&EmbeddingService, Option<BuildProgress>),
 ) -> Option<(tokio::sync::MutexGuard<'_, ()>, Outcome)> {
     let transition = state.indexing_transition.try_lock().ok()?;
     let outcome = reconcile(state, version, install).await;
@@ -115,7 +122,7 @@ async fn reconcile_if_idle(
 async fn reconcile(
     state: &AppState,
     version: LibraryVersion,
-    install: impl FnOnce(&EmbeddingService),
+    install: impl FnOnce(&EmbeddingService, Option<BuildProgress>),
 ) -> Outcome {
     if state.shutdown_started.load(Ordering::SeqCst)
         || matches!(
@@ -174,20 +181,15 @@ async fn release_lost(state: &AppState, writer: LibraryWriter) -> Outcome {
     }
 }
 
-/// A read-only handle is pinned to the version it opened. Reopen it after a writer
-/// that may have compacted that version away.
+/// Replaces the handle of a service that was taken down, whose connection was the writer's.
 async fn reopen_read_handle(state: &AppState) {
-    let read = xaga_core::embeddings::EmbeddingsDb::open_readonly(&state.library_path())
-        .await
-        .inspect_err(|error| log::error!("write ownership: read-only index open: {error}"))
-        .ok();
-    *state.embeddings_read.lock().unwrap() = read;
+    state.open_index_reader(false).await;
 }
 
 async fn acquire(
     state: &AppState,
     version: LibraryVersion,
-    install: impl FnOnce(&EmbeddingService),
+    install: impl FnOnce(&EmbeddingService, Option<BuildProgress>),
 ) -> Outcome {
     let path = state.library_path();
     let compatible = LibraryStatus::read(&path, version, false).read_only_cause
@@ -242,8 +244,11 @@ async fn acquire(
                         return Outcome::Unchanged;
                     }
                 };
+            let build = service.unfinished_build(&path).await;
+            let mut recovery = service.start_recovery(path.clone(), build);
+            let progress = recovery.progress.take();
             let reconciled = tokio::select! {
-                reconciled = service.recover(path.clone()) => reconciled,
+                reconciled = recovery.reconciled() => reconciled,
                 () = state.shutdown_requested.notified() => false,
             };
             if !reconciled {
@@ -253,13 +258,13 @@ async fn acquire(
                 reopen_read_handle(state).await;
                 return Outcome::Unchanged;
             }
-            Some(service)
+            Some((service, progress))
         }
         None => None,
     };
     if !writer.is_ownership_valid() || state.shutdown_started.load(Ordering::SeqCst) {
         let had_service = service.is_some();
-        if let Some(service) = service {
+        if let Some((service, _)) = service {
             service.shutdown().await;
         }
         writer.shutdown().await;
@@ -270,15 +275,15 @@ async fn acquire(
     }
 
     match service {
-        Some(service) => {
-            install(&service);
-            *state.embeddings_read.lock().unwrap() = Some(service.read_handle());
+        Some((service, build)) => {
+            install(&service, build);
+            state.install_service_index(service.read_handle());
             *state.embedding_service.lock().unwrap() = Some(service);
             *state.embedding_startup_state.write().unwrap() =
                 EmbeddingStartupState::Available.into();
         }
         None => {
-            state.embeddings_read.lock().unwrap().take();
+            state.close_index();
             state.embedding_query_model.lock().unwrap().take();
             *state.embedding_startup_state.write().unwrap() =
                 EmbeddingStartupState::Disabled.into();
@@ -319,7 +324,7 @@ mod tests {
     }
 
     fn check(state: &AppState) -> Outcome {
-        tauri::async_runtime::block_on(reconcile(state, version(), |_| {}))
+        tauri::async_runtime::block_on(reconcile(state, version(), |_, _| {}))
     }
 
     #[test]
@@ -338,7 +343,7 @@ mod tests {
         assert_eq!(check(&state), Outcome::Acquired);
         assert!(!state.is_library_read_only());
         assert!(!journal.exists());
-        assert!(state.embeddings_read.lock().unwrap().is_none());
+        assert!(state.embeddings_read.lock().unwrap().is_err());
         assert!(!library::index_path(dir.path()).exists());
         // Valid ownership is retained across later focus events.
         assert_eq!(check(&state), Outcome::Unchanged);
@@ -352,7 +357,7 @@ mod tests {
         let state = read_only_state(dir.path());
         let run = || {
             tauri::async_runtime::block_on(async {
-                reconcile_if_idle(&state, version(), |_| {})
+                reconcile_if_idle(&state, version(), |_, _| {})
                     .await
                     .map(|(_, outcome)| outcome)
             })
@@ -416,7 +421,7 @@ mod tests {
 
         let newer = LibraryVersion::new(0, 25);
         assert_eq!(
-            tauri::async_runtime::block_on(reconcile(&state, newer, |_| {})),
+            tauri::async_runtime::block_on(reconcile(&state, newer, |_, _| {})),
             Outcome::Unchanged
         );
 
@@ -488,6 +493,6 @@ mod tests {
         );
         assert!(state.is_library_read_only());
         assert!(state.embedding_service.lock().unwrap().is_none());
-        assert!(state.embeddings_read.lock().unwrap().is_some());
+        assert!(state.embeddings_read.lock().unwrap().is_ok());
     }
 }

@@ -17,6 +17,7 @@
   "feed": [
     {
       "articleView": null,
+      "countPending": true,
       "createdAt": "2026-01-01T00:00:00Z",
       "entryCount": 3,
       "id": "feed",
@@ -78,6 +79,32 @@
       "unreadCount": 2,
       "updatedAt": "2026-01-02T00:00:00Z",
       "url": "https://example.com/feed"
+    }
+  ],
+  "indexStatus": [
+    {
+      "state": "off"
+    },
+    {
+      "state": "preparing"
+    },
+    {
+      "state": "not_built"
+    },
+    {
+      "missing": "nothing",
+      "state": "ready"
+    },
+    {
+      "missing": "rows",
+      "state": "ready"
+    },
+    {
+      "missing": "vectors",
+      "state": "ready"
+    },
+    {
+      "state": "failed"
     }
   ],
   "rebuildEstimate": [

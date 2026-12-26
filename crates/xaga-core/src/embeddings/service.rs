@@ -15,7 +15,7 @@ use crate::types::{Article, Feed, Topic};
 
 use super::model::{Embedder, load_default_embedder};
 use super::pipeline::{apply_state, embed_feed, embed_topic_vector, sync_topic_row};
-use super::rebuild::{RebuildProgress, RebuildReporter};
+use super::rebuild::{BuildStage, IndexBuild, RebuildProgress, RebuildReporter};
 use super::{EmbeddingsDb, EmbeddingsError};
 use crate::fs::FileLock;
 
@@ -155,6 +155,12 @@ pub enum Message {
         response: tokio::sync::oneshot::Sender<bool>,
     },
 
+    /// Every row correction queued ahead of it was applied, so a build that resumed
+    /// goes on to vectors.
+    StartVectors {
+        complete: bool,
+    },
+
     /// Ends the rebuild whose recovery and embeddings were queued ahead of it.
     FinishRebuild {
         complete: bool,
@@ -164,7 +170,7 @@ pub enum Message {
     StartRecovery {
         library_dir: PathBuf,
         reconciled: Option<tokio::sync::oneshot::Sender<bool>>,
-        /// Reports progress while recovery fills an empty index.
+        /// Reports progress while recovery fills an empty index or resumes filling one.
         rebuild: Option<RebuildReporter>,
     },
 }
@@ -274,6 +280,21 @@ pub struct EmbeddingService {
     // Held for the service's lifetime (shared with the app's LibraryHandle, which holds it
     // from startup); the flock releases when the last holder drops.
     _lock: std::sync::Arc<FileLock>,
+}
+
+/// A recovery pass that was enqueued.
+pub struct Recovery {
+    reconciled: tokio::sync::oneshot::Receiver<bool>,
+    /// The progress of the build that the pass finishes. It closes early if the service
+    /// ends first.
+    pub progress: Option<tokio::sync::watch::Receiver<RebuildProgress>>,
+}
+
+impl Recovery {
+    /// Waits as [`EmbeddingService::recover`] does.
+    pub async fn reconciled(self) -> bool {
+        self.reconciled.await.unwrap_or(false)
+    }
 }
 
 impl EmbeddingService {
@@ -421,32 +442,46 @@ impl EmbeddingService {
         self.annotation_changed_rx.clone()
     }
 
-    /// Enqueues a full recovery pass (non-blocking).
-    pub fn trigger_recovery(&self, library_dir: PathBuf) {
+    /// The build of the whole index that has not ended, if there is one: the index is
+    /// empty, or Xaga quit before a build finished. Pass it to [`Self::start_recovery`].
+    pub async fn unfinished_build(&self, library_dir: &std::path::Path) -> Option<IndexBuild> {
+        IndexBuild::find_unfinished(library_dir, &self.read_db)
+            .await
+            .unwrap_or_else(|error| {
+                log::warn!("index build: could not check whether one is unfinished: {error}");
+                None
+            })
+    }
+
+    /// Enqueues a full recovery pass (non-blocking). Progress is reported only for an
+    /// unfinished `build`.
+    pub fn start_recovery(&self, library_dir: PathBuf, build: Option<IndexBuild>) -> Recovery {
+        let (response, reconciled) = tokio::sync::oneshot::channel();
+        let (rebuild, progress) = build.map(RebuildReporter::new).unzip();
         self.senders.enqueue(
             Tier::Control,
             Message::StartRecovery {
                 library_dir,
-                reconciled: None,
-                rebuild: None,
+                reconciled: Some(response),
+                rebuild,
             },
         );
+        Recovery {
+            reconciled,
+            progress,
+        }
+    }
+
+    /// Enqueues a full recovery pass (non-blocking).
+    pub fn trigger_recovery(&self, library_dir: PathBuf) {
+        self.start_recovery(library_dir, None);
     }
 
     /// Runs recovery and waits for index records to match the saved files. Vector
     /// computation may still be queued. False when a source could not be read, a
     /// record could not be written, or the service ended first.
     pub async fn recover(&self, library_dir: PathBuf) -> bool {
-        let (response, reconciled) = tokio::sync::oneshot::channel();
-        self.senders.enqueue(
-            Tier::Control,
-            Message::StartRecovery {
-                library_dir,
-                reconciled: Some(response),
-                rebuild: None,
-            },
-        );
-        reconciled.await.unwrap_or(false)
+        self.start_recovery(library_dir, None).reconciled().await
     }
 
     /// Returns a clone of the `Arc<Embedder>` for on-demand text embedding outside the service loop.
@@ -461,16 +496,9 @@ impl EmbeddingService {
         library_dir: PathBuf,
         records: usize,
     ) -> tokio::sync::watch::Receiver<RebuildProgress> {
-        let (reporter, progress) = RebuildReporter::new(records);
-        self.senders.enqueue(
-            Tier::Control,
-            Message::StartRecovery {
-                library_dir,
-                reconciled: None,
-                rebuild: Some(reporter),
-            },
-        );
-        progress
+        self.start_recovery(library_dir, Some(IndexBuild::new(records)))
+            .progress
+            .expect("a build reports progress")
     }
 
     /// Marks the service as needing a restart after shutdown.  Must be called
@@ -600,7 +628,13 @@ async fn run_loop(
                     correction_failed = false;
                     match crate::tags::Tags::read(&dir).await {
                         Ok(store) => remember_merges(&mut merged_tags, &store.snapshot()),
-                        Err(error) => { writer.report_tag_error(error.into()); continue; }
+                        Err(error) => {
+                            if let Some(rebuild) = rebuild.take() {
+                                rebuild.finish(false);
+                            }
+                            writer.report_tag_error(error.into());
+                            continue;
+                        }
                     }
                     annotation_parents.clear();
                     tag_changes.retain(|_, changes| changes.keys().any(|id| merged_tags.contains(id)));
@@ -677,6 +711,16 @@ async fn run_loop(
 
                     let resets_interval = matches!(job, Message::Compact | Message::EnsureIndexes);
                     let embeds = matches!(job, Message::Embed(_));
+                    let corrects_row = matches!(
+                        job,
+                        Message::UpsertSavedEntry { .. }
+                            | Message::UpsertSavedTopic { .. }
+                            | Message::Upsert(Payload::Feed(_))
+                    );
+                    let starts_vectors = match job {
+                        Message::StartVectors { complete } => Some(complete),
+                        _ => None,
+                    };
                     let finishes_rebuild = match job {
                         Message::FinishRebuild { complete } => Some(complete),
                         _ => None,
@@ -686,12 +730,29 @@ async fn run_loop(
                     if embeds && let Some(rebuild) = &rebuild {
                         rebuild.record_vector();
                     }
+                    if corrects_row && let Some(rebuild) = &rebuild {
+                        rebuild.record_row();
+                    }
+                    if let Some(complete) = starts_vectors
+                        && let Some(rebuild) = &rebuild
+                    {
+                        if !correction_failed {
+                            BuildStage::Vectors.save(writer.library_dir());
+                        }
+                        // The corrections queued their embeddings behind this job.
+                        rebuild.start_vectors(db.count_pending_vectors().await.unwrap_or(0));
+                        senders.enqueue(Tier::Maintenance, Message::FinishRebuild { complete });
+                    }
                     if let Some(complete) = finishes_rebuild
                         && let Some(rebuild) = rebuild.take()
                     {
                         // An item saved during the rebuild was embedded on a higher tier.
                         let pending = db.count_pending_vectors().await;
                         log::info!("index rebuild: ended, vectors missing: {pending:?}");
+                        // Otherwise rows are missing, and the next start resumes the build.
+                        if BuildStage::read(writer.library_dir()) == Some(BuildStage::Vectors) {
+                            BuildStage::clear(writer.library_dir());
+                        }
                         rebuild.finish(complete && !correction_failed && matches!(pending, Ok(0)));
                     }
 
@@ -1697,8 +1758,8 @@ async fn handle_job(
                 log::error!("ensure_indexes failed: {e}");
             }
         }
-        // The Maintenance arm ends the rebuild after this returns.
-        Message::FinishRebuild { .. } => {}
+        // The Maintenance arm advances or ends the rebuild after this returns.
+        Message::StartVectors { .. } | Message::FinishRebuild { .. } => {}
         // Control variants never reach the work dispatcher (handled by the control arm).
         Message::StartRecovery { .. } => {
             log::warn!("handle_job: control job reached work dispatcher (ignored)");

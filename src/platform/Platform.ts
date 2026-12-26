@@ -206,6 +206,10 @@ export interface Platform {
   embeddingStartupState(): Promise<EmbeddingStartupStatus>;
   requestModelDownload(): Promise<void>;
   setDocumentIndexing(enabled: boolean): Promise<void>;
+  getIndexStatus(): Promise<IndexStatus>;
+  onIndexStatusChanged(
+    callback: (status: IndexStatus) => void
+  ): Promise<UnlistenFn>;
   getIndexRebuild(): Promise<RebuildState>;
   estimateIndexRebuild(): Promise<RebuildEstimate>;
   /** Deletes the index and resolves once the new one is being filled. */
@@ -271,7 +275,7 @@ export interface Platform {
     filter: Filter
   ): Promise<Entry[]>;
   listAllEntities(signal: AbortSignal, filter: Filter): Promise<ListEntity[]>;
-  getAllEntitiesCounts(): Promise<AllEntitiesCounts | null>;
+  getAllEntitiesCounts(): Promise<AllEntitiesCounts>;
   markEntryRead(signal: AbortSignal, id: string): Promise<Entry>;
   /** Marks many Entries read, returning the failures of those it could not. */
   markEntriesRead(
@@ -643,6 +647,12 @@ export interface Platform {
     callback: (value: boolean) => void
   ): Promise<UnlistenFn>;
 }
+
+/** Whether the library index can be read, apart from the search model's state. While a
+ *  first build or a rebuild is unfinished, `missing` is what it still has to add. */
+export type IndexStatus =
+  | { state: "off" | "preparing" | "not_built" | "failed" }
+  | { state: "ready"; missing: "nothing" | "rows" | "vectors" };
 
 /** The rebuild of the library index. Rows make lists and counts complete, and vectors
  *  then make search, related items, and Topics complete. */

@@ -114,7 +114,7 @@ export function EntityListHeader({
     topicSort,
     setTopicSort,
     initializing,
-    semanticReady,
+    indexReady,
   } = data;
   type TagOption = (typeof tagOptions)[number];
   const tagMenu = useRowContextMenu<TagOption>();
@@ -135,7 +135,7 @@ export function EntityListHeader({
           value={topicSort}
           onChange={setTopicSort}
           relevanceUnavailable={
-            semanticReady
+            indexReady
               ? undefined
               : initializing
                 ? "Relevance ranking is initializing."
