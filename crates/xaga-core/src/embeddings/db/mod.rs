@@ -156,6 +156,8 @@ pub struct EmbeddingsDb {
 }
 
 #[cfg(test)]
+mod bulk_insert_scaling;
+#[cfg(test)]
 mod count_scaling;
 #[cfg(test)]
 mod recovery_meta_scaling;

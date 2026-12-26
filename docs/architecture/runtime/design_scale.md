@@ -857,3 +857,62 @@ The app presents the times as approximate because these can make a rebuild slowe
 
 See [Design-scale benchmarks](../../development/verification.md#design-scale-benchmarks)
 for the command.
+
+## Fresh recovery reads and batches
+
+A fresh recovery reads one source file at a time, keeps every record in memory, and then
+inserts the rows in batches of 1,024. The batch size is `BULK_BATCH`.
+[Source walk](../../../crates/xaga-core/src/recovery/embeddings.rs) ·
+[Bulk insertion](../../../crates/xaga-core/src/recovery/dispatch.rs)
+
+`bulk_insert_at_design_scale` measures the reads and the inserts apart from each other,
+on one thread, as in the embedding service. These are release builds on an Apple M1 Max
+with 32 GB of memory and macOS 27.2, on December 25, 2026. Other work kept the load
+average between 6 and 31, so small differences mean little.
+
+### Reads
+
+The table gives the time per file for 20,000 files with 1.7 KB of text. "As now" parses
+on the service's thread. "One task" reads and parses each file in one task on the
+blocking pool. Both return the files in the order they were listed.
+
+| Files at once | Warm, as now | Warm, one task |   Cold, as now | Cold, one task |
+| ------------: | -----------: | -------------: | -------------: | -------------: |
+|             1 |       172 µs |          58 µs | 323 and 340 µs | 208 and 242 µs |
+|             4 |        78 µs |          21 µs | 109 and 111 µs | 115 and 117 µs |
+|             8 |        63 µs |          14 µs |              — |              — |
+|            16 |        59 µs |          12 µs | 136 and 230 µs | 157 and 173 µs |
+|            32 |        60 µs |          12 µs | 139 and 161 µs | 144 and 153 µs |
+
+The warm times are from the last of three rounds. The first two ran under a heavier load
+and were slower. For the cold times, the files were on a disk image that was detached
+and attached again before each run. The image may limit more than four reads at once, and
+other builds were running during most cold runs.
+
+### Batches
+
+The table gives the times for two million rows without vectors, from articles with 200
+bytes of text. Peak memory includes the compaction at the end. App reads are the 95th
+percentile of the All Items counts, repeated during a separate run.
+
+| Rows in a batch | Commits | Insert | Peak memory | App read, p95 | Compaction |
+| --------------: | ------: | -----: | ----------: | ------------: | ---------: |
+|           1,024 |   1,954 | 15.0 s |   1,354 MiB |        225 ms |      5.1 s |
+|           4,096 |     489 |  5.7 s |     787 MiB |         61 ms |      1.6 s |
+|          16,384 |     123 |  3.5 s |     756 MiB |         39 ms |      1.3 s |
+
+With 100,000 rows and 1.7 KB of text, batches of 256 took 18 to 22 µs for each row,
+1,024 took 12 to 15 µs, 4,096 took 7 µs, and 16,384 and 65,536 took 6 to 7 µs. Peak
+memory was 113 to 120 MiB for 1,024 and 4,096, 174 to 177 MiB for 16,384, and 331 to
+332 MiB for 65,536.
+
+### Interactive work
+
+The embedding service waits for recovery to insert every row before it takes another
+message. In two rebuilds of 20,000 articles, an Interactive message sent at the start
+was answered after 2.18 and 2.20 s, when the row stage ended at 2.17 and 2.19 s. Faster
+reads and larger batches shorten this wait but do not remove it.
+
+The full row stage has not been measured with two million files, with concurrent reads
+in recovery itself, or for files that need an ID or a new Tag, which the library writer
+saves one at a time. Memory for the records that recovery keeps is not included above.

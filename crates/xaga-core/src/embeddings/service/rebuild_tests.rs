@@ -146,7 +146,8 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
 }
 
 /// Prints the time of each stage. `XAGA_REBUILD_ARTICLES` sets the size of the library,
-/// and `XAGA_REBUILD_ROWS_ONLY` ends the measurement before the vectors.
+/// and `XAGA_REBUILD_ROWS_ONLY` ends the measurement before the vectors. Also prints how
+/// long an Interactive message sent as the rebuild starts waits for its reply.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "design-scale measurement; needs an installed embedding model"]
 async fn index_rebuild_at_design_scale() {
@@ -173,6 +174,19 @@ async fn index_rebuild_at_design_scale() {
         .unwrap();
     let started = Instant::now();
     let mut progress = service.rebuild(dir.path().into(), articles);
+    let (response, reply) = tokio::sync::oneshot::channel();
+    service.enqueue(
+        Tier::Interactive,
+        Message::SyncBookmark {
+            id: format!("{:012x}", 0),
+            color: None,
+            response,
+        },
+    );
+    let reply = tokio::spawn(async move {
+        reply.await.unwrap().unwrap();
+        started.elapsed()
+    });
     let mut read = None;
     let rows = loop {
         match *progress.borrow_and_update() {
@@ -190,6 +204,10 @@ async fn index_rebuild_at_design_scale() {
         read.unwrap_or(rows).as_secs_f64(),
         rows.as_secs_f64(),
         rows.as_secs_f64() * 1000.0 / articles as f64,
+    );
+    println!(
+        "articles={articles} interactive_wait_s={:.2}",
+        reply.await.unwrap().as_secs_f64()
     );
     if !rows_only {
         assert_eq!(end(progress).await, RebuildProgress::Finished);
