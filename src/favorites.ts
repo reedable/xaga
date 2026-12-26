@@ -21,7 +21,7 @@ export type FavoritePlacement = {
 export type FavoriteEdit =
   | { action: "createGroup"; id: string; title: string; parent: string | null }
   | { action: "renameGroup"; id: string; title: string }
-  | { action: "removeGroup"; id: string }
+  | { action: "deleteGroup"; id: string }
   | { action: "move"; node: FavoriteNodeRef; parent: string | null };
 export type FavoriteChange =
   | { target: FavoriteTarget; favorited: boolean }

@@ -74,7 +74,7 @@ export function useAnnotations(abortControllerRef: RefObject<AbortController>) {
             void refresh();
         })
       ),
-      subscribe(() => platform.onAnnotationRemoved(() => void refresh())),
+      subscribe(() => platform.onAnnotationDeleted(() => void refresh())),
     ];
     return () => {
       controller.abort();
@@ -113,11 +113,11 @@ export function useAnnotations(abortControllerRef: RefObject<AbortController>) {
     [abortControllerRef, platform]
   );
 
-  /** Removes an annotation by id. */
-  const removeAnnotation = useCallback(
+  /** Deletes an annotation by id. */
+  const deleteAnnotation = useCallback(
     async (annotation: Pick<Annotation, "id" | "reference">): Promise<void> => {
       const signal = abortControllerRef.current.signal;
-      const updatedArticle = await platform.removeAnnotation(
+      const updatedArticle = await platform.deleteAnnotation(
         signal,
         annotation
       );
@@ -131,6 +131,6 @@ export function useAnnotations(abortControllerRef: RefObject<AbortController>) {
     setAnnotationsFromArticle,
     saveAnnotation,
     replaceAnnotation,
-    removeAnnotation,
+    deleteAnnotation,
   };
 }

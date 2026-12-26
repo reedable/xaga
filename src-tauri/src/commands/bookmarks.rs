@@ -24,7 +24,7 @@ pub(crate) async fn add_bookmark(
 }
 
 #[tauri::command]
-pub(crate) async fn remove_bookmark(
+pub(crate) async fn delete_bookmark(
     id: String,
     state: State<'_, AppState>,
     app: AppHandle,

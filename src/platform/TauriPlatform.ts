@@ -622,12 +622,12 @@ export class TauriPlatform implements Platform {
     return feedSchema.transform(toFeed).parse(result);
   }
 
-  async removeFeed(signal: AbortSignal, feedUrl: string): Promise<string> {
+  async deleteFeed(signal: AbortSignal, feedUrl: string): Promise<string> {
     const invoker = decorate(invoke)
       .with(abortable, { signal })
-      .with(logged, { logger, name: "remove_feed" });
+      .with(logged, { logger, name: "delete_feed" });
 
-    return await invoker("remove_feed", { url: feedUrl });
+    return await invoker("delete_feed", { url: feedUrl });
   }
 
   // Sites ---------------------------------------------------------------------
@@ -1066,15 +1066,15 @@ export class TauriPlatform implements Platform {
     return ArticleSchema.transform(toArticle).parse(result);
   }
 
-  async removeAnnotation(
+  async deleteAnnotation(
     signal: AbortSignal,
     annotation: Pick<Annotation, "id" | "reference">
   ): Promise<Article> {
     const invoker = decorate(documentSave("entry", annotation.reference))
       .with(abortable, { signal })
-      .with(logged, { logger, name: "remove_annotation" });
+      .with(logged, { logger, name: "delete_annotation" });
 
-    const result = await invoker<unknown>("remove_annotation", {
+    const result = await invoker<unknown>("delete_annotation", {
       articleId: annotation.reference,
       annotationId: annotation.id,
     });
@@ -1192,15 +1192,15 @@ export class TauriPlatform implements Platform {
     return BookmarkResultSchema.parse(result);
   }
 
-  async removeBookmark(
+  async deleteBookmark(
     signal: AbortSignal,
     id: string
   ): Promise<{ entry: Entry; indexUpdated: boolean }> {
     const invoker = decorate(documentSave("entry", id))
       .with(abortable, { signal })
-      .with(logged, { logger, name: "remove_bookmark" });
+      .with(logged, { logger, name: "delete_bookmark" });
 
-    const result = await invoker<unknown>("remove_bookmark", { id });
+    const result = await invoker<unknown>("delete_bookmark", { id });
     return BookmarkResultSchema.parse(result);
   }
 
@@ -1410,8 +1410,8 @@ export class TauriPlatform implements Platform {
     return listen<unknown>(name, listener);
   }
 
-  onAnnotationRemoved(callback: (id: string) => void): Promise<UnlistenFn> {
-    const name: DomainEvent = "annotation:removed";
+  onAnnotationDeleted(callback: (id: string) => void): Promise<UnlistenFn> {
+    const name: DomainEvent = "annotation:deleted";
     const listener = decorate((e: { payload: string }) =>
       callback(e.payload)
     ).with(logged, { logger, name });

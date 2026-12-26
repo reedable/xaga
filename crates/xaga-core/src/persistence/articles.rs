@@ -478,8 +478,8 @@ pub(crate) async fn set_annotation_note(
     project_favorite(library_dir, article_from_document(article_id, fm, body)).await
 }
 
-/// Removes an annotation by id. Returns the updated [`Article`].
-pub(crate) async fn remove_annotation(
+/// Deletes an annotation by id. Returns the updated [`Article`].
+pub(crate) async fn delete_annotation(
     library_dir: &Path,
     article_id: &str,
     annotation_id: &str,
@@ -742,7 +742,7 @@ Original body
         )
         .await
         .unwrap();
-        remove_annotation(lib, id, "replacement", WriteToken::for_test())
+        delete_annotation(lib, id, "replacement", WriteToken::for_test())
             .await
             .unwrap();
         let tags = vec![

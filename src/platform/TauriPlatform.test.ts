@@ -32,13 +32,13 @@ it("reports an annotation save conflict for its parent entry and still rejects",
   const unsubscribe = onDocumentConflict(listener);
   try {
     await expect(
-      new TauriPlatform().removeAnnotation(new AbortController().signal, {
+      new TauriPlatform().deleteAnnotation(new AbortController().signal, {
         id: "annotation-1",
         reference: "entry-1",
       })
     ).rejects.toEqual({
       ...error,
-      operation: "remove_annotation",
+      operation: "delete_annotation",
       target: "entry-1",
     });
     expect(listener).toHaveBeenCalledExactlyOnceWith({

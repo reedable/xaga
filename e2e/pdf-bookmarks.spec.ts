@@ -67,8 +67,8 @@ test("first PDF bookmark reaches Saved and removal preserves the viewer and list
 
   const remove = async () => {
     await toggle.click();
-    await control(palette, "button", "remove-marking").click();
-    await control(palette, "button", "confirm-remove").click();
+    await control(palette, "button", "delete-marking").click();
+    await control(palette, "button", "confirm-delete-marking").click();
     await expect(palette).toHaveCount(0);
   };
   await remove(); // The Entry saves, but the fixture reports index failure.

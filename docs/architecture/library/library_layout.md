@@ -152,7 +152,7 @@ recovery after this change, rows keep the values written by earlier versions.
 The Entry row’s `feeds` list holds the IDs of the Feeds whose `.atom` lists the
 article. Rewriting a row from its Entry file keeps the list. Adding or
 refreshing a Feed sends the article IDs its saved `.atom` lists, after the rows
-of its new articles; removing a Feed sends none. The embedding service then
+of its new articles; deleting a Feed sends none. The embedding service then
 adds the Feed to the rows that joined and removes it from the rows that left.
 Each recovery reads every `.atom` and corrects the rows that differ, unless a
 Feed file could not be read. A row whose list was never filled reads as null;
@@ -167,7 +167,7 @@ publisher gave the update date, and the size and modification time of the `.atom
 row was built from. The Feed list reads the directory of Feed files, and uses a row
 only while its file still has that size and time. It parses every other file, so an
 edit, a new Feed, or a change made outside Xaga shows before the index has it, and a
-removed Feed does not come back. A change that keeps both the size and the time is not
+deleted Feed does not come back. A change that keeps both the size and the time is not
 seen until the next recovery. Each write of a Feed file sends its new values to the
 embedding service. Each recovery reads every `.atom` and corrects the rows that differ.
 

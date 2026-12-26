@@ -16,7 +16,7 @@ const platform = {
   readArticleScope: mocks.readArticle,
   onBookmarkChanged: mocks.bookmarkChanged,
   onAnnotationChanged: async () => () => {},
-  onAnnotationRemoved: async () => () => {},
+  onAnnotationDeleted: async () => () => {},
   onAnnotationReplaced: async () => () => {},
 };
 const sink = { pushError: mocks.pushError };

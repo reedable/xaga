@@ -247,7 +247,7 @@ reading state on those collections. Their [Saved counts](#saved) summarize Saved
 members in the same way.
 
 Bookmarking an article or a stored PDF assigns a color from the annotation swatch palette.
-Color is optional; removal of the color removes the bookmark. There is no separate
+Color is optional; removal of the color deletes the bookmark. There is no separate
 stored or derived bookmark boolean. Article frontmatter stores optional `color`;
 LanceDB carries the color, using an empty string for an unmarked Entry. An imported
 bookmark without a supported color marks nothing, and an existing article keeps its
@@ -282,7 +282,7 @@ stored PDFs, and annotations. Article marking uses swatch interaction without
 comment input; whole-article comments are stored independently in optional Entry
 frontmatter `note`. A missing field means no comment. Setting a nonempty comment
 stores its exact text; clearing with null or an empty string removes the field.
-Recoloring and removing a bookmark preserve the comment, and a commented article
+Recoloring and deleting a bookmark preserve the comment, and a commented article
 stays Saved; editing or clearing the comment preserves color, article body, and
 passage annotations. Loaded `Article.note` carries the comment. The trusted
 `set_article_note` command uses the serialized Entry writer lane and requires a

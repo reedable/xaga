@@ -127,7 +127,7 @@ describe("capture platform", () => {
       id: "inner",
       title: " Background ",
     });
-    await platform.organizeFavorites({ action: "removeGroup", id: "outer" });
+    await platform.organizeFavorites({ action: "deleteGroup", id: "outer" });
     const favorites = await platform.listFavorites(signal());
     expect(favorites).toEqual([
       { type: "group", id: "inner", title: "Background", children: [target] },
@@ -191,7 +191,7 @@ describe("capture platform", () => {
         (a) => a.id
       );
     expect(await savedAnnotationIds()).toEqual(["recolored"]);
-    await platform.removeAnnotation(signal(), {
+    await platform.deleteAnnotation(signal(), {
       id: "recolored",
       reference: "wood",
     });
@@ -205,7 +205,7 @@ describe("capture platform", () => {
     ).toEqual(["projects"]);
     await platform.deleteTag("projects", []);
     expect(await platform.readEntryTags(signal(), "garden")).toEqual([]);
-    await platform.removeBookmark(signal(), "wood");
+    await platform.deleteBookmark(signal(), "wood");
     // Its comment keeps the article Saved without a bookmark.
     expect(
       (await platform.listAllEntities(signal(), "saved")).map(({ id }) => id)

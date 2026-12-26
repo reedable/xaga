@@ -37,7 +37,7 @@ vi.mock("../../hooks/useContentLoader", () => ({
 vi.mock("../../hooks/useEvents", () => ({
   useEvents: () => ({
     onAnnotationReplaced: () => () => {},
-    onAnnotationRemoved: () => () => {},
+    onAnnotationDeleted: () => () => {},
   }),
 }));
 vi.mock("./Inspector", () => ({ Inspector: () => null }));

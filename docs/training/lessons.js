@@ -163,7 +163,7 @@ const TRAINING = {
           "Distinguish read status, bookmark color, and tags, and tell which articles are Saved.",
         paragraphs: [
           "Read status, bookmarks, and tags answer different questions about an article. Read or unread records read status. A bookmark marks a whole article or stored PDF with a color. Tags are labels you choose to organize it.",
-          "Bookmark colors are Red, Orange, Yellow, Green, Blue, and Violet. Changing the color keeps the article bookmarked; removing the color removes the bookmark. Xaga uses the color itself to record the bookmark rather than saving an extra yes/no value.",
+          "Bookmark colors are Red, Orange, Yellow, Green, Blue, and Violet. Changing the color keeps the article bookmarked; removing the color deletes the bookmark. Xaga uses the color itself to record the bookmark rather than saving an extra yes/no value.",
           "Articles and annotations can each have several tags. Open a highlighted passage’s Annotation details and select Tags to assign labels directly to that annotation. Its parent and siblings keep their own assignments. Removing Research from one target leaves the Research tag available elsewhere. An article or PDF is Saved when it has at least one of these: a bookmark color, a tag, a comment, or an annotation. Removing one leaves it Saved while it has another. Read status does not count. Annotations also appear as separate results when they belong to the current list.",
           "In Find or create a tag, Return and Command-Return do different things. Return assigns a tag you already have: the one with exactly the name you typed, or the only one that contains it. If several tags match and none is exact, Return does nothing. Command-Return creates a tag with the name you typed and assigns it. If that name already exists, it assigns the existing tag. Return never creates a tag, so a typing mistake cannot add one by accident, and neither key removes a tag. To rename or delete a tag everywhere, right-click it in the Inspector or the sidebar and choose Edit Tag…. Show Tags in Sidebar, below the tags, takes you there.",
         ],
@@ -172,7 +172,7 @@ const TRAINING = {
         questions: [
           {
             prompt:
-              "An unread article has a Blue bookmark and a comment, and no tags or annotations. You remove the bookmark. Is the article still Saved?",
+              "An unread article has a Blue bookmark and a comment, and no tags or annotations. You delete the bookmark. Is the article still Saved?",
             answers: [
               {
                 text: "Yes. Its comment keeps it Saved.",
@@ -332,7 +332,7 @@ const TRAINING = {
           "Recognize when the list changes and when only an article’s details change.",
         paragraphs: [
           "When you are looking at unread articles and open one, Xaga marks it as read. It changes how the article appears but leaves it in the list. You can see what you just opened and continue without losing your place.",
-          "The same rule applies to bookmark changes. Removing a bookmark from an article in an open Saved list does not immediately remove the article from that list. Choosing another list or changing a filter asks for a fresh set of matching articles.",
+          "The same rule applies to bookmark changes. Deleting an article's bookmark in an open Saved list does not immediately remove the article from that list. Choosing another list or changing a filter asks for a fresh set of matching articles.",
           "Removing a favorite also leaves its current list and open article in place. A favorite is a way to reach content, not the content itself. Deleting an article or collection is a different operation; this rule does not specify deletion behavior.",
         ],
         example:

@@ -149,7 +149,7 @@ pub(super) enum Op {
         note: String,
         resp: oneshot::Sender<Result<Article, WriterError>>,
     },
-    RemoveAnnotation {
+    DeleteAnnotation {
         article_id: String,
         annotation_id: String,
         resp: oneshot::Sender<Result<Article, WriterError>>,
@@ -261,7 +261,7 @@ pub(super) enum Op {
         ids: crate::persistence::feeds::FeedStateIds,
         resp: oneshot::Sender<Result<Feed, WriterError>>,
     },
-    RemoveFeed {
+    DeleteFeed {
         id: String,
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
@@ -288,10 +288,10 @@ pub(super) enum Op {
     /// Write a feed's `.atom` (feed lane). Submitted by the orchestration only AFTER every
     /// `WriteFeedEntry` for the feed has completed, preserving the entries-before-atom
     /// ordering invariant across the per-entry lanes. `require_exists` gates the write on
-    /// the feed still being present (a refresh must not resurrect a feed the user removed
+    /// the feed still being present (a refresh must not resurrect a feed the user deleted
     /// during the network fetch); it is `false` for `add_feed`, which creates the feed. The
     /// existence check and the write are atomic on the feed lane, serialized against
-    /// `remove_feed`.
+    /// `delete_feed`.
     WriteFeedAtom {
         id: String,
         atom: Box<Atom>,
@@ -332,7 +332,7 @@ impl Op {
             | Op::AddAnnotation { article_id: id, .. }
             | Op::ReplaceAnnotation { article_id: id, .. }
             | Op::SetAnnotationNote { article_id: id, .. }
-            | Op::RemoveAnnotation { article_id: id, .. }
+            | Op::DeleteAnnotation { article_id: id, .. }
             | Op::PatchTagLabels { id, .. }
             | Op::SetAnnotationTag { article_id: id, .. }
             | Op::SetEntryTag { id, .. }
@@ -357,7 +357,7 @@ impl Op {
             | Op::DeleteTopic { id, .. } => format!("topic/{id}"),
             Op::UpdateFeedSettings { id, .. }
             | Op::MarkFeedArticlesDeleted { id, .. }
-            | Op::RemoveFeed { id, .. }
+            | Op::DeleteFeed { id, .. }
             | Op::WriteFeedAtom { id, .. } => format!("feed/{id}"),
         }
     }
@@ -394,7 +394,7 @@ impl Op {
             Op::AddAnnotation { .. } => "add_annotation",
             Op::ReplaceAnnotation { .. } => "replace_annotation",
             Op::SetAnnotationNote { .. } => "set_annotation_note",
-            Op::RemoveAnnotation { .. } => "remove_annotation",
+            Op::DeleteAnnotation { .. } => "delete_annotation",
             Op::PatchTagLabels { .. } => "patch_tag_labels",
             Op::SetEntryTag { .. } => "set_entry_tag",
             Op::SetAnnotationTag { .. } => "set_annotation_tag",
@@ -409,7 +409,7 @@ impl Op {
             Op::EditTopicMeta { .. } => "edit_topic_meta",
             Op::DeleteTopic { .. } => "delete_topic",
             Op::UpdateFeedSettings { .. } => "update_feed_settings",
-            Op::RemoveFeed { .. } => "remove_feed",
+            Op::DeleteFeed { .. } => "delete_feed",
             Op::MarkFeedArticlesDeleted { .. } => "mark_feed_article_deleted",
             Op::WriteFeedEntry { .. } => "write_feed_entry",
             Op::WriteFeedAtom { .. } => "write_feed_atom",
@@ -452,7 +452,7 @@ impl Op {
             Op::AddAnnotation { resp, .. } => drop(resp.send(Err(error()))),
             Op::ReplaceAnnotation { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetAnnotationNote { resp, .. } => drop(resp.send(Err(error()))),
-            Op::RemoveAnnotation { resp, .. } => drop(resp.send(Err(error()))),
+            Op::DeleteAnnotation { resp, .. } => drop(resp.send(Err(error()))),
             Op::PatchTagLabels { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetEntryTag { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetAnnotationTag { resp, .. } => drop(resp.send(Err(error()))),
@@ -467,7 +467,7 @@ impl Op {
             Op::DeleteTopic { resp, .. } => drop(resp.send(Err(error()))),
             Op::EditTopicMeta { resp, .. } => drop(resp.send(Err(error()))),
             Op::UpdateFeedSettings { resp, .. } => drop(resp.send(Err(error()))),
-            Op::RemoveFeed { resp, .. } => drop(resp.send(Err(error()))),
+            Op::DeleteFeed { resp, .. } => drop(resp.send(Err(error()))),
             Op::MarkFeedArticlesDeleted { resp, .. } => drop(resp.send(Err(error()))),
             Op::WriteFeedEntry { resp, .. } => drop(resp.send(Err(error()))),
             Op::WriteFeedAtom { resp, .. } => drop(resp.send(Err(error()))),
@@ -884,13 +884,13 @@ impl Op {
                 .map_err(WriterError::from);
                 let _ = resp.send(result);
             }
-            Op::RemoveAnnotation {
+            Op::DeleteAnnotation {
                 article_id,
                 annotation_id,
                 resp,
             } => {
                 let r =
-                    articles::remove_annotation(library_dir, &article_id, &annotation_id, token)
+                    articles::delete_annotation(library_dir, &article_id, &annotation_id, token)
                         .await
                         .map_err(WriterError::from);
                 let _ = resp.send(r);
@@ -1084,8 +1084,8 @@ impl Op {
                 .map_err(WriterError::from);
                 let _ = resp.send(r);
             }
-            Op::RemoveFeed { id, resp } => {
-                let r = feeds::remove_feed(library_dir, &id, token)
+            Op::DeleteFeed { id, resp } => {
+                let r = feeds::delete_feed(library_dir, &id, token)
                     .await
                     .map_err(WriterError::from);
                 let _ = resp.send(r);

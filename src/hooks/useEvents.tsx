@@ -55,9 +55,9 @@ export function useEvents() {
     [platform]
   );
 
-  const onAnnotationRemoved = useCallback(
+  const onAnnotationDeleted = useCallback(
     (callback: (id: string) => void) =>
-      subscribe(() => platform.onAnnotationRemoved(callback)),
+      subscribe(() => platform.onAnnotationDeleted(callback)),
     [platform]
   );
 
@@ -98,7 +98,7 @@ export function useEvents() {
     onBookmarkChanged,
     onAnnotationChanged,
     onAnnotationReplaced,
-    onAnnotationRemoved,
+    onAnnotationDeleted,
     onFaviconChanged,
     onEmbeddingsChanged,
     onLoaderClosed,

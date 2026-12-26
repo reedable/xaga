@@ -40,8 +40,8 @@ pub enum DomainEvent {
     AnnotationChanged(ListEntity),
     /// An annotation's identity changed while preserving its place in collections.
     AnnotationReplaced(AnnotationReplacement),
-    /// An annotation was removed.
-    AnnotationRemoved {
+    /// An annotation was deleted.
+    AnnotationDeleted {
         id: String,
     },
     /// An article save changed or refreshed its locally persisted favicon.
@@ -97,7 +97,7 @@ impl DomainEvent {
         DomainEvent::FavoriteChanged { .. } => "favorite:changed",
         DomainEvent::AnnotationChanged(_) => "annotation:changed",
         DomainEvent::AnnotationReplaced(_) => "annotation:replaced",
-        DomainEvent::AnnotationRemoved { .. } => "annotation:removed",
+        DomainEvent::AnnotationDeleted { .. } => "annotation:deleted",
         DomainEvent::FaviconChanged(_) => "favicon:changed",
         DomainEvent::EmbeddingChanged => "embedding:changed",
         DomainEvent::EmbeddingShutdown => "embedding:shutdown",

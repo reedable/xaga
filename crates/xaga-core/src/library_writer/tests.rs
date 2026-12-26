@@ -260,7 +260,7 @@ async fn download_and_user_edits_preserve_persisted_metadata() {
     w.add_annotation(Tier::Interactive, id.clone(), annotation("temporary"))
         .await
         .unwrap();
-    w.remove_annotation(Tier::Interactive, id.clone(), "temporary".into())
+    w.delete_annotation(Tier::Interactive, id.clone(), "temporary".into())
         .await
         .unwrap();
     let saved = articles::read_article(dir.path(), &id).await.unwrap();
@@ -816,7 +816,7 @@ async fn annotation_comment_requires_a_live_id_and_survives_recoloring() {
     for id in ["original", "replacement"] {
         if id == "replacement" {
             writer
-                .remove_annotation(Tier::Interactive, "saved".into(), id.into())
+                .delete_annotation(Tier::Interactive, "saved".into(), id.into())
                 .await
                 .unwrap();
         }

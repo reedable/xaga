@@ -117,8 +117,8 @@ test("keeps article and passage comments separate and preserves comments through
     "aria-pressed",
     "true"
   );
-  await control(dialog, "button", "remove-marking").click();
-  await control(dialog, "button", "confirm-remove").click();
+  await control(dialog, "button", "delete-marking").click();
+  await control(dialog, "button", "confirm-delete-marking").click();
 
   await reader(page).locator("article p").first().click({ clickCount: 3 });
   await control(page, "button", "blue").click();

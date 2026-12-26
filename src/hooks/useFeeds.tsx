@@ -130,7 +130,7 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
       const signal = abortControllerRef.current.signal;
       setError(null);
       try {
-        return await platform.removeFeed(signal, feedUrl);
+        return await platform.deleteFeed(signal, feedUrl);
       } catch (e) {
         setError(e);
         throw e;

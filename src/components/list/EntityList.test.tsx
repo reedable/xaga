@@ -71,7 +71,7 @@ const mocks = vi.hoisted(() => {
         "onBookmarkChanged",
         "onAnnotationChanged",
         "onAnnotationReplaced",
-        "onAnnotationRemoved",
+        "onAnnotationDeleted",
         "onEmbeddingsChanged",
       ].map((name) => [name, register(name)])
     ),
@@ -488,7 +488,7 @@ it("reflects annotation additions, reordered edits, replacements and removals fr
     (annotation) => annotation.id !== "replacement"
   );
   await act(async () =>
-    mocks.callbacks.onAnnotationRemoved("replacement" as never)
+    mocks.callbacks.onAnnotationDeleted("replacement" as never)
   );
   expect(rows()).toHaveLength(3);
 });
@@ -1072,7 +1072,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
       (a) => a.id !== replacement.id
     );
     await act(async () =>
-      mocks.callbacks.onAnnotationRemoved(replacement.id as never)
+      mocks.callbacks.onAnnotationDeleted(replacement.id as never)
     );
     expect(route.state).toEqual({ ...selected, annotationId: undefined });
     expect(rows()[0].classList.contains("Mui-selected")).toBe(true);
@@ -1142,7 +1142,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
       url: article.url,
       filter: "saved",
     });
-    const removed = mocks.callbacks.onAnnotationRemoved;
+    const removed = mocks.callbacks.onAnnotationDeleted;
     const replaced = mocks.callbacks.onAnnotationReplaced;
     const selected = { ...route.state };
     await act(async () =>
