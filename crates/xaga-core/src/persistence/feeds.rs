@@ -1,7 +1,7 @@
 //! Feeds persistence: the `.atom` boundary for feeds and their entry membership.
 //! Collapsed from the former `feeds/{mod,feed,feed_entry}.rs` split into one module.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use thiserror::Error;
@@ -12,6 +12,7 @@ use crate::{
         count_feed_entries_in, entry_ids, feed_created_at, feed_to_atom, parse_atom, self_link_url,
         set_feed_created_at, set_title, unread_entries,
     },
+    embeddings::{EmbeddingsDb, EmbeddingsError},
     library_writer::{LibraryWriter, Tier as WriteTier, WriteToken},
     types::{ArticleView, Entry, Feed},
     util::{is_web_url, normalize_url, url_hash12},
@@ -25,6 +26,41 @@ pub struct FeedStateIds {
     pub saved: HashSet<String>,
     /// The index could not be read. Feeds then report their counts as unknown.
     pub unknown: bool,
+}
+
+/// A Feed's unread and Saved articles outside Trash.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FeedCount {
+    pub(crate) unread: usize,
+    pub(crate) saved: usize,
+}
+
+/// Where [`list_counted_feeds`] gets its unread and Saved counts.
+#[derive(Debug)]
+pub enum FeedCounts {
+    /// Counted by Feed ID from the index. A Feed that is absent has neither.
+    Indexed(HashMap<String, FeedCount>),
+    /// The index does not record every article's Feeds yet, so these IDs are matched
+    /// with the articles in each Feed file.
+    Files(FeedStateIds),
+    /// The index cannot be used.
+    Unknown,
+}
+
+/// Reads the counts of every Feed in one scan of the index, or the article IDs to match
+/// with the Feed files until recovery has recorded the Feeds of every article.
+pub async fn read_feed_counts(
+    db: &EmbeddingsDb,
+) -> std::result::Result<FeedCounts, EmbeddingsError> {
+    if let Some(counts) = db.count_feeds().await? {
+        return Ok(FeedCounts::Indexed(counts));
+    }
+    let (unread, saved) = tokio::try_join!(db.unread_ids(), db.saved_ids())?;
+    Ok(FeedCounts::Files(FeedStateIds {
+        unread,
+        saved,
+        unknown: false,
+    }))
 }
 
 // ── Shared error + result ────────────────────────────────────────────────────
@@ -542,6 +578,28 @@ pub async fn list_feeds_with_writer(
     Ok(feeds)
 }
 
+/// Lists every saved Feed with `counts`. Everything else comes from the Feed files.
+pub async fn list_counted_feeds(
+    library_dir: &Path,
+    counts: &FeedCounts,
+    writer: Option<&LibraryWriter>,
+) -> Result<Vec<Feed>> {
+    let counts = match counts {
+        FeedCounts::Files(ids) => return list_feeds_with_writer(library_dir, ids, writer).await,
+        FeedCounts::Indexed(counts) => Some(counts),
+        FeedCounts::Unknown => None,
+    };
+    let (mut feeds, _) = discover_feeds(library_dir, None, false, writer, "Feed discovery").await?;
+    for feed in &mut feeds {
+        feed.count_pending = counts.is_none();
+        let count = counts.and_then(|counts| counts.get(&feed.id));
+        let count = count.copied().unwrap_or_default();
+        feed.unread_count = count.unread;
+        feed.saved_count = count.saved;
+    }
+    Ok(feeds)
+}
+
 fn atom_to_feed_with_ids(id: &str, atom: &Atom, ids: &FeedStateIds, created_at: String) -> Feed {
     let mut feed = atom_to_feed(
         id,
@@ -905,6 +963,182 @@ mod tests {
     use super::*;
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
+
+    /// Writes a Feed whose file lists the articles at `https://example.test/<name>`.
+    fn save_feed(library: &Path, feed: &str, articles: &[&str]) {
+        let entries: String = articles
+            .iter()
+            .map(|name| {
+                format!(
+                    r#"<entry><id>{name}</id><title>{name}</title>
+                    <link rel="alternate" href="https://example.test/{name}"/>
+                    <updated>2026-01-01T00:00:00Z</updated></entry>"#
+                )
+            })
+            .collect();
+        let path = crate::library::feed_path(library, feed);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            path,
+            format!(
+                r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>{feed}</id><title>{feed}</title>
+                <updated>2026-01-01T00:00:00Z</updated>{entries}</feed>"#
+            ),
+        )
+        .unwrap();
+    }
+
+    fn article(name: &str) -> String {
+        url_hash12(&normalize_url(&format!("https://example.test/{name}")).unwrap())
+    }
+
+    fn index_row(id: String, kind: crate::types::Kind) -> crate::embeddings::EmbeddingEntry {
+        crate::embeddings::EmbeddingEntry {
+            id,
+            kind,
+            source: String::new(),
+            title: String::new(),
+            created_at: String::new(),
+            published_at: String::new(),
+            updated_at: String::new(),
+            checksum: String::new(),
+            reference: String::new(),
+            color: String::new(),
+            summary: String::new(),
+            tags: vec![],
+            topics: vec![],
+            entities: vec![],
+            feeds: vec![],
+            is_unread: false,
+            is_favorite: false,
+            is_trashed: false,
+            vector: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn feed_counts_from_the_index_equal_those_from_the_files() {
+        use crate::types::Kind;
+
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let saved = ["colored", "tagged", "annotated"];
+        save_feed(library, "first", &["unread", "colored", "tagged", "plain"]);
+        save_feed(library, "second", &["unread", "annotated", "trashed"]);
+        save_feed(library, "unindexed", &["never-indexed"]);
+
+        let entry = |name: &str| index_row(article(name), Kind::Entry);
+        let mut unread = entry("unread");
+        unread.is_unread = true;
+        let mut colored = entry("colored");
+        colored.color = "red".into();
+        colored.is_unread = true;
+        let mut tagged = entry("tagged");
+        tagged.tags = vec!["46fa4a27-1ddf-448a-a5e6-95691a29c602".into()];
+        let mut annotated = entry("annotated");
+        annotated.entities = vec!["note".into()];
+        let mut trashed = entry("trashed");
+        trashed.is_unread = true;
+        trashed.color = "red".into();
+        trashed.is_trashed = true;
+        // Neither an annotation's Feeds nor its flags count, whatever its row records.
+        let mut note = index_row("note".into(), Kind::Annotation);
+        note.reference = article("annotated");
+        note.is_unread = true;
+        note.feeds = vec!["second".into()];
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        db.add_batch(vec![
+            unread,
+            colored,
+            tagged,
+            annotated,
+            trashed,
+            entry("plain"),
+            note,
+        ])
+        .await
+        .unwrap();
+
+        // Each Feed's ID, articles, unread articles and Saved articles.
+        let expected = [
+            ("first".to_owned(), 4, 2, 2),
+            ("second".to_owned(), 3, 1, 1),
+            ("unindexed".to_owned(), 1, 0, 0),
+        ];
+        let listed = async |counts: &FeedCounts| {
+            list_counted_feeds(library, counts, None)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|feed| {
+                    assert!(!feed.count_pending);
+                    (
+                        feed.id,
+                        feed.entry_count,
+                        feed.unread_count,
+                        feed.saved_count,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let file_counts = async |db: &EmbeddingsDb| {
+            let counts = read_feed_counts(db).await.unwrap();
+            let FeedCounts::Files(ids) = &counts else {
+                panic!("the Feed files must be counted")
+            };
+            let saved: HashSet<_> = saved.iter().map(|name| article(name)).collect();
+            assert_eq!(ids.saved, saved);
+            listed(&counts).await
+        };
+        let index_counts = async |db: &EmbeddingsDb| {
+            let counts = read_feed_counts(db).await.unwrap();
+            assert!(matches!(counts, FeedCounts::Indexed(_)));
+            listed(&counts).await
+        };
+
+        // A table from before the column existed, and one whose rows are not filled yet.
+        db.drop_column("feeds").await;
+        let old = EmbeddingsDb::open_readonly(library).await.unwrap();
+        assert_eq!(file_counts(&old).await, expected);
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        assert_eq!(file_counts(&db).await, expected);
+
+        // One article without recorded Feeds is enough to need the files, though it is
+        // neither unread nor Saved.
+        let ids = |names: &[&str]| names.iter().map(|name| article(name)).collect::<Vec<_>>();
+        db.set_feed_members("first", &ids(&["unread", "colored", "tagged"]))
+            .await
+            .unwrap();
+        db.set_feed_members("second", &ids(&["unread", "annotated"]))
+            .await
+            .unwrap();
+        assert_eq!(file_counts(&db).await, expected);
+
+        // An article in Trash without recorded Feeds is not.
+        db.set_feed_members("first", &ids(&["unread", "colored", "tagged", "plain"]))
+            .await
+            .unwrap();
+        assert_eq!(index_counts(&db).await, expected);
+        db.set_feed_members("second", &ids(&["unread", "annotated", "trashed"]))
+            .await
+            .unwrap();
+        assert_eq!(index_counts(&db).await, expected);
+
+        db.drop_column("is_saved").await;
+        let old = EmbeddingsDb::open_readonly(library).await.unwrap();
+        assert_eq!(index_counts(&old).await, expected);
+
+        let unknown = list_counted_feeds(library, &FeedCounts::Unknown, None)
+            .await
+            .unwrap();
+        assert_eq!(unknown.len(), 3);
+        assert!(unknown.iter().all(|feed| feed.count_pending));
+        assert!(
+            unknown
+                .iter()
+                .all(|feed| (feed.unread_count, feed.saved_count) == (0, 0))
+        );
+    }
 
     #[tokio::test]
     async fn an_article_byline_comes_from_the_first_saved_feed_that_holds_it() {
