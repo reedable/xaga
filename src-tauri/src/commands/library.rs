@@ -164,10 +164,13 @@ async fn list_history(
     };
     let among = match library_filter {
         Some(library_filter) => {
-            let db = state.open_index().await?;
-            let mut matching = list_matching_entry_ids(&library, &db, &library_filter)
-                .await
-                .map_err(|_| AppError::Message("Cannot filter the library.".into()))?;
+            let index = state.open_index().await?;
+            let read = index.read(|db| async {
+                list_matching_entry_ids(&library, db, &library_filter)
+                    .await
+                    .map_err(|_| AppError::Message("Cannot filter the library.".into()))
+            });
+            let mut matching = read.await?;
             if let Some(unread) = unread {
                 matching.retain(|id| unread.contains(id));
             }
@@ -193,11 +196,17 @@ pub(crate) async fn count_history_entries(
     match filter {
         EntityFilter::All => reading_history::count_entries(&library, periods, &as_of, None).await,
         EntityFilter::Unread => {
-            let db = state.open_index().await?;
-            count_unread(&library, &db, periods, &as_of).await
+            let index = state.open_index().await?;
+            let read = index.read(|db| async {
+                count_unread(&library, db, periods.clone(), &as_of)
+                    .await
+                    .map_err(|_| AppError::Message("Cannot count History articles.".into()))
+            });
+            return read.await;
         }
         EntityFilter::Saved | EntityFilter::Bookmarked => {
-            let saved = state.open_index().await?.saved_ids().await?;
+            let index = state.open_index().await?;
+            let saved = index.read(|db| async { Ok(db.saved_ids().await?) }).await?;
             reading_history::count_entries(&library, periods, &as_of, Some(&saved)).await
         }
     }
@@ -214,19 +223,23 @@ pub(crate) async fn match_library(
     state: State<'_, AppState>,
 ) -> Result<xaga_core::query::library_filter::LibraryMatches, AppError> {
     let entity_filter = super::parse_entity_filter(entity_filter)?;
-    let db = state.open_index().await?;
+    let index = state.open_index().await?;
+    let library = state.library_path();
     let writer = state.writer();
-    xaga_core::query::library_filter::match_library(
-        &state.library_path(),
-        &db,
-        &library_filter,
-        entity_filter,
-        periods,
-        &as_of,
-        writer.as_ref(),
-    )
-    .await
-    .map_err(|_| AppError::Message("Cannot filter the library.".into()))
+    let read = index.read(|db| async {
+        xaga_core::query::library_filter::match_library(
+            &library,
+            db,
+            &library_filter,
+            entity_filter,
+            periods.clone(),
+            &as_of,
+            writer.as_ref(),
+        )
+        .await
+        .map_err(|_| AppError::Message("Cannot filter the library.".into()))
+    });
+    read.await
 }
 
 #[tauri::command]
@@ -742,7 +755,9 @@ mod tests {
         ));
         *state.library_upgrade.lock().unwrap() = failed;
         assert!(state.is_library_read_only());
-        assert!(state.open_index().await.is_ok());
+        let index = state.open_index().await.unwrap();
+        assert!(index.read(|_| async { Ok(()) }).await.is_ok());
+        drop(index);
         std::fs::remove_file(library::favorites_path(dir.path())).unwrap();
         let success =
             perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
@@ -834,7 +849,9 @@ mod tests {
             }
         ));
         *state.library_upgrade.lock().unwrap() = retry;
-        assert!(state.open_index().await.is_ok());
+        let index = state.open_index().await.unwrap();
+        assert!(index.read(|_| async { Ok(()) }).await.is_ok());
+        drop(index);
     }
 
     // Invoked by the process test below, with only a disposable settings path.

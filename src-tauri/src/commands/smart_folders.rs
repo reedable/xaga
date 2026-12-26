@@ -71,15 +71,13 @@ pub async fn evaluate_smart_folder(
     let path = state.library_path();
     let folder = smart_folders::read(&path, &id).await?;
     let started = std::time::Instant::now();
-    let db = state.open_index().await?;
-    let evaluation = smart_folders::evaluate(
-        &path,
-        folder,
-        include_entities,
-        state.writer().as_ref(),
-        &db,
-    )
-    .await?;
+    let index = state.open_index().await?;
+    let writer = state.writer();
+    let read = index.read(|db| async {
+        let folder = folder.clone();
+        Ok(smart_folders::evaluate(&path, folder, include_entities, writer.as_ref(), db).await?)
+    });
+    let evaluation = read.await?;
     log::info!(
         "evaluate_smart_folder took {} ms (items listed: {include_entities})",
         started.elapsed().as_millis()

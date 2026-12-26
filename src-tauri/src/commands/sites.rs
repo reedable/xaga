@@ -6,10 +6,9 @@ use crate::{AppState, error::AppError};
 
 #[tauri::command]
 pub async fn list_sites(state: State<'_, AppState>) -> Result<Vec<SiteSummary>, AppError> {
-    let db = state.open_index().await?;
-    xaga_core::query::sites::list_sites(&db)
-        .await
-        .map_err(AppError::from)
+    let index = state.open_index().await?;
+    let read = index.read(|db| async { Ok(xaga_core::query::sites::list_sites(db).await?) });
+    read.await
 }
 
 #[tauri::command]
@@ -19,8 +18,9 @@ pub async fn list_site_entries(
     state: State<'_, AppState>,
 ) -> Result<Vec<Entry>, AppError> {
     let entity_filter = parse_entity_filter(entity_filter)?;
-    let db = state.open_index().await?;
-    xaga_core::query::sites::list_site_entries(&db, &hostname, entity_filter)
-        .await
-        .map_err(AppError::from)
+    let index = state.open_index().await?;
+    let read = index.read(|db| async {
+        Ok(xaga_core::query::sites::list_site_entries(db, &hostname, entity_filter).await?)
+    });
+    read.await
 }

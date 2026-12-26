@@ -267,9 +267,11 @@ Aborted or superseded queries cannot replace a newer collection or filter result
 ## Lists that cannot be read
 
 A list that needs the library index explains why the index cannot serve it, and a failed
-read offers **Retry**. In both cases the ListView keeps the rows of the open list. It
-removes rows of a list that was open before, and does not say that the open list is empty.
-[Index access](../runtime/index_access.md#what-the-ui-shows) describes each state.
+read offers **Retry**. A read that only lost its files to routine index maintenance is
+[repeated first](../runtime/index_access.md#failed-reads) and is not a failed read. In
+both cases the ListView keeps the rows of the open list. It removes rows of a list that
+was open before, and does not say that the open list is empty. [Index
+access](../runtime/index_access.md#what-the-ui-shows) describes each state.
 
 ## Article favorites
 

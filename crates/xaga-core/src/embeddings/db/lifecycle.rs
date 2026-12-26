@@ -403,6 +403,47 @@ impl EmbeddingsDb {
             .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))
     }
 
+    /// Runs `read` on the latest saved version. If it fails and another version was saved
+    /// meanwhile, runs it once more from the latest one, because compaction may have deleted
+    /// the files that it was using. Any other failure is the index's own.
+    ///
+    /// `read` must build its whole result from the handle it is given, so that the second
+    /// run keeps nothing from the first.
+    pub async fn read_latest<'a, T, E: From<EmbeddingsError>, F: Future<Output = Result<T, E>>>(
+        &'a self,
+        read: impl Fn(&'a Self) -> F,
+    ) -> Result<T, E> {
+        self.reload().await?;
+        // A clone may move the shared handle on before the read starts. The read then uses a
+        // later version than this one, and at worst is repeated without need.
+        let started = self.version().await?;
+        let error = match read(self).await {
+            Ok(result) => return Ok(result),
+            Err(error) => error,
+        };
+        let latest = async {
+            self.reload().await?;
+            self.version().await
+        };
+        match latest.await {
+            Ok(latest) if latest != started => {
+                log::info!(
+                    "library index: a read of version {started} failed; reading again from {latest}"
+                );
+                read(self).await
+            }
+            Ok(_) => Err(error),
+            Err(reload) => {
+                log::warn!("library index: the latest version could not be opened: {reload}");
+                Err(error)
+            }
+        }
+    }
+
+    async fn version(&self) -> Result<u64, EmbeddingsError> {
+        Ok(self.table.version().await?)
+    }
+
     /// Runs scheduled compaction and reports failures without interrupting the caller's work.
     pub(crate) async fn compact_and_report(&self, start: &str, failure: &str) {
         log::info!("{start}");
