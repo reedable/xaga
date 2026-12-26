@@ -150,6 +150,9 @@ export type ImportOutcome<T> = {
   error: AppError | null;
 };
 
+/** An article in Imported, with the date of the import that lists it. */
+export type ImportedEntry = { entry: Entry; importedAt: string };
+
 export type BookmarkImportOutcome = {
   result: { added: string[]; updated: string[]; failed: number } | null;
   error: AppError | null;

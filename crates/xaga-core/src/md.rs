@@ -220,6 +220,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
         is_unread,
         is_favorite: false,
         color: md.fm.color,
+        imported_at: md.fm.imported_at,
         tags: crate::domain::TagValues::Known(md.fm.tags),
     }
 }
@@ -242,6 +243,7 @@ pub struct Frontmatter {
     pub created_at: String,
     pub published_at: Option<String>,
     pub updated_at: Option<String>,
+    pub imported_at: Option<String>,
     pub summary: Option<String>,
     pub note: Option<String>,
     pub annotations: Vec<Annotation>,
@@ -325,6 +327,8 @@ struct FrontmatterRaw {
     published: Option<String>,
     #[serde(default)]
     updated: Option<String>,
+    #[serde(default)]
+    imported: Option<String>,
     #[serde(default)]
     summary: Option<String>,
     #[serde(default)]
@@ -518,6 +522,7 @@ pub(crate) fn parse_document_with_diagnostic(
             created_at: fm.created,
             published_at: fm.published,
             updated_at: fm.updated,
+            imported_at: fm.imported,
             summary: fm.summary,
             note: fm.note,
             annotations: fm.annotations.into_iter().map(Into::into).collect(),

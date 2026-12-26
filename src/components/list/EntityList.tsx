@@ -18,7 +18,7 @@ import type { AddActions } from "../sidebar/SidebarAddControl";
 import { useLocalDay } from "../../hooks/useLocalDay";
 import { DateGroupContextMenu } from "./DateGroupContextMenu";
 import { DateHeading } from "./DateHeading";
-import { groupByLocalDay, groupByVisitDay, isDateOrdered } from "./dateGroups";
+import { groupByLocalDay, groupByListedDay, isDateOrdered } from "./dateGroups";
 import { getEntityDate } from "../../utils/formatDate";
 import { useReadingPane } from "../../providers/ReadingPaneContext";
 import { favoriteKey } from "../../favorites";
@@ -51,7 +51,7 @@ import {
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
-import { SHORTCUTS, TRASH } from "../../Shortcuts";
+import { IMPORTED, SHORTCUTS, TRASH } from "../../Shortcuts";
 import {
   isEntry,
   isFeed,
@@ -305,6 +305,7 @@ export function EntityList({
     markEntryUnread,
     historyPeriod,
     findVisitedAt,
+    findImportedAt,
     findVisitView,
     historyOptions,
   } = data;
@@ -564,9 +565,15 @@ export function EntityList({
   const today = useLocalDay();
   const dateGroups = useMemo(() => {
     if (historyPeriod)
-      return groupByVisitDay(
+      return groupByListedDay(
         displayEntities,
         ({ id }) => findVisitedAt(id),
+        today
+      );
+    if (selectedScope.id === IMPORTED.id)
+      return groupByListedDay(
+        displayEntities,
+        ({ id }) => findImportedAt(id),
         today
       );
     return isDateOrdered({
@@ -580,6 +587,7 @@ export function EntityList({
   }, [
     today,
     findVisitedAt,
+    findImportedAt,
     historyPeriod,
     articleScopeId,
     selectedScope,
@@ -777,7 +785,9 @@ export function EntityList({
               <Typography component="div" variant="body2" color="text.disabled">
                 {selectedScope.id === TRASH.id
                   ? "Trash is empty"
-                  : getEmptyMessage(articleScopeId ? "all" : filter)}
+                  : selectedScope.id === IMPORTED.id && filter === "all"
+                    ? "No imported articles"
+                    : getEmptyMessage(articleScopeId ? "all" : filter)}
               </Typography>
             )}
           </div>

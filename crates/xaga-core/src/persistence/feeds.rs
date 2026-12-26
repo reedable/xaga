@@ -1063,6 +1063,7 @@ mod tests {
             entities: vec![],
             feeds: vec![],
             feed_details: None,
+            imported_at: String::new(),
             is_unread: false,
             is_favorite: false,
             is_trashed: false,
