@@ -136,6 +136,18 @@
       "content": "a013b6983a5dfd23b9582716969fbb3bbb7e0bc0951093841701335fb91e9341",
       "notices": ["compliance/notices/never-0.1.0/LICENSE.txt"],
       "provenance": "BSD terms and The Fuchsia Authors copyright preserved from https://fuchsia.googlesource.com/fuchsia/+/83da87ee90d32964b2ad7d0632fbe51002c32957/LICENSE. The installed crate src/lib.rs preserves Copyright 2019 The Fuchsia Authors and refers to this project LICENSE; Cargo.toml declares BSD-3-Clause."
+    },
+    {
+      "id": "cargo:ts-rs@12.0.1",
+      "content": "bb8a13f64c0f28b00388414cd0289af1a0d57d1cf23f0a985aec7b3d266fd054",
+      "notices": ["compliance/notices/ts-rs-12.0.1/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/Aleph-Alpha/ts-rs/blob/7182ad8289596097235406b715fa04506443b4ad/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
+    },
+    {
+      "id": "cargo:ts-rs-macros@12.0.1",
+      "content": "f0ff207b4183f78d0a64533972d1b79b2ae13a0f8137e0cd11bbd4605fa00a01",
+      "notices": ["compliance/notices/ts-rs-macros-12.0.1/LICENSE"],
+      "provenance": "Preserved verbatim from https://github.com/Aleph-Alpha/ts-rs/blob/7182ad8289596097235406b715fa04506443b4ad/LICENSE. Revision recorded in the exact installed crate's .cargo_vcs_info.json."
     }
   ],
   "native": [
