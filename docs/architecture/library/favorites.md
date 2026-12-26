@@ -243,7 +243,7 @@ chronological order in the History section.
 The filter covers Feeds, Topics, Sites, Tags, History periods, Smart Folders, and
 their favorites. A count equals the number of items that opening the collection
 under that filter lists. A collection whose count has not been read yet stays
-visible without a count, as History periods do under Unread. All Items, Imported, Trash, and article favorites always stay
+visible without a count. All Items, Imported, Trash, and article favorites always stay
 visible. Article favorites show no count and contribute zero to totals. A group
 shows the sum of its children and is hidden when no child remains. A group name
 that matches the text admits its subtree, and the filter then removes favorites
@@ -266,7 +266,7 @@ sidebar is hidden, where the filter panel is unavailable.
 payloads. `count_tags` counts every Tag in one scan of the tagged rows, and
 `count_history_entries` counts every listed or favorite History period from the visits
 in memory. The sidebar requests the Tag counts under every choice while the index is
-available, and the History counts under All and Saved. It requests them again, debounced, after changes to reading
+available, and the History counts likewise. It requests them again, debounced, after changes to reading
 state, bookmarks, annotations, tags, Trash, and the index, and History counts also
 after a visit or Clear History. See the [design-scale
 measurements](../runtime/design_scale.md#sidebar-filter-counts).
@@ -274,10 +274,12 @@ measurements](../runtime/design_scale.md#sidebar-filter-counts).
 **History counts.** All counts visited articles without reading the index or the
 article files, so it includes articles in Trash, as the list does, and can include an
 article [deleted outside Xaga](library_layout.md#reading-history). Saved compares the
-visits with the Saved IDs from one query. Unread has no number, because it would need
-the read state of every visited article. History Collections and their favorites stay
-visible under Unread, a folder's total leaves them out, and opening one lists its
-unread articles.
+visits with the Saved IDs from one query. Unread reads the ID of every unread article
+from the index in batches, keeps only the visited ones, and compares the visits with
+those (`crates/xaga-core/src/query/history.rs`). Opening an article marks it read, so
+these are the articles that the user marked unread again. Few periods have any, so
+Unread keeps every History Collection and History favorite visible, and one without
+unread articles shows no number.
 
 **Indexing off.** There are no counts. Collections are listed by name, none is
 hidden by the filter, and the choice still filters the ListView. The same applies to

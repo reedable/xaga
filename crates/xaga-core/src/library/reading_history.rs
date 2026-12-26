@@ -252,7 +252,7 @@ async fn list_visits(library: &Path, period: Range<DateTime<Utc>>) -> io::Result
 struct VisitFilter {
     filter: EntityFilter,
     text: String,
-    /// The articles the library filter matched.
+    /// The only articles whose files are read.
     among: Option<HashSet<String>>,
 }
 
@@ -269,7 +269,8 @@ impl VisitFilter {
 }
 
 /// List every article visited in a period, latest visit first, each with that visit.
-/// Articles in Trash are among them unless a filter applies.
+/// Articles in Trash are among them unless a filter applies. Only the files of the
+/// articles in `among` are read, when it is given.
 pub async fn list_entries(
     library: &Path,
     period: HistoryPeriod,
@@ -324,6 +325,28 @@ pub async fn list_entries(
     Ok(entries)
 }
 
+/// The articles visited in each of some periods, in the order requested.
+pub(crate) struct VisitedArticles(Vec<HashSet<ArticleId>>);
+
+impl VisitedArticles {
+    /// Whether an article was visited in any of the periods.
+    pub(crate) fn matcher(&self) -> impl Fn(&str) -> bool + use<> {
+        let visited: HashSet<ArticleId> = self.0.iter().flatten().copied().collect();
+        move |id| ArticleId::parse(id.as_bytes()).is_some_and(|id| visited.contains(&id))
+    }
+
+    /// How many articles each period has, or how many of `among`.
+    pub(crate) fn count(&self, among: Option<&HashSet<String>>) -> Vec<usize> {
+        self.0
+            .iter()
+            .map(|ids| match among {
+                Some(among) => ids.iter().filter(|id| among.contains(id.as_str())).count(),
+                None => ids.len(),
+            })
+            .collect()
+    }
+}
+
 /// How many articles each period lists, or how many of `among`. A period without
 /// bounds at `as_of` counts zero.
 ///
@@ -336,6 +359,18 @@ pub async fn count_entries(
     as_of: &str,
     among: Option<&HashSet<String>>,
 ) -> io::Result<Vec<usize>> {
+    Ok(visited_articles(library, periods, as_of)
+        .await?
+        .count(among))
+}
+
+/// Reads which articles were visited in each period. A period without bounds at `as_of`
+/// has none.
+pub(crate) async fn visited_articles(
+    library: &Path,
+    periods: Vec<HistoryPeriod>,
+    as_of: &str,
+) -> io::Result<VisitedArticles> {
     let as_of = as_of
         .parse()
         .map_err(|_| io::Error::from(ErrorKind::InvalidInput))?;
@@ -362,13 +397,7 @@ pub async fn count_entries(
     })
     .await
     .map_err(io::Error::other)??;
-    Ok(visited
-        .into_iter()
-        .map(|ids| match among {
-            Some(among) => ids.iter().filter(|id| among.contains(id.as_str())).count(),
-            None => ids.len(),
-        })
-        .collect())
+    Ok(VisitedArticles(visited))
 }
 
 #[cfg(test)]
@@ -378,6 +407,7 @@ mod tests {
         embeddings::{EmbeddingEntry, EmbeddingsDb},
         library,
         library_writer::LibraryWriter,
+        query::history,
         types::Kind,
     };
     use chrono::TimeZone;
@@ -641,48 +671,63 @@ mod tests {
         let earlier = last_year.local_bounds(now).unwrap().start + Duration::days(40);
         let db = EmbeddingsDb::open(library).await.unwrap();
         let articles = [
-            ("saved", "blue", false),
-            ("also saved", "red", false),
-            ("plain", "", false),
-            ("saved in trash", "blue", true),
+            ("saved", "blue", false, false),
+            ("also saved", "red", true, false),
+            ("plain", "", true, false),
+            ("saved in trash", "blue", true, true),
         ]
-        .map(|(name, color, is_trashed)| (article_id(name), color, is_trashed));
+        .map(|(name, color, is_unread, is_trashed)| {
+            (article_id(name), color, is_unread, is_trashed)
+        });
         db.add_batch(
             articles
                 .iter()
-                .map(|(id, color, is_trashed)| index_row(id, false, color, *is_trashed))
+                .map(|(id, color, is_unread, is_trashed)| {
+                    index_row(id, *is_unread, color, *is_trashed)
+                })
+                .chain([index_row(&article_id("never visited"), true, "", false)])
                 .collect(),
         )
         .await
         .unwrap();
-        for (id, color, is_trashed) in &articles {
+        for (id, color, is_unread, is_trashed) in &articles {
             let root = if *is_trashed {
                 library::trash_dir(library)
             } else {
                 library.to_owned()
             };
-            write_article(&root, id, false, color);
+            write_article(&root, id, *is_unread, color);
             for visited_at in [now, now - Duration::seconds(1)] {
                 append_visit(library, id, visited_at, None, None).unwrap();
             }
         }
         append_visit(library, &articles[1].0, earlier, None, None).unwrap();
+        let year_before = HistoryPeriod::Year {
+            year: now.with_timezone(&Local).year() - 2,
+        };
+        let earliest = year_before.local_bounds(now).unwrap().start + Duration::days(40);
+        append_visit(library, &articles[0].0, earliest, None, None).unwrap();
 
         let periods = [
             HistoryPeriod::LastThirtyDays,
             last_year,
+            year_before,
             // A year that has not ended has no bounds.
             HistoryPeriod::Year { year: 9999 },
         ];
         let as_of = now.to_rfc3339();
         let saved = db.saved_ids().await.unwrap();
         for (filter, among, expected) in [
-            (EntityFilter::All, None, [4, 1, 0]),
-            (EntityFilter::Saved, Some(&saved), [2, 1, 0]),
+            (EntityFilter::All, None, [4, 1, 1, 0]),
+            (EntityFilter::Saved, Some(&saved), [2, 1, 1, 0]),
+            (EntityFilter::Unread, None, [2, 1, 0, 0]),
         ] {
-            let counts = count_entries(library, periods.to_vec(), &as_of, among)
-                .await
-                .unwrap();
+            let counts = if filter == EntityFilter::Unread {
+                history::count_unread(library, &db, periods.to_vec(), &as_of).await
+            } else {
+                count_entries(library, periods.to_vec(), &as_of, among).await
+            }
+            .unwrap();
             assert_eq!(counts, expected);
             for (period, count) in periods.into_iter().zip(counts) {
                 let listed = list_entries(library, period, &as_of, filter, String::new(), None)
@@ -691,6 +736,28 @@ mod tests {
                 assert_eq!(listed, count, "{period:?} {filter:?}");
             }
         }
+
+        // The IDs that spare the list the other files are the ones it lists.
+        for period in &periods[..3] {
+            let ids = history::list_unread_ids(library, &db, *period, &as_of)
+                .await
+                .unwrap();
+            let listed = list(library, *period, EntityFilter::Unread, None).await;
+            let listed: HashSet<String> = listed.into_iter().map(|(id, ..)| id).collect();
+            assert_eq!(ids, listed);
+        }
+
+        // Until the index applies a change, the list leaves out an article that was
+        // marked unread, and the file still decides about one that was read.
+        write_article(library, &articles[0].0, true, "blue");
+        write_article(library, &articles[2].0, false, "");
+        let ids = history::list_unread_ids(library, &db, periods[0], &as_of)
+            .await
+            .unwrap();
+        assert_eq!(
+            list(library, periods[0], EntityFilter::Unread, Some(ids)).await,
+            [(articles[1].0.clone(), false, None)]
+        );
     }
 
     #[tokio::test]

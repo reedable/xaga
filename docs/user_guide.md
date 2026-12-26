@@ -508,8 +508,8 @@ favorites inside it. Counts of a thousand or more use your system's thousands
 separator, such as 6,191. A collection with no articles shows no count. **History**
 Collections include articles in Trash in their counts.
 
-Under **Unread**, **History** Collections always stay in the sidebar without a count.
-Open one to see the articles you visited and then marked as unread.
+Under **Unread**, a **History** Collection counts the articles you visited and then
+marked as unread. It stays in the sidebar without a count when there are none.
 
 Xaga starts with **All**. With **Keep main window state between launches** on, it
 starts with your last choice when it restores your last view. On macOS, the

@@ -3,6 +3,7 @@
 //! + deletes) is returned. Writable recovery first resumes durable tag conversions, then
 //! delegates source reads to persistence and streams ordinary repairs through the sink.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -18,6 +19,10 @@ use crate::persistence::walk::for_each_md_with_writer;
 use crate::types::{Article, Feed, Kind};
 
 use super::{RepairResidue, RepairSink};
+
+/// Entry files that recovery reads at once. Reading more was no faster when they were not
+/// in the file cache. See docs/architecture/runtime/design_scale.md.
+const ENTRY_READS: usize = 4;
 
 /// Walks Topics and both Entry locations, comparing each against LanceDB and streaming records
 /// that need reconciliation to `sink` (Topics first).
@@ -138,11 +143,12 @@ async fn repair_embeddings<S: RepairSink>(
     let mut resolver = tags.resolver();
     let mut observed_transitions = HashSet::new();
     let mut entries_outcome = WalkOutcome::Enumerated;
-    let mut favicon_scan = writer.filter(|_| clean_favicons).and_then(|writer| {
+    // The reads check this before they start, while the loop below can clear it.
+    let favicon_scan = Cell::new(writer.filter(|_| clean_favicons).and_then(|writer| {
         writer
             .favicon_scan_generation()
             .map(|generation| (writer, generation))
-    });
+    }));
     let mut favicons = HashSet::new();
     use futures::StreamExt as _;
     let trash = library::trash_dir(library_dir);
@@ -150,45 +156,57 @@ async fn repair_embeddings<S: RepairSink>(
         Ok(()) => library::scan_entry_documents(&trash).left_stream(),
         Err(error) => futures::stream::iter([Err(error)]).right_stream(),
     };
-    let paths = library::scan_entry_documents(library_dir).chain(trash_paths);
-    futures::pin_mut!(paths);
-    while let Some(path) = futures::StreamExt::next(&mut paths).await {
-        let (path, selected) = match path {
-            Ok(document) => document,
+    // Reads overlap, but the loop handles the files in the order they were listed. A file in
+    // Trash is therefore compared with every file outside it.
+    let documents = library::scan_entry_documents(library_dir)
+        .chain(trash_paths)
+        .map(|document| {
+            let (trash, favicon_scan) = (&trash, &favicon_scan);
+            async move {
+                let (path, selected) = document?;
+                if !selected && favicon_scan.get().is_none() {
+                    return Ok(None);
+                }
+                let is_trashed = path.starts_with(trash);
+                let identity_writer = writer.filter(|_| selected && !is_trashed);
+                let raw =
+                    crate::persistence::walk::read_entry(&path, identity_writer, "Entry recovery")
+                        .await;
+                Ok::<_, std::io::Error>(Some((path, selected, is_trashed, raw)))
+            }
+        })
+        .buffered(ENTRY_READS);
+    futures::pin_mut!(documents);
+    while let Some(document) = documents.next().await {
+        let (path, selected, is_trashed, raw) = match document {
+            Ok(Some(document)) => document,
+            Ok(None) => continue,
             Err(error) => {
                 log::warn!("Entry discovery failed during recovery: {error}");
                 entries_outcome = WalkOutcome::Unreadable;
-                favicon_scan = None;
+                favicon_scan.set(None);
                 continue;
             }
         };
-        if !selected && favicon_scan.is_none() {
+        if !selected && favicon_scan.get().is_none() {
             continue;
         }
         // A shadowed companion still owns its resource references, but should
         // not be repaired or used as the indexed Entry.
-        let is_trashed = path.starts_with(&trash);
         if is_trashed && selected && fs_ids.contains(&crate::util::entity_id(&path)) {
             entries_outcome = WalkOutcome::Unreadable;
-            favicon_scan = None;
+            favicon_scan.set(None);
             continue;
         }
-        let identity_writer = writer.filter(|_| selected && !is_trashed);
-        let raw =
-            match crate::persistence::walk::read_entry(&path, identity_writer, "Entry recovery")
-                .await
-            {
-                Ok(raw) => raw,
-                Err(_) => {
-                    if selected {
-                        entries_outcome = WalkOutcome::Unreadable;
-                    }
-                    favicon_scan = None;
-                    continue;
-                }
-            };
+        let Ok(raw) = raw else {
+            if selected {
+                entries_outcome = WalkOutcome::Unreadable;
+            }
+            favicon_scan.set(None);
+            continue;
+        };
         let (fm, body) = crate::md::parse_indexed(&raw, &path).expect("validated read");
-        if favicon_scan.is_some()
+        if favicon_scan.get().is_some()
             && let Some(hash) = fm.favicon.as_deref().and_then(library::parse_favicon_ref)
         {
             favicons.insert(hash.to_ascii_lowercase());
@@ -349,7 +367,7 @@ async fn repair_embeddings<S: RepairSink>(
         })
         .collect();
 
-    if let Some((writer, generation)) = favicon_scan {
+    if let Some((writer, generation)) = favicon_scan.get() {
         if let Err(error) = writer
             .remove_unreferenced_favicons(generation, favicons, None)
             .await
@@ -825,6 +843,113 @@ mod tests {
                 .unwrap();
             assert_eq!(residue.to_delete, vec!["absent"]);
         }
+    }
+
+    fn write_entry(path: &Path, fields: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            path,
+            format!("---\nsource: https://example.org/a\ntitle: Saved\n{fields}---\n\nBody\n"),
+        )
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn overlapping_reads_keep_file_order_and_save_ids_and_tags_once() {
+        use futures::TryStreamExt as _;
+
+        const FILES: usize = ENTRY_READS * 3;
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let trash = library::trash_dir(library);
+        for index in 0..FILES {
+            // Files of different sizes finish their reads out of order.
+            let summary = "Long. ".repeat((FILES - index) * 2_000);
+            write_entry(
+                &library::entry_path(library, &format!("entry-{index}")),
+                &format!("summary: {summary}\ntags: [Shared, Tag {index}]\n"),
+            );
+        }
+        write_entry(&library::entry_path(&trash, "entry-0"), "id: entry-0\n");
+        write_entry(&library::entry_path(&trash, "trashed"), "id: trashed\n");
+        let mut listed: Vec<_> = library::scan_entry_documents(library)
+            .map_ok(|(path, _)| crate::util::entity_id(&path))
+            .try_collect()
+            .await
+            .unwrap();
+        assert_eq!(listed.len(), FILES);
+        listed.push("trashed".into());
+
+        let writer = crate::library_writer::LibraryWriter::start(
+            library.into(),
+            library::acquire_lock(library).unwrap(),
+        );
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        let mut sink = CollectingSink { articles: vec![] };
+        let residue = repair_startup_embeddings(library, &db, &mut sink, &writer)
+            .await
+            .unwrap();
+        assert_eq!(sink.articles, listed);
+        assert!(!residue.complete, "entry-0 is also in Trash");
+
+        for index in 0..FILES {
+            let id = format!("entry-{index}");
+            let raw = std::fs::read_to_string(library::entry_path(library, &id)).unwrap();
+            assert_eq!(raw.matches(&format!("id: \"{id}\"\n")).count(), 1, "{id}");
+        }
+        let tags = crate::tags::Tags::read(library).await.unwrap();
+        let names: Vec<_> = (0..FILES).map(|index| format!("Tag {index}")).collect();
+        let mut ids = tags.resolver().resolve(&names).unwrap();
+        ids.extend(tags.resolver().resolve(&["Shared".into()]).unwrap());
+        assert_eq!(ids.iter().collect::<HashSet<_>>().len(), FILES + 1);
+        let saved = std::fs::read_to_string(library::tags_path(library)).unwrap();
+        assert_eq!(saved.matches("Shared").count(), 1, "{saved}");
+        writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn one_unreadable_file_among_overlapping_reads_withholds_deletes_and_favicon_cleanup() {
+        const FILES: usize = ENTRY_READS * 2 + 1;
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let path = |index| library::entry_path(library, &format!("entry-{index}"));
+        for index in 0..FILES {
+            write_entry(&path(index), &format!("id: entry-{index}\n"));
+        }
+        let favicon = library::favicon_path(library, "orphan");
+        std::fs::create_dir_all(library::favicons_dir(library)).unwrap();
+        std::fs::write(&favicon, "orphan").unwrap();
+
+        let db = EmbeddingsDb::open(library).await.unwrap();
+        let mut absent = read_article(library, "entry-0").await.unwrap();
+        absent.meta.id = "absent".into();
+        db.upsert(EmbeddingEntry::from_article(&absent, None, vec![]))
+            .await
+            .unwrap();
+        let writer = crate::library_writer::LibraryWriter::start(
+            library.into(),
+            library::acquire_lock(library).unwrap(),
+        );
+        let saved = std::fs::read(path(ENTRY_READS)).unwrap();
+        std::fs::write(path(ENTRY_READS), [0xff]).unwrap();
+
+        let mut sink = CollectingSink { articles: vec![] };
+        let residue = repair_startup_embeddings(library, &db, &mut sink, &writer)
+            .await
+            .unwrap();
+        assert_eq!(sink.articles.len(), FILES - 1);
+        assert!(!residue.complete);
+        assert!(residue.to_delete.is_empty());
+        assert!(favicon.is_file());
+
+        std::fs::write(path(ENTRY_READS), saved).unwrap();
+        let residue = repair_startup_embeddings(library, &db, &mut sink, &writer)
+            .await
+            .unwrap();
+        assert!(residue.complete);
+        assert_eq!(residue.to_delete, ["absent"]);
+        assert!(!favicon.exists());
+        writer.shutdown().await;
     }
 
     #[tokio::test]

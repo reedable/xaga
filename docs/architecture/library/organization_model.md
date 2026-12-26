@@ -101,8 +101,8 @@ briefly differ from the Atom files. A Topic counts the Saved items among the ent
 its ListView lists, and a Site counts the Saved Entries in the same index read
 as its other counts. A favorite Smart Folder carries both counts from its
 evaluation. `count_tags` returns both counts for every Tag.
-`count_history_entries` returns the articles or the Saved articles of each History
-period, and there is no unread count for one. The [collection
+`count_history_entries` returns the articles, unread articles, or Saved articles of each
+History period. The [collection
 filter](favorites.md#collection-filter) decides which count the sidebar shows.
 Collection counts add no stored data and do not change the storage model. They
 update through the events that refresh unread counts, and also after any change

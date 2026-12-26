@@ -329,6 +329,12 @@ Each result is ordered by the article’s latest qualifying visit. History
 Collections follow the collection filter, so Unread lists visited articles that were
 marked unread again. The library filter's words apply to the History Collection like any other filter.
 
+Unread takes the unread visited articles from the index and reads only their files. An
+article is listed when its file also says that it is unread. One just marked unread can
+be missing if the Collection is opened before the index applies the change. An open list
+is not read again when the index or the counts change. While the index is unavailable or
+lacks rows, or if reading it fails, the list reads the file of every visited article.
+
 Under All with no library filter, a Collection also lists its articles that are in
 Trash, with **In Trash** on the row, as other lists show an article moved while they
 are open. Opening one offers **Restore**, and Mark All Read skips it. Unread, Saved,

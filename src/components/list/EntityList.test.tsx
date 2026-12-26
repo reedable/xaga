@@ -77,6 +77,7 @@ const mocks = vi.hoisted(() => {
     ),
     scrollIntoView: vi.fn(({ done }: { done?: () => void }) => done?.()),
     tagEntries: vi.fn(),
+    historyEntries: vi.fn(),
     embeddingState: "unavailable",
     indexState: "ready" as string,
     missing: "nothing",
@@ -133,6 +134,8 @@ const platform = {
   getLibrary: async () => "/fixture/Xaga",
   readArticleScope: mocks.read,
   listTagEntities: mocks.tagEntries,
+  listHistoryEntries: mocks.historyEntries,
+  onReadingHistoryCleared: async () => () => {},
 };
 vi.mock("../../storage/viewState", () => ({
   setViewState: mocks.saveViewState,
@@ -246,6 +249,7 @@ vi.mock("../EditTagDialogs", () => ({
     ) : null,
 }));
 vi.mock("../TagActions", () => ({ TagActions: () => null }));
+vi.mock("../dialogs/EditFavoriteDialog", () => ({ default: () => null }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let route: ReturnType<typeof useRouter>;
 function Observe() {
@@ -414,6 +418,27 @@ it("preserves the open list and hidden-sidebar header after unpinning or marking
     "Pinned article"
   );
   expect(mocks.read).toHaveBeenCalledTimes(1);
+});
+
+it("keeps an open History list unchanged when the index and unread states change", async () => {
+  const visitedAt = new Date().toISOString();
+  const visited = (entry: Article) => ({ entry, visitedAt });
+  const other = { ...article, id: "other", title: "Marked unread later" };
+  mocks.historyEntries.mockResolvedValue([visited(article)]);
+  await render({ historyPeriod: { type: "today" } });
+  expect(rows().map((row) => row.textContent)).toEqual(["Pinned article"]);
+
+  // Reading the list again would now drop one article and add the other.
+  mocks.historyEntries.mockResolvedValue([visited(other)]);
+  await act(async () => {
+    mocks.callbacks.onUnreadChanged([
+      { ...article, isUnread: false },
+      other,
+    ] as never);
+    mocks.callbacks.onEmbeddingsChanged(undefined as never);
+  });
+  expect(rows().map((row) => row.textContent)).toEqual(["Pinned article"]);
+  expect(mocks.historyEntries).toHaveBeenCalledOnce();
 });
 
 it("reflects annotation additions, reordered edits, replacements and removals from the authoritative article", async () => {

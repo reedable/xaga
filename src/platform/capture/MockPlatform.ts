@@ -897,17 +897,18 @@ export class MockPlatform implements Platform {
     signal,
     periods,
     asOf,
-    saved
+    filter
   ) => {
     signal.throwIfAborted();
-    if (saved) await this.requireIndex();
+    if (filter !== "all") await this.requireIndex();
     return periods.map((period) => {
       const { rows } = this.historyRows(period, asOf);
-      return saved
-        ? rows.filter(
-            ({ article }) => !article.isTrashed && this.isSaved(article)
-          ).length
-        : rows.length;
+      if (filter === "all") return rows.length;
+      return rows.filter(
+        ({ article }) =>
+          !article.isTrashed &&
+          (filter === "unread" ? article.isUnread : this.isSaved(article))
+      ).length;
     });
   };
   /** Every item outside Trash that carries the Tags and contains the words. */

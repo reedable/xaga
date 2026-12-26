@@ -1,9 +1,13 @@
 use std::path::PathBuf;
 
 use tauri::{AppHandle, State};
+use xaga_core::library::reading_history::{self, HistoryPeriod, VisitedEntry};
+use xaga_core::query::history::count_unread;
+use xaga_core::query::library_filter::{LibraryFilter, list_matching_entry_ids};
+use xaga_core::types::EntityFilter;
 
 use crate::error::AppError;
-use crate::library_index::{ClosedIndex, IndexHandle, to_handle};
+use crate::library_index::{ClosedIndex, IndexHandle, read_unread_history_ids, to_handle};
 use crate::{AppState, SettingsOutcome, stale_view_error, update_settings};
 
 #[tauri::command]
@@ -132,66 +136,80 @@ pub(crate) async fn list_history_years(state: State<'_, AppState>) -> Result<Vec
 
 #[tauri::command]
 pub(crate) async fn list_history_entries(
-    period: xaga_core::library::reading_history::HistoryPeriod,
+    period: HistoryPeriod,
     as_of: String,
     entity_filter: Option<String>,
     text: String,
-    library_filter: Option<xaga_core::query::library_filter::LibraryFilter>,
+    library_filter: Option<LibraryFilter>,
     state: State<'_, AppState>,
-) -> Result<Vec<xaga_core::library::reading_history::VisitedEntry>, AppError> {
+) -> Result<Vec<VisitedEntry>, AppError> {
     let filter = super::parse_entity_filter(entity_filter)?;
+    list_history(&state, period, &as_of, filter, text, library_filter).await
+}
+
+/// Under Unread or a library filter, the index names the articles to list, which spares
+/// reading the files of the others. Only a library filter needs the index.
+async fn list_history(
+    state: &AppState,
+    period: HistoryPeriod,
+    as_of: &str,
+    filter: EntityFilter,
+    text: String,
+    library_filter: Option<LibraryFilter>,
+) -> Result<Vec<VisitedEntry>, AppError> {
     let library = state.library_path();
+    let unread = match filter {
+        EntityFilter::Unread => read_unread_history_ids(state, period, as_of).await,
+        _ => None,
+    };
     let among = match library_filter {
         Some(library_filter) => {
             let db = state.open_index().await?;
-            Some(
-                xaga_core::query::library_filter::list_matching_entry_ids(
-                    &library,
-                    &db,
-                    &library_filter,
-                )
+            let mut matching = list_matching_entry_ids(&library, &db, &library_filter)
                 .await
-                .map_err(|_| AppError::Message("Cannot filter the library.".into()))?,
-            )
+                .map_err(|_| AppError::Message("Cannot filter the library.".into()))?;
+            if let Some(unread) = unread {
+                matching.retain(|id| unread.contains(id));
+            }
+            Some(matching)
         }
-        None => None,
+        None => unread,
     };
-    xaga_core::library::reading_history::list_entries(&library, period, &as_of, filter, text, among)
+    reading_history::list_entries(&library, period, as_of, filter, text, among)
         .await
         .map_err(|_| AppError::Message("Cannot read this History Collection.".into()))
 }
 
-/// How many articles each requested period lists, in the order requested, or how many
-/// of them are Saved.
+/// How many articles each requested period lists under a filter, in the order requested.
 #[tauri::command]
 pub(crate) async fn count_history_entries(
-    periods: Vec<xaga_core::library::reading_history::HistoryPeriod>,
+    periods: Vec<HistoryPeriod>,
     as_of: String,
-    saved: bool,
+    entity_filter: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<usize>, AppError> {
-    let saved_ids = if saved {
-        let db = state.open_index().await?;
-        Some(db.saved_ids().await?)
-    } else {
-        None
-    };
-    xaga_core::library::reading_history::count_entries(
-        &state.library_path(),
-        periods,
-        &as_of,
-        saved_ids.as_ref(),
-    )
-    .await
+    let filter = super::parse_entity_filter(entity_filter)?;
+    let library = state.library_path();
+    match filter {
+        EntityFilter::All => reading_history::count_entries(&library, periods, &as_of, None).await,
+        EntityFilter::Unread => {
+            let db = state.open_index().await?;
+            count_unread(&library, &db, periods, &as_of).await
+        }
+        EntityFilter::Saved | EntityFilter::Bookmarked => {
+            let saved = state.open_index().await?.saved_ids().await?;
+            reading_history::count_entries(&library, periods, &as_of, Some(&saved)).await
+        }
+    }
     .map_err(|_| AppError::Message("Cannot count History articles.".into()))
 }
 
 /// The items the library filter matches, and how many each Collection lists.
 #[tauri::command]
 pub(crate) async fn match_library(
-    library_filter: xaga_core::query::library_filter::LibraryFilter,
+    library_filter: LibraryFilter,
     entity_filter: Option<String>,
-    periods: Vec<xaga_core::library::reading_history::HistoryPeriod>,
+    periods: Vec<HistoryPeriod>,
     as_of: String,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::query::library_filter::LibraryMatches, AppError> {
@@ -596,6 +614,60 @@ mod tests {
         };
         (dir, selected)
     }
+    #[tokio::test]
+    async fn an_unread_history_list_uses_the_index_only_when_it_can() {
+        use xaga_core::embeddings::EmbeddingsDb;
+
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path();
+        let state = crate::test_app_state::test_state(library.to_path_buf());
+        let as_of = "2026-01-01T00:00:00Z";
+        let mut visits = String::from("xaga-history");
+        for id in ["aaaaaaaaaaaa", "bbbbbbbbbbbb"] {
+            let path = library::entry_path(library, id);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let text = format!(
+                "---\nid: \"{id}\"\nsource: https://a.example/{id}\ntitle: {id}\nis_unread: true\n---\n"
+            );
+            std::fs::write(path, text).unwrap();
+            // The same time, in microseconds.
+            visits.push_str(&format!("\n1767225600000000 {id}"));
+        }
+        let history = library.join("metadata/reading-history");
+        std::fs::create_dir_all(&history).unwrap();
+        std::fs::write(history.join("visits.log"), visits).unwrap();
+        let list = async |filter, text: &str, library_filter| {
+            let period = HistoryPeriod::LastSevenDays;
+            list_history(&state, period, as_of, filter, text.into(), library_filter)
+                .await
+                .map(|visited| visited.len())
+        };
+        let words = |text: &str| {
+            Some(LibraryFilter {
+                text: text.into(),
+                ..Default::default()
+            })
+        };
+
+        // Without the index, the files decide. Only a library filter needs the index.
+        assert_eq!(list(EntityFilter::Unread, "", None).await.unwrap(), 2);
+        assert_eq!(list(EntityFilter::Unread, "bbbb", None).await.unwrap(), 1);
+        assert!(list(EntityFilter::Unread, "", words("bbbb")).await.is_err());
+
+        // An empty index has not yet applied that the articles are unread.
+        let lock = library::acquire_lock(library).unwrap();
+        EmbeddingsDb::open_writer(library, &lock).await.unwrap();
+        state.open_index_reader(false).await;
+        assert_eq!(list(EntityFilter::Unread, "", None).await.unwrap(), 0);
+        assert_eq!(list(EntityFilter::All, "", None).await.unwrap(), 2);
+        let filtered = list(EntityFilter::Unread, "", words("bbbb")).await;
+        assert_eq!(filtered.unwrap(), 0);
+
+        // Turning indexing off brings the files back.
+        state.library.write().unwrap().document_indexing = false;
+        assert_eq!(list(EntityFilter::Unread, "", None).await.unwrap(), 2);
+    }
+
     #[tokio::test]
     async fn backup_failure_prevents_conversion_and_retry_can_publish() {
         use std::os::unix::fs::PermissionsExt;

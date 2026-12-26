@@ -1,5 +1,11 @@
 import type { Entry, HtmlReaderView, NavigationState, Shortcut } from "./types";
-import { findCounts, type Counts } from "./utils/collectionCounts";
+import type { CountKind } from "./collectionFilter";
+import {
+  findCounts,
+  matchesCount,
+  type Counted,
+  type Counts,
+} from "./utils/collectionCounts";
 
 export type HistoryPeriod =
   | { type: "today" | "lastSevenDays" | "lastThirtyDays" | "yearToDate" }
@@ -57,6 +63,14 @@ export function historyCollection(
     ...findCounts(counts?.has(id) ? counts : undefined, id),
     filter: "all",
   };
+}
+
+/** Whether the filter keeps a period. Unread keeps every period, even an empty one. */
+export function matchesHistoryCount(
+  collection: Counted,
+  kind: CountKind | null
+): boolean {
+  return kind === "unread" || matchesCount(collection, kind);
 }
 
 export type HistoryDestination = Omit<
