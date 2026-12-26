@@ -255,12 +255,12 @@ export interface Platform {
     periods: HistoryPeriod[],
     asOf: string
   ): Promise<LibraryMatches>;
-  /** How many articles, or Saved articles, each period lists, in the order requested. */
+  /** How many articles each period lists under a filter, in the order requested. */
   countHistoryEntries(
     signal: AbortSignal,
     periods: HistoryPeriod[],
     asOf: string,
-    saved: boolean
+    filter: CollectionFilter
   ): Promise<number[]>;
   onEmbeddingStartupChanged(
     callback: (status: EmbeddingStartupStatus) => void

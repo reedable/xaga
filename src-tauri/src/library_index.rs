@@ -1,11 +1,13 @@
 //! The app's access to the library index, and why it cannot be used.
 //! See docs/architecture/runtime/index_access.md.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tauri::{Manager, State};
 use xaga_core::embeddings::{BuildStage, EmbeddingsDb, EmbeddingsError, IndexBuild};
+use xaga_core::library::reading_history::HistoryPeriod;
 use xaga_core::persistence::feeds::{FeedCounts, FeedStateIds, read_feed_counts};
+use xaga_core::query::history::list_unread_ids;
 use xaga_core::query::topics::{TopicCounts, topic_counts};
 
 use crate::AppState;
@@ -77,6 +79,18 @@ impl std::ops::Deref for IndexRead<'_> {
     type Target = EmbeddingsDb;
     fn deref(&self) -> &EmbeddingsDb {
         &self.db
+    }
+}
+
+impl IndexStatus {
+    /// Whether the index has a row for every article, so that one it lacks is absent.
+    fn has_every_row(self) -> bool {
+        matches!(
+            self,
+            Self::Ready {
+                missing: MissingPart::Nothing | MissingPart::Vectors
+            }
+        )
     }
 }
 
@@ -210,9 +224,7 @@ pub(crate) fn get_index_status(state: State<'_, AppState>) -> IndexStatus {
 
 /// The article IDs a Feed write joins with its Atom entries, and the bookmarked ones.
 /// A Feed can be saved without them, so a failed read leaves its counts unknown.
-pub(crate) async fn read_feed_write_ids(
-    state: &AppState,
-) -> (FeedStateIds, std::collections::HashSet<String>) {
+pub(crate) async fn read_feed_write_ids(state: &AppState) -> (FeedStateIds, HashSet<String>) {
     let read = async {
         let index = state.open_index_if_ready().await?;
         let ids = read_feed_state_ids(index.as_deref()).await?;
@@ -258,6 +270,29 @@ pub(crate) async fn read_topic_counts(state: &AppState) -> Option<HashMap<String
     };
     read.await.unwrap_or_else(|error| {
         log::error!("library index: Topic counts could not be read: {error}");
+        None
+    })
+}
+
+/// The IDs of the unread articles visited in a period, which spare a History list the
+/// other files. `None` when the index cannot name them all, so the list reads every file.
+pub(crate) async fn read_unread_history_ids(
+    state: &AppState,
+    period: HistoryPeriod,
+    as_of: &str,
+) -> Option<HashSet<String>> {
+    let read = async {
+        match state.open_index_if_ready().await? {
+            Some(index) if state.index_status().has_every_row() => Ok::<_, AppError>(Some(
+                list_unread_ids(&state.library_path(), &index, period, as_of)
+                    .await
+                    .map_err(|error| AppError::Message(error.to_string()))?,
+            )),
+            _ => Ok(None),
+        }
+    };
+    read.await.unwrap_or_else(|error| {
+        log::error!("library index: unread History could not be read: {error}");
         None
     })
 }
@@ -423,6 +458,35 @@ mod tests {
             FeedCounts::Indexed(_)
         ));
         assert!(read_topic_counts(&state).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn unread_history_needs_an_index_with_every_row() {
+        let (dir, state) = fixture();
+        let period = HistoryPeriod::Today;
+        let read = async || {
+            read_unread_history_ids(&state, period, "2026-01-01T00:00:00Z")
+                .await
+                .is_some()
+        };
+        assert!(!read().await, "the index is preparing");
+        create_index(dir.path()).await;
+        state.open_index_reader(false).await;
+        assert!(read().await);
+        for (rebuild, complete) in [
+            (RebuildState::Rows { done: 1, total: 2 }, false),
+            (RebuildState::Failed, false),
+            (RebuildState::Vectors { done: 1, total: 2 }, true),
+            (RebuildState::Idle, true),
+        ] {
+            *state.index_rebuild.write().unwrap() = rebuild;
+            assert_eq!(read().await, complete, "{rebuild:?}");
+        }
+        state.library.write().unwrap().document_indexing = false;
+        assert!(!read().await, "indexing is off");
+        state.library.write().unwrap().document_indexing = true;
+        std::fs::remove_dir_all(library::index_path(dir.path())).unwrap();
+        assert!(!read().await, "the read fails");
     }
 
     #[tokio::test]

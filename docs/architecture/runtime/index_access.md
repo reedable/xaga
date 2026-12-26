@@ -83,6 +83,9 @@ index after the model loads.
 ## Without the index
 
 - With **Index documents** off, **All Items** and Feeds read the library files.
+- History lists read the library files in every status. Under Unread, an index that has
+  every row only [spares them the other
+  files](../interface/list_view.md#reading-history-collections).
 - In every other status, a command that needs the index returns that status's error. It
   never returns an empty list or zero instead.
 - Feeds and Topics are still listed, because their files name them. `countPending` marks

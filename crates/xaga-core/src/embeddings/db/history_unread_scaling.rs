@@ -14,6 +14,7 @@ use futures::StreamExt;
 use super::filter::{self, Filter};
 use super::*;
 use crate::library::reading_history::{HistoryPeriod, count_entries, list_entries};
+use crate::query::history::{count_unread, list_unread_ids};
 use crate::types::EntityFilter;
 
 const AS_OF: &str = "2026-12-25T12:00:00Z";
@@ -39,7 +40,7 @@ struct Scale {
 enum Way {
     /// Load every unread ID, as the Feed list does.
     UnreadIds,
-    /// Read every unread ID in batches, and keep only the visited ones.
+    /// Read every unread ID in batches, and keep only the visited ones, as Xaga does.
     UnreadStream,
     /// Look up the visited articles, `batch` IDs in a query, `parallel` queries at once.
     Lookup { batch: usize, parallel: usize },
@@ -151,28 +152,10 @@ async fn find(db: &EmbeddingsDb, way: Way, visited: &HashSet<String>) -> HashSet
     };
     match way {
         Way::UnreadIds => db.unread_ids().await.unwrap(),
-        Way::UnreadStream => {
-            let mut batches = db
-                .table
-                .query()
-                .only_if_expr(unread(filter::all_rows()).into_expr())
-                .select(Select::columns(&["id"]))
-                .execute()
-                .await
-                .unwrap();
-            let mut found = HashSet::new();
-            while let Some(batch) = batches.try_next().await.unwrap() {
-                let ids = batch.column_by_name("id").unwrap();
-                let ids = ids.as_any().downcast_ref::<StringArray>().unwrap();
-                found.extend(
-                    ids.iter()
-                        .flatten()
-                        .filter(|id| visited.contains(*id))
-                        .map(str::to_owned),
-                );
-            }
-            found
-        }
+        Way::UnreadStream => db
+            .unread_ids_where(|id| visited.contains(id))
+            .await
+            .unwrap(),
         Way::Lookup { batch, parallel } => {
             let ids: Vec<String> = visited.iter().cloned().collect();
             let queries: Vec<_> = ids
@@ -229,6 +212,8 @@ async fn every_way_counts_the_articles_that_the_unread_list_shows() {
         listed.push(list(dir.path(), period, None).await);
     }
     assert_eq!(listed[3], UNREAD_VISITED);
+    let counts = count_unread(dir.path(), &db, PERIODS.to_vec(), AS_OF).await;
+    assert_eq!(counts.unwrap(), listed);
     for way in [
         Way::UnreadIds,
         Way::UnreadStream,
@@ -334,6 +319,35 @@ async fn history_unread_at_design_scale() {
                     let started = Instant::now();
                     list(&library, period, among).await;
                     times.push(started.elapsed().as_secs_f64() * 1000.0);
+                }
+                print_times(&format!("{label} period={period:?}"), times);
+            }
+        }
+        // What the sidebar requests under Unread.
+        "count-unread" => {
+            let db = EmbeddingsDb::open_readonly(&index).await.unwrap();
+            for _ in 0..rounds {
+                let started = Instant::now();
+                let counts = count_unread(&library, &db, PERIODS.to_vec(), AS_OF)
+                    .await
+                    .unwrap();
+                times.push(started.elapsed().as_secs_f64() * 1000.0);
+                assert_eq!(counts[3], UNREAD_VISITED);
+            }
+            print_times(&label, times);
+        }
+        // Opening a period under Unread, with the query for its unread articles.
+        "list-unread" => {
+            let db = EmbeddingsDb::open_readonly(&index).await.unwrap();
+            for period in [HistoryPeriod::LastThirtyDays, HistoryPeriod::YearToDate] {
+                let mut times = Vec::new();
+                for _ in 0..rounds {
+                    let started = Instant::now();
+                    let ids = list_unread_ids(&library, &db, period, AS_OF).await.unwrap();
+                    let expected = ids.len();
+                    let listed = list(&library, period, Some(ids)).await;
+                    times.push(started.elapsed().as_secs_f64() * 1000.0);
+                    assert_eq!(listed, expected);
                 }
                 print_times(&format!("{label} period={period:?}"), times);
             }

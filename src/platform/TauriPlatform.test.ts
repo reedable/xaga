@@ -710,16 +710,16 @@ it("reads one count per History period and lists a period under the filter", asy
   const counts = [3, 5];
   invokeMock.mockResolvedValueOnce(counts);
   expect(
-    await platform.countHistoryEntries(signal, periods, asOf, true)
+    await platform.countHistoryEntries(signal, periods, asOf, "unread")
   ).toEqual(counts);
   expect(invokeMock).toHaveBeenLastCalledWith("count_history_entries", {
     periods,
     asOf,
-    saved: true,
+    entityFilter: "unread",
   });
   invokeMock.mockResolvedValueOnce(counts.slice(1));
   await expect(
-    platform.countHistoryEntries(signal, periods, asOf, true)
+    platform.countHistoryEntries(signal, periods, asOf, "unread")
   ).rejects.toThrow();
 
   const entry = {

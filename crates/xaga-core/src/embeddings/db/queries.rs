@@ -285,6 +285,33 @@ impl EmbeddingsDb {
         self.scan_ids(self.visible(matching, None)).await
     }
 
+    /// The unread Entry IDs outside Trash that pass `keep`. It reads them in batches and
+    /// holds only those it keeps, so its memory does not grow with the unread backlog.
+    pub(crate) async fn unread_ids_where(
+        &self,
+        keep: impl Fn(&str) -> bool,
+    ) -> Result<HashSet<String>, EmbeddingsError> {
+        let unread = filter::kind(Kind::Entry).and(filter::is_unread(true));
+        let mut batches = self
+            .table
+            .query()
+            .only_if_expr(self.visible(unread, None).into_expr())
+            .select(Select::columns(&["id"]))
+            .execute()
+            .await?;
+        let mut kept = HashSet::new();
+        while let Some(batch) = batches.try_next().await? {
+            let ids: &StringArray = column(&batch, "id")?;
+            kept.extend(
+                ids.iter()
+                    .flatten()
+                    .filter(|id| keep(id))
+                    .map(str::to_owned),
+            );
+        }
+        Ok(kept)
+    }
+
     pub(super) async fn scan_ids(
         &self,
         matching: Filter,
