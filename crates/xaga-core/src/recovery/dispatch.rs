@@ -264,8 +264,9 @@ pub(crate) async fn dispatch_recovery(
 }
 
 /// Batch size for the fresh-recovery bulk inserts. Safe only when the table has no pre-existing
-/// rows for these ids (a fresh post-reset recovery).
-const BULK_BATCH: usize = 1024;
+/// rows for these ids (a fresh post-reset recovery). Smaller batches make more commits, which
+/// slowed the inserts and the app's reads. See docs/architecture/runtime/design_scale.md.
+const BULK_BATCH: usize = 4096;
 
 /// Append each source record as a unit before checking the threshold.
 async fn bulk_insert_rows<Record>(
