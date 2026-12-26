@@ -521,7 +521,9 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
           <DialogTitle>Update article?</DialogTitle>
           <DialogContent>
             <DialogContentText>
-              The page content differs from your saved version.
+              The page differs from your saved version. Updating replaces the
+              saved title, text, and images. Your tags, bookmark, highlights,
+              and comments will stay. You can’t undo this action.
             </DialogContentText>
           </DialogContent>
           <DialogActions>
@@ -531,11 +533,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
             >
               Keep Old
             </Button>
-            <Button
-              data-testid="update-article"
-              onClick={handleConfirmUpdate}
-              variant="primary"
-            >
+            <Button data-testid="update-article" onClick={handleConfirmUpdate}>
               Update
             </Button>
           </DialogActions>

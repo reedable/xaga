@@ -82,57 +82,64 @@ async fn read_rows(
 
 async fn small_fragments(dir: &Path) -> EmbeddingsDb {
     let service = EmbeddingsDb::open(dir).await.unwrap();
-    for start in 0..4 {
-        let rows = (start * 100..(start + 1) * 100).map(row);
-        service.add_batch(rows.collect()).await.unwrap();
-    }
+    add_fragments(&service).await;
     service
 }
 
-/// Compaction deletes the files of older versions, including one that a started read uses.
-#[tokio::test]
-async fn compaction_fails_a_started_read_but_not_a_new_one() {
-    let dir = tempfile::tempdir().unwrap();
-    let service = small_fragments(dir.path()).await;
-    let started = service.table.query().execute().await.unwrap();
-    service.compact().await.unwrap();
-    let error = read_rows(started).await.unwrap_err();
-    assert!(error.to_string().contains("ot found"), "{error}");
-    assert_eq!(service.count().await.unwrap(), 400);
+/// Adds rows in several small files, which the next compaction replaces.
+async fn add_fragments(service: &EmbeddingsDb) {
+    let rows = service.count().await.unwrap();
+    for start in (rows..rows + 400).step_by(100) {
+        let batch = (start..start + 100).map(row).collect();
+        service.add_batch(batch).await.unwrap();
+    }
 }
 
-/// Deleting only the versions before the previous compaction leaves a started read its
-/// files for one compaction, and deletes them at the next.
+/// A started read finishes when one compaction runs during it, on the service's handle or
+/// its own connection. The next compaction deletes the files that the read was using.
 #[tokio::test]
-async fn pruning_one_compaction_later_keeps_a_started_read() {
-    use lancedb::table::OptimizeAction;
+async fn a_started_read_keeps_its_files_for_one_compaction() {
     let dir = tempfile::tempdir().unwrap();
-    let service = small_fragments(dir.path()).await;
-    let mut previous = version(&service).await;
-    let first = service.table.query().execute().await.unwrap();
-    let second = service.table.query().execute().await.unwrap();
-    let compact_and_prune = async |before: u64| {
-        let compact = OptimizeAction::Compact {
-            options: Default::default(),
-            remap_options: None,
-        };
-        service.table.optimize(compact).await.unwrap();
-        let latest = service.table.dataset().unwrap().get().await.unwrap();
-        let policy = lance::dataset::cleanup::CleanupPolicy {
-            before_version: Some(before),
-            delete_unverified: true,
-            error_if_tagged_old_versions: false,
-            ..Default::default()
-        };
-        latest.cleanup_with_policy(policy).await.unwrap();
-        latest.version().version
+    let service = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let other = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    for reader in [service.clone(), other] {
+        add_fragments(&service).await;
+        reader.reload().await.unwrap();
+        let first = reader.table.query().execute().await.unwrap();
+        let second = reader.table.query().execute().await.unwrap();
+        let rows = service.count().await.unwrap();
+
+        service.compact().await.unwrap();
+        assert_eq!(read_rows(first).await.unwrap(), rows);
+
+        service.add_batch(vec![row(rows)]).await.unwrap();
+        service.compact().await.unwrap();
+        let error = read_rows(second).await.unwrap_err();
+        assert!(error.to_string().contains("ot found"), "{error}");
+        assert_eq!(service.count().await.unwrap(), rows + 1);
+    }
+}
+
+/// The first compaction after opening deletes the versions that an earlier session left.
+#[tokio::test]
+async fn the_first_compaction_deletes_versions_from_before_the_index_was_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(small_fragments(dir.path()).await);
+    let service = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let opened = version(&service).await;
+    assert!(service.table.list_versions().await.unwrap().len() > 1);
+
+    service.compact().await.unwrap();
+    let compacted = version(&service).await;
+    let kept = async || {
+        let versions = service.table.list_versions().await.unwrap();
+        versions.iter().map(|kept| kept.version).min().unwrap()
     };
-    previous = compact_and_prune(previous).await;
-    assert_eq!(read_rows(first).await.unwrap(), 400);
+    assert_eq!(kept().await, opened);
+
     service.add_batch(vec![row(400)]).await.unwrap();
-    compact_and_prune(previous).await;
-    assert!(read_rows(second).await.is_err());
-    assert_eq!(service.count().await.unwrap(), 401);
+    service.compact().await.unwrap();
+    assert_eq!(kept().await, compacted);
 }
 
 /// The times of one operation in milliseconds.
@@ -326,6 +333,18 @@ async fn write_until(
     seen
 }
 
+/// The total size of the files under `dir`. A file deleted during the walk counts as empty.
+fn disk_bytes(dir: &Path) -> u64 {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    entries
+        .map(|entry| match entry.metadata() {
+            Ok(metadata) if metadata.is_dir() => disk_bytes(&entry.path()),
+            Ok(metadata) => metadata.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
 /// Runs the readers and the writer on `XAGA_READ_HANDLE_DIR` for `XAGA_READ_HANDLE_SECONDS`.
 /// `XAGA_READ_HANDLE_READERS` sets the readers, `XAGA_READ_HANDLE_SEPARATE=1` gives each its
 /// own connection, and `XAGA_READ_HANDLE_WRITES=0` leaves out the writer.
@@ -388,7 +407,13 @@ async fn read_handle_at_design_scale() {
         )));
     }
     let started = Instant::now();
-    tokio::time::sleep(Duration::from_secs(seconds as u64)).await;
+    let index = crate::library::index_path(dir);
+    let opened_bytes = disk_bytes(&index);
+    let mut largest_bytes = opened_bytes;
+    while started.elapsed() < Duration::from_secs(seconds as u64) {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        largest_bytes = largest_bytes.max(disk_bytes(&index));
+    }
     stop.store(true, Ordering::Relaxed);
     let mut seen = Observed::default();
     for task in tasks {
@@ -397,6 +422,13 @@ async fn read_handle_at_design_scale() {
     println!(
         "readers={readers} separate={separate} writes={writes} seconds={:.1}",
         started.elapsed().as_secs_f64()
+    );
+    let gib = |bytes: u64| bytes as f64 / f64::from(1 << 30);
+    println!(
+        "index_gib opened={:.2} largest={:.2} finished={:.2}",
+        gib(opened_bytes),
+        gib(largest_bytes),
+        gib(disk_bytes(&index))
     );
     for (label, times) in &mut seen.times {
         times.report(label);

@@ -56,8 +56,15 @@ test("a Tag list's Edit button merges a Tag into the one its new name collides w
   await editTagWithoutSidebar(page, "Projects");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Tag name").fill("Outdoors");
-  await control(dialog, "button", "rename").click();
+  await control(dialog, "button", "rename").focus();
+  await page.keyboard.press("Enter");
   await expect(dialog).toContainText("Merge Tags?");
+  const merge = control(dialog, "button", "merge");
+  await expect(merge).toBeEnabled();
+  // Return does not confirm, even from the button that opened the question.
+  await expect(merge).not.toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(merge).toBeEnabled();
   await control(dialog, "button", "merge").click();
   await expect(dialog).toHaveCount(0);
   await setSidebarVisible(page, true);

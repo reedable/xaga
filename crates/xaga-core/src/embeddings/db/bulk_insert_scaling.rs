@@ -45,7 +45,7 @@ fn article_file(index: usize, bytes: usize) -> String {
     )
 }
 
-/// Parses a file as recovery does after its validated read.
+/// Parses a file after its validated read.
 fn parse(raw: &str, path: &Path) -> Article {
     let (fm, body) = crate::md::parse_indexed(raw, path).unwrap();
     crate::md::md_to_article(crate::md::Markdown {
@@ -62,9 +62,9 @@ fn check(article: &Article) -> usize {
 }
 
 /// Reads every source file with `concurrency` files in progress, and keeps their order.
-/// `scan` lists the paths only. `raw` reads the text without parsing it. `loop` reads as
-/// recovery does, and parses on the calling thread. `blocking` reads and parses each file
-/// in one task on the blocking pool.
+/// `scan` lists the paths only. `raw` reads the text without parsing it. `loop` reads with
+/// Tokio's file API and parses twice on the calling thread, as recovery once did. `blocking`
+/// reads as recovery does, with each file read and parsed in one task on the blocking pool.
 async fn read_files(library: &Path, way: &str, concurrency: usize) -> (usize, usize) {
     let paths = crate::library::scan_entry_documents(library).map(|path| path.unwrap().0);
     let mut files = 0;
@@ -93,14 +93,11 @@ async fn read_files(library: &Path, way: &str, concurrency: usize) -> (usize, us
             check(&parse(&raw, &path))
         }),
         "blocking" => drain!(|path: PathBuf| async move {
-            tokio::task::spawn_blocking(move || {
-                let raw = std::fs::read_to_string(&path).unwrap();
-                // `read_entry` parses once to validate, and recovery parses again.
-                std::hint::black_box(crate::md::parse_indexed(&raw, &path).unwrap());
-                check(&parse(&raw, &path))
-            })
-            .await
-            .unwrap()
+            check(
+                &crate::persistence::walk::read_parsed_entry(&path, None, "Measurement")
+                    .await
+                    .unwrap(),
+            )
         }),
         other => panic!("unknown way to read {other}"),
     }

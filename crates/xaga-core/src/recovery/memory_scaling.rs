@@ -11,6 +11,8 @@
 //! - `chunked` passes records through a bounded channel to a task that writes each batch
 //!   and drops it. It models only the row stage of the bounded designs, not the vectors.
 //!   `XAGA_REINDEX_BATCH` sets the rows in a batch and the size of the channel.
+//! - `unchanged` fills the index with rows and vectors, then times a scan that finds
+//!   nothing to correct, `XAGA_REINDEX_ROUNDS` times. It uses one thread, as the service does.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -171,6 +173,7 @@ impl RepairSink for DropSink {
 struct ChunkedSink {
     rows: flume::Sender<EmbeddingEntry>,
     records: usize,
+    vector: Option<Vec<f32>>,
 }
 
 impl ChunkedSink {
@@ -182,14 +185,23 @@ impl ChunkedSink {
 
 impl RepairSink for ChunkedSink {
     fn topic(&mut self, topic: Topic) {
-        self.send(EmbeddingEntry::from_topic(&topic, None));
+        self.send(EmbeddingEntry::from_topic(&topic, self.vector.clone()));
     }
     fn entry(&mut self, entry: Entry) {
         let tags = entry.tag_ids.as_deref().unwrap_or_default().to_vec();
-        self.send(EmbeddingEntry::from_entry(&entry, "", None, tags));
+        self.send(EmbeddingEntry::from_entry(
+            &entry,
+            "",
+            self.vector.clone(),
+            tags,
+        ));
     }
     fn article(&mut self, article: Article, tags: Vec<String>, _: crate::tags::AnnotationTagIds) {
-        self.send(EmbeddingEntry::from_article(&article, None, tags));
+        self.send(EmbeddingEntry::from_article(
+            &article,
+            self.vector.clone(),
+            tags,
+        ));
     }
 }
 
@@ -203,6 +215,23 @@ async fn write_rows(db: EmbeddingsDb, rows: flume::Receiver<EmbeddingEntry>, siz
     }
     if !batch.is_empty() {
         db.add_batch(batch).await.unwrap();
+    }
+}
+
+fn time_unchanged_scans(dir: &Path, db: &EmbeddingsDb, writer: &LibraryWriter) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    for _ in 0..setting("XAGA_REINDEX_ROUNDS", 3) {
+        let mut sink = DropSink::default();
+        let started = Instant::now();
+        let residue = runtime
+            .block_on(repair_startup_embeddings(dir, db, &mut sink, writer))
+            .unwrap();
+        println!("unchanged_s={:.2}", started.elapsed().as_secs_f64());
+        assert!(residue.complete && residue.to_delete.is_empty());
+        assert_eq!(sink.records, 0);
     }
 }
 
@@ -275,13 +304,14 @@ async fn fresh_recovery_memory_at_design_scale() {
             assert!(residue.complete);
             assert_eq!(sink.records, entries + topics);
         }
-        "chunked" => {
+        "chunked" | "unchanged" => {
             let batch = setting("XAGA_REINDEX_BATCH", 1_024);
             let (sender, receiver) = flume::bounded(batch);
             let rows = tokio::spawn(write_rows(db.clone(), receiver, batch));
             let mut sink = ChunkedSink {
                 rows: sender,
                 records: 0,
+                vector: (step == "unchanged").then(|| vec![0.5; 384]),
             };
             let residue = repair_startup_embeddings(&dir, &db, &mut sink, &writer)
                 .await
@@ -290,6 +320,14 @@ async fn fresh_recovery_memory_at_design_scale() {
             assert_eq!(sink.records, entries + topics);
             drop(sink);
             rows.await.unwrap();
+            if step == "unchanged" {
+                db.compact().await.unwrap();
+                tokio::task::block_in_place(|| {
+                    std::thread::scope(|scope| {
+                        scope.spawn(|| time_unchanged_scans(&dir, &db, &writer));
+                    });
+                });
+            }
         }
         _ => panic!("unknown step"),
     }

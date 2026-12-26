@@ -12,13 +12,18 @@ fn main() {
             assert!(
                 std::fs::read_to_string(xaga_core::library::entry_path(&directory, "abcdef123456"))
                     .unwrap()
-                    .contains("pending edit")
+                    .contains("pending edit"),
+                "successor did not see the pending edit"
             );
-            std::fs::write(directory.join("successor"), "write mode").unwrap();
             drop(lock);
             // The predecessor deleted its log before starting this process.
             let logs = PathBuf::from(std::env::var("XAGA_SHUTDOWN_LOGS").unwrap());
-            assert!(run_directories(&logs).is_empty());
+            assert!(
+                run_directories(&logs).is_empty(),
+                "successor found the predecessor's log"
+            );
+            // The parent takes this file to mean that every check above passed.
+            std::fs::write(directory.join("successor"), "passed").unwrap();
             return;
         }
         fixture(directory);
@@ -42,7 +47,11 @@ fn main() {
         if dev_restart {
             command.env("XAGA_DEV_RESTART_CODE", "75");
         }
-        let mut child = command.spawn().unwrap();
+        let mut child = command
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let processes = ProcessTree::watch(child.stderr.take().unwrap());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
         loop {
             if let Some(status) = child.try_wait().unwrap() {
@@ -59,6 +68,11 @@ fn main() {
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        if !processes.finished_by(deadline) {
+            // The process that is still running may use these folders.
+            let _ = (directory.keep(), logs.keep());
+            panic!("{mode}: the restarted process did not finish");
+        }
         assert!(
             run_directories(logs.path()).is_empty(),
             "{mode}: a normal shutdown must delete its log"
@@ -74,16 +88,44 @@ fn main() {
                 .unwrap()
                 .contains("pending edit")
             );
-            while mode == "restart" && !directory.path().join("successor").exists() {
-                assert!(std::time::Instant::now() < deadline, "successor failed");
-                std::thread::sleep(std::time::Duration::from_millis(20));
+            if mode == "restart" {
+                assert!(
+                    directory.path().join("successor").exists(),
+                    "{mode}: the restarted process failed a check, which it reports above"
+                );
             }
-            assert!(xaga_core::library::acquire_lock(directory.path()).is_some());
+            assert!(
+                xaga_core::library::acquire_lock(directory.path()).is_some(),
+                "{mode}: the library lock is still held"
+            );
         }
         if dev_restart {
             assert!(!directory.path().join("successor").exists());
         }
         println!("PASS: {mode}");
+    }
+}
+
+/// A child process and the process that it starts when it restarts.
+///
+/// The parent cannot wait for the restarted process, which is not its child. Both write
+/// to the same stderr pipe, which closes when the last of them has ended.
+struct ProcessTree(std::sync::mpsc::Receiver<()>);
+
+impl ProcessTree {
+    /// Copies the output of the processes to this process until they have all ended.
+    fn watch(mut stderr: std::process::ChildStderr) -> Self {
+        let (ended, all_ended) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            std::io::copy(&mut stderr, &mut std::io::stderr()).unwrap();
+            ended.send(()).ok();
+        });
+        Self(all_ended)
+    }
+
+    fn finished_by(&self, deadline: std::time::Instant) -> bool {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        self.0.recv_timeout(remaining).is_ok()
     }
 }
 

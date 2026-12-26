@@ -662,17 +662,39 @@ The table gives the medians of two runs with four readers and the writer.
 - **Contention:** connections of their own gave the readers no clear gain. Without the
   writer, a refresh took 0.3 ms and related items took 7.3 s both ways.
 - **Freshness:** after its refresh, no read was behind the last finished commit.
-- **Failed reads:** compaction deleted files that slow reads were still using. With four
-  readers, 9 of 60 related-items reads and 2 of 57 reads of all Saved rows failed, in four
-  runs with one compaction each. With one reader on the shared handle, 5 of 13 of these
-  reads failed during six compactions. No faster read failed.
 - **Compaction:** the first one rewrote the fixture's 20 fragments and took 27 to 34 s with
   four readers. With one reader, the median of six was 0.15 s.
 
-Reads and writes never paused, so failures are less frequent in normal use. Replacing a row
-deletes it and then inserts it, in two commits. None of 54 lookups of these rows found one
-missing, which is too few to rule it out. The figures exclude IPC, rendering, a cold file
-cache, and embedding.
+Replacing a row deletes it and then inserts it, in two commits. None of 54 lookups of these
+rows found one missing, which is too few to rule it out. The figures exclude IPC, rendering,
+a cold file cache, and embedding.
+
+### Reads during compaction
+
+Compaction used to delete every older version at once, including files that a slow read was
+still using. It now [keeps them until the next compaction](index_access.md#freshness). Both
+rules ran on copies of the same fixture on December 26, 2026, at a load average of 12 to 18.
+Each has three runs of about a minute: one reader on the shared handle, four on the shared
+handle, and four with their own connections.
+
+|                               | Deleted at once | Kept until the next compaction |
+| ----------------------------- | --------------: | -----------------------------: |
+| Compactions                   |              21 |                             21 |
+| Failed related-items reads    |        29 of 81 |                        0 of 76 |
+| Failed reads of all Saved     |         6 of 77 |                        0 of 76 |
+| Failed reads of unread IDs    |         1 of 78 |                        0 of 76 |
+| Index on disk when opened     |        3.15 GiB |                       3.15 GiB |
+| Largest index on disk         |        6.21 GiB |                       6.26 GiB |
+| Median refresh, one reader    |         0.24 ms |                        0.32 ms |
+| Median compaction, one reader |           61 ms |                          84 ms |
+
+- **Failed reads:** reads and writes never paused, so failures were less frequent in normal
+  use. A read that is still running when a second compaction finishes can still fail.
+- **Disk:** both rules peak while the first compaction rewrites the whole fixture. The
+  replaced files then stay until the next compaction, instead of being deleted at once.
+- **Read times** do not compare between the rules with four readers, because a failed read
+  leaves more of the machine to the others. With one reader, the median times of related
+  items and of all Saved rows differed by less than 5%.
 
 ## Library filter
 
@@ -944,8 +966,8 @@ in its own process, as a release build on an Apple M1 Max with 32 GB of memory a
 27.2, on December 26, 2026. Memory is the peak physical footprint, with a limit of 10 GiB
 for each run. No run reached it.
 
-- **Current** is `dispatch_recovery` before it read four files at once and inserted 4,096
-  rows at a time.
+- **Current** is `dispatch_recovery` before it read four files at once, parsed each in one
+  task, and inserted 4,096 rows at a time.
 - **Scan alone** drops each record as it is read. It shows what the scan itself keeps.
 - **Batches** writes rows during the scan through a channel that holds one batch, and
   drops each record. It is a test of the row stage only. It does not compute vectors, add
@@ -981,7 +1003,7 @@ others ran twice, and the table gives the higher peak. Repeated peaks differed b
   from the service loop and the measured time. The wait itself was not measured.
 
 Time for each article grew from about 0.12 ms at 100,000 articles to 0.39 ms at two
-million. The 0.09 ms in [Index rebuild](#index-rebuild) was measured up to 100,000
+million. The 0.04 ms in [Index rebuild](#index-rebuild) was measured up to 100,000
 articles, so it is probably too low for large libraries. The cause was not measured.
 
 Every article was in one Feed. There were 1,000 Feeds and 170 Topics, and no annotations,
@@ -1001,21 +1023,21 @@ second computes one vector at a time and writes it to its row.
 `index_rebuild_at_design_scale` rebuilds a temporary library of synthetic 270-word
 articles through the embedding service. These are release builds on an Apple M1 Max with
 32 GB of memory and macOS 27.2. Row times are from December 26, 2026: the median of three
-runs, or of six for 100,000 articles. Vector times are from one run on December 25. Other
+runs, or of four for 100,000 articles. Vector times are from one run on December 25. Other
 work was running on the machine.
 
 | Articles |   Rows | Per article | Vectors | Per article |
 | -------: | -----: | ----------: | ------: | ----------: |
-|      250 | 0.03 s |     0.12 ms |  14.8 s |       59 ms |
-|    1,000 | 0.09 s |     0.09 ms |  59.8 s |       60 ms |
-|    4,000 | 0.41 s |     0.10 ms | 248.1 s |       62 ms |
-|   10,000 | 1.15 s |     0.12 ms |       — |           — |
-|   50,000 | 4.58 s |     0.09 ms |       — |           — |
-|  100,000 | 8.82 s |     0.09 ms |       — |           — |
+|      250 | 0.02 s |     0.07 ms |  14.8 s |       59 ms |
+|    1,000 | 0.05 s |     0.05 ms |  59.8 s |       60 ms |
+|    4,000 | 0.13 s |     0.03 ms | 248.1 s |       62 ms |
+|   10,000 | 0.34 s |     0.03 ms |       — |           — |
+|   50,000 | 1.73 s |     0.03 ms |       — |           — |
+|  100,000 | 3.95 s |     0.04 ms |       — |           — |
 
-Both stages grew linearly over the measured sizes. Reading the files took about 90% of
-the first stage from 1,000 articles up, so its progress counts files. The app multiplies the number of
-Entries, Topics, and Feeds by 0.09 ms and 62 ms to say how long each stage takes. At
+Both stages grew linearly from 4,000 articles up. Reading the files took more than three
+quarters of the first stage at those sizes, so its progress counts files. The app
+multiplies the number of Entries, Topics, and Feeds by 0.04 ms and 62 ms to say how long each stage takes. At
 those rates, vectors would take about 10 minutes for 10,000 articles and 1.7 hours for
 100,000. Vectors were not measured above 4,000 articles.
 
@@ -1023,7 +1045,7 @@ The app presents the times as approximate because these can make a rebuild slowe
 
 - a slower Mac, or other work on it. An earlier run of 250 articles, with more builds
   running, took 101 ms for each vector. On an overloaded Mac, the row stage for 100,000
-  articles took up to 126 s.
+  articles took up to 126 s, before recovery read and parsed each file in one task.
 - annotations, which the count leaves out and which each need a vector;
 - longer articles;
 - files that are not in the file cache. The fixture had just written its files;
@@ -1035,10 +1057,11 @@ for the command.
 
 ## Fresh recovery reads and batches
 
-Recovery reads four Entry files at once and handles them in the order they were listed.
-A fresh recovery keeps every record in memory, and then inserts the rows in batches of
-4,096. The values are `ENTRY_READS` and `BULK_BATCH`. Before December 26, 2026, recovery
-read one file at a time and inserted 1,024 rows at a time.
+Recovery reads four Entry files at once and handles them in the order they were listed. It
+reads, checks, and parses each file in one task on the blocking pool. A fresh recovery
+keeps every record in memory, and then inserts the rows in batches of 4,096. The values are `ENTRY_READS` and `BULK_BATCH`. Before December 26, 2026, recovery
+read one file at a time, parsed it twice on the service's thread, and inserted 1,024 rows
+at a time.
 [Source walk](../../../crates/xaga-core/src/recovery/embeddings.rs) ·
 [Bulk insertion](../../../crates/xaga-core/src/recovery/dispatch.rs)
 
@@ -1049,17 +1072,18 @@ average between 6 and 31, so small differences mean little.
 
 ### Reads
 
-The table gives the time per file for 20,000 files with 1.7 KB of text. "As now" parses
-on the service's thread, as recovery does. "One task" reads and parses each file in one
-task on the blocking pool. Both return the files in the order they were listed.
+The table gives the time per file for 20,000 files with 1.7 KB of text. "Separate
+steps" reads with Tokio's file API and parses twice on the service's thread, as recovery
+then did. "One task" reads and parses each file in one task on the blocking pool. Both
+return the files in the order they were listed.
 
-| Files at once | Warm, as now | Warm, one task |   Cold, as now | Cold, one task |
-| ------------: | -----------: | -------------: | -------------: | -------------: |
-|             1 |       172 µs |          58 µs | 323 and 340 µs | 208 and 242 µs |
-|             4 |        78 µs |          21 µs | 109 and 111 µs | 115 and 117 µs |
-|             8 |        63 µs |          14 µs |              — |              — |
-|            16 |        59 µs |          12 µs | 136 and 230 µs | 157 and 173 µs |
-|            32 |        60 µs |          12 µs | 139 and 161 µs | 144 and 153 µs |
+| Files at once | Warm, separate steps | Warm, one task | Cold, separate steps | Cold, one task |
+| ------------: | -------------------: | -------------: | -------------------: | -------------: |
+|             1 |               172 µs |          58 µs |       323 and 340 µs | 208 and 242 µs |
+|             4 |                78 µs |          21 µs |       109 and 111 µs | 115 and 117 µs |
+|             8 |                63 µs |          14 µs |                    — |              — |
+|            16 |                59 µs |          12 µs |       136 and 230 µs | 157 and 173 µs |
+|            32 |                60 µs |          12 µs |       139 and 161 µs | 144 and 153 µs |
 
 The warm times are from the last of three rounds. The first two ran under a heavier load
 and were slower. For the cold times, the files were on a disk image that was detached
@@ -1085,9 +1109,12 @@ memory was 113 to 120 MiB for 1,024 and 4,096, 174 to 177 MiB for 16,384, and 33
 
 ### The row stage
 
-`index_rebuild_at_design_scale` compared recovery before and after both changes, with
-100,000 articles, on December 26, 2026. The two versions ran in alternating order, six
-times each, at load averages between 13 and 25. The table gives the median and the range.
+`index_rebuild_at_design_scale` compared recovery with 100,000 articles after each change,
+on December 26, 2026. In each comparison the two versions ran in alternating order, and
+the table gives the median and the range.
+
+Four files at once and 4,096 rows at a time, six runs each, at load averages between 13
+and 25:
 
 |                  |                Before |              After |
 | ---------------- | --------------------: | -----------------: |
@@ -1100,6 +1127,28 @@ times each, at load averages between 13 and 25. The table gives the median and t
 Sixteen earlier runs, at load averages between 27 and 81, are left out. Bursts of other
 work slowed both versions, and the row stage took between 10 and 126 s. Neither version was
 faster in all of those pairs.
+
+Then one task for each file, four runs each, at load averages between 15 and 40:
+
+|                  |               Before |               After |
+| ---------------- | -------------------: | ------------------: |
+| Reading files    | 10.2 s (9.1 to 10.7) | 3.1 s (2.7 to 12.4) |
+| Inserting rows   |   0.8 s (0.8 to 0.8) |  0.8 s (0.8 to 2.7) |
+| Row stage        | 11.0 s (9.9 to 11.5) | 3.9 s (3.6 to 15.0) |
+| Interactive wait | 11.1 s (9.9 to 11.6) | 4.0 s (3.6 to 15.1) |
+| Peak memory      |              667 MiB |             665 MiB |
+
+One run after the change took 15.0 s, as the load rose to 38. The other three took 3.6 to
+4.0 s. The files were in the file cache. The benchmark of the reads alone found no gain for
+files that were not, and rebuilds were not measured that way.
+
+### A recovery that changes nothing
+
+The app also reads every Entry file when it starts, to find what to correct. The
+`unchanged` step of `fresh_recovery_memory_at_design_scale` times that with 100,000 current
+articles and no Feeds, on one thread. In six runs each, one task for each file took a median
+of 3.9 s (2.6 to 9.1), and separate steps took 9.1 s (7.1 to 21.3). Peak memory was 341 and
+356 MiB, and 344 and 359 MiB. It includes filling the index.
 
 ### Interactive work
 
