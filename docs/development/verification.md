@@ -59,6 +59,12 @@ for articles in 250 1000 4000; do
 done
 XAGA_REBUILD_ROWS_ONLY=1 XAGA_REBUILD_ARTICLES=100000 cargo test --release --locked -p xaga-core --lib index_rebuild_at_design_scale -- --ignored --nocapture
 
+# Fresh recovery: write source files, read them, then insert rows in batches
+export XAGA_BULK_DIR="$(mktemp -d)"
+XAGA_BULK_STEP=build XAGA_BULK_ARTICLES=20000 cargo test --release --locked -p xaga-core --lib bulk_insert_at_design_scale -- --ignored --nocapture
+XAGA_BULK_STEP=read XAGA_BULK_READ=blocking XAGA_BULK_CONCURRENCY=4 cargo test --release --locked -p xaga-core --lib bulk_insert_at_design_scale -- --ignored --nocapture
+XAGA_BULK_STEP=write XAGA_BULK_ARTICLES=2000000 XAGA_BULK_BYTES=200 XAGA_BULK_BATCH=4096 XAGA_BULK_PROBE=1 cargo test --release --locked -p xaga-core --lib bulk_insert_at_design_scale -- --ignored --nocapture
+
 # Annotation tag scaling, with the sidebar Tag and All Items counts
 cargo test --release --locked -p xaga-core --lib annotation_tag_scaling -- --ignored --nocapture
 
