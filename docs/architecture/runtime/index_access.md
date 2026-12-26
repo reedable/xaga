@@ -33,6 +33,15 @@ version until `EmbeddingsDb::reload` moves them, and clones of a handle share th
 
 [Design scale](design_scale.md#index-refresh-on-every-read) has the cost of a refresh.
 
+A handle can be used from several tasks at once. Each query keeps the version it started
+with, and a refresh moves the handle and its clones forward, never back. The app therefore
+shares the service's handle instead of opening one for each read, which was
+[no faster](design_scale.md#reads-while-the-index-changes).
+
+Compaction deletes the files of every older version. A query that is still running on one
+of those versions fails with a LanceDB “Not found” error, on a shared handle or its own
+connection. A new read succeeds.
+
 ## Index status
 
 The index and the search model fail separately, so each has its own status.

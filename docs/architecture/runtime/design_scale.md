@@ -636,6 +636,43 @@ On the same fixture, counting the unread Entries, one of the fastest reads, took
 The figures exclude a cold file cache, a library on a network drive, and any cached index
 data that a read has to load again after the version changes.
 
+## Reads while the index changes
+
+`read_handle_at_design_scale` runs app reads while a writer changes the same table. Each
+reader refreshes its handle before each read, as an app command does, and starts the next
+read at once. The writer alternates between changing the read status of 64 Entries and
+replacing one row, and compacts after every 100 jobs, as the embedding service does. The
+readers use clones of the writer's handle, or a connection each.
+
+The fixture has two million index rows with vectors. These are release builds on an Apple
+M1 Max on December 25, 2026, with a load average of 19 to 39. Each run took about a minute.
+The table gives the medians of two runs with four readers and the writer.
+
+| Read                                   | Shared handle | Own connections |
+| -------------------------------------- | ------------: | --------------: |
+| Refresh                                |    0.5–0.6 ms |      0.7–0.8 ms |
+| All Entities counts                    |      24–32 ms |        20–23 ms |
+| 100 Entries by ID                      |     79–102 ms |      127–130 ms |
+| All unread IDs                         |   0.80–0.85 s |     0.80–0.86 s |
+| All Saved rows                         |     6.1–8.2 s |       6.2–7.1 s |
+| Of which, making Entries from the rows |   0.37–0.48 s |     0.38–0.40 s |
+| 20 related items                       |   10.3–10.7 s |       9.4–9.8 s |
+
+- **Contention:** connections of their own gave the readers no clear gain. Without the
+  writer, a refresh took 0.3 ms and related items took 7.3 s both ways.
+- **Freshness:** after its refresh, no read was behind the last finished commit.
+- **Failed reads:** compaction deleted files that slow reads were still using. With four
+  readers, 9 of 60 related-items reads and 2 of 57 reads of all Saved rows failed, in four
+  runs with one compaction each. With one reader on the shared handle, 5 of 13 of these
+  reads failed during six compactions. No faster read failed.
+- **Compaction:** the first one rewrote the fixture's 20 fragments and took 27 to 34 s with
+  four readers. With one reader, the median of six was 0.15 s.
+
+Reads and writes never paused, so failures are less frequent in normal use. Replacing a row
+deletes it and then inserts it, in two commits. None of 54 lookups of these rows found one
+missing, which is too few to rule it out. The figures exclude IPC, rendering, a cold file
+cache, and embedding.
+
 ## Library filter
 
 The [library filter](../library/favorites.md#library-filter) sets a context query

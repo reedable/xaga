@@ -165,6 +165,8 @@ mod count_scaling;
 #[cfg(test)]
 mod history_unread_scaling;
 #[cfg(test)]
+mod read_handle_scaling;
+#[cfg(test)]
 mod recovery_meta_scaling;
 #[cfg(test)]
 mod tests;

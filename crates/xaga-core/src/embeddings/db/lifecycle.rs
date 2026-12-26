@@ -410,11 +410,9 @@ impl EmbeddingsDb {
 
         log::info!("EmbeddingsDb::compact: done");
 
-        // Synchronously advance this handle — and every clone sharing its inner, including the
-        // app's read handle — to the just-compacted version. Reads share this handle and do NOT
-        // reload per-read, so this is the single point that makes post-compaction state visible to
-        // them. Must stay inside compact() (not a separate async signal) so the version the readers
-        // see never lags a prune.
+        // Moves this handle and its clones, including the app's, to the compacted version, so
+        // a read that does not refresh first cannot start on a pruned one. A read that has
+        // already started keeps its version, and fails if it still needs a pruned file.
         self.reload().await?;
         log::info!("EmbeddingsDb::compact: read handle reloaded to compacted version");
         Ok(())
