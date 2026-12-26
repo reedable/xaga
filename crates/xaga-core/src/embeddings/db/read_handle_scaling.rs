@@ -5,7 +5,7 @@
 //! builds.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use super::filter;
@@ -118,6 +118,55 @@ async fn a_started_read_keeps_its_files_for_one_compaction() {
         assert!(error.to_string().contains("ot found"), "{error}");
         assert_eq!(service.count().await.unwrap(), rows + 1);
     }
+}
+
+/// A read whose files a second compaction deletes runs again from the latest version, on
+/// the service's handle or its own connection, and returns only what that version holds.
+#[tokio::test]
+async fn a_read_of_a_replaced_version_runs_once_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let other = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    for reader in [service.clone(), other] {
+        for repeat_fails in [false, true] {
+            add_fragments(&service).await;
+            let runs = AtomicUsize::new(0);
+            let read = reader.read_latest(|db| async {
+                let run = runs.fetch_add(1, Ordering::Relaxed);
+                let started = db.table.query().execute().await?;
+                if run == 0 || repeat_fails {
+                    for _ in 0..2 {
+                        let rows = service.count().await?;
+                        service.add_batch(vec![row(rows)]).await?;
+                        service.compact().await?;
+                    }
+                }
+                Ok::<_, EmbeddingsError>(read_rows(started).await?)
+            });
+            let result = read.await;
+            assert_eq!(runs.load(Ordering::Relaxed), 2);
+            if repeat_fails {
+                let error = result.unwrap_err().to_string();
+                assert!(error.contains("ot found"), "{error}");
+            } else {
+                assert_eq!(result.unwrap(), service.count().await.unwrap());
+            }
+        }
+    }
+}
+
+/// A read that fails on the latest version is not repeated, and keeps its error.
+#[tokio::test]
+async fn a_failed_read_of_the_latest_version_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = small_fragments(dir.path()).await;
+    let runs = AtomicUsize::new(0);
+    let read = db.read_latest(|_| async {
+        runs.fetch_add(1, Ordering::Relaxed);
+        Err::<(), _>(EmbeddingsError::Parse("damaged".into()))
+    });
+    assert!(matches!(read.await, Err(EmbeddingsError::Parse(_))));
+    assert_eq!(runs.load(Ordering::Relaxed), 1);
 }
 
 /// The first compaction after opening deletes the versions that an earlier session left.

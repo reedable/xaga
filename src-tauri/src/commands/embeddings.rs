@@ -17,19 +17,17 @@ pub async fn search_by_entity(
     state: State<'_, AppState>,
 ) -> Result<Vec<EmbeddedEntry>, AppError> {
     let entity_filter = parse_entity_filter(entity_filter)?;
-    let db = state.open_index().await?;
-    let result = entities::list_embedded_entities(
-        &db,
-        EmbeddedEntitySource::RelatedTo {
-            id,
+    let index = state.open_index().await?;
+    let read = index.read(|db| async {
+        let source = EmbeddedEntitySource::RelatedTo {
+            id: id.clone(),
             limit,
             min_similarity,
             max_similarity,
-        },
-        entity_filter,
-    )
-    .await
-    .map_err(AppError::from);
+        };
+        Ok(entities::list_embedded_entities(db, source, entity_filter).await?)
+    });
+    let result = read.await;
     match &result {
         Ok(entries) => log::debug!("search_by_entity: ok ({} entries)", entries.len()),
         Err(e) => log::debug!("search_by_entity: err — {e}"),
@@ -49,23 +47,20 @@ pub async fn search_by_text(
     let library = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
 
-    let db = state.open_index().await?;
+    let index = state.open_index().await?;
     let vector = embed_search_text(&state, String::new(), text).await?;
-    let entries = entities::list_embedded_entities(
-        &db,
-        EmbeddedEntitySource::RelatedToVector {
-            vector,
+    let read = index.read(|db| async {
+        let source = EmbeddedEntitySource::RelatedToVector {
+            vector: vector.clone(),
             limit,
             min_similarity,
             max_similarity,
-        },
-        entity_filter,
-    )
-    .await
-    .map_err(AppError::from)?;
-
-    let (ids, bookmarked) = tokio::join!(read_feed_state_ids(Some(&db)), db.get_bookmarked_ids());
-    let result = entities::enrich_embedded(&library, entries, &ids?, &bookmarked?).await;
+        };
+        let entries = entities::list_embedded_entities(db, source, entity_filter).await?;
+        let (ids, bookmarked) = tokio::join!(read_feed_state_ids(db), db.get_bookmarked_ids());
+        Ok(entities::enrich_embedded(&library, entries, &ids?, &bookmarked?).await)
+    });
+    let result = read.await?;
     log::debug!("search_by_text: ok ({} entries)", result.len());
     Ok(result)
 }
@@ -77,9 +72,12 @@ pub async fn search_similar_topics(
     state: State<'_, AppState>,
 ) -> Result<Vec<Topic>, AppError> {
     let library = state.library_path();
-    let db = state.open_index().await?;
+    let index = state.open_index().await?;
     let vector = embed_search_text(&state, title, summary).await?;
-    Ok(entities::search_similar_topics(&library, &db, vector).await?)
+    let read = index.read(|db| async {
+        Ok(entities::search_similar_topics(&library, db, vector.clone()).await?)
+    });
+    read.await
 }
 
 async fn embed_search_text(

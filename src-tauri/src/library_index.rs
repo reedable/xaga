@@ -68,17 +68,21 @@ impl From<&EmbeddingsError> for ClosedIndex {
     }
 }
 
-/// An index handle at the latest saved version. While it is held, indexing cannot be
-/// turned off and a rebuild cannot delete the index.
+/// The open index. While it is held, indexing cannot be turned off and a rebuild cannot
+/// delete the index.
 pub(crate) struct IndexRead<'a> {
     db: EmbeddingsDb,
     _reads: tokio::sync::RwLockReadGuard<'a, ()>,
 }
 
-impl std::ops::Deref for IndexRead<'_> {
-    type Target = EmbeddingsDb;
-    fn deref(&self) -> &EmbeddingsDb {
-        &self.db
+impl IndexRead<'_> {
+    /// Runs a command's whole read on the latest saved version, and once more if that
+    /// version was replaced; see [`EmbeddingsDb::read_latest`].
+    pub(crate) async fn read<'a, T, F: Future<Output = Result<T, AppError>>>(
+        &'a self,
+        read: impl Fn(&'a EmbeddingsDb) -> F,
+    ) -> Result<T, AppError> {
+        self.db.read_latest(read).await
     }
 }
 
@@ -127,7 +131,7 @@ impl AppState {
     }
 
     /// The only way a command reads the index. Checks the indexing setting, the library
-    /// upgrade, and the index status, then moves the handle to the latest saved version.
+    /// upgrade, and the index status. [`IndexRead::read`] then reads it.
     pub(crate) async fn open_index(&self) -> Result<IndexRead<'_>, AppError> {
         let reads = self.require_document_indexing().await?;
         let db = match self.index_status() {
@@ -143,7 +147,6 @@ impl AppState {
                 .clone()
                 .map_err(|_| AppError::IndexPreparing)?,
         };
-        db.reload().await?;
         Ok(IndexRead { db, _reads: reads })
     }
 
@@ -226,16 +229,22 @@ pub(crate) fn get_index_status(state: State<'_, AppState>) -> IndexStatus {
 /// A Feed can be saved without them, so a failed read leaves its counts unknown.
 pub(crate) async fn read_feed_write_ids(state: &AppState) -> (FeedStateIds, HashSet<String>) {
     let read = async {
-        let index = state.open_index_if_ready().await?;
-        let ids = read_feed_state_ids(index.as_deref()).await?;
-        let bookmarked = match &index {
-            Some(index) => index.get_bookmarked_ids().await?,
-            None => Default::default(),
+        let Some(index) = state.open_index_if_ready().await? else {
+            return Ok(None);
         };
-        Ok::<_, AppError>((ids, bookmarked))
+        let ids = index.read(|db| async {
+            Ok((
+                read_feed_state_ids(db).await?,
+                db.get_bookmarked_ids().await?,
+            ))
+        });
+        ids.await.map(Some)
     };
-    read.await.unwrap_or_else(|error| {
+    let ids = read.await.unwrap_or_else(|error: AppError| {
         log::error!("library index: Feed counts could not be read: {error}");
+        None
+    });
+    ids.unwrap_or_else(|| {
         let ids = FeedStateIds {
             unknown: true,
             ..Default::default()
@@ -249,11 +258,15 @@ pub(crate) async fn read_feed_write_ids(state: &AppState) -> (FeedStateIds, Hash
 pub(crate) async fn read_feed_list_counts(state: &AppState) -> FeedCounts {
     let read = async {
         match state.open_index_if_ready().await? {
-            Some(index) => Ok::<_, AppError>(read_feed_counts(&index).await?),
+            Some(index) => {
+                index
+                    .read(|db| async { Ok(read_feed_counts(db).await?) })
+                    .await
+            }
             None => Ok(FeedCounts::Unknown),
         }
     };
-    read.await.unwrap_or_else(|error| {
+    read.await.unwrap_or_else(|error: AppError| {
         log::error!("library index: Feed counts could not be read: {error}");
         FeedCounts::Unknown
     })
@@ -264,11 +277,15 @@ pub(crate) async fn read_feed_list_counts(state: &AppState) -> FeedCounts {
 pub(crate) async fn read_topic_counts(state: &AppState) -> Option<HashMap<String, TopicCounts>> {
     let read = async {
         match state.open_index_if_ready().await? {
-            Some(index) => Ok::<_, AppError>(Some(topic_counts(&index).await?)),
+            Some(index) => {
+                index
+                    .read(|db| async { Ok(Some(topic_counts(db).await?)) })
+                    .await
+            }
             None => Ok(None),
         }
     };
-    read.await.unwrap_or_else(|error| {
+    read.await.unwrap_or_else(|error: AppError| {
         log::error!("library index: Topic counts could not be read: {error}");
         None
     })
@@ -283,31 +300,26 @@ pub(crate) async fn read_unread_history_ids(
 ) -> Option<HashSet<String>> {
     let read = async {
         match state.open_index_if_ready().await? {
-            Some(index) if state.index_status().has_every_row() => Ok::<_, AppError>(Some(
-                list_unread_ids(&state.library_path(), &index, period, as_of)
-                    .await
-                    .map_err(|error| AppError::Message(error.to_string()))?,
-            )),
+            Some(index) if state.index_status().has_every_row() => {
+                let library = state.library_path();
+                let ids = index.read(|db| async {
+                    list_unread_ids(&library, db, period, as_of)
+                        .await
+                        .map_err(|error| AppError::Message(error.to_string()))
+                });
+                ids.await.map(Some)
+            }
             _ => Ok(None),
         }
     };
-    read.await.unwrap_or_else(|error| {
+    read.await.unwrap_or_else(|error: AppError| {
         log::error!("library index: unread History could not be read: {error}");
         None
     })
 }
 
 /// The unread and Saved article IDs that a Feed's counts join with its Atom entries.
-/// They are marked unknown when the index cannot be used.
-pub(crate) async fn read_feed_state_ids(
-    index: Option<&EmbeddingsDb>,
-) -> Result<FeedStateIds, AppError> {
-    let Some(index) = index else {
-        return Ok(FeedStateIds {
-            unknown: true,
-            ..Default::default()
-        });
-    };
+pub(crate) async fn read_feed_state_ids(index: &EmbeddingsDb) -> Result<FeedStateIds, AppError> {
     let (unread, saved) = tokio::try_join!(index.unread_ids(), index.saved_ids())?;
     Ok(FeedStateIds {
         unread,
@@ -345,8 +357,12 @@ mod tests {
         missing: MissingPart::Nothing,
     };
 
+    async fn read_nothing(state: &AppState) -> Result<(), AppError> {
+        state.open_index().await?.read(|_| async { Ok(()) }).await
+    }
+
     async fn error_code(state: &AppState) -> &'static str {
-        state.open_index().await.err().expect("no index").code()
+        read_nothing(state).await.expect_err("no index").code()
     }
 
     #[tokio::test]
@@ -430,7 +446,7 @@ mod tests {
             assert!(!error_code(&state).await.starts_with("index:"));
             assert_eq!(state.index_status(), READY);
         }
-        assert!(state.open_index_if_ready().await.is_err());
+        assert!(read_nothing(&state).await.is_err());
         let (ids, _) = read_feed_write_ids(&state).await;
         assert!(ids.unknown, "a Feed can still be saved");
         assert!(matches!(
@@ -440,10 +456,59 @@ mod tests {
         assert!(read_topic_counts(&state).await.is_none());
     }
 
+    /// Saves a change through a connection of its own, as another Xaga process does.
+    async fn save_change(library: &std::path::Path, id: &str) {
+        let lock = library::acquire_lock(library).unwrap();
+        let db = EmbeddingsDb::open_writer(library, &lock).await.unwrap();
+        let topic = xaga_core::types::Topic {
+            id: id.into(),
+            title: id.into(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            updated_at: None,
+            summary: None,
+            threshold: None,
+            is_favorite: false,
+            entry_count: 0,
+            unread_count: 0,
+            saved_count: 0,
+            count_pending: false,
+            members: vec![],
+        };
+        xaga_core::embeddings::sync_topic_row(&topic, &db)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_read_runs_once_more_only_if_the_index_changed_during_it() {
+        let (dir, state) = fixture();
+        create_index(dir.path()).await;
+        state.open_index_reader(false).await;
+        for (changes, failures, runs) in [(1, 1, 2), (2, 2, 2), (0, 1, 1)] {
+            let count = std::sync::atomic::AtomicUsize::new(0);
+            let index = state.open_index().await.unwrap();
+            let read = |_| async {
+                let run = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if run < changes {
+                    save_change(dir.path(), &format!("{changes}-{run}")).await;
+                }
+                match run < failures {
+                    true => Err(AppError::Message(format!("run {run}"))),
+                    false => Ok(run),
+                }
+            };
+            let result = index.read(read).await;
+            assert_eq!(count.load(std::sync::atomic::Ordering::Relaxed), runs);
+            match result {
+                Ok(run) => assert_eq!((run, failures), (1, 1)),
+                Err(error) => assert_eq!(error.to_string(), format!("run {}", runs - 1)),
+            }
+        }
+    }
+
     #[tokio::test]
     async fn feed_counts_are_unknown_without_an_index() {
         let (dir, state) = fixture();
-        assert!(read_feed_state_ids(None).await.unwrap().unknown);
         assert!(read_feed_write_ids(&state).await.0.unknown);
         assert!(matches!(
             read_feed_list_counts(&state).await,
@@ -510,7 +575,10 @@ mod tests {
             assert!(service.recover(dir.path().into()).await);
             let index = state.open_index().await.unwrap();
             assert_eq!(
-                index.all_entities_counts().await.unwrap().entry_count,
+                index
+                    .read(|db| async { Ok(db.all_entities_counts().await?.entry_count) })
+                    .await
+                    .unwrap(),
                 count
             );
         }

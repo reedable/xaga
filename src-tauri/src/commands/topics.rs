@@ -113,17 +113,21 @@ pub async fn list_topic_entities(
     let data_dir = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
     let sort = parse_entity_sort(sort)?;
-    let db = state.open_index().await?;
-    xaga_core::query::topics::list_topic_entities(
-        &data_dir,
-        &db,
-        &id,
-        entity_filter,
-        sort,
-        state.writer().as_ref(),
-    )
-    .await
-    .map_err(AppError::from)
+    let index = state.open_index().await?;
+    let writer = state.writer();
+    let read = index.read(|db| async {
+        xaga_core::query::topics::list_topic_entities(
+            &data_dir,
+            db,
+            &id,
+            entity_filter,
+            sort,
+            writer.as_ref(),
+        )
+        .await
+        .map_err(AppError::from)
+    });
+    read.await
 }
 
 #[tauri::command]
@@ -135,6 +139,9 @@ pub async fn list_similar_topics(
     let threshold = crate::load_settings(&path)
         .inspector_topic_similarity_threshold
         .unwrap_or(0.8);
-    let db = state.open_index().await?;
-    Ok(xaga_core::query::topics::list_similar_topics(&db, &id, threshold).await?)
+    let index = state.open_index().await?;
+    let read = index.read(|db| async {
+        Ok(xaga_core::query::topics::list_similar_topics(db, &id, threshold).await?)
+    });
+    read.await
 }

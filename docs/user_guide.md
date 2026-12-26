@@ -85,13 +85,13 @@ reconciles its index from the library when you turn indexing back on.
 Lists, counts, Topics, Sites, Tags, Smart Folders, Text Search, and related items use the
 index. If the index can't supply them, Xaga says why:
 
-| Message                                             | What it means                                                        | What to do                                                                                                          |
-| --------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| **Preparing the library index…**                    | Xaga is opening or replacing the index.                              | Wait. The list loads when the index is ready.                                                                       |
-| **This library has no index**                       | Xaga has not built an index for this library.                        | Follow the message: [download the search model](#download-the-search-model), or open the library with write access. |
-| **Xaga hasn’t finished building the library index** | You see what is available so far. Some items may be missing.         | Wait for the build to finish. If it doesn't finish after a restart, [rebuild the index](#rebuild-the-index).        |
-| **The library index is unavailable**                | Xaga couldn't open the index. Your saved articles are not affected.  | Restart Xaga. If that doesn't help, [rebuild the index](#rebuild-the-index).                                        |
-| **Xaga couldn’t load this list**, or other results  | Reading the index failed once. Results that were already shown stay. | Choose **Retry**.                                                                                                   |
+| Message                                             | What it means                                                       | What to do                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| **Preparing the library index…**                    | Xaga is opening or replacing the index.                             | Wait. The list loads when the index is ready.                                                                       |
+| **This library has no index**                       | Xaga has not built an index for this library.                       | Follow the message: [download the search model](#download-the-search-model), or open the library with write access. |
+| **Xaga hasn’t finished building the library index** | You see what is available so far. Some items may be missing.        | Wait for the build to finish. If it doesn't finish after a restart, [rebuild the index](#rebuild-the-index).        |
+| **The library index is unavailable**                | Xaga couldn't open the index. Your saved articles are not affected. | Restart Xaga. If that doesn't help, [rebuild the index](#rebuild-the-index).                                        |
+| **Xaga couldn’t load this list**, or other results  | Xaga couldn’t read the index. Results that were already shown stay. | Choose **Retry**.                                                                                                   |
 
 Feeds and Topics stay in the sidebar without counts while their counts are unknown. You
 can still open **Trash**, **History**, and articles that you find there or in **Favorites**.
