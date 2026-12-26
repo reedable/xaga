@@ -6,6 +6,15 @@ export const LibraryMatchesContext = createContext<LibraryMatches | undefined>(
   undefined
 );
 
+/** Set while the current library filter has no matches because reading them failed. */
+export const LibraryMatchesErrorContext = createContext<
+  { retry: () => void } | undefined
+>(undefined);
+
+export function useLibraryMatchesError() {
+  return useContext(LibraryMatchesErrorContext);
+}
+
 export function useLibraryMatches() {
   return useContext(LibraryMatchesContext);
 }

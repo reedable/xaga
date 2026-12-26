@@ -501,3 +501,43 @@ it("retains each failed feed and opens a batch without selecting an arbitrary fe
     log.mockRestore();
   }
 });
+
+it("shows one notification for failed reads with one cause and retains each of them", async () => {
+  let push: (error: unknown, cause?: "index-read") => void = () => {};
+  function Capture() {
+    const nextPush = useErrorSink().pushError;
+    useEffect(() => {
+      push = nextPush;
+    }, [nextPush]);
+    return null;
+  }
+  const retain = vi.fn(async () => "retained-group");
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div"))
+  );
+  mounted.push(root);
+  await act(() =>
+    root.render(
+      <PlatformContext.Provider
+        value={{ retainErrorNotification: retain } as unknown as Platform}
+      >
+        <ErrorSinkProvider>
+          <Capture />
+        </ErrorSinkProvider>
+      </PlatformContext.Provider>
+    )
+  );
+  await act(() => {
+    push(new Error("counts"), "index-read");
+    push(new Error("list"), "index-read");
+  });
+  expect(retain).toHaveBeenCalledTimes(2);
+  const dismiss = () =>
+    document.querySelector<HTMLButtonElement>(
+      '[data-testid="dismiss-notification"]'
+    );
+  await act(() => dismiss()!.click());
+  // A second queued notification would replace the dismissed one.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  expect(dismiss()).toBeNull();
+});

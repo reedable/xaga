@@ -1,6 +1,7 @@
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useLibraryMatchesError } from "./LibraryMatchesContext";
 import { LibraryMatchesProvider } from "./LibraryMatchesProvider";
 
 const mocks = vi.hoisted(() => {
@@ -82,4 +83,29 @@ it("runs one match at a time and matches once more for later changes", async () 
   await act(async () => finish[1]());
   await wait(500);
   expect(mocks.platform.matchLibrary).toHaveBeenCalledTimes(2);
+});
+
+it("offers another try when the first match of a filter fails", async () => {
+  let failure: ReturnType<typeof useLibraryMatchesError>;
+  function Capture() {
+    const value = useLibraryMatchesError();
+    useEffect(() => {
+      failure = value;
+    }, [value]);
+    return null;
+  }
+  mocks.platform.matchLibrary.mockRejectedValue(new Error("fixture failure"));
+  await act(async () =>
+    root.render(
+      <LibraryMatchesProvider>
+        <Capture />
+      </LibraryMatchesProvider>
+    )
+  );
+  await wait(250);
+  expect(failure).toBeDefined();
+  mocks.platform.matchLibrary.mockResolvedValue({});
+  await act(async () => failure!.retry());
+  await wait(250);
+  expect(failure).toBeUndefined();
 });

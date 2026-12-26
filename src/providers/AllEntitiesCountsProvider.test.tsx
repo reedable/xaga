@@ -18,7 +18,9 @@ const platform = vi.hoisted(() => ({
   onTagsChanged: vi.fn().mockResolvedValue(() => {}),
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => platform }));
+vi.mock("../hooks/useErrorSink", () => ({ useErrorSink: () => mocks.sink }));
 const mocks = vi.hoisted(() => ({
+  sink: { pushError: vi.fn() },
   index: { state: "ready" } as { state: string },
 }));
 vi.mock("./IndexStatusContext", () => ({
@@ -93,4 +95,15 @@ it("keeps counts unknown until the index is ready, then loads them", async () =>
   mocks.index = { state: "ready" };
   await render();
   expect(counts).toEqual({ entryCount: 10, unreadCount: 3, savedCount: 4 });
+});
+
+it("keeps the last counts and reports the error when a read fails", async () => {
+  const failure = new Error("fixture read failure");
+  platform.getAllEntitiesCounts.mockRejectedValue(failure);
+  await act(async () => {
+    platform.onEmbeddingsChanged.mock.calls[0][0]();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+  expect(counts).toEqual({ entryCount: 10, unreadCount: 3, savedCount: 4 });
+  expect(mocks.sink.pushError).toHaveBeenCalledWith(failure, "index-read");
 });

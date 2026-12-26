@@ -5,7 +5,10 @@ import useAbortController from "../../hooks/useAbortController";
 import { useEvents } from "../../hooks/useEvents";
 import useRelatedEntities from "../../hooks/useRelatedEntities";
 import useRouter from "../../hooks/useRouter";
+import { useIndexProblem } from "../../hooks/useIndexProblem";
+import { useIndexReadErrors } from "../../hooks/useIndexReadErrors";
 import { useIndexStatus } from "../../providers/IndexStatusContext";
+import { IndexNotice, ReadErrorNotice } from "../IndexNotice";
 import {
   isPartialAnnotation,
   type Ranked,
@@ -30,6 +33,10 @@ export function RelatedEntityList({
   refreshOnEmbeddingChange = false,
 }: RelatedEntityListProps) {
   const indexReady = useIndexStatus()?.state === "ready";
+  const problem = useIndexProblem("vectors");
+  const reportError = useIndexReadErrors();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const { selectEntity } = useRouter();
   const [abort, abortControllerRef] = useAbortController();
   const { queryByEntity } = useRelatedEntities(abortControllerRef);
@@ -68,12 +75,16 @@ export function RelatedEntityList({
 
       try {
         const results = await retriable_queryByEntity();
-        if (!signal.aborted) setEmbeddedEntities(results);
+        if (signal.aborted) return;
+        setEmbeddedEntities(results);
+        setFailed(false);
       } catch (error) {
-        if (!signal.aborted) Logger.getLogger("RelatedEntityList").warn(error);
+        if (signal.aborted) return;
+        setFailed(true);
+        reportError(error);
       }
     },
-    [abortControllerRef, queryByEntity]
+    [abortControllerRef, queryByEntity, reportError]
   );
 
   const handleSelectEntity = useCallback(
@@ -104,6 +115,9 @@ export function RelatedEntityList({
     requestRelatedEntities,
     entityId,
     indexReady,
+    // An index that has since been completed can hold more related items.
+    problem,
+    attempt,
     onEmbeddingsChanged,
     refreshOnEmbeddingChange,
   ]);
@@ -148,10 +162,20 @@ export function RelatedEntityList({
     });
   }, [onAnnotationReplaced]);
 
-  if (!indexReady || embeddedEntities.length === 0) return null;
+  if (problem && problem !== "incomplete")
+    return <IndexNotice problem={problem} />;
+  if (!indexReady || (!problem && !failed && embeddedEntities.length === 0))
+    return null;
 
   return (
     <div className={cx(className, css.RelatedEntityList)}>
+      {problem && <IndexNotice problem={problem} />}
+      {failed && (
+        <ReadErrorNotice
+          subject="related items"
+          onRetry={() => setAttempt((value) => value + 1)}
+        />
+      )}
       <List className={css.List}>
         {embeddedEntities.map((entity) => (
           <ListItem key={entity.id} className={css.ListEntity} disablePadding>

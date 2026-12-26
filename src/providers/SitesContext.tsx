@@ -5,6 +5,8 @@ export type SitesContextType = {
   sites: Site[];
   hasLoaded?: boolean;
   favoriteSites?: Site[];
+  /** The last read failed. `sites` holds the result of the read before it. */
+  failed?: boolean;
   refreshSites: () => Promise<void>;
 };
 

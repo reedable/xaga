@@ -1,9 +1,14 @@
+import { Typography } from "@mui/material";
 import { useId } from "react";
 import {
   COLLECTION_FILTERS,
   type CollectionFilter,
 } from "../../collectionFilter";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import {
+  useIndexProblem,
+  type IndexProblem,
+} from "../../hooks/useIndexProblem";
 import { useIndexStatus } from "../../providers/IndexStatusContext";
 import { useTags } from "../../providers/TagsContext";
 import SegmentedControl from "../SegmentedControl";
@@ -16,12 +21,21 @@ const labels: Record<CollectionFilter, string> = {
   all: "All",
 };
 
+/** What the problem means for the Sidebar. The open list explains the problem itself. */
+const indexNotes: Record<IndexProblem, string> = {
+  preparing: "Counts appear when the library index is ready.",
+  not_built: "Counts and filtering by Tag need the library index.",
+  failed: "Counts and filtering by Tag are unavailable.",
+  incomplete: "Counts and filter results are incomplete.",
+};
+
 /** The filter above All Items: which items to show, and by which tags or words. */
 export default function SidebarFilterPanel() {
   const id = useId();
   const { filter, setFilter, libraryFilter, setLibraryFilter } =
     useCollectionFilter();
   const { tags, deleting = [] } = useTags();
+  const problem = useIndexProblem("rows");
   const tagsAvailable = useIndexStatus()?.state === "ready";
 
   return (
@@ -56,6 +70,18 @@ export default function SidebarFilterPanel() {
           setLibraryFilter((current) => ({ ...current, text }))
         }
       />
+
+      {problem && (
+        <Typography
+          role="status"
+          data-testid="sidebar-index-note"
+          data-problem={problem}
+          variant="body2"
+          color="text.secondary"
+        >
+          {indexNotes[problem]}
+        </Typography>
+      )}
     </div>
   );
 }

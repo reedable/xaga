@@ -23,6 +23,7 @@ export function useSites(abortControllerRef: RefObject<AbortController>) {
         );
       } catch (reason) {
         setError(reason);
+        throw reason;
       } finally {
         setLoading(false);
       }
