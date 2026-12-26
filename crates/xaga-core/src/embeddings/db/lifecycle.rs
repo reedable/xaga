@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use super::*;
 
 impl EmbeddingsDb {
@@ -59,6 +61,7 @@ impl EmbeddingsDb {
         };
         let schema = table.schema().await?;
         let has_saved_column = schema.field_with_name("is_saved").is_ok();
+        let keep_from = Arc::new(table.version().await?.into());
 
         Ok(Self {
             tag_resolver: crate::tags::CachedResolver::new(library_dir),
@@ -68,6 +71,7 @@ impl EmbeddingsDb {
             has_saved_column,
             ownership: None,
             topic_scorer: Default::default(),
+            keep_from,
         })
     }
 
@@ -200,6 +204,7 @@ impl EmbeddingsDb {
                         )
                         .await?;
                 }
+                let keep_from = Arc::new(table.version().await?.into());
                 Ok(EmbeddingsDb {
                     tag_resolver: crate::tags::CachedResolver::new(library_dir),
                     _connection: connection,
@@ -208,12 +213,14 @@ impl EmbeddingsDb {
                     has_saved_column: true,
                     ownership: None,
                     topic_scorer: Default::default(),
+                    keep_from,
                 })
             }
             // First run: the table genuinely does not exist yet — create it empty.
             Err(lancedb::Error::TableNotFound { .. }) => {
                 create_empty_documents_table(&connection, &schema).await?;
                 let table = connection.open_table("documents").execute().await?;
+                let keep_from = Arc::new(table.version().await?.into());
                 Ok(EmbeddingsDb {
                     tag_resolver: crate::tags::CachedResolver::new(library_dir),
                     _connection: connection,
@@ -222,6 +229,7 @@ impl EmbeddingsDb {
                     has_saved_column: true,
                     ownership: None,
                     topic_scorer: Default::default(),
+                    keep_from,
                 })
             }
             // The table exists but failed to open. Surface the error — never recreate/overwrite,
@@ -240,6 +248,8 @@ impl EmbeddingsDb {
         self.ensure_owned()?;
         create_empty_documents_table(&self._connection, &self.schema).await?;
         self.table = self._connection.open_table("documents").execute().await?;
+        self.keep_from
+            .store(self.table.version().await?, Ordering::Relaxed);
         // The Topic vectors went with the table; each Topic's embedding adds it back.
         let mut scorer = self
             .topic_scorer
@@ -361,11 +371,18 @@ impl EmbeddingsDb {
         }
     }
 
-    /// Compacts small fragment files and prunes all old versions.
+    /// Compacts small fragment files and deletes the versions from before the previous
+    /// compaction, or from before the index was opened.
+    ///
+    /// The files that this compaction replaces stay until the next one, so a read that is
+    /// using them finishes, here or in another process. Versions are selected by number:
+    /// their age says when they were created, not when they stopped being the latest.
+    ///
     /// Call this after bulk ingestion to keep the on-disk layout tidy and
     /// prevent Lance's auto-cleanup from blocking the next write.
     pub(crate) async fn compact(&self) -> Result<(), EmbeddingsError> {
-        use lancedb::table::optimize::{CompactionOptions, Duration, OptimizeAction};
+        use lance::dataset::cleanup::CleanupPolicy;
+        use lancedb::table::optimize::{CompactionOptions, OptimizeAction};
 
         log::info!("EmbeddingsDb::compact: compacting fragments");
         self.ensure_owned()?;
@@ -377,22 +394,27 @@ impl EmbeddingsDb {
             .await
             .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
 
-        log::info!("EmbeddingsDb::compact: pruning old versions");
+        let keep_from = self.keep_from.load(Ordering::Relaxed);
+        log::info!("EmbeddingsDb::compact: pruning versions before {keep_from}");
         self.ensure_owned()?;
-        self.table
-            .optimize(OptimizeAction::Prune {
-                older_than: Some(Duration::zero()),
-                delete_unverified: Some(true),
-                error_if_tagged_old_versions: Some(false),
+        let compacted = rows::snapshot(&self.table).await?;
+        compacted
+            .cleanup_with_policy(CleanupPolicy {
+                before_version: Some(keep_from),
+                delete_unverified: true,
+                error_if_tagged_old_versions: false,
+                ..Default::default()
             })
             .await
             .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
+        self.keep_from
+            .store(compacted.version().version, Ordering::Relaxed);
 
         log::info!("EmbeddingsDb::compact: done");
 
         // Moves this handle and its clones, including the app's, to the compacted version, so
-        // a read that does not refresh first cannot start on a pruned one. A read that has
-        // already started keeps its version, and fails if it still needs a pruned file.
+        // a read that does not refresh first also starts on a version that the next compaction
+        // keeps.
         self.reload().await?;
         log::info!("EmbeddingsDb::compact: read handle reloaded to compacted version");
         Ok(())

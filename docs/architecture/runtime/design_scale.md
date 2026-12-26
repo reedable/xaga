@@ -661,17 +661,39 @@ The table gives the medians of two runs with four readers and the writer.
 - **Contention:** connections of their own gave the readers no clear gain. Without the
   writer, a refresh took 0.3 ms and related items took 7.3 s both ways.
 - **Freshness:** after its refresh, no read was behind the last finished commit.
-- **Failed reads:** compaction deleted files that slow reads were still using. With four
-  readers, 9 of 60 related-items reads and 2 of 57 reads of all Saved rows failed, in four
-  runs with one compaction each. With one reader on the shared handle, 5 of 13 of these
-  reads failed during six compactions. No faster read failed.
 - **Compaction:** the first one rewrote the fixture's 20 fragments and took 27 to 34 s with
   four readers. With one reader, the median of six was 0.15 s.
 
-Reads and writes never paused, so failures are less frequent in normal use. Replacing a row
-deletes it and then inserts it, in two commits. None of 54 lookups of these rows found one
-missing, which is too few to rule it out. The figures exclude IPC, rendering, a cold file
-cache, and embedding.
+Replacing a row deletes it and then inserts it, in two commits. None of 54 lookups of these
+rows found one missing, which is too few to rule it out. The figures exclude IPC, rendering,
+a cold file cache, and embedding.
+
+### Reads during compaction
+
+Compaction used to delete every older version at once, including files that a slow read was
+still using. It now [keeps them until the next compaction](index_access.md#freshness). Both
+rules ran on copies of the same fixture on December 26, 2026, at a load average of 12 to 18.
+Each has three runs of about a minute: one reader on the shared handle, four on the shared
+handle, and four with their own connections.
+
+|                               | Deleted at once | Kept until the next compaction |
+| ----------------------------- | --------------: | -----------------------------: |
+| Compactions                   |              21 |                             21 |
+| Failed related-items reads    |        29 of 81 |                        0 of 76 |
+| Failed reads of all Saved     |         6 of 77 |                        0 of 76 |
+| Failed reads of unread IDs    |         1 of 78 |                        0 of 76 |
+| Index on disk when opened     |        3.15 GiB |                       3.15 GiB |
+| Largest index on disk         |        6.21 GiB |                       6.26 GiB |
+| Median refresh, one reader    |         0.24 ms |                        0.32 ms |
+| Median compaction, one reader |           61 ms |                          84 ms |
+
+- **Failed reads:** reads and writes never paused, so failures were less frequent in normal
+  use. A read that is still running when a second compaction finishes can still fail.
+- **Disk:** both rules peak while the first compaction rewrites the whole fixture. The
+  replaced files then stay until the next compaction, instead of being deleted at once.
+- **Read times** do not compare between the rules with four readers, because a failed read
+  leaves more of the machine to the others. With one reader, the median times of related
+  items and of all Saved rows differed by less than 5%.
 
 ## Library filter
 

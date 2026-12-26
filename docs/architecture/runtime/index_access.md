@@ -38,9 +38,14 @@ with, and a refresh moves the handle and its clones forward, never back. The app
 shares the service's handle instead of opening one for each read, which was
 [no faster](design_scale.md#reads-while-the-index-changes).
 
-Compaction deletes the files of every older version. A query that is still running on one
-of those versions fails with a LanceDB “Not found” error, on a shared handle or its own
-connection. A new read succeeds.
+Compaction replaces small files, but keeps the replaced ones until the next compaction. It
+deletes only the versions from before the previous compaction, or from before the index was
+opened for writing if it is the first. A query therefore finishes when one compaction runs
+during it, in any Xaga process. One that is still running when a second compaction finishes
+can fail with a LanceDB “Not found” error. A new read succeeds.
+
+Until the next compaction, the index also takes the disk space of the replaced files, and
+they still hold the text of deleted items.
 
 ## Index status
 
