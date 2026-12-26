@@ -235,11 +235,6 @@ async fn scanned_feed_counts(db: &EmbeddingsDb) -> HashMap<String, TopicCounts> 
     counts
 }
 
-async fn narrow_topic_counts(db: &EmbeddingsDb) -> HashMap<String, TopicCounts> {
-    let kinds = filter::kind_in(&[Kind::Entry, Kind::Annotation]);
-    count_by(db, "topics", kinds.and(filter::in_some_topic())).await
-}
-
 async fn state_ids(db: &EmbeddingsDb) -> FeedStateIds {
     let (unread, saved) = tokio::try_join!(db.unread_ids(), db.saved_ids()).unwrap();
     FeedStateIds {
@@ -282,7 +277,19 @@ async fn counts_from_row_membership_equal_the_listed_counts() {
 
     let topics = topic_counts(&db).await.unwrap();
     assert_eq!(topics.len(), scale.topics);
-    assert_eq!(narrow_topic_counts(&db).await, topics);
+    for (id, counts) in topics {
+        let members = filter::in_topic(&id);
+        let unread = filter::kind(Kind::Entry).and(filter::is_unread(true));
+        assert_eq!(counts.entry_count, count(&db, members.clone()).await);
+        assert_eq!(
+            counts.unread_count,
+            count(&db, members.clone().and(unread)).await
+        );
+        assert_eq!(
+            counts.saved_count,
+            count(&db, members.and(db.saved(None))).await
+        );
+    }
 }
 
 /// Runs `read` for each round and prints every time in milliseconds, with the size of
@@ -462,13 +469,6 @@ async fn collection_counts_at_design_scale() {
         "topic-counts" => {
             time(label, rounds, || async {
                 let counts = topic_counts(db).await.unwrap();
-                counts.values().map(|topic| topic.entry_count).sum()
-            })
-            .await
-        }
-        "topic-row-counts" => {
-            time(label, rounds, || async {
-                let counts = narrow_topic_counts(db).await;
                 counts.values().map(|topic| topic.entry_count).sum()
             })
             .await
