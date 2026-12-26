@@ -8,6 +8,7 @@ use crate::{
     domain::TagValues,
     fs::WalkOutcome,
     library_writer::{BookmarkOutcome, LibraryWriter, Tier as WriteTier},
+    saved::entry_is_saved,
     tags::{EntryTagChange, Tag, Tags, TagsError},
     types::Entry,
     util::{is_web_url, normalize_url, url_hash12},
@@ -23,6 +24,8 @@ pub enum BookmarksError {
     Tags(#[from] TagsError),
     #[error("no article has the exported tag")]
     NoTaggedArticles,
+    #[error("no article is Saved")]
+    NoSavedArticles,
     #[error("some article files could not be read for the export")]
     ExportIncomplete,
 }
@@ -35,6 +38,7 @@ impl BookmarksError {
         BookmarksError::Io(_) => "bookmark:io",
         BookmarksError::InvalidUrl(_) => "bookmark:invalid-url",
         BookmarksError::NoTaggedArticles => "bookmark:no-tagged-articles",
+        BookmarksError::NoSavedArticles => "bookmark:no-saved-articles",
         BookmarksError::ExportIncomplete => "bookmark:export-incomplete",
     }
 
@@ -47,8 +51,11 @@ impl BookmarksError {
             BookmarksError::NoTaggedArticles => {
                 "No articles have this tag, so no file was saved. Annotations with the tag can’t be exported."
             }
+            BookmarksError::NoSavedArticles => {
+                "No articles are Saved, so no file was saved. An article is Saved when it has a bookmark, tag, comment, or annotation."
+            }
             BookmarksError::ExportIncomplete => {
-                "The file was saved, but Xaga couldn’t read some articles. Any of them with this tag are missing from the file."
+                "The file was saved, but Xaga couldn’t read some articles. Any of them that belong in the file are missing from it."
             }
         }
     }
@@ -365,59 +372,50 @@ async fn tag_ids(
     Ok(ids)
 }
 
-/// Exports all bookmarked entries as a Netscape bookmark file to `dest_path`.
-pub async fn export_bookmarks(library_dir: &Path, dest_path: &Path) -> Result<(), BookmarksError> {
-    export_bookmarks_with_writer(library_dir, dest_path, None).await
+/// The articles and stored PDFs that an export includes. Those in Trash never are.
+pub enum ExportedArticles {
+    /// Every Saved article, as `crate::saved::entry_is_saved` defines it.
+    Saved,
+    /// Every article that has the Tag with this ID directly.
+    Tagged(String),
 }
 
-pub async fn export_bookmarks_with_writer(
-    library_dir: &Path,
-    dest_path: &Path,
-    writer: Option<&LibraryWriter>,
-) -> Result<(), BookmarksError> {
-    let mut entries: Vec<Entry> = Vec::new();
-
-    super::walk::for_each_entry(library_dir, |(entry, _)| entries.push(entry), writer).await;
-
-    entries.retain(|e| e.color.is_some());
-    let bookmarks: Vec<_> = entries
-        .into_iter()
-        .map(|entry| Bookmark {
-            added_at: Some(rfc3339_to_unix(&entry.created_at).unwrap_or(0)),
-            entry,
-            tags: Vec::new(),
-        })
-        .collect();
-
-    tokio::fs::write(dest_path, render(&bookmarks).as_bytes()).await?;
-    Ok(())
-}
-
-/// Exports every article that has the Tag `tag_id` directly to `dest_path`, with all of
-/// its tags. Reads the saved files, so the result does not depend on the index.
+/// Exports `articles` to `dest_path`, each with all of its tags. Reads the saved files, so
+/// the result does not depend on the index.
 ///
-/// Writes no file when no article has the Tag. When some files cannot be read, writes the
-/// others and returns [`BookmarksError::ExportIncomplete`].
-pub async fn export_tagged_articles(
+/// Writes no file when there is no article to export. When some files cannot be read,
+/// writes the others and returns [`BookmarksError::ExportIncomplete`].
+pub async fn export_articles(
     library_dir: &Path,
-    tag_id: &str,
+    articles: &ExportedArticles,
     dest_path: &Path,
     writer: Option<&LibraryWriter>,
 ) -> Result<(), BookmarksError> {
     let registry = Tags::read(library_dir).await?;
     let before = registry.resolver();
-    let selected = registry
-        .snapshot()
-        .selected(tag_id)
-        .ok_or_else(|| TagsError::Invalid("unknown tag ID".into()))?
-        .id
-        .clone();
+    let selected = match articles {
+        ExportedArticles::Saved => None,
+        ExportedArticles::Tagged(id) => Some(
+            registry
+                .snapshot()
+                .selected(id)
+                .ok_or_else(|| TagsError::Invalid("unknown tag ID".into()))?
+                .id
+                .clone(),
+        ),
+    };
 
     let mut entries: Vec<Entry> = Vec::new();
     let mut complete = true;
     let outcome = super::walk::for_each_entry(
         library_dir,
         |(entry, _)| {
+            let Some(selected) = &selected else {
+                if entry_is_saved(&entry) {
+                    entries.push(entry);
+                }
+                return;
+            };
             // The walk leaves the IDs unknown when it cannot read the registry.
             let TagValues::Known(ids) = &entry.tag_ids else {
                 complete = false;
@@ -426,10 +424,10 @@ pub async fn export_tagged_articles(
             // A rename or merge can retire a name after the walk reads it from the file and
             // before the walk looks it up, so names also count as they did at the start.
             let labels = entry.tags.as_deref().unwrap_or_default();
-            if ids.contains(&selected)
+            if ids.contains(selected)
                 || labels
                     .iter()
-                    .any(|label| before.lookup(label) == Some(Some(&selected)))
+                    .any(|label| before.lookup(label) == Some(Some(selected)))
             {
                 entries.push(entry);
             }
@@ -480,7 +478,10 @@ pub async fn export_tagged_articles(
 
     if bookmarks.is_empty() {
         return Err(if complete {
-            BookmarksError::NoTaggedArticles
+            match articles {
+                ExportedArticles::Saved => BookmarksError::NoSavedArticles,
+                ExportedArticles::Tagged(_) => BookmarksError::NoTaggedArticles,
+            }
         } else {
             std::io::Error::other("article files could not be read").into()
         });
@@ -551,7 +552,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn imports_only_the_colors_in_the_file_and_exports_marked_articles() {
+    async fn imports_only_the_colors_in_the_file() {
         let dir = tempfile::tempdir().unwrap();
         let lock = crate::library::acquire_lock(dir.path()).unwrap();
         let writer = LibraryWriter::start(dir.path().to_owned(), lock);
@@ -564,11 +565,6 @@ mod tests {
             .map(|entry| entry.color.as_deref())
             .collect();
         assert_eq!(colors, [None, Some("green")]);
-        let exported = dir.path().join("bookmarks.html");
-        export_bookmarks(dir.path(), &exported).await.unwrap();
-        let html = tokio::fs::read_to_string(exported).await.unwrap();
-        assert_eq!(parse(&html).len(), 1);
-        assert!(html.contains("COLOR=\"green\""));
         // A colorless import keeps the color of an existing Entry.
         let result = import_bookmarks(
             &writer,
@@ -653,8 +649,16 @@ mod tests {
         }
 
         async fn export(&self, tag_id: &str) -> Result<String, BookmarksError> {
+            self.export_articles(ExportedArticles::Tagged(tag_id.into()))
+                .await
+        }
+
+        async fn export_articles(
+            &self,
+            articles: ExportedArticles,
+        ) -> Result<String, BookmarksError> {
             let path = self.dir.path().join("export.html");
-            let result = export_tagged_articles(self.dir.path(), tag_id, &path, None).await;
+            let result = export_articles(self.dir.path(), &articles, &path, None).await;
             match result {
                 Ok(()) => Ok(std::fs::read_to_string(path).unwrap()),
                 Err(error) => Err(error),
@@ -787,6 +791,126 @@ mod tests {
         assert_eq!(one.color, None);
         source.writer.shutdown().await;
         target.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn saved_articles_move_to_another_library() {
+        let url = |name: &str| format!("https://example.org/{name}");
+        let id = |name: &str| url_hash12(&url(name));
+        let source = Library::open();
+        source
+            .import(
+                "<DL><DT><A HREF='https://example.org/color' COLOR='green'>Color</A>
+                 <DT><A HREF='https://example.org/tag' TAGS='research,later'>Tag</A>
+                 <DT><A HREF='https://example.org/comment'>Comment</A>
+                 <DT><A HREF='https://example.org/annotation'>Annotation</A>
+                 <DT><A HREF='https://example.org/unsaved'>Unsaved</A>
+                 <DT><A HREF='https://example.org/trashed' COLOR='red' TAGS='research'>Trashed</A>
+                 </DL>",
+            )
+            .await;
+        let writer = &source.writer;
+        writer
+            .set_article_note(
+                WriteTier::Interactive,
+                id("comment"),
+                Some("My comment".into()),
+            )
+            .await
+            .unwrap();
+        for annotation_id in ["0123456789ab", "0123456789ac"] {
+            let annotation = crate::domain::Annotation {
+                id: annotation_id.into(),
+                title: "Passage".into(),
+                reference: id("annotation"),
+                text: vec!["Passage".into()],
+                occurrence: vec![0],
+                color: "yellow".into(),
+                content: "My annotation".into(),
+                created_at: "2026-01-01T00:00:00Z".into(),
+                tag_ids: Default::default(),
+                tags: Vec::new(),
+            };
+            writer
+                .add_annotation(WriteTier::Interactive, id("annotation"), annotation)
+                .await
+                .unwrap();
+        }
+        for (name, color) in [("paper.pdf", Some("blue")), ("unsaved.pdf", None)] {
+            writer
+                .save_pdf(url(name), Some(b"%PDF-valid".to_vec()))
+                .await
+                .unwrap();
+            let color = color.map(str::to_owned);
+            writer
+                .set_entry_color(WriteTier::Interactive, id(name), color)
+                .await
+                .unwrap();
+        }
+        writer.move_article(id("trashed"), true).await.unwrap();
+
+        let html = source
+            .export_articles(ExportedArticles::Saved)
+            .await
+            .unwrap();
+        let mut exported: Vec<_> = parse(&html).into_iter().map(|b| b.entry.url).collect();
+        exported.sort();
+        let expected = ["annotation", "color", "comment", "paper.pdf", "tag"];
+        assert_eq!(exported, expected.map(url));
+        for absent in ["My comment", "My annotation", "Passage"] {
+            assert!(!html.contains(absent), "{absent} in {html}");
+        }
+
+        let target = Library::open();
+        let result = target.import(&html).await;
+        assert!(result.failed.is_empty());
+        assert_eq!(result.added.len(), 5);
+        let tag = target.entry(&url("tag")).await;
+        assert_eq!(tag.tags, known(&["research", "later"]));
+        let color = target.entry(&url("color")).await;
+        assert_eq!(color.color.as_deref(), Some("green"));
+        // A comment or annotation does not arrive, so it no longer makes the article Saved.
+        let html = target
+            .export_articles(ExportedArticles::Saved)
+            .await
+            .unwrap();
+        let mut again: Vec<_> = parse(&html).into_iter().map(|b| b.entry.url).collect();
+        again.sort();
+        assert_eq!(again, ["color", "paper.pdf", "tag"].map(url));
+        source.writer.shutdown().await;
+        target.writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_saved_export_reports_what_it_could_not_include() {
+        let library = Library::open();
+        let export = library.dir.path().join("export.html");
+        let saved = async || library.export_articles(ExportedArticles::Saved).await;
+        library
+            .import("<DL><DT><A HREF='https://example.org/plain'>Plain</A></DL>")
+            .await;
+        assert!(matches!(
+            saved().await,
+            Err(BookmarksError::NoSavedArticles)
+        ));
+        assert!(!export.exists());
+
+        let broken = crate::library::entry_path(library.dir.path(), "0123456789ab");
+        std::fs::create_dir_all(broken.parent().unwrap()).unwrap();
+        std::fs::write(&broken, "---\ntitle: [unclosed\n---\n").unwrap();
+        assert!(matches!(saved().await, Err(BookmarksError::Io(_))));
+        assert!(!export.exists());
+
+        library
+            .import("<DL><DT><A HREF='https://example.org/a' COLOR='red'>Kept</A></DL>")
+            .await;
+        assert!(matches!(
+            saved().await,
+            Err(BookmarksError::ExportIncomplete)
+        ));
+        let html = std::fs::read_to_string(&export).unwrap();
+        assert!(html.contains("Kept") && !html.contains("Plain"), "{html}");
+        library.writer.shutdown().await;
     }
 
     #[tokio::test]

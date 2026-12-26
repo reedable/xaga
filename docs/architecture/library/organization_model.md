@@ -274,8 +274,10 @@ recoloring, and removal update the indicator while preserving open-list membersh
 under the [ListView contract](../interface/list_view.md). Annotation presentation is unchanged.
 
 [Exporting a Tag](tags.md#tags-in-bookmark-files) includes its articles whether
-or not they have a color. Every color-marked Entry is eligible for bookmark
-export, including formats unable to carry color. Saved includes marked articles,
+or not they have a color. **Export Saved Articles…** includes every article and stored
+PDF that the [Saved rule](#saved) accepts, read from the Entry files, and leaves out
+Trash. The file carries color and the article's own tags, but no comment or annotation,
+so an article Saved only for one of those is not Saved where it is imported. Saved includes marked articles,
 stored PDFs, and annotations. Article marking uses swatch interaction without
 comment input; whole-article comments are stored independently in optional Entry
 frontmatter `note`. A missing field means no comment. Setting a nonempty comment

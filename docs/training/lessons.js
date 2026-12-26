@@ -554,6 +554,88 @@ const TRAINING = {
         ],
       },
       {
+        id: "moving-articles",
+        level: "Applied",
+        title: "Move articles to another library",
+        objective:
+          "Tell which articles an export includes and what does not arrive with them.",
+        paragraphs: [
+          "Xaga moves articles between libraries with a bookmarks file, the format that web browsers use. File → Export Saved Articles… includes every Saved article and stored PDF: those with a bookmark color, a tag, a comment, or an annotation. Export Articles…, in a tag’s menu, includes only the articles that have that tag themselves. A tag on an annotation does not count. Neither export includes articles in Trash.",
+          "For each article, the file holds the address, title, summary, dates, bookmark color, and all of its tags. It does not hold comments, annotations, or an annotation’s tags. It holds links rather than article text, images, or PDF files, so the other library loads each article from its website.",
+          "File → Import Bookmarks… adds the articles to the open library and lists them under Imported. An article that was Saved only for its comment or annotation arrives without it, so it is not Saved there and a later export of Saved articles leaves it out. The same is true of articles from another app that arrive without a tag or color. A comma separates tags in the file, so a tag named “Smith, J” arrives as “Smith” and “J”.",
+        ],
+        example:
+          "You export the Saved articles of a library that has three: one with a Green bookmark, one with a tag named Research, and one with only a comment. All three arrive under Imported in the other library. The first two are Saved there. The third is not, because its comment stayed behind.",
+        questions: [
+          {
+            prompt:
+              "An article has no bookmark, tags, or comment, but one of its annotations has the tag Research. Which export includes the article?",
+            answers: [
+              {
+                text: "Export Saved Articles…, but not exporting the Research tag.",
+                feedback:
+                  "The annotation makes the article Saved. Exporting a tag includes only articles that have the tag themselves.",
+                correct: true,
+              },
+              {
+                text: "Both exports.",
+                feedback:
+                  "The tag belongs to the annotation, not the article, so exporting Research leaves the article out.",
+                correct: false,
+              },
+              {
+                text: "Neither export, because the article has no bookmark.",
+                feedback:
+                  "A bookmark is only one of the four reasons an article is Saved. An annotation is enough.",
+                correct: false,
+              },
+            ],
+          },
+          {
+            prompt:
+              "An article is Saved only because it has a comment. You export the Saved articles and import the file into an empty library. What do you find there?",
+            answers: [
+              {
+                text: "The article is under Imported, without its comment, and is not Saved.",
+                feedback:
+                  "The file does not carry comments. Tag, bookmark, comment on, or annotate the article to make it Saved there.",
+                correct: true,
+              },
+              {
+                text: "The article is Saved, with its comment.",
+                feedback:
+                  "The file holds the article’s address, title, summary, dates, color, and tags, but not its comment.",
+                correct: false,
+              },
+              {
+                text: "The article is missing, because the export left it out.",
+                feedback:
+                  "The export includes every Saved article, and a comment makes an article Saved. Only the comment stays behind.",
+                correct: false,
+              },
+            ],
+          },
+        ],
+        references: [
+          {
+            title: "Move articles to another library",
+            path: "../user_guide.md#move-articles-to-another-library",
+          },
+          {
+            title: "Saved",
+            path: "../architecture/library/organization_model.md#saved",
+          },
+          {
+            title: "Tags in bookmark files",
+            path: "../architecture/library/tags.md#tags-in-bookmark-files",
+          },
+          {
+            title: "Bookmark file format",
+            path: "../../crates/xaga-core/src/persistence/bookmarks.rs",
+          },
+        ],
+      },
+      {
         id: "capabilities",
         level: "Applied",
         title: "Read-only mode is different from unavailable search",

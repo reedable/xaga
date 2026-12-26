@@ -429,29 +429,40 @@ If the tag has a favorite, the confirmation says so, and the favorite stays as
 **Favorite Unavailable** until you choose **Remove from Favorites**. Merging two tags
 keeps one favorite, for the remaining tag.
 
-### Move tagged articles to another library
+### Move articles to another library
 
-You can export the articles that have a tag and import them into another library:
+You can export articles to a file and import them into another library:
 
-1. Open the tag, click the **Edit** button above the list, and click **Export
-   Articles…**. You can also right-click the tag in the sidebar.
+1. Choose which articles to export:
+   - For every Saved article, choose **File → Export Saved Articles…**. An article or
+     stored PDF is Saved when it has a bookmark, tag, comment, or annotation.
+   - For the articles with one tag, open the tag, click the **Edit** button above the
+     list, and click **Export Articles…**. You can also right-click the tag in the
+     sidebar.
 2. Choose where to save the file.
 3. Open the other library and choose **File → Import Bookmarks…**. Select the file.
 
 Xaga saves a bookmarks file, the format that web browsers use. It holds each article’s
 address, title, summary, dates, bookmark color, and tags. It includes **all** the
-tags of each article, not only the one you exported, so check them before you share
-the file.
+tags of each article, even when you export only one tag, so check them before you
+share the file.
 
 The file does not hold:
 
 - Article text, images, or PDF files. The other library loads each article from its
   website when you open it.
-- Comments and annotations. A tag on an annotation does not export its article.
+- Comments and annotations. An article that is Saved only because it has one arrives
+  without it. The other library lists the article under **Imported**, but it is not
+  Saved there, so exporting the Saved articles of that library leaves it out.
+- The tags of an annotation. An article arrives only with its own tags, and exporting
+  a tag leaves out an article when only its annotation has the tag.
 - Whether you have read the article. New articles arrive marked as read.
 
 Articles in **Trash** are not exported. If Xaga says that some articles couldn’t be
-read, the file was saved without them.
+read, the file was saved without them. If there is nothing to export, Xaga tells you
+and saves no file.
+
+You can export from a read-only library, and while the index is off or being rebuilt.
 
 When you import, Xaga uses the tags you already have and creates the others. An
 article that is already in the library gains the tags in the file and keeps its other
@@ -467,8 +478,9 @@ latest import comes first, under the day you made it. An article that you import
 moves to the latest import and is listed once. Moving an article to **Trash** removes it
 from **Imported**, and restoring it lists it again.
 
-Importing an article does not make it **Saved**. Tag, bookmark, or annotate the ones you
-want to find there. Articles that you imported before Xaga 0.34 are not listed, and keep
+Importing an article does not make it **Saved** unless the file has a tag or bookmark
+color for it. Until you tag, bookmark, comment on, or annotate an article that arrived
+without them, **Export Saved Articles…** leaves it out. Articles that you imported before Xaga 0.34 are not listed, and keep
 the Blue bookmark that Xaga gave them.
 
 You can also import a bookmarks file from another app. Xaga reads tags that Firefox
@@ -597,7 +609,7 @@ list for that. The **Edit** button also offers every other action on the open
 collection, so it remains available when the sidebar is hidden. The **Edit**
 button for a tag is available when exactly one tag is open. Choose **Edit Tag…**
 on a tag to rename, merge, or delete it, or to
-[export its articles](#move-tagged-articles-to-another-library). Opening a tag favorite selects only
+[export its articles](#move-articles-to-another-library). Opening a tag favorite selects only
 that tag. In a read-only library you can open a tag
 favorite but not change it. The edit form shows the current
 favorite location. Choose another location and save to move the favorite, or
