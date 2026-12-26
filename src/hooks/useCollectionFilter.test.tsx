@@ -6,15 +6,15 @@ import { CollectionFilterProvider } from "../providers/CollectionFilterProvider"
 import { useCollectionFilter } from "./useCollectionFilter";
 
 const mocks = vi.hoisted(() => ({
-  startup: "available",
+  index: "ready",
   setCollectionFilterMenu: vi.fn(),
   onCollectionFilterSelected: vi.fn(),
   pushError: vi.fn(),
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => mocks }));
 vi.mock("./useErrorSink", () => ({ useErrorSink: () => mocks }));
-vi.mock("./useEmbeddingStartupState", () => ({
-  useEmbeddingStartupState: () => mocks.startup,
+vi.mock("../providers/IndexStatusContext", () => ({
+  useIndexStatus: () => ({ state: mocks.index }),
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -39,7 +39,7 @@ const render = () =>
   );
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.startup = "available";
+  mocks.index = "ready";
   stop = vi.fn();
   mocks.setCollectionFilterMenu.mockResolvedValue(undefined);
   mocks.onCollectionFilterSelected.mockImplementation(async (callback) => {
@@ -69,10 +69,10 @@ it("starts at All and keeps the View menu and the UI on the same option", async 
   expect(stop).toHaveBeenCalledOnce();
 });
 
-it.each(["disabled", "initializing"])(
+it.each(["off", "preparing", "not_built", "failed"])(
   "filters without a count while the index is %s",
-  async (startup) => {
-    mocks.startup = startup;
+  async (index) => {
+    mocks.index = index;
     await render();
     await act(async () => current.setFilter("unread"));
     expect(current).toMatchObject({ filter: "unread", countKind: null });

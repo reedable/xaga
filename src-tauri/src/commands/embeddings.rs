@@ -3,8 +3,9 @@ use xaga_core::query::entities::{self, EmbeddedEntitySource};
 use xaga_core::types::{EmbeddedEntity, EmbeddedEntry, Topic};
 
 use super::parse_entity_filter;
+use crate::AppState;
 use crate::error::AppError;
-use crate::{AppState, get_bookmarked_ids, get_feed_state_ids};
+use crate::library_index::read_feed_state_ids;
 
 #[tauri::command]
 pub async fn search_by_entity(
@@ -15,11 +16,10 @@ pub async fn search_by_entity(
     limit: Option<usize>,
     state: State<'_, AppState>,
 ) -> Result<Vec<EmbeddedEntry>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
-    let library = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
+    let db = state.open_index().await?;
     let result = entities::list_embedded_entities(
-        &library,
+        &db,
         EmbeddedEntitySource::RelatedTo {
             id,
             limit,
@@ -46,14 +46,13 @@ pub async fn search_by_text(
     limit: Option<usize>,
     state: State<'_, AppState>,
 ) -> Result<Vec<EmbeddedEntity>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
     let library = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
 
+    let db = state.open_index().await?;
     let vector = embed_search_text(&state, String::new(), text).await?;
-
     let entries = entities::list_embedded_entities(
-        &library,
+        &db,
         EmbeddedEntitySource::RelatedToVector {
             vector,
             limit,
@@ -65,7 +64,7 @@ pub async fn search_by_text(
     .await
     .map_err(AppError::from)?;
 
-    let (ids, bookmarked) = tokio::join!(get_feed_state_ids(&state), get_bookmarked_ids(&state));
+    let (ids, bookmarked) = tokio::join!(read_feed_state_ids(Some(&db)), db.get_bookmarked_ids());
     let result = entities::enrich_embedded(&library, entries, &ids?, &bookmarked?).await;
     log::debug!("search_by_text: ok ({} entries)", result.len());
     Ok(result)
@@ -77,10 +76,10 @@ pub async fn search_similar_topics(
     summary: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<Topic>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
     let library = state.library_path();
+    let db = state.open_index().await?;
     let vector = embed_search_text(&state, title, summary).await?;
-    Ok(entities::search_similar_topics(&library, vector).await?)
+    Ok(entities::search_similar_topics(&library, &db, vector).await?)
 }
 
 async fn embed_search_text(

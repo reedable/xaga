@@ -54,9 +54,10 @@ attempt the download.
 Choose **Turn Off Indexing** to decline for this library. In a read-only
 session, **Not Now** dismisses the prompt for the session and keeps the saved
 preference. To offer the download again, turn on **Index documents** in
-**Settings → General**. Semantic search, related items, and the Topic sort
-**Most Relevant** become available after installation and initialization
-succeed. During setup, Xaga shows download bytes when available,
+**Settings → General**. Text Search becomes available after installation and
+initialization succeed. If this library already has an index, its lists, counts,
+Sites, Tags, related items, and Topics work without the model. Changes you save
+reach the index after the model is installed. During setup, Xaga shows download bytes when available,
 then reports verification and installation separately. If setup fails, open
 **Details** for the reported error. **Download Diagnostics** opens the recent
 download record when one is available. A download failure or account-lock conflict
@@ -84,7 +85,8 @@ reconciles its index from the library when you turn indexing back on.
 The index is a copy of what your library files contain, arranged for fast lists,
 counts, and search. Rebuild it if:
 
-- Xaga says that embedding features are unavailable, and restarting does not help.
+- Xaga says that it couldn’t start Text Search or index updates, and restarting does
+  not help.
 - Lists, counts, Topics, or search results are wrong or missing saved articles.
 
 Choose **Settings → General → Rebuild Index…**. Xaga first says about how long the
@@ -102,8 +104,9 @@ images, PDFs, or reading history. You can keep reading and saving. The new index
 includes the changes you save.
 
 **Settings → General** shows how much is done. If you quit Xaga, it completes the index
-the next time you open the library with write access. If the rebuild fails, choose
-**Rebuild Index…** again.
+the next time you open the library with write access, and shows its progress again. If
+the rebuild fails, choose **Rebuild Index…** again. The first time Xaga indexes a library,
+it shows the same progress.
 
 You can't rebuild the index of a read-only library, while **Index documents** is off,
 or without the search model.

@@ -78,6 +78,7 @@ const mocks = vi.hoisted(() => {
     scrollIntoView: vi.fn(({ done }: { done?: () => void }) => done?.()),
     tagEntries: vi.fn(),
     embeddingState: "unavailable",
+    indexState: "failed",
     tagContext: {
       tags: [
         { id: "tag-a", title: "Research", __kind: "tag" as const },
@@ -109,6 +110,9 @@ const mocks = vi.hoisted(() => {
     favoriteHierarchy: [] as ResolvedFavoriteNode[],
   };
 });
+vi.mock("../../providers/IndexStatusContext", () => ({
+  useIndexStatus: () => ({ state: mocks.indexState }),
+}));
 vi.mock("../../hooks/useEmbeddingStartupState", () => ({
   useEmbeddingStartupState: () => mocks.embeddingState,
 }));
@@ -302,6 +306,7 @@ async function selectFilter(filter: CollectionFilter) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.embeddingState = "unavailable";
+  mocks.indexState = "failed";
   article = {
     __kind: "entry",
     id: "article",
@@ -1260,6 +1265,7 @@ it.each([
   ["indexing on", "available"],
 ])("has no Filter items control with %s", async (_name, state) => {
   mocks.embeddingState = state;
+  mocks.indexState = state === "disabled" ? "off" : "ready";
   mocks.entries.listAllEntities.mockResolvedValue([article]);
   await render({ shortcutId: ALL_ENTITIES.id, filter: "all" });
   expectNoListFilter();
@@ -1271,6 +1277,7 @@ it.each([
 
 it("discards a superseded collection result after navigating to another collection", async () => {
   mocks.embeddingState = "available";
+  mocks.indexState = "ready";
   const other = { ...article, id: "other", title: "Other", tagIds: ["tag-a"] };
   mocks.feeds.feeds = [
     {
@@ -1358,7 +1365,7 @@ it("keeps a live Topic list and its sort when similarity ranking becomes availab
   mocks.topics.topics = [topic];
   mocks.topics.listTopicEntities.mockResolvedValue([article]);
   const scope = { topicId: topic.id, filter: "all" as const };
-  mocks.embeddingState = "missing";
+  mocks.indexState = "not_built";
   await render(scope);
   expect(mocks.topics.listTopicEntities).toHaveBeenCalledExactlyOnceWith(
     topic.id,
@@ -1367,10 +1374,10 @@ it("keeps a live Topic list and its sort when similarity ranking becomes availab
   );
   const firstRow = rows()[0];
 
-  mocks.embeddingState = "initializing";
+  mocks.indexState = "preparing";
   await render(scope);
   expect(rows()[0]).toBe(firstRow);
-  mocks.embeddingState = "available";
+  mocks.indexState = "ready";
   await render(scope);
   expect(rows()[0]).toBe(firstRow);
   expect(mocks.topics.listTopicEntities).toHaveBeenCalledTimes(1);

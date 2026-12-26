@@ -58,6 +58,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::entries::mark_entry_read,
             commands::entries::get_all_entities_counts,
+            library_index::get_index_status,
             timing::read_state_probe_clock
         ])
         .setup(move |app| {
@@ -105,7 +106,7 @@ fn main() {
                 }
 
                 let unread = service.subscribe_to_unread_changed();
-                *handle.state::<AppState>().embeddings_read.lock().unwrap() = Some(db);
+                *handle.state::<AppState>().embeddings_read.lock().unwrap() = Ok(db);
                 *handle.state::<AppState>().embedding_service.lock().unwrap() = Some(service);
                 let event_handle = handle.clone();
                 tauri::async_runtime::spawn(async move {

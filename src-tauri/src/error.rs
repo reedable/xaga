@@ -46,8 +46,13 @@ pub(crate) enum AppError {
     /// The rebuild deleted the index and could not start a new one.
     #[error("the new index could not be started: {0}")]
     IndexNotRebuilt(String),
-    #[error("library read handle unavailable")]
-    LibraryReadUnavailable,
+    #[error("the index is not open yet")]
+    IndexPreparing,
+    #[error("no index exists, and none can be built yet")]
+    IndexNotBuilt,
+    /// The cause is logged when the index fails to open.
+    #[error("the index could not be opened")]
+    IndexUnavailable,
     /// A command was invoked from a window not permitted to call it.
     #[error("command not available from this window")]
     Unauthorized,
@@ -94,7 +99,9 @@ impl AppError {
         AppError::SearchModelUnavailable(_) => "index:model-unavailable",
         AppError::IndexNotDeleted(_) => "index:not-deleted",
         AppError::IndexNotRebuilt(_) => "index:not-rebuilt",
-        AppError::LibraryReadUnavailable => "library:read-unavailable",
+        AppError::IndexPreparing => "index:preparing",
+        AppError::IndexNotBuilt => "index:not-built",
+        AppError::IndexUnavailable => "index:unavailable",
         AppError::Unauthorized => "command:unauthorized",
         AppError::UnsupportedDownload(_) => "article:unsupported-download",
         AppError::ArticleProcessing(_) => "article:processing",
@@ -130,8 +137,12 @@ impl AppError {
             AppError::IndexNotRebuilt(_) => {
                 "Xaga deleted the index but couldn’t start a new one. Your saved data is not affected. Try rebuilding the index again."
             }
-            AppError::LibraryReadUnavailable => {
-                "Library counts and memberships are unavailable. Retry the upgrade or reopen Xaga."
+            AppError::IndexPreparing => {
+                "Xaga is still opening the library index. Try again in a moment."
+            }
+            AppError::IndexNotBuilt => "This library doesn’t have an index yet.",
+            AppError::IndexUnavailable => {
+                "Xaga couldn’t open the library index. Your saved data is not affected. Reopen Xaga to try again."
             }
             AppError::Unauthorized => "This action isn't available here.",
             AppError::UnsupportedDownload(_) => "This download’s format isn’t supported.",

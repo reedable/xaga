@@ -262,18 +262,9 @@ mod model_download_tests {
 #[tauri::command]
 pub async fn get_all_entities_counts(
     state: State<'_, AppState>,
-) -> Result<Option<xaga_core::embeddings::AllEntitiesCounts>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
-    crate::ensure_library_reads_available(&state)?;
-    let db = state.embeddings_read.lock().unwrap().clone();
-    let Some(db) = db else {
-        return Ok(None);
-    };
-    db.reload().await.map_err(AppError::from)?;
-    db.all_entities_counts()
-        .await
-        .map(Some)
-        .map_err(AppError::from)
+) -> Result<xaga_core::embeddings::AllEntitiesCounts, AppError> {
+    let db = state.open_index().await?;
+    Ok(db.all_entities_counts().await?)
 }
 
 #[tauri::command]
@@ -281,22 +272,17 @@ pub async fn list_all_entities(
     entity_filter: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<ListEntity>, AppError> {
-    let data_dir = state.library_path();
     let entity_filter = parse_entity_filter(entity_filter)?;
-
-    let indexing = state.indexing_reads.read().await;
-    if !state.document_indexing() {
-        drop(indexing);
-        return Ok(entities::list_entities_from_files(
-            &data_dir,
+    match state.open_index().await {
+        Ok(db) => Ok(entities::list_all_entities(&db, entity_filter).await?),
+        Err(AppError::IndexingDisabled) => Ok(entities::list_entities_from_files(
+            &state.library_path(),
             entity_filter,
             state.writer().as_ref(),
         )
-        .await);
+        .await),
+        Err(error) => Err(error),
     }
-    entities::list_all_entities(&data_dir, entity_filter)
-        .await
-        .map_err(AppError::from)
 }
 
 #[tauri::command]

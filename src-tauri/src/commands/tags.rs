@@ -230,15 +230,9 @@ pub async fn list_tag_entities(
     entity_filter: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<xaga_core::types::ListEntity>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
     let filter = super::parse_entity_filter(entity_filter)?;
     let registry = Tags::read(&state.library_path()).await?;
-    let db = state
-        .embeddings_read
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+    let db = state.open_index().await?;
     Ok(tags::list_tag_entities(&registry, &db, &tag_ids, filter).await?)
 }
 
@@ -247,14 +241,8 @@ pub async fn count_tag_unread(
     tag_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<usize, AppError> {
-    let _indexing = state.require_document_indexing().await?;
     let registry = Tags::read(&state.library_path()).await?;
-    let db = state
-        .embeddings_read
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+    let db = state.open_index().await?;
     Ok(tags::count_tag_unread(&registry, &db, &tag_ids).await?)
 }
 
@@ -262,14 +250,8 @@ pub async fn count_tag_unread(
 pub async fn count_tags(
     state: State<'_, AppState>,
 ) -> Result<Vec<xaga_core::embeddings::TagCounts>, AppError> {
-    let _indexing = state.require_document_indexing().await?;
     let registry = Tags::read(&state.library_path()).await?;
-    let db = state
-        .embeddings_read
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+    let db = state.open_index().await?;
     Ok(tags::count_tags(&registry, &db).await?)
 }
 

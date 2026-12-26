@@ -42,15 +42,20 @@ pub enum EntityError {
     #[error(transparent)]
     Embeddings(#[from] crate::embeddings::EmbeddingsError),
     #[error(transparent)]
+    Topics(#[from] crate::persistence::topics::TopicsError),
+    #[error(transparent)]
     Io(#[from] std::io::Error),
 }
 
 impl EntityError {
-    // Stable code the UI matches on. Embeddings failures delegate to the inner
-    // code. Generated into the UI's `ERROR_CODE`.
+    // Stable code the UI matches on. Embeddings and Topic failures delegate to the
+    // inner code. Generated into the UI's `ERROR_CODE`.
     crate::error_codes! {
         pub,
-        from { Embeddings: crate::embeddings::EmbeddingsError }
+        from {
+            Embeddings: crate::embeddings::EmbeddingsError,
+            Topics: crate::persistence::topics::TopicsError,
+        }
         EntityError::Io(_) => "entity:io",
     }
 
@@ -58,6 +63,7 @@ impl EntityError {
     pub fn user_message(&self) -> &'static str {
         match self {
             EntityError::Embeddings(e) => e.user_message(),
+            EntityError::Topics(e) => e.user_message(),
             EntityError::Io(_) => "Couldn't read this item.",
         }
     }
@@ -70,7 +76,7 @@ pub(crate) type Result<T> = std::result::Result<T, EntityError>;
 /// Fetch embedded entities from `source`, preserving similarity rank, then filter.
 /// Reading state and color are projected directly from LanceDB.
 pub async fn list_embedded_entities(
-    library_dir: &Path,
+    db: &EmbeddingsDb,
     source: EmbeddedEntitySource,
     entity_filter: EntityFilter,
 ) -> Result<Vec<EmbeddedEntry>> {
@@ -81,7 +87,6 @@ pub async fn list_embedded_entities(
             min_similarity,
             max_similarity,
         } => {
-            let db = EmbeddingsDb::open_readonly(library_dir).await?;
             let entries = db
                 .search_related(
                     &id,
@@ -101,7 +106,6 @@ pub async fn list_embedded_entities(
             min_similarity,
             max_similarity,
         } => {
-            let db = EmbeddingsDb::open_readonly(library_dir).await?;
             let entries = db
                 .search_by_vector(vector, limit, min_similarity, max_similarity, None)
                 .await?;
@@ -113,8 +117,11 @@ pub async fn list_embedded_entities(
 }
 
 /// Search indexed Topics by draft similarity, using the default cutoff.
-pub async fn search_similar_topics(library_dir: &Path, vector: Vec<f32>) -> Result<Vec<Topic>> {
-    let db = EmbeddingsDb::open_readonly(library_dir).await?;
+pub async fn search_similar_topics(
+    library_dir: &Path,
+    db: &EmbeddingsDb,
+    vector: Vec<f32>,
+) -> Result<Vec<Topic>> {
     let entries = db
         .search_by_vector(vector, Some(5), None, None, Some(Kind::Topic))
         .await?;
@@ -133,11 +140,9 @@ pub async fn search_similar_topics(library_dir: &Path, vector: Vec<f32>) -> Resu
 /// LanceDB, filtered by `entity_filter` and sorted newest first. Returns the flat
 /// `ListEntity` the entities list renders (annotations carry `reference`/`color`).
 pub async fn list_all_entities(
-    library_dir: &Path,
+    db: &EmbeddingsDb,
     entity_filter: EntityFilter,
 ) -> Result<Vec<ListEntity>> {
-    let db = EmbeddingsDb::open_readonly(library_dir).await?;
-
     let mut entities = db.filter_entities(entity_filter).await?;
 
     filter::sort_entities(&mut entities);
@@ -418,6 +423,7 @@ mod tests {
         let ids = crate::persistence::feeds::FeedStateIds {
             unread: HashSet::from([crate::util::url_hash12("https://example.com/one")]),
             saved: HashSet::from([crate::util::url_hash12("https://example.com/two")]),
+            unknown: false,
         };
         let bookmarked = HashSet::from([crate::util::url_hash12("https://example.com/two")]);
         let mut feed_result = embedded_entry("feed", Kind::Feed, 0.8);

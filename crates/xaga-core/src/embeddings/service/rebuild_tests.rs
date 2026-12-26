@@ -1,7 +1,7 @@
 //! Rebuilding the index with the installed model, and how long each stage takes.
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::*;
 use crate::library_writer::{LibraryWriter, Tier as WriteTier};
@@ -120,14 +120,22 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
         EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model.clone())
             .await
             .unwrap();
-    let drained = service.subscribe_to_background_drained();
-    assert!(service.recover(dir.path().into()).await);
+    // Then quitting again after rows were lost, as between two batches of them.
     let db = service.read_handle();
-    while db.count_pending_vectors().await.unwrap() > 0 {
-        tokio::time::timeout(Duration::from_secs(60), drained.recv_async())
-            .await
-            .expect("recovery completes the index")
-            .unwrap();
+    for stage in [BuildStage::Vectors, BuildStage::Rows] {
+        if stage == BuildStage::Rows {
+            db.delete_by_ids(std::slice::from_ref(&listed))
+                .await
+                .unwrap();
+            stage.save(dir.path());
+        }
+        let build = service.unfinished_build(dir.path()).await.unwrap();
+        assert_eq!(build.stage(), stage);
+        let recovery = service.start_recovery(dir.path().into(), Some(build));
+        let progress = recovery.progress.unwrap();
+        assert_eq!(end(progress).await, RebuildProgress::Finished);
+        assert_eq!(db.count_pending_vectors().await.unwrap(), 0);
+        assert!(service.unfinished_build(dir.path()).await.is_none());
     }
     assert_eq!(
         db.get_entry(&listed).await.unwrap().unwrap().feeds,

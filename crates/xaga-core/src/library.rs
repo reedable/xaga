@@ -337,6 +337,12 @@ pub(crate) fn retired_index_path(library_dir: &Path) -> PathBuf {
     index_path(library_dir).with_extension("deleted")
 }
 
+/// Records which part of the index an unfinished build still has to add.
+#[inline]
+pub(crate) fn index_build_path(library_dir: &Path) -> PathBuf {
+    index_path(library_dir).with_extension("building")
+}
+
 /// Path to a single entry's `.md` file (`<library>/entries/<hash12>.md`).
 ///
 /// Built in one allocation — the combined `entries/<hash12>.md` tail is formatted

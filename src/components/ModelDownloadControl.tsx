@@ -165,7 +165,7 @@ export function ModelDownloadControl({
           }
         >
           {state === "missing" &&
-            "The search model is missing. Semantic search and related items are unavailable."}
+            "The search model is missing. Text Search is unavailable."}
           {state === "download_failed" &&
             "The search model download failed. You can retry when ready."}
           {state === "download_busy" &&
@@ -174,7 +174,7 @@ export function ModelDownloadControl({
           {state === "validating" && "Verifying the search model…"}
           {state === "installing" && "Installing the search model…"}
           {failed &&
-            "Embedding features are unavailable. Search and related items are disabled. Restart Xaga to retry. If that doesn’t help, rebuild the library index in Settings → General."}
+            "Xaga couldn’t start Text Search or index updates. Restart Xaga to retry. If that doesn’t help, rebuild the library index in Settings → General."}
           {(state === "download_failed" || failed) && status.error && (
             <details>
               <summary>Details</summary>

@@ -985,6 +985,7 @@ mod tests {
             entry_count: 0,
             unread_count: 0,
             saved_count: 0,
+            count_pending: false,
             members: vec![],
             member_ids: None,
         };
@@ -1164,6 +1165,7 @@ mod tests {
             entry_count: 0,
             unread_count: 0,
             saved_count: 0,
+            count_pending: false,
             members: vec![],
         };
 

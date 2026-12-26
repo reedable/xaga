@@ -894,6 +894,7 @@ pub(crate) fn atom_to_feed(
         entry_count: active_entries(feed).count(),
         unread_count,
         saved_count,
+        count_pending: false,
         created_at,
         updated_at: local_fields(feed, "publisher_updated")
             .any(|field| field.value.as_deref() == Some("true"))
@@ -1105,6 +1106,7 @@ mod tests {
             entry_count: 0,
             unread_count: 0,
             saved_count: 0,
+            count_pending: false,
             members: vec![],
             member_ids: None,
         };

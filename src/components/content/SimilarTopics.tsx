@@ -6,7 +6,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useState } from "react";
-import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import { useIndexStatus } from "../../providers/IndexStatusContext";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useEvents } from "../../hooks/useEvents";
 import { usePlatform } from "../../platform/Platform";
@@ -19,6 +19,14 @@ type Result = TopicMatch[] | "loading" | "unavailable" | "error";
 const loadError =
   "Couldn't load similar Topics. Select another item, then return to try again.";
 
+/** The index became unavailable after the request was sent. */
+const unavailableCodes: ReadonlySet<string | undefined> = new Set([
+  "library:indexing-disabled",
+  "index:preparing",
+  "index:not-built",
+  "index:unavailable",
+]);
+
 export function SimilarTopics({
   entityId,
   refreshOnEmbeddingChange,
@@ -29,13 +37,13 @@ export function SimilarTopics({
   onSelect: (id: string) => void;
 }) {
   const platform = usePlatform();
-  const startup = useEmbeddingStartupState();
+  const index = useIndexStatus()?.state;
   const { onEmbeddingsChanged } = useEvents();
   const { pushError } = useErrorSink();
   const [result, setResult] = useState<Result>("loading");
 
   useEffect(() => {
-    if (startup !== "available") return;
+    if (index !== "ready") return;
     let active = true;
     let controller: AbortController;
     const refresh = async () => {
@@ -49,7 +57,7 @@ export function SimilarTopics({
         if (!signal.aborted) setResult(topics ?? "unavailable");
       } catch (error) {
         if (signal.aborted) return;
-        if (errorCode(error) === "library:indexing-disabled") {
+        if (unavailableCodes.has(errorCode(error))) {
           setResult("unavailable");
           return;
         }
@@ -77,13 +85,13 @@ export function SimilarTopics({
     platform,
     pushError,
     refreshOnEmbeddingChange,
-    startup,
+    index,
   ]);
 
   const state =
-    startup === "loading" || startup === "initializing"
+    index === undefined || index === "preparing"
       ? "loading"
-      : startup === "available"
+      : index === "ready"
         ? result
         : "unavailable";
 

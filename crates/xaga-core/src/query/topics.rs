@@ -15,11 +15,10 @@ pub struct SimilarTopic {
 
 /// Returns all Topics at or above the threshold in similarity order.
 pub async fn list_similar_topics(
-    library_dir: &Path,
+    db: &crate::embeddings::EmbeddingsDb,
     id: &str,
     threshold: f32,
 ) -> Result<Option<Vec<SimilarTopic>>, crate::query::entities::EntityError> {
-    let db = crate::embeddings::EmbeddingsDb::open_readonly(library_dir).await?;
     let matches = db
         .search_related_if_available(
             id,
@@ -45,25 +44,14 @@ pub async fn list_similar_topics(
 /// Lists the Topic’s semantic matches with the given filter and sort.
 pub async fn list_topic_entities(
     library_dir: &Path,
-    id: &str,
-    entity_filter: crate::types::EntityFilter,
-    sort: crate::types::EntitySort,
-) -> Result<Vec<crate::types::ListEntity>, TopicsError> {
-    list_topic_entities_with_writer(library_dir, id, entity_filter, sort, None).await
-}
-
-pub async fn list_topic_entities_with_writer(
-    library_dir: &Path,
+    db: &crate::embeddings::EmbeddingsDb,
     id: &str,
     entity_filter: crate::types::EntityFilter,
     sort: crate::types::EntitySort,
     writer: Option<&crate::library_writer::LibraryWriter>,
-) -> Result<Vec<crate::types::ListEntity>, TopicsError> {
+) -> Result<Vec<crate::types::ListEntity>, crate::query::entities::EntityError> {
     require_topic(library_dir, id, writer).await?;
-    let matches = match crate::embeddings::EmbeddingsDb::open_readonly(library_dir).await {
-        Ok(db) => db.topic_members(id, None).await.unwrap_or_default(),
-        Err(_) => Vec::new(),
-    };
+    let matches = db.topic_members(id, None).await?;
     let mut entities: Vec<_> = matches
         .into_iter()
         .filter(|entity| crate::query::filter::matches_filter(entity, &entity_filter))
@@ -96,7 +84,6 @@ pub struct TopicCounts {
 pub async fn topic_counts(
     db: &crate::embeddings::EmbeddingsDb,
 ) -> Result<std::collections::HashMap<String, TopicCounts>, crate::embeddings::EmbeddingsError> {
-    db.reload().await?;
     let mut counts = std::collections::HashMap::<String, TopicCounts>::new();
     for item in db.list_topic_members().await? {
         let row = topic_list_entity(item.row);
@@ -190,7 +177,7 @@ mod tests {
         }
         db.add_batch(rows).await.unwrap();
 
-        let topics = super::list_similar_topics(dir, "article", 0.0)
+        let topics = super::list_similar_topics(&db, "article", 0.0)
             .await
             .unwrap()
             .unwrap();
@@ -198,7 +185,7 @@ mod tests {
         assert_eq!(topics.last().unwrap().title, "Topic 0");
         assert!(topics[..13].iter().all(|topic| topic.id != "topic-00"));
         assert!(
-            super::list_similar_topics(dir, "missing", 0.0)
+            super::list_similar_topics(&db, "missing", 0.0)
                 .await
                 .unwrap()
                 .is_none()
@@ -251,10 +238,16 @@ mod tests {
         .await
         .unwrap();
 
-        let matches =
-            super::list_topic_entities(dir, "topic", EntityFilter::All, EntitySort::Similarity)
-                .await
-                .unwrap();
+        let matches = super::list_topic_entities(
+            dir,
+            &db,
+            "topic",
+            EntityFilter::All,
+            EntitySort::Similarity,
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(
             matches
                 .into_iter()

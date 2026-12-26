@@ -21,6 +21,7 @@ import { ModelDownloadControl } from "./components/ModelDownloadControl";
 import { Settings } from "./components/settings/Settings";
 import { IndexRebuildNotice } from "./components/IndexRebuildNotice";
 import { useEmbeddingStartupState } from "./hooks/useEmbeddingStartupState";
+import { useIndexStatus } from "./providers/IndexStatusContext";
 import { useSettings } from "./hooks/useSettings";
 import { usePlatform } from "./platform/Platform";
 import { ExpandedListProvider } from "./providers/ExpandedListProvider";
@@ -48,7 +49,10 @@ export default function App({ entryPoint }: { entryPoint: string }) {
   const embeddingStartupState = useEmbeddingStartupState();
   const [libraryBadgeContainer, setLibraryBadgeContainer] =
     useState<HTMLSpanElement | null>(null);
+  const indexStatus = useIndexStatus();
+  const indexReady = indexStatus?.state === "ready";
   const startupReady =
+    indexStatus !== undefined &&
     embeddingStartupState !== "loading" &&
     embeddingStartupState !== "awaiting_library_choice" &&
     !embeddingStartupState.startsWith("invalid_");
@@ -118,25 +122,13 @@ export default function App({ entryPoint }: { entryPoint: string }) {
                 <CollectionFilterProvider>
                   <ExpandedListProvider>
                     <FavoritesProvider>
-                      <HistoryCountsProvider
-                        enabled={embeddingStartupState === "available"}
-                      >
+                      <HistoryCountsProvider enabled={indexReady}>
                         <SmartFoldersProvider>
                           <TopicsProvider>
                             <FeedsProvider>
-                              <SitesProvider
-                                enabled={embeddingStartupState === "available"}
-                              >
-                                <TagsProvider
-                                  enabled={
-                                    embeddingStartupState === "available"
-                                  }
-                                >
-                                  <TagCountsProvider
-                                    enabled={
-                                      embeddingStartupState === "available"
-                                    }
-                                  >
+                              <SitesProvider enabled={indexReady}>
+                                <TagsProvider enabled={indexReady}>
+                                  <TagCountsProvider enabled={indexReady}>
                                     <LibraryMatchesProvider>
                                       <Routes>
                                         <Route

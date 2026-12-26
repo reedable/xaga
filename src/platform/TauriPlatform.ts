@@ -85,6 +85,7 @@ import {
   entryTagChangeSchema,
   feedSchema,
   rebuildEstimateSchema,
+  indexStatusSchema,
   rebuildStateSchema,
 } from "./native/generated/schemas";
 import type {
@@ -120,6 +121,7 @@ import type {
   LoaderClosed,
   Platform,
   RebuildEstimate,
+  IndexStatus,
   RebuildState,
 } from "./Platform";
 import type {
@@ -352,6 +354,19 @@ export class TauriPlatform implements Platform {
 
   async setDocumentIndexing(enabled: boolean): Promise<void> {
     return invoke("set_document_indexing", { enabled });
+  }
+
+  async getIndexStatus(): Promise<IndexStatus> {
+    return indexStatusSchema.parse(await invoke("get_index_status"));
+  }
+
+  onIndexStatusChanged(
+    callback: (status: IndexStatus) => void
+  ): Promise<UnlistenFn> {
+    const event: AppEvent = "index:status-changed";
+    return listen(event, ({ payload }) =>
+      callback(indexStatusSchema.parse(payload))
+    );
   }
 
   async getIndexRebuild(): Promise<RebuildState> {
@@ -677,11 +692,10 @@ export class TauriPlatform implements Platform {
     );
   }
 
-  async getAllEntitiesCounts(): Promise<AllEntitiesCounts | null> {
+  async getAllEntitiesCounts(): Promise<AllEntitiesCounts> {
     const name = "get_all_entities_counts";
     const invoker = decorate(invoke).with(logged, { logger, name });
     const result = await invoker<unknown>(name);
-    if (result === null) return null;
     const counts = AllEntitiesCountsSchema.parse(result);
     return {
       entryCount: counts.entry_count,

@@ -14,8 +14,8 @@ use serde::Serialize;
 use xaga_core::persistence::feeds;
 use xaga_core::types::Feed;
 
+use crate::AppState;
 use crate::error::AppError;
-use crate::{AppState, get_feed_state_ids};
 
 #[derive(Serialize, Clone)]
 pub(crate) struct ImportResult {
@@ -101,10 +101,8 @@ pub(crate) async fn import_feeds(
 pub(crate) async fn export_feeds(state: &AppState, file_path: &Path) -> Result<(), AppError> {
     let library = state.library_path();
 
-    let ids = {
-        let _indexing = state.indexing_reads.read().await;
-        get_feed_state_ids(state).await?
-    };
+    // The file lists addresses and titles, so it needs no counts.
+    let ids = feeds::FeedStateIds::default();
     let feed_list = feeds::list_feeds_with_writer(&library, &ids, state.writer().as_ref())
         .await
         .map_err(AppError::from)?;

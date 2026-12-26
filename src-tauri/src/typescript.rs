@@ -16,6 +16,7 @@ use xaga_core::tags::{AnnotationTagChange, EntryTagChange, Tag, TagMerge, TagSna
 use crate::commands::index_rebuild::RebuildState;
 use crate::error::AppError;
 use crate::events::AppEvent;
+use crate::library_index::{IndexStatus, MissingPart};
 
 const HEADER: &str = "// Generated from Rust by `npm run types:generate`. Do not edit.\n";
 
@@ -44,6 +45,8 @@ fn types() -> String {
         ArticleView::decl(&config),
         Reference::decl(&config),
         Feed::decl(&config),
+        MissingPart::decl(&config),
+        IndexStatus::decl(&config),
         RebuildState::decl(&config),
         RebuildEstimate::decl(&config),
         Tag::decl(&config),
@@ -81,6 +84,7 @@ fn samples() -> String {
         entry_count: 3,
         unread_count: 2,
         saved_count: 1,
+        count_pending: article_view.is_none(),
         members: vec![
             Reference::Entry { id: "entry".into() },
             Reference::Annotation {
@@ -99,6 +103,15 @@ fn samples() -> String {
         "feed": [
             feed(None, None),
             feed(Some(ArticleView::Reader), Some("2026-01-02T00:00:00Z")),
+        ],
+        "indexStatus": [
+            IndexStatus::Off,
+            IndexStatus::Preparing,
+            IndexStatus::NotBuilt,
+            IndexStatus::Ready { missing: MissingPart::Nothing },
+            IndexStatus::Ready { missing: MissingPart::Rows },
+            IndexStatus::Ready { missing: MissingPart::Vectors },
+            IndexStatus::Failed,
         ],
         "rebuildState": [
             RebuildState::Idle,

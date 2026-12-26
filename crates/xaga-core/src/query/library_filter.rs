@@ -91,7 +91,6 @@ async fn list_matches(
     let Some(context) = context else {
         return Ok(Vec::new());
     };
-    db.reload().await.map_err(std::io::Error::other)?;
     let rows = db
         .list_embedded_matching(context)
         .await
@@ -246,6 +245,7 @@ pub async fn match_library(
         let feed_ids = FeedStateIds {
             unread: entry_ids.clone(),
             saved: HashSet::new(),
+            unknown: false,
         };
         feeds::list_feeds_with_writer(library_dir, &feed_ids, writer)
             .await

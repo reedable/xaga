@@ -30,7 +30,8 @@ impl EmbeddingsDb {
         self.reload().await
     }
 
-    /// Opens an existing embeddings table without creating or migrating it.
+    /// Opens an existing embeddings table without creating or migrating it. The error is
+    /// an I/O `NotFound` when there is no index.
     pub async fn open_readonly(library_dir: &Path) -> Result<Self, EmbeddingsError> {
         let db_path = crate::library::index_path(library_dir);
         // Connecting to a missing local database may create its directory.
@@ -50,7 +51,12 @@ impl EmbeddingsDb {
         })?)
         .execute()
         .await?;
-        let table = connection.open_table("documents").execute().await?;
+        let table = match connection.open_table("documents").execute().await {
+            Err(lancedb::Error::TableNotFound { .. }) => {
+                return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
+            }
+            table => table?,
+        };
         let schema = table.schema().await?;
         let has_saved_column = schema.field_with_name("is_saved").is_ok();
 
@@ -238,6 +244,7 @@ impl EmbeddingsDb {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             result => result?,
         }
+        super::super::BuildStage::clear(library_dir);
         if let Err(error) = remove_index(&retired) {
             log::warn!("EmbeddingsDb: files of a deleted index remain: {error}");
         }

@@ -36,6 +36,7 @@ mod fetch_client;
 #[cfg(target_os = "macos")]
 mod full_screen;
 mod history_navigation;
+mod library_index;
 mod library_menu;
 mod loader_download;
 mod loader_identity;
@@ -69,8 +70,7 @@ use tauri::window::Color;
 use tauri::{Manager, Runtime, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_window_state::StateFlags;
 use xaga_core::embeddings::{
-    Embedder, EmbeddingService, EmbeddingsDb, INDEX_BATCH_SIZE, Message, Payload, ShutdownReason,
-    Tier,
+    Embedder, EmbeddingService, INDEX_BATCH_SIZE, Message, Payload, ShutdownReason, Tier,
 };
 use xaga_core::network_proxy;
 
@@ -129,9 +129,14 @@ pub(crate) struct AppState {
     /// The rebuild that this process started, if it has not finished.
     pub(crate) index_rebuild: Arc<RwLock<commands::index_rebuild::RebuildState>>,
     pub(crate) embedding_startup_state: Arc<RwLock<EmbeddingStartupStatus>>,
-    /// Read-only LanceDB handle for command reads. Distinct connection from
-    /// the embedding service's writer; reads must `reload()` to see the service's writes.
-    pub(crate) embeddings_read: Arc<Mutex<Option<EmbeddingsDb>>>,
+    /// The open index. Commands read it only through [`AppState::open_index`]. With write
+    /// access it shares the embedding service's table state; otherwise it is a connection
+    /// of its own.
+    pub(crate) embeddings_read: Arc<Mutex<library_index::IndexHandle>>,
+    /// The part that an unfinished build cannot add until the search model loads.
+    pub(crate) waiting_build: RwLock<Option<xaga_core::embeddings::BuildStage>>,
+    /// The index status that the UI was last sent.
+    pub(crate) published_index_status: Mutex<Option<library_index::IndexStatus>>,
     pub(crate) allowed_domains: Arc<RwLock<Vec<String>>>,
     pub(crate) named_stores_supported: bool,
     pub(crate) inline_pdf_reader: Arc<RwLock<bool>>,
@@ -255,7 +260,7 @@ impl AppState {
         self.library.read().unwrap().document_indexing
     }
 
-    async fn require_document_indexing(
+    pub(crate) async fn require_document_indexing(
         &self,
     ) -> Result<tokio::sync::RwLockReadGuard<'_, ()>, error::AppError> {
         let read = self.indexing_reads.read().await;
@@ -273,58 +278,6 @@ impl AppState {
     pub(crate) fn writer(&self) -> Option<xaga_core::library_writer::LibraryWriter> {
         self.library.read().unwrap().writer.clone()
     }
-}
-
-/// Refuse derived reads while conversion has detached the handle, or if recovery
-/// could not reopen it. Never translate that condition into empty memberships.
-fn ensure_library_reads_available(state: &AppState) -> Result<(), error::AppError> {
-    use commands::library::UpgradeState;
-    if matches!(
-        &*state.library_upgrade.lock().unwrap(),
-        UpgradeState::Running { .. }
-            | UpgradeState::Failed {
-                read_error: Some(_),
-                ..
-            }
-            | UpgradeState::Succeeded {
-                read_error: Some(_),
-                ..
-            }
-    ) {
-        return Err(error::AppError::LibraryReadUnavailable);
-    }
-    Ok(())
-}
-
-/// The unread and Saved article IDs a Feed's counts join with its Atom entries.
-pub(crate) async fn get_feed_state_ids(
-    state: &AppState,
-) -> Result<xaga_core::persistence::feeds::FeedStateIds, error::AppError> {
-    ensure_library_reads_available(state)?;
-    if !state.document_indexing() {
-        return Ok(Default::default());
-    }
-    let db = state.embeddings_read.lock().unwrap().clone();
-    let Some(db) = db else {
-        return Ok(Default::default());
-    };
-    let (unread, saved) =
-        tokio::try_join!(db.unread_ids(), db.saved_ids()).map_err(error::AppError::from)?;
-    Ok(xaga_core::persistence::feeds::FeedStateIds { unread, saved })
-}
-
-pub(crate) async fn get_bookmarked_ids(
-    state: &AppState,
-) -> Result<std::collections::HashSet<String>, error::AppError> {
-    ensure_library_reads_available(state)?;
-    if !state.document_indexing() {
-        return Ok(Default::default());
-    }
-    let db = state.embeddings_read.lock().unwrap().clone();
-    let Some(db) = db else {
-        return Ok(Default::default());
-    };
-    db.get_bookmarked_ids().await.map_err(error::AppError::from)
 }
 
 // ── Settings helpers ───────────────────────────────────────────────────────────

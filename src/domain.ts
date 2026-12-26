@@ -23,6 +23,8 @@ export type Countable = {
   entryCount: number;
   unreadCount: number;
   savedCount: number;
+  /** The index could not be read, so counts that come from it are unknown. */
+  countPending?: boolean;
 }; // authoritative summary stats
 export type Favoritable = ManagedEntity & { isFavorite: boolean };
 export type Colorable = ManagedEntity & { color?: string }; // Annotation (highlight), bookmarked Entry, Note

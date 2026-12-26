@@ -23,6 +23,8 @@ use crate::{
 pub struct FeedStateIds {
     pub unread: HashSet<String>,
     pub saved: HashSet<String>,
+    /// The index could not be read. Feeds then report their counts as unknown.
+    pub unknown: bool,
 }
 
 // ── Shared error + result ────────────────────────────────────────────────────
@@ -294,6 +296,7 @@ fn seed_atom(id: String, url: String) -> Atom {
         entry_count: 0,
         unread_count: 0,
         saved_count: 0,
+        count_pending: false,
         members: vec![],
         member_ids: None,
     })
@@ -525,25 +528,30 @@ pub async fn list_feeds_with_writer(
             count_feed_entries_in(atom, &ids.saved),
         )
     };
-    Ok(discover_feeds(
+    let (mut feeds, _) = discover_feeds(
         library_dir,
         Some(&summarize),
         false,
         writer,
         "Feed discovery",
     )
-    .await?
-    .0)
+    .await?;
+    for feed in &mut feeds {
+        feed.count_pending = ids.unknown;
+    }
+    Ok(feeds)
 }
 
 fn atom_to_feed_with_ids(id: &str, atom: &Atom, ids: &FeedStateIds, created_at: String) -> Feed {
-    atom_to_feed(
+    let mut feed = atom_to_feed(
         id,
         atom,
         count_feed_entries_in(atom, &ids.unread),
         count_feed_entries_in(atom, &ids.saved),
         created_at,
-    )
+    );
+    feed.count_pending = ids.unknown;
+    feed
 }
 
 fn file_created_at(path: &Path) -> std::io::Result<String> {
@@ -1067,6 +1075,7 @@ mod tests {
                 url_hash12("https://example.com/unread"),
                 url_hash12("https://example.com/read"),
             ]),
+            unknown: false,
         };
         let listed = list_feeds_with_writer(lib, &ids, Some(&writer))
             .await
@@ -1659,6 +1668,7 @@ mod tests {
             entry_count: 0,
             unread_count: 0,
             saved_count: 0,
+            count_pending: false,
             members: vec![],
             member_ids: None,
         });

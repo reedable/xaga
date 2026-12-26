@@ -165,6 +165,7 @@ pub(crate) fn md_to_topic(md: Markdown) -> Topic {
         entry_count: 0,
         unread_count: 0,
         saved_count: 0,
+        count_pending: false,
         members: md.fm.entities,
     }
 }

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, State};
 
 use crate::error::AppError;
+use crate::library_index::{ClosedIndex, IndexHandle, to_handle};
 use crate::{AppState, SettingsOutcome, stale_view_error, update_settings};
 
 #[tauri::command]
@@ -49,7 +50,7 @@ pub(crate) async fn set_document_indexing(
         if let Some(service) = service {
             service.shutdown().await;
         }
-        state.embeddings_read.lock().unwrap().take();
+        state.close_index();
         state.embedding_query_model.lock().unwrap().take();
         crate::startup::emit_embedding_startup(&app, crate::EmbeddingStartupState::Disabled);
     }
@@ -142,13 +143,7 @@ pub(crate) async fn list_history_entries(
     let library = state.library_path();
     let among = match library_filter {
         Some(library_filter) => {
-            let _indexing = state.require_document_indexing().await?;
-            let db = state
-                .embeddings_read
-                .lock()
-                .unwrap()
-                .clone()
-                .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+            let db = state.open_index().await?;
             Some(
                 xaga_core::query::library_filter::list_matching_entry_ids(
                     &library,
@@ -176,14 +171,7 @@ pub(crate) async fn count_history_entries(
     state: State<'_, AppState>,
 ) -> Result<Vec<usize>, AppError> {
     let saved_ids = if saved {
-        let _indexing = state.require_document_indexing().await?;
-        let db = state
-            .embeddings_read
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
-        db.reload().await?;
+        let db = state.open_index().await?;
         Some(db.saved_ids().await?)
     } else {
         None
@@ -208,13 +196,7 @@ pub(crate) async fn match_library(
     state: State<'_, AppState>,
 ) -> Result<xaga_core::query::library_filter::LibraryMatches, AppError> {
     let entity_filter = super::parse_entity_filter(entity_filter)?;
-    let _indexing = state.require_document_indexing().await?;
-    let db = state
-        .embeddings_read
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or_else(|| AppError::Message("embeddings read handle unavailable".into()))?;
+    let db = state.open_index().await?;
     let writer = state.writer();
     xaga_core::query::library_filter::match_library(
         &state.library_path(),
@@ -426,6 +408,8 @@ pub async fn start_library_upgrade(
     }
     let dir = selected.path.clone();
     let snapshot = operation.clone();
+    drop((operation, selected));
+    crate::library_index::publish_status(&app);
     let operation = std::sync::Arc::clone(&state.library_upgrade);
     let reader = std::sync::Arc::clone(&state.embeddings_read);
     tauri::async_runtime::spawn_blocking(move || {
@@ -451,6 +435,7 @@ pub async fn start_library_upgrade(
             },
         };
         *operation.lock().unwrap() = outcome;
+        crate::library_index::publish_status(&app);
     });
     Ok(snapshot)
 }
@@ -543,7 +528,7 @@ async fn perform_upgrade(
     dir: &std::path::Path,
     target: xaga_core::library::LibraryVersion,
     backup: bool,
-    reader: &std::sync::Mutex<Option<xaga_core::embeddings::EmbeddingsDb>>,
+    reader: &std::sync::Mutex<IndexHandle>,
     progress: impl Fn(xaga_core::library::UpgradeProgress) + Send + Sync,
 ) -> UpgradeState {
     use xaga_core::library;
@@ -568,7 +553,7 @@ async fn perform_upgrade(
             };
         }
     }
-    reader.lock().unwrap().take();
+    *reader.lock().unwrap() = Err(ClosedIndex::Preparing);
     let report = library::upgrade_library(dir, &lock, target, progress).await;
     let read_error = restore_reader(dir, reader).await;
     if report.errors.is_empty() {
@@ -585,23 +570,18 @@ async fn perform_upgrade(
 /// Reopen independently of the model: counts and memberships do not require it.
 async fn restore_reader(
     dir: &std::path::Path,
-    reader: &std::sync::Mutex<Option<xaga_core::embeddings::EmbeddingsDb>>,
+    reader: &std::sync::Mutex<IndexHandle>,
 ) -> Option<String> {
-    match xaga_core::embeddings::EmbeddingsDb::open_readonly(dir).await {
-        Ok(db) => {
-            *reader.lock().unwrap() = Some(db);
-            None
-        }
-        Err(error) => {
-            log::error!("upgrade read-only recovery: {error}");
-            Some("Counts, saved-state indicators, and Topic memberships are unavailable in this window. Restart Xaga to retry loading them.".into())
-        }
-    }
+    let handle = to_handle(xaga_core::embeddings::EmbeddingsDb::open_readonly(dir).await);
+    let failed = handle.is_err();
+    *reader.lock().unwrap() = handle;
+    failed.then(|| "Counts, saved-state indicators, and Topic memberships are unavailable in this window. Restart Xaga to retry loading them.".into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library_index::IndexStatus;
     use std::sync::Mutex;
     use xaga_core::library::{self, LibraryManifest, LibraryVersion};
     fn fixture() -> (tempfile::TempDir, crate::LibraryHandle) {
@@ -626,7 +606,7 @@ mod tests {
         let source = LibraryVersion::new(0, 18);
         let target = LibraryVersion::new(0, 19);
         drop(library::open(&dir, source).unwrap().unwrap());
-        let reader = Mutex::new(None);
+        let reader = Mutex::new(Err(ClosedIndex::Preparing));
         let phases = Mutex::new(Vec::new());
 
         let permissions = std::fs::metadata(parent.path()).unwrap().permissions();
@@ -676,7 +656,7 @@ mod tests {
         let db = xaga_core::embeddings::EmbeddingsDb::open_writer(dir.path(), &lock)
             .await
             .unwrap();
-        *state.embeddings_read.lock().unwrap() = Some(db);
+        *state.embeddings_read.lock().unwrap() = Ok(db);
         drop(lock);
         std::fs::write(library::favorites_path(dir.path()), "bad: [").unwrap();
         let failed =
@@ -690,7 +670,7 @@ mod tests {
         ));
         *state.library_upgrade.lock().unwrap() = failed;
         assert!(state.is_library_read_only());
-        assert!(crate::ensure_library_reads_available(&state).is_ok());
+        assert!(state.open_index().await.is_ok());
         std::fs::remove_file(library::favorites_path(dir.path())).unwrap();
         let success =
             perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
@@ -759,10 +739,10 @@ mod tests {
         ));
         *state.library_upgrade.lock().unwrap() = failed;
         assert!(matches!(
-            crate::get_bookmarked_ids(&state).await,
-            Err(AppError::LibraryReadUnavailable)
+            state.open_index().await.err(),
+            Some(AppError::IndexUnavailable)
         ));
-        assert!(crate::ensure_library_reads_available(&state).is_err());
+        assert_eq!(state.index_status(), IndexStatus::Failed);
         std::fs::remove_file(library::index_path(dir.path())).unwrap();
         std::fs::remove_file(library::favorites_path(dir.path())).unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
@@ -782,7 +762,7 @@ mod tests {
             }
         ));
         *state.library_upgrade.lock().unwrap() = retry;
-        assert!(crate::ensure_library_reads_available(&state).is_ok());
+        assert!(state.open_index().await.is_ok());
     }
 
     // Invoked by the process test below, with only a disposable settings path.
@@ -878,7 +858,7 @@ mod tests {
             Err(UpgradeState::Running { .. })
         ));
         let lock = library::acquire_lock(dir.path()).unwrap();
-        let reader = Mutex::new(None);
+        let reader = Mutex::new(Err(ClosedIndex::Preparing));
         assert!(matches!(
             perform_upgrade(dir.path(), target, false, &reader, |_| {}).await,
             UpgradeState::Failed { .. }
@@ -914,7 +894,7 @@ mod tests {
         let (app_dir, _) = fixture();
         let (cli_dir, _) = fixture();
         let target = LibraryVersion::new(0, 19);
-        let reader = Mutex::new(None);
+        let reader = Mutex::new(Err(ClosedIndex::Preparing));
         std::fs::write(library::favorites_path(app_dir.path()), "bad: [").unwrap();
         assert!(matches!(
             perform_upgrade(app_dir.path(), target, false, &reader, |_| {}).await,

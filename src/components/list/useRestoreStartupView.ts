@@ -4,7 +4,7 @@ import {
 } from "../../collectionFilter";
 import type { LibraryFilter } from "../../libraryFilter";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import { useIndexStatus } from "../../providers/IndexStatusContext";
 import useRouter from "../../hooks/useRouter";
 import { usePlatform } from "../../platform/Platform";
 import { useNavigationState } from "../../providers/NavigationContext";
@@ -57,11 +57,11 @@ export function useRestoreStartupView(
   setFilter: (filter: CollectionFilter) => void,
   setLibraryFilter: (filter: LibraryFilter) => void
 ) {
-  const startup = useEmbeddingStartupState();
+  const index = useIndexStatus()?.state;
   const platform = usePlatform();
   const { state, search } = useRouter();
   const { selectCollectionState } = useNavigationState();
-  const initiallyInitializing = useRef(startup === "initializing");
+  const initiallyInitializing = useRef(index === "preparing");
   const [restored, setRestored] = useState<{
     snapshot: StartupView;
     scope: string;
@@ -72,7 +72,7 @@ export function useRestoreStartupView(
   }, [state, search, selectCollectionState]);
 
   useEffect(() => {
-    if (startup !== "initializing") {
+    if (index !== "preparing") {
       initiallyInitializing.current = false;
       return;
     }
@@ -103,12 +103,9 @@ export function useRestoreStartupView(
     return () => {
       cancelled = true;
     };
-  }, [platform, setFilter, setLibraryFilter, startup]);
+  }, [platform, setFilter, setLibraryFilter, index]);
 
-  if (
-    restored &&
-    (startup === "disabled" || restored.scope !== scopeKey(state))
-  ) {
+  if (restored && (index === "off" || restored.scope !== scopeKey(state))) {
     setRestored(undefined);
     return undefined;
   }

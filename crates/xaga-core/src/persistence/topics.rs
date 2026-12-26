@@ -139,6 +139,7 @@ async fn save_topic_from_snapshot(
         entry_count: 0,
         unread_count: 0,
         saved_count: 0,
+        count_pending: false,
         members: Vec::new(),
     };
     let mut updates = vec![
