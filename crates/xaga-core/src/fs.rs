@@ -276,7 +276,21 @@ pub(crate) async fn read_md_capped(path: &Path) -> Result<String, ReadMdError> {
     let mut buf = Vec::new();
 
     file.take(MAX_MD_BYTES + 1).read_to_end(&mut buf).await?;
+    capped_text(buf)
+}
 
+/// [`read_md_capped`] for a caller that is already on the blocking pool.
+pub(crate) fn read_md_capped_blocking(path: &Path) -> Result<String, ReadMdError> {
+    use std::io::Read;
+    let mut buf = Vec::new();
+
+    std::fs::File::open(path)?
+        .take(MAX_MD_BYTES + 1)
+        .read_to_end(&mut buf)?;
+    capped_text(buf)
+}
+
+fn capped_text(buf: Vec<u8>) -> Result<String, ReadMdError> {
     if buf.len() as u64 > MAX_MD_BYTES {
         return Err(ReadMdError::TooLarge {
             max_bytes: MAX_MD_BYTES,

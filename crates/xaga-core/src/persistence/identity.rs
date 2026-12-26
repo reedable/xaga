@@ -55,24 +55,39 @@ pub(super) async fn read_markdown_with(
     kind: Record,
     parse: impl Fn(&str) -> Result<(crate::md::Frontmatter, String), crate::md::MdError>,
 ) -> Result<String, EntryError> {
-    let raw = crate::fs::read_md_capped(path).await?;
-    let (fm, _) = parse(&raw)?;
-    if fm.id.is_none() {
-        if let Some(writer) = writer {
-            if let Err(error) = writer.repair_identity(path.to_owned(), kind).await {
-                log::warn!("identity repair not saved: {}", error.code());
-                // A stale read must not hide a subsequently conflicting identity.
-                if let Ok(current) = crate::fs::read_md_capped(path).await {
-                    parse(&current)?;
-                }
-                return Ok(raw);
-            }
-            let current = crate::fs::read_md_capped(path).await?;
-            parse(&current)?;
-            return Ok(current);
-        }
+    let parse = &parse;
+    let read = || async move {
+        let raw = crate::fs::read_md_capped(path).await?;
+        let (fm, _) = parse(&raw)?;
+        Ok((raw, fm.id.is_some()))
+    };
+    read_with_saved_id(path, writer, kind, read).await
+}
+
+/// Reads a record and, if its file has no saved ID, saves one and reads the file again.
+/// `read` also returns whether the file has a saved ID.
+pub(super) async fn read_with_saved_id<T, F>(
+    path: &Path,
+    writer: Option<&LibraryWriter>,
+    kind: Record,
+    read: impl Fn() -> F,
+) -> Result<T, EntryError>
+where
+    F: Future<Output = Result<(T, bool), EntryError>>,
+{
+    let (record, has_id) = read().await?;
+    let Some(writer) = writer.filter(|_| !has_id) else {
+        return Ok(record);
+    };
+    if let Err(error) = writer.repair_identity(path.to_owned(), kind).await {
+        log::warn!("identity repair not saved: {}", error.code());
+        return match read().await {
+            Ok(_) | Err(EntryError::Io(_) | EntryError::TooLarge { .. }) => Ok(record),
+            // A stale read must not hide a subsequently conflicting identity.
+            Err(error) => Err(error),
+        };
     }
-    Ok(raw)
+    Ok(read().await?.0)
 }
 
 pub(crate) async fn read_atom(
