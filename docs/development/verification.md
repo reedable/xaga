@@ -103,7 +103,7 @@ XAGA_RECOVERY_META_STEP=pairs XAGA_RECOVERY_META_PAIRS=30 cargo test --release -
 
 # Fresh recovery memory: write the library files, then measure each step in its own process
 export XAGA_REINDEX_DIR="$(mktemp -d)" XAGA_REINDEX_ENTRIES=100000 XAGA_REINDEX_FEEDS=1000
-for step in build current walk chunked; do
+for step in build walk rows vectors; do
   XAGA_REINDEX_STEP=$step cargo test --release --locked -p xaga-core --lib fresh_recovery_memory_at_design_scale -- --ignored --nocapture
 done
 
@@ -113,7 +113,8 @@ XAGA_REINDEX_STEP=unchanged cargo test --release --locked -p xaga-core --lib fre
 
 The fresh recovery benchmark stops when it passes `XAGA_REINDEX_BUDGET_MIB`, 2,048 by default.
 Set it from the memory that is available. `XAGA_REINDEX_BYTES` sets the text in each article,
-and `XAGA_REINDEX_BATCH` the rows in a batch of the `chunked` step.
+and `XAGA_REINDEX_VECTORS` the vectors that the `vectors` step writes. That step needs the
+index that `rows` leaves.
 
 The count benchmark accepts more steps, listed in
 `crates/xaga-core/src/embeddings/db/count_scaling.rs`. `XAGA_COUNT_ROWS`, `XAGA_COUNT_FEEDS`,
