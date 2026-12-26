@@ -692,8 +692,57 @@ a library filter first drops the articles that it does not match. See
 `crates/xaga-core/src/library/reading_history.rs`.
 
 The memory held grows with the number of records, and nothing shortens the file. The
-time to list a period grows with the articles visited in it. List latency and peak
-memory have not been measured at the multi-million-Entry design target.
+time to list a period grows with the articles visited in it. The peak memory of a list
+has not been measured at the design target.
+
+### Unread articles in History
+
+The sidebar shows no unread count for History. The `history_unread_at_design_scale`
+fixture compares ways to find the visited articles that are unread. It has two million
+index rows without vectors, and 20,000 or 100,000 visited articles with three visits
+each over 300 days. Only 50 visited articles are unread, because opening an article
+marks it read. Unread articles that were never visited make up the rest of the backlog.
+
+Release-build runs on an Apple M1 Max with macOS 27.2.1 on 2026-12-26 measured each step
+in its own process, in two passes of seven rounds. The load average was between 1.8 and
+4.4. A range gives the medians of the two passes. The first pass was often slower, so
+small differences mean little. With 100,000 visited articles:
+
+| Way to find them                         | 100,000 unread | 1 million unread | 1.9 million unread |      Peak memory |
+| ---------------------------------------- | -------------: | ---------------: | -----------------: | ---------------: |
+| Load every unread ID, then compare       |       38–67 ms |       206–262 ms |         432–445 ms | 50, 183, 323 MiB |
+| Stream the unread IDs, keep visited ones |       31–53 ms |         68–93 ms |         128–130 ms |        42–44 MiB |
+| Look up visited articles, 1,024 a query  |      2.3–4.4 s |        2.3–2.9 s |          2.3–2.5 s |      100–103 MiB |
+| Look up visited articles, 10,000 a query |     528–731 ms |       558–566 ms |         530–585 ms |     not measured |
+| Query a visited column                   |         3–6 ms |           3–4 ms |               3 ms |        21–22 MiB |
+
+Peak memory is for the whole test process, from one run of one round for each backlog.
+With 20,000 visited articles, streaming took 29–104 ms and lookups of 10,000 took
+107–199 ms. Eight lookups at once were not consistently faster than one.
+
+Counting four periods from the IDs found adds 26–28 ms, or 5–6 ms with 20,000 visited
+articles. That is also what each request would cost if the unread state of visited
+articles were kept in memory. The time to fill such a copy was not measured.
+
+The index has no visited column, so the fixture used `is_favorite` in its place. With
+one million unread articles, recording a visit took 22 ms at the median. Clearing
+100,000 visits took 15 s, and setting them again in updates of 1,024 took 425 s, each
+in one run.
+
+Opening a period under **Unread** reads the file of every article visited in it.
+`list_entries` can instead be given the unread visited IDs, and then reads only those
+files. The second column leaves out the time to find the IDs:
+
+| Visited | Period       | Every file read | Unread IDs given |
+| ------: | ------------ | --------------: | ---------------: |
+|  20,000 | Last 30 days |      540–630 ms |           4–5 ms |
+|  20,000 | Year to date |       3.3–3.5 s |         17–18 ms |
+| 100,000 | Last 30 days |       2.9–3.0 s |         10–18 ms |
+| 100,000 | Year to date |         18–26 s |        56–104 ms |
+
+With every file read, the first round took up to about twice as long as the median. The
+files had been written a few hours earlier, so the figures do not cover a cold file
+cache.
 
 ## Mark All Read
 
