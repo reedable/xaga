@@ -899,6 +899,25 @@ mod tests {
             .import("<DL><DT><A HREF='https://example.org/a' TAGS='old,gone,Unlisted'>A</A></DL>")
             .await;
         let id = library.tag_id("old").await;
+        // A rename finds the files to change through the index.
+        let entry = library.entry("https://example.org/a").await;
+        let db = crate::embeddings::EmbeddingsDb::open(library.dir.path())
+            .await
+            .unwrap();
+        db.upsert(crate::embeddings::EmbeddingEntry::from_entry(
+            &entry,
+            "",
+            None,
+            vec![id.clone()],
+        ))
+        .await
+        .unwrap();
+        // Hold the rename before it changes any file.
+        let permits = library.writer.rename_permits.clone();
+        let held = permits
+            .acquire_many_owned(library.writer.rename_permits.available_permits() as u32)
+            .await
+            .unwrap();
         library
             .writer
             .rename_tag(id.clone(), "New".into())
@@ -906,6 +925,37 @@ mod tests {
             .unwrap();
         let gone = library.tag_id("gone").await;
         library.writer.delete_tag(gone.clone()).await.unwrap();
+        let labels = async || library.entry("https://example.org/a").await.tags;
+        assert!(
+            labels()
+                .await
+                .as_deref()
+                .unwrap()
+                .contains(&"old".to_owned())
+        );
+        let html = library.export(&id).await.unwrap();
+        assert!(html.contains("TAGS=\"New,Unlisted\""), "{html}");
+
+        drop(held);
+        let renamed = async {
+            loop {
+                let tags = Tags::read(library.dir.path()).await.unwrap();
+                if tags.snapshot().renaming.is_empty() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), renamed)
+            .await
+            .unwrap();
+        assert!(
+            labels()
+                .await
+                .as_deref()
+                .unwrap()
+                .contains(&"New".to_owned())
+        );
         let html = library.export(&id).await.unwrap();
         assert!(html.contains("TAGS=\"New,Unlisted\""), "{html}");
         assert!(matches!(
