@@ -2,17 +2,20 @@ import { useEffect, useState } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import type { ListRange } from "react-virtuoso";
 import { usePlatform } from "../../platform/Platform";
-import type { NavigationState } from "../../types";
+import { IMPORTED } from "../../collections";
+import { historyPeriodOf } from "../../readingHistory";
+import { isTopic, type NavigationState } from "../../types";
 import type { useEntityListData } from "./useEntityListData";
 import {
   maxStartupRows,
   saveStartupView,
+  startupRoute,
   summarizeStartupRow,
 } from "./startupViewSnapshot";
 
 export function useStartupViewSnapshot(
   data: ReturnType<typeof useEntityListData>,
-  { entryId, annotationId }: NavigationState,
+  state: NavigationState,
   enabled: boolean
 ) {
   const platform = usePlatform();
@@ -42,6 +45,7 @@ export function useStartupViewSnapshot(
 
   const {
     snapshotResult,
+    selectedScope,
     displayEntities,
     filter,
     topicSort,
@@ -64,24 +68,26 @@ export function useStartupViewSnapshot(
     const timer = setTimeout(() => {
       const start = range?.startIndex ?? 0;
       const end = Math.min((range?.endIndex ?? -1) + 1, start + maxStartupRows);
-      const { collection } = snapshotResult;
+      const route = startupRoute(state);
       const rows = displayEntities.slice(start, end).map((entity) => ({
         ...summarizeStartupRow(entity),
-        ...(collection.kind === "history" && {
+        ...(historyPeriodOf(route.collectionId) && {
           visitedAt: findVisitedAt(entity.id),
           articleView: findVisitView(entity.id),
         }),
-        ...(collection.kind === "imported" && {
+        ...(route.collectionId === IMPORTED.id && {
           importedAt: findImportedAt(entity.id),
         }),
       }));
       void saveStartupView(path, {
-        collection,
+        route,
         // The filter also applies to the Sidebar, so save it for every list.
         filter,
         libraryFilter,
-        topicSort: collection.kind === "topic" ? topicSort : undefined,
-        selection: entryId ? { articleId: entryId, annotationId } : undefined,
+        topicSort: isTopic(selectedScope) ? topicSort : undefined,
+        selection: state.entryId
+          ? { articleId: state.entryId, annotationId: state.annotationId }
+          : undefined,
         anchor: rows[0]?.id,
         rows,
       });
@@ -96,8 +102,8 @@ export function useStartupViewSnapshot(
     filter,
     topicSort,
     loading,
-    entryId,
-    annotationId,
+    state,
+    selectedScope,
     libraryFilter,
     libraryPending,
     findVisitedAt,

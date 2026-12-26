@@ -2,13 +2,14 @@ import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Topic } from "../../types";
+import type { NavigationState, Topic } from "../../types";
 import FavoriteList from "./FavoriteList";
 
 const mocks = vi.hoisted(() => ({
   countKind: null as "unread" | null,
-  selectNavigationTarget: vi.fn(),
-  state: {} as { articleScopeId?: string; siteHostname?: string },
+  selectFavorite: vi.fn(),
+  state: {} as NavigationState,
+  favoriteId: undefined as string | undefined,
 }));
 
 vi.mock("../../hooks/useLibraryReadOnly", () => ({
@@ -33,9 +34,12 @@ vi.mock("../../hooks/useFeeds", () => ({
 }));
 vi.mock("../../hooks/useRouter", () => ({
   default: () => ({
-    selectNavigationTarget: mocks.selectNavigationTarget,
+    selectFavorite: mocks.selectFavorite,
     state: mocks.state,
   }),
+}));
+vi.mock("../../hooks/useOpenCollection", () => ({
+  useOpenCollection: () => ({ favoriteId: mocks.favoriteId }),
 }));
 vi.mock("../../hooks/useAllEntitiesCounts", () => ({
   useAllEntitiesCounts: () => undefined,
@@ -101,6 +105,7 @@ let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   mocks.countKind = null;
   mocks.state = {};
+  mocks.favoriteId = undefined;
   vi.clearAllMocks();
   container = document.createElement("div");
   root = createRoot(container);
@@ -124,9 +129,10 @@ it("renders favorited collections in name order", async () => {
   ).toEqual(["Alpha", "Zulu"]);
 });
 
-it("sorts article favorites at zero, displays no count, and selects their article scope", async () => {
+it("sorts article favorites at zero, displays no count, and opens the article", async () => {
   mocks.countKind = "unread";
-  mocks.state = { articleScopeId: "article" };
+  mocks.state = { entryId: "article", isFavorite: true };
+  mocks.favoriteId = "article";
   const article = {
     __kind: "entry" as const,
     id: "article",
@@ -160,10 +166,10 @@ it("sorts article favorites at zero, displays no count, and selects their articl
   expect(button.dataset.count).toBe("false");
   expect(button.getAttribute("aria-pressed")).toBe("true");
   await act(async () => button.click());
-  expect(mocks.selectNavigationTarget).toHaveBeenCalledWith(article);
+  expect(mocks.selectFavorite).toHaveBeenCalledWith(article);
 });
 
-it("sorts favorited Sites with other favorites and selects Site scope", async () => {
+it("sorts favorited Sites with other favorites and opens the Site", async () => {
   const site = {
     id: "example.com",
     __kind: "site" as const,
@@ -173,7 +179,8 @@ it("sorts favorited Sites with other favorites and selects Site scope", async ()
     savedCount: 0,
   };
   mocks.countKind = "unread";
-  mocks.state = { siteHostname: site.id };
+  mocks.state = { collectionId: site.id, isFavorite: true };
+  mocks.favoriteId = site.id;
   await act(async () =>
     root.render(
       <FavoriteList
@@ -194,7 +201,7 @@ it("sorts favorited Sites with other favorites and selects Site scope", async ()
   expect(button.getAttribute("aria-pressed")).toBe("true");
   expect(button.dataset.count).toBe("true");
   await act(async () => button.click());
-  expect(mocks.selectNavigationTarget).toHaveBeenCalledWith(site);
+  expect(mocks.selectFavorite).toHaveBeenCalledWith(site);
 });
 
 it("counts matching favorites at every depth, without folders", async () => {

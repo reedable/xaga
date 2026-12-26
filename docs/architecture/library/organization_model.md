@@ -11,32 +11,46 @@ normalization used for Site identity.
 
 ## Collections and identity
 
-`Collection` is the shared browsing type for Feed, Topic, Site, and Tag. Its
-members may be saved explicitly or calculated from other data. `ManagedCollection`
+A Collection is something the user opens to browse the items in it. Each Feed, Topic,
+Site, Tag, Smart Folder, and History period is one, and so are All Items, Imported, and
+Trash. `Collection` is their shared type. Its members may be saved explicitly or
+calculated from other data. Feeds, the sidebar section that lists every Feed, is not a
+Collection. Neither are the Topics, Sites, Tags, and History sections, nor Favorites.
+
+`ManagedCollection`
 describes Feed and Topic: each has its own saved record, ID, and lifecycle,
 independent of its current members. “Managed” does not mean every member is
 selected manually.
+
+All Items, Imported, Trash, and each History period work out their items from the
+articles and have no saved record. A Smart Folder works out its items from saved
+[criteria](#smart-folder-criteria) and is listed only in Favorites. All Items, Imported,
+and Trash have nothing in common that sets them apart from other Collections, so no
+type, list, or name groups them.
+
+Collection IDs are unique across every kind. A route, saved reading history, and the
+startup view record only the ID of the open Collection; see
+[Opening a Collection](../interface/list_view.md#opening-a-collection).
 
 Site is a Collection derived from article hostnames, without its own saved record or membership list. Its normalization rules are
 specified in [Sites](sites.md). UI `Site.id` holds that normalized hostname,
 explained by a code comment and the platform mapping, without a duplicate UI
 hostname field. Backend hostname naming remains unchanged. Do not fabricate
-creation timestamps or loaded member lists to make Site satisfy a common type.
+creation timestamps or loaded member lists to make a Collection satisfy a common type.
 
 In `src/domain.ts`, Entity exposes identity and title. ManagedEntity adds an
 independent managed lifecycle, including creation time and optional descriptive
 metadata. Countable supplies summary counts without requiring a managed record.
-Collection combines Entity with the Feed/Topic/Site/Tag kind. Feed, Topic, and
-Site add Countable; a Tag’s counts come from the tag counts.
+Collection combines Entity with an optional kind: Feed, Topic, Site, Tag, Smart Folder,
+or History. All Items, Imported, and Trash have none. Feed, Topic, Site, and History
+add Countable; a Tag’s counts come from the tag counts.
 `ManagedCollection<T>` combines Collection and ManagedEntity and adds
 typed member references for Feed and Topic. Loaded references may differ from
 authoritative counts. Guards require the appropriate kind and structural shape;
 an article favorite carrying sorting counts does not become a Collection.
 
-Selecting a collection opens the corresponding Feed, Topic, Site, or Tags list and
-retains the active filter. Managed editing remains specific to Feed and Topic; Site
-Settings controls its favorite. The built-in All Items, Imported and Trash views and article reading scopes
-use their own navigation operations. Rust represents managed membership through
+Every Collection opens the same way and retains the active filter. Managed editing
+remains specific to Feed and Topic; Site Settings controls its favorite. Rust represents managed membership through
 Feed/Topic fields and derived Site summaries through `SiteSummary`, without a
 shared collection trait or any additional persisted representation. Its Entity
 trait supplies identity and title; ManagedEntity extends Entity with lifecycle
@@ -113,7 +127,7 @@ to a bookmark, annotation, tag assignment or tag definition, or to Trash.
 
 ## Imported
 
-The built-in Imported view lists every article outside Trash that a bookmarks file
+Imported is a Collection of every article outside Trash that a bookmarks file
 brought in or named, so the user can check that an import missed nothing. `import_bookmarks`
 takes one timestamp for the whole file and writes it to each Entry's `imported`
 frontmatter, in the same write as its color and tags. A later import replaces the date,
@@ -121,8 +135,8 @@ so an article is listed once, under its latest import. The date is separate from
 `created`, which comes from the file's `ADD_DATE`. It does not make an article Saved.
 
 The index mirrors the date in the nullable `imported_at` column. Recovery fills it from
-the Entry files, and `query/imported.rs` reads the view from it, or from the files when
-document indexing is off. The view has no count and lists no annotations. Nothing
+the Entry files, and `query/imported.rs` reads the list from it, or from the files when
+document indexing is off. Imported has no count and lists no annotations. Nothing
 identifies articles imported before 0.34, so they are not listed.
 
 ## Favorites

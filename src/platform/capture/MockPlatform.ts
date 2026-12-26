@@ -1107,7 +1107,7 @@ export class MockPlatform implements Platform {
       const rows = ordered.slice(8).map(summarizeStartupRow);
       rows[0].title = "Previous title";
       await saveStartupView(await this.getLibrary(), {
-        collection: { kind: "topic", id: "observations" },
+        route: { collectionId: "observations" },
         filter: "all",
         topicSort: "timestamp",
         anchor: rows[0].id,
@@ -1118,7 +1118,7 @@ export class MockPlatform implements Platform {
     if (this.scenario === "startup-view-history") {
       const row = summarizeStartupRow(this.project(this.article("garden")));
       await saveStartupView(await this.getLibrary(), {
-        collection: { kind: "history", id: "today" },
+        route: { collectionId: "history:today" },
         filter: "all",
         anchor: row.id,
         rows: [
@@ -1132,7 +1132,7 @@ export class MockPlatform implements Platform {
       return;
     }
     await saveStartupView(await this.getLibrary(), {
-      collection: { kind: "topic", id: "observations" },
+      route: { collectionId: "observations" },
       filter: this.scenario === "startup-view-unread" ? "unread" : "all",
       topicSort: "similarity",
       selection: { articleId: "garden" },

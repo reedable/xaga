@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, type Location } from "react-router-dom";
-import { ALL_ENTITIES } from "../Shortcuts";
+import { ALL_ENTITIES } from "../collections";
 import type { HtmlReaderView, NavigationState } from "../types";
 import { NavigationContext } from "./NavigationContext";
 
@@ -28,7 +28,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
       selection && isBrowsing
         ? selection.state
         : ((location.state as NavigationState | null) ?? {
-            shortcutId: ALL_ENTITIES.id,
+            collectionId: ALL_ENTITIES.id,
           }),
     [selection, isBrowsing, location]
   );
@@ -50,7 +50,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
       const replacement: NavigationState = {
         ...(latest ??
           (location.state as NavigationState | null) ?? {
-            shortcutId: ALL_ENTITIES.id,
+            collectionId: ALL_ENTITIES.id,
           }),
         articleView,
       };
