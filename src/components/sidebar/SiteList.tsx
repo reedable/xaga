@@ -1,9 +1,12 @@
 import { SiteIcon } from "../collectionIcons";
-import { useCallback, useMemo } from "react";
+import { useCallback, useContext, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useIndexProblem } from "../../hooks/useIndexProblem";
 import useRouter from "../../hooks/useRouter";
+import SitesContext from "../../providers/SitesContext";
 import type { Site } from "../../types";
 import { sortCollections } from "../../utils/collectionCounts";
+import { IndexNotice, ReadErrorNotice } from "../IndexNotice";
 import ExpandableList from "./ExpandableList";
 import css from "./SiteList.module.css";
 import SidebarEntity from "./SidebarEntity";
@@ -30,6 +33,9 @@ export default function SiteList({
     () => sortCollections(sites, countKind),
     [sites, countKind]
   );
+  // Only the index lists Sites, so the section says why it can be empty.
+  const problem = useIndexProblem("rows");
+  const context = useContext(SitesContext);
   const handleSelectSite = useCallback(
     (site: Site) => selectSite(site),
     [selectSite]
@@ -44,6 +50,13 @@ export default function SiteList({
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
     >
+      {problem && <IndexNotice problem={problem} />}
+      {!problem && context?.failed && (
+        <ReadErrorNotice
+          subject="Sites"
+          onRetry={() => void context.refreshSites()}
+        />
+      )}
       {sortedSites.map((site) => (
         <CollectionContextMenu
           key={site.id}

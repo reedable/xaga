@@ -21,6 +21,7 @@ export default function useEntries(
         return await platform.listEntries(signal, feed.url, filter);
       } catch (e) {
         setError(e);
+        throw e;
       } finally {
         setLoading(false);
       }
@@ -38,6 +39,7 @@ export default function useEntries(
         return await platform.listAllEntities(signal, filter);
       } catch (e) {
         setError(e);
+        throw e;
       } finally {
         setLoading(false);
       }
@@ -71,7 +73,7 @@ export default function useEntries(
 
       try {
         const failures = await platform.markEntriesRead(signal, entryIds);
-        failures.forEach(pushError);
+        failures.forEach((failure) => pushError(failure));
       } catch (e) {
         setError(e);
         pushError(e);

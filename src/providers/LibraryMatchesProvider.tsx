@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onSavedStateChanged } from "../events/savedChanges";
 import { useCollectionFilter } from "../hooks/useCollectionFilter";
-import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
+import { useIndexReadErrors } from "../hooks/useIndexReadErrors";
 import type { LibraryMatches } from "../libraryFilter";
 import { usePlatform } from "../platform/Platform";
 import {
@@ -13,7 +13,10 @@ import {
 } from "../readingHistory";
 import { debounced } from "../utils/Decorator";
 import { useHistoryNavigation } from "./HistoryNavigationContext";
-import { LibraryMatchesContext } from "./LibraryMatchesContext";
+import {
+  LibraryMatchesContext,
+  LibraryMatchesErrorContext,
+} from "./LibraryMatchesContext";
 import { useFavorites } from "./FavoritesContext";
 import { useSmartFolders } from "./SmartFoldersContext";
 
@@ -23,7 +26,7 @@ import { useSmartFolders } from "./SmartFoldersContext";
  */
 export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
   const platform = usePlatform();
-  const { pushError } = useErrorSink();
+  const reportError = useIndexReadErrors();
   const { filter, libraryFilter, libraryFiltering } = useCollectionFilter();
   const history = useHistoryNavigation();
   const { favorites } = useFavorites();
@@ -48,6 +51,8 @@ export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
     matches: LibraryMatches;
     periodIds: string;
   }>();
+  const [failedKey, setFailedKey] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
   // A match is costly and cannot be cancelled, so only one runs at a time.
   const running = useRef(Promise.resolve());
 
@@ -73,10 +78,15 @@ export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
           periods,
           new Date().toISOString()
         );
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setResult({ key: requestKey, matches, periodIds });
+          setFailedKey(undefined);
+        }
       } catch (error) {
-        if (!controller.signal.aborted) pushError(error);
+        if (!controller.signal.aborted) {
+          setFailedKey(requestKey);
+          reportError(error);
+        }
       }
     };
     // Changes that arrive during a match share the next one.
@@ -108,16 +118,32 @@ export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
     revision,
     folders,
     platform,
-    pushError,
+    reportError,
+    attempt,
   ]);
 
   // Matches of an earlier filter must not decide what this one shows.
   const matches =
     libraryFiltering && result?.key === requestKey ? result.matches : undefined;
+  const failed = libraryFiltering && !matches && failedKey === requestKey;
+  const error = useMemo(
+    () =>
+      failed
+        ? {
+            retry: () => {
+              setFailedKey(undefined);
+              setAttempt((value) => value + 1);
+            },
+          }
+        : undefined,
+    [failed]
+  );
 
   return (
     <LibraryMatchesContext.Provider value={matches}>
-      {children}
+      <LibraryMatchesErrorContext.Provider value={error}>
+        {children}
+      </LibraryMatchesErrorContext.Provider>
     </LibraryMatchesContext.Provider>
   );
 }

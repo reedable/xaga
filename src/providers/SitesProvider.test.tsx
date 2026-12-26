@@ -23,15 +23,19 @@ const platform = vi.hoisted(() => ({
   onTagsChanged: vi.fn().mockResolvedValue(() => {}),
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => platform }));
+const sink = vi.hoisted(() => ({ pushError: vi.fn() }));
+vi.mock("../hooks/useErrorSink", () => ({ useErrorSink: () => sink }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 let sites: Site[] = [];
+let failed: boolean | undefined;
 let favoriteSites: Site[] = [];
 let refreshSites: () => Promise<void>;
 function Capture() {
   const value = useContext(SitesContext);
   useEffect(() => {
     sites = value?.sites ?? [];
+    failed = value?.failed;
     favoriteSites = value?.favoriteSites ?? [];
     refreshSites = value!.refreshSites;
   }, [value]);
@@ -137,4 +141,37 @@ it("retains empty favorited Sites, updates counts, and removes only the favorite
     )
   );
   expect(favoriteSites).toEqual([]);
+});
+
+it("keeps the last Sites when a read fails, until a read succeeds", async () => {
+  platform.listSites.mockRejectedValueOnce(new Error("fixture read failure"));
+  await act(async () => refreshSites());
+  expect(sites).toHaveLength(1);
+  expect(failed).toBe(true);
+  expect(sink.pushError).toHaveBeenCalledOnce();
+  await act(async () => refreshSites());
+  expect(failed).toBe(false);
+});
+
+it("leaves a refused read to the index status, and favorite counts unknown", async () => {
+  favoriteState.favorites = [{ type: "site", hostname: "example.com" }];
+  await act(async () => root.unmount());
+  platform.listSites.mockRejectedValue({
+    code: "index:unavailable",
+    message: "",
+    detail: "",
+  });
+  root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root.render(
+      <SitesProvider>
+        <Capture />
+      </SitesProvider>
+    )
+  );
+  expect(sink.pushError).not.toHaveBeenCalled();
+  expect(favoriteSites).toEqual([
+    expect.objectContaining({ id: "example.com", countPending: true }),
+  ]);
+  favoriteState.favorites = [];
 });

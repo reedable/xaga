@@ -55,10 +55,7 @@ pub async fn list_topics(state: State<'_, AppState>) -> Result<Vec<Topic>, AppEr
         .map_err(AppError::from)?;
 
     // Each row records the Topics it belongs to, so every Topic counts in one pass.
-    let counts = match state.open_index_if_ready().await? {
-        Some(db) => Some(xaga_core::query::topics::topic_counts(&db).await?),
-        None => None,
-    };
+    let counts = crate::library_index::read_topic_counts(&state).await;
     for topic in &mut topics {
         topic.count_pending = counts.is_none();
         let counts = counts.as_ref().and_then(|counts| counts.get(&topic.id));

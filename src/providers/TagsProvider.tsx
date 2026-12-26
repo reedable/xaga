@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePlatform } from "../platform/Platform";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
+import { useIndexReadErrors } from "../hooks/useIndexReadErrors";
 import useRouter from "../hooks/useRouter";
 import type { Tag, TagMerge } from "../domain";
 import { debounced } from "../utils/Decorator";
@@ -17,6 +18,7 @@ export function TagsProvider({
 }) {
   const platform = usePlatform();
   const { pushError } = useErrorSink();
+  const reportError = useIndexReadErrors();
   const { state, replaceTagSelection } = useRouter();
   const selection = JSON.stringify(state.tagIds ?? []);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -96,7 +98,7 @@ export function TagsProvider({
       } catch (error) {
         if (!controller.signal.aborted && request === revision) {
           setCount(null);
-          pushError(error);
+          reportError(error);
         }
       }
     };
@@ -110,7 +112,7 @@ export function TagsProvider({
       controller.abort();
       stops.forEach((stop) => stop());
     };
-  }, [enabled, platform, pushError, selection]);
+  }, [enabled, platform, reportError, selection]);
 
   useEffect(() => {
     if (state.tagIds) {

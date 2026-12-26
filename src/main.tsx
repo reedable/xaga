@@ -7,7 +7,7 @@ import type { CollectionFilter } from "./collectionFilter";
 import "@reedable/lliwio-css/colors.css";
 import "@reedable/lliwio-css/semanticColors.css";
 import "./index.css";
-import { PlatformContext } from "./platform/Platform";
+import { PlatformContext, type IndexStatus } from "./platform/Platform";
 import { isCaptureMode } from "./platform/captureMode";
 import { AppearanceProvider } from "./providers/AppearanceProvider";
 import { SettingsProvider } from "./providers/SettingsProvider";
@@ -54,6 +54,12 @@ if (isCaptureMode) {
         "collectionFilterMenu" in platform
           ? platform.collectionFilterMenu
           : undefined,
+      setIndexStatus: (status?: IndexStatus) => {
+        if ("setIndexStatus" in platform) platform.setIndexStatus(status);
+      },
+      setIndexReadsFail: (fail: boolean) => {
+        if ("setIndexReadsFail" in platform) platform.setIndexReadsFail(fail);
+      },
       setLibraryReadOnly: (readOnly: boolean) => {
         if ("setLibraryReadOnly" in platform)
           platform.setLibraryReadOnly(readOnly);

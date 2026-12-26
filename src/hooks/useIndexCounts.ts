@@ -3,8 +3,8 @@ import { onSavedStateChanged } from "../events/savedChanges";
 import { usePlatform, type Platform } from "../platform/Platform";
 import { debounced } from "../utils/Decorator";
 import { useCollectionFilter } from "./useCollectionFilter";
-import { useErrorSink } from "./useErrorSink";
 import { subscribe } from "./useEvents";
+import { useIndexReadErrors } from "./useIndexReadErrors";
 
 /**
  * Reads counts while the Sidebar shows them, and reads them again when an unread or
@@ -18,7 +18,7 @@ export function useIndexCounts<T>(
   enabled: boolean
 ): T | undefined {
   const platform = usePlatform();
-  const { pushError } = useErrorSink();
+  const reportError = useIndexReadErrors();
   const { countKind, countAll } = useCollectionFilter();
   const [counts, setCounts] = useState<T>();
   const active =
@@ -37,7 +37,7 @@ export function useIndexCounts<T>(
           setCounts(result);
       } catch (error) {
         if (!controller.signal.aborted && request === revision)
-          pushError(error);
+          reportError(error);
       }
     };
     void refresh();
@@ -51,7 +51,7 @@ export function useIndexCounts<T>(
       controller.abort();
       stops.forEach((stop) => stop());
     };
-  }, [active, platform, pushError, read]);
+  }, [active, platform, reportError, read]);
 
   return counts;
 }

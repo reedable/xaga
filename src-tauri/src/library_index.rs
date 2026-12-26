@@ -1,9 +1,12 @@
 //! The app's access to the library index, and why it cannot be used.
 //! See docs/architecture/runtime/index_access.md.
 
+use std::collections::HashMap;
+
 use tauri::{Manager, State};
 use xaga_core::embeddings::{BuildStage, EmbeddingsDb, EmbeddingsError, IndexBuild};
 use xaga_core::persistence::feeds::FeedStateIds;
+use xaga_core::query::topics::{TopicCounts, topic_counts};
 
 use crate::AppState;
 use crate::commands::index_rebuild::RebuildState;
@@ -219,13 +222,41 @@ pub(crate) async fn read_feed_write_ids(
         };
         Ok::<_, AppError>((ids, bookmarked))
     };
+    read.await
+        .unwrap_or_else(|error| (unknown_feed_ids(&error), Default::default()))
+}
+
+/// The article IDs that the list of Feeds counts. The Feed files name the Feeds, so a
+/// failed read leaves the counts unknown instead of failing the list.
+pub(crate) async fn read_feed_list_ids(state: &AppState) -> FeedStateIds {
+    let read = async {
+        let index = state.open_index_if_ready().await?;
+        read_feed_state_ids(index.as_deref()).await
+    };
+    read.await
+        .unwrap_or_else(|error: AppError| unknown_feed_ids(&error))
+}
+
+fn unknown_feed_ids(error: &AppError) -> FeedStateIds {
+    log::error!("library index: Feed counts could not be read: {error}");
+    FeedStateIds {
+        unknown: true,
+        ..Default::default()
+    }
+}
+
+/// The counts of each Topic, or `None` when the index cannot be used or the read fails.
+/// The Topic files name the Topics, so the list does not need the counts.
+pub(crate) async fn read_topic_counts(state: &AppState) -> Option<HashMap<String, TopicCounts>> {
+    let read = async {
+        match state.open_index_if_ready().await? {
+            Some(index) => Ok::<_, AppError>(Some(topic_counts(&index).await?)),
+            None => Ok(None),
+        }
+    };
     read.await.unwrap_or_else(|error| {
-        log::error!("library index: Feed counts could not be read: {error}");
-        let ids = FeedStateIds {
-            unknown: true,
-            ..Default::default()
-        };
-        (ids, Default::default())
+        log::error!("library index: Topic counts could not be read: {error}");
+        None
     })
 }
 
@@ -365,6 +396,8 @@ mod tests {
         assert!(state.open_index_if_ready().await.is_err());
         let (ids, _) = read_feed_write_ids(&state).await;
         assert!(ids.unknown, "a Feed can still be saved");
+        assert!(read_feed_list_ids(&state).await.unknown);
+        assert!(read_topic_counts(&state).await.is_none());
     }
 
     #[tokio::test]
@@ -372,9 +405,13 @@ mod tests {
         let (dir, state) = fixture();
         assert!(read_feed_state_ids(None).await.unwrap().unknown);
         assert!(read_feed_write_ids(&state).await.0.unknown);
+        assert!(read_feed_list_ids(&state).await.unknown);
+        assert!(read_topic_counts(&state).await.is_none());
         create_index(dir.path()).await;
         state.open_index_reader(false).await;
         assert!(!read_feed_write_ids(&state).await.0.unknown);
+        assert!(!read_feed_list_ids(&state).await.unknown);
+        assert!(read_topic_counts(&state).await.is_some());
     }
 
     #[tokio::test]

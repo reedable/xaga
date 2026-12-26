@@ -7,6 +7,7 @@ import {
 } from "react";
 import { onSavedStateChanged } from "../events/savedChanges";
 import { subscribe } from "../hooks/useEvents";
+import { useIndexReadErrors } from "../hooks/useIndexReadErrors";
 import { usePlatform } from "../platform/Platform";
 import { emptySite } from "../sites";
 import type { Site } from "../types";
@@ -26,24 +27,34 @@ export function SitesProvider({
   const { favorites } = useFavorites();
   const [rawSites, setSites] = useState<Site[]>();
   const sites = useMemo(() => rawSites ?? [], [rawSites]);
-  const hasLoaded = !enabled || rawSites !== undefined;
+  const [readFailed, setFailed] = useState(false);
+  const failed = enabled && readFailed;
+  const reportError = useIndexReadErrors();
+  const hasLoaded = !enabled || failed || rawSites !== undefined;
 
+  const accept = useCallback((result: Site[]) => {
+    setSites([...result].sort(sortByTitle));
+    setFailed(false);
+  }, []);
+  const reject = useCallback(
+    (error: unknown) => {
+      setFailed(true);
+      reportError(error);
+    },
+    [reportError]
+  );
   const refreshSites = useCallback(async () => {
     if (!enabled) return;
     try {
-      const result = await platform.listSites(new AbortController().signal);
-      setSites([...result].sort(sortByTitle));
-    } catch {
-      setSites([]);
+      accept(await platform.listSites(new AbortController().signal));
+    } catch (error) {
+      reject(error);
     }
-  }, [enabled, platform]);
+  }, [enabled, platform, accept, reject]);
 
   useEffect(() => {
     if (!enabled) return;
-    void platform.listSites(new AbortController().signal).then(
-      (result) => setSites([...result].sort(sortByTitle)),
-      () => setSites([])
-    );
+    void platform.listSites(new AbortController().signal).then(accept, reject);
     const refresh = debounced(refreshSites, { wait: 400 });
     const stopEmbeddings = subscribe(() =>
       platform.onEmbeddingsChanged(refresh)
@@ -55,7 +66,7 @@ export function SitesProvider({
       stopUnread();
       stopSaved();
     };
-  }, [enabled, platform, refreshSites]);
+  }, [enabled, platform, refreshSites, accept, reject]);
 
   const favoriteSites = useMemo(
     () =>
@@ -63,14 +74,14 @@ export function SitesProvider({
         if (favorite.type !== "site" || !hasLoaded) return [];
         return [
           sites.find((site) => site.id === favorite.hostname) ??
-            emptySite(favorite.hostname),
+            emptySite(favorite.hostname, rawSites === undefined),
         ];
       }),
-    [favorites, sites, hasLoaded]
+    [favorites, sites, rawSites, hasLoaded]
   );
   const value = useMemo(
-    () => ({ sites, favoriteSites, hasLoaded, refreshSites }),
-    [sites, favoriteSites, hasLoaded, refreshSites]
+    () => ({ sites, favoriteSites, hasLoaded, failed, refreshSites }),
+    [sites, favoriteSites, hasLoaded, failed, refreshSites]
   );
   return (
     <SitesContext.Provider value={value}>{children}</SitesContext.Provider>

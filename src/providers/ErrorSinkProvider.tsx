@@ -62,6 +62,7 @@ export default function ErrorSinkProvider({
       diagnosticId: string | null;
       feedFailures?: readonly FeedRefreshFailure[];
       persistent: boolean;
+      cause?: string;
       groupId: Promise<string | null>;
     }[]
   >([]);
@@ -81,7 +82,7 @@ export default function ErrorSinkProvider({
   const reportedIcons = useRef(new Set<string>());
 
   const pushError = useCallback(
-    (e: unknown) => {
+    (e: unknown, cause?: string) => {
       // Aborts (navigation/unmount cancelling an in-flight request) are not
       // failures — never surface them. Every catch can forward safely.
       if (isAbortError(e)) return;
@@ -169,9 +170,14 @@ export default function ErrorSinkProvider({
         diagnosticId,
         feedFailures: e instanceof FeedRefreshError ? e.failures : undefined,
         persistent: !!diagnosticId || e instanceof FeedRefreshError,
+        cause,
         severity: favicon ? ("warning" as const) : ("error" as const),
       };
-      setNotifications((queue) => [...queue, notification]);
+      setNotifications((queue) =>
+        cause && queue.some((item) => item.cause === cause)
+          ? queue
+          : [...queue, notification]
+      );
     },
     [platform]
   );

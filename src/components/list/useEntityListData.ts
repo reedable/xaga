@@ -15,6 +15,11 @@ import { useHistoryNavigation } from "../../providers/HistoryNavigationContext";
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
 import { useIndexStatus } from "../../providers/IndexStatusContext";
+import { useIndexProblem } from "../../hooks/useIndexProblem";
+import {
+  isIndexStatusError,
+  useIndexReadErrors,
+} from "../../hooks/useIndexReadErrors";
 import FeedsContext from "../../providers/FeedsContext";
 import TopicsContext from "../../providers/TopicsContext";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
@@ -86,6 +91,8 @@ type DataOptions = {
     typeof useRouter
   >["replaceAnnotationSelection"];
 };
+
+const noEntities: ManagedEntity[] = [];
 
 export function useEntityListData({
   startupView,
@@ -164,6 +171,7 @@ export function useEntityListData({
   );
   const platform = usePlatform();
   const { pushError } = useErrorSink();
+  const reportIndexError = useIndexReadErrors();
   const favoriteEntries = useFavoriteEntries();
   const { hierarchy: favoriteHierarchy, targets: resolvedFavorites } =
     useResolvedFavorites();
@@ -322,7 +330,11 @@ export function useEntityListData({
     collection: StartupCollection;
     entities?: ManagedEntity[];
   }>();
-  const [entities, setEntities] = useState<ManagedEntity[]>([]);
+  const [acceptedEntities, setEntities] = useState<ManagedEntity[]>([]);
+  /** The list that `acceptedEntities` belongs to. */
+  const [acceptedList, setAcceptedList] = useState<string>();
+  /** The list whose last read failed. */
+  const [failedList, setFailedList] = useState<string>();
   // Kept apart from the entities, which change events replace.
   const [visits, setVisits] = useState<ReadonlyMap<string, VisitedEntry>>(
     new Map()
@@ -377,6 +389,43 @@ export function useEntityListData({
     topicSort,
     historyLibraryKey,
   ]);
+  // History, Trash, and an article's items are read from the library files.
+  const indexBacked =
+    !historyPeriod && !articleScopeId && shortcutId !== TRASH.id;
+  // Vectors decide which items belong to a Topic.
+  const problem = useIndexProblem(
+    topicId || smartFolder?.criteria.topicIds.length ? "vectors" : "rows"
+  );
+  const indexProblem = indexBacked ? problem : undefined;
+  const indexBlocked = !!indexProblem && indexProblem !== "incomplete";
+  // Which list is open, whatever the index can currently do for it.
+  const listKey = JSON.stringify([
+    historyPeriodKey,
+    feedId,
+    topicId,
+    siteHostname,
+    shortcutId,
+    smartFolderId,
+    articleScopeId,
+    filter,
+    tagSelectionKey,
+    criteriaKey,
+    historyLibraryKey,
+  ]);
+  const readFailed = !indexBlocked && failedList === listKey;
+  // While a read runs, the previous list stays. Without one, it would pass for this list.
+  const entities =
+    (indexBlocked || readFailed) && acceptedList !== listKey
+      ? noEntities
+      : acceptedEntities;
+  const accept = useCallback(
+    (values: ManagedEntity[]) => {
+      setEntities(values);
+      setAcceptedList(listKey);
+      setFailedList(undefined);
+    },
+    [listKey]
+  );
   const allEntitiesMergeRef = useRef({ shortcutId, filter });
   allEntitiesMergeRef.current = { shortcutId, filter };
 
@@ -463,7 +512,7 @@ export function useEntityListData({
       }
       setScopedArticle(article);
       setVisits(new Map());
-      setEntities(next);
+      accept(next);
       setSnapshotResult({
         key: resultKey,
         platform,
@@ -471,8 +520,10 @@ export function useEntityListData({
         entities: startupView ? next : undefined,
       });
     } catch (error) {
-      if (!signal.aborted && articleScopeRef.current === articleScopeId)
+      if (!signal.aborted && articleScopeRef.current === articleScopeId) {
+        setFailedList(listKey);
         pushError(error);
+      }
     } finally {
       if (
         !signal.aborted &&
@@ -490,6 +541,8 @@ export function useEntityListData({
     platform,
     pushError,
     resultKey,
+    listKey,
+    accept,
     deferStartupList,
     startupView,
   ]);
@@ -526,10 +579,19 @@ export function useEntityListData({
       }
       const signal = abortControllerRef.current.signal;
       const request = ++listRequestRef.current;
+      // The articles that Add Feed returned need no index. The rest waits for it.
+      if (
+        indexBlocked &&
+        !(newFeedRef.current?.filter === filter && filter !== "saved")
+      ) {
+        listLoading.current = false;
+        setLoading(false);
+        return;
+      }
       const commit = (entries: ListEntity[], collection: StartupCollection) => {
         if (signal.aborted || request !== listRequestRef.current) return;
         setVisits(new Map());
-        setEntities(entries);
+        accept(entries);
         setSnapshotResult({
           key: resultKey,
           platform,
@@ -553,7 +615,7 @@ export function useEntityListData({
           if (!signal.aborted && request === listRequestRef.current) {
             const historyEntries = visited.map(({ entry }) => entry);
             setVisits(new Map(visited.map((value) => [value.entry.id, value])));
-            setEntities(historyEntries);
+            accept(historyEntries);
             setSnapshotResult({
               key: resultKey,
               platform,
@@ -585,7 +647,7 @@ export function useEntityListData({
               throw error;
             if (!signal.aborted && request === listRequestRef.current) {
               setUnavailableFolder(smartFolderId);
-              setEntities([]);
+              accept([]);
               setSnapshotResult(undefined);
             }
           }
@@ -654,16 +716,19 @@ export function useEntityListData({
           if (entries) commit(entries, { kind: "all" });
         }
       } catch (error) {
-        if (!signal.aborted && request === listRequestRef.current)
-          pushError(
-            conflict
-              ? {
-                  code: "app:error",
-                  message: "Couldn’t reload the open topic.",
-                  detail: String(error),
-                }
-              : error
-          );
+        if (!signal.aborted && request === listRequestRef.current) {
+          // The index status explains a refused read, and reads the list again.
+          if (isIndexStatusError(error)) return;
+          setFailedList(listKey);
+          if (conflict)
+            pushError({
+              code: "app:error",
+              message: "Couldn’t reload the open topic.",
+              detail: String(error),
+            });
+          else if (indexing && indexBacked) reportIndexError(error);
+          else pushError(error);
+        }
       } finally {
         if (!signal.aborted && request === listRequestRef.current) {
           listLoading.current = false;
@@ -696,6 +761,11 @@ export function useEntityListData({
       listAllEntities,
       topicSort,
       resultKey,
+      listKey,
+      accept,
+      indexBacked,
+      indexBlocked,
+      reportIndexError,
     ]
   );
 
@@ -782,6 +852,16 @@ export function useEntityListData({
     requestEntities,
     abort,
   ]);
+
+  // A list read during a build lacks items that the build has since added.
+  const incomplete = indexProblem === "incomplete";
+  const wasIncomplete = useRef({ listKey, incomplete });
+  useEffect(() => {
+    const previous = wasIncomplete.current;
+    wasIncomplete.current = { listKey, incomplete };
+    if (previous.incomplete && !incomplete && previous.listKey === listKey)
+      void requestEntities(selectedScopeRef.current);
+  }, [incomplete, listKey, requestEntities]);
 
   useEffect(
     () =>
@@ -935,7 +1015,7 @@ export function useEntityListData({
     []
   );
 
-  const retryStartupList = useCallback(() => {
+  const retryList = useCallback(() => {
     abort();
     void requestEntities(selectedScopeRef.current);
   }, [abort, requestEntities]);
@@ -951,15 +1031,18 @@ export function useEntityListData({
       abort();
       listLoading.current = false;
       setLoading(false);
-      setEntities(result.entities);
+      accept(result.entities);
       setSnapshotResult({ ...result, entities: undefined });
       return true;
     },
-    [abort, platform, resultKey]
+    [abort, accept, platform, resultKey]
   );
 
   return {
-    retryStartupList,
+    retryList,
+    indexProblem,
+    indexBlocked,
+    readFailed,
     applyStartupResult,
     appliedStartupView,
     smartFolderId,
@@ -1010,7 +1093,8 @@ export function useEntityListData({
     setTopicSort,
     initializing,
     indexReady,
-    liveRequestSettled,
+    // An index that is not being opened will not settle the list by itself.
+    liveRequestSettled: liveRequestSettled || (indexBlocked && !initializing),
     displayEntities,
     snapshotResult:
       snapshotResult?.key === resultKey &&

@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { onSavedStateChanged } from "../events/savedChanges";
+import { useIndexStatus } from "./IndexStatusContext";
 import { useEmbeddingStartupState } from "../hooks/useEmbeddingStartupState";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
@@ -26,6 +27,7 @@ export default function SmartFoldersProvider({
   const platform = usePlatform();
   const { pushError } = useErrorSink();
   const indexing = useEmbeddingStartupState() !== "disabled";
+  const indexReady = useIndexStatus()?.state === "ready";
   const [folders, setFolders] = useState<SmartFolder[]>([]);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [status, setStatus] = useState(new Map<string, SmartFolderStatus>());
@@ -69,9 +71,9 @@ export default function SmartFoldersProvider({
     return () => stops.forEach((stop) => stop());
   }, [indexing, platform, refresh, pushError]);
 
-  // One folder at a time: each count reads the saved files.
+  // One folder at a time: each count reads the saved files and the index.
   useEffect(() => {
-    if (!indexing) return;
+    if (!indexing || !indexReady) return;
     const controller = new AbortController();
     void (async () => {
       for (const folder of folders) {
@@ -103,7 +105,7 @@ export default function SmartFoldersProvider({
       }
     })();
     return () => controller.abort();
-  }, [indexing, platform, folders, revision]);
+  }, [indexing, indexReady, platform, folders, revision]);
 
   const editSmartFolder = useCallback(
     async (edit: SmartFolderEdit) => {

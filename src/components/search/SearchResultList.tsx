@@ -15,6 +15,9 @@ import useRouter from "../../hooks/useRouter";
 import { useWindowDrag } from "../../hooks/useWindowDrag";
 import useSearch from "../../hooks/useSearch";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
+import { useIndexProblem } from "../../hooks/useIndexProblem";
+import { IndexNotice, ReadErrorNotice } from "../IndexNotice";
+import type { EmbeddingStartupState } from "../../platform/Platform";
 import {
   isPartialAnnotation,
   isEntry,
@@ -38,6 +41,27 @@ const TYPE_FILTERS = [
   { value: "feeds", label: "Feeds", testId: "search-type-feeds" },
 ] as const;
 
+/** Why Text Search cannot run although the index can be read. */
+function describeModel(state: EmbeddingStartupState): string {
+  switch (state) {
+    case "disabled":
+      return "Turn on Index documents in Settings → General to use Text Search.";
+    case "missing":
+    case "download_failed":
+    case "download_busy":
+      return "Text Search needs the search model, which is not installed.";
+    case "loading":
+    case "awaiting_library_choice":
+    case "downloading":
+    case "validating":
+    case "installing":
+    case "initializing":
+      return "Preparing Text Search…";
+    default:
+      return "Text Search is unavailable because Xaga couldn’t start the search model. Restart Xaga to retry.";
+  }
+}
+
 interface SearchResultListProps {
   className?: string;
   searchQuery: string;
@@ -56,11 +80,23 @@ export function SearchResultList({
   const filterName = useId();
   const { loading, error, search } = useSearch();
   const embeddingStartupState = useEmbeddingStartupState();
+  const problem = useIndexProblem("vectors");
+  const indexBlocked = !!problem && problem !== "incomplete";
+  const modelReady = embeddingStartupState === "available";
+  const available = modelReady && !indexBlocked;
+  // Retry reads the same query again and keeps its results until it succeeds.
+  const [attempt, setAttempt] = useState(0);
+  const [resultQuery, setResultQuery] = useState<string>();
   const { onUnreadChanged, onBookmarkChanged } = useEvents();
   const [, abortControllerRef] = useAbortController();
   const { feeds } = useFeeds(abortControllerRef);
-  const [results, setResults] = useState<Ranked<ManagedEntity>[]>([]);
+  const [allResults, setResults] = useState<Ranked<ManagedEntity>[]>([]);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("entries");
+
+  const results = useMemo(
+    () => (resultQuery === searchQuery ? allResults : []),
+    [allResults, resultQuery, searchQuery]
+  );
 
   const visibleResults = useMemo((): ManagedEntity[] => {
     if (typeFilter === "topics") return results.filter(isTopic);
@@ -88,14 +124,15 @@ export function SearchResultList({
 
   useEffect(() => {
     (async () => {
-      setResults([]);
-
-      if (embeddingStartupState === "available" && searchQuery.trim().length) {
-        const r = await search(searchQuery);
-        if (r) setResults(r);
+      if (!available || !searchQuery.trim().length) return;
+      const r = await search(searchQuery);
+      if (r) {
+        setResults(r);
+        setResultQuery(searchQuery);
       }
     })();
-  }, [searchQuery, search, embeddingStartupState]);
+    // An index that has since been completed can hold more results.
+  }, [searchQuery, search, available, problem, attempt]);
 
   useEffect(() => {
     return onUnreadChanged((entries) => {
@@ -124,19 +161,26 @@ export function SearchResultList({
           className={css.SearchInput}
           onClear={clearSearch}
           onSaveAsTopic={onSaveAsTopic}
-          disabled={embeddingStartupState !== "available"}
+          disabled={!available}
         />
       </div>
 
-      {embeddingStartupState !== "available" && (
+      {problem && <IndexNotice problem={problem} />}
+
+      {!modelReady && !indexBlocked && (
         <div className={cx(css.List, css.Placeholder)}>
-          <Typography variant="body2" color="text.secondary">
-            Search is unavailable because embedding startup did not complete.
+          <Typography
+            role="status"
+            data-testid="search-model-status"
+            variant="body2"
+            color="text.secondary"
+          >
+            {describeModel(embeddingStartupState)}
           </Typography>
         </div>
       )}
 
-      {embeddingStartupState === "available" && searchQuery && (
+      {available && searchQuery && (
         <div className={css.Header}>
           <span className={css.Heading}>Results for “{searchQuery}”</span>
           <SegmentedControl<TypeFilter>
@@ -150,7 +194,7 @@ export function SearchResultList({
         </div>
       )}
 
-      {embeddingStartupState === "available" && (
+      {available && (
         <div>
           <Collapse in={loading}>
             <LinearProgress variant="indeterminate" />
@@ -158,15 +202,14 @@ export function SearchResultList({
         </div>
       )}
 
-      {embeddingStartupState === "available" && !!error && !loading && (
-        <div className={cx(css.List, css.Placeholder)}>
-          <Typography variant="body2" color="error">
-            Search failed
-          </Typography>
-        </div>
+      {available && !!error && !loading && (
+        <ReadErrorNotice
+          subject="the search results"
+          onRetry={() => setAttempt((value) => value + 1)}
+        />
       )}
 
-      {embeddingStartupState === "available" && !searchQuery && !loading && (
+      {available && !searchQuery && !loading && (
         <div className={cx(css.List, css.Placeholder)}>
           <Typography variant="body2" color="text.disabled">
             Type to search
@@ -174,7 +217,7 @@ export function SearchResultList({
         </div>
       )}
 
-      {embeddingStartupState === "available" &&
+      {available &&
         searchQuery &&
         !error &&
         !loading &&
@@ -186,7 +229,7 @@ export function SearchResultList({
           </div>
         )}
 
-      {embeddingStartupState === "available" && visibleResults.length > 0 && (
+      {available && visibleResults.length > 0 && (
         <List className={css.List} disablePadding>
           {visibleResults.map((entity) => (
             <div key={entity.id} className={css.ListEntity}>
@@ -229,16 +272,13 @@ export function SearchResultList({
         </List>
       )}
 
-      {embeddingStartupState === "available" &&
-        searchQuery &&
-        loading &&
-        results.length === 0 && (
-          <div className={cx(css.List, css.Placeholder)}>
-            <Typography variant="body2" color="text.disabled">
-              Searching…
-            </Typography>
-          </div>
-        )}
+      {available && searchQuery && loading && results.length === 0 && (
+        <div className={cx(css.List, css.Placeholder)}>
+          <Typography variant="body2" color="text.disabled">
+            Searching…
+          </Typography>
+        </div>
+      )}
     </div>
   );
 }

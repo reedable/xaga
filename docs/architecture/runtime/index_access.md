@@ -77,7 +77,33 @@ index after the model loads.
 - In every other status, a command that needs the index returns that status's error. It
   never returns an empty list or zero instead.
 - Feeds and Topics are still listed, because their files name them. `countPending` marks
-  their counts as unknown.
+  their counts as unknown. A failed read of the counts also leaves them unknown and does
+  not fail the list.
 - Refreshing, adding, importing, exporting, and editing Feeds work in every status.
 - The UI uses `useIndexStatus` for the features that the index serves, and
   `useEmbeddingStartupState` for Text Search.
+
+## What the UI shows
+
+`useIndexProblem` turns the status into what a view must explain, given the part of the
+index that it needs. All Items, Feeds, Sites, Tags, and Smart Folders need rows. Topics,
+Smart Folders with a Topic criterion, Text Search, and the Inspector's Topics and related
+items also need vectors. History, Trash, and an article's items need neither.
+
+| Problem                         | View                                                                                    |
+| ------------------------------- | --------------------------------------------------------------------------------------- |
+| Preparing, Not built, or Failed | `IndexNotice` explains it. The view sends no read, and loads when the index is ready.   |
+| Incomplete                      | `IndexNotice` above the available results. The view reads again when its part is built. |
+| A read failed while Ready       | `ReadErrorNotice` with **Retry**, above the results that the view already showed.       |
+
+- A view never says that it is empty while the index cannot be used or its read failed. It
+  keeps only results of the same list.
+- The sidebar shows one note for counts and the library filter. The **Sites** section has
+  its own notice, because only the index lists Sites.
+- At startup, **Updating…** and the first list's progress take the place of the notice in
+  the list.
+- A Failed index has one notification, in the place of the search model's. It replaces the
+  message that the model could not start, because Text Search cannot start without the
+  index. A model that can be downloaded keeps its own notification, which has the action.
+- Reads that no user action started report failures through `useIndexReadErrors`. Failures
+  share one notification, and a read that was refused because of the status has none.
