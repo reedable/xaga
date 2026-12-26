@@ -35,7 +35,7 @@ an article favorite carrying sorting counts does not become a Collection.
 
 Selecting a collection opens the corresponding Feed, Topic, Site, or Tags list and
 retains the active filter. Managed editing remains specific to Feed and Topic; Site
-Settings controls its favorite. The built-in All Items and Trash views and article reading scopes
+Settings controls its favorite. The built-in All Items, Imported and Trash views and article reading scopes
 use their own navigation operations. Rust represents managed membership through
 Feed/Topic fields and derived Site summaries through `SiteSummary`, without a
 shared collection trait or any additional persisted representation. Its Entity
@@ -107,6 +107,20 @@ filter](favorites.md#collection-filter) decides which count the sidebar shows.
 Collection counts add no stored data and do not change the storage model. They
 update through the events that refresh unread counts, and also after any change
 to a bookmark, annotation, tag assignment or tag definition, or to Trash.
+
+## Imported
+
+The built-in Imported view lists every article outside Trash that a bookmarks file
+brought in or named, so the user can check that an import missed nothing. `import_bookmarks`
+takes one timestamp for the whole file and writes it to each Entry's `imported`
+frontmatter, in the same write as its color and tags. A later import replaces the date,
+so an article is listed once, under its latest import. The date is separate from
+`created`, which comes from the file's `ADD_DATE`. It does not make an article Saved.
+
+The index mirrors the date in the nullable `imported_at` column. Recovery fills it from
+the Entry files, and `query/imported.rs` reads the view from it, or from the files when
+document indexing is off. The view has no count and lists no annotations. Nothing
+identifies articles imported before 0.34, so they are not listed.
 
 ## Favorites
 
@@ -232,9 +246,9 @@ members in the same way.
 Bookmarking an article or a stored PDF assigns a color from the annotation swatch palette.
 Color is optional; removal of the color removes the bookmark. There is no separate
 stored or derived bookmark boolean. Article frontmatter stores optional `color`;
-LanceDB carries the color, using an empty string for an unmarked Entry. Existing
-bookmarks and imported bookmarks with neither a color nor tags receive Blue. An imported
-bookmark with tags and no color is not marked, and an existing article keeps its color. Palette identifiers
+LanceDB carries the color, using an empty string for an unmarked Entry. An imported
+bookmark without a supported color marks nothing, and an existing article keeps its
+color. Palette identifiers
 are `red`, `orange`, `yellow`, `green`, `blue`, and `violet`. Article marking
 commands carry optional color through the writer and cache; `bookmark:changed`
 announces assignment, removal, and recoloring even when membership stays marked.

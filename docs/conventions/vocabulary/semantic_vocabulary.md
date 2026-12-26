@@ -20,7 +20,7 @@ Xaga examples include `md_to_entry`, `find_entry_by_url`,
   `group`.
 
 Use **shortcut** for a keyboard shortcut. The code also uses `shortcutId`, `Shortcut`, and
-`SHORTCUTS` for the built-in All Items and Trash views, which are not favorites.
+`SHORTCUTS` for the built-in All Items, Imported and Trash views, which are not favorites.
 
 ## Message
 

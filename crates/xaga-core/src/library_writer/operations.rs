@@ -218,9 +218,9 @@ pub(super) enum Op {
     /// Bookmark an entry — the bookmark-import path — deciding existing-vs-new INSIDE the
     /// entry lane so a concurrent create (a feed carrying the same URL) cannot slip between
     /// the check and the write and cause the bookmark color to be silently dropped. If the
-    /// entry exists, the bookmark color is ensured and the tags are added; otherwise a read
-    /// (already-read) entry is created carrying both. One write saves the color and the
-    /// tags, so an entry whose tags cannot be saved is left as it was.
+    /// entry exists, it gets the color, if any, and the tags; otherwise a read
+    /// (already-read) entry is created carrying both. One write saves them and
+    /// `imported_at`, so an entry whose tags cannot be saved is left as it was.
     BookmarkEntry {
         url: String,
         title: String,
@@ -230,6 +230,7 @@ pub(super) enum Op {
         summary: Option<String>,
         color: Option<String>,
         tag_ids: Vec<String>,
+        imported_at: String,
         resp: oneshot::Sender<Result<BookmarkOutcome, WriterError>>,
     },
     SaveTopic {
@@ -986,6 +987,7 @@ impl Op {
                 summary,
                 color,
                 tag_ids,
+                imported_at,
                 resp,
             } => {
                 // Existing-vs-new decided INSIDE the entry lane: a concurrent create of the
@@ -995,11 +997,16 @@ impl Op {
                     let id = crate::util::url_hash12(
                         &crate::util::normalize_url(&url).map_err(EntryError::from)?,
                     );
-                    // Tags already organize the article, so it needs no fallback color.
-                    let color = color.or_else(|| tag_ids.is_empty().then(|| "blue".into()));
                     let outcome = if entries::find_entry_path(library_dir, &id).await?.is_some() {
-                        let (entry, changes) =
-                            entries::add_bookmark(library_dir, &id, color, &tag_ids, token).await?;
+                        let (entry, changes) = entries::add_bookmark(
+                            library_dir,
+                            &id,
+                            color,
+                            &tag_ids,
+                            &imported_at,
+                            token,
+                        )
+                        .await?;
                         BookmarkOutcome::Updated(Box::new(entry), changes)
                     } else {
                         let tags = entries::assignment_names(library_dir, &tag_ids).await?;
@@ -1013,6 +1020,7 @@ impl Op {
                             summary.as_deref(),
                             &tags,
                             color.as_deref(),
+                            &imported_at,
                             token,
                         )
                         .await?;

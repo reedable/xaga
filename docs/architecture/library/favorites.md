@@ -243,7 +243,7 @@ chronological order in the History section.
 The filter covers Feeds, Topics, Sites, Tags, History periods, Smart Folders, and
 their favorites. A count equals the number of items that opening the collection
 under that filter lists. A collection whose count has not been read yet stays
-visible without a count, as History periods do under Unread. All Items, Trash, and article favorites always stay
+visible without a count, as History periods do under Unread. All Items, Imported, Trash, and article favorites always stay
 visible. Article favorites show no count and contribute zero to totals. A group
 shows the sum of its children and is hidden when no child remains. A group name
 that matches the text admits its subtree, and the filter then removes favorites
@@ -304,7 +304,7 @@ view](../interface/list_view.md#restoring-a-view-at-startup) restores it.
 While it is set and the index is available, it replaces the Unread and Saved
 numbers: each Collection shows how many matching items it lists, Collections with
 none are hidden, and the rest order by that number and then name. The native menu
-follows. All Items, Trash, and article favorites stay visible, and article
+follows. All Items, Imported, Trash, and article favorites stay visible, and article
 favorite and Trash lists are not filtered.
 
 A Collection whose name contains the text, ignoring case, is also kept, and the

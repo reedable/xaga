@@ -587,6 +587,7 @@ async fn retired_criteria_are_read_ignored_and_left_out_of_the_next_write() {
 fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
     let mut entry = crate::types::Entry {
         resource_reference: Default::default(),
+        imported_at: None,
         tag_ids: Default::default(),
         is_trashed: false,
         has_annotations: None,
@@ -747,6 +748,7 @@ async fn saved_count_at_design_scale() {
         entities: vec![],
         feeds: vec![],
         feed_details: None,
+        imported_at: String::new(),
         is_unread: false,
         is_favorite: false,
         is_trashed: false,

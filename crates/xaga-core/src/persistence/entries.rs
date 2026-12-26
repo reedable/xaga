@@ -148,6 +148,7 @@ pub(crate) async fn write_entry(
         &[],
         true,
         None,
+        None,
         _token,
     )
     .await
@@ -167,6 +168,7 @@ pub(crate) async fn write_read_entry(
     summary: Option<&str>,
     tags: &[String],
     color: Option<&str>,
+    imported_at: &str,
     _token: WriteToken,
 ) -> Result<Entry, EntryError> {
     write_initial_entry(
@@ -180,6 +182,7 @@ pub(crate) async fn write_read_entry(
         tags,
         false,
         color,
+        Some(imported_at),
         _token,
     )
     .await
@@ -197,6 +200,7 @@ async fn write_initial_entry(
     tags: &[String],
     is_unread: bool,
     color: Option<&str>,
+    imported_at: Option<&str>,
     _token: WriteToken,
 ) -> Result<Entry, EntryError> {
     validate_color(color)?;
@@ -225,6 +229,7 @@ async fn write_initial_entry(
             ("published", published_at),
             ("updated", updated_at),
             ("summary", summary),
+            ("imported", imported_at),
         ] {
             if let Some(value) = value {
                 updates.push((key, serde_json::json!(value)));
@@ -529,14 +534,15 @@ pub(crate) async fn assignment_names(
     Ok(names)
 }
 
-/// Adds an imported color and tags to a saved Entry inside its lane, in one write. The
-/// Entry keeps its color when `color` is `None`, and always keeps its other tags. Returns
-/// the tags that it gained. A file that already agrees is not rewritten.
+/// Adds an imported color and tags to a saved Entry inside its lane, and dates the import,
+/// in one write. The Entry keeps its color when `color` is `None`, and always keeps its
+/// other tags. Returns the tags that it gained.
 pub(crate) async fn add_bookmark(
     library_dir: &Path,
     id: &str,
     color: Option<String>,
     tag_ids: &[String],
+    imported_at: &str,
     token: WriteToken,
 ) -> Result<(Entry, Vec<crate::tags::EntryTagChange>), crate::library_writer::WriterError> {
     validate_color(color.as_deref())?;
@@ -571,18 +577,15 @@ pub(crate) async fn add_bookmark(
             }
         }
     }
-    let mut updates = Vec::new();
+    let mut updates = vec![("imported", serde_json::json!(imported_at))];
     if color.is_some() && color != fm.color {
         updates.push(("color", serde_json::json!(color)));
     }
     if !changes.is_empty() {
         updates.push(("tags", serde_json::json!(names)));
     }
-    if !updates.is_empty() {
-        document =
-            super::documents::upsert_from_snapshot(&path, &updates, None, Some(document), token)
-                .await?;
-    }
+    document = super::documents::upsert_from_snapshot(&path, &updates, None, Some(document), token)
+        .await?;
     let entry = project_document(library_dir, id, &path, &document, &favorites).await?;
     Ok((entry, changes))
 }
@@ -825,11 +828,16 @@ mod tests {
             None,
             &[],
             Some("blue"),
+            "2026-12-26T00:00:00Z",
             WriteToken::for_test(),
         )
         .await
         .unwrap();
         assert!(!imported.is_unread);
+        assert_eq!(
+            imported.imported_at.as_deref(),
+            Some("2026-12-26T00:00:00Z")
+        );
         let raw =
             std::fs::read_to_string(crate::library::entry_path(dir.path(), &imported.id)).unwrap();
         assert!(!crate::md::test_frontmatter_values(&raw).contains_key("is_unread"));
@@ -902,6 +910,7 @@ mod tests {
             None,
             &[],
             None,
+            "2026-12-26T00:00:00Z",
             WriteToken::for_test(),
         )
         .await

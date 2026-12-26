@@ -622,6 +622,7 @@ mod tests {
             entities: Vec::new(),
             feeds: vec![],
             feed_details: None,
+            imported_at: String::new(),
             is_unread,
             is_favorite: false,
             is_trashed,

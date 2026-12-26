@@ -49,6 +49,7 @@ export function useStartupViewSnapshot(
     libraryPending,
     findVisitedAt,
     findVisitView,
+    findImportedAt,
   } = data;
   useEffect(() => {
     if (!enabled || !path || !snapshotResult || loading || libraryPending)
@@ -69,6 +70,9 @@ export function useStartupViewSnapshot(
         ...(collection.kind === "history" && {
           visitedAt: findVisitedAt(entity.id),
           articleView: findVisitView(entity.id),
+        }),
+        ...(collection.kind === "imported" && {
+          importedAt: findImportedAt(entity.id),
         }),
       }));
       void saveStartupView(path, {
@@ -98,6 +102,7 @@ export function useStartupViewSnapshot(
     libraryPending,
     findVisitedAt,
     findVisitView,
+    findImportedAt,
   ]);
 
   return setRange;

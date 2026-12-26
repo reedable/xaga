@@ -1287,6 +1287,31 @@ export class MockPlatform implements Platform {
   });
   readEntry: Platform["readEntry"] = async (_signal, id) =>
     this.project(this.article(id));
+  /** Import dates by article ID. Another window can import by changing the storage. */
+  private get imports(): Record<string, string> {
+    return JSON.parse(
+      globalThis.localStorage?.getItem("capture-imports") ?? "{}"
+    );
+  }
+  listImportedEntries: Platform["listImportedEntries"] = async (
+    signal,
+    filter
+  ) => {
+    signal.throwIfAborted();
+    if (this.documentIndexing) await this.requireIndex();
+    const { imports } = this;
+    const listed = this.data.articles.filter(
+      ({ id, isTrashed }) => imports[id] && !isTrashed
+    );
+    return (
+      this.filter(
+        listed.map((a) => this.project(a)),
+        filter
+      ) as Entry[]
+    )
+      .map((entry) => ({ entry, importedAt: imports[entry.id] }))
+      .sort((a, b) => b.importedAt.localeCompare(a.importedAt));
+  };
   listTrashedEntries: Platform["listTrashedEntries"] = async () =>
     this.data.articles
       .filter((article) => article.isTrashed)
@@ -2423,8 +2448,22 @@ export class MockPlatform implements Platform {
     this.subscribe("onFeedsImported", callback);
   onFeedsExported: Platform["onFeedsExported"] = (callback) =>
     this.subscribe("onFeedsExported", callback);
-  onBookmarksImported: Platform["onBookmarksImported"] = (callback) =>
-    this.subscribe("onBookmarksImported", callback);
+  onBookmarksImported: Platform["onBookmarksImported"] = (callback) => {
+    const onStorage = ({ key }: StorageEvent) => {
+      if (key === "capture-imports")
+        callback({
+          result: { added: [], updated: [], failed: 0 },
+          error: null,
+        });
+    };
+    window.addEventListener("storage", onStorage);
+    return this.subscribe("onBookmarksImported", callback).then(
+      (dispose) => () => {
+        window.removeEventListener("storage", onStorage);
+        dispose();
+      }
+    );
+  };
   onBookmarksExported: Platform["onBookmarksExported"] = (callback) =>
     this.subscribe("onBookmarksExported", callback);
   onFeedRefreshed: Platform["onFeedRefreshed"] = (callback) =>

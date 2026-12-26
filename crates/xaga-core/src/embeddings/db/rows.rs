@@ -104,6 +104,7 @@ pub(crate) struct RowUpdate<'a> {
     pub(crate) is_favorite: Option<bool>,
     pub(crate) is_trashed: Option<bool>,
     pub(crate) color: Option<&'a str>,
+    pub(crate) imported_at: Option<&'a str>,
     pub(crate) tags: Option<TagChange<'a>>,
     pub(crate) feeds: Option<ListChange<'a>>,
     pub(crate) topics: Option<ListChange<'a>>,
@@ -257,6 +258,10 @@ async fn merge(
             fields.push(field(name)?);
             arrays.push(Arc::new(BooleanArray::from(vec![value; rows.len()])));
         }
+    }
+    if let Some(imported_at) = update.imported_at {
+        fields.push(field("imported_at")?);
+        arrays.push(Arc::new(StringArray::from(vec![imported_at; rows.len()])));
     }
     if update.color.is_some() {
         fields.push(field("color")?);

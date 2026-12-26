@@ -64,6 +64,7 @@
     "commands::entries::mark_entries_read",
     "commands::entries::mark_entry_unread",
     "commands::entries::list_all_entities",
+    "commands::entries::list_imported_entries",
     "commands::library::get_library",
     "commands::library::set_document_indexing",
     "commands::library::get_reading_history_enabled",

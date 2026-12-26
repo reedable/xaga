@@ -17,6 +17,7 @@ import {
   FeedRefreshOutcomeSchema,
   DiagnosticIdSchema,
   EntriesSchema,
+  ImportedEntriesSchema,
   EntryFailuresSchema,
   ListEntitiesSchema,
   toFeed,
@@ -103,6 +104,7 @@ import type {
   HtmlReaderView,
   ImportOutcome,
   BookmarkImportOutcome,
+  ImportedEntry,
   ExportOutcome,
   ManagedEntity,
   ListEntity,
@@ -867,6 +869,17 @@ export class TauriPlatform implements Platform {
       "list_favorite_entries"
     );
     return EntriesSchema.parse(result);
+  }
+
+  async listImportedEntries(
+    signal: AbortSignal,
+    filter: CollectionFilter
+  ): Promise<ImportedEntry[]> {
+    const result = await decorate(nativeInvoke).with(abortable, { signal })(
+      "list_imported_entries",
+      { entityFilter: filter }
+    );
+    return ImportedEntriesSchema.parse(result);
   }
 
   async listTrashedEntries(signal: AbortSignal): Promise<Entry[]> {

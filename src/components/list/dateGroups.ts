@@ -42,8 +42,8 @@ function dayLabel(date: Date, now: Date) {
   });
 }
 
-/** A visit's day: `Today`, `Yesterday`, or else its calendar date. */
-function visitDayLabel(date: Date, now: Date) {
+/** The day of a visit or an import: `Today`, `Yesterday`, or else its calendar date. */
+function listedDayLabel(date: Date, now: Date) {
   const key = localDayKey(date);
   if (key === localDayKey(now)) return "Today";
   const yesterday = new Date(
@@ -83,20 +83,20 @@ export function groupByLocalDay<T>(
 }
 
 /**
- * Groups the rows of a History Collection by the day of the visit that lists
- * each one. Returns undefined while any row has no known visit, such as rows of
- * the previous list that stay displayed until the Collection loads.
+ * Groups the rows of a History Collection or of Imported by the day of the visit
+ * or import that lists each one. Returns undefined while any row has no known
+ * date, such as rows of the previous list that stay displayed until this one loads.
  */
-export function groupByVisitDay<T>(
+export function groupByListedDay<T>(
   rows: readonly T[],
-  visitedAtOf: (row: T) => string | undefined,
+  listedAtOf: (row: T) => string | undefined,
   now = new Date()
 ): DateGroup[] | undefined {
-  if (!rows.every(visitedAtOf)) return undefined;
+  if (!rows.every(listedAtOf)) return undefined;
   return groupByLocalDay(
     rows,
-    (row) => new Date(visitedAtOf(row)!),
+    (row) => new Date(listedAtOf(row)!),
     now,
-    visitDayLabel
+    listedDayLabel
   );
 }

@@ -73,7 +73,7 @@ index after the model loads.
 
 ## Without the index
 
-- With **Index documents** off, **All Items** and Feeds read the library files.
+- With **Index documents** off, **All Items**, **Imported** and Feeds read the library files.
 - In every other status, a command that needs the index returns that status's error. It
   never returns an empty list or zero instead.
 - Feeds and Topics are still listed, because their files name them. `countPending` marks
@@ -89,7 +89,7 @@ index after the model loads.
 ## What the UI shows
 
 `useIndexProblem` turns the status into what a view must explain, given the part of the
-index that it needs. All Items, Feeds, Sites, Tags, and Smart Folders need rows. Topics,
+index that it needs. All Items, Imported, Feeds, Sites, Tags, and Smart Folders need rows. Topics,
 Smart Folders with a Topic criterion, Text Search, and the Inspector's Topics and related
 items also need vectors. History, Trash, and an article's items need neither.
 

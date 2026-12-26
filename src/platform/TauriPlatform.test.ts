@@ -758,6 +758,14 @@ it("reads one count per History period and lists a period under the filter", asy
     entityFilter: "unread",
     text: "",
   });
+
+  invokeMock.mockResolvedValueOnce([{ entry, imported_at: asOf }]);
+  expect(await platform.listImportedEntries(signal, "saved")).toMatchObject([
+    { entry: { id: "article" }, importedAt: asOf },
+  ]);
+  expect(invokeMock).toHaveBeenLastCalledWith("list_imported_entries", {
+    entityFilter: "saved",
+  });
 });
 
 it("decodes typed per-feed refresh failures and successful empty passes", async () => {
