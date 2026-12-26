@@ -284,7 +284,8 @@ WebKit names its folders after the bundle identifier, or after the process when
 there is no bundle, and never after the product name. Xaga therefore clears
 website data through the WebKit API, which always addresses the running app.
 
-**Clear Website Data…** (`website_data_policy::clear`) empties the default store and
+**Clear Website Data…** asks first, and says that the library and settings stay and
+that the action cannot be undone. The command (`website_data_policy::clear`) empties the default store and
 every per-domain store WebKit lists, including stores of domains no longer in
 `allowed_domains`. It leaves out the main window's store. It empties stores in place
 because WebKit refuses to remove a store for some time after its last window closes.
@@ -394,7 +395,10 @@ For the current article, when native attribution confirms the same page and HTML
 extraction produces Markdown, Xaga must offer **Update article?** with
 **Keep Old** and **Update**. Closing the loader does not authorize a save: only
 **Update** saves the extracted content to the locally stored `.md`. **Keep Old**
-or dismissing the dialog leaves the saved article unchanged. A different page
+or dismissing the dialog leaves the saved article unchanged. The prompt says that the
+saved title, text, and images are replaced, that tags, the bookmark, highlights, and
+comments stay, and that the action cannot be undone. Return does not confirm it. A
+different page
 or a PDF does not trigger this HTML article update prompt.
 
 Active native downloads and programmatic download cleanup close without an HTML

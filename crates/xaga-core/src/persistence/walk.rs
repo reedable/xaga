@@ -213,6 +213,19 @@ async fn parse_feed_file(
     Ok((identity::read_atom_with(path, writer, parse).await?, stamp))
 }
 
+/// Holds [`for_each_entry`] between reading a file and looking up its tags.
+#[cfg(test)]
+pub(crate) struct ReadPause {
+    /// Gains a permit for each file that has been read.
+    pub read: tokio::sync::Semaphore,
+    /// Each file waits for a permit before its tags are looked up.
+    pub resume: tokio::sync::Semaphore,
+}
+#[cfg(test)]
+tokio::task_local! {
+    pub(crate) static READ_PAUSE: std::sync::Arc<ReadPause>;
+}
+
 /// Discover each filename index once, including PDF companions. A rejected
 /// canonical record never authorizes falling back to a competing companion.
 pub(crate) async fn for_each_entry<V>(
@@ -234,6 +247,11 @@ where
             async move {
                 let path = path?;
                 let raw = read_entry(&path, writer, "Entry discovery").await?;
+                #[cfg(test)]
+                if let Ok(pause) = READ_PAUSE.try_with(std::sync::Arc::clone) {
+                    pause.read.add_permits(1);
+                    pause.resume.acquire().await.unwrap().forget();
+                }
                 let (fm, body) = crate::md::parse_indexed(&raw, &path)?;
                 let id = crate::md::resolve_identity(&fm, &path)?;
                 let (mut entry, mut annotations) =
