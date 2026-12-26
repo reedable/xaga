@@ -28,6 +28,8 @@ const row = z.object({
   color: z.string().optional(),
   unread: z.boolean().optional(),
   trashed: z.boolean().optional(),
+  /** The import that lists the article in Imported. */
+  importedAt: z.iso.datetime({ offset: true }).optional(),
   /** The visit that lists the article in History, and the view it recorded. */
   visitedAt: z.iso.datetime().optional(),
   articleView: z
@@ -39,7 +41,7 @@ const row = z.object({
 const snapshot = z
   .object({
     collection: z.discriminatedUnion("kind", [
-      z.object({ kind: z.enum(["all", "trash"]) }),
+      z.object({ kind: z.enum(["all", "imported", "trash"]) }),
       z.object({
         kind: z.enum([
           "article",

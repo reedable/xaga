@@ -27,6 +27,7 @@ fn row(id: &str, tags: &[&str]) -> EmbeddingEntry {
         summary: String::new(),
         tags: tags.iter().map(ToString::to_string).collect(),
         feed_details: None,
+        imported_at: String::new(),
         is_unread: true,
         is_favorite: false,
         is_trashed: false,

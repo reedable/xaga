@@ -87,7 +87,7 @@ index after the model loads.
 
 ## Without the index
 
-- With **Index documents** off, **All Items** and Feeds read the library files.
+- With **Index documents** off, **All Items**, **Imported** and Feeds read the library files.
 - History lists read the library files in every status. Under Unread, an index that has
   every row only [spares them the other
   files](../interface/list_view.md#reading-history-collections).
@@ -106,7 +106,7 @@ index after the model loads.
 ## What the UI shows
 
 `useIndexProblem` turns the status into what a view must explain, given the part of the
-index that it needs. All Items, Feeds, Sites, Tags, and Smart Folders need rows. Topics,
+index that it needs. All Items, Imported, Feeds, Sites, Tags, and Smart Folders need rows. Topics,
 Smart Folders with a Topic criterion, Text Search, and the Inspector's Topics and related
 items also need vectors. History, Trash, and an article's items need neither.
 

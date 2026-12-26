@@ -1,7 +1,7 @@
 use tauri::State;
 use xaga_core::embeddings::{EntityRef, INDEX_BATCH_SIZE, Message, StatePatch, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
-use xaga_core::query::entities;
+use xaga_core::query::{entities, imported};
 use xaga_core::types::{Entry, Kind, ListEntity};
 
 use super::parse_entity_filter;
@@ -276,6 +276,24 @@ pub async fn list_all_entities(
     match state.open_index().await {
         Ok(db) => Ok(entities::list_all_entities(&db, entity_filter).await?),
         Err(AppError::IndexingDisabled) => Ok(entities::list_entities_from_files(
+            &state.library_path(),
+            entity_filter,
+            state.writer().as_ref(),
+        )
+        .await),
+        Err(error) => Err(error),
+    }
+}
+
+#[tauri::command]
+pub async fn list_imported_entries(
+    entity_filter: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<imported::ImportedEntry>, AppError> {
+    let entity_filter = parse_entity_filter(entity_filter)?;
+    match state.open_index().await {
+        Ok(db) => Ok(imported::list_imported_entries(&db, entity_filter).await?),
+        Err(AppError::IndexingDisabled) => Ok(imported::list_imported_entries_from_files(
             &state.library_path(),
             entity_filter,
             state.writer().as_ref(),

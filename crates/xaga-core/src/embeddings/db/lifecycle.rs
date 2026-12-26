@@ -204,6 +204,26 @@ impl EmbeddingsDb {
                         )
                         .await?;
                 }
+                // Recovery fills the import dates; until then no row reads as imported.
+                if table
+                    .schema()
+                    .await?
+                    .field_with_name("imported_at")
+                    .is_err()
+                {
+                    log::info!("EmbeddingsDb: adding 'imported_at' column to existing table");
+                    let imported_schema = Arc::new(Schema::new(vec![Field::new(
+                        "imported_at",
+                        DataType::Utf8,
+                        true,
+                    )]));
+                    table
+                        .add_columns(
+                            lancedb::table::NewColumnTransform::AllNulls(imported_schema),
+                            None,
+                        )
+                        .await?;
+                }
                 let keep_from = Arc::new(table.version().await?.into());
                 Ok(EmbeddingsDb {
                     tag_resolver: crate::tags::CachedResolver::new(library_dir),

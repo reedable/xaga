@@ -414,6 +414,7 @@ mod tests {
             note: None,
             meta: Entry {
                 resource_reference: Default::default(),
+                imported_at: None,
                 tag_ids: Default::default(),
                 is_trashed: false,
                 has_annotations: None,
