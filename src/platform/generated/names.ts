@@ -67,6 +67,7 @@ export const ERROR_CODE = [
   "bookmark:export-incomplete",
   "bookmark:invalid-url",
   "bookmark:io",
+  "bookmark:no-saved-articles",
   "bookmark:no-tagged-articles",
   "command:unauthorized",
   "embeddings:arrow",

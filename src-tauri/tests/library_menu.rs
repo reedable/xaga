@@ -16,7 +16,7 @@ fn main() {
                 "import_feeds",
                 "import_bookmarks",
                 "export_feeds",
-                "export_bookmarks",
+                "export_saved_articles",
                 "open_library",
             ];
             let Some(MenuItemKind::Submenu(file_menu)) =
