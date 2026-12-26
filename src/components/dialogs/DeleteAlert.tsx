@@ -11,9 +11,9 @@ import { Button } from "../controls/Button";
 
 type DeletedKind = "Feed" | "Topic" | "Tag" | "Folder" | "Smart Folder";
 
-/** What stays after the record is gone. */
+/** What stays after the record is gone, and what else goes with it. */
 const REMAINS: Record<DeletedKind, string> = {
-  Feed: "Its articles will stay in your library.",
+  Feed: "Its list of items will be deleted. Its articles will stay in your library.",
   Topic: "Its articles and annotations will stay in your library.",
   Tag: "It will be removed from its articles and annotations, which will stay in your library.",
   Folder: "Any items in it will stay in Favorites.",

@@ -152,6 +152,10 @@ If feeds fail to refresh, a notification shows the number of failures. Choose
 **Details** to read each feed’s name and failure reason. The list scrolls, and the
 notification stays until you dismiss it. Use **Refresh library** to try again.
 
+To delete a feed, choose **Edit Feed…**, then **Delete Feed…**. Its articles stay in your
+library, but its list of items is deleted. If you add the feed again, the list has only
+the items its publisher still offers.
+
 ## Revisit an error
 
 Choose **View → Error Console**, or **Open Error Console** in a notification,
@@ -254,9 +258,10 @@ Turn off **Record reading history** to pause recording and hide the History
 Collections and favorites. Turn it back on to use the retained history again.
 
 Use **Settings → General → Clear History…** to remove the library’s saved visits
-and Back/Forward history while keeping the current view open. **History → Clear Website Data…** clears cookies and other website data, including
+and Back/Forward history while keeping the current view open. Your articles and their
+read status stay, and you can’t undo it. **History → Clear Website Data…** clears cookies and other website data, including
 the data of every website in **Keep website sessions**. The websites stay in that
-list. Xaga relaunches to finish clearing. If some data remains, Xaga shows an error. Close any website windows and try
+list, and your library and settings stay. You can’t undo it. Xaga relaunches to finish clearing. If some data remains, Xaga shows an error. Close any website windows and try
 again.
 
 ## Delete or restore articles
@@ -642,7 +647,8 @@ Xaga names the affected Smart Folders before you delete a Topic or Tag or merge
 Tags. Deleting a Tag removes it from the criteria of those folders, and merging
 Tags replaces it with the merged Tag. A folder whose only criterion was the deleted
 Tag has no criteria left and lists every article and annotation; the confirmation
-names those folders. Deleting a Topic leaves an affected folder showing an error
+names those folders. You can’t undo a merge: everything with either Tag has the
+merged Tag, and Xaga keeps no record of which one it had. Deleting a Topic leaves an affected folder showing an error
 until you edit its criteria. Smart Folders are available while **Index documents**
 is on.
 
@@ -697,6 +703,11 @@ Xaga starts in **Summary** and remembers your choice. **Summary** shows the
 saved summary. **Reader** shows the publisher page in the reading pane and
 fetches it if the body is missing. You can also request the page with
 **Reload this page** or **Show original site**.
+
+When you close the original site’s window and its page differs from your saved
+article, Xaga asks whether to update the article. **Update** replaces the saved title,
+text, and images, and you can’t undo it. Your tags, bookmark, highlights, and comments
+stay. **Keep Old** leaves the article as it was.
 
 To set a preference for one Feed, open **Edit Feed** and select **Summary** or
 **Reader** under **Default article view**. Choose **Use Global Default** to

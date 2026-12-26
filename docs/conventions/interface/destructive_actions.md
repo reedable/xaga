@@ -1,7 +1,7 @@
 # Destructive actions
 
-This guide covers the verbs Xaga uses when something goes away, when it asks
-first, and how it asks. **Apple** marks a rule from the
+This guide covers the verbs Xaga uses when something goes away or is replaced, when
+it asks first, and how it asks. **Apple** marks a rule from the
 [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/alerts).
 **Xaga** marks our own rule, where Apple's guidelines are silent or its apps differ.
 
@@ -16,6 +16,9 @@ Choose the verb by what the action destroys.
 | Move          | Puts something in a destination that the label or the next step names.                     | **Move to…**              |
 | Move to Trash | A move that **Restore** reverses. It stages an article to be deleted.                      | **Move to Trash**         |
 | Empty Trash   | Deletes everything in Trash.                                                               | **Empty Trash…**          |
+| Clear         | Deletes everything in a set. The place that held it stays.                                 | **Clear History…**        |
+| Merge         | Combines two records into one. Which of them each item had is lost.                        | **Merge**                 |
+| Update        | Replaces saved content with a newer version.                                               | **Update**                |
 
 - A folder and a Smart Folder exist only in Favorites, so taking one out deletes it.
 - Removing a favorite whose target is gone is still Remove. The action destroys
@@ -35,23 +38,31 @@ not. See [Ellipses](../writing/writing_style.md#ellipses) for the general rule.
 - **Apple:** ask before an uncommon destructive action that cannot be undone. Do not
   ask before a common action that can be.
 - **Xaga:** deleting a Feed, Topic, Tag, folder, or Smart Folder, and emptying Trash,
-  always asks in an alert. Remove, Move, and Move to Trash act immediately.
+  always asks in an alert. So do Clear, merging Tags, and replacing a saved article
+  with the page from a website window the user closed. Remove, Move, and Move to Trash
+  act immediately.
 - **Xaga:** a highlight or bookmark is deleted often, so its palette asks in place:
   the trash can shows a second button that deletes. The button says **Delete
   Highlight and Comment** when a comment goes with the highlight. Deleting a
   bookmark keeps the article's comment.
+- **Xaga:** **Reload this page** replaces the saved article without asking, because
+  the user asked for the new version.
 
 ## The alert
 
-Use `DeleteAlert` (`src/components/dialogs/DeleteAlert.tsx`) to delete a record.
+Use `DeleteAlert` (`src/components/dialogs/DeleteAlert.tsx`) to delete a record. The
+alerts for Clear, Merge, and Update follow the same rules.
 
-- The title names the record: “Delete the folder “Work”?”
-- The text says what stays, any other effect, and that the action cannot be undone.
+- The title of a `DeleteAlert` names the record: “Delete the folder “Work”?”
+- The text says what is lost, what stays, any other effect, and that the action cannot
+  be undone. The alert that deletes a Feed says that its list of items goes too,
+  because adding the Feed again restores only what the publisher still offers.
 - **Apple:** the buttons are **Cancel** and a specific verb, such as **Delete
   Folder**, and never **OK**.
 - **Apple:** the button is not red, because the user already chose to delete. Red in
   an alert is for a destructive action the user did not choose.
-- **Xaga:** no button is the default, so Return does not confirm. Apple accepts
+- **Xaga:** no button is the default, so Return does not confirm. The button that
+  confirms never has the `primary` variant. Apple accepts
   Return for Empty Trash, but also advises having no default button when people
   should read the alert first.
 
