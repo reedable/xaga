@@ -497,11 +497,13 @@ collection: articles under All, or unread or Saved items. While the index is ava
 the Tag counts are requested under every choice, and the History counts under All and
 Saved.
 
-Feeds read the Saved Entry IDs from LanceDB into a set beside the unread IDs
-(`EmbeddingsDb::saved_ids`, `read_feed_state_ids`). The Feed list reloads after any
+The Feed list counts unread and Saved articles in one scan of the index
+(`EmbeddingsDb::count_feeds`). It reloads after any
 bookmark, annotation, tag, Trash or index drain notification, with a one-second
-debounce (`src/providers/FeedsProvider.tsx`), and each reload parses every Feed's
-Atom file. Topics and Sites reload on the same notifications.
+debounce (`src/providers/FeedsProvider.tsx`). Each reload takes the Feeds' details from
+the index and parses only the Atom files that
+[changed since they were indexed](../library/library_layout.md#data-ownership-and-derived-indexes).
+Topics and Sites reload on the same notifications.
 [Feed, Topic and embedding status counts](#feed-topic-and-embedding-status-counts) has
 measurements of the Feed and Topic paths. The Site path has not been measured at the
 design target.
@@ -566,10 +568,13 @@ factor of seven; CPU time and memory are the better comparison.
 
 | Read                                                               | Results   |   Time |    CPU |  Memory |
 | ------------------------------------------------------------------ | --------- | -----: | -----: | ------: |
-| **Feed list**, `list_feeds`                                        | 1,000     | 22.3 s | 14.0 s | 352 MiB |
+| **Feed list**, `list_feeds`                                        | 1,000     |  0.4 s |  0.3 s |  23 MiB |
+| Of which, one scan of the index, `count_feeds`                     | 1,000     |  0.2 s |  0.3 s |  20 MiB |
+| Of which, every Feed's details, `feed_rows`                        | 1,000     |   2 ms |      — |  16 MiB |
+| **Feed list** while the index has no Feed details                  | 1,000     |  8.8 s |  8.2 s |  29 MiB |
+| Of which, reading and parsing the Feed files                       | 1,000     |  7.8 s |  7.3 s |  21 MiB |
+| **Feed list** while an article has no recorded Feeds               | 1,000     | 13.3 s | 12.2 s | 331 MiB |
 | Of which, unread and Saved ID sets                                 | 1,240,000 |  1.4 s |  0.6 s | 345 MiB |
-| Of which, reading and parsing the Feed files                       | 1,000     |  8.3 s |  7.6 s |  22 MiB |
-| Alternative: scan every row's `feeds`, `is_unread` and `is_saved`  | 1,000     |  0.7 s |  0.3 s |  22 MiB |
 | Alternative: the same columns, for rows found by the state indexes | 1,000     |  3.8 s |  3.6 s | 224 MiB |
 | Alternative: two count queries for each Feed                       | 1,000     |  6.4 s |  1.5 s |  22 MiB |
 | **Topic counts**, `topic_counts`                                   | 170       |  0.2 s |  0.4 s |  21 MiB |
@@ -577,11 +582,18 @@ factor of seven; CPU time and memory are the better comparison.
 | **Embedding status**, `get_embedding_status`                       | 2 kinds   | 11.7 s |  8.8 s | 925 MiB |
 | Of which, the totals for each kind                                 | 4 kinds   |   2 ms |      — |  14 MiB |
 
-- **Feed list:** the ID sets and the files account for 8.2 s of the 14.0 s of CPU time.
-  The rest, about 5.8 s, is matching: `count_feed_entries_in` normalizes and hashes every
-  link, once for the unread count and again for the Saved count. The alternatives replace
-  the ID sets and the matching. The list still needs each Feed's title and settings, which
-  come from its file.
+- **Feed list:** `count_feeds` reads every row and checks the flags in Rust, because a
+  filter that uses the state indexes is slower. The list reads each Feed file's size and
+  modification time, and parses none of the files while the index is current. The first
+  list after Xaga opens costs the same as later ones.
+- **Feed list without details:** until recovery has saved every Feed's details, as after
+  an upgrade, the list parses the files that lack them. One changed Feed costs one file.
+- **Feed list from the files:** until recovery has recorded every article's Feeds, the
+  list loads the ID sets instead, and `count_feed_entries_in` normalizes and hashes every
+  link in every file, once for the unread count and again for the Saved count.
+- **Feed list runs:** the three lists, the scan, the details and the parsing were measured
+  again on 2026-12-26, in ten runs each, with a load average between 37 and 76. The ID
+  sets and the alternatives are from the earlier runs, so the parts do not add up exactly.
 - **ID sets:** cost follows the number of IDs returned. Counting the million unread
   Entries took about 1 ms; reading their IDs took 2.2 s and 285 MiB. The 240,000 Saved IDs
   took 0.3 s, and the 20,000 bookmarked IDs 0.04 s.
@@ -591,15 +603,15 @@ factor of seven; CPU time and memory are the better comparison.
   140, so compare CPU time and memory rather than elapsed time.
 - **Embedding status:** the filter `vector IS NOT NULL` reads the vector column. Only the
   CLI uses this count.
-- **Growth:** from 200,000 to two million rows, with ten times as many Feeds, the Feed
-  list grew from 2.3 s to 22.3 s.
+- **Growth:** in the earlier runs, from 200,000 to two million rows, with ten times as
+  many Feeds, the Feed list from the files grew from 2.3 s to 22.3 s.
 - **Article text:** in 100 Feed files with 180,000 entries, adding 4 KB of text to each
   entry raised parsing from 0.8 s to 1.6 s of CPU time and peak memory from 21 MiB to
   500 MiB.
 
-The Feed alternatives count the Feed IDs saved in each row, and the list counts the
+The scan counts the Feed IDs saved in each row, and the list from the files counts the
 entries in each file. They agree in the fixture. They can differ while a refresh is still
-being indexed, or for rows whose Feed IDs were never filled. The figures exclude IPC,
+being indexed. The figures exclude IPC,
 rendering, a cold file cache, concurrent index writes, and articles in several Feeds or
 Topics.
 
@@ -724,8 +736,57 @@ a library filter first drops the articles that it does not match. See
 `crates/xaga-core/src/library/reading_history.rs`.
 
 The memory held grows with the number of records, and nothing shortens the file. The
-time to list a period grows with the articles visited in it. List latency and peak
-memory have not been measured at the multi-million-Entry design target.
+time to list a period grows with the articles visited in it. The peak memory of a list
+has not been measured at the design target.
+
+### Unread articles in History
+
+The sidebar shows no unread count for History. The `history_unread_at_design_scale`
+fixture compares ways to find the visited articles that are unread. It has two million
+index rows without vectors, and 20,000 or 100,000 visited articles with three visits
+each over 300 days. Only 50 visited articles are unread, because opening an article
+marks it read. Unread articles that were never visited make up the rest of the backlog.
+
+Release-build runs on an Apple M1 Max with macOS 27.2.1 on 2026-12-26 measured each step
+in its own process, in two passes of seven rounds. The load average was between 1.8 and
+4.4. A range gives the medians of the two passes. The first pass was often slower, so
+small differences mean little. With 100,000 visited articles:
+
+| Way to find them                         | 100,000 unread | 1 million unread | 1.9 million unread |      Peak memory |
+| ---------------------------------------- | -------------: | ---------------: | -----------------: | ---------------: |
+| Load every unread ID, then compare       |       38–67 ms |       206–262 ms |         432–445 ms | 50, 183, 323 MiB |
+| Stream the unread IDs, keep visited ones |       31–53 ms |         68–93 ms |         128–130 ms |        42–44 MiB |
+| Look up visited articles, 1,024 a query  |      2.3–4.4 s |        2.3–2.9 s |          2.3–2.5 s |      100–103 MiB |
+| Look up visited articles, 10,000 a query |     528–731 ms |       558–566 ms |         530–585 ms |     not measured |
+| Query a visited column                   |         3–6 ms |           3–4 ms |               3 ms |        21–22 MiB |
+
+Peak memory is for the whole test process, from one run of one round for each backlog.
+With 20,000 visited articles, streaming took 29–104 ms and lookups of 10,000 took
+107–199 ms. Eight lookups at once were not consistently faster than one.
+
+Counting four periods from the IDs found adds 26–28 ms, or 5–6 ms with 20,000 visited
+articles. That is also what each request would cost if the unread state of visited
+articles were kept in memory. The time to fill such a copy was not measured.
+
+The index has no visited column, so the fixture used `is_favorite` in its place. With
+one million unread articles, recording a visit took 22 ms at the median. Clearing
+100,000 visits took 15 s, and setting them again in updates of 1,024 took 425 s, each
+in one run.
+
+Opening a period under **Unread** reads the file of every article visited in it.
+`list_entries` can instead be given the unread visited IDs, and then reads only those
+files. The second column leaves out the time to find the IDs:
+
+| Visited | Period       | Every file read | Unread IDs given |
+| ------: | ------------ | --------------: | ---------------: |
+|  20,000 | Last 30 days |      540–630 ms |           4–5 ms |
+|  20,000 | Year to date |       3.3–3.5 s |         17–18 ms |
+| 100,000 | Last 30 days |       2.9–3.0 s |         10–18 ms |
+| 100,000 | Year to date |         18–26 s |        56–104 ms |
+
+With every file read, the first round took up to about twice as long as the median. The
+files had been written a few hours earlier, so the figures do not cover a cold file
+cache.
 
 ## Mark All Read
 
@@ -850,6 +911,66 @@ costs at the design-scale row count. Full-rebuild completion time,
 compaction over a prolonged run, and end-to-end foreground latency remain
 unmeasured.
 
+## Fresh recovery memory
+
+A fresh recovery fills an empty index. It keeps every parsed record until the scan of the
+files ends, then inserts the rows and moves each record to the embedding queue, which has
+no limit. A record stays there until its vector is computed. The embedding service waits
+for the scan and the inserts, so nothing leaves the queue before the last row is written.
+[Recovery dispatch](../../../crates/xaga-core/src/recovery/dispatch.rs) ·
+[Service loop](../../../crates/xaga-core/src/embeddings/service.rs)
+
+`fresh_recovery_memory_at_design_scale` measures that stage without a model. Each step ran
+in its own process, as a release build on an Apple M1 Max with 32 GB of memory and macOS
+27.2, on December 26, 2026. Memory is the peak physical footprint, with a limit of 10 GiB
+for each run. No run reached it.
+
+- **Current** is `dispatch_recovery`.
+- **Scan alone** drops each record as it is read. It shows what the scan itself keeps.
+- **Batches** writes rows during the scan through a channel that holds one batch, and
+  drops each record. It is a test of the row stage only. It does not compute vectors, add
+  Feed rows, or record the Feeds of each article.
+
+|  Articles |   Text |   Current | Scan alone | Batches of 1,024 | Batches of 8,192 | Queued messages | Current, time |
+| --------: | -----: | --------: | ---------: | ---------------: | ---------------: | --------------: | ------------: |
+|   100,000 | 1.7 KB |   316 MiB |     45 MiB |           65 MiB |                — |         101,005 |          12 s |
+|   250,000 | 1.7 KB |   800 MiB |    115 MiB |          149 MiB |                — |         251,005 |       39–47 s |
+|   500,000 | 1.7 KB | 1,621 MiB |    219 MiB |          319 MiB |                — |         501,005 |     126–155 s |
+| 1,000,000 | 1.7 KB | 3,196 MiB |    421 MiB |          754 MiB |                — |       1,001,005 |     305–342 s |
+| 2,000,000 | 1.7 KB | 6,648 MiB |    830 MiB |        1,544 MiB |          854 MiB |       2,001,005 |         778 s |
+|   100,000 |  10 KB | 1,189 MiB |     45 MiB |           65 MiB |                — |         101,005 |       18–21 s |
+|   500,000 |  10 KB | 5,982 MiB |    217 MiB |          311 MiB |                — |         501,005 |         214 s |
+
+The sizes of 100,000 and 2,000,000 with 1.7 KB, and 500,000 with 10 KB, ran once. The
+others ran twice, and the table gives the higher peak. Repeated peaks differed by at most
+23 MiB.
+
+- **Where memory accumulates.** Records and their text take most of it. Each article adds
+  about 3.4 KiB with 1.7 KB of text and about 12 KiB with 10 KB. At that rate, one million
+  articles with 10 KB of text would need about 12 GiB. That size was not measured.
+- **Two phases.** At two million articles, memory reached 4,564 MiB during the scan and
+  6,648 MiB during the inserts. The queue then held 5,435 MiB.
+- **What the scan keeps.** The scan grows by about 0.4 KiB for each article even when
+  records are dropped. It keeps the ID of every record and the Feeds of every article. The
+  share of each was not measured.
+- **Batch size.** Batches of 1,024 used 714 MiB more than the scan alone at two million
+  articles, and batches of 8,192 used 24 MiB more. Article length made no difference. The
+  number of commits is the likely cause, but it was not isolated.
+- **Waiting.** The service handles no Interactive message and no shutdown request during
+  this stage, so at two million articles they could wait about 13 minutes. This follows
+  from the service loop and the measured time. The wait itself was not measured.
+
+Time for each article grew from about 0.12 ms at 100,000 articles to 0.39 ms at two
+million, so the 0.13 ms in [Index rebuild](#index-rebuild) is too low for large libraries.
+The cause was not measured.
+
+Every article was in one Feed. There were 1,000 Feeds and 170 Topics, and no annotations,
+tags, or Trash. The test discards queued Topics. Memory while vectors are computed was not
+measured.
+
+See [Design-scale benchmarks](../../development/verification.md#design-scale-benchmarks)
+for the command.
+
 ## Index rebuild
 
 A rebuild has two stages. The first reads every file and bulk-inserts the rows. The
@@ -889,3 +1010,62 @@ The app presents the times as approximate because these can make a rebuild slowe
 
 See [Design-scale benchmarks](../../development/verification.md#design-scale-benchmarks)
 for the command.
+
+## Fresh recovery reads and batches
+
+A fresh recovery reads one source file at a time, keeps every record in memory, and then
+inserts the rows in batches of 1,024. The batch size is `BULK_BATCH`.
+[Source walk](../../../crates/xaga-core/src/recovery/embeddings.rs) ·
+[Bulk insertion](../../../crates/xaga-core/src/recovery/dispatch.rs)
+
+`bulk_insert_at_design_scale` measures the reads and the inserts apart from each other,
+on one thread, as in the embedding service. These are release builds on an Apple M1 Max
+with 32 GB of memory and macOS 27.2, on December 25, 2026. Other work kept the load
+average between 6 and 31, so small differences mean little.
+
+### Reads
+
+The table gives the time per file for 20,000 files with 1.7 KB of text. "As now" parses
+on the service's thread. "One task" reads and parses each file in one task on the
+blocking pool. Both return the files in the order they were listed.
+
+| Files at once | Warm, as now | Warm, one task |   Cold, as now | Cold, one task |
+| ------------: | -----------: | -------------: | -------------: | -------------: |
+|             1 |       172 µs |          58 µs | 323 and 340 µs | 208 and 242 µs |
+|             4 |        78 µs |          21 µs | 109 and 111 µs | 115 and 117 µs |
+|             8 |        63 µs |          14 µs |              — |              — |
+|            16 |        59 µs |          12 µs | 136 and 230 µs | 157 and 173 µs |
+|            32 |        60 µs |          12 µs | 139 and 161 µs | 144 and 153 µs |
+
+The warm times are from the last of three rounds. The first two ran under a heavier load
+and were slower. For the cold times, the files were on a disk image that was detached
+and attached again before each run. The image may limit more than four reads at once, and
+other builds were running during most cold runs.
+
+### Batches
+
+The table gives the times for two million rows without vectors, from articles with 200
+bytes of text. Peak memory includes the compaction at the end. App reads are the 95th
+percentile of the All Items counts, repeated during a separate run.
+
+| Rows in a batch | Commits | Insert | Peak memory | App read, p95 | Compaction |
+| --------------: | ------: | -----: | ----------: | ------------: | ---------: |
+|           1,024 |   1,954 | 15.0 s |   1,354 MiB |        225 ms |      5.1 s |
+|           4,096 |     489 |  5.7 s |     787 MiB |         61 ms |      1.6 s |
+|          16,384 |     123 |  3.5 s |     756 MiB |         39 ms |      1.3 s |
+
+With 100,000 rows and 1.7 KB of text, batches of 256 took 18 to 22 µs for each row,
+1,024 took 12 to 15 µs, 4,096 took 7 µs, and 16,384 and 65,536 took 6 to 7 µs. Peak
+memory was 113 to 120 MiB for 1,024 and 4,096, 174 to 177 MiB for 16,384, and 331 to
+332 MiB for 65,536.
+
+### Interactive work
+
+The embedding service waits for recovery to insert every row before it takes another
+message. In two rebuilds of 20,000 articles, an Interactive message sent at the start
+was answered after 2.18 and 2.20 s, when the row stage ended at 2.17 and 2.19 s. Faster
+reads and larger batches shorten this wait but do not remove it.
+
+The full row stage has not been measured with two million files, with concurrent reads
+in recovery itself, or for files that need an ID or a new Tag, which the library writer
+saves one at a time. Memory for the records that recovery keeps is not included above.

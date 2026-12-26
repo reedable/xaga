@@ -10,7 +10,7 @@ use sha2::Digest;
 
 use crate::types::{Article, Entry, Favoritable, Feed, Kind, Topic};
 
-use super::db::EmbeddingEntry;
+use super::db::{EmbeddingEntry, FeedDetails};
 
 /// SHA-256 checksum of the embeddable content (title + embed text). Annotations are embedded as
 /// separate rows and are not included here. Shared by the row build and the embed-gate so both
@@ -35,6 +35,16 @@ pub(crate) fn entry_embed_text<'a>(entry: &'a Entry, body: &'a str) -> &'a str {
 /// The text embedded for a topic: its summary (the `summary` key); empty when absent.
 pub(crate) fn topic_embed_text(topic: &Topic) -> &str {
     topic.summary.as_deref().unwrap_or("")
+}
+
+/// The details a Feed's row records. `None` when the Feed was not read from its saved file.
+pub(crate) fn feed_details(feed: &Feed) -> Option<FeedDetails> {
+    Some(FeedDetails {
+        article_view: feed.article_view,
+        entry_count: feed.entry_count,
+        publisher_dated: feed.updated_at.is_some(),
+        file: feed.file?,
+    })
 }
 
 /// The text embedded for a feed: its summary (the `atom:subtitle`, mapped to the domain
@@ -86,6 +96,7 @@ impl EmbeddingEntry {
             entities: Vec::new(),
             // Feed membership is set from the `.atom` files, never from the entity.
             feeds: Vec::new(),
+            feed_details: None,
             is_unread: fields.is_unread,
             is_favorite: entity.is_favorite(),
             is_trashed: fields.is_trashed,
@@ -127,7 +138,7 @@ impl EmbeddingEntry {
 
     /// Builds a feed row, using the current index-write time when the source has no publisher date.
     pub(crate) fn from_feed(feed: &Feed, vector: Option<Vec<f32>>) -> Self {
-        Self::from_entity(
+        let row = Self::from_entity(
             feed,
             Kind::Feed,
             feed_embed_text(feed),
@@ -144,7 +155,34 @@ impl EmbeddingEntry {
                 is_unread: false,
                 is_trashed: false,
             },
-        )
+        );
+        Self {
+            feed_details: feed_details(feed),
+            ..row
+        }
+    }
+
+    /// The Feed this row records, without its counts or whether it is a favorite. `None`
+    /// when the row lacks the details.
+    pub(crate) fn into_feed(self) -> Option<Feed> {
+        let details = self.feed_details?;
+        Some(Feed {
+            id: self.id,
+            article_view: details.article_view,
+            url: self.source,
+            title: self.title,
+            created_at: self.created_at,
+            updated_at: details.publisher_dated.then_some(self.updated_at),
+            summary: Some(self.summary).filter(|summary| !summary.is_empty()),
+            is_favorite: false,
+            entry_count: details.entry_count,
+            unread_count: 0,
+            saved_count: 0,
+            count_pending: false,
+            members: vec![],
+            member_ids: None,
+            file: Some(details.file),
+        })
     }
 
     pub(crate) fn from_topic(topic: &Topic, vector: Option<Vec<f32>>) -> Self {
@@ -280,6 +318,7 @@ mod tests {
             count_pending: false,
             members: vec![Reference::Entry { id: "entry".into() }],
             member_ids: None,
+            file: None,
         };
         let before = Utc::now();
         let row = EmbeddingEntry::from_feed(&feed, Some(vec![0.75]));

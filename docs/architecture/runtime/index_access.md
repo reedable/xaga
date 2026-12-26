@@ -88,6 +88,9 @@ index after the model loads.
 - Feeds and Topics are still listed, because their files name them. `countPending` marks
   their counts as unknown. A failed read of the counts also leaves them unknown and does
   not fail the list.
+- Without the index, the Feed list parses every Feed file. With it, the list parses only
+  the [files that changed](../library/library_layout.md#data-ownership-and-derived-indexes)
+  since they were indexed.
 - Refreshing, adding, importing, exporting, and editing Feeds work in every status.
 - The UI uses `useIndexStatus` for the features that the index serves, and
   `useEmbeddingStartupState` for Text Search.

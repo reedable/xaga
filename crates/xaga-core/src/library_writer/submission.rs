@@ -846,7 +846,7 @@ impl LibraryWriter {
         id: String,
         atom: Atom,
         require_exists: bool,
-    ) -> Result<Option<Atom>, WriterError> {
+    ) -> Result<Option<crate::persistence::feeds::SavedAtom>, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::WriteFeedAtom {
             id,

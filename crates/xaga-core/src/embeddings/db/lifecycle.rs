@@ -179,6 +179,27 @@ impl EmbeddingsDb {
                         )
                         .await?;
                 }
+                // Recovery fills the details of each Feed; until then the Feed list reads
+                // the `.atom` files.
+                if table
+                    .schema()
+                    .await?
+                    .field_with_name("feed_details")
+                    .is_err()
+                {
+                    log::info!("EmbeddingsDb: adding 'feed_details' column to existing table");
+                    let details_schema = Arc::new(Schema::new(vec![Field::new(
+                        "feed_details",
+                        DataType::Utf8,
+                        true,
+                    )]));
+                    table
+                        .add_columns(
+                            lancedb::table::NewColumnTransform::AllNulls(details_schema),
+                            None,
+                        )
+                        .await?;
+                }
                 Ok(EmbeddingsDb {
                     tag_resolver: crate::tags::CachedResolver::new(library_dir),
                     _connection: connection,

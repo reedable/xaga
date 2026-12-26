@@ -9,6 +9,8 @@
 pub mod dispatch;
 pub mod embeddings;
 pub mod inline;
+#[cfg(all(test, target_os = "macos"))]
+mod memory_scaling;
 
 use crate::types::{Article, Entry, Feed, Topic};
 

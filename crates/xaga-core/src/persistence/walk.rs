@@ -2,7 +2,7 @@
 //! make discovery unreliable for absence-based deletion.
 use super::identity::{self, Record};
 use crate::{
-    fs::WalkOutcome,
+    fs::{FileStamp, FileWalk, WalkOutcome},
     library_writer::LibraryWriter,
     md::{Frontmatter, Markdown, MdError},
 };
@@ -101,50 +101,87 @@ where
 pub(super) async fn for_each_atom_with_writer<V>(
     dir: &Path,
     operation: &str,
-    visit: V,
+    mut visit: V,
     writer: Option<&LibraryWriter>,
 ) -> WalkOutcome
 where
     V: FnMut(PathBuf, crate::atom::Atom),
 {
-    let rejected = AtomicBool::new(false);
-    let visit = Mutex::new(visit);
-    let outcome = crate::fs::for_each_file_async(dir, "atom", |path, raw| {
-        let rejected = &rejected;
-        let visit = &visit;
-        async move {
-            let result = async {
-                let parse = |raw: &str| {
-                    crate::atom::parse_atom_with_diagnostic(raw).map_err(|(error, diagnostic)| {
-                        warn_parse_failure(operation, &path, &diagnostic);
-                        error
-                    })
-                };
-                let mut atom = parse(&raw)?;
-                let missing = crate::atom::ensure_local_id(&mut atom, &path)?;
-                if missing && writer.is_some() {
-                    atom = identity::read_atom_with(&path, writer, parse)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                }
-                Ok::<_, String>(atom)
-            }
-            .await;
-            match result {
-                Ok(atom) => visit.lock().unwrap()(path, atom),
-                Err(_) => {
-                    // The identity resolver reports conflicts without document content.
-                    rejected.store(true, Ordering::Relaxed);
-                }
-            }
+    for_each_changed_atom(
+        dir,
+        operation,
+        |_, _| false,
+        |path, atom, _| visit(path, atom),
+        writer,
+    )
+    .await
+}
+
+/// Parses each Feed file that `is_current` does not accept by its path and stamp.
+/// `visit` gets the stamp from before the read, so a file that changes during the read
+/// never matches it.
+pub(super) async fn for_each_changed_atom<C, V>(
+    dir: &Path,
+    operation: &str,
+    mut is_current: C,
+    mut visit: V,
+    writer: Option<&LibraryWriter>,
+) -> WalkOutcome
+where
+    C: FnMut(&Path, FileStamp) -> bool,
+    V: FnMut(PathBuf, crate::atom::Atom, FileStamp),
+{
+    let mut rejected = false;
+    let mut files = FileWalk::open(dir).await;
+    while let Some(path) = files.next("atom").await {
+        let Ok(stamp) = FileStamp::read(&path).await else {
+            files.outcome = WalkOutcome::Unreadable;
+            continue;
+        };
+        if is_current(&path, stamp) {
+            continue;
         }
-    })
-    .await;
-    if rejected.load(Ordering::Relaxed) {
+        let Ok(raw) = tokio::fs::read_to_string(&path).await else {
+            files.outcome = WalkOutcome::Unreadable;
+            continue;
+        };
+        match parse_feed_file(&path, &raw, stamp, writer, operation).await {
+            Ok((atom, stamp)) => visit(path, atom, stamp),
+            // The identity resolver reports conflicts without document content.
+            Err(_) => rejected = true,
+        }
+        tokio::task::yield_now().await;
+    }
+    if rejected {
         WalkOutcome::Unreadable
     } else {
-        outcome
+        files.outcome
     }
+}
+
+async fn parse_feed_file(
+    path: &Path,
+    raw: &str,
+    stamp: FileStamp,
+    writer: Option<&LibraryWriter>,
+    operation: &str,
+) -> Result<(crate::atom::Atom, FileStamp), super::feeds::FeedError> {
+    use super::feeds::FeedError;
+    let parse = |raw: &str| {
+        crate::atom::parse_atom_with_diagnostic(raw).map_err(|(error, diagnostic)| {
+            warn_parse_failure(operation, path, &diagnostic);
+            error
+        })
+    };
+    let mut atom = parse(raw).map_err(FeedError::AtomParse)?;
+    let missing = crate::atom::ensure_local_id(&mut atom, path).map_err(FeedError::AtomParse)?;
+    if !missing || writer.is_none() {
+        return Ok((atom, stamp));
+    }
+    // The first read saves the missing ID, which gives the file a new stamp.
+    identity::read_atom_with(path, writer, parse).await?;
+    let stamp = FileStamp::read(path).await?;
+    Ok((identity::read_atom_with(path, writer, parse).await?, stamp))
 }
 
 /// Discover each filename index once, including PDF companions. A rejected

@@ -270,7 +270,7 @@ pub(super) enum Op {
         id: String,
         urls: Arc<std::collections::HashSet<String>>,
         revision: Arc<std::sync::atomic::AtomicU64>,
-        resp: oneshot::Sender<Result<(), WriterError>>,
+        resp: oneshot::Sender<Result<Option<Feed>, WriterError>>,
     },
     WriteFeedEntry {
         suppression: Option<Arc<FeedSuppression>>,
@@ -293,7 +293,7 @@ pub(super) enum Op {
         id: String,
         atom: Box<Atom>,
         require_exists: bool,
-        resp: oneshot::Sender<Result<Option<Atom>, WriterError>>,
+        resp: oneshot::Sender<Result<Option<feeds::SavedAtom>, WriterError>>,
     },
 }
 
@@ -1083,8 +1083,8 @@ impl Op {
             } => {
                 let result = feeds::mark_articles_deleted(library_dir, &id, &urls, token)
                     .await
-                    .map(|changed| {
-                        if changed {
+                    .inspect(|changed| {
+                        if changed.is_some() {
                             revision.fetch_add(1, std::sync::atomic::Ordering::Release);
                         }
                     })

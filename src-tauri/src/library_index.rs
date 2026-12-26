@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use tauri::{Manager, State};
 use xaga_core::embeddings::{BuildStage, EmbeddingsDb, EmbeddingsError, IndexBuild};
-use xaga_core::persistence::feeds::FeedStateIds;
+use xaga_core::persistence::feeds::{FeedCounts, FeedStateIds, read_feed_counts};
 use xaga_core::query::topics::{TopicCounts, topic_counts};
 
 use crate::AppState;
@@ -222,27 +222,29 @@ pub(crate) async fn read_feed_write_ids(
         };
         Ok::<_, AppError>((ids, bookmarked))
     };
-    read.await
-        .unwrap_or_else(|error| (unknown_feed_ids(&error), Default::default()))
+    read.await.unwrap_or_else(|error| {
+        log::error!("library index: Feed counts could not be read: {error}");
+        let ids = FeedStateIds {
+            unknown: true,
+            ..Default::default()
+        };
+        (ids, Default::default())
+    })
 }
 
-/// The article IDs that the list of Feeds counts. The Feed files name the Feeds, so a
-/// failed read leaves the counts unknown instead of failing the list.
-pub(crate) async fn read_feed_list_ids(state: &AppState) -> FeedStateIds {
+/// The counts that the list of Feeds shows. The Feed files name the Feeds, so a failed
+/// read leaves the counts unknown instead of failing the list.
+pub(crate) async fn read_feed_list_counts(state: &AppState) -> FeedCounts {
     let read = async {
-        let index = state.open_index_if_ready().await?;
-        read_feed_state_ids(index.as_deref()).await
+        match state.open_index_if_ready().await? {
+            Some(index) => Ok::<_, AppError>(read_feed_counts(&index).await?),
+            None => Ok(FeedCounts::Unknown),
+        }
     };
-    read.await
-        .unwrap_or_else(|error: AppError| unknown_feed_ids(&error))
-}
-
-fn unknown_feed_ids(error: &AppError) -> FeedStateIds {
-    log::error!("library index: Feed counts could not be read: {error}");
-    FeedStateIds {
-        unknown: true,
-        ..Default::default()
-    }
+    read.await.unwrap_or_else(|error| {
+        log::error!("library index: Feed counts could not be read: {error}");
+        FeedCounts::Unknown
+    })
 }
 
 /// The counts of each Topic, or `None` when the index cannot be used or the read fails.
@@ -396,7 +398,10 @@ mod tests {
         assert!(state.open_index_if_ready().await.is_err());
         let (ids, _) = read_feed_write_ids(&state).await;
         assert!(ids.unknown, "a Feed can still be saved");
-        assert!(read_feed_list_ids(&state).await.unknown);
+        assert!(matches!(
+            read_feed_list_counts(&state).await,
+            FeedCounts::Unknown
+        ));
         assert!(read_topic_counts(&state).await.is_none());
     }
 
@@ -405,12 +410,18 @@ mod tests {
         let (dir, state) = fixture();
         assert!(read_feed_state_ids(None).await.unwrap().unknown);
         assert!(read_feed_write_ids(&state).await.0.unknown);
-        assert!(read_feed_list_ids(&state).await.unknown);
+        assert!(matches!(
+            read_feed_list_counts(&state).await,
+            FeedCounts::Unknown
+        ));
         assert!(read_topic_counts(&state).await.is_none());
         create_index(dir.path()).await;
         state.open_index_reader(false).await;
         assert!(!read_feed_write_ids(&state).await.0.unknown);
-        assert!(!read_feed_list_ids(&state).await.unknown);
+        assert!(matches!(
+            read_feed_list_counts(&state).await,
+            FeedCounts::Indexed(_)
+        ));
         assert!(read_topic_counts(&state).await.is_some());
     }
 

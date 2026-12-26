@@ -59,18 +59,30 @@ for articles in 250 1000 4000; do
 done
 XAGA_REBUILD_ROWS_ONLY=1 XAGA_REBUILD_ARTICLES=100000 cargo test --release --locked -p xaga-core --lib index_rebuild_at_design_scale -- --ignored --nocapture
 
+# Fresh recovery: write source files, read them, then insert rows in batches
+export XAGA_BULK_DIR="$(mktemp -d)"
+XAGA_BULK_STEP=build XAGA_BULK_ARTICLES=20000 cargo test --release --locked -p xaga-core --lib bulk_insert_at_design_scale -- --ignored --nocapture
+XAGA_BULK_STEP=read XAGA_BULK_READ=blocking XAGA_BULK_CONCURRENCY=4 cargo test --release --locked -p xaga-core --lib bulk_insert_at_design_scale -- --ignored --nocapture
+XAGA_BULK_STEP=write XAGA_BULK_ARTICLES=2000000 XAGA_BULK_BYTES=200 XAGA_BULK_BATCH=4096 XAGA_BULK_PROBE=1 cargo test --release --locked -p xaga-core --lib bulk_insert_at_design_scale -- --ignored --nocapture
+
 # Annotation tag scaling, with the sidebar Tag and All Items counts
 cargo test --release --locked -p xaga-core --lib annotation_tag_scaling -- --ignored --nocapture
 
 # History counts (XAGA_HISTORY_ARTICLES sets the number of visited articles)
 cargo test --release --locked -p xaga-core --lib history_counts_at_design_scale -- --ignored --nocapture
 
+# Unread articles in History: build fixtures, then measure each way to find them
+export XAGA_HISTORY_UNREAD_DIR="$(mktemp -d)"
+for step in build-index build-history ids stream lookup column count list list-among column-writes; do
+  XAGA_HISTORY_UNREAD_STEP=$step cargo test --release --locked -p xaga-core --lib history_unread_at_design_scale -- --ignored --nocapture
+done
+
 # Smart Folder counts (two million LanceDB rows; XAGA_SMART_FOLDER_ENTRIES sets a smaller multiple of 20)
 cargo test --locked -p xaga-core --lib saved_count_at_design_scale -- --ignored --nocapture
 
 # Feed, Topic and embedding status counts: build 4 GB of fixtures, then measure each read
 export XAGA_COUNT_DIR="$(mktemp -d)"
-for step in build refresh status unread-ids saved-ids state-ids feed-files feed-list feed-scan-counts topic-counts; do
+for step in build refresh status unread-ids saved-ids state-ids feed-files feed-list feed-list-parsed feed-rows feed-list-files feed-scan-counts topic-counts; do
   XAGA_COUNT_STEP=$step cargo test --release --locked -p xaga-core --lib collection_counts_at_design_scale -- --ignored --nocapture
 done
 
@@ -87,7 +99,17 @@ done
 
 # Recovery metadata read: time the reads in turn on the same table
 XAGA_RECOVERY_META_STEP=pairs XAGA_RECOVERY_META_PAIRS=30 cargo test --release --locked -p xaga-core --lib recovery_metadata_at_design_scale -- --ignored --nocapture
+
+# Fresh recovery memory: write the library files, then measure each step in its own process
+export XAGA_REINDEX_DIR="$(mktemp -d)" XAGA_REINDEX_ENTRIES=100000 XAGA_REINDEX_FEEDS=1000
+for step in build current walk chunked; do
+  XAGA_REINDEX_STEP=$step cargo test --release --locked -p xaga-core --lib fresh_recovery_memory_at_design_scale -- --ignored --nocapture
+done
 ```
+
+The fresh recovery benchmark stops when it passes `XAGA_REINDEX_BUDGET_MIB`, 2,048 by default.
+Set it from the memory that is available. `XAGA_REINDEX_BYTES` sets the text in each article,
+and `XAGA_REINDEX_BATCH` the rows in a batch of the `chunked` step.
 
 The count benchmark accepts more steps, listed in
 `crates/xaga-core/src/embeddings/db/count_scaling.rs`. `XAGA_COUNT_ROWS`, `XAGA_COUNT_FEEDS`,
@@ -98,6 +120,13 @@ count. For peak memory, run the emitted test executable under `/usr/bin/time -l`
 `XAGA_READ_HANDLE_READERS` sets the number of readers, `XAGA_READ_HANDLE_SEPARATE=1` gives each
 its own connection, `XAGA_READ_HANDLE_WRITES=0` leaves out the writer, and
 `XAGA_READ_HANDLE_SECONDS` sets the length of the run.
+
+The unread History benchmark uses one million unread and 100,000 visited articles.
+`XAGA_HISTORY_UNREAD_IN_20` sets how many of every 20 articles are unread, from 0 to 19,
+and `XAGA_HISTORY_UNREAD_VISITED` sets the number visited. Build a fixture for each value.
+`XAGA_HISTORY_UNREAD_BATCH` and `XAGA_HISTORY_UNREAD_PARALLEL` change the lookups, and
+`XAGA_HISTORY_UNREAD_ROUNDS` the number of rounds. Run `column-writes` last, because it
+changes the index.
 
 For the tag upgrade curve, run the scaling point with `XAGA_TAG_SCALE_ROWS`
 set to 2048, 4096, 8192, 16384, 32768, 65536, and 131072. To measure peak memory
