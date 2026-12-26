@@ -422,6 +422,40 @@ If the tag has a favorite, the confirmation says so, and the favorite stays as
 **Favorite Unavailable** until you choose **Remove from Favorites**. Merging two tags
 keeps one favorite, for the remaining tag.
 
+### Move tagged articles to another library
+
+You can export the articles that have a tag and import them into another library:
+
+1. Open the tag, click the **Edit** button above the list, and click **Export
+   Articles…**. You can also right-click the tag in the sidebar.
+2. Choose where to save the file.
+3. Open the other library and choose **File → Import Bookmarks…**. Select the file.
+
+Xaga saves a bookmarks file, the format that web browsers use. It holds each article’s
+address, title, summary, dates, bookmark color, and tags. It includes **all** the
+tags of each article, not only the one you exported, so check them before you share
+the file.
+
+The file does not hold:
+
+- Article text, images, or PDF files. The other library loads each article from its
+  website when you open it.
+- Comments and annotations. A tag on an annotation does not export its article.
+- Whether you have read the article. New articles arrive marked as read.
+
+Articles in **Trash** are not exported. If Xaga says that some articles couldn’t be
+read, the file was saved without them.
+
+When you import, Xaga uses the tags you already have and creates the others. An
+article that is already in the library gains the tags in the file and keeps its other
+tags, title, summary, comment, and annotations. If the file has a bookmark color for
+it, that color replaces the current one. An article that has tags but no color is not
+bookmarked. One that has neither gets a Blue bookmark.
+
+You can also import a bookmarks file from another app. Xaga reads tags that Firefox
+exports. As in Firefox, a comma separates two tags, so a tag named “Smith, J” arrives
+as two tags, “Smith” and “J”.
+
 ## Use the sidebar in a short window
 
 When your window is too short for the section headers and their contents, a
@@ -543,7 +577,8 @@ that section, as with **New** at the top of the sidebar. The menu never deletes 
 list for that. The **Edit** button also offers every other action on the open
 collection, so it remains available when the sidebar is hidden. The **Edit**
 button for a tag is available when exactly one tag is open. Choose **Edit Tag…**
-on a tag to rename, merge, or delete it. Opening a tag favorite selects only
+on a tag to rename, merge, or delete it, or to
+[export its articles](#move-tagged-articles-to-another-library). Opening a tag favorite selects only
 that tag. In a read-only library you can open a tag
 favorite but not change it. The edit form shows the current
 favorite location. Choose another location and save to move the favorite, or

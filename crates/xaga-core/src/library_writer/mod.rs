@@ -169,11 +169,12 @@ impl WriterError {
 }
 
 /// The result of a [`LibraryWriter::bookmark_entry`]: whether the bookmark created a new
-/// entry (carrying its Article, for indexing) or marked an existing one (its Entry). The
-/// loaded Article payload is boxed rather than inlined in every outcome.
+/// entry (carrying its Article, for indexing) or marked an existing one (its Entry and
+/// the tags it gained). The loaded Article payload is boxed rather than inlined in every
+/// outcome.
 pub(crate) enum BookmarkOutcome {
     Added(Box<Entry>),
-    Updated(Entry),
+    Updated(Box<Entry>, Vec<crate::tags::EntryTagChange>),
 }
 
 /// One file-scoped write operation (the unit of work is the file; multi-file

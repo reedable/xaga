@@ -9,7 +9,7 @@ import {
 import { Sheet } from "./controls/Sheet";
 import DeleteAlert from "./dialogs/DeleteAlert";
 import { Button } from "./controls/Button";
-import { DialogForm, FormRow } from "./controls/DialogForm";
+import { DialogForm, FormHelp, FormRow } from "./controls/DialogForm";
 import { useContext, useRef, useState } from "react";
 import type { Tag } from "../domain";
 import { usePlatform } from "../platform/Platform";
@@ -28,7 +28,8 @@ import type { SmartFolder } from "../smartFolders";
 
 /**
  * Edits a Tag: its name, merging into the Tag whose name it collides with, its
- * Favorite destination, and Delete with its confirmation.
+ * Favorite destination, and Delete with its confirmation. Also exports its articles,
+ * which a read-only library allows.
  */
 export function EditTagDialogs({
   tag,
@@ -306,6 +307,29 @@ export function EditTagDialogs({
                         setError("");
                       }}
                     />
+                  )}
+                </FormRow>
+                <FormRow label="Articles" startsGroup>
+                  {({ id }) => (
+                    <>
+                      <Button
+                        data-testid="export-tag"
+                        aria-describedby={`${id}-help`}
+                        disabled={saving || isDeleting}
+                        sx={{ alignSelf: "start" }}
+                        onClick={() =>
+                          void platform
+                            .exportTaggedArticles(tag.id)
+                            .catch(pushError)
+                        }
+                      >
+                        Export Articles…
+                      </Button>
+                      <FormHelp id={`${id}-help`}>
+                        Saves a bookmarks file with links to the articles and
+                        the names of all their tags.
+                      </FormHelp>
+                    </>
                   )}
                 </FormRow>
 

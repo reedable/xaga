@@ -233,7 +233,8 @@ Bookmarking an article or a stored PDF assigns a color from the annotation swatc
 Color is optional; removal of the color removes the bookmark. There is no separate
 stored or derived bookmark boolean. Article frontmatter stores optional `color`;
 LanceDB carries the color, using an empty string for an unmarked Entry. Existing
-bookmarks and imported bookmarks without colors receive Blue. Palette identifiers
+bookmarks and imported bookmarks with neither a color nor tags receive Blue. An imported
+bookmark with tags and no color is not marked, and an existing article keeps its color. Palette identifiers
 are `red`, `orange`, `yellow`, `green`, `blue`, and `violet`. Article marking
 commands carry optional color through the writer and cache; `bookmark:changed`
 announces assignment, removal, and recoloring even when membership stays marked.
@@ -255,7 +256,8 @@ Screen readers receive “Bookmarked, [color]” alongside the title. Assignment
 recoloring, and removal update the indicator while preserving open-list membership
 under the [ListView contract](../interface/list_view.md). Annotation presentation is unchanged.
 
-Every color-marked Entry is eligible for bookmark export,
+[Exporting a Tag](tags.md#tags-in-bookmark-files) includes its articles whether or not
+they have a color. Every color-marked Entry is eligible for bookmark export,
 including formats unable to carry color. Saved includes marked articles, stored PDFs,
 and annotations. Article marking uses swatch interaction without comment input;
 whole-article comments are stored independently in optional Entry frontmatter `note`.

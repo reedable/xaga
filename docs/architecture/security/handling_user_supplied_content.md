@@ -20,10 +20,11 @@ Code: `src-tauri/src/native/feeds.rs`, `src-tauri/src/native/bookmarks.rs`, `cra
 
 - **`href`** — passed through `normalize_url`, same validation a manually entered feed/article URL gets. Entries whose URL fails to normalize, or is not HTTP or HTTPS, are skipped, not imported.
 - **Link text (title) and the following `<dd>` (the bookmark format’s description, saved as the summary)** — read via `.text()`, which yields only text nodes. There is no DOMPurify-equivalent sanitization step here, and none is needed for the same reason the Rendering path doesn't rely on it either: `.text()` discards markup by construction, so no HTML from the bookmarks file can survive into the extracted title/description as anything but inert text.
-- **`color`** — accepted only when it matches a shared swatch palette identifier. Missing or unsupported import colors fall back to Blue.
+- **`color`** — accepted only when it matches a shared swatch palette identifier. A missing or unsupported color falls back to Blue, unless the bookmark has tags. It then leaves the article's color as it is.
+- **`tags`** — split on commas, trimmed, and stripped of empty names. Each name is matched to a Tag or creates one through the same registry operation as a name the user types, so it is subject to the same comparison rules and the registry's size limit. A file can create as many Tags as it names within the import size limit.
 - **`add_date`/`published_at`/`last_modified`** — parsed as integers via `str::parse::<i64>`; unparseable values are silently dropped (`None`), never propagated as an error.
 
-Extracted entries are persisted through `write_read_entry` / `set_entry_color` (`persistence/entries.rs`) in the serialized Entry writer lane, the same strict `noyalib` frontmatter field-patching used for Feed XML and Article HTML entries — see `handling_remote_content.md`, "Persistence." Title and summary injection into frontmatter is bounded the same way regardless of whether the entry originated from a fetched feed or an imported bookmark.
+Extracted entries are persisted through `write_read_entry` / `add_bookmark` (`persistence/entries.rs`) in the serialized Entry writer lane, the same strict `noyalib` frontmatter field-patching used for Feed XML and Article HTML entries — see `handling_remote_content.md`, "Persistence." Title and summary injection into frontmatter is bounded the same way regardless of whether the entry originated from a fetched feed or an imported bookmark.
 
 ## What a hostile import file cannot do
 

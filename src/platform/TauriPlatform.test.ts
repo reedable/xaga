@@ -454,6 +454,12 @@ it("creates and reads tag identities through the native boundary", async () => {
   expect(invokeMock).toHaveBeenLastCalledWith("create_tag", {
     name: " RESEARCH ",
   });
+  invokeMock.mockResolvedValueOnce(null);
+  await platform.exportTaggedArticles(domainTag.id);
+  // The interface sends the Tag's ID and no path.
+  expect(invokeMock).toHaveBeenLastCalledWith("export_tagged_articles", {
+    id: domainTag.id,
+  });
   const snapshot = { tags: [tag], renaming: [], deleting: [], merging: [] };
   invokeMock.mockResolvedValueOnce(snapshot);
   expect(await platform.readTagStatus(new AbortController().signal)).toEqual({

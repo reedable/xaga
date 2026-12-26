@@ -2,7 +2,9 @@ import { Menu, MenuItem, useMediaQuery } from "@mui/material";
 import { Sheet } from "./controls/Sheet";
 import { useRef, useState, type ReactNode } from "react";
 import type { Tag } from "../domain";
+import { useErrorSink } from "../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
+import { usePlatform } from "../platform/Platform";
 import { useTags } from "../providers/TagsContext";
 import FavoriteForm from "./dialogs/FavoriteForm";
 import { useFavoriteLabel } from "./dialogs/useFavoriteLabel";
@@ -45,6 +47,8 @@ export function TagActions({
 }) {
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const readOnly = useLibraryReadOnly();
+  const platform = usePlatform();
+  const { pushError } = useErrorSink();
   const { renaming = [], deleting = [], merging = [] } = useTags();
   const rowFocus = useRef<HTMLElement | null>(null);
   /** Closes the menu, remembering where focus returns after a dialog. */
@@ -86,6 +90,16 @@ export function TagActions({
               : isDeleting
                 ? "Deleting…"
                 : "Edit Tag…"}
+        </MenuItem>
+        <MenuItem
+          data-testid="export-tag"
+          disabled={isDeleting}
+          onClick={() => {
+            closeMenu();
+            platform.exportTaggedArticles(tag.id).catch(pushError);
+          }}
+        >
+          Export Articles…
         </MenuItem>
         {offerFavorite && (
           <MenuItem

@@ -595,6 +595,9 @@ export interface Platform {
   onSmartFoldersChanged(callback: () => void): Promise<UnlistenFn>;
   onTagsChanged(callback: (snapshot: TagSnapshot) => void): Promise<UnlistenFn>;
   createTag(name: string): Promise<Tag>;
+  /** Asks the user where to save the Tag's articles. Resolves when the save dialog
+   *  opens; `onBookmarksExported` reports the outcome. */
+  exportTaggedArticles(tagId: string): Promise<void>;
   onTagCreated(callback: (tag: Tag) => void): Promise<UnlistenFn>;
 
   // Membership is owned by the library favorite store and projected onto targets.

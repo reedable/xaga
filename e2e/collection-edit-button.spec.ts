@@ -2,6 +2,8 @@ import {
   addFromSidebar,
   control,
   expect,
+  openArticle,
+  reader,
   setSidebarVisible,
   startCapture,
   test,
@@ -112,6 +114,49 @@ test("a Tag list's Edit button sets and removes the Tag's favorite", async ({
       includeHidden: true,
     })
   ).toHaveCount(0);
+});
+
+test("a Tag list's Edit button exports the Tag's articles with the keyboard", async ({
+  page,
+}) => {
+  await start(page);
+  await editTagWithoutSidebar(page, "Outdoors");
+  const dialog = page.getByRole("dialog");
+  const exportArticles = control(dialog, "button", "export-tag");
+  await expect(exportArticles).toHaveAccessibleName("Export Articles…");
+  await expect(exportArticles).toHaveAccessibleDescription(
+    /links to the articles/
+  );
+  await dialog.getByLabel("Tag name").press("Tab");
+  await expect(exportArticles).toBeFocused();
+  await exportArticles.press("Enter");
+  // Export leaves the form open and reports nothing when it succeeds.
+  await expect(dialog.getByLabel("Tag name")).toHaveValue("Outdoors");
+  await expect(page.getByRole("alert", { includeHidden: true })).toHaveCount(0);
+});
+
+test("exporting a Tag that only an annotation has says why no file was saved", async ({
+  page,
+}) => {
+  await start(page);
+  await openArticle(page, "A garden for every season");
+  await reader(page).locator("article p").first().click({ clickCount: 3 });
+  await control(page, "button", "violet").click();
+  await control(page, "button", "annotation-details").click();
+  const drawer = page.getByRole("dialog");
+  await control(drawer, "tab", "inspector-tags").click();
+  await control(drawer, "textbox", "tag-search").fill("Passages");
+  await control(drawer, "button", "create-tag").click();
+  await expect(
+    drawer.getByRole("button", { name: "Passages", exact: true })
+  ).toHaveAttribute("aria-pressed", "true");
+  await control(drawer, "button", "close-details").click();
+  await editTagWithoutSidebar(page, "Passages");
+  await control(page.getByRole("dialog"), "button", "export-tag").click();
+  // The open dialog hides the rest of the window from the accessibility tree.
+  await expect(page.getByRole("alert", { includeHidden: true })).toContainText(
+    "No articles have this tag"
+  );
 });
 
 test("a Smart Folder's Edit button moves it within Favorites and deletes it with the Sidebar hidden", async ({
