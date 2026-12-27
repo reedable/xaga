@@ -48,8 +48,8 @@ matches; similar Topics appear in the Topics view.
 Topics searches stored Topic embeddings using the inspected entity's vector.
 It lists each Topic at or above `inspector_topic_similarity_threshold` in
 descending similarity order, showing only its title. This read-only
-`settings.json` option defaults to 0.8. Topic membership uses the individual
-Topic's saved threshold. The query distinguishes an unavailable vector from
+`settings.json` option defaults to 0.8. A Topic's own list uses that
+Topic's saved threshold instead. The query distinguishes an unavailable vector from
 an empty match list. The panel displays loading, unavailable, and empty
 states and sends query failures to the app-wide error sink. Like Related,
 Topics subscribes to embedding changes when inspecting a trashed article inline.

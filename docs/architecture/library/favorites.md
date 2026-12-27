@@ -324,7 +324,7 @@ context query. It returns the IDs of the items that match it, with the number
 for each Feed, Site, Topic, Tag, Smart Folder, and History period. Each Smart
 Folder query extends the context query, so it compares only items in the
 context. Each matching row records the Feeds that list it and the Topics it
-belongs to, so Feeds, Sites, Topics, and Tags are counted from the matching rows
+matches, so Feeds, Sites, Topics, and Tags are counted from the matching rows
 without another query.
 Until recovery has recorded the Feeds of every matching article, the Feed files
 are read instead; see [Feed membership in the

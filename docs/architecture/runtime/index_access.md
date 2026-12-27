@@ -94,7 +94,7 @@ deletes or recreates an index.
 
 While a first build or a rebuild is unfinished, Ready also names the missing part: rows,
 which lists and counts need, or vectors, which Text Search, related items, and Topic
-membership need. [Unfinished builds](crash_consistency.md#unfinished-builds) describes how
+matches need. [Unfinished builds](crash_consistency.md#unfinished-builds) describes how
 this survives quitting. Routine startup recovery is not reported. A read-only window does
 not report a build that another process is running.
 
@@ -104,7 +104,7 @@ The model is needed only to embed new text: for Text Search, and to check a Topi
 written against similar Topics. With write access, the embedding service normally opens the
 index. When the model is missing or cannot be loaded, or the service cannot start, startup
 opens the index for reading instead. Lists, counts, Sites, Tags, the library filter,
-related items, and Topic membership then work. Changes saved in the meantime reach the
+related items, and Topic matches then work. Changes saved in the meantime reach the
 index after the model loads.
 
 ## Without the index

@@ -150,7 +150,7 @@ their files again. If the file no longer matches its row, the service corrects t
 first. It computes one vector at a time, and only when no other tier has work. Topic
 vectors run on the Interactive tier. A row whose file is missing or unreadable, or whose
 vector fails, keeps its place and is passed over. The service goes through the rows again
-only after a pass that finished at least one. Topic membership, compaction, and index
+only after a pass that finished at least one. Topic matching, compaction, and index
 creation follow the last vector.
 
 ### Unfinished builds

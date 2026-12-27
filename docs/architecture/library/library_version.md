@@ -323,7 +323,7 @@ The derived LanceDB index adds each Entry row’s `feeds` list. Writable index
 startup adds the column without rewriting the table, and recovery fills it from
 the `.atom` files, so a library that an earlier 0.30 development build upgraded
 gains it without another upgrade. Each Entry and annotation row’s existing
-`topics` list now records the Topics the row belongs to, which recovery fills
+`topics` list now records the Topics the row matches, which recovery fills
 from the row and Topic vectors and the Topic files; it needs no upgrade either. See
 [Data ownership and derived indexes](library_layout.md#data-ownership-and-derived-indexes).
 

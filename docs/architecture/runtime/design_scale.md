@@ -558,7 +558,7 @@ visits.
 list and `xaga embeddings status`, and queries that return the same counts another way.
 The fixture has two million index rows with vectors: 1.8 million Entries in 1,000 Feeds
 and 200,000 annotations. One million Entries are unread, 240,000 are Saved and 20,000 are
-bookmarked. A tenth of the rows belong to one of 170 Topics. The Feed files take 523 MB
+bookmarked. A tenth of the rows match one of 170 Topics. The Feed files take 523 MB
 and hold titles, links and one-line summaries, without article text.
 
 These are release builds on an Apple M1 Max with macOS 27.2.1 on 2026-12-25. Each read
@@ -599,7 +599,7 @@ factor of seven; CPU time and memory are the better comparison.
   Entries took about 1 ms; reading their IDs took 2.2 s and 285 MiB. The 240,000 Saved IDs
   took 0.3 s, and the 20,000 bookmarked IDs 0.04 s.
 - **Topics:** `topic_counts` reads four columns: the kind, the Topics and the two flags.
-  Reading each member's full summary instead took 1.1 s, 2.0 s of CPU time and 368 MiB.
+  Reading each matching row's full summary instead took 1.1 s, 2.0 s of CPU time and 368 MiB.
   The current figures are from a later run on the same day, with a load average of about
   140, so compare CPU time and memory rather than elapsed time.
 - **Embedding status:** the filter `vector IS NOT NULL` reads the vector column. Only the
@@ -721,7 +721,7 @@ cache.
 
 `library_filter_topic_scaling` adds 171 Topics, with 510 matching items, and
 writes the rows before the Topics load, as in a library from before Topic
-membership was saved. One release run each, in milliseconds:
+matches were saved. One release run each, in milliseconds:
 
 | Items   | First fill | Recovery, nothing to correct | Topic edit moving about half the rows | All Topic counts | Filter, tag | Filter, words |
 | ------- | ---------: | ---------------------------: | ------------------------------------: | ---------------: | ----------: | ------------: |
@@ -730,13 +730,13 @@ membership was saved. One release run each, in milliseconds:
 | 80,000  |      4,082 |                        3,394 |                                   415 |               74 |          12 |            18 |
 | 160,000 |      8,880 |                        6,884 |                                 1,247 |              150 |          18 |            31 |
 
-Before Topic membership was saved, the same filters took 1,010 to 2,507 ms at
+Before Topic matches were saved, the same filters took 1,010 to 2,507 ms at
 10,000 and 40,000 items, because each Topic ran its own query. Counting now grows
 with the matching items. Recovery scores every row against every Topic in the
 background on each start, and the first fill also rewrites every row; both grow
 in proportion to the library, which suggests about 90 s and 110 s at the declared
 target. A Topic edit reads every vector, about 0.2 s at 160,000 rows, and then
-rewrites the rows that joined or left. Rewrites go 8,192 rows per commit; at
+rewrites the rows that started or stopped matching. Rewrites go 8,192 rows per commit; at
 1,024 the edit above took 4.4 s at 160,000 rows, growing faster than the rows.
 The edit that moves half the library grows slightly faster than in proportion,
 so its time at the declared target is not established. Neither test has Feeds

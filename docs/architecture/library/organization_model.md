@@ -73,7 +73,7 @@ containing it; the collection's membership list establishes that relationship.
 Rust uses one Reference definition for collection references and legacy Topic
 records. An annotation reference can include the containing Article ID.
 Markdown adapters preserve the stored `type` and annotation `reference` fields.
-A Topic includes items whose cosine similarity to its embedding meets the
+A Topic lists items whose cosine similarity to its embedding meets the
 saved threshold. In code and technical explanations, similarity refers to
 that cosine similarity score. The Topic sort **Most Relevant** orders
 those matches from highest to lowest score.
@@ -184,10 +184,10 @@ as a suggestion.
 
 Each supplied criterion must match. The stored `topicMatch` and `tagMatch` are
 `"all"` or `"any"`, and a folder saved without one reads as `"all"`. Any other
-value makes the store invalid. With `"all"`, an entity must be in every selected
-Topic or have every selected Tag directly assigned; with `"any"`, in at least one
+value makes the store invalid. With `"all"`, an entity must match every selected
+Topic or have every selected Tag directly assigned; with `"any"`, match at least one
 selected Topic or have at least one selected Tag directly assigned. Topic selection uses the
-same membership query as Topic browsing. Evaluation requires document indexing.
+same matches as Topic browsing. Evaluation requires document indexing.
 Topic and Tag criteria use stable
 IDs and resolve their current names on evaluation. If a Topic becomes
 unavailable, evaluation reports the affected criteria and preserves the saved
@@ -211,9 +211,9 @@ Tag browsing and the library filter also use. With Match all, each selected Tag 
 `array_has_any` of its merge participants and the Tags are ANDed; with Match at
 least one, a single `array_has_any` takes every selected Tag and its
 participants. A Topic criterion matches the Topic IDs each row records; see
-[Topic membership in the index](library_layout.md#data-ownership-and-derived-indexes).
-With Match all, a row must belong to every selected Topic; with Match at least
-one, to any of them. Annotations have their own color and tags and are always
+[Topic matches in the index](library_layout.md#data-ownership-and-derived-indexes).
+With Match all, a row must match every selected Topic; with Match at least
+one, any of them. Annotations have their own color and tags and are always
 Read. Unread counts include each matching unread Entry once, independently of
 the reading-state filter. The Saved count is the number of matching Saved
 Entries plus matching annotations, each counted once. Both counts are LanceDB
