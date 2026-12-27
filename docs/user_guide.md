@@ -734,8 +734,9 @@ macOS colors unchanged.
 
 Under **Reading**, **Default article view** selects **Summary** or **Reader**.
 Xaga starts in **Summary** and remembers your choice. **Summary** shows the
-saved summary. **Reader** shows the publisher page in the reading pane and
-fetches it if the body is missing. You can also request the page with
+saved summary. If there is none, such as when you follow a link to a page you
+haven't saved, Xaga opens the article in **Reader** instead. **Reader** shows the
+publisher page in the reading pane and fetches it if the body is missing. You can also request the page with
 **Reload this page** or **Show original site**.
 
 When you close the original site’s window and its page differs from your saved
