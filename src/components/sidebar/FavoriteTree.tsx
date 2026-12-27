@@ -14,6 +14,7 @@ import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { DialogForm, FormRow } from "../controls/DialogForm";
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -44,6 +45,8 @@ import CollectionCount from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import cx from "../../utils/cx";
 import css from "./FavoriteTree.module.css";
+import type { HeaderDropTarget } from "./ExpandableList";
+import { SidebarListLayoutContext } from "./SidebarListLayoutContext";
 import HighlightedName from "./HighlightedName";
 import Dropdown from "../Dropdown";
 import DeleteAlert from "../dialogs/DeleteAlert";
@@ -56,6 +59,8 @@ type Props = {
   nodes: ResolvedFavoriteNode[];
   filter: string;
   renderTarget: (node: ResolvedFavoriteNode, count: ReactNode) => ReactNode;
+  /** The section around the rows. Its header receives drops for the top level. */
+  renderSection: (rows: ReactNode, header: HeaderDropTarget) => ReactNode;
   /** The menu's Edit item for a favorite whose target has a form. */
   editAction?: (
     node: ResolvedFavoriteNode
@@ -66,6 +71,7 @@ export default function FavoriteTree({
   nodes,
   filter,
   renderTarget,
+  renderSection,
   editAction,
 }: Props) {
   const { countKind } = useCollectionFilter();
@@ -87,6 +93,7 @@ export default function FavoriteTree({
   // top level. Undefined while no drop is possible.
   const [dropParent, setDropParent] = useState<string | null>();
   const lastEntered = useRef<EventTarget>(null);
+  const compact = useContext(SidebarListLayoutContext)?.compact ?? false;
   const [busy, setBusy] = useState(false);
 
   const [folderDraft, setFolderDraft] = useState<FolderDraft>();
@@ -299,7 +306,9 @@ export default function FavoriteTree({
           data-favorite-group={group?.id}
           draggable={!readOnly && !busy}
           onDragStart={(event) => {
-            setDragged(node.reference);
+            // WebKit cancels a drag whose source is covered as it starts, as the
+            // compact top-level target can do.
+            setTimeout(() => setDragged(node.reference));
             event.stopPropagation();
             event.dataTransfer.setData(
               DRAG_TYPE,
@@ -381,36 +390,39 @@ export default function FavoriteTree({
     });
   }
 
+  const topLevelDrop = {
+    // Entering an element comes before leaving the last one, so only leaving
+    // the element that was entered last leaves the target.
+    onDragEnter: (event: DragEvent) => {
+      lastEntered.current = event.target;
+    },
+    onDragLeave: (event: DragEvent) => {
+      if (event.target === lastEntered.current) setDropParent(undefined);
+    },
+    onDragOver: (event: DragEvent) => allowDrop(event, null),
+    onDrop: (event: DragEvent) => drop(event, null),
+  };
+  const topLevelClass = cx(
+    dragged && css.TopLevelTarget,
+    dropParent === null && css.DropTarget
+  );
+
   const targetEdit = menuNode && editAction?.(menuNode);
 
   return (
     <>
-      <div
-        ref={rootRef}
-        className={css.RootDrop}
-        // Entering a row comes before leaving the last one, so only leaving the
-        // row that was entered last leaves the list.
-        onDragEnter={(event) => {
-          lastEntered.current = event.target;
-        }}
-        onDragLeave={(event) => {
-          if (event.target === lastEntered.current) setDropParent(undefined);
-        }}
-        onDragOver={(event) => allowDrop(event, null)}
-        onDrop={(event) => drop(event, null)}
-      >
-        {render(visibleNodes)}
-        {dragged && (
-          <div
-            className={cx(
-              css.RootDestination,
-              dropParent === null && css.DropTarget
-            )}
-          >
-            Move to top level of Favorites
-          </div>
-        )}
-      </div>
+      {renderSection(
+        <div ref={rootRef} className={css.RootDrop} {...topLevelDrop}>
+          {render(visibleNodes)}
+          {/* Compact mode shows no section headers. */}
+          {dragged && compact && (
+            <div className={cx(css.RootDestination, topLevelClass)}>
+              Move to top level of Favorites
+            </div>
+          )}
+        </div>,
+        { ...topLevelDrop, className: topLevelClass }
+      )}
 
       <Menu {...rowMenu.menuProps}>
         {menuNode?.reference.type === "group" && [

@@ -1,4 +1,5 @@
-/* The area that receives a drop: a folder with its contents, or the top level's box.
+/* The area that receives a drop: a folder with its contents, or the header, which
+   stands for the top level.
    It is drawn over the sticky headings, whose backgrounds are opaque. */
 .DropTarget {
   position: relative;
@@ -17,6 +18,13 @@
     );
     pointer-events: none;
   }
+}
+
+/* Shows where to drop for the top level while a row is dragged. An outline takes
+   no space, so nothing moves and the mark of a drop covers it. */
+.TopLevelTarget:not(.DropTarget) {
+  outline: 0.0625rem dashed var(--text-secondary);
+  outline-offset: -0.0625rem;
 }
 
 .RootDrop {
@@ -91,7 +99,7 @@
     }
   }
 
-  /* Folders can fill the list, so the way out of them stays in view. */
+  /* Stands in for the header in compact mode, and stays in view as it does. */
   > .RootDestination {
     position: sticky;
     bottom: 0;
@@ -100,13 +108,5 @@
     background-color: var(--system-sidebar-background);
     font-size: 0.8125rem;
     text-align: center;
-
-    /* An outline takes no space, so the mark of a drop covers it exactly. */
-    outline: 0.0625rem dashed var(--text-secondary);
-    outline-offset: -0.0625rem;
-
-    &.DropTarget {
-      outline: none;
-    }
   }
 }

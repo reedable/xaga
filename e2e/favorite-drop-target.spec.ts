@@ -4,14 +4,23 @@ import { control, expect, test, waitForCaptureReady } from "./fixtures";
 const heading = (page: Page, id: string) =>
   page.locator(`[data-group-heading="${id}"]`);
 
+const sectionHeader = (page: Page) =>
+  page.locator('[data-sidebar-section-header="favorites"]');
+
 /** The area drawn as the drop target: a folder's ID, "root", or null. */
 const dropTarget = (page: Page) =>
   page.evaluate(() => {
     const list = document.querySelector(
       '[data-testid="sidebar-favorites-list"]'
     )!;
-    const marked = [...list.querySelectorAll("div")].filter(
-      (element) => getComputedStyle(element, "::after").content === '""'
+    const header = document.querySelector(
+      '[data-sidebar-section-header="favorites"]'
+    )!;
+    const marked = [header, ...list.querySelectorAll("div")].filter(
+      (element) =>
+        getComputedStyle(element, "::after").content === '""' &&
+        // Compact mode keeps an invisible header for measurement.
+        getComputedStyle(element).visibility === "visible"
     );
     if (marked.length > 1) throw new Error("More than one drop target");
     return marked[0]
@@ -53,7 +62,7 @@ for (const theme of ["light", "dark"] as const)
     // The innermost folder receives the drop.
     await moveOver(page, heading(page, "notes-one"));
     await expect.poll(() => dropTarget(page)).toBe("notes-one");
-    await moveOver(page, page.getByText("Move to top level of Favorites"));
+    await moveOver(page, sectionHeader(page));
     await expect.poll(() => dropTarget(page)).toBe("root");
     await page.screenshot({
       path: testInfo.outputPath("root.png"),
@@ -87,40 +96,48 @@ test("a folder is not a drop target for itself or its contents", async ({
   await page.mouse.up();
 });
 
-test("the top level stays within reach while dragging out of a long list", async ({
-  page,
-}, testInfo) => {
-  await page.goto("/?scenario=sidebar-sticky");
-  await waitForCaptureReady(page);
-  const row = control(page, "list", "sidebar-favorites-list").getByRole(
-    "button",
-    { name: "Collection 00", exact: true }
-  );
-  const folder = row.locator("xpath=ancestor::*[@data-favorite-group][1]");
-  await expect(folder).toHaveCount(1);
-  // With only folders at the top level, no row there can take the drop.
-  const topLevel = page.locator(
-    '[data-testid="sidebar-favorites-list"] [draggable="true"]:not([draggable="true"] [draggable="true"])'
-  );
-  expect(
-    await topLevel.evaluateAll((nodes) =>
-      nodes.every((node) => node.hasAttribute("data-favorite-group"))
-    )
-  ).toBe(true);
-  expect(await topLevel.count()).toBeGreaterThan(0);
-  await row.scrollIntoViewIfNeeded();
-  await row.hover();
-  await page.mouse.down();
-  await moveOver(page, heading(page, "sources"));
-  const box = page.getByText("Move to top level of Favorites");
-  await expect(box).toBeInViewport({ ratio: 1 });
-  await moveOver(page, box);
-  await expect.poll(() => dropTarget(page)).toBe("root");
-  await page.screenshot({
-    path: testInfo.outputPath("long.png"),
-    clip: { x: 0, y: 0, width: 360, height: 900 },
+for (const { layout, height } of [
+  { layout: "tall", height: 900 },
+  { layout: "compact", height: 480 },
+])
+  test(`the top level stays within reach while dragging out of a long list in the ${layout} layout`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height });
+    await page.goto("/?scenario=sidebar-sticky");
+    await waitForCaptureReady(page);
+    const row = control(page, "list", "sidebar-favorites-list").getByRole(
+      "button",
+      { name: "Collection 00", exact: true }
+    );
+    const folder = row.locator("xpath=ancestor::*[@data-favorite-group][1]");
+    await expect(folder).toHaveCount(1);
+    // With only folders at the top level, no row there can take the drop.
+    const topLevel = page.locator(
+      '[data-testid="sidebar-favorites-list"] [draggable="true"]:not([draggable="true"] [draggable="true"])'
+    );
+    expect(
+      await topLevel.evaluateAll((nodes) =>
+        nodes.every((node) => node.hasAttribute("data-favorite-group"))
+      )
+    ).toBe(true);
+    expect(await topLevel.count()).toBeGreaterThan(0);
+    await row.scrollIntoViewIfNeeded();
+    await row.hover();
+    await page.mouse.down();
+    await moveOver(page, heading(page, "sources"));
+    const label = page.getByText("Move to top level of Favorites");
+    // Compact mode has no section headers.
+    const box = layout === "compact" ? label : sectionHeader(page);
+    await expect(label).toHaveCount(layout === "compact" ? 1 : 0);
+    await expect(box).toBeInViewport({ ratio: 1 });
+    await moveOver(page, box);
+    await expect.poll(() => dropTarget(page)).toBe("root");
+    await page.screenshot({
+      path: testInfo.outputPath(`long-${layout}.png`),
+      clip: { x: 0, y: 0, width: 360, height },
+    });
+    await page.mouse.up();
+    await expect(folder).toHaveCount(0);
+    await expect(row).toHaveCount(1);
   });
-  await page.mouse.up();
-  await expect(folder).toHaveCount(0);
-  await expect(row).toHaveCount(1);
-});

@@ -69,6 +69,7 @@ const render = (items: ResolvedFavoriteNode[] = nodes) => {
         nodes={items}
         filter={filter}
         renderTarget={(node) => <button>{node.title}</button>}
+        renderSection={(rows) => rows}
       />
     )
   );

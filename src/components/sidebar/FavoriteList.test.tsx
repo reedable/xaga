@@ -17,13 +17,15 @@ vi.mock("../../hooks/useLibraryReadOnly", () => ({
 vi.mock("./FavoriteTree", () => ({
   default: ({
     nodes,
+    renderSection,
     renderTarget,
   }: {
     nodes: import("../../utils/projectFavoriteTree").ResolvedFavoriteNode[];
     renderTarget: (
       node: import("../../utils/projectFavoriteTree").ResolvedFavoriteNode
     ) => ReactNode;
-  }) => <>{nodes.map(renderTarget)}</>,
+    renderSection: (rows: ReactNode, header: object) => ReactNode;
+  }) => renderSection(nodes.map(renderTarget), {}),
 }));
 vi.mock("../../hooks/useAbortController", () => ({
   default: () => [undefined, { current: new AbortController() }],
