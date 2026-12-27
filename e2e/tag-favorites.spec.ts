@@ -97,10 +97,7 @@ test("a tag favorited from its actions menu opens Tags browsing with that tag", 
   await favorite.click();
   await expect(favorite).toHaveAttribute("aria-current", "true");
   await control(page, "button", "sidebar-tags-toggle").click();
-  await expect(tagRow(page, "Outdoors")).toHaveAttribute(
-    "aria-current",
-    "true"
-  );
+  await expect(tagRow(page, "Outdoors")).not.toHaveAttribute("aria-current");
   // Choosing No Favorite removes the favorite and leaves the open list alone.
   await tagRow(page, "Outdoors").click({ button: "right" });
   await page.getByTestId("tag-favorite").click();
@@ -183,4 +180,26 @@ test("the unread collection filter keeps a favorited tag while its list has unre
   await expect(favorite).toHaveCount(0);
   await shareAction(page, "toggle-read");
   await expect(favorite).toBeVisible();
+});
+
+test("highlights a Tag only in the place it was opened from", async ({
+  page,
+}) => {
+  await start(page);
+  await favoriteTag(page, "Projects");
+  await tagRow(page, "Projects").click();
+  await expect(tagRow(page, "Projects")).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+  await control(page, "button", "sidebar-favorites-toggle").click();
+  const favorite = favorites(page).getByRole("button", {
+    name: "Projects",
+    exact: true,
+  });
+  await expect(favorite).not.toHaveAttribute("aria-current");
+  await favorite.click();
+  await expect(favorite).toHaveAttribute("aria-current", "true");
+  await control(page, "button", "sidebar-tags-toggle").click();
+  await expect(tagRow(page, "Projects")).not.toHaveAttribute("aria-current");
 });

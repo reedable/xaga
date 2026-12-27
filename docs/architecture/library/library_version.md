@@ -229,11 +229,22 @@ parses every Feed file.
 ## Import dates in 0.34
 
 Entry frontmatter gains an optional `imported` date for the
-[Imported view](organization_model.md#imported), and the index a nullable `imported_at`
+[Imported](organization_model.md#imported) list, and the index a nullable `imported_at`
 column. The explicit upgrade advances the manifest without rewriting Entry files, because
 nothing identifies articles imported earlier. Writable index startup adds the column
 without rewriting the table or its vectors. A read-only library whose index lacks the
 column lists nothing in Imported.
+
+## Open Collection in saved history in 0.34
+
+A saved Back/Forward destination in `metadata/reading-history/navigation/` records the
+open Collection in `collectionId`, and `isFavorite` when it was opened from Favorites.
+They replace `feedId`, `topicId`, `siteHostname`, `shortcutId`, `historyPeriod`, and
+`articleScopeId`. `tagIds` now holds only several Tags browsed together. Xaga reads a
+destination saved with the earlier fields as the same Collection, so the explicit upgrade
+advances the manifest without rewriting saved history. Earlier versions reject a
+destination that has the new fields; their version mismatch selects read-only mode.
+See [Opening a Collection](../interface/list_view.md#opening-a-collection).
 
 ## Commented articles in the index in 0.34
 

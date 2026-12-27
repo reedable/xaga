@@ -1,5 +1,6 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { HistoryIcon } from "../collectionIcons";
+import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import {
   historyCollection,
@@ -28,13 +29,12 @@ export default function HistoryList({
   expanded: boolean;
   onToggle: () => void;
 }) {
-  const { state, selectHistoryPeriod } = useRouter();
+  const { selectCollection } = useRouter();
+  const { listedId } = useOpenCollection();
   const indexing = useEmbeddingStartupState() !== "disabled";
   const { countKind } = useCollectionFilter();
   const counts = useHistoryCounts();
   const matches = useLibraryMatches();
-  const current =
-    state.historyPeriod && historyCollection(state.historyPeriod).id;
   const periods: HistoryPeriod[] = [
     ...standardHistoryPeriods,
     ...years.map((year) => ({ type: "year" as const, year })),
@@ -75,8 +75,8 @@ export default function HistoryList({
               component="div"
               collection={collection}
               icon={HistoryIcon}
-              selected={collection.id === current}
-              onSelectCollection={() => selectHistoryPeriod(period)}
+              selected={collection.id === listedId}
+              onSelectCollection={selectCollection}
               renderSecondaryAction={
                 indexing
                   ? () => <RowCount collection={collection} />

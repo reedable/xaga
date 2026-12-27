@@ -1,4 +1,3 @@
-import type { HistoryPeriod } from "./readingHistory";
 // Derived types. The domain model lives in ./domain; this module re-exports it and adds the
 // cache/query (derived) and UI/navigation shapes built on top of it.
 
@@ -11,9 +10,8 @@ import {
   type Annotation,
   type Topic,
   type Feed,
-  type Site,
+  type Collection,
   type ManagedEntity,
-  type Countable,
 } from "./domain";
 
 // ── Utils ────────────────────────────────────────────────────────────────────
@@ -119,17 +117,6 @@ export function isHtmlReaderView(
   return !!value && HTML_READER_VIEWS.includes(value);
 }
 
-/** A saved filter view: a count-bearing managed entity that carries a Filter (e.g. Unread (42)). */
-export type Shortcut = ManagedEntity & Countable & { filter: Filter };
-
-export function isShortcut(entity?: unknown): entity is Shortcut {
-  return (
-    isManagedEntity(entity) &&
-    "filter" in entity &&
-    isFilter((entity as Shortcut).filter)
-  );
-}
-
 // ── Import ───────────────────────────────────────────────────────────────────
 
 /** Feed import result. Failed entries are counted; raw details stay in native logs. */
@@ -165,22 +152,19 @@ export type ExportOutcome = {
 // ── Navigation ───────────────────────────────────────────────────────────────
 
 export type NavigationState = {
-  historyPeriod?: HistoryPeriod;
   openingOrigin?: "history" | "ordinary";
   openingRevision?: number;
   localHistoryReplay?: boolean;
   savedArticleOnly?: boolean;
   openingFeedId?: Feed["id"];
-  /** Undefined: another scope; []: all Entries in Tags browsing. */
+  /** The open Collection. */
+  collectionId?: Collection["id"];
+  /** Qualifies collectionId, or entryId without one: the one in Favorites. */
+  isFavorite?: boolean;
+  /** Several Tags browsed together; []: all Entries in Tags browsing. */
   tagIds?: string[];
   /** Selection-only identity update; list membership refresh waits for explicit navigation. */
   tagSelectionRevision?: number;
-  topicId?: Topic["id"];
-  feedId?: Feed["id"];
-  siteHostname?: Site["id"];
-  smartFolderId?: string;
-  shortcutId?: Shortcut["id"];
-  articleScopeId?: Entry["id"];
   entryId?: Entry["id"];
   entryResourceReference?: Entry["reference"];
   annotationId?: Annotation["id"];

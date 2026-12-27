@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "../../test/NavigationRouter";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Feed, Topic } from "../../domain";
+import { CollectionProviders } from "../../test/CollectionProviders";
 import useRouter from "../../hooks/useRouter";
 import { emptySite } from "../../sites";
 import FeedList from "./FeedList";
@@ -73,31 +74,35 @@ it.each([
     await act(async () =>
       root.render(
         <MemoryRouter initialEntries={[{ pathname: "/", state: {} }]}>
-          <Observe />
-          {kind === "feed" && (
-            <FeedList
-              isExpanded
-              feeds={[feed]}
-              onEditFeed={vi.fn()}
-              onClickHeader={vi.fn()}
-            />
-          )}
-          {kind === "topic" && (
-            <TopicList
-              isExpanded
-              topics={[topic]}
-              onEditTopic={vi.fn()}
-              onClickHeader={vi.fn()}
-            />
-          )}
-          {kind === "site" && (
-            <SiteList
-              isExpanded
-              sites={[site]}
-              onEditSite={vi.fn()}
-              onClickHeader={vi.fn()}
-            />
-          )}
+          <CollectionProviders
+            lists={{ feeds: [feed], topics: [topic], sites: [site] }}
+          >
+            <Observe />
+            {kind === "feed" && (
+              <FeedList
+                isExpanded
+                feeds={[feed]}
+                onEditFeed={vi.fn()}
+                onClickHeader={vi.fn()}
+              />
+            )}
+            {kind === "topic" && (
+              <TopicList
+                isExpanded
+                topics={[topic]}
+                onEditTopic={vi.fn()}
+                onClickHeader={vi.fn()}
+              />
+            )}
+            {kind === "site" && (
+              <SiteList
+                isExpanded
+                sites={[site]}
+                onEditSite={vi.fn()}
+                onClickHeader={vi.fn()}
+              />
+            )}
+          </CollectionProviders>
         </MemoryRouter>
       )
     );
@@ -113,13 +118,7 @@ it.each([
         .collectionCount
     ).toBe(count);
     await act(async () => row.click());
-    expect(router.state).toEqual({
-      ...{
-        feed: { feedId: feed.id },
-        topic: { topicId: topic.id },
-        site: { siteHostname: site.id },
-      }[kind],
-    });
+    expect(router.state).toEqual({ collectionId: collection.id });
     expect(row.classList.contains("Mui-selected")).toBe(true);
   }
 );
