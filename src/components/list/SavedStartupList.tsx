@@ -14,6 +14,8 @@ import { DateHeading } from "./DateHeading";
 import { useLocalDay } from "../../hooks/useLocalDay";
 import { groupByLocalDay, groupByListedDay, isDateOrdered } from "./dateGroups";
 import Quotes from "../Quotes";
+import { IMPORTED, TRASH } from "../../collections";
+import { historyPeriodOf } from "../../readingHistory";
 import css from "./EntityList.module.css";
 import type { StartupView } from "./useRestoreStartupView";
 
@@ -45,25 +47,26 @@ export function SavedStartupList({
     ? selectedId
     : snapshot.anchor;
 
-  const { collection, topicSort } = snapshot;
+  const { route, topicSort } = snapshot;
   const today = useLocalDay();
   const groups = useMemo(() => {
-    if (collection.kind === "history")
+    if (historyPeriodOf(route.collectionId))
       return groupByListedDay(
         snapshot.rows,
         ({ visitedAt }) => visitedAt,
         today
       );
-    if (collection.kind === "imported")
+    if (route.collectionId === IMPORTED.id)
       return groupByListedDay(
         snapshot.rows,
         ({ importedAt }) => importedAt,
         today
       );
     return isDateOrdered({
-      article: collection.kind === "article",
-      trash: collection.kind === "trash",
-      topic: collection.kind === "topic",
+      article: !!route.entryId,
+      trash: route.collectionId === TRASH.id,
+      // Only a Topic saves its sort.
+      topic: !!topicSort,
       topicSort,
     })
       ? groupByLocalDay(
@@ -72,7 +75,7 @@ export function SavedStartupList({
           today
         )
       : undefined;
-  }, [today, collection.kind, topicSort, snapshot.rows]);
+  }, [today, route, topicSort, snapshot.rows]);
   const renderRow = (index: number, row: Row) => (
     <div className={css.ListEntity}>
       <ListItemButton

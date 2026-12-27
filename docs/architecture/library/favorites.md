@@ -459,7 +459,12 @@ Each group has a context menu with **New Folder…**, **Rename Folder…**,
 Menu key or Shift+F10 on the focused row opens it at the pointer or the row, and
 closing it returns focus to the row. The row has no actions button, and its
 unread count stays visible. Move to… offers the root and eligible groups
-as a keyboard alternative to drag and drop. Moving by drop into a collapsed
+as a keyboard alternative to drag and drop. Dropping a row on a group, or
+anywhere among its contents, moves it into that group. Dropping it on the Favorites header
+moves it to the top level, which can hold only groups and so offer no row to drop on. The
+compact layout has no headers and shows a box for this at the bottom of the list during a drag.
+The accent color marks the area that receives the drop. A group is no target for
+itself or the groups within it. Moving by drop into a collapsed
 group expands it. Individual favorites use the same menu with **Move
 to…** and **Remove from Favorites**. Feed, Topic, and Site favorites add **Edit Feed…**, **Edit Topic…**, or **Site Settings…**, which opens that item's form, and a Smart Folder adds **Edit Smart Folder…**, or **View Criteria…** in a read-only library, and has **Delete Smart Folder…** in place of **Remove from Favorites**. Removing a favorite does not
 delete its target. Organization preserves the

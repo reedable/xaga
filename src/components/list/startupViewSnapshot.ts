@@ -1,5 +1,6 @@
 import { parse } from "tldts";
 import { z } from "zod";
+import { favoriteArticleId } from "../../collections";
 import { getViewState, setViewState } from "../../storage/viewState";
 import {
   isEntry,
@@ -10,6 +11,7 @@ import {
   type Filter,
   type HtmlReaderView,
   type ManagedEntity,
+  type NavigationState,
   type TopicSort,
 } from "../../types";
 import { getEntityDate } from "../../utils/formatDate";
@@ -40,21 +42,13 @@ const row = z.object({
 });
 const snapshot = z
   .object({
-    collection: z.discriminatedUnion("kind", [
-      z.object({ kind: z.enum(["all", "imported", "trash"]) }),
-      z.object({
-        kind: z.enum([
-          "article",
-          "feed",
-          "topic",
-          "site",
-          "smartFolder",
-          "history",
-        ]),
-        id,
-      }),
-      z.object({ kind: z.literal("tags"), ids: z.array(id) }),
-    ]),
+    route: z.object({
+      collectionId: id.optional(),
+      isFavorite: z.boolean().optional(),
+      /** The favorite article whose own items are listed. */
+      entryId: id.optional(),
+      tagIds: z.array(id).optional(),
+    }),
     filter: z.custom<Filter>(isFilter).optional(),
     libraryFilter: z
       .object({ tagIds: z.array(id), text: z.string() })
@@ -69,7 +63,17 @@ const snapshot = z
   .refine(({ anchor, rows }) => anchor === rows[0]?.id);
 
 type Snapshot = z.infer<typeof snapshot>;
-export type StartupCollection = Snapshot["collection"];
+
+/** What a route lists, without the article that is open for reading. */
+export function startupRoute(state: NavigationState): Snapshot["route"] {
+  const { collectionId, isFavorite, tagIds } = state;
+  return {
+    collectionId,
+    isFavorite,
+    entryId: favoriteArticleId(state),
+    tagIds,
+  };
+}
 
 export function summarizeStartupRow(
   entity: ManagedEntity
@@ -119,7 +123,7 @@ export function matchesStartupViewport(
 function keyForLibrary(path: string) {
   const name = path.split("/").filter(Boolean).at(-1);
   // The containing path disambiguates libraries with the same directory name.
-  return name ? JSON.stringify(["startup-list-v1", name, path]) : undefined;
+  return name ? JSON.stringify(["startup-list-v2", name, path]) : undefined;
 }
 
 export async function readStartupView(path: string) {

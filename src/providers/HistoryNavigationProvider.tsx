@@ -17,8 +17,6 @@ import type {
   HistoryNavigationPosition,
 } from "../readingHistory";
 import type { HtmlReaderView, NavigationState } from "../types";
-import { useNavigationState } from "./NavigationContext";
-import { ALL_ENTITIES } from "../Shortcuts";
 import { HistoryNavigationContext } from "./HistoryNavigationContext";
 
 const empty = { current: 0, last: 0 };
@@ -47,13 +45,9 @@ function destination(
     entryId,
     annotationId: state.annotationId,
     openingFeedId: state.openingFeedId,
-    articleScopeId: state.articleScopeId,
-    feedId: state.feedId,
-    topicId: state.topicId,
-    siteHostname: state.siteHostname,
-    shortcutId: state.shortcutId,
+    collectionId: state.collectionId,
+    isFavorite: state.isFavorite,
     tagIds: state.tagIds,
-    historyPeriod: state.historyPeriod,
     articleView: entryId ? state.articleView : undefined,
     openedFromHistory: state.openingOrigin === "history",
   };
@@ -69,16 +63,6 @@ export function HistoryNavigationProvider({
   const { enabled, years } = useReadingHistory();
   const readOnly = useLibraryReadOnly();
   const location = useLocation();
-  const { state, selectCollectionState } = useNavigationState();
-  useEffect(() => {
-    if (!enabled && state.historyPeriod) {
-      selectCollectionState({
-        ...state,
-        historyPeriod: undefined,
-        shortcutId: ALL_ENTITIES.id,
-      });
-    }
-  }, [enabled, selectCollectionState, state]);
   const navigationType = useNavigationType();
   const navigate = useNavigate();
   const [position, setPosition] = useState(empty);
@@ -261,8 +245,7 @@ export function HistoryNavigationProvider({
       !state.localHistoryReplay &&
       !state.entryId &&
       !state.url &&
-      state.tagIds !== undefined &&
-      (navigationType === "PUSH" ||
+      ((navigationType === "PUSH" && state.tagIds !== undefined) ||
         (!previous?.entryId &&
           previous?.tagIds !== undefined &&
           JSON.stringify(previous.tagIds) !== JSON.stringify(state.tagIds)))

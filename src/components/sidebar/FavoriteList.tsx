@@ -8,6 +8,8 @@ import {
   type ResolvedFavorite,
 } from "../../utils/projectFavoriteTree";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { favoriteArticleId } from "../../collections";
+import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import {
   isEntry,
@@ -53,16 +55,10 @@ export default function FavoriteList({
   onEditTopic,
   onEditSite,
 }: FavoriteListProps) {
-  const { selectNavigationTarget, state } = useRouter();
-  const {
-    feedId,
-    topicId,
-    articleScopeId,
-    siteHostname,
-    historyPeriod,
-    smartFolderId,
-    tagIds,
-  } = state;
+  const { selectFavorite, state } = useRouter();
+  const { favoriteId } = useOpenCollection();
+  const isOpen = (target: ResolvedFavorite) =>
+    target.id === favoriteId && isEntry(target) === !!favoriteArticleId(state);
   const { countKind } = useCollectionFilter();
   const nodes =
     hierarchy ??
@@ -122,8 +118,8 @@ export default function FavoriteList({
               key={`smart-folder:${favorite.id}`}
               testId="smart-folder"
               icon={favoriteIcon(favorite)}
-              selected={smartFolderId === favorite.id}
-              onSelectCollection={selectNavigationTarget}
+              selected={isOpen(favorite)}
+              onSelectCollection={selectFavorite}
               renderSecondaryAction={
                 favorite.unavailable
                   ? () => (
@@ -147,23 +143,10 @@ export default function FavoriteList({
                 ? `favorite:${favorite.id}`
                 : undefined
             }
-            key={`${isEntry(favorite) ? "entry" : isFeed(favorite) ? "feed" : isSite(favorite) ? "site" : favorite.__kind === "tag" ? "tag" : "topic"}:${favorite.id}`}
+            key={`${favorite.__kind}:${favorite.id}`}
             icon={favoriteIcon(favorite)}
-            selected={
-              favorite.__kind === "history"
-                ? JSON.stringify(favorite.historyPeriod) ===
-                  JSON.stringify(historyPeriod)
-                : favorite.__kind === "tag"
-                  ? tagIds?.length === 1 && tagIds[0] === favorite.id
-                  : isSite(favorite)
-                    ? siteHostname === favorite.id
-                    : isFeed(favorite)
-                      ? feedId === favorite.id
-                      : isTopic(favorite)
-                        ? topicId === favorite.id
-                        : isEntry(favorite) && articleScopeId === favorite.id
-            }
-            onSelectCollection={selectNavigationTarget}
+            selected={isOpen(favorite)}
+            onSelectCollection={selectFavorite}
             renderSecondaryAction={isEntry(favorite) ? undefined : () => count}
           />
         ) : node.reference.type !== "group" ? (

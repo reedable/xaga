@@ -1,4 +1,10 @@
-import type { Entry, HtmlReaderView, NavigationState, Shortcut } from "./types";
+import type {
+  Collection,
+  Countable,
+  Entry,
+  HtmlReaderView,
+  NavigationState,
+} from "./types";
 import type { CountKind } from "./collectionFilter";
 import {
   findCounts,
@@ -18,11 +24,17 @@ export const standardHistoryPeriods: HistoryPeriod[] = [
   { type: "yearToDate" },
 ];
 
-export type HistoryCollection = Shortcut & {
-  __kind: "history";
-  historyPeriod: HistoryPeriod;
-  countPending?: boolean;
-};
+export type HistoryCollection = Collection &
+  Countable & {
+    readonly __kind: "history";
+    historyPeriod: HistoryPeriod;
+  };
+
+const collectionIdPrefix = "history:";
+
+/** The Collection ID of the period that `favorites.yaml` calls `periodId`. */
+export const historyCollectionId = (periodId: string) =>
+  collectionIdPrefix + periodId;
 
 export function historyPeriodId(period: HistoryPeriod): string {
   return period.type === "year" ? String(period.year) : period.type;
@@ -41,6 +53,15 @@ export function historyPeriodFromId(id: string): HistoryPeriod | undefined {
     return { type: "year", year };
 }
 
+/** The period that a History Collection covers, or undefined for another Collection. */
+export function historyPeriodOf(
+  collectionId: string | undefined
+): HistoryPeriod | undefined {
+  return collectionId?.startsWith(collectionIdPrefix)
+    ? historyPeriodFromId(collectionId.slice(collectionIdPrefix.length))
+    : undefined;
+}
+
 export function historyCollection(
   period: HistoryPeriod,
   counts?: ReadonlyMap<string, Counts>
@@ -54,14 +75,12 @@ export function historyCollection(
   };
   return {
     __kind: "history",
-    id: `history:${id}`,
+    id: historyCollectionId(id),
     historyPeriod: period,
     title: period.type === "year" ? String(period.year) : titles[period.type],
-    createdAt: new Date(0).toISOString(),
     entryCount: 0,
     // A period that first appears after the last read has no counts yet.
     ...findCounts(counts?.has(id) ? counts : undefined, id),
-    filter: "all",
   };
 }
 

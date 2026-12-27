@@ -3,7 +3,7 @@ import { usePlatform } from "../platform/Platform";
 import { useResolvedFavorites } from "../hooks/useResolvedFavorites";
 import { useErrorSink } from "../hooks/useErrorSink";
 import useRouter from "../hooks/useRouter";
-import { ALL_ENTITIES } from "../Shortcuts";
+import { ALL_ENTITIES } from "../collections";
 import {
   favoriteKey,
   type FavoriteTarget,
@@ -20,17 +20,24 @@ export default function FavoritesMenu() {
   const platform = usePlatform();
   const { pushError } = useErrorSink();
   const { targets, missing, pending, hierarchy } = useResolvedFavorites();
-  const { selectNavigationTarget } = useRouter();
+  const { selectCollection, selectFavorite } = useRouter();
   const [unavailable, setUnavailable] = useState<FavoriteTarget | null>(null);
   const current = useRef({
     targets,
     missing,
     pending,
-    selectNavigationTarget,
+    selectCollection,
+    selectFavorite,
   });
   useEffect(() => {
-    current.current = { targets, missing, pending, selectNavigationTarget };
-  }, [targets, missing, pending, selectNavigationTarget]);
+    current.current = {
+      targets,
+      missing,
+      pending,
+      selectCollection,
+      selectFavorite,
+    };
+  }, [targets, missing, pending, selectCollection, selectFavorite]);
   const keys = useRef(new Map<string, string>());
   const queue = useRef(Promise.resolve());
 
@@ -42,7 +49,7 @@ export default function FavoritesMenu() {
         if (!active) return;
         const state = current.current;
         if (key === "all") {
-          state.selectNavigationTarget(ALL_ENTITIES);
+          state.selectCollection(ALL_ENTITIES);
           return;
         }
         const identity = keys.current.get(key);
@@ -51,7 +58,7 @@ export default function FavoritesMenu() {
           (target) => favoriteKey(favoriteReference(target)) === identity
         );
         if (target) {
-          state.selectNavigationTarget(target);
+          state.selectFavorite(target);
         } else {
           const target = state.missing.find(
             (target) => favoriteKey(target) === identity
