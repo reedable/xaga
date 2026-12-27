@@ -41,7 +41,7 @@ pub(crate) struct UserSettings {
     pub(crate) loader_timeout_secs: Option<u64>,
     /// Maximum seconds for a feed fetch (connection negotiation through body
     /// read). Bounds how long a stalled feed server can hold up `add_feed` or
-    /// the sequential refresh loop. Defaults to 10 seconds if absent.
+    /// one of the feeds a refresh fetches at once. Defaults to 10 seconds if absent.
     pub(crate) feed_timeout_secs: Option<u64>,
     /// Maximum bytes read from a feed response body; the fetch aborts past this
     /// limit. Bounds the memory a single response can occupy. Defaults to
