@@ -1460,7 +1460,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn favorite_only_drift_is_repaired_without_content_changes() {
+    async fn favorite_only_drift_is_corrected_without_content_changes() {
         let dir = tempfile::tempdir().unwrap();
         let lib = dir.path();
         save_article(

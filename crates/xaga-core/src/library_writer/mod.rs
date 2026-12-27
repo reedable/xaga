@@ -6,7 +6,7 @@
 //! file can never interleave (the annotation-clobber class), while writes to different
 //! files run in parallel. Peer to — not part of — the `EmbeddingService`: this component
 //! owns `.md` writes; LanceDB writes stay with the service's queue. Files remain the
-//! source of truth; LanceDB syncs downstream of the file write, exactly as before.
+//! source of truth; LanceDB is updated downstream of the file write, exactly as before.
 
 mod operations;
 mod scheduler;

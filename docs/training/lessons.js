@@ -2081,7 +2081,7 @@ const TRAINING = {
               "Xaga is forcibly terminated after saving an article’s color but before updating LanceDB. What should happen on recovery?",
             answers: [
               {
-                text: "Read the saved color and repair the database row.",
+                text: "Read the saved color and update the database row.",
                 feedback:
                   "The file survived, and recovery checks color separately from article content.",
                 correct: true,
@@ -2587,7 +2587,7 @@ const TRAINING = {
               "How can you verify recovery for an operation that commits several writes?",
             answers: [
               {
-                text: "Interrupt it between writes, retry it, and compare saved files with the repaired database.",
+                text: "Interrupt it between writes, retry it, and compare saved files with the recovered database.",
                 feedback:
                   "That exercises the partial states the implementation must handle.",
                 correct: true,

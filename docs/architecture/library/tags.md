@@ -187,7 +187,7 @@ Interactive `SetAnnotationTag` work. Failed writes emit no assignment event.
 The cache patch changes only tags on an existing matching annotation row and
 parent reference. Missing or replaced targets are not recreated by assignment jobs.
 
-Annotation snapshots carry readable labels and a separate list of registered tag IDs. Synchronization compares assignments
+Annotation snapshots carry readable labels and a separate list of registered tag IDs. Reconciliation compares assignments
 independently of annotation checksums and preserves vectors on tag-only changes.
 Vector completion owns only the vector on an existing matching pending row.
 Recovery discovers annotation labels, compares their resolved IDs, and carries
@@ -272,7 +272,7 @@ file identity changes.
 
 Recovery loads the registry before discovering article labels, registers unknown
 names through the library writer, and compares resolved assignments independently
-of content checksums. Tag-only differences are repaired without changing existing vectors. Queued Entry vector
+of content checksums. Tag-only differences are reconciled without changing existing vectors. Queued Entry vector
 completion preserves current cached assignments. Reading/color/favorite updates do not
 own tag assignments. Index-backed Entry summaries do not substitute indexed UUIDs
 for readable labels; article inspection reads the source-file labels.
