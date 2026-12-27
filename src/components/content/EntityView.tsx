@@ -610,7 +610,9 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
                   ? "Loading stopped."
                   : url && htmlReaderView === "summary"
                     ? "No saved summary. Choose Reader to load this page."
-                    : "Select an article"}
+                    : url
+                      ? "This page couldn’t be loaded."
+                      : "Select an article"}
               </Typography>
             </div>
           )}

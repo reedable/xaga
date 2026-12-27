@@ -278,6 +278,14 @@ it("opens Reader when the article has no summary", async () => {
   expect(mocks.readerMounted).toHaveBeenCalledOnce();
 });
 
+it("says that a page failed to load instead of asking for an article", async () => {
+  Object.assign(mocks.state, { entryId: undefined });
+  await act(() => root.render(<EntityView />));
+  await act(async () => finish(false));
+  expect(container.textContent).toContain("This page couldn’t be loaded.");
+  expect(container.textContent).not.toContain("Select an article");
+});
+
 it("records the default view an article opens in", async () => {
   await act(() => root.render(<EntityView />));
   expect(mocks.replaceArticleView).not.toHaveBeenCalled();

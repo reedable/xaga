@@ -114,6 +114,13 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       return (contentHtml || summaryHtml) ?? "";
     }, [contentHtml, hasBody, htmlReaderView, savedArticle, summaryHtml]);
 
+    // An article from the saved list shows its body in place of a summary.
+    const missingSummary =
+      htmlReaderView === "summary" &&
+      !savedArticle &&
+      !summaryHtml &&
+      !!contentHtml;
+
     const {
       annotations,
       setAnnotationsFromArticle,
@@ -427,12 +434,12 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
     }, [annotationId, entryId, url, readEntry, replaceUrl]);
 
     useEffect(() => {
-      setFindEnabled(!!(summaryHtml || contentHtml));
+      setFindEnabled(!missingSummary && !!(summaryHtml || contentHtml));
 
       return () => {
         setFindEnabled(false);
       };
-    }, [summaryHtml, contentHtml, setFindEnabled]);
+    }, [missingSummary, summaryHtml, contentHtml, setFindEnabled]);
 
     useEffect(() => {
       return onUnreadChanged((entries) => {
@@ -488,9 +495,19 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
                 role="status"
                 variant="body2"
                 color="text.disabled"
-                className={css.Stopped}
+                className={css.Message}
               >
                 Loading stopped.
+              </Typography>
+            ) : missingSummary ? (
+              <Typography
+                data-testid="summary-empty"
+                role="status"
+                variant="body2"
+                color="text.disabled"
+                className={css.Message}
+              >
+                No saved summary. Choose Reader to read this article.
               </Typography>
             ) : (
               (summaryHtml || contentHtml) && (
