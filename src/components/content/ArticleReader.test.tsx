@@ -102,6 +102,7 @@ vi.mock("./HtmlReader", () => ({
 }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 let root: ReturnType<typeof createRoot>;
+let container: HTMLDivElement;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.html = "";
@@ -113,7 +114,8 @@ beforeEach(() => {
   mocks.article.summary =
     '<img src="https://example.org/comic.png" alt="Comic">';
   mocks.find.mockImplementation(async () => mocks.article);
-  root = createRoot(document.createElement("div"));
+  container = document.createElement("div");
+  root = createRoot(container);
 });
 afterEach(async () => {
   await act(() => root.unmount());
@@ -191,7 +193,7 @@ it("does not invent a remote URL to repair a missing hash-only local image", asy
   expect(mocks.html).not.toContain('src="../images/');
   expect(mocks.platform.recoverEntryImages).not.toHaveBeenCalled();
 });
-it("reproduces the empty iframe document when URL ingestion has removed the saved summary", async () => {
+it("says that an article has no summary instead of showing an empty document", async () => {
   mocks.article.summary = undefined;
   await act(() =>
     root.render(
@@ -200,7 +202,14 @@ it("reproduces the empty iframe document when URL ingestion has removed the save
   );
   expect(mocks.find).toHaveBeenCalled();
   expect(mocks.html).toBe("");
+  const message = '[data-testid="summary-empty"]';
+  expect(container.querySelector(message)).not.toBeNull();
+  expect(mocks.events.setFindEnabled).toHaveBeenLastCalledWith(false);
   expect(mocks.sink.pushError).not.toHaveBeenCalled();
+
+  await act(() => root.render(<ArticleReader htmlReaderView="reader" />));
+  expect(container.querySelector(message)).toBeNull();
+  expect(mocks.html).toContain("Full body");
 });
 
 const extracted = {
