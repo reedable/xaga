@@ -46,9 +46,7 @@ html {
     --surface-inspector: #fafafb;
     --surface-raised: #ffffff;
     --fill-hover: rgba(0, 0, 0, 0.05);
-    --fill-skeleton: #ececef;
     --tint-accent-mix: 15%;
-    --tint-bookmark: #fcf1d0;
     --control-border: rgba(0, 0, 0, 0.14);
     --control-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.08);
     --popover-shadow:
@@ -59,9 +57,7 @@ html {
     --surface-inspector: #232325;
     --surface-raised: #2c2c2e;
     --fill-hover: rgba(255, 255, 255, 0.08);
-    --fill-skeleton: #3a3a3c;
     --tint-accent-mix: 35%;
-    --tint-bookmark: #5c5133;
     --control-border: rgba(255, 255, 255, 0.16);
     --control-shadow: none;
     --popover-shadow:

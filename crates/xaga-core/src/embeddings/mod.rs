@@ -1,11 +1,11 @@
 mod status;
 pub use status::{EmbeddingStartupState, EmbeddingStartupStatus};
-pub mod db;
+pub(crate) mod db;
 pub mod model;
-pub mod pipeline;
+pub(crate) mod pipeline;
 mod rebuild;
-pub mod row;
-pub mod service;
+pub(crate) mod row;
+pub(crate) mod service;
 
 // ── Error ─────────────────────────────────────────────────────────────────────
 
@@ -48,7 +48,7 @@ impl EmbeddingsError {
     }
 
     /// User-safe message. Full detail stays in `Display`.
-    pub fn user_message(&self) -> &'static str {
+    pub(crate) fn user_message(&self) -> &'static str {
         match self {
             EmbeddingsError::Io(_) => "Couldn't read or write search data.",
             EmbeddingsError::ModelDownload(_) => "Couldn't download the search model.",
@@ -78,10 +78,14 @@ impl From<arrow_schema::ArrowError> for EmbeddingsError {
 
 // ── Re-exports ────────────────────────────────────────────────────────────────
 
-pub use db::{AllEntitiesCounts, EmbeddingEntry, EmbeddingsDb, KindStatus, TagCounts};
-pub(crate) use db::{EntityCriteria, IndexedRow, PendingRow, TagMatch, topic_threshold};
+pub use db::{AllEntitiesCounts, EmbeddingsDb, TagCounts};
+pub(crate) use db::{
+    EmbeddingEntry, EntityCriteria, IndexedRow, PendingRow, TagMatch, topic_threshold,
+};
 pub use model::{Embedder, load_default_embedder, model_present};
-pub use pipeline::{reconcile_entry, update_topic_vector, upsert_topic_row};
+#[cfg(test)]
+pub(crate) use pipeline::reconcile_entry;
+pub use pipeline::upsert_topic_row;
 pub(crate) use rebuild::RebuildReporter;
 pub use rebuild::{BuildStage, IndexBuild, RebuildEstimate, RebuildProgress};
 pub use service::{

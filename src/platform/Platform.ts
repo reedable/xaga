@@ -55,7 +55,7 @@ import type {
   SmartFolderEvaluation,
 } from "../smartFolders";
 
-export type ProcessedArticle = {
+type ProcessedArticle = {
   title: string;
   markdown: string;
   favicon: string | null;

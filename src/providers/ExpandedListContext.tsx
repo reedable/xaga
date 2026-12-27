@@ -9,7 +9,7 @@ export type ListType =
   | "TAGS"
   | "HISTORY";
 
-export type ExpandedListContextType = {
+type ExpandedListContextType = {
   expandedList: ListType | null;
   setExpandedList: (
     updater: ((prev: ListType | null) => ListType | null) | (ListType | null)

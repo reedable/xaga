@@ -7,9 +7,9 @@ use serde::{Serialize, Serializer};
 use crate::domain::EntryPayload;
 
 pub use crate::domain::{
-    Annotation, Article, ArticleView, COLOR_NAMES, Colorable, Commentable, Countable, Document,
-    Entity, Entry, Favoritable, Feed, Kind, ManagedEntity, Note, Reference, Topic, WebResource,
+    Annotation, Article, ArticleView, Entry, Feed, Kind, Note, Reference, Topic,
 };
+pub(crate) use crate::domain::{COLOR_NAMES, Entity, Favoritable, ManagedEntity};
 
 // ── EntityFilter ────────────────────────────────────────────────────────────────
 
@@ -212,15 +212,6 @@ impl ManagedEntity for ListEntity {
     fn is_entry(&self) -> bool {
         self.reference.is_none()
     }
-}
-
-// ── RankedEntity ──────────────────────────────────────────────────────────────────
-
-/// A minimal similarity result: an entity ID and its cosine similarity score.
-#[derive(Debug, Serialize)]
-pub struct RankedEntity {
-    pub id: String,
-    pub similarity: f32,
 }
 
 // ── Embedded* (similarity query results) ─────────────────────────────────────────

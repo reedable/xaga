@@ -14,7 +14,7 @@ import type { ResolvedFavorite } from "../utils/projectFavoriteTree";
 
 /** The icon of each kind of collection, shared by the Sidebar and the
  *  collection dropdown so a collection looks the same in both. */
-export { FolderIcon, TagIcon };
+export { TagIcon };
 export const AllItemsIcon = PagesIcon;
 export const ArticleIcon = PageIcon;
 export const FeedIcon = RssIcon;

@@ -41,7 +41,7 @@ impl ProxyError {
     }
 
     /// User-safe message. Full detail stays in `Display`.
-    pub fn user_message(&self) -> &'static str {
+    pub(crate) fn user_message(&self) -> &'static str {
         match self {
             ProxyError::BadRequest => "The request couldn't be processed.",
             ProxyError::Dns => "Couldn't resolve the address.",

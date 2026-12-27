@@ -7,8 +7,8 @@
 //!   dispatch     — service sink for routine recovery: enqueue corrections onto the embedding tiers
 //!   staged       — service sink for a build of the whole index: stream the missing rows to the service
 
-pub mod dispatch;
-pub mod embeddings;
+pub(crate) mod dispatch;
+pub(crate) mod embeddings;
 pub mod inline;
 #[cfg(all(test, target_os = "macos"))]
 mod memory_scaling;

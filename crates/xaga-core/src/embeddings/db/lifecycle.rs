@@ -396,7 +396,7 @@ impl EmbeddingsDb {
     /// Refreshes this handle to the latest committed table version, so reads see writes
     /// made by another connection (e.g. the embedding service). LanceDB table handles are
     /// pinned to the version they opened at until checked out.
-    pub async fn reload(&self) -> Result<(), EmbeddingsError> {
+    pub(crate) async fn reload(&self) -> Result<(), EmbeddingsError> {
         self.table
             .checkout_latest()
             .await

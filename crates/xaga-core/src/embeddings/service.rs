@@ -2471,11 +2471,12 @@ Body
         replacement.id = "new".into();
         replacement.color = "red".into();
         writer
-            .replace_annotation(
+            .replace_annotation_with_comment_policy(
                 crate::library_writer::Tier::Interactive,
                 "parent".into(),
                 "old".into(),
                 replacement,
+                false,
             )
             .await
             .unwrap();

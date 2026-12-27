@@ -33,7 +33,7 @@ pub(crate) struct Markdown {
 }
 
 /// Parses both the header fields and the markdown body from a `---`-delimited document.
-pub fn parse_document(raw: &str) -> Result<(Frontmatter, String), MdError> {
+pub(crate) fn parse_document(raw: &str) -> Result<(Frontmatter, String), MdError> {
     parse_document_with_diagnostic(raw).map_err(|(error, _)| error)
 }
 
@@ -234,7 +234,7 @@ pub(crate) fn md_to_entry_with_annotations(mut md: Markdown) -> (Entry, Vec<Anno
 // ── Frontmatter: the `---`-delimited header parsing (the `.md` inbound boundary) ──
 
 /// The parsed header fields of a `.md` document.
-pub struct Frontmatter {
+pub(crate) struct Frontmatter {
     pub resource_reference: Option<String>,
     pub id: Option<String>,
     pub source: String,

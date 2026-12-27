@@ -4,8 +4,6 @@ import { usePlatform } from "../platform/Platform";
 import ExpandedListContext from "../providers/ExpandedListContext";
 import type { Feed, Topic } from "../types";
 
-export type { ListType } from "../providers/ExpandedListContext";
-
 export function useSidebar(abortControllerRef: RefObject<AbortController>) {
   const platform = usePlatform();
   const indexing = useEmbeddingStartupState() !== "disabled";

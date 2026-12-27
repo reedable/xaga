@@ -1,7 +1,7 @@
 import { createContext } from "react";
 import type { Site } from "../types";
 
-export type SitesContextType = {
+type SitesContextType = {
   sites: Site[];
   hasLoaded?: boolean;
   favoriteSites?: Site[];

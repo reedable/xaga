@@ -109,7 +109,7 @@ fn read_capped_regular_file(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8
 ///
 /// The stored normalized URL must hash back to the requested stem. This API is
 /// stem-based so future migration can inventory `pdfs/` without knowing the URL.
-pub fn read_source_entry(
+pub(crate) fn read_source_entry(
     library: &Path,
     stem: &str,
 ) -> Result<Option<crate::md::Frontmatter>, EntryError> {

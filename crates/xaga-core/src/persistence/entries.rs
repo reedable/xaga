@@ -70,7 +70,7 @@ impl EntryError {
 
     /// User-safe message (no file fragments, ids, or URLs). The full technical
     /// text stays in `Display`, which the funnel logs as the error's detail.
-    pub fn user_message(&self) -> &'static str {
+    pub(crate) fn user_message(&self) -> &'static str {
         match self {
             EntryError::ExternalEdit => "This item changed outside Xaga. Your change wasn’t saved.",
             EntryError::InvalidColor => "Choose a color from the swatch palette.",
@@ -386,7 +386,10 @@ pub async fn list_trashed_entries(library_dir: &Path) -> Result<Vec<Entry>, Entr
 }
 
 /// Returns an entry's frontmatter tags — a persistence detail, not on the domain `Entry`.
-pub async fn read_entry_tags(library_dir: &Path, id: &str) -> Result<Vec<String>, EntryError> {
+pub(crate) async fn read_entry_tags(
+    library_dir: &Path,
+    id: &str,
+) -> Result<Vec<String>, EntryError> {
     read_entry_tags_with_writer(library_dir, id, None).await
 }
 

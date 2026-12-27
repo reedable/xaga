@@ -10,7 +10,7 @@ export interface ErrorNotification {
   detail: string;
   feedFailure: FeedRefreshFailure | null;
 }
-export interface ErrorGroup extends ErrorNotification {
+interface ErrorGroup extends ErrorNotification {
   id: string;
   count: number;
   firstAt: number;

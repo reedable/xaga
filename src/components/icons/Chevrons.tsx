@@ -30,10 +30,6 @@ function Chevrons({
   );
 }
 
-export function UpChevron(props: IconProps) {
-  return <Chevrons {...props} up />;
-}
-
 /** The macOS pull-down button's indicator: a menu that opens below its button. */
 export function DownChevron(props: IconProps) {
   return <Chevrons {...props} down />;

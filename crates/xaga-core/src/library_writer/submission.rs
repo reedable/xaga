@@ -275,17 +275,6 @@ impl LibraryWriter {
         self.submit(tier, op, rx).await
     }
 
-    pub async fn replace_annotation(
-        &self,
-        tier: Tier,
-        article_id: String,
-        old_id: String,
-        annotation: Annotation,
-    ) -> Result<Article, WriterError> {
-        self.replace_annotation_with_comment_policy(tier, article_id, old_id, annotation, false)
-            .await
-    }
-
     /// When preserving the comment, read it from the live annotation in the writer lane.
     pub async fn replace_annotation_with_comment_policy(
         &self,
@@ -471,7 +460,7 @@ impl LibraryWriter {
         self.submit(tier, op, rx).await
     }
 
-    pub async fn save_topic(
+    pub(crate) async fn save_topic(
         &self,
         tier: Tier,
         id: String,
@@ -641,7 +630,7 @@ impl LibraryWriter {
     }
 
     /// Resolve current source assignments in the registry lane before enqueuing an index job.
-    pub async fn resolve_annotation_tags(
+    pub(crate) async fn resolve_annotation_tags(
         &self,
         id: String,
     ) -> Result<(crate::tags::Tags, crate::tags::AnnotationTagIds), WriterError> {
@@ -669,7 +658,7 @@ impl LibraryWriter {
         .await
     }
 
-    pub async fn resolve_entry_tags(
+    pub(crate) async fn resolve_entry_tags(
         &self,
         id: String,
     ) -> Result<(crate::tags::Tags, Vec<String>), WriterError> {

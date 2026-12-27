@@ -8,7 +8,7 @@ import { ERROR_CODE, type ErrorCode } from "./generated/names";
 // `message` is the only user-safe field; `detail` is the full technical text,
 // for the console/log only — never render it to a user.
 // The list is generated from the rust enums by `npm run types:generate`.
-export { ERROR_CODE, type ErrorCode };
+export type { ErrorCode };
 
 /** The serialized shape a rejected command rejects with. */
 export interface AppError {

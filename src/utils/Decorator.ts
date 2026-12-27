@@ -1,7 +1,7 @@
 import type Logger from "./Logger";
 
-export type Opts = Record<string, unknown> | undefined;
-export type Awaitable<T> = T | Promise<T>;
+type Opts = Record<string, unknown> | undefined;
+type Awaitable<T> = T | Promise<T>;
 
 // oxlint-disable-next-line typescript/no-explicit-any
 export type Fn<T extends unknown[] = any[], R = any> = (
@@ -47,7 +47,7 @@ export const abortable: Decorator<{ signal: AbortSignal }> = (fn, opts) => {
   } as typeof fn;
 };
 
-export const DEFAULT_WAIT = 50;
+const DEFAULT_WAIT = 50;
 
 export const debounced: Decorator<{ wait: number }> = (fn, opts) => {
   let timer: ReturnType<typeof setTimeout> | null = null;

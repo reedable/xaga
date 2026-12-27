@@ -150,7 +150,7 @@ impl WriterError {
     }
 
     /// User-safe message. Full detail stays in `Display`.
-    pub fn user_message(&self) -> &'static str {
+    pub(crate) fn user_message(&self) -> &'static str {
         match self {
             WriterError::LibraryFormat(e) => e.user_message(),
             WriterError::Tags(e) => e.user_message(),

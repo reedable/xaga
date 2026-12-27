@@ -14,7 +14,7 @@ export const HTML_READER_LINE_HEIGHT_MAX = 2.0;
 export const HTML_READER_LINE_HEIGHT_STEP = 0.1;
 export const HTML_READER_LINE_HEIGHT_DEFAULT = 1.75;
 
-export type AppearanceContextType = {
+type AppearanceContextType = {
   htmlReaderView: HtmlReaderView;
   htmlReaderViewReady: boolean;
   setHtmlReaderView: (htmlReaderView: HtmlReaderView) => void;
