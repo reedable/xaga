@@ -264,6 +264,20 @@ it("waits for the saved view and starts a deferred live load when switching to R
   expect(mocks.readerMounted).toHaveBeenCalledTimes(2);
 });
 
+it("opens Reader when the article has no summary", async () => {
+  mocks.appearance.htmlReaderView = "summary";
+  mocks.resolve.mockResolvedValueOnce("no-summary").mockResolvedValueOnce(true);
+  await act(async () => root.render(<EntityView />));
+  expect(mocks.replaceArticleView).toHaveBeenCalledExactlyOnceWith("reader");
+  expect(mocks.readerMounted).not.toHaveBeenCalled();
+
+  Object.assign(mocks.state, { articleView: "reader" });
+  await act(async () => root.render(<EntityView />));
+  expect(mocks.resolve).toHaveBeenCalledTimes(2);
+  expect(mocks.resolve.mock.lastCall?.[2]).toBe(true);
+  expect(mocks.readerMounted).toHaveBeenCalledOnce();
+});
+
 it("records the default view an article opens in", async () => {
   await act(() => root.render(<EntityView />));
   expect(mocks.replaceArticleView).not.toHaveBeenCalled();

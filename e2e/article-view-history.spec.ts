@@ -346,3 +346,28 @@ test("Back and Forward show each article without waiting for its authors", async
     "By Jane Doe"
   );
 });
+
+test("an article without a summary opens in Reader, and Back returns to it", async ({
+  page,
+}) => {
+  await open(page, "missing-body-and-summary");
+  await openArticle(page, water);
+  await expect(view(page)).toHaveValue("summary");
+  await openArticle(page, garden);
+  await expect(view(page)).toHaveValue("reader");
+  await expect(body(page)).toContainText(downloaded);
+  // Only the article without a summary changes view.
+  await openArticle(page, water);
+  await expect(view(page)).toHaveValue("summary");
+  await control(page, "button", "back").click();
+  await expect(heading(page)).toHaveText(garden);
+  await expect(view(page)).toHaveValue("reader");
+});
+
+test("a page that is not in the library opens in Reader", async ({ page }) => {
+  await open(page, "missing-body");
+  await openArticle(page, water);
+  await expect(view(page)).toHaveValue("summary");
+  await openAddress(page, "https://unsaved.example/page");
+  await expect(view(page)).toHaveValue("reader");
+});

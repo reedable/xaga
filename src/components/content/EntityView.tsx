@@ -104,6 +104,12 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
       recordedDefault?.openingRevision === openingRevision &&
       recordedDefault?.view === articleView);
   const htmlReaderView = followsDefault ? defaultView : articleView;
+  const switchView = (view: HtmlReaderView) => {
+    setRecordedDefault(undefined);
+    replaceArticleView(view);
+  };
+  const switchViewRef = useRef(switchView);
+  switchViewRef.current = switchView;
   // The view is settled, so it can be recorded and can start a download.
   const viewSettled = !followsDefault || defaultViewReady;
   const viewReady = viewSettled || (!!savedArticleOnly && htmlReaderViewReady);
@@ -329,6 +335,11 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
           completedLookup.current = { url, revision: openingRevision };
         missingBody.current =
           result === true ? null : { url, revision: openingRevision };
+        // Reader takes over the opening, so keep showing progress until it ends.
+        if (result === "no-summary") {
+          switchViewRef.current("reader");
+          return;
+        }
         setResolvedUrl(url);
         setOpening(false);
       });
@@ -548,10 +559,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
             (url || entryId) && !isPdf && !blocked && viewReady
               ? {
                   value: htmlReaderView,
-                  onChange: (view) => {
-                    setRecordedDefault(undefined);
-                    replaceArticleView(view);
-                  },
+                  onChange: switchView,
                 }
               : undefined
           }

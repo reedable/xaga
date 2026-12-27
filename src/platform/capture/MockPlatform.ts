@@ -180,6 +180,8 @@ export class MockPlatform implements Platform {
     if (this.hasMissingBody) {
       this.view = "summary";
       this.article("garden").content = "";
+      if (this.scenario === "missing-body-and-summary")
+        this.article("garden").summary = "";
     }
     if (this.scenario === "favicon-placement") {
       this.view = "reader";

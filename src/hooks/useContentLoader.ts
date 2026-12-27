@@ -45,7 +45,8 @@ export function useContentLoader(
 
   /**
    * Returns true once content is ready, null when the article has no body to
-   * show, and false when the lookup or load failed.
+   * show, and false when the lookup or load failed. A lookup that may not load
+   * the page returns "no-summary" when nothing saved can be shown as a summary.
    */
   const resolve = useCallback(
     async (
@@ -112,6 +113,8 @@ export function useContentLoader(
           }
           known = byId ?? (await findArticleByUrl(url, attempt));
           signal.throwIfAborted();
+          if (!savedId && !allowLiveLoad && !known?.summary)
+            return "no-summary";
           if (byId) setSavedArticle(byId);
           else if (
             known &&

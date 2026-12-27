@@ -208,6 +208,19 @@ it("shows a stored summary before Reader permits live loading", async () => {
   expect(mocks.articles.loadArticleByUrl).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ["an unsaved page", null],
+  ["an article saved without a summary", { id: "saved", content: "Body" }],
+])("reports no summary for %s without loading it", async (_name, article) => {
+  mocks.articles.findArticleByUrl.mockResolvedValue(article);
+  let result: unknown;
+  await act(async () => {
+    result = await hook.resolve("https://example.org/article", false, false);
+  });
+  expect(result).toBe("no-summary");
+  expect(mocks.articles.loadArticleByUrl).not.toHaveBeenCalled();
+});
+
 it.each(["failure", "unsupported"])(
   "retains the displayed PDF after refresh %s",
   async (outcome) => {
