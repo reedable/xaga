@@ -159,7 +159,7 @@ pub struct EmbeddingEntry {
 /// The details of a Feed that only its row has, saved as JSON in one column.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FeedDetails {
+pub(crate) struct FeedDetails {
     pub(crate) article_view: Option<crate::types::ArticleView>,
     pub(crate) entry_count: usize,
     /// Whether the row's `updated_at` is the publisher's date, not when it was indexed.

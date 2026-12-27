@@ -528,7 +528,8 @@ impl EmbeddingsDb {
     }
 
     /// Direct article and annotation assignments matching every selected identity.
-    pub async fn list_tag_entities(
+    #[cfg(test)]
+    pub(crate) async fn list_tag_entities(
         &self,
         ids: &[String],
         filter: crate::types::EntityFilter,
@@ -1017,9 +1018,10 @@ impl EmbeddingsDb {
     }
 
     /// Count the intersection once, independently of list/text filters.
-    pub async fn count_tag_unread(&self, ids: &[String]) -> Result<usize, EmbeddingsError> {
-        let matching = self.tag_filter(ids, crate::types::EntityFilter::Unread)?;
-        Ok(rows::count(&self.table, Some(self.visible(matching, None))).await?)
+    #[cfg(test)]
+    pub(crate) async fn count_tag_unread(&self, ids: &[String]) -> Result<usize, EmbeddingsError> {
+        self.count_tag_group_unread(&ids.iter().map(|id| vec![id.clone()]).collect::<Vec<_>>())
+            .await
     }
 
     /// All entry rows (`kind = 'entry'`).

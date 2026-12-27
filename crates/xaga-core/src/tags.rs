@@ -256,7 +256,7 @@ pub struct EntryTagChange {
 }
 
 /// Resolved assignments carried separately from readable source labels.
-pub type AnnotationTagIds = HashMap<String, Vec<String>>;
+pub(crate) type AnnotationTagIds = HashMap<String, Vec<String>>;
 
 /// A committed assignment on one annotation in its parent Entry file.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -307,7 +307,7 @@ impl TagsError {
         Self::ImpactChanged => "tags:impact-changed",
         _ => "tags:invalid-store",
     }
-    pub fn user_message(&self) -> &'static str {
+    pub(crate) fn user_message(&self) -> &'static str {
         match self {
             Self::Collision => "A tag already uses this name.",
             Self::ImpactChanged => {
@@ -380,7 +380,7 @@ impl Tags {
         store.validate()?;
         Ok(store)
     }
-    pub fn serialize(&self) -> Result<String, TagsError> {
+    pub(crate) fn serialize(&self) -> Result<String, TagsError> {
         self.validate()?;
         let raw = noyalib::to_string_with_config(
             self,
@@ -514,7 +514,7 @@ impl Tags {
         }
     }
     /// Offline conversion holds the library lock for its entire scan.
-    pub async fn write_upgrade(
+    pub(crate) async fn write_upgrade(
         &self,
         dir: &Path,
         _lock: &crate::fs::FileLock,
@@ -526,7 +526,7 @@ impl Tags {
             .map_err(std::io::Error::other)??;
         Ok(())
     }
-    pub fn discover(&mut self, names: &[String]) -> Result<bool, TagsError> {
+    pub(crate) fn discover(&mut self, names: &[String]) -> Result<bool, TagsError> {
         for name in names {
             valid_name(name)?;
         }
@@ -763,7 +763,7 @@ struct FileIdentity {
     inode: u64,
 }
 impl CachedResolver {
-    pub fn new(dir: &Path) -> Self {
+    pub(crate) fn new(dir: &Path) -> Self {
         Self {
             dir: dir.into(),
             state: Default::default(),

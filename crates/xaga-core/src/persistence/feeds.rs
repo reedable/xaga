@@ -37,7 +37,7 @@ pub struct FeedStateIds {
 
 /// A Feed's unread and Saved articles outside Trash.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct FeedCount {
+pub(crate) struct FeedCount {
     pub(crate) unread: usize,
     pub(crate) saved: usize,
 }
@@ -91,7 +91,7 @@ pub async fn read_feed_counts(
 /// Non-standard on purpose — see
 /// docs/architecture/security/fetching_remote_content.md, "Plaintext HTTP
 /// enforcement." Produced in `network_proxy.rs`; consumed here by [`fetch_xml`].
-pub const HTTP_BLOCKED_STATUS: u16 = 470;
+pub(crate) const HTTP_BLOCKED_STATUS: u16 = 470;
 
 #[derive(Debug, Error)]
 pub enum FeedError {
@@ -856,10 +856,6 @@ pub(crate) async fn delete_feed(library_dir: &Path, id: &str, token: WriteToken)
 /// Returns the membership id-set for `url` (one feed) or all feeds (`None`),
 /// deduplicated. The `.atom` is the source of truth for feed membership; entry data
 /// and state are fetched from LanceDB by the caller (see the `list_entries` command).
-pub async fn list_entry_ids(library_dir: &Path, url: Option<&str>) -> Result<Vec<String>> {
-    list_entry_ids_with_writer(library_dir, url, None).await
-}
-
 pub async fn list_entry_ids_with_writer(
     library_dir: &Path,
     url: Option<&str>,

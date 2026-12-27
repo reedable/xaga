@@ -139,21 +139,6 @@
         margin-right: 0.5rem;
       }
     }
-
-    .FilterButtonGroup {
-      gap: 0.25em;
-      margin: 0.25em 0 0 0;
-      padding: 0.25rem 1rem 0 1rem;
-
-      button {
-        border: var(--border);
-        border-radius: 1.5em;
-        font-size: 0.8125em;
-        line-height: 1.5;
-        padding: 0.125rem 0.5rem;
-        text-transform: none;
-      }
-    }
   }
 
   .List {
@@ -255,18 +240,6 @@
           font-size: 0.825em;
           gap: 0.25em;
           margin-top: 0.5em;
-
-          .HelperText {
-            align-items: center;
-            display: flex;
-            width: 100%;
-
-            .Byline {
-              flex-grow: 1;
-              overflow: hidden;
-              text-overflow: ellipsis;
-            }
-          }
 
           .TrashStatus {
             flex-shrink: 0;

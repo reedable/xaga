@@ -45,7 +45,7 @@ impl FavoriteTarget {
         Ok(self)
     }
 
-    pub fn validate(&self) -> Result<(), FavoritesError> {
+    pub(crate) fn validate(&self) -> Result<(), FavoritesError> {
         match self {
             Self::Site { hostname } => crate::site::normalize_favorite_hostname(hostname)
                 .map(|_| ())
@@ -250,7 +250,7 @@ impl FavoritesError {
         Self::DestinationUnavailable => "favorites:destination-unavailable",
         _ => "favorites:invalid-store",
     }
-    pub fn user_message(&self) -> &'static str {
+    pub(crate) fn user_message(&self) -> &'static str {
         match self {
             Self::DestinationUnavailable => {
                 "This favorite folder is no longer available. Choose another location."
@@ -349,7 +349,7 @@ impl Favorites {
     }
 
     /// Flatten only target references for membership, recovery and cache projection.
-    pub fn targets(&self) -> Vec<FavoriteTarget> {
+    pub(crate) fn targets(&self) -> Vec<FavoriteTarget> {
         fn visit(nodes: &[FavoriteNode], result: &mut Vec<FavoriteTarget>) {
             for node in nodes {
                 match node {
@@ -477,7 +477,7 @@ impl Favorites {
     }
 
     /// Validated encoding shared with the explicit offline converter.
-    pub fn serialize(&self) -> Result<String, FavoritesError> {
+    pub(crate) fn serialize(&self) -> Result<String, FavoritesError> {
         let mut normalized = self.clone();
         normalized.normalize()?;
         let yaml = noyalib::to_string_with_config(
@@ -550,7 +550,7 @@ impl Favorites {
         Ok(entries)
     }
 
-    pub fn contains(&self, target: &FavoriteTarget) -> bool {
+    pub(crate) fn contains(&self, target: &FavoriteTarget) -> bool {
         self.targets().contains(target)
     }
 

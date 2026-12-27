@@ -20,12 +20,3 @@
   flex-shrink: 0;
   width: 82px;
 }
-
-.Title {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  left: 50%;
-  pointer-events: none;
-  position: absolute;
-  transform: translateX(-50%);
-}

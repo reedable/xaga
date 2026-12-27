@@ -44,7 +44,7 @@ impl TopicsError {
     }
 
     /// User-safe message. Full detail stays in `Display`.
-    pub fn user_message(&self) -> &'static str {
+    pub(crate) fn user_message(&self) -> &'static str {
         match self {
             TopicsError::ExternalEdit => {
                 "This topic changed outside Xaga. Your change wasn’t saved."
@@ -192,7 +192,7 @@ pub async fn read_topic_with_writer(
 
 /// Returns the member references stored in a topic's `.md` `items:` list.
 #[cfg(test)]
-pub async fn read_topic_entities(
+pub(crate) async fn read_topic_entities(
     library_dir: &Path,
     id: &str,
 ) -> Result<Vec<crate::types::Reference>, TopicsError> {

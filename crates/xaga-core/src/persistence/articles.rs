@@ -183,10 +183,6 @@ pub(crate) async fn save_article(
 
 /// Returns the article for the given URL if it exists, or `None` if not found.
 /// The ID is derived from the normalised URL hash, matching `create_article`.
-pub async fn find_article(library_dir: &Path, url: &str) -> Result<Option<Article>, EntryError> {
-    find_article_with_writer(library_dir, url, None).await
-}
-
 pub async fn find_article_with_writer(
     library_dir: &Path,
     url: &str,
@@ -261,7 +257,7 @@ pub async fn find_saved_article(
 }
 
 /// Reads direct annotation assignments from the source file, without requiring a cache.
-pub async fn read_annotation_tags(
+pub(crate) async fn read_annotation_tags(
     library_dir: &Path,
     article_id: &str,
     annotation_id: &str,
@@ -1623,11 +1619,12 @@ mod annotation_tag_tests {
         edited.id = "replacement".into();
         edited.color = "red".into();
         writer
-            .replace_annotation(
+            .replace_annotation_with_comment_policy(
                 crate::library_writer::Tier::Interactive,
                 "a".into(),
                 "note".into(),
                 edited,
+                false,
             )
             .await
             .unwrap();
@@ -1918,11 +1915,12 @@ mod annotation_tag_index_tests {
         replacement.id = "replaced".into();
         replacement.color = "red".into();
         writer
-            .replace_annotation(
+            .replace_annotation_with_comment_policy(
                 Tier::Interactive,
                 "parent".into(),
                 "first".into(),
                 replacement,
+                false,
             )
             .await
             .unwrap();

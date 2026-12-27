@@ -517,7 +517,7 @@ fn now_fixed() -> DateTime<FixedOffset> {
 
 /// Serialize an `Atom` to its `.atom` XML bytes in memory. `atom_synidcation::feed::Feed.write_to`
 /// does *not* write anything to the disc. It merely "writes" them in memory.
-pub fn atom_to_xml(feed: &Atom) -> Result<Vec<u8>, String> {
+pub(crate) fn atom_to_xml(feed: &Atom) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
     // atom_syndication writes namespace attribute values verbatim. Keep decoded
     // URIs in memory for ownership checks, encoding only the serialization copy.

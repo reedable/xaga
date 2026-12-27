@@ -16,20 +16,11 @@ import type {
   WebResource,
 } from "./platform/generated/capabilities";
 
-export type {
-  Colorable,
-  Commentable,
-  Countable,
-  Document,
-  Entity,
-  Favoritable,
-  ManagedEntity,
-  WebResource,
-};
+export type { Countable, Entity, ManagedEntity };
 
 // A typed, branded pointer to an entity (the brand matches the referenced entity's __kind).
 // Value object — NOT an entity. (`Reference`, not `Ref` — avoids React's ref.)
-export type Reference<T extends ManagedEntity & { __kind: string }> = {
+type Reference<T extends ManagedEntity & { __kind: string }> = {
   readonly __kind: T["__kind"];
   id: T["id"];
   articleId?: string; // Containing article when the target is an annotation.
@@ -54,7 +45,7 @@ export type Collection = Entity & {
 // They carry BOTH typed member references AND authoritative summary counts (Countable).
 // The two need not agree: with live fetch the loaded `members` won't always match the
 // authoritative count, so counts are real data — NOT derived from `members.length`.
-export type ManagedCollection<T extends ManagedEntity & { __kind: string }> =
+type ManagedCollection<T extends ManagedEntity & { __kind: string }> =
   Collection &
     Countable &
     ManagedEntity & {
@@ -133,7 +124,7 @@ export type Article = Entry &
   };
 
 // A standalone document with NO web presence — the counterpart to Article.
-export type Note = Document &
+type Note = Document &
   Colorable & {
     readonly __kind: "note";
   };
@@ -195,14 +186,6 @@ export function isTopic(o: unknown): o is Topic {
   );
 }
 
-export function isNote(o: unknown): o is Note {
-  return (
-    isManagedEntity(o) &&
-    brandOf(o) === "note" &&
-    typeof (o as Note).content === "string"
-  );
-}
-
 export function isAnnotation(o: unknown): o is Annotation {
   return (
     isManagedEntity(o) &&
@@ -218,10 +201,6 @@ export function isArticle(o: unknown): o is Article {
     typeof (o as Article).content === "string" &&
     Array.isArray((o as Article).annotations)
   );
-}
-
-export function isDocument(o: unknown): o is Document {
-  return isManagedEntity(o) && typeof (o as Document).content === "string";
 }
 
 export function isManagedCollection(o: unknown): o is Feed | Topic {

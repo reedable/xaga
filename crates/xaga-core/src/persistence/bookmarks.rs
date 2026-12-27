@@ -43,7 +43,7 @@ impl BookmarksError {
     }
 
     /// User-safe message. Full detail stays in `Display`.
-    pub fn user_message(&self) -> &'static str {
+    pub(crate) fn user_message(&self) -> &'static str {
         match self {
             BookmarksError::Io(_) => "Couldn't read or write bookmark data.",
             BookmarksError::InvalidUrl(_) => "This bookmark's address is invalid.",

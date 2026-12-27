@@ -15,7 +15,7 @@ pub mod fs;
 mod html_text;
 pub mod library;
 pub mod library_writer;
-pub mod md;
+pub(crate) mod md;
 pub mod network_proxy;
 pub mod persistence;
 pub mod query;

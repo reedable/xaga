@@ -60,7 +60,7 @@ impl EntityError {
     }
 
     /// User-safe message. Full detail stays in `Display`.
-    pub fn user_message(&self) -> &'static str {
+    pub(crate) fn user_message(&self) -> &'static str {
         match self {
             EntityError::Embeddings(e) => e.user_message(),
             EntityError::Topics(e) => e.user_message(),
@@ -338,7 +338,7 @@ mod tests {
         drop(all);
 
         let start = std::time::Instant::now();
-        let ids = crate::persistence::feeds::list_entry_ids(path, Some(feed_url))
+        let ids = crate::persistence::feeds::list_entry_ids_with_writer(path, Some(feed_url), None)
             .await
             .unwrap();
         let entries = crate::persistence::entries::list_entries_from_files(path, ids, None).await;

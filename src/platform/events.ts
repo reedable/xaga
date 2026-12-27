@@ -2,9 +2,4 @@
 //   DOMAIN_EVENT ↔ DomainEvent  (crates/xaga-core/src/events.rs)
 //   APP_EVENT    ↔ AppEvent     (src-tauri/src/events.rs)
 // Each rust variant holds the event's payload.
-export {
-  APP_EVENT,
-  DOMAIN_EVENT,
-  type AppEvent,
-  type DomainEvent,
-} from "./generated/names";
+export type { AppEvent, DomainEvent } from "./generated/names";

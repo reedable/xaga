@@ -57,7 +57,7 @@ trait supplies identity and title; ManagedEntity extends Entity with lifecycle
 accessors. Countable is independent of either trait.
 
 Derived domain types and APIs use the Entity vocabulary: ListEntity,
-RankedEntity, EmbeddedEntity, EntityFilter, and EntitySort. List results use `Entry | PartialAnnotation` in TypeScript and a flat
+EmbeddedEntity, EntityFilter, and EntitySort. List results use `Entry | PartialAnnotation` in TypeScript and a flat
 `ListEntity` record in Rust. Code uses `selectEntity`, `listAllEntities`, and `list_all_entities` for
 the corresponding operations.
 

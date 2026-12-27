@@ -221,7 +221,7 @@ The icons Xaga draws are in `src/components/icons`. Each one draws inside
 ## Buttons
 
 Every button comes from `src/components/controls`: `Button`, `IconButton`,
-`ToggleButton` and `ToggleButtonGroup`, and `SwatchButton` for round color
+`ToggleButton`, and `SwatchButton` for round color
 swatches. The `local/shared-button-controls` lint rule rejects importing MUI's
 button components anywhere else, so a fix to a button reaches all of them.
 `src/theme/appTheme.ts` defines button size and shape for every `Button`,

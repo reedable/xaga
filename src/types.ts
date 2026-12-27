@@ -8,7 +8,6 @@ import {
   isManagedEntity,
   type Entry,
   type Annotation,
-  type Topic,
   type Feed,
   type Collection,
   type ManagedEntity,
@@ -26,14 +25,6 @@ export function isAbortError(value?: unknown): value is AbortError {
 
 /** A managed entity carrying its similarity score from an embedding query. */
 export type Ranked<T extends ManagedEntity> = T & { similarity: number };
-
-export type RankedEntity = Ranked<Entry> | Ranked<Topic> | Ranked<Feed>;
-
-export function isRanked<T extends ManagedEntity>(
-  o: T | null | undefined
-): o is Ranked<T> {
-  return !!o && typeof (o as Ranked<T>).similarity === "number";
-}
 
 // ── Entities list (derived) ────────────────────────────────────────────────────────
 
@@ -120,7 +111,7 @@ export function isHtmlReaderView(
 // ── Import ───────────────────────────────────────────────────────────────────
 
 /** Feed import result. Failed entries are counted; raw details stay in native logs. */
-export type ImportResult<T> = {
+type ImportResult<T> = {
   added: T[];
   skipped: string[];
   failed: number;

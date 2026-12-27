@@ -296,20 +296,20 @@ pub(crate) fn scan_entry_documents(
 
 /// The directory holding stored PDFs and their Markdown companions.
 #[inline]
-pub fn pdfs_dir(library_dir: &Path) -> PathBuf {
+pub(crate) fn pdfs_dir(library_dir: &Path) -> PathBuf {
     library_dir.join(PDFS_SUBDIR)
 }
 
 /// Path to a stored PDF (`<library>/pdfs/<hash12>.pdf`).
 #[inline]
-pub fn pdf_path(library_dir: &Path, hash12: &str) -> PathBuf {
+pub(crate) fn pdf_path(library_dir: &Path, hash12: &str) -> PathBuf {
     library_dir.join(format!("{PDFS_SUBDIR}/{hash12}.pdf"))
 }
 
 /// Path to a stored PDF's Entry-format companion
 /// (`<library>/pdfs/<hash12>.md`).
 #[inline]
-pub fn pdf_entry_path(library_dir: &Path, hash12: &str) -> PathBuf {
+pub(crate) fn pdf_entry_path(library_dir: &Path, hash12: &str) -> PathBuf {
     library_dir.join(format!("{PDFS_SUBDIR}/{hash12}.md"))
 }
 
@@ -358,7 +358,7 @@ pub fn entry_path(library_dir: &Path, hash12: &str) -> PathBuf {
 /// Path to a single topic's `.md` file (`<library>/topics/<id>.md`).
 /// One-allocation, like [`entry_path`].
 #[inline]
-pub fn topic_path(library_dir: &Path, id: &str) -> PathBuf {
+pub(crate) fn topic_path(library_dir: &Path, id: &str) -> PathBuf {
     library_dir.join(format!("{TOPICS_SUBDIR}/{id}.md"))
 }
 
@@ -384,24 +384,24 @@ pub fn feed_path(library_dir: &Path, id: &str) -> PathBuf {
 
 /// The directory holding shared favicon resources.
 #[inline]
-pub fn favicons_dir(library_dir: &Path) -> PathBuf {
+pub(crate) fn favicons_dir(library_dir: &Path) -> PathBuf {
     library_dir.join(METADATA_SUBDIR).join(FAVICONS_SUBDIR)
 }
 
 /// The canonical extensionless file for a normalized favicon URL identity.
 #[inline]
-pub fn favicon_path(library_dir: &Path, hash: &str) -> PathBuf {
+pub(crate) fn favicon_path(library_dir: &Path, hash: &str) -> PathBuf {
     library_dir.join(format!("{METADATA_SUBDIR}/{FAVICONS_SUBDIR}/{hash}"))
 }
 
 /// The reference stored in article frontmatter for a shared favicon.
 #[inline]
-pub fn favicon_ref(hash: &str) -> String {
+pub(crate) fn favicon_ref(hash: &str) -> String {
     format!("../{METADATA_SUBDIR}/{FAVICONS_SUBDIR}/{hash}")
 }
 
 /// Parses a shared favicon reference and rejects traversal or foreign paths.
-pub fn parse_favicon_ref(reference: &str) -> Option<&str> {
+pub(crate) fn parse_favicon_ref(reference: &str) -> Option<&str> {
     let hash = reference
         .strip_prefix("../")?
         .strip_prefix(METADATA_SUBDIR)?
@@ -414,14 +414,14 @@ pub fn parse_favicon_ref(reference: &str) -> Option<&str> {
 /// The directory holding one entry's extracted images
 /// (`<library>/images/<id>`). One-allocation, like [`entry_path`].
 #[inline]
-pub fn entry_images_dir(library_dir: &Path, id: &str) -> PathBuf {
+pub(crate) fn entry_images_dir(library_dir: &Path, id: &str) -> PathBuf {
     library_dir.join(format!("{IMAGES_SUBDIR}/{id}"))
 }
 
 /// Path to a single stored image (`<library>/images/<id>/<file_name>`).
 /// One-allocation, like [`entry_path`].
 #[inline]
-pub fn entry_image_path(library_dir: &Path, id: &str, file_name: &str) -> PathBuf {
+pub(crate) fn entry_image_path(library_dir: &Path, id: &str, file_name: &str) -> PathBuf {
     library_dir.join(format!("{IMAGES_SUBDIR}/{id}/{file_name}"))
 }
 
@@ -435,7 +435,7 @@ pub fn entry_image_path(library_dir: &Path, id: &str, file_name: &str) -> PathBu
 /// drop in `<hash>.<ext>` later without rewriting the body. The file is located
 /// from this hash at read time. Built here and nowhere else.
 #[inline]
-pub fn entry_image_ref(id: &str, hash: &str) -> String {
+pub(crate) fn entry_image_ref(id: &str, hash: &str) -> String {
     format!("../{IMAGES_SUBDIR}/{id}/{hash}")
 }
 
