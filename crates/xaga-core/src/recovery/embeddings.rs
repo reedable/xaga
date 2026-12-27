@@ -52,7 +52,10 @@ async fn repair_embeddings<S: RepairSink>(
     writer: Option<&crate::library_writer::LibraryWriter>,
     clean_favicons: bool,
 ) -> Result<RepairResidue, EmbeddingsError> {
-    if let Some(writer) = writer {
+    let staged = sink.staged().is_some();
+    // Finishing a Tag change writes index rows and finds its files through them, so the service
+    // does it after a staged scan has filled the index.
+    if let Some(writer) = writer.filter(|_| !staged) {
         crate::tags::conversion::resume(writer, db)
             .await
             .map_err(std::io::Error::other)?;
@@ -70,10 +73,13 @@ async fn repair_embeddings<S: RepairSink>(
     let import_dates = db.import_dates(None).await?;
 
     // Embedding is needed when the row is absent, its content changed, or its vector is missing.
+    // A staged build finds missing vectors in the index after the scan.
     let needs_embedding = |id: &str, cksum: &str| -> bool {
         match db_meta.get(id) {
             None => true,
-            Some((stored, _, has_vector, _, _, _, _, _)) => stored != cksum || !has_vector,
+            Some((stored, _, has_vector, _, _, _, _, _)) => {
+                stored != cksum || (!staged && !has_vector)
+            }
         }
     };
 
@@ -100,7 +106,7 @@ async fn repair_embeddings<S: RepairSink>(
                 .any(|a| match db_meta.get(&a.id) {
                     None => true,
                     Some((stored, _, has_vector, ..)) => {
-                        stored != &annotation_checksum(a) || !has_vector
+                        stored != &annotation_checksum(a) || (!staged && !has_vector)
                     }
                 })
     };
@@ -120,10 +126,18 @@ async fn repair_embeddings<S: RepairSink>(
                     id: topic.id.clone(),
                 });
             fs_ids.insert(topic.id.clone());
+            if let Some(staged) = sink.staged() {
+                staged.record_read();
+            }
             if needs_embedding(&topic.id, &checksum(&topic.title, topic_embed_text(&topic)))
                 || favorite_topics.contains(&topic.id) != topic.is_favorite
             {
-                sink.topic(topic);
+                match sink.staged() {
+                    Some(staged) if db_meta.contains_key(&topic.id) => {
+                        staged.stale(Kind::Topic, topic.id);
+                    }
+                    _ => sink.topic(topic),
+                }
             }
         },
         writer,
@@ -143,6 +157,24 @@ async fn repair_embeddings<S: RepairSink>(
         .map_err(std::io::Error::other)?;
     let mut resolver = tags.resolver();
     let mut observed_transitions = HashSet::new();
+    let needs_feed = |feed: &Feed| {
+        needs_embedding(&feed.id, &checksum(&feed.title, feed_embed_text(feed)))
+            || favorite_feeds.contains(&feed.id) != feed.is_favorite
+    };
+    let mut feeds = None;
+    if let Some(staged) = sink.staged() {
+        let mut scanned = scan_feeds(library_dir, db, writer, &needs_feed).await?;
+        staged.feed_members = scanned.members.take();
+        scanned.ids.iter().for_each(|_| staged.record_read());
+        for feed in scanned.differing.drain(..) {
+            if db_meta.contains_key(&feed.id) {
+                staged.stale(Kind::Feed, feed.id);
+            } else {
+                staged.feed(&feed);
+            }
+        }
+        feeds = Some(scanned);
+    }
     let mut entries_outcome = WalkOutcome::Enumerated;
     // The reads check this before they start, while the loop below can clear it.
     let favicon_scan = Cell::new(writer.filter(|_| clean_favicons).and_then(|writer| {
@@ -275,6 +307,9 @@ async fn repair_embeddings<S: RepairSink>(
             && favorite_targets.contains(&crate::favorites::FavoriteTarget::Entry {
                 id: article.meta.id.clone(),
             });
+        if let Some(staged) = sink.staged() {
+            staged.record_read();
+        }
         fs_ids.insert(article.meta.id.clone());
         fs_ids.extend(article.annotations.iter().map(|a| a.id.clone()));
         let article_checksum = checksum(&article.meta.title, article_embed_text(&article));
@@ -286,7 +321,7 @@ async fn repair_embeddings<S: RepairSink>(
                     .map(|annotation| annotation.id.as_str()),
             )
             .any(|id| db_meta.contains_key(id) && trashed_ids.contains(id) != is_trashed);
-        if trash_differs {
+        if trash_differs && !staged {
             db.set_article_trash(&article.meta.id, is_trashed).await?;
         }
         let needs_row = needs_embedding(&article.meta.id, &article_checksum);
@@ -299,12 +334,23 @@ async fn repair_embeddings<S: RepairSink>(
             },
         );
         if needs_row
+            || (staged && trash_differs)
             || state_differs
             || annotations_differ(&article)
             || annotation_tags_differ
             || import_dates.get(&article.meta.id) != article.meta.imported_at.as_ref()
             || favorite_ids.contains(&article.meta.id) != article.meta.is_favorite
         {
+            // One row of the unit is enough: inserting the others could repeat it.
+            let has_row = db_meta.contains_key(&article.meta.id)
+                || article
+                    .annotations
+                    .iter()
+                    .any(|annotation| db_meta.contains_key(&annotation.id));
+            if has_row && let Some(staged) = sink.staged() {
+                staged.stale(Kind::Entry, article.meta.id);
+                continue;
+            }
             article.meta.tag_ids = crate::domain::TagValues::Known(resolved_tags.clone());
             for annotation in &mut article.annotations {
                 if let Some(ids) = annotation_tag_ids.get(&annotation.id) {
@@ -319,55 +365,14 @@ async fn repair_embeddings<S: RepairSink>(
         }
     }
 
-    // Feed dates and details are independent of vector inputs. Reconcile a missing publisher
-    // date during recovery as well, since the source cannot restore a prior index time.
-    let feed_rows = db.feed_rows().await?;
-
-    let (all_feeds, feeds_outcome) = match crate::persistence::feeds::discover_feeds(
-        library_dir,
-        None,
-        None,
-        true,
-        writer,
-        "Feed recovery",
-    )
-    .await
-    {
-        Ok(result) => result,
-        Err(error) => {
-            log::warn!("recovery Feed discovery failed: {}", error.code());
-            (Vec::new(), WalkOutcome::Unreadable)
-        }
+    // Read last unless the rows needed them, so that fewer Feed changes can follow the read.
+    let mut feeds = match feeds {
+        Some(feeds) => feeds,
+        None => scan_feeds(library_dir, db, writer, &needs_feed).await?,
     };
-
-    let mut all_feeds = all_feeds;
-    let feed_ids: HashSet<String> = all_feeds.iter().map(|f| f.id.clone()).collect();
-
-    // Each article's Feeds, from every `.atom`. Only a complete walk can say that an
-    // article is in no Feed.
-    let mut feed_members: HashMap<String, Vec<String>> = HashMap::new();
-    for feed in &mut all_feeds {
-        for article in feed.member_ids.take().unwrap_or_default() {
-            let feeds = feed_members.entry(article).or_default();
-            if !feeds.contains(&feed.id) {
-                feeds.push(feed.id.clone());
-            }
-        }
+    if let Some(staged) = sink.staged() {
+        feeds.members = staged.feed_members.take();
     }
-    feed_members.values_mut().for_each(|feeds| feeds.sort());
-    let feed_members = (feeds_outcome == WalkOutcome::Enumerated).then_some(feed_members);
-
-    let to_embed_feeds: Vec<Feed> = all_feeds
-        .into_iter()
-        .filter(|f| {
-            needs_embedding(&f.id, &checksum(&f.title, feed_embed_text(f)))
-                || favorite_feeds.contains(&f.id) != f.is_favorite
-                || feed_rows.get(&f.id).is_none_or(|row| {
-                    !feed_dates_match(f, &row.created_at, &row.updated_at)
-                        || row.feed_details != feed_details(f)
-                })
-        })
-        .collect();
 
     if let Some((writer, generation)) = favicon_scan.get() {
         if let Err(error) = writer
@@ -387,7 +392,7 @@ async fn repair_embeddings<S: RepairSink>(
     // read still proceed, and deletes self-heal on the next recovery once the source is readable.
     let source_reliable = topics_outcome == WalkOutcome::Enumerated
         && entries_outcome == WalkOutcome::Enumerated
-        && feeds_outcome == WalkOutcome::Enumerated;
+        && feeds.outcome == WalkOutcome::Enumerated;
 
     // Compare each cached identity with source identities, including annotations.
     // A surviving parent file does not authorize an annotation absent from it.
@@ -396,7 +401,7 @@ async fn repair_embeddings<S: RepairSink>(
             .into_iter()
             .filter(|(id, (_, _, _, kind, _, _, _, _))| {
                 if kind == Kind::Feed.as_str() {
-                    !feed_ids.contains(id)
+                    !feeds.ids.contains(id)
                 } else {
                     !fs_ids.contains(id)
                 }
@@ -413,10 +418,76 @@ async fn repair_embeddings<S: RepairSink>(
     };
 
     Ok(RepairResidue {
-        to_embed_feeds,
-        feed_members,
+        to_embed_feeds: feeds.differing,
+        feed_members: feeds.members,
         to_delete,
         complete: source_reliable,
+    })
+}
+
+struct ScannedFeeds {
+    ids: HashSet<String>,
+    outcome: WalkOutcome,
+    /// Each article's Feeds, sorted. `None` when a Feed file could not be read.
+    members: Option<HashMap<String, Vec<String>>>,
+    /// The Feeds whose rows are missing or differ from their files.
+    differing: Vec<Feed>,
+}
+
+/// Reads every Feed file and compares it with its row. `needs_row` compares what the metadata read
+/// at the start of recovery covers.
+async fn scan_feeds(
+    library_dir: &Path,
+    db: &EmbeddingsDb,
+    writer: Option<&crate::library_writer::LibraryWriter>,
+    needs_row: &impl Fn(&Feed) -> bool,
+) -> Result<ScannedFeeds, EmbeddingsError> {
+    // Feed dates and details are independent of vector inputs. Reconcile a missing publisher
+    // date during recovery as well, since the source cannot restore a prior index time.
+    let feed_rows = db.feed_rows().await?;
+    let (mut feeds, outcome) = match crate::persistence::feeds::discover_feeds(
+        library_dir,
+        None,
+        None,
+        true,
+        writer,
+        "Feed recovery",
+    )
+    .await
+    {
+        Ok(result) => result,
+        Err(error) => {
+            log::warn!("recovery Feed discovery failed: {}", error.code());
+            (Vec::new(), WalkOutcome::Unreadable)
+        }
+    };
+
+    // Each article's Feeds, from every `.atom`. Only a complete walk can say that an
+    // article is in no Feed.
+    let mut members: HashMap<String, Vec<String>> = HashMap::new();
+    for feed in &mut feeds {
+        for article in feed.member_ids.take().unwrap_or_default() {
+            let feeds = members.entry(article).or_default();
+            if !feeds.contains(&feed.id) {
+                feeds.push(feed.id.clone());
+            }
+        }
+    }
+    members.values_mut().for_each(|feeds| feeds.sort());
+    Ok(ScannedFeeds {
+        ids: feeds.iter().map(|feed| feed.id.clone()).collect(),
+        outcome,
+        members: (outcome == WalkOutcome::Enumerated).then_some(members),
+        differing: feeds
+            .into_iter()
+            .filter(|feed| {
+                needs_row(feed)
+                    || feed_rows.get(&feed.id).is_none_or(|row| {
+                        !feed_dates_match(feed, &row.created_at, &row.updated_at)
+                            || row.feed_details != feed_details(feed)
+                    })
+            })
+            .collect(),
     })
 }
 

@@ -864,8 +864,8 @@ concurrent feed or embedding work. `UpsertBatch` has not been measured.
 
 ## Entry embedding writes
 
-The Entry row is normally present when vector computation starts. Fresh recovery
-bulk-inserts pending rows and queues Maintenance jobs. An incremental
+The Entry row is normally present when vector computation starts. A build of the whole
+index writes pending rows in batches and then finds them in the index. An incremental
 upsert reconciles the row and clears an obsolete vector before it queues
 embedding. The embedding job reads the row to decide whether to reuse the
 vector. It writes the vector only to a pending row whose checksum matches the
@@ -954,68 +954,75 @@ unmeasured.
 
 ## Fresh recovery memory
 
-A fresh recovery fills an empty index. It keeps every parsed record until the scan of the
-files ends, then inserts the rows and moves each record to the embedding queue, which has
-no limit. A record stays there until its vector is computed. The embedding service waits
-for the scan and the inserts, so nothing leaves the queue before the last row is written.
-[Recovery dispatch](../../../crates/xaga-core/src/recovery/dispatch.rs) ·
-[Service loop](../../../crates/xaga-core/src/embeddings/service.rs)
+A build of the whole index has two stages. A scan sends rows to the embedding service
+through a channel that holds one batch, and the service writes each batch and drops it.
+Then the service finds rows without a vector, 256 at a time, and reads their files again.
+[Stages of a build](crash_consistency.md#stages-of-a-build) ·
+[Scan](../../../crates/xaga-core/src/recovery/staged.rs) ·
+[Service side](../../../crates/xaga-core/src/embeddings/service/staged_build.rs)
 
-`fresh_recovery_memory_at_design_scale` measures that stage without a model. Each step ran
-in its own process, as a release build on an Apple M1 Max with 32 GB of memory and macOS
-27.2, on December 26, 2026. Memory is the peak physical footprint, with a limit of 10 GiB
-for each run. No run reached it.
+`fresh_recovery_memory_at_design_scale` measures both stages without a model. Each step ran
+once in its own process, as a release build on an Apple M1 Max with 32 GB of memory and
+macOS 27.2, on December 26, 2026. Memory is the peak physical footprint. Other work kept
+the load average between 8 and 39, so the times are rough.
 
-- **Current** is `dispatch_recovery` before it read four files at once, parsed each in one
-  task, and inserted 4,096 rows at a time.
+### Rows
+
+- **Before** kept every parsed record until the scan ended, inserted the rows, and queued
+  each record until its vector was computed.
 - **Scan alone** drops each record as it is read. It shows what the scan itself keeps.
-- **Batches** writes rows during the scan through a channel that holds one batch, and
-  drops each record. It is a test of the row stage only. It does not compute vectors, add
-  Feed rows, or record the Feeds of each article.
+- **Staged** is the current design.
 
-|  Articles |   Text |   Current | Scan alone | Batches of 1,024 | Batches of 8,192 | Queued messages | Current, time |
-| --------: | -----: | --------: | ---------: | ---------------: | ---------------: | --------------: | ------------: |
-|   100,000 | 1.7 KB |   316 MiB |     45 MiB |           65 MiB |                — |         101,005 |          12 s |
-|   250,000 | 1.7 KB |   800 MiB |    115 MiB |          149 MiB |                — |         251,005 |       39–47 s |
-|   500,000 | 1.7 KB | 1,621 MiB |    219 MiB |          319 MiB |                — |         501,005 |     126–155 s |
-| 1,000,000 | 1.7 KB | 3,196 MiB |    421 MiB |          754 MiB |                — |       1,001,005 |     305–342 s |
-| 2,000,000 | 1.7 KB | 6,648 MiB |    830 MiB |        1,544 MiB |          854 MiB |       2,001,005 |         778 s |
-|   100,000 |  10 KB | 1,189 MiB |     45 MiB |           65 MiB |                — |         101,005 |       18–21 s |
-|   500,000 |  10 KB | 5,982 MiB |    217 MiB |          311 MiB |                — |         501,005 |         214 s |
+|  Articles |   Text |    Before | Scan alone |  Staged | Before, time | Staged, time |
+| --------: | -----: | --------: | ---------: | ------: | -----------: | -----------: |
+| 1,000,000 | 1.7 KB | 2,963 MiB |    424 MiB | 387 MiB |        322 s |        253 s |
+| 2,000,000 | 1.7 KB | 6,212 MiB |    838 MiB | 760 MiB |        467 s |        288 s |
+|   500,000 |  10 KB | 5,942 MiB |    218 MiB | 214 MiB |        264 s |        146 s |
 
-The sizes of 100,000 and 2,000,000 with 1.7 KB, and 500,000 with 10 KB, ran once. The
-others ran twice, and the table gives the higher peak. Repeated peaks differed by at most
-23 MiB.
-
-- **Where memory accumulates.** Records and their text take most of it. Each article adds
-  about 3.4 KiB with 1.7 KB of text and about 12 KiB with 10 KB. At that rate, one million
-  articles with 10 KB of text would need about 12 GiB. That size was not measured.
-- **Two phases.** At two million articles, memory reached 4,564 MiB during the scan and
-  6,648 MiB during the inserts. The queue then held 5,435 MiB.
+- **The limit.** The staged design may use at most 256 MiB more than the scan alone. It
+  used 4 to 78 MiB less at every size.
 - **What the scan keeps.** The scan grows by about 0.4 KiB for each article even when
   records are dropped. It keeps the ID of every record and the Feeds of every article. The
   share of each was not measured.
-- **Batch size.** Batches of 1,024 used 714 MiB more than the scan alone at two million
-  articles, and batches of 8,192 used 24 MiB more. Article length made no difference. The
-  number of commits is the likely cause, but it was not isolated.
-- **Waiting.** The service handles no Interactive message and no shutdown request during
-  this stage, so at two million articles they could wait about 13 minutes. This follows
-  from the service loop and the measured time. The wait itself was not measured.
-
-Time for each article grew from about 0.12 ms at 100,000 articles to 0.39 ms at two
-million. The 0.04 ms in [Index rebuild](#index-rebuild) was measured up to 100,000
-articles, so it is probably too low for large libraries. The cause was not measured.
+- **Batch size.** An earlier test with batches of 1,024 rows used 714 MiB more than the
+  scan alone at two million articles, and batches of 8,192 used 24 MiB more. The number of
+  commits is the likely cause, but it was not isolated.
 
 Every article was in one Feed. There were 1,000 Feeds and 170 Topics, and no annotations,
-tags, or Trash. The test discards queued Topics. Memory while vectors are computed was not
-measured.
+tags, or Trash.
+
+### Vectors
+
+Each run wrote 1,000 vectors to the index that the first stage left. The vectors took no
+time to compute, so these times leave the model out.
+
+|  Articles |   Text | Peak memory | Find 256 rows, longest | Read a file | Read again and write | Compaction, per vector |
+| --------: | -----: | ----------: | ---------------------: | ----------: | -------------------: | ---------------------: |
+|   500,000 | 1.7 KB |     738 MiB |                  11 ms |      5.9 ms |                69 ms |                  11 ms |
+|   500,000 |  10 KB |     802 MiB |                  44 ms |      7.6 ms |                96 ms |                  14 ms |
+| 1,000,000 | 1.7 KB |   1,132 MiB |                  10 ms |      9.6 ms |                94 ms |                  16 ms |
+| 2,000,000 | 1.7 KB |     950 MiB |                   9 ms |     12.6 ms |                97 ms |                  12 ms |
+
+- **Memory does not grow with the text that waits.** With 500,000 articles, about six times
+  the text added 64 MiB. It did not follow the number of rows either: two million articles
+  used less than one million. Each size ran once, so the cause of that difference is not
+  known. Compaction takes most of the memory. With one million articles, 50 vectors, which
+  are too few to start one, peaked at 61 MiB. Compaction already ran this often before.
+- **Reading a file again** takes much less time than the 62 ms for its vector. It includes
+  the favorites store and, in this fixture, files that the cache may no longer hold.
+- **Writing** a vector looks its row up and then deletes and inserts it, without an index on
+  the ID. See [Entry embedding writes](#entry-embedding-writes). The stages did not change
+  this cost.
+- **Finding rows** stops at the last row it needs. Rows that wait stay at the front of the
+  table while written ones move to its end. The last search of a pass reads the whole table
+  instead. Neither that search nor a table with most of its vectors was measured.
 
 See [Design-scale benchmarks](../../development/verification.md#design-scale-benchmarks)
 for the command.
 
 ## Index rebuild
 
-A rebuild has two stages. The first reads every file and bulk-inserts the rows. The
+A rebuild has two stages. The first reads every file and writes the rows in batches. The
 second computes one vector at a time and writes it to its row.
 [Rebuild order](crash_consistency.md#index-rebuild) ·
 [Estimate](../../../crates/xaga-core/src/embeddings/rebuild.rs)
@@ -1024,7 +1031,8 @@ second computes one vector at a time and writes it to its row.
 articles through the embedding service. These are release builds on an Apple M1 Max with
 32 GB of memory and macOS 27.2. Row times are from December 26, 2026: the median of three
 runs, or of four for 100,000 articles. Vector times are from one run on December 25. Other
-work was running on the machine.
+work was running on the machine. All of these are from before the two stages overlapped the
+scan with the inserts and read the files again.
 
 | Articles |   Rows | Per article | Vectors | Per article |
 | -------: | -----: | ----------: | ------: | ----------: |
@@ -1058,12 +1066,13 @@ for the command.
 ## Fresh recovery reads and batches
 
 Recovery reads four Entry files at once and handles them in the order they were listed. It
-reads, checks, and parses each file in one task on the blocking pool. A fresh recovery
-keeps every record in memory, and then inserts the rows in batches of 4,096. The values are `ENTRY_READS` and `BULK_BATCH`. Before December 26, 2026, recovery
+reads, checks, and parses each file in one task on the blocking pool. A build of the whole
+index inserts the rows in batches of 4,096 while it reads. The values are `ENTRY_READS` and
+`ROW_BATCH`. Before December 26, 2026, recovery
 read one file at a time, parsed it twice on the service's thread, and inserted 1,024 rows
 at a time.
 [Source walk](../../../crates/xaga-core/src/recovery/embeddings.rs) ·
-[Bulk insertion](../../../crates/xaga-core/src/recovery/dispatch.rs)
+[Batches](../../../crates/xaga-core/src/recovery/staged.rs)
 
 `bulk_insert_at_design_scale` measures the reads and the inserts apart from each other,
 on one thread, as in the embedding service. These are release builds on an Apple M1 Max
@@ -1152,9 +1161,24 @@ of 3.9 s (2.6 to 9.1), and separate steps took 9.1 s (7.1 to 21.3). Peak memory 
 
 ### Interactive work
 
-The embedding service waits for recovery to insert every row before it takes another
-message. In the runs above, an Interactive message sent at the start was answered when the
-row stage ended. Faster reads and larger batches shorten this wait but do not remove it.
+The embedding service handles Interactive messages between two batches of rows and between
+two vectors. `index_rebuild_at_design_scale` sends one Interactive message after another, 50
+ms after each reply, and reports the longest wait. Before the stages were split, it sent one
+message as the rebuild started. The runs with 100,000 articles alternated between the two
+versions on December 26, 2026, at load averages between 15 and 20.
 
-The full row stage has not been measured with two million files, or for files that need
-an ID or a new Tag, which the library writer saves one at a time.
+|                  |         Before |         Staged |
+| ---------------- | -------------: | -------------: |
+| Row stage        | 11.0 to 15.2 s |  8.0 to 20.2 s |
+| Interactive wait | 11.1 to 15.4 s | 0.17 to 0.48 s |
+
+Each range covers three runs. The staged runs also answered 99 to 205 messages, so the row
+times are not a like-for-like comparison.
+
+While the vectors of 1,000 articles were computed, the longest of 1,001 waits was 1.4 s. A
+message can wait for a vector and for the compaction that follows Interactive work. Messages
+sent this often made each vector take 195 ms instead of about 60 ms, because that compaction
+then ran before almost every vector.
+
+Row stages have not been measured for files that need an ID or a new Tag, which the library
+writer saves one at a time.

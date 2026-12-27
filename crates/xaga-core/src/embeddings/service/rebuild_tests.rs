@@ -145,9 +145,56 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
     writer.shutdown().await;
 }
 
+#[tokio::test]
+#[ignore = "requires the installed embedding model"]
+async fn quitting_during_the_rows_resumes_the_build() {
+    const ARTICLES: usize = 3 * crate::recovery::staged::ROW_BATCH;
+    let dir = tempfile::tempdir().unwrap();
+    for index in 0..ARTICLES {
+        let id = format!("{index:012x}");
+        write(
+            crate::library::entry_path(dir.path(), &id),
+            format!("---\nid: \"{id}\"\nsource: https://example.org/{index}\ntitle: A\n---\n\nB\n"),
+        );
+    }
+    let writer = writer(dir.path());
+    let model = load_default_embedder().await.unwrap();
+    let start = async || {
+        EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model.clone())
+            .await
+            .unwrap()
+    };
+    let service = start().await;
+    let db = service.read_handle();
+    let _progress = service.rebuild(dir.path().into(), ARTICLES);
+    while db.count().await.unwrap() == 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    service.shutdown().await;
+    let written = db.count().await.unwrap();
+    assert!(
+        written < ARTICLES,
+        "the build ended before the service quit"
+    );
+
+    let service = start().await;
+    let db = service.read_handle();
+    let build = service.unfinished_build(dir.path()).await.unwrap();
+    assert_eq!(build.stage(), BuildStage::Rows);
+    let recovery = service.start_recovery(dir.path().into(), Some(build));
+    assert!(recovery.reconciled().await);
+    assert_eq!(db.count().await.unwrap(), ARTICLES);
+    // Counts IDs, so a row that was added twice would make this smaller.
+    assert_eq!(db.feed_memberships().await.unwrap().len(), ARTICLES);
+    service.shutdown().await;
+    assert_eq!(BuildStage::read(dir.path()), Some(BuildStage::Vectors));
+    writer.shutdown().await;
+}
+
 /// Prints the time of each stage. `XAGA_REBUILD_ARTICLES` sets the size of the library,
-/// and `XAGA_REBUILD_ROWS_ONLY` ends the measurement before the vectors. Also prints how
-/// long an Interactive message sent as the rebuild starts waits for its reply.
+/// and `XAGA_REBUILD_ROWS_ONLY` ends the measurement before the vectors. Also prints the
+/// longest wait for the reply to an Interactive message in each stage, from messages sent
+/// one after the other.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "design-scale measurement; needs an installed embedding model"]
 async fn index_rebuild_at_design_scale() {
@@ -174,18 +221,31 @@ async fn index_rebuild_at_design_scale() {
         .unwrap();
     let started = Instant::now();
     let mut progress = service.rebuild(dir.path().into(), articles);
-    let (response, reply) = tokio::sync::oneshot::channel();
-    service.enqueue(
-        Tier::Interactive,
-        Message::SyncBookmark {
-            id: format!("{:012x}", 0),
-            color: None,
-            response,
-        },
-    );
-    let reply = tokio::spawn(async move {
-        reply.await.unwrap().unwrap();
-        started.elapsed()
+    let sender = service.senders.clone();
+    let stage = progress.clone();
+    // Ends when the service stops, which drops the reply.
+    let waits = tokio::spawn(async move {
+        let mut longest = [std::time::Duration::ZERO; 2];
+        let mut sent = [0_usize; 2];
+        loop {
+            let (response, reply) = tokio::sync::oneshot::channel();
+            let index = usize::from(!matches!(*stage.borrow(), RebuildProgress::Rows { .. }));
+            let asked = Instant::now();
+            sender.enqueue(
+                Tier::Interactive,
+                Message::SyncBookmark {
+                    id: format!("{:012x}", 0),
+                    color: None,
+                    response,
+                },
+            );
+            if reply.await.is_err() {
+                return (longest, sent);
+            }
+            longest[index] = longest[index].max(asked.elapsed());
+            sent[index] += 1;
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
     });
     let mut read = None;
     let rows = loop {
@@ -205,10 +265,6 @@ async fn index_rebuild_at_design_scale() {
         rows.as_secs_f64(),
         rows.as_secs_f64() * 1000.0 / articles as f64,
     );
-    println!(
-        "articles={articles} interactive_wait_s={:.2}",
-        reply.await.unwrap().as_secs_f64()
-    );
     if !rows_only {
         assert_eq!(end(progress).await, RebuildProgress::Finished);
         let vectors = started.elapsed() - rows;
@@ -219,5 +275,11 @@ async fn index_rebuild_at_design_scale() {
         );
     }
     service.shutdown().await;
+    let (longest, sent) = waits.await.unwrap();
+    println!(
+        "articles={articles} interactive_messages={sent:?} longest_wait_ms_rows={:.0} longest_wait_ms_vectors={:.0}",
+        longest[0].as_secs_f64() * 1000.0,
+        longest[1].as_secs_f64() * 1000.0,
+    );
     writer.shutdown().await;
 }

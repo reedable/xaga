@@ -83,8 +83,8 @@ vector on a matching pending row. It must not recreate a deleted row or restore
 older content or metadata. Entry row sync reconciles Annotation content as well as
 IDs, so same-ID note edits discovered by recovery have current rows before embedding.
 
-If a bulk insert fails during recovery of an empty index, vector completion does not
-create the missing rows. The next recovery creates them.
+If a batch of rows cannot be written during a build of the index, vector completion does
+not create the missing rows. The next start resumes the build and adds them.
 
 Recovery compares cached Annotation IDs against the Annotations actually present
 in the source files. A surviving parent Article does not preserve an orphaned
@@ -107,7 +107,7 @@ library upgrade, a focus check, or shutdown. It refuses instead of waiting
    its Entry files through the index. With an empty index it would find none and retire
    the Tag, and the labels left in the files would become a new Tag.
    `conversion::patch_files` therefore applies each recorded change to every Entry
-   file, including Trash. The records stay, and recovery retires them. A failure stops
+   file, including Trash. The records stay, and the build retires them. A failure stops
    the rebuild with the index in place.
 4. **Delete the index.** `EmbeddingsDb::destroy` renames the directory to
    `embeddings.deleted` before removing its files. A crash leaves a whole index or none,
@@ -117,12 +117,41 @@ library upgrade, a focus check, or shutdown. It refuses instead of waiting
    its index change. Recovery therefore reads the change from the file, or the new
    service receives it.
 
-Recovery of an empty index writes each row with its Feeds. It does not queue
-`ReconcileFeedMembers`, which would run after every embedding with members that could be
-older than a Feed change saved in the meantime. The `rename_tag` command is refused until
-the rows are written, because it finds its files through them.
+The `rename_tag` command is refused until the rows are written, because it finds its files
+through them.
 
 A crash after step 4 leaves an empty or partial index. The next start resumes the build.
+
+### Stages of a build
+
+A first build, a rebuild, and a build that resumes all run in two stages. The embedding
+service stays the only writer of the index
+(`crates/xaga-core/src/embeddings/service/staged_build.rs`).
+
+**Rows.** A scan reads the library in its own task and sends the missing rows in batches.
+For a row that differs from its file, it sends the ID. The service writes one batch at a
+time. Between batches it handles shutdown and the Interactive and Regular tiers. Other
+recoveries and the Maintenance tier wait for the end of the stage.
+
+- **Changes during the scan.** The service notes the ID in every message it handles. It
+  does not add a noted record from a batch, because the scan may have read the file before
+  the change. It makes the rows match the file as it is then, or removes them if the file
+  is gone. An article and its annotations are treated together and are never split between
+  batches.
+- **Feeds.** The scan reads the Feeds before the articles, so each row is written with its
+  Feeds. A Feed change that the service handles during the scan replaces what the scan read.
+- **Tag changes.** A merge or deletion finds its files through the index, so both wait for
+  the end of the stage. The scan recognizes the labels of an unfinished change, because
+  its record reserves them. If rows could not be written, a merge is refused and an
+  unfinished change waits for the next start.
+
+**Vectors.** The service finds rows without a vector in the index, 256 at a time, and reads
+their files again. If the file no longer matches its row, the service corrects the row
+first. It computes one vector at a time, and only when no other tier has work. Topic
+vectors run on the Interactive tier. A row whose file is missing or unreadable, or whose
+vector fails, keeps its place and is passed over. The service goes through the rows again
+only after a pass that finished at least one. Topic membership, compaction, and index
+creation follow the last vector.
 
 ### Unfinished builds
 
@@ -130,19 +159,19 @@ A first build and a rebuild both fill an empty index. `.xaga/embeddings.building
 which part is still missing, so that a partial index is not reported as complete after
 Xaga quits (`BuildStage` in `crates/xaga-core/src/embeddings/rebuild.rs`):
 
-1. Recovery writes `rows` before it adds the first row.
+1. The service writes `rows` before it adds the first row.
 2. It writes `vectors` once every row is written.
-3. The embedding service removes the file after the last queued vector. If some rows could
-   not be written, the file stays at `rows` and the next start resumes the build.
+3. It removes the file after the last vector. If some rows could not be written, the file
+   stays at `rows` and the next start resumes the build.
 
 At startup, `EmbeddingService::unfinished_build` looks for an empty index or this file. If
 it finds either and the library has records, startup recovery reports its progress like a
 rebuild. Otherwise recovery is routine and is not reported.
 
-A resumed build adds its missing rows through queued corrections. `Message::StartVectors`
-follows them in the queue and marks the point where only vectors are missing. A file that
-cannot be read does not keep a build unfinished, because every later start would report it
-again.
+A resumed build runs both stages again. The first adds only the rows that are missing and
+corrects those that differ from their files. The second computes only the vectors that are
+missing. `Message::StartVectors` marks the point between them. A file that cannot be read
+does not keep a build unfinished, because every later start would report it again.
 
 The file is derived data. Without it, recovery still completes the index but does not
 report the build.
@@ -331,8 +360,9 @@ specifies the records and the evidence required before retirement.
 
 Tag deletion commits its reservation before submitting indexed cleanup. Each batch
 persists both pending lists, removes file labels, then removes cached IDs before
-advancing progress. A failure retains the batch for replay; recovery resumes it
-before label discovery, including pending files when the cache has been rebuilt.
+advancing progress. A failure retains the batch for replay; routine recovery resumes it
+before label discovery, and a build of the whole index resumes it once the rows are written,
+including pending files.
 Completion releases the name without a source verification pass. Missed source
 labels can then create a new identity; an active deletion reservation prevents
 that recreation. Queued snapshots discard retired IDs and remove labels belonging to an active deletion before dropping the affected rows

@@ -1,16 +1,14 @@
-//! Peak memory of a fresh recovery, by phase, and how much of it each design would keep.
+//! Peak memory of each stage of a build of the whole index.
 //!
 //! One process builds the library and others measure it, so building it stays out of the
-//! measured memory. Nothing drains the queue, as in the app: the service loop awaits
-//! `dispatch_recovery` and receives no queued message before it returns.
+//! measured memory. No step needs the model.
 //!
 //! Steps, chosen with `XAGA_REINDEX_STEP`:
 //! - `build` writes the library files to `XAGA_REINDEX_DIR`.
-//! - `current` runs `dispatch_recovery`.
+//! - `rows` fills an empty index, as the first stage does.
+//! - `vectors` runs the second stage on the index that `rows` left, for
+//!   `XAGA_REINDEX_VECTORS` rows. The vectors take no time to compute.
 //! - `walk` runs the scan alone and drops each record: what the scan itself retains.
-//! - `chunked` passes records through a bounded channel to a task that writes each batch
-//!   and drops it. It models only the row stage of the bounded designs, not the vectors.
-//!   `XAGA_REINDEX_BATCH` sets the rows in a batch and the size of the channel.
 //! - `unchanged` fills the index with rows and vectors, then times a scan that finds
 //!   nothing to correct, `XAGA_REINDEX_ROUNDS` times. It uses one thread, as the service does.
 
@@ -20,13 +18,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use super::dispatch::dispatch_recovery;
 use super::embeddings::repair_startup_embeddings;
 use super::*;
-use crate::embeddings::service::Senders;
-use crate::embeddings::{
-    EmbeddingEntry, EmbeddingsDb, IndexBuild, Message, RebuildProgress, RebuildReporter,
-};
+use crate::embeddings::service::staged_build::measure;
+use crate::embeddings::{EmbeddingEntry, EmbeddingsDb};
 use crate::library_writer::LibraryWriter;
 
 const MIB: f64 = 1024.0 * 1024.0;
@@ -52,7 +47,7 @@ fn footprint() -> (u64, u64) {
     (info[PHYS_FOOTPRINT], info[LIFETIME_MAX_PHYS_FOOTPRINT])
 }
 
-const PHASES: [&str; 3] = ["start", "scan", "rows"];
+const PHASES: [&str; 2] = ["start", "step"];
 
 /// Samples the footprint until dropped, and ends the process if it passes the budget.
 struct Sampler {
@@ -168,38 +163,37 @@ impl RepairSink for DropSink {
     }
 }
 
-/// Sends each row to a bounded channel and drops the record. The visitor is synchronous,
-/// so it blocks its thread while the channel is full.
-struct ChunkedSink {
+/// Fills the index with rows that have vectors. The visitor is synchronous, so it blocks its
+/// thread while the channel is full.
+struct EmbeddedSink {
     rows: flume::Sender<EmbeddingEntry>,
     records: usize,
-    vector: Option<Vec<f32>>,
 }
 
-impl ChunkedSink {
+impl EmbeddedSink {
     fn send(&mut self, row: EmbeddingEntry) {
         self.records += 1;
         tokio::task::block_in_place(|| self.rows.send(row).unwrap());
     }
 }
 
-impl RepairSink for ChunkedSink {
+impl RepairSink for EmbeddedSink {
     fn topic(&mut self, topic: Topic) {
-        self.send(EmbeddingEntry::from_topic(&topic, self.vector.clone()));
+        self.send(EmbeddingEntry::from_topic(&topic, Some(vec![0.5; 384])));
     }
     fn entry(&mut self, entry: Entry) {
         let tags = entry.tag_ids.as_deref().unwrap_or_default().to_vec();
         self.send(EmbeddingEntry::from_entry(
             &entry,
             "",
-            self.vector.clone(),
+            Some(vec![0.5; 384]),
             tags,
         ));
     }
     fn article(&mut self, article: Article, tags: Vec<String>, _: crate::tags::AnnotationTagIds) {
         self.send(EmbeddingEntry::from_article(
             &article,
-            self.vector.clone(),
+            Some(vec![0.5; 384]),
             tags,
         ));
     }
@@ -252,8 +246,9 @@ async fn fresh_recovery_memory_at_design_scale() {
     let records = entries + feeds + topics;
 
     let writer = LibraryWriter::start(dir.clone(), crate::library::acquire_lock(&dir).unwrap());
-    // Each run starts from an empty index.
-    EmbeddingsDb::destroy(&dir, &writer.lock()).unwrap();
+    if step != "vectors" {
+        EmbeddingsDb::destroy(&dir, &writer.lock()).unwrap();
+    }
     let db = EmbeddingsDb::open_writer(&dir, &writer.lock())
         .await
         .unwrap();
@@ -263,38 +258,13 @@ async fn fresh_recovery_memory_at_design_scale() {
     std::thread::sleep(Duration::from_millis(50));
     let started = Instant::now();
     phase.store(1, Ordering::Relaxed);
-    let mut scan = None;
-    let mut queue = 0;
-    let mut drained = None;
     match step.as_str() {
-        "current" => {
-            let (senders, queued) = Senders::for_maintenance_test();
-            // Entries and Topics are counted as they are read; Feeds are read last.
-            let (reporter, mut progress) = RebuildReporter::new(IndexBuild::new(entries + topics));
-            let scanned = tokio::spawn({
-                let phase = phase.clone();
-                async move {
-                    progress
-                        .wait_for(|progress| {
-                            !matches!(progress, RebuildProgress::Rows { done, total } if done < total)
-                        })
-                        .await
-                        .unwrap();
-                    phase.store(2, Ordering::Relaxed);
-                    started.elapsed()
-                }
-            });
-            dispatch_recovery(&dir, &db, &senders, &writer, None, Some(&reporter)).await;
-            scan = Some(scanned.await.unwrap());
-            queue = queued.len();
-            let before = footprint().0;
-            let embeds = queued
-                .drain()
-                .filter(|message| matches!(message, Message::Embed(_)))
-                .count();
-            // Topics are queued on the Interactive tier, which this test discards.
-            assert_eq!(embeds, entries + feeds);
-            drained = Some((before, footprint().0));
+        "rows" => {
+            let longest = measure::rows(dir.clone(), &db, &writer).await;
+            println!("longest_batch_ms={:.0}", longest.as_secs_f64() * 1000.0);
+        }
+        "vectors" => {
+            measure::vectors(&db, &writer, setting("XAGA_REINDEX_VECTORS", 1_000)).await;
         }
         "walk" => {
             let mut sink = DropSink::default();
@@ -304,14 +274,13 @@ async fn fresh_recovery_memory_at_design_scale() {
             assert!(residue.complete);
             assert_eq!(sink.records, entries + topics);
         }
-        "chunked" | "unchanged" => {
-            let batch = setting("XAGA_REINDEX_BATCH", 1_024);
-            let (sender, receiver) = flume::bounded(batch);
-            let rows = tokio::spawn(write_rows(db.clone(), receiver, batch));
-            let mut sink = ChunkedSink {
+        "unchanged" => {
+            const BATCH: usize = 1_024;
+            let (sender, receiver) = flume::bounded(BATCH);
+            let rows = tokio::spawn(write_rows(db.clone(), receiver, BATCH));
+            let mut sink = EmbeddedSink {
                 rows: sender,
                 records: 0,
-                vector: (step == "unchanged").then(|| vec![0.5; 384]),
             };
             let residue = repair_startup_embeddings(&dir, &db, &mut sink, &writer)
                 .await
@@ -320,14 +289,12 @@ async fn fresh_recovery_memory_at_design_scale() {
             assert_eq!(sink.records, entries + topics);
             drop(sink);
             rows.await.unwrap();
-            if step == "unchanged" {
-                db.compact().await.unwrap();
-                tokio::task::block_in_place(|| {
-                    std::thread::scope(|scope| {
-                        scope.spawn(|| time_unchanged_scans(&dir, &db, &writer));
-                    });
+            db.compact().await.unwrap();
+            tokio::task::block_in_place(|| {
+                std::thread::scope(|scope| {
+                    scope.spawn(|| time_unchanged_scans(&dir, &db, &writer));
                 });
-            }
+            });
         }
         _ => panic!("unknown step"),
     }
@@ -335,23 +302,16 @@ async fn fresh_recovery_memory_at_design_scale() {
     let peaks = sampler.finish();
     let mib = |bytes: u64| bytes as f64 / MIB;
     println!(
-        "step={step} entries={entries} bytes={bytes} records={records} peak_mib={:.0} start_mib={:.0} scan_mib={:.0} rows_mib={:.0} queue={queue} scan_s={:.2} total_s={:.2} queue_full_mib={:.0} queue_dropped_mib={:.0}",
+        "step={step} entries={entries} bytes={bytes} records={records} peak_mib={:.0} start_mib={:.0} step_mib={:.0} total_s={:.2}",
         mib(footprint().1),
         mib(peaks[0]),
         mib(peaks[1]),
-        mib(peaks[2]),
-        scan.unwrap_or(elapsed).as_secs_f64(),
         elapsed.as_secs_f64(),
-        mib(drained.map_or(0, |(full, _)| full)),
-        mib(drained.map_or(0, |(_, empty)| empty)),
     );
-    if step != "walk" {
-        let expected = if step == "current" {
-            records
-        } else {
-            records - feeds
-        };
-        assert_eq!(db.count().await.unwrap(), expected);
+    match step.as_str() {
+        "walk" => {}
+        "unchanged" => assert_eq!(db.count().await.unwrap(), records - feeds),
+        _ => assert_eq!(db.count().await.unwrap(), records),
     }
     writer.shutdown().await;
 }

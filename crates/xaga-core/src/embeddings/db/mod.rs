@@ -83,6 +83,15 @@ pub(crate) struct IndexedRow {
     pub(crate) topic_ids: Vec<String>,
 }
 
+/// A row that still waits for a vector.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PendingRow {
+    pub(crate) id: String,
+    pub(crate) kind: Kind,
+    /// The parent article of an annotation. Empty for other rows.
+    pub(crate) reference: String,
+}
+
 /// The articles, the unread articles, and the Saved articles and annotations that carry a Tag.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
