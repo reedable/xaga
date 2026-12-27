@@ -91,3 +91,57 @@ test("rows move at once when the user prefers reduced motion", async ({
   await expect(list.getByRole("listitem")).toHaveCount(1);
   expect(await readMoves(page)).toEqual([]);
 });
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`renaming a Favorites folder rearranges folders with ${reducedMotion} motion`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto("/?scenario=favorite-destination");
+    await waitForCaptureReady(page);
+    const headings = page.locator("[data-group-heading]");
+    const personal = page.locator('[data-group-heading="personal"]');
+    await expect(headings.first()).toHaveAttribute(
+      "data-group-heading",
+      "personal"
+    );
+    // Collects the folders that are drawn away from their place in any frame.
+    await page.evaluate(() => {
+      const moved = new Set<string>();
+      Object.assign(window, { movedFolders: moved });
+      const sample = () => {
+        for (const heading of document.querySelectorAll<HTMLElement>(
+          "[data-group-heading]"
+        ))
+          if (new DOMMatrix(getComputedStyle(heading).transform).m42 !== 0)
+            moved.add(heading.dataset.groupHeading!);
+        requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    const readMoved = () =>
+      page.evaluate(() =>
+        [
+          ...(window as unknown as { movedFolders: Set<string> }).movedFolders,
+        ].sort()
+      );
+    expect(await readMoved()).toEqual([]);
+
+    await personal.click({ button: "right" });
+    await page.getByTestId("rename-group").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox").fill("Zebra");
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(headings.last()).toHaveAttribute(
+      "data-group-heading",
+      "personal"
+    );
+    if (reducedMotion === "reduce") expect(await readMoved()).toEqual([]);
+    else
+      await expect
+        .poll(readMoved)
+        .toEqual(["literal", "notes-one", "notes-two", "personal", "work"]);
+    await expect(personal).toHaveCSS("transform", "none");
+  });
+}

@@ -8,6 +8,7 @@ import {
   Menu,
   MenuItem,
 } from "@mui/material";
+import { motion } from "framer-motion";
 import { Alert } from "../controls/Alert";
 import { RightChevron } from "../icons/Chevrons";
 import { Sheet } from "../controls/Sheet";
@@ -48,6 +49,7 @@ import HighlightedName from "./HighlightedName";
 import Dropdown from "../Dropdown";
 import DeleteAlert from "../dialogs/DeleteAlert";
 import FolderDialog, { type FolderDraft } from "../dialogs/FolderDialog";
+import { useRowMotion } from "./useRowMotion";
 import { useRowContextMenu } from "./useRowContextMenu";
 
 const DRAG_TYPE = "application/x-xaga-favorite";
@@ -79,6 +81,8 @@ export default function FavoriteTree({
   const readOnly = useLibraryReadOnly();
   const { folders, setEditing } = useSmartFolders();
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
+  // Position only: the sticky offsets are measured from the heading heights.
+  const headingMotion = useRowMotion("position");
   const { pushError } = useErrorSink();
   const [storageKey, setStorageKey] = useState<string>();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -269,6 +273,9 @@ export default function FavoriteTree({
         node.reference.type === "group" ? node.reference : undefined;
       const isOpen = !!filter.trim() || (group && expanded[group.id] !== false);
 
+      // The heading moves without its children, which animate on their own.
+      const Row = group ? motion.div : "div";
+
       return (
         <div
           key={favoriteKey(node.reference)}
@@ -288,7 +295,8 @@ export default function FavoriteTree({
           onDragOver={group ? allowDrop : undefined}
           onDrop={group ? (event) => drop(event, group.id) : undefined}
         >
-          <div
+          <Row
+            {...(group ? headingMotion : {})}
             className={cx(css.NodeRow, group && depth < 5 && css.StickyGroup)}
             data-group-heading={group?.id}
             data-sticky-group-heading={
@@ -333,7 +341,7 @@ export default function FavoriteTree({
                 )}
               </div>
             )}
-          </div>
+          </Row>
 
           {group && (
             <Collapse
