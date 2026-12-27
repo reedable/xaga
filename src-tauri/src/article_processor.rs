@@ -20,27 +20,63 @@ const WINDOW_PREFIX: &str = "article_processor-";
 static PROCESSOR_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, serde::Deserialize, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProcessedArticle {
     title: String,
     markdown: String,
     favicon: Option<String>,
+    #[cfg_attr(test, ts(type = "Record<string, string>"))]
     image_data: HashMap<String, String>,
 }
 
+#[cfg(test)]
+impl ProcessedArticle {
+    /// For the generated UI samples.
+    pub(crate) fn sample() -> Self {
+        Self {
+            title: "Title".into(),
+            markdown: "Text".into(),
+            favicon: None,
+            image_data: HashMap::from([("https://example.com/a.png".into(), "data:,".into())]),
+        }
+    }
+}
+
 #[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct ProcessorCapture {
     use_declared_favicon: bool,
     url: String,
     html: String,
+    #[cfg_attr(test, ts(inline))]
     favicon: Option<ProcessorFavicon>,
 }
 
 #[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 struct ProcessorFavicon {
     url: String,
     data_uri: String,
+}
+
+#[cfg(test)]
+impl ProcessorCapture {
+    /// A capture without and with a favicon, for the generated UI samples.
+    pub(crate) fn samples() -> [Self; 2] {
+        let favicon = ProcessorFavicon {
+            url: "https://example.com/favicon.ico".into(),
+            data_uri: "data:,".into(),
+        };
+        [None, Some(favicon)].map(|favicon| Self {
+            use_declared_favicon: favicon.is_none(),
+            url: "https://example.com/".into(),
+            html: "<html></html>".into(),
+            favicon,
+        })
+    }
 }
 
 struct ProcessorResult {

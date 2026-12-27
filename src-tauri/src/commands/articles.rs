@@ -12,15 +12,37 @@ use crate::error::AppError;
 use crate::{AppState, article_loader};
 
 #[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct LoadArticleResult {
-    #[serde(rename = "mimeType")]
     pub mime_type: String,
     article: Option<crate::article_processor::ProcessedArticle>,
     /// Base64-encoded validated PDF bytes for inline viewing.
-    #[serde(rename = "pdfBase64")]
     pub pdf_base64: Option<String>,
-    #[serde(rename = "pdfEntryId", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub pdf_entry_id: Option<String>,
+}
+
+#[cfg(test)]
+impl LoadArticleResult {
+    /// An HTML and a PDF result, for the generated UI samples.
+    pub(crate) fn samples(article: crate::article_processor::ProcessedArticle) -> Vec<Self> {
+        vec![
+            Self {
+                mime_type: "text/html".into(),
+                article: Some(article),
+                pdf_base64: None,
+                pdf_entry_id: None,
+            },
+            Self {
+                mime_type: "application/pdf".into(),
+                article: None,
+                pdf_base64: Some("JVBERg==".into()),
+                pdf_entry_id: Some("entry".into()),
+            },
+        ]
+    }
 }
 
 fn storage_error_detail(error: &AppError) -> String {
@@ -702,7 +724,7 @@ mod pdf_comment_tests {
             serde_json::json!({ "id": id, "trashed": true }),
         )
         .unwrap();
-        assert_eq!(read()["is_trashed"], true);
+        assert_eq!(read()["isTrashed"], true);
         let trashed_pdf = invoke("read_stored_pdf", serde_json::json!({ "url": url }))
             .unwrap()
             .deserialize::<serde_json::Value>()
@@ -722,7 +744,7 @@ mod pdf_comment_tests {
             serde_json::json!({ "id": id, "trashed": false }),
         )
         .unwrap();
-        assert_eq!(read()["is_trashed"], false);
+        assert_eq!(read()["isTrashed"], false);
         assert_eq!(read()["note"], note);
 
         tauri::async_runtime::block_on(writer.shutdown());

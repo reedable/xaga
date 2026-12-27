@@ -7,10 +7,23 @@ use crate::AppState;
 use crate::error::AppError;
 
 #[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BookmarkResult {
+    #[cfg_attr(test, ts(as = "xaga_core::domain::EntryPayload<'static>"))]
     entry: Entry,
     index_updated: bool,
+}
+
+#[cfg(test)]
+impl BookmarkResult {
+    /// For the generated UI samples.
+    pub(crate) fn sample(entry: Entry) -> Self {
+        Self {
+            entry,
+            index_updated: true,
+        }
+    }
 }
 
 #[tauri::command]

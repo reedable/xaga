@@ -101,7 +101,7 @@ Rust rule and `is_saved` against the same fixtures. A table created before 0.29
 is opened only read-only until the upgrade, and there the Saved LanceDB
 predicate is the expression that `is_saved` derived before it covered comments.
 A table created before 0.34 has no `has_comment`, so until the upgrade a comment
-alone does not make an article Saved. List payloads carry `is_saved` for each
+alone does not make an article Saved. List payloads carry `isSaved` for each
 article and annotation, which the ListView uses when it filters results locally.
 
 Feeds, Topics and Sites carry a Saved count beside their entry count and unread

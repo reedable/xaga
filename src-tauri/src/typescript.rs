@@ -6,17 +6,53 @@
 
 use std::path::Path;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use ts_rs::{Config, TS};
-use xaga_core::domain::{ArticleView, Feed, Reference};
-use xaga_core::embeddings::RebuildEstimate;
-use xaga_core::events::DomainEvent;
+use xaga_core::domain::{
+    Annotation, AnnotationPayload, Article, ArticlePayload, ArticleView, Entry, EntryPayload, Feed,
+    Kind, Reference, ResourceReference, TagValues, Topic,
+};
+use xaga_core::embeddings::{
+    AllEntitiesCounts, EmbeddingStartupState, EmbeddingStartupStatus, RebuildEstimate, TagCounts,
+};
+use xaga_core::events::{AnnotationReplacement, DomainEvent, FavoriteStatusChange};
+use xaga_core::favorites::{
+    FavoriteEdit, FavoriteNode, FavoriteNodeRef, FavoriteTarget, Favorites,
+};
+use xaga_core::library::reading_history::{
+    VisitTime, VisitedEntry,
+    navigation::{HistoryDestination, NavigationPosition, NavigationResult, SavedDestination},
+};
+use xaga_core::library::{
+    LibraryReadOnlyCause, LibraryStatus, LibraryVersion, UpgradePhase, UpgradeProgress,
+    UpgradeReport,
+};
+use xaga_core::query::imported::ImportedEntry;
+use xaga_core::query::library_filter::{CollectionMatches, LibraryMatches};
+use xaga_core::query::topics::SimilarTopic;
+use xaga_core::smart_folders::{Evaluation, SmartFolder};
 use xaga_core::tags::{AnnotationTagChange, EntryTagChange, Tag, TagMerge, TagSnapshot};
+use xaga_core::types::{
+    EmbeddedEntry, EmbeddedEntryPayload, EmbeddedFeed, EmbeddedTopic, ListEntity,
+    ListEntityPayload, SiteSummary,
+};
 
+use crate::article_diagnostics::{ArticleDiagnostic, ArticleDiagnosticOutcome, DownloadDiagnostic};
+use crate::article_processor::{ProcessedArticle, ProcessorCapture};
+use crate::collection_filter::CollectionFilter;
+use crate::commands::articles::LoadArticleResult;
+use crate::commands::bookmarks::BookmarkResult;
+use crate::commands::entries::EntryFailure;
+use crate::commands::feeds::{AddFeedError, AddedFeed, FeedRefreshFailure, FeedRefreshOutcome};
 use crate::commands::index_rebuild::RebuildState;
-use crate::error::AppError;
-use crate::events::AppEvent;
+use crate::commands::library::UpgradeState;
+use crate::commands::settings::{FetchSettings, HtmlReaderPrefs};
+use crate::error::{AppError, SerializedError};
+use crate::error_console::Snapshot;
+use crate::events::{AppEvent, LoaderClosed, LoaderPageLoaded, Outcome};
 use crate::library_index::{IndexStatus, MissingPart};
+use crate::native::bookmarks::BookmarkImportResult;
+use crate::native::feeds::ImportResult;
 
 const HEADER: &str = "// Generated from Rust by `npm run types:generate`. Do not edit.\n";
 
@@ -41,20 +77,106 @@ fn names() -> String {
 fn types() -> String {
     // JSON numbers reach the UI as `number`, including 64-bit integers.
     let config = Config::new().with_large_int("number");
-    let declarations = [
-        ArticleView::decl(&config),
-        Reference::decl(&config),
-        Feed::decl(&config),
-        MissingPart::decl(&config),
-        IndexStatus::decl(&config),
-        RebuildState::decl(&config),
-        RebuildEstimate::decl(&config),
-        Tag::decl(&config),
-        TagMerge::decl(&config),
-        TagSnapshot::decl(&config),
-        EntryTagChange::decl(&config),
-        AnnotationTagChange::decl(&config),
+    let codes: Vec<_> = AppError::all_codes()
+        .into_iter()
+        .map(|code| format!("{code:?}"))
+        .collect();
+    macro_rules! declarations {
+        ($($payload:ty),* $(,)?) => { vec![$(<$payload>::decl(&config)),*] };
+    }
+    let mut declarations = declarations![
+        ArticleView,
+        Reference,
+        Kind,
+        Feed,
+        Topic,
+        EntryPayload,
+        Annotation,
+        AnnotationPayload,
+        ArticlePayload,
+        ListEntityPayload,
+        AnnotationReplacement,
+        SiteSummary,
+        EmbeddedTopic,
+        EmbeddedFeed,
+        EmbeddedEntryPayload,
+        SimilarTopic,
+        AllEntitiesCounts,
+        TagCounts,
+        CollectionMatches,
+        LibraryMatches,
+        FavoriteTarget,
+        FavoriteNode,
+        Favorites,
+        FavoriteStatusChange,
+        FavoriteNodeRef,
+        FavoriteEdit,
+        SmartFolder,
+        Evaluation,
+        HistoryDestination,
+        SavedDestination,
+        NavigationPosition,
+        NavigationResult,
+        VisitedEntry,
+        ImportedEntry,
+        EmbeddingStartupState,
+        EmbeddingStartupStatus,
+        LibraryReadOnlyCause,
+        LibraryStatus,
+        UpgradePhase,
+        UpgradeProgress,
+        UpgradeReport,
+        UpgradeState,
+        MissingPart,
+        IndexStatus,
+        RebuildState,
+        RebuildEstimate,
+        Tag,
+        TagMerge,
+        TagSnapshot,
+        EntryTagChange,
+        AnnotationTagChange,
+        SerializedError,
+        ArticleDiagnosticOutcome,
+        DownloadDiagnostic,
+        ArticleDiagnostic,
+        Snapshot,
+        ProcessorCapture,
+        ProcessedArticle,
+        LoadArticleResult,
+        LoaderPageLoaded,
+        LoaderClosed,
+        CollectionFilter,
+        BookmarkResult,
+        EntryFailure,
+        AddFeedError,
+        AddedFeed,
+        FeedRefreshFailure,
+        FeedRefreshOutcome,
+        FetchSettings,
+        HtmlReaderPrefs,
+        ImportResult,
+        BookmarkImportResult,
     ];
+    declarations.push(format!("type ErrorCode = {};", codes.join(" | ")));
+    // `ts-to-zod` cannot read a generic type, so each outcome has its own name.
+    for (name, outcome) in [
+        (
+            "FeedImportOutcome",
+            Outcome::<ImportResult>::inline(&config),
+        ),
+        (
+            "BookmarkImportOutcome",
+            Outcome::<BookmarkImportResult>::inline(&config),
+        ),
+        (
+            "ExportOutcome",
+            // `ts-to-zod` turns a repeated `null` into an empty union.
+            Outcome::<()>::inline(&config).replace("null | null", "null"),
+        ),
+    ] {
+        declarations.push(format!("type {name} = {outcome};"));
+    }
     let body: String = declarations
         .iter()
         .map(|declaration| format!("\nexport {declaration}\n"))
@@ -100,7 +222,306 @@ fn samples() -> String {
         member_ids: Some(vec!["never sent".into()]),
         file: None,
     };
-    let samples = json!({
+    let entry = || Entry::sample("entry");
+    let known_entry = || {
+        let mut entry = entry();
+        entry.is_trashed = true;
+        entry.resource_reference = ResourceReference::Stored("../pdfs/entry".into());
+        entry.tags = TagValues::Known(vec!["Tag".into()]);
+        entry.tag_ids = TagValues::Known(vec![id('1')]);
+        entry.published_at = Some("2026-01-01T00:00:00Z".into());
+        entry.updated_at = Some("2026-01-02T00:00:00Z".into());
+        entry.summary = Some("Summary".into());
+        entry.color = Some("red".into());
+        entry
+    };
+    let no_resource = || {
+        let mut entry = entry();
+        entry.resource_reference = ResourceReference::None;
+        entry
+    };
+    let annotation = |tag_ids, tags| Annotation {
+        tag_ids,
+        tags,
+        id: "annotation".into(),
+        title: "Text".into(),
+        reference: "entry".into(),
+        text: vec!["Text".into()],
+        occurrence: vec![0],
+        color: "yellow".into(),
+        content: String::new(),
+        created_at: "2026-01-01T00:00:00Z".into(),
+    };
+    let plain_annotation = || annotation(TagValues::Unknown, vec![]);
+    let topic = |count_pending| Topic {
+        id: "topic".into(),
+        title: "Topic".into(),
+        created_at: "2026-01-01T00:00:00Z".into(),
+        updated_at: None,
+        summary: None,
+        threshold: Some(0.5),
+        is_favorite: false,
+        entry_count: 3,
+        unread_count: 2,
+        saved_count: 1,
+        count_pending,
+        members: vec![Reference::Entry { id: "entry".into() }],
+    };
+    let list_annotation =
+        || ListEntity::from_annotation(&plain_annotation(), "https://example.com/");
+    let highlighted = || {
+        let mut entry = entry();
+        entry.color = Some("yellow".into());
+        entry
+    };
+    let embedded = |entry, kind, reference: &str| EmbeddedEntry {
+        entry,
+        kind,
+        similarity: 0.5,
+        reference: reference.into(),
+    };
+    let matches = || {
+        vec![CollectionMatches {
+            id: "id".into(),
+            count: 1,
+        }]
+    };
+    let error = || AppError::Message("Message".into()).serialized();
+    let report = || UpgradeReport {
+        converted: 1,
+        unchanged: 2,
+        reconciled: 3,
+        errors: vec!["Error".into()],
+    };
+    let status = |read_only_cause: Option<LibraryReadOnlyCause>| LibraryStatus {
+        path: "/library".into(),
+        app_version: LibraryVersion::new(0, 34),
+        stored_version: read_only_cause.as_ref().map(|_| LibraryVersion::new(0, 33)),
+        pending_target: None,
+        read_only_cause,
+        metadata_error: None,
+        open_blocked: false,
+    };
+    let smart_folder = |criteria: Value| -> SmartFolder {
+        serde_json::from_value(json!({ "id": "folder", "name": "Folder", "criteria": criteria }))
+            .unwrap()
+    };
+    let target = |kind: &str| -> FavoriteTarget {
+        serde_json::from_value(json!({ "type": kind, "id": "id" })).unwrap()
+    };
+    let visits = [None, Some(ArticleView::Summary)].map(|article_view| VisitedEntry {
+        entry: entry(),
+        visited_at: VisitTime::UNIX_EPOCH,
+        article_view,
+    });
+    let library = json!({
+        "entry": [entry(), known_entry(), no_resource()],
+        "article": [
+            Article {
+                note: None,
+                meta: entry(),
+                content: "Text".into(),
+                annotations: vec![],
+                favicon: None,
+            },
+            Article {
+                note: Some("Comment".into()),
+                meta: known_entry(),
+                content: "Text".into(),
+                annotations: vec![
+                    plain_annotation(),
+                    annotation(TagValues::Known(vec![id('1')]), vec!["Tag".into()]),
+                ],
+                favicon: Some("data:,".into()),
+            },
+        ],
+        "topic": [topic(false), topic(true)],
+        "listEntity": [ListEntity::from(entry()), ListEntity::from(known_entry()), list_annotation()],
+        "annotationReplacement": [AnnotationReplacement {
+            old_id: "old".into(),
+            entity: list_annotation(),
+        }],
+        "siteSummary": [SiteSummary {
+            hostname: "example.com".into(),
+            entry_count: 3,
+            unread_count: 2,
+            saved_count: 1,
+        }],
+        "embeddedTopic": [EmbeddedTopic { topic: topic(false), kind: Kind::Topic, similarity: 0.5 }],
+        "embeddedFeed": [EmbeddedFeed { feed: feed(None, None), kind: Kind::Feed, similarity: 0.5 }],
+        "embeddedEntry": [
+            embedded(entry(), Kind::Entry, ""),
+            embedded(highlighted(), Kind::Annotation, "parent"),
+        ],
+        "similarTopic": [SimilarTopic::sample()],
+        "allEntitiesCounts": [AllEntitiesCounts { entry_count: 3, unread_count: 2, saved_count: 1 }],
+        "tagCounts": [TagCounts { id: id('1'), entry_count: 3, unread_count: 2, saved_count: 1 }],
+        "libraryMatches": [LibraryMatches {
+            ids: vec!["entry".into()],
+            all: 1,
+            feeds: matches(),
+            sites: matches(),
+            topics: matches(),
+            tags: matches(),
+            smart_folders: matches(),
+            history: vec![0, 1],
+        }],
+        "favorites": [Favorites {
+            favorites: vec![
+                FavoriteNode::Group {
+                    id: "group".into(),
+                    title: "Group".into(),
+                    children: ["entry", "feed", "topic", "tag", "history", "smart-folder"]
+                        .map(|kind| FavoriteNode::Target(target(kind)))
+                        .into(),
+                },
+                FavoriteNode::Target(FavoriteTarget::Site { hostname: "example.com".into() }),
+            ],
+        }],
+        "favoriteStatusChange": [FavoriteStatusChange { target: target("entry"), favorited: true }],
+        "favoriteEdit": [
+            FavoriteEdit::CreateGroup { id: "group".into(), title: "Group".into(), parent: None },
+            FavoriteEdit::RenameGroup { id: "group".into(), title: "Group".into() },
+            FavoriteEdit::DeleteGroup { id: "group".into() },
+            FavoriteEdit::Move {
+                node: FavoriteNodeRef::Group { id: "group".into() },
+                parent: Some("parent".into()),
+            },
+            FavoriteEdit::Move { node: FavoriteNodeRef::Target(target("feed")), parent: None },
+        ],
+        "smartFolder": [
+            smart_folder(json!({})),
+            smart_folder(json!({
+                "topicIds": ["topic"],
+                "tagIds": [id('1')],
+                "topicMatch": "any",
+                "tagMatch": "all",
+                "readStatus": "unread",
+                "colors": ["red"],
+            })),
+        ],
+        "smartFolderEvaluation": [Evaluation::sample(vec![entry().into(), list_annotation()])],
+        "navigationPosition": [NavigationPosition::default()],
+        "navigationResult": NavigationResult::samples(),
+        "savedHistoryDestination": SavedDestination::samples(),
+        "visitedEntry": visits,
+        "importedEntry": [ImportedEntry {
+            entry: entry(),
+            imported_at: "2026-01-01T00:00:00Z".into(),
+        }],
+    });
+    let app = json!({
+        "embeddingStartupStatus": [
+            EmbeddingStartupStatus::default(),
+            EmbeddingStartupStatus {
+                state: EmbeddingStartupState::Downloading,
+                filename: Some("model.onnx".into()),
+                bytes_received: 1,
+                total_bytes: Some(2),
+                error: Some("Error".into()),
+                diagnostic_id: Some("diagnostic".into()),
+            },
+        ],
+        "libraryStatus": [status(None), status(Some(LibraryReadOnlyCause::Older))],
+        "libraryUpgrade": [
+            UpgradeState::Idle,
+            UpgradeState::Running { progress: None },
+            UpgradeState::Running {
+                progress: Some(UpgradeProgress {
+                    phase: UpgradePhase::BackingUp,
+                    converted: 1,
+                    unchanged: 2,
+                    reconciled: 3,
+                }),
+            },
+            UpgradeState::Failed {
+                message: "Message".into(),
+                errors: vec!["Error".into()],
+                read_error: Some("Error".into()),
+            },
+            UpgradeState::Succeeded { report: report(), restarting: true, read_error: None },
+        ],
+        "serializedError": [
+            error(),
+            SerializedError { diagnostic_id: Some("diagnostic".into()), ..error() },
+        ],
+        "articleDiagnostic": ArticleDiagnostic::samples(),
+        "errorConsoleSnapshot": Snapshot::samples(),
+        "processorCapture": ProcessorCapture::samples(),
+        "loadArticleResult": LoadArticleResult::samples(ProcessedArticle::sample()),
+        "loaderPageLoaded": [LoaderPageLoaded { url: "https://example.com/".into() }],
+        "loaderClosed": [
+            LoaderClosed {
+                loader_url: "https://example.com/".into(),
+                page_url: "https://example.com/".into(),
+                same_page: true,
+                capture_id: Some("capture".into()),
+                processing: false,
+                article: Some(ProcessedArticle::sample()),
+                error: None,
+            },
+            LoaderClosed {
+                loader_url: "https://example.com/".into(),
+                page_url: "https://example.com/other".into(),
+                same_page: false,
+                capture_id: None,
+                processing: false,
+                article: None,
+                error: Some(error()),
+            },
+        ],
+        "collectionFilter": [
+            CollectionFilter::Unread,
+            CollectionFilter::Saved,
+            CollectionFilter::All,
+        ],
+        "bookmarkResult": [BookmarkResult::sample(entry())],
+        "entryFailure": [EntryFailure::sample()],
+        "addFeedError": AddFeedError::samples(),
+        "addedFeed": AddedFeed::samples(feed(None, None), vec![entry()]),
+        "feedRefreshOutcome": [FeedRefreshOutcome {
+            feeds: vec![feed(None, None)],
+            failures: vec![FeedRefreshFailure {
+                id: "feed".into(),
+                title: "Feed".into(),
+                code: "app:error".into(),
+                message: "Message".into(),
+            }],
+        }],
+        "fetchSettings": [FetchSettings::sample()],
+        "htmlReaderPrefs": [HtmlReaderPrefs {
+            font_family: "serif".into(),
+            font_size: 16.0,
+            line_height: 1.5,
+        }],
+    });
+    let outcomes = json!({
+        "feedImportOutcome": [
+            Outcome {
+                result: Some(ImportResult {
+                    added: vec![feed(None, None)],
+                    skipped: vec!["https://example.com/feed".into()],
+                    failed: 1,
+                }),
+                error: None,
+            },
+            Outcome::<ImportResult> { result: None, error: Some(error()) },
+        ],
+        "bookmarkImportOutcome": [
+            Outcome {
+                result: Some(BookmarkImportResult {
+                    added: vec!["entry".into()],
+                    updated: vec![],
+                    failed: 1,
+                }),
+                error: None,
+            },
+            Outcome::<BookmarkImportResult> { result: None, error: Some(error()) },
+        ],
+        "exportOutcome": [
+            Outcome { result: Some(()), error: None },
+            Outcome::<()> { result: None, error: Some(error()) },
+        ],
         "feed": [
             feed(None, None),
             feed(Some(ArticleView::Reader), Some("2026-01-02T00:00:00Z")),
@@ -149,6 +570,10 @@ fn samples() -> String {
             assigned: false,
         }],
     });
+    let samples: serde_json::Map<_, _> = [library, app, outcomes]
+        .into_iter()
+        .flat_map(|group| group.as_object().cloned().unwrap_or_default())
+        .collect();
     serde_json::to_string_pretty(&samples).unwrap() + "\n"
 }
 

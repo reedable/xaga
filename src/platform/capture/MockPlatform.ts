@@ -481,7 +481,7 @@ export class MockPlatform implements Platform {
         ].includes(this.scenario ?? "") && this.upgradeAttempts === 1
           ? {
               state: "failed",
-              read_error:
+              readError:
                 this.scenario === "upgrade-read-failure"
                   ? "Fixture read handle unavailable"
                   : null,

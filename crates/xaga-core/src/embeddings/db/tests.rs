@@ -1377,7 +1377,7 @@ async fn collection_rows_serialize_their_own_tag_ids() {
     ] {
         let row = rows.iter().find(|row| row.id == id).unwrap();
         assert_eq!(
-            serde_json::to_value(row).unwrap()["tag_ids"],
+            serde_json::to_value(row).unwrap()["tagIds"],
             serde_json::json!(expected)
         );
     }
@@ -1415,7 +1415,7 @@ async fn listed_entities_are_dated_and_ordered_by_publisher_times() {
         .iter()
         .map(|entity| {
             let payload = serde_json::to_value(entity).unwrap();
-            (entity.id.clone(), payload["effective_at"].clone())
+            (entity.id.clone(), payload["effectiveAt"].clone())
         })
         .collect();
     assert_eq!(

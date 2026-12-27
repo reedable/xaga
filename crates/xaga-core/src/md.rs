@@ -770,8 +770,8 @@ mod tests {
             body,
         });
         let payload = serde_json::to_value(article).unwrap();
-        assert_eq!(payload["is_saved"], true);
-        assert_eq!(payload["annotations"][0]["is_saved"], true);
+        assert_eq!(payload["isSaved"], true);
+        assert_eq!(payload["annotations"][0]["isSaved"], true);
     }
 
     #[test]

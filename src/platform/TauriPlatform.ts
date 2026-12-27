@@ -11,45 +11,38 @@ import type { LibraryFilter, LibraryMatches } from "../libraryFilter";
 import { z, type ZodType } from "zod";
 import {
   isNativeAppError,
-  ErrorConsoleSnapshotSchema,
-  ArticleDiagnosticSchema,
   AddedFeedSchema,
-  FeedRefreshOutcomeSchema,
-  DiagnosticIdSchema,
-  EntriesSchema,
-  ImportedEntriesSchema,
-  EntryFailuresSchema,
-  ListEntitiesSchema,
-  toFeed,
-  EntrySchema,
-  BookmarkResultSchema,
-  ReadEntryImagesSchema,
-  AllEntitiesCountsSchema,
-  SitesSchema,
-  toEntry,
-  TopicSchema,
-  SimilarTopicsSchema,
-  toTopic,
-  ListEntitySchema,
-  toListEntity,
-  ArticleSchema,
-  toArticle,
-  AnyEmbeddedEntitySchema,
-  toAnyEmbeddedEntity,
-  tagSchema,
-  tagSnapshotSchema,
-  FavoritesSchema,
   AnnotationReplacementSchema,
-  CollectionFilterSchema,
+  ArticleSchema,
+  BookmarkResultSchema,
+  CountSchema,
+  DiagnosticIdSchema,
+  EmbeddedEntitySchema,
+  EntriesSchema,
+  EntryFailuresSchema,
+  EntrySchema,
+  ErrorConsoleSnapshotSchema,
+  FeedImportOutcomeSchema,
+  FeedRefreshOutcomeSchema,
+  FeedSchema,
   HistoryCountsSchema,
+  HistoryNavigationResultSchema,
+  ImportedEntriesSchema,
   LibraryMatchesSchema,
+  ListEntitiesSchema,
+  ListEntitySchema,
+  ReadEntryImagesSchema,
+  SavedHistoryDestinationSchema,
+  SimilarTopicsSchema,
+  SitesSchema,
+  SmartFolderEvaluationSchema,
+  SmartFoldersSchema,
   TagCountsSchema,
   TagIdsSchema,
-  CountSchema,
-  HistoryNavigationPositionSchema,
-  HistoryNavigationResultSchema,
+  TagSchema,
+  TagSnapshotSchema,
+  TopicSchema,
   VisitedEntriesSchema,
-  SavedHistoryDestinationSchema,
 } from "./native/payloads";
 import type { FetchSettings, FetchSettingChange } from "./fetchSettings";
 import type { CollectionFilter } from "../collectionFilter";
@@ -82,11 +75,26 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 
 import type { AppEvent, DomainEvent } from "./events";
 import {
+  allEntitiesCountsSchema,
   annotationTagChangeSchema,
+  articleDiagnosticSchema,
+  bookmarkImportOutcomeSchema,
+  collectionFilterSchema,
+  embeddingStartupStatusSchema,
   entryTagChangeSchema,
-  feedSchema,
-  rebuildEstimateSchema,
+  exportOutcomeSchema,
+  favoriteEditSchema,
+  favoritesSchema,
+  favoriteStatusChangeSchema,
+  fetchSettingsSchema,
+  htmlReaderPrefsSchema,
   indexStatusSchema,
+  libraryStatusSchema,
+  libraryUpgradeSchema,
+  loadArticleResultSchema,
+  loaderClosedSchema,
+  navigationPositionSchema,
+  rebuildEstimateSchema,
   rebuildStateSchema,
 } from "./native/generated/schemas";
 import type {
@@ -131,10 +139,6 @@ import type {
   SmartFolderEdit,
   SmartFolderEvaluation,
 } from "../smartFolders";
-import {
-  SmartFolderEvaluationSchema,
-  SmartFoldersSchema,
-} from "./native/payloads";
 
 const logger = Logger.getLogger("TauriPlatform");
 
@@ -185,6 +189,20 @@ function listen<T>(
   options?: Options
 ): Promise<UnlistenFn> {
   return nativeListen<T>(name, handler, options);
+}
+
+/** Deliver an event's payload once it matches its schema; log and drop it otherwise. */
+function listenPayload<T>(
+  name: AppEvent | DomainEvent,
+  schema: ZodType<T>,
+  callback: (payload: T) => void,
+  options?: Options
+): Promise<UnlistenFn> {
+  const listener = decorate((event: { payload: unknown }) => {
+    const result = parseNativePayload(name, schema, event.payload);
+    if (result.success) callback(result.data);
+  }).with(logged, { logger, name });
+  return listen<unknown>(name, listener, options);
 }
 
 listen<string>("loader:will-unload" satisfies AppEvent, (e) => {
@@ -274,13 +292,13 @@ export class TauriPlatform implements Platform {
       callback(error);
     };
     const name: AppEvent = "app:error";
-    const unlisten = await listen<SerializedAppError>(
+    const unlisten = await listen<unknown>(
       name,
       (event) => deliver(event.payload),
       { target: { kind: "WebviewWindow", label: getCurrentWindow().label } }
     );
     try {
-      const pending = await invoke<SerializedAppError[]>("take_ui_errors");
+      const pending = await invoke<unknown[]>("take_ui_errors");
       pending.forEach(deliver);
     } catch (error) {
       unlisten();
@@ -342,15 +360,16 @@ export class TauriPlatform implements Platform {
   > {
     const name = "embedding_startup_state";
     const invoker = decorate(invoke).with(logged, { logger, name });
-    return invoker<import("./Platform").EmbeddingStartupStatus>(name);
+    return embeddingStartupStatusSchema.parse(await invoker(name));
   }
 
   onEmbeddingStartupChanged(
     callback: (state: import("./Platform").EmbeddingStartupStatus) => void
   ): Promise<UnlistenFn> {
-    const name: DomainEvent = "embedding:startup-changed";
-    return listen<import("./Platform").EmbeddingStartupStatus>(name, (event) =>
-      callback(event.payload)
+    return listenPayload(
+      "embedding:startup-changed",
+      embeddingStartupStatusSchema,
+      callback
     );
   }
 
@@ -433,7 +452,7 @@ export class TauriPlatform implements Platform {
   }
 
   async getHistoryNavigation(): Promise<HistoryNavigationPosition> {
-    return HistoryNavigationPositionSchema.parse(
+    return navigationPositionSchema.parse(
       await nativeInvoke("get_history_navigation")
     );
   }
@@ -535,19 +554,21 @@ export class TauriPlatform implements Platform {
   }
 
   async getLibraryStatus(): Promise<import("./Platform").LibraryStatus> {
-    return invoke("get_library_status");
+    return libraryStatusSchema.parse(await invoke("get_library_status"));
   }
   async continueLibraryReadOnly(): Promise<void> {
     return invoke("continue_library_read_only");
   }
   async getLibraryUpgrade(): Promise<import("./Platform").LibraryUpgrade> {
-    return invoke("get_library_upgrade");
+    return libraryUpgradeSchema.parse(await invoke("get_library_upgrade"));
   }
   async startLibraryUpgrade(
     path: string,
     backup: boolean
   ): Promise<import("./Platform").LibraryUpgrade> {
-    return invoke("start_library_upgrade", { path, backup });
+    return libraryUpgradeSchema.parse(
+      await invoke("start_library_upgrade", { path, backup })
+    );
   }
   async restartAfterLibraryUpgrade(): Promise<string | null> {
     return invoke("restart_after_library_upgrade");
@@ -579,7 +600,7 @@ export class TauriPlatform implements Platform {
       .with(logged, { logger, name });
 
     const results = await invoker<unknown[]>(name);
-    return parseNativeItems(name, feedSchema.transform(toFeed), results);
+    return parseNativeItems(name, FeedSchema, results);
   }
 
   async addFeed(
@@ -619,7 +640,7 @@ export class TauriPlatform implements Platform {
       title,
       articleView: articleView ?? null,
     });
-    return feedSchema.transform(toFeed).parse(result);
+    return FeedSchema.parse(result);
   }
 
   async deleteFeed(signal: AbortSignal, feedUrl: string): Promise<string> {
@@ -651,7 +672,7 @@ export class TauriPlatform implements Platform {
       hostname,
       entityFilter,
     });
-    return results.map((entry) => EntrySchema.transform(toEntry).parse(entry));
+    return EntriesSchema.parse(results);
   }
 
   // Entries -------------------------------------------------------------------
@@ -671,7 +692,7 @@ export class TauriPlatform implements Platform {
       entityFilter: filter,
     });
 
-    return parseNativeItems(name, EntrySchema.transform(toEntry), results);
+    return parseNativeItems(name, EntrySchema, results);
   }
 
   async listAllEntities(
@@ -687,23 +708,13 @@ export class TauriPlatform implements Platform {
       entityFilter,
     });
 
-    return parseNativeItems(
-      name,
-      ListEntitySchema.transform(toListEntity),
-      results
-    );
+    return parseNativeItems(name, ListEntitySchema, results);
   }
 
   async getAllEntitiesCounts(): Promise<AllEntitiesCounts> {
     const name = "get_all_entities_counts";
     const invoker = decorate(invoke).with(logged, { logger, name });
-    const result = await invoker<unknown>(name);
-    const counts = AllEntitiesCountsSchema.parse(result);
-    return {
-      entryCount: counts.entry_count,
-      unreadCount: counts.unread_count,
-      savedCount: counts.saved_count,
-    };
+    return allEntitiesCountsSchema.parse(await invoker<unknown>(name));
   }
 
   async markEntryRead(signal: AbortSignal, id: string): Promise<Entry> {
@@ -712,7 +723,7 @@ export class TauriPlatform implements Platform {
       .with(logged, { logger, name: "mark_entry_read" });
 
     const result = await invoker<unknown>("mark_entry_read", { id });
-    return EntrySchema.transform(toEntry).parse(result);
+    return EntrySchema.parse(result);
   }
 
   async markEntriesRead(
@@ -731,7 +742,7 @@ export class TauriPlatform implements Platform {
       if (errorCode(error) === "entry:external-edit") {
         emitDocumentConflict({ kind: "entry", id });
       }
-      return { ...(error as SerializedAppError), operation: name, target: id };
+      return { ...error, operation: name, target: id };
     });
   }
 
@@ -741,7 +752,7 @@ export class TauriPlatform implements Platform {
       .with(logged, { logger, name: "mark_entry_unread" });
 
     const result = await invoker<unknown>("mark_entry_unread", { id });
-    return EntrySchema.transform(toEntry).parse(result);
+    return EntrySchema.parse(result);
   }
 
   // Articles ------------------------------------------------------------------
@@ -771,7 +782,7 @@ export class TauriPlatform implements Platform {
     const invoker = decorate(invoke).with(logged, { logger, name });
 
     const result = await invoker<unknown>(name, { id });
-    return ArticleDiagnosticSchema.nullable().parse(result);
+    return articleDiagnosticSchema.nullable().parse(result);
   }
 
   async openStoredPdf(url: string, entryId?: string): Promise<void> {
@@ -782,16 +793,20 @@ export class TauriPlatform implements Platform {
     signal: AbortSignal,
     url: string
   ): Promise<{ pdfBase64?: string | null; pdfEntryId?: string } | null> {
-    return decorate(invoke).with(abortable, { signal })<{
-      pdfBase64?: string | null;
-      pdfEntryId?: string;
-    } | null>("read_stored_pdf", { url });
+    const result = await decorate(invoke).with(abortable, { signal })(
+      "read_stored_pdf",
+      { url }
+    );
+    return loadArticleResultSchema.nullable().parse(result);
   }
 
-  readStoredPdfById: Platform["readStoredPdfById"] = (signal, id) =>
-    decorate(invoke).with(abortable, { signal })("read_stored_pdf_by_id", {
-      id,
-    });
+  readStoredPdfById: Platform["readStoredPdfById"] = async (signal, id) => {
+    const result = await decorate(invoke).with(abortable, { signal })(
+      "read_stored_pdf_by_id",
+      { id }
+    );
+    return loadArticleResultSchema.nullable().parse(result);
+  };
 
   async loadArticle(
     signal: AbortSignal,
@@ -810,11 +825,12 @@ export class TauriPlatform implements Platform {
     signal.throwIfAborted();
     signal.addEventListener("abort", cancel, { once: true });
     try {
-      return await invoker<ArticleLoadResult>("load_article", {
+      const result = await invoker("load_article", {
         url,
         keepOpen: keepOpen ?? false,
         diagnosticId,
       });
+      return loadArticleResultSchema.parse(result);
     } finally {
       signal.removeEventListener("abort", cancel);
     }
@@ -835,7 +851,7 @@ export class TauriPlatform implements Platform {
       url,
     });
     if (result === null || result === undefined) return null;
-    return ArticleSchema.transform(toArticle).parse(result);
+    return ArticleSchema.parse(result);
   }
 
   async saveArticle(
@@ -861,7 +877,7 @@ export class TauriPlatform implements Platform {
       imageData,
     });
 
-    return ArticleSchema.transform(toArticle).parse(result);
+    return ArticleSchema.parse(result);
   }
 
   async listFavoriteEntries(signal: AbortSignal): Promise<Entry[]> {
@@ -891,7 +907,7 @@ export class TauriPlatform implements Platform {
 
   async setArticleTrashed(id: string, trashed: boolean): Promise<Article> {
     const result = await invoke("set_article_trashed", { id, trashed });
-    return ArticleSchema.transform(toArticle).parse(result);
+    return ArticleSchema.parse(result);
   }
 
   async emptyTrash(ids: string[]): Promise<string[]> {
@@ -903,7 +919,7 @@ export class TauriPlatform implements Platform {
       "read_article_scope",
       { id }
     );
-    return ArticleSchema.transform(toArticle).parse(result);
+    return ArticleSchema.parse(result);
   }
 
   async readArticleAuthors(signal: AbortSignal, id: string): Promise<string[]> {
@@ -920,7 +936,7 @@ export class TauriPlatform implements Platform {
       .with(logged, { logger, name: "read_entry" });
 
     const result = await invoker<unknown>("read_entry", { id });
-    return EntrySchema.transform(toEntry).parse(result);
+    return EntrySchema.parse(result);
   }
 
   async readArticle(
@@ -933,7 +949,7 @@ export class TauriPlatform implements Platform {
       .with(logged, { logger, name: "read_article" });
 
     const result = await invoker<unknown>("read_article", { diagnosticId, id });
-    return ArticleSchema.transform(toArticle).parse(result);
+    return ArticleSchema.parse(result);
   }
 
   async recoverEntryImages(
@@ -957,7 +973,7 @@ export class TauriPlatform implements Platform {
         recovery,
         diagnosticId,
       });
-      return ArticleSchema.transform(toArticle).parse(result);
+      return ArticleSchema.parse(result);
     } finally {
       signal.removeEventListener("abort", cancel);
     }
@@ -979,7 +995,7 @@ export class TauriPlatform implements Platform {
     return ReadEntryImagesSchema.parse(result);
   }
 
-  // `__kind` is minted on the way back by ArticleSchema.transform(toArticle)
+  // `__kind` is minted on the way back by ArticleSchema
   // below, so it's omitted from the input. Tactical fix — see TECH_DEBT.md
   // "Frontend type branding (`__kind`)".
   async createArticle(
@@ -1004,7 +1020,7 @@ export class TauriPlatform implements Platform {
       imageData,
     });
 
-    return ArticleSchema.transform(toArticle).parse(result);
+    return ArticleSchema.parse(result);
   }
 
   // Annotations ---------------------------------------------------------------
@@ -1026,7 +1042,7 @@ export class TauriPlatform implements Platform {
       note: annotation.content || null,
     });
 
-    return ArticleSchema.transform(toArticle).parse(result);
+    return ArticleSchema.parse(result);
   }
 
   async replaceAnnotation(
@@ -1050,7 +1066,7 @@ export class TauriPlatform implements Platform {
       ...(preserveNote && { preserveNote }),
     });
 
-    return ArticleSchema.transform(toArticle).parse(result);
+    return ArticleSchema.parse(result);
   }
 
   async setArticleNote(
@@ -1063,7 +1079,7 @@ export class TauriPlatform implements Platform {
       annotationId,
       note,
     });
-    return ArticleSchema.transform(toArticle).parse(result);
+    return ArticleSchema.parse(result);
   }
 
   async deleteAnnotation(
@@ -1078,7 +1094,7 @@ export class TauriPlatform implements Platform {
       articleId: annotation.reference,
       annotationId: annotation.id,
     });
-    return ArticleSchema.transform(toArticle).parse(result);
+    return ArticleSchema.parse(result);
   }
 
   // Topics --------------------------------------------------------------------
@@ -1096,7 +1112,7 @@ export class TauriPlatform implements Platform {
       summary: topic.summary ?? null,
       threshold: topic.threshold ?? null,
     });
-    return TopicSchema.transform(toTopic).parse(result);
+    return TopicSchema.parse(result);
   }
 
   async saveTopic(signal: AbortSignal, topic: Topic): Promise<Topic> {
@@ -1111,7 +1127,7 @@ export class TauriPlatform implements Platform {
       threshold: topic.threshold ?? null,
     });
 
-    return TopicSchema.transform(toTopic).parse(result);
+    return TopicSchema.parse(result);
   }
 
   async deleteTopic(
@@ -1134,7 +1150,7 @@ export class TauriPlatform implements Platform {
 
     const results = await invoker<unknown[]>(name);
 
-    return parseNativeItems(name, TopicSchema.transform(toTopic), results);
+    return parseNativeItems(name, TopicSchema, results);
   }
 
   async readTopic(signal: AbortSignal, id: string): Promise<Topic> {
@@ -1143,7 +1159,7 @@ export class TauriPlatform implements Platform {
       .with(logged, { logger, name: "read_topic" });
 
     const result = await invoker<unknown>("read_topic", { id });
-    return TopicSchema.transform(toTopic).parse(result);
+    return TopicSchema.parse(result);
   }
 
   async listSimilarTopics(signal: AbortSignal, id: string) {
@@ -1170,11 +1186,7 @@ export class TauriPlatform implements Platform {
       entityFilter: filter,
       sort,
     });
-    return parseNativeItems(
-      name,
-      ListEntitySchema.transform(toListEntity),
-      results
-    );
+    return parseNativeItems(name, ListEntitySchema, results);
   }
 
   // Bookmarks -----------------------------------------------------------------
@@ -1227,11 +1239,7 @@ export class TauriPlatform implements Platform {
       entityFilter,
     });
 
-    return parseNativeItems(
-      name,
-      AnyEmbeddedEntitySchema.transform(toAnyEmbeddedEntity),
-      results
-    );
+    return parseNativeItems(name, EmbeddedEntitySchema, results);
   }
 
   async queryByText(
@@ -1255,11 +1263,7 @@ export class TauriPlatform implements Platform {
       entityFilter,
     });
 
-    return parseNativeItems(
-      name,
-      AnyEmbeddedEntitySchema.transform(toAnyEmbeddedEntity),
-      results
-    );
+    return parseNativeItems(name, EmbeddedEntitySchema, results);
   }
 
   async searchSimilarTopics(
@@ -1272,9 +1276,7 @@ export class TauriPlatform implements Platform {
       title,
       summary,
     });
-    return results.map((result) =>
-      TopicSchema.transform(toTopic).parse(result)
-    );
+    return results.map((result) => TopicSchema.parse(result));
   }
 
   // Events --------------------------------------------------------------------
@@ -1288,51 +1290,33 @@ export class TauriPlatform implements Platform {
   onFeedsImported(
     callback: (outcome: ImportOutcome<Feed>) => void
   ): Promise<UnlistenFn> {
-    const name: AppEvent = "feeds:imported";
-    const listener = decorate((e: { payload: ImportOutcome<Feed> }) =>
-      callback(e.payload)
-    ).with(logged, { logger, name });
-    return listen<ImportOutcome<Feed>>(name, listener);
+    return listenPayload("feeds:imported", FeedImportOutcomeSchema, callback);
   }
 
   onFeedsExported(
     callback: (outcome: ExportOutcome) => void
   ): Promise<UnlistenFn> {
-    const name: AppEvent = "feeds:exported";
-    const listener = decorate((e: { payload: ExportOutcome }) =>
-      callback(e.payload)
-    ).with(logged, { logger, name });
-    return listen<ExportOutcome>(name, listener);
+    return listenPayload("feeds:exported", exportOutcomeSchema, callback);
   }
 
   onBookmarksImported(
     callback: (outcome: BookmarkImportOutcome) => void
   ): Promise<UnlistenFn> {
-    return listen<BookmarkImportOutcome>("bookmarks:imported", (e) =>
-      callback(e.payload)
+    return listenPayload(
+      "bookmarks:imported",
+      bookmarkImportOutcomeSchema,
+      callback
     );
   }
 
   onBookmarksExported(
     callback: (outcome: ExportOutcome) => void
   ): Promise<UnlistenFn> {
-    return listen<ExportOutcome>("bookmarks:exported", (e) =>
-      callback(e.payload)
-    );
+    return listenPayload("bookmarks:exported", exportOutcomeSchema, callback);
   }
 
   onFeedRefreshed(callback: (feed: Feed) => void): Promise<UnlistenFn> {
-    const name: DomainEvent = "feed:refreshed";
-    const listener = decorate((e) => {
-      const result = parseNativePayload(
-        name,
-        feedSchema.transform(toFeed),
-        e.payload
-      );
-      if (result.success) callback(result.data);
-    }).with(logged, { logger, name });
-
-    return listen<unknown>(name, listener);
+    return listenPayload("feed:refreshed", FeedSchema, callback);
   }
 
   onFeedsRefreshed(callback: () => void): Promise<UnlistenFn> {
@@ -1352,62 +1336,27 @@ export class TauriPlatform implements Platform {
   }
 
   onUnreadChanged(callback: (entries: Entry[]) => void): Promise<UnlistenFn> {
-    const name: DomainEvent = "unread:changed";
-    const listener = decorate((e) => {
-      const result = parseNativePayload(
-        name,
-        EntrySchema.transform(toEntry).array(),
-        e.payload
-      );
-      if (result.success) callback(result.data);
-    }).with(logged, { logger, name });
-
-    return listen<unknown>(name, listener);
+    return listenPayload("unread:changed", EntriesSchema, callback);
   }
 
   onBookmarkChanged(callback: (entry: Entry) => void): Promise<UnlistenFn> {
-    const name: DomainEvent = "bookmark:changed";
-    const listener = decorate((e) => {
-      const result = parseNativePayload(
-        name,
-        EntrySchema.transform(toEntry),
-        e.payload
-      );
-      if (result.success) callback(result.data);
-    }).with(logged, { logger, name });
-
-    return listen<unknown>(name, listener);
+    return listenPayload("bookmark:changed", EntrySchema, callback);
   }
 
   onAnnotationChanged(
     callback: (entity: ListEntity) => void
   ): Promise<UnlistenFn> {
-    const name: DomainEvent = "annotation:changed";
-    const listener = decorate((e) => {
-      const result = parseNativePayload(
-        name,
-        ListEntitySchema.transform(toListEntity),
-        e.payload
-      );
-      if (result.success) callback(result.data);
-    }).with(logged, { logger, name });
-
-    return listen<unknown>(name, listener);
+    return listenPayload("annotation:changed", ListEntitySchema, callback);
   }
 
   onAnnotationReplaced(
     callback: (replacement: { oldId: string; entity: ListEntity }) => void
   ): Promise<UnlistenFn> {
-    const name: DomainEvent = "annotation:replaced";
-    const listener = decorate((e) => {
-      const payload = parseNativePayload(
-        name,
-        AnnotationReplacementSchema,
-        e.payload
-      );
-      if (payload.success) callback(payload.data);
-    }).with(logged, { logger, name });
-    return listen<unknown>(name, listener);
+    return listenPayload(
+      "annotation:replaced",
+      AnnotationReplacementSchema,
+      callback
+    );
   }
 
   onAnnotationDeleted(callback: (id: string) => void): Promise<UnlistenFn> {
@@ -1419,16 +1368,7 @@ export class TauriPlatform implements Platform {
   }
 
   onFaviconChanged(callback: (article: Article) => void): Promise<UnlistenFn> {
-    const name: DomainEvent = "favicon:changed";
-    const listener = decorate((e) => {
-      const result = parseNativePayload(
-        name,
-        ArticleSchema.transform(toArticle),
-        e.payload
-      );
-      if (result.success) callback(result.data);
-    }).with(logged, { logger, name });
-    return listen<unknown>(name, listener);
+    return listenPayload("favicon:changed", ArticleSchema, callback);
   }
 
   onEmbeddingsChanged(callback: () => void): Promise<UnlistenFn> {
@@ -1458,7 +1398,7 @@ export class TauriPlatform implements Platform {
   async getFetchSettings(): Promise<FetchSettings> {
     const name = "get_fetch_settings";
     const invoker = decorate(invoke).with(logged, { logger, name });
-    return invoker<FetchSettings>(name);
+    return fetchSettingsSchema.parse(await invoker(name));
   }
 
   async setFetchSetting(change: FetchSettingChange): Promise<void> {
@@ -1498,11 +1438,7 @@ export class TauriPlatform implements Platform {
   }> {
     const name = "get_html_reader_prefs";
     const invoker = decorate(invoke).with(logged, { logger, name });
-    return invoker<{
-      fontFamily: string;
-      fontSize: number;
-      lineHeight: number;
-    }>(name);
+    return htmlReaderPrefsSchema.parse(await invoker(name));
   }
 
   async setHtmlReaderFontFamily(value: string): Promise<void> {
@@ -1529,15 +1465,11 @@ export class TauriPlatform implements Platform {
   onCollectionFilterSelected(
     callback: (value: CollectionFilter) => void
   ): Promise<UnlistenFn> {
-    const name: AppEvent = "menu:collection-filter";
-    return listen<unknown>(name, (event) => {
-      const result = parseNativePayload(
-        name,
-        CollectionFilterSchema,
-        event.payload
-      );
-      if (result.success) callback(result.data);
-    });
+    return listenPayload(
+      "menu:collection-filter",
+      collectionFilterSchema,
+      callback
+    );
   }
 
   async getShowSidebar(): Promise<boolean> {
@@ -1611,11 +1543,9 @@ export class TauriPlatform implements Platform {
   }
 
   onLoaderClosed(callback: (data: LoaderClosed) => void): Promise<UnlistenFn> {
-    const name: AppEvent = "loader:closed";
-    const listener = decorate((event: { payload: LoaderClosed }) =>
-      callback(event.payload)
-    ).with(logged, { logger, name });
-    return listen<LoaderClosed>(name, listener, { target: "main" });
+    return listenPayload("loader:closed", loaderClosedSchema, callback, {
+      target: "main",
+    });
   }
 
   onFind(callback: () => void): Promise<UnlistenFn> {
@@ -1754,15 +1684,15 @@ export class TauriPlatform implements Platform {
   async readTagStatus(signal: AbortSignal): Promise<TagSnapshot> {
     const result = await invoke("read_tag_status");
     signal.throwIfAborted();
-    return tagSnapshotSchema.parse(result);
+    return TagSnapshotSchema.parse(result);
   }
 
   async renameTag(id: string, name: string): Promise<TagSnapshot> {
-    return tagSnapshotSchema.parse(await invoke("rename_tag", { id, name }));
+    return TagSnapshotSchema.parse(await invoke("rename_tag", { id, name }));
   }
 
   async deleteTag(id: string, smartFolderIds: string[]): Promise<TagSnapshot> {
-    return tagSnapshotSchema.parse(
+    return TagSnapshotSchema.parse(
       await invoke("delete_tag", { id, smartFolderIds })
     );
   }
@@ -1773,7 +1703,7 @@ export class TauriPlatform implements Platform {
     losingId: string,
     smartFolderIds: string[]
   ): Promise<TagSnapshot> {
-    return tagSnapshotSchema.parse(
+    return TagSnapshotSchema.parse(
       await invoke("merge_tags", {
         sourceId,
         destinationId,
@@ -1829,12 +1759,12 @@ export class TauriPlatform implements Platform {
     callback: (snapshot: TagSnapshot) => void
   ): Promise<UnlistenFn> {
     return listen<unknown>("tags:changed" satisfies DomainEvent, (event) =>
-      callback(tagSnapshotSchema.parse(event.payload))
+      callback(TagSnapshotSchema.parse(event.payload))
     );
   }
 
   async createTag(name: string): Promise<Tag> {
-    return tagSchema.parse(await invoke("create_tag", { name }));
+    return TagSchema.parse(await invoke("create_tag", { name }));
   }
 
   async exportTaggedArticles(tagId: string): Promise<void> {
@@ -1844,14 +1774,14 @@ export class TauriPlatform implements Platform {
   onTagCreated(callback: (tag: Tag) => void): Promise<UnlistenFn> {
     const name: DomainEvent = "tag:created";
     return listen<unknown>(name, (event) =>
-      callback(tagSchema.parse(event.payload))
+      callback(TagSchema.parse(event.payload))
     );
   }
 
   async listFavorites(signal: AbortSignal): Promise<FavoriteNode[]> {
     const result = await invoke("list_favorites");
     signal.throwIfAborted();
-    return FavoritesSchema.parse(result).favorites;
+    return favoritesSchema.parse(result).favorites;
   }
 
   organizeFavorites(edit: FavoriteEdit): Promise<void> {
@@ -1873,13 +1803,16 @@ export class TauriPlatform implements Platform {
   async onFavoriteChanged(
     callback: (change: FavoriteChange) => void
   ): Promise<UnlistenFn> {
-    const stop = await listen<FavoriteChange>("favorite:changed", (event) =>
-      callback(event.payload)
+    const stop = await listenPayload(
+      "favorite:changed",
+      favoriteStatusChangeSchema,
+      callback
     );
     try {
-      const organized = await listen<FavoriteEdit>(
+      const organized = await listenPayload(
         "favorites:organized",
-        (event) => callback({ edit: event.payload })
+        favoriteEditSchema,
+        (edit) => callback({ edit })
       );
       return () => {
         stop();

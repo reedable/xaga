@@ -48,6 +48,7 @@ pub(super) fn faults()
 }
 
 #[derive(Debug, Default, Clone, serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct UpgradeReport {
     pub converted: usize,
     pub unchanged: usize,
@@ -2752,6 +2753,7 @@ mod annotation_tag_upgrade_tests {
 }
 
 #[derive(Debug, Clone, Copy, serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum UpgradePhase {
     BackingUp,
@@ -2761,7 +2763,9 @@ pub enum UpgradePhase {
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct UpgradeProgress {
+    #[cfg_attr(feature = "typescript", ts(inline))]
     pub phase: UpgradePhase,
     pub converted: usize,
     pub unchanged: usize,

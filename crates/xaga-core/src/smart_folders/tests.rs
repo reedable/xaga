@@ -620,7 +620,7 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
             Some(expected.parse().unwrap())
         );
         assert_eq!(
-            serde_json::to_value(&entry).unwrap()["effective_at"],
+            serde_json::to_value(&entry).unwrap()["effectiveAt"],
             expected
         );
     }

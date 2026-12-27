@@ -18,7 +18,7 @@ guards in `src/domain.ts` include:
 - `isEntry(entity) = isManagedEntity(entity) && entity.__kind === "entry" && typeof entity.url === "string"`
 - `isFeed(entity) = isManagedEntity(entity) && entity.__kind === "feed" && Array.isArray(entity.members)`
 
-The native-payload adapters (`toEntry`, `toFeed`, and `toAnyEmbeddedEntity`)
+The native-payload adapters (`toEntry`, `toFeed`, and `EmbeddedEntitySchema`)
 establish the kind as an object enters the UI domain model. Do not assign a new
 kind later merely to make an object pass a guard.
 

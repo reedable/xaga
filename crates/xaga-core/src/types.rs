@@ -1,9 +1,10 @@
 //! Derived types: query shapes + UI filter/sort + on-disk storage shapes. The domain model
 //! lives in `crate::domain`; this module re-exports it and adds the shapes built around it.
 
-use serde::{Serialize, Serializer, ser::SerializeStruct};
+use chrono::{DateTime, Utc};
+use serde::{Serialize, Serializer};
 
-use crate::domain::effective_at;
+use crate::domain::{EntryPayload, effective_at};
 
 pub use crate::domain::{
     Annotation, Article, ArticleView, COLOR_NAMES, Colorable, Countable, Document, Entity, Entry,
@@ -123,27 +124,52 @@ impl From<Entry> for ListEntity {
     }
 }
 
-/// The payload carries the date chosen by `effective_at`, not the times it chose from.
+/// What the UI receives for a [`ListEntity`]. It carries the date chosen by `effective_at`,
+/// not the times it chose from.
+#[derive(Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(rename = "ListEntity"))]
+#[serde(rename_all = "camelCase")]
+pub struct ListEntityPayload<'a> {
+    is_saved: bool,
+    tag_ids: &'a [String],
+    id: &'a str,
+    title: &'a str,
+    created_at: &'a str,
+    url: &'a str,
+    is_unread: bool,
+    is_favorite: bool,
+    /// The parent article ID. Only an annotation has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    reference: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    color: Option<&'a str>,
+    #[cfg_attr(feature = "typescript", ts(as = "Option<String>"))]
+    effective_at: Option<DateTime<Utc>>,
+}
+
+impl<'a> From<&'a ListEntity> for ListEntityPayload<'a> {
+    fn from(entity: &'a ListEntity) -> Self {
+        Self {
+            is_saved: entity.is_saved,
+            tag_ids: entity.tag_ids.as_deref().unwrap_or_default(),
+            id: &entity.id,
+            title: &entity.title,
+            created_at: &entity.created_at,
+            url: &entity.url,
+            is_unread: entity.is_unread,
+            is_favorite: entity.is_favorite,
+            reference: entity.reference.as_deref(),
+            color: entity.color.as_deref(),
+            effective_at: effective_at(entity),
+        }
+    }
+}
+
 impl Serialize for ListEntity {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let optional = usize::from(self.reference.is_some()) + usize::from(self.color.is_some());
-        let mut entity = serializer.serialize_struct("ListEntity", 9 + optional)?;
-        entity.serialize_field("is_saved", &self.is_saved)?;
-        entity.serialize_field("tag_ids", self.tag_ids.as_deref().unwrap_or_default())?;
-        entity.serialize_field("id", &self.id)?;
-        entity.serialize_field("title", &self.title)?;
-        entity.serialize_field("created_at", &self.created_at)?;
-        entity.serialize_field("url", &self.url)?;
-        entity.serialize_field("is_unread", &self.is_unread)?;
-        entity.serialize_field("is_favorite", &self.is_favorite)?;
-        if let Some(reference) = &self.reference {
-            entity.serialize_field("reference", reference)?;
-        }
-        if let Some(color) = &self.color {
-            entity.serialize_field("color", color)?;
-        }
-        entity.serialize_field("effective_at", &effective_at(self))?;
-        entity.end()
+        ListEntityPayload::from(self).serialize(serializer)
     }
 }
 
@@ -152,10 +178,18 @@ impl Serialize for ListEntity {
 /// Summary of a derived Collection, without a managed entity record or member list.
 /// The frontend maps `hostname` to `Site.id`; the native payload retains hostname naming.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct SiteSummary {
     pub hostname: String,
+    /// @minimum 0
+    /// @format int
     pub entry_count: usize,
+    /// @minimum 0
+    /// @format int
     pub unread_count: usize,
+    /// @minimum 0
+    /// @format int
     pub saved_count: usize,
 }
 
@@ -205,34 +239,37 @@ pub struct EmbeddedEntry {
     pub reference: String,
 }
 
+/// What the UI receives for an [`EmbeddedEntry`].
+#[derive(Serialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(ts_rs::TS),
+    ts(rename = "EmbeddedEntry")
+)]
+#[serde(rename_all = "camelCase")]
+pub struct EmbeddedEntryPayload<'a> {
+    #[serde(flatten)]
+    entry: EntryPayload<'a>,
+    kind: Kind,
+    similarity: f32,
+}
+
+impl<'a> From<&'a EmbeddedEntry> for EmbeddedEntryPayload<'a> {
+    fn from(embedded: &'a EmbeddedEntry) -> Self {
+        let parent = (!embedded.reference.is_empty()).then_some(embedded.reference.as_str());
+        let is_saved =
+            crate::saved::embedded_is_saved(embedded.kind, &embedded.entry, &embedded.reference);
+        Self {
+            entry: EntryPayload::new(&embedded.entry, parent, is_saved),
+            kind: embedded.kind,
+            similarity: embedded.similarity,
+        }
+    }
+}
+
 impl Serialize for EmbeddedEntry {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        struct Snapshot<'a>(&'a EmbeddedEntry);
-        impl Serialize for Snapshot<'_> {
-            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                let parent = (!self.0.reference.is_empty()).then_some(self.0.reference.as_str());
-                let saved =
-                    crate::saved::embedded_is_saved(self.0.kind, &self.0.entry, &self.0.reference);
-                self.0
-                    .entry
-                    .serialize_with_reference(serializer, parent, saved)
-            }
-        }
-
-        #[derive(Serialize)]
-        struct Fields<'a> {
-            #[serde(flatten)]
-            entry: Snapshot<'a>,
-            kind: Kind,
-            similarity: f32,
-        }
-
-        Fields {
-            entry: Snapshot(self),
-            kind: self.kind,
-            similarity: self.similarity,
-        }
-        .serialize(serializer)
+        EmbeddedEntryPayload::from(self).serialize(serializer)
     }
 }
 
@@ -277,6 +314,8 @@ impl std::ops::DerefMut for EmbeddedEntry {
 
 /// A `Topic` returned from an embedding similarity query, carrying its score + `kind`.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct EmbeddedTopic {
     #[serde(flatten)]
     pub topic: Topic,
@@ -286,6 +325,8 @@ pub struct EmbeddedTopic {
 
 /// A `Feed` returned from an embedding similarity query, carrying its score + `kind`.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct EmbeddedFeed {
     #[serde(flatten)]
     pub feed: Feed,

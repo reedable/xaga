@@ -334,9 +334,9 @@ export default function LibraryUpgradeControl({
             )}
           </div>
           {(upgrade.state === "failed" || upgrade.state === "succeeded") &&
-            upgrade.read_error && (
+            upgrade.readError && (
               <Alert severity="warning" className={css.UpgradeParagraph}>
-                {upgrade.read_error}
+                {upgrade.readError}
               </Alert>
             )}
           {error && (

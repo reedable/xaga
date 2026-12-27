@@ -41,9 +41,9 @@ Reassess native React Compiler rule parity before removing the JavaScript plugin
 
 ## Generated types
 
-Rust defines the event names, the error codes, and the payload types listed in
-`src-tauri/src/typescript.rs`. After changing one, run `npm run types:generate`
-and commit the result. A Rust test and `npm run test:scripts` fail when the
+Rust defines the event names, the error codes, and the type of every structured
+payload that a command or event sends to the UI. `src-tauri/src/typescript.rs`
+lists them. After changing one, run `npm run types:generate` and commit the result. A Rust test and `npm run test:scripts` fail when the
 generated files are stale.
 
 - `src/platform/generated/names.ts` holds the event names and error codes.
@@ -53,12 +53,22 @@ generated files are stale.
 
 To add a payload type, derive `ts_rs::TS` behind `xaga-core`'s `typescript` feature,
 send its fields in `camelCase`, and add its declaration and a sample to
-`typescript.rs`. Two cases need an attribute or a doc comment on the Rust field:
+`typescript.rs`. Parse the payload with its schema where the UI receives it.
+`src/platform/native/payloads.ts` holds the conversions that add what Rust does not
+send, such as `__kind`.
 
+Some types need more than the derive:
+
+- `ts-rs` reads fields and `serde` attributes, so it cannot read a handwritten
+  `Serialize`. Serialize through a payload struct that borrows the value, as
+  `EntryPayload` does for `Entry`.
 - A field that `serde` omits when empty needs `ts(optional)`. Without it, the schema
   rejects valid payloads.
-- A rule stricter than the Rust type uses a `ts-to-zod` tag, such as
-  `@format uuid-v4` or `@minLength 1`.
+- A field whose type is private to its module needs `ts(inline)`.
+- A map needs `ts(type = "Record<string, string>")`. `ts-to-zod` cannot read the
+  type that `ts-rs` writes for it, and generation fails.
+- A rule stricter than the Rust type uses a `ts-to-zod` tag in the field's doc
+  comment, such as `@format uuid-v4`, `@format int`, or `@minLength 1`.
 
 Only tests enable the `typescript` feature, so `ts-rs` is not compiled into the app.
 `ts-to-zod` writes the schemas and needs the TypeScript 5 compiler API. An npm

@@ -18,6 +18,8 @@ use crate::AppState;
 use crate::error::AppError;
 
 #[derive(Serialize, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "FeedImportResult"))]
 pub(crate) struct ImportResult {
     pub added: Vec<Feed>,
     pub skipped: Vec<String>,

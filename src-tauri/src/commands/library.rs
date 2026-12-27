@@ -347,7 +347,13 @@ pub async fn set_library(
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize)]
-#[serde(rename_all = "snake_case", tag = "state")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "LibraryUpgrade"))]
+#[serde(
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    tag = "state"
+)]
 pub(crate) enum UpgradeState {
     #[default]
     Idle,

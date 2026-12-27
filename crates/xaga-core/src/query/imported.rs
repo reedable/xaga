@@ -14,7 +14,13 @@ use crate::{
 
 /// An article in the Imported view, with the import that places it there.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct ImportedEntry {
+    #[cfg_attr(
+        feature = "typescript",
+        ts(as = "crate::domain::EntryPayload<'static>")
+    )]
     pub entry: Entry,
     pub imported_at: String,
 }

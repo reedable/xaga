@@ -8,9 +8,21 @@ const THRESHOLD_QUERY_MARGIN: f32 = 1e-3;
 
 /// A Topic the Inspector can display and select by identity.
 #[derive(serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct SimilarTopic {
     id: String,
     title: String,
+}
+
+#[cfg(feature = "typescript")]
+impl SimilarTopic {
+    /// One result, for the generated UI samples.
+    pub fn sample() -> Self {
+        Self {
+            id: "topic".into(),
+            title: "Topic".into(),
+        }
+    }
 }
 
 /// Returns all Topics at or above the threshold in similarity order.

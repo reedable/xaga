@@ -1,610 +1,253 @@
-import { ERROR_CODE, isAppError, type AppError } from "../errors";
+import { isAppError, type AppError } from "../errors";
 import { z } from "zod";
-import {
-  feedSchema,
-  tagSchema as generatedTagSchema,
-  tagSnapshotSchema as generatedTagSnapshotSchema,
-} from "./generated/schemas";
-import { COLLECTION_FILTERS } from "../../collectionFilter";
-import type { FavoriteNode } from "../../favorites";
+import * as generated from "./generated/schemas";
 import type {
-  ArticleDiagnostic,
-  ManagedEntity,
-  Feed,
-  Site,
-  Entry,
-  Topic,
   Annotation,
-  ListEntity,
   Article,
+  Entry,
+  Feed,
+  ListEntity,
+  PartialAnnotation,
+  Site,
+  Topic,
 } from "../../types";
 
-const ArticleDiagnosticOutcomeSchema = z.enum([
-  "started",
-  "succeeded",
-  "failed",
-  "warning",
-  "skipped",
-  "cancelled",
-]);
+// The payload shapes are generated from Rust. This module adds only what the UI
+// needs on top of them: `__kind`, `undefined` in place of null, and UI containers.
 
-export const ArticleDiagnosticSchema: z.ZodType<ArticleDiagnostic> = z.object({
-  id: z.string(),
-  startedAtMs: z.number(),
-  mode: z.string(),
-  outcome: ArticleDiagnosticOutcomeSchema.nullable(),
-  events: z.array(
-    z.object({
-      elapsedMs: z.number(),
-      source: z.string(),
-      step: z.string(),
-      outcome: ArticleDiagnosticOutcomeSchema,
-      code: z.string(),
-      detail: z.string(),
-      download: z
-        .object({
-          loaderLabel: z.string(),
-          sourceUrl: z.string(),
-          currentUrl: z.string().nullable(),
-          downloadUrl: z.string(),
-          destination: z.string().nullable(),
-          success: z.boolean().nullable(),
-        })
-        .optional(),
-    })
-  ),
-  droppedEvents: z.number(),
-});
+type NullsToUndefined<T> = {
+  [K in keyof T]: null extends T[K] ? Exclude<T[K], null> | undefined : T[K];
+};
 
-const ManagedEntitySchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  created_at: z.string(),
-  effective_at: z.string().nullable().optional(),
-  updated_at: z.string().nullable(),
-});
+const nullsToUndefined = <T extends object>(payload: T) =>
+  Object.fromEntries(
+    Object.entries(payload).map(([key, value]) => [key, value ?? undefined])
+  ) as NullsToUndefined<T>;
 
-const toManagedEntity = (
-  data: z.infer<typeof ManagedEntitySchema>
-): ManagedEntity => ({
-  id: data.id,
-  title: data.title,
-  createdAt: data.created_at,
-  ...(data.effective_at === undefined
-    ? {}
-    : { effectiveAt: data.effective_at }),
-  updatedAt: data.updated_at ?? undefined,
-});
-
-const ReferenceSchema = z.object({
-  __kind: z.enum(["entry", "annotation", "note"]),
-  id: z.string(),
-  articleId: z.string().optional(),
-});
-
-/** Add what only the UI knows to a generated Feed payload. */
-export const toFeed = ({
-  articleView,
-  summary,
-  updatedAt,
-  ...feed
-}: z.infer<typeof feedSchema>): Feed => ({
-  ...feed,
+const toFeed = (feed: z.infer<typeof generated.feedSchema>): Feed => ({
+  ...nullsToUndefined(feed),
   __kind: "feed",
-  articleView: articleView ?? undefined,
-  summary: summary ?? undefined,
-  updatedAt: updatedAt ?? undefined,
   members: [],
 });
+export const FeedSchema = generated.feedSchema.transform(toFeed);
 
-const collectionMatches = z
-  .array(z.object({ id: z.string(), count: z.number() }))
-  .transform(
-    (counts) => new Map(counts.map(({ id, count }) => [id, count] as const))
-  );
-
-export const LibraryMatchesSchema = z.object({
-  ids: z.array(z.string()).transform((ids) => new Set(ids)),
-  all: z.number(),
-  feeds: collectionMatches,
-  sites: collectionMatches,
-  topics: collectionMatches,
-  tags: collectionMatches,
-  smartFolders: collectionMatches,
-  history: z.array(z.number()),
+const toTopic = (topic: z.infer<typeof generated.topicSchema>): Topic => ({
+  ...nullsToUndefined(topic),
+  __kind: "topic",
 });
-
-export const EntrySchema = ManagedEntitySchema.extend({
-  reference: z.string().nullable().optional(),
-  tag_ids: z.array(z.string()).optional(),
-  is_saved: z.boolean(),
-  url: z.string(),
-  published_at: z.string().nullable(),
-  summary: z.string().nullable(),
-  is_unread: z.boolean(),
-  is_trashed: z.boolean().optional(),
-  is_favorite: z.boolean().optional(),
-  color: z.string().nullable().optional(),
-});
-
-// read_entry_images returns a positional array aligned with the requested refs:
-// a resolved `data:` URI, or null where the reference did not resolve.
-export const ReadEntryImagesSchema = z.array(z.string().nullable());
-
-export const AllEntitiesCountsSchema = z.object({
-  entry_count: z.number(),
-  unread_count: z.number(),
-  saved_count: z.number(),
-});
-
-const SiteSchema = z.object({
-  hostname: z.string(),
-  entry_count: z.number(),
-  unread_count: z.number(),
-  saved_count: z.number(),
-});
-
-const toSite = (data: z.infer<typeof SiteSchema>): Site => ({
-  __kind: "site",
-  id: data.hostname,
-  title: data.hostname,
-  entryCount: data.entry_count,
-  unreadCount: data.unread_count,
-  savedCount: data.saved_count,
-});
-
-export const toEntry = (data: z.infer<typeof EntrySchema>): Entry => {
-  return {
-    ...toManagedEntity(data),
-    __kind: "entry",
-    reference: data.reference,
-    ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
-    isSaved: data.is_saved,
-    url: data.url,
-    publishedAt: data.published_at ?? undefined,
-    summary: data.summary ?? undefined,
-    isUnread: data.is_unread,
-    ...(data.is_trashed ? { isTrashed: true } : {}),
-    isFavorite: data.is_favorite ?? false,
-    color: data.color ?? undefined,
-  };
-};
-
-export const TopicSchema = ManagedEntitySchema.extend({
-  summary: z.string().nullable().optional(),
-  threshold: z.number().nullable().optional(),
-  entry_count: z.number(),
-  unread_count: z.number(),
-  saved_count: z.number(),
-  count_pending: z.boolean().optional(),
-  is_favorite: z.boolean(),
-  members: z.array(ReferenceSchema).optional(),
-});
+export const TopicSchema = generated.topicSchema.transform(toTopic);
 
 export const SimilarTopicsSchema = z
-  .array(TopicSchema.pick({ id: true, title: true }))
+  .array(generated.similarTopicSchema)
   .nullable();
 
-export const toTopic = (data: z.infer<typeof TopicSchema>): Topic => ({
-  ...toManagedEntity(data),
-  __kind: "topic",
-  summary: data.summary ?? undefined,
-  threshold: data.threshold ?? undefined,
-  entryCount: data.entry_count,
-  unreadCount: data.unread_count,
-  savedCount: data.saved_count,
-  ...(data.count_pending && { countPending: true }),
-  isFavorite: data.is_favorite,
-  members: data.members ?? [],
+const toEntry = ({
+  tags: _tags,
+  reference,
+  isTrashed,
+  effectiveAt,
+  ...entry
+}: z.infer<typeof generated.entrySchema>): Entry => ({
+  ...nullsToUndefined(entry),
+  __kind: "entry",
+  // Null is a value here: a saved Entry without a resource.
+  reference,
+  effectiveAt,
+  ...(isTrashed && { isTrashed }),
 });
+export const EntrySchema = generated.entrySchema.transform(toEntry);
+export const EntriesSchema = z.array(EntrySchema);
 
-const AnnotationSchema = z.object({
-  is_saved: z.boolean(),
-  tag_ids: z.array(z.string()).optional(),
-  id: z.string(),
-  title: z.string(),
-  reference: z.string(),
-  text: z.array(z.string()),
-  occurrence: z.array(z.number()),
-  color: z.string(),
-  content: z.string(),
-  created_at: z.string(),
-});
-
-const toAnnotation = (data: z.infer<typeof AnnotationSchema>): Annotation => ({
+const toAnnotation = ({
+  tags: _tags,
+  ...annotation
+}: z.infer<typeof generated.savedAnnotationSchema>): Annotation => ({
+  ...annotation,
   __kind: "annotation",
-  isSaved: data.is_saved,
-  ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
-  id: data.id,
-  title: data.title,
-  reference: data.reference,
-  text: data.text,
-  occurrence: data.occurrence,
-  color: data.color,
-  content: data.content,
-  createdAt: data.created_at,
 });
 
-export const ListEntitySchema = z.object({
-  tag_ids: z.array(z.string()).optional(),
-  is_saved: z.boolean(),
-  effective_at: z.string().nullable().optional(),
-  id: z.string(),
-  title: z.string(),
-  created_at: z.string(),
-  url: z.string(),
-  is_unread: z.boolean(),
-  is_favorite: z.boolean().optional(),
-  reference: z.string().optional(),
-  color: z.string().optional(),
-});
+export const ArticleSchema = generated.articleSchema.transform(
+  ({ note, content, annotations, favicon, ...entry }): Article => ({
+    ...toEntry(entry),
+    note: note ?? undefined,
+    content,
+    annotations: annotations.map(toAnnotation),
+    favicon: favicon ?? undefined,
+  })
+);
 
-export const toListEntity = (
-  data: z.infer<typeof ListEntitySchema>
-): ListEntity =>
-  data.reference !== undefined
-    ? // annotation row -> PartialAnnotation
-      {
-        __kind: "annotation",
-        isSaved: data.is_saved,
-        id: data.id,
-        ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
-        reference: data.reference,
-        title: data.title,
-        color: data.color ?? "",
-        createdAt: data.created_at,
-        ...(data.effective_at === undefined
-          ? {}
-          : { effectiveAt: data.effective_at }),
-        url: data.url,
-      }
-    : // Entry rows carry no resource reference.
-      {
+const toListEntity = ({
+  reference,
+  color,
+  isUnread,
+  isFavorite,
+  ...entity
+}: z.infer<typeof generated.listEntitySchema>): ListEntity =>
+  reference === undefined
+    ? {
+        ...entity,
         __kind: "entry",
-        reference: undefined,
-        isSaved: data.is_saved,
-        id: data.id,
-        ...(data.tag_ids !== undefined && { tagIds: data.tag_ids }),
-        title: data.title,
-        createdAt: data.created_at,
-        ...(data.effective_at === undefined
-          ? {}
-          : { effectiveAt: data.effective_at }),
-        url: data.url,
-        isUnread: data.is_unread,
-        isFavorite: data.is_favorite ?? false,
-        color: data.color || undefined,
-      };
+        reference,
+        isUnread,
+        isFavorite,
+        color: color || undefined,
+      }
+    : { ...entity, __kind: "annotation", reference, color: color ?? "" };
+export const ListEntitySchema =
+  generated.listEntitySchema.transform(toListEntity);
+export const ListEntitiesSchema = z.array(ListEntitySchema);
 
-// Schema for annotation rows returned from embedding queries.
-// These carry only the fields stored in LanceDB — no text[] or occurrence[].
-// `url` is the row's `source` column (the parent article url), flattened from the
-// EmbeddedEntry `entry.url` by the Rust query path.
-const EmbeddedAnnotationResultSchema = z.object({
-  is_saved: z.boolean(),
-  id: z.string(),
-  title: z.string(),
-  created_at: z.string(),
-  updated_at: z.string().nullable().optional(),
-  color: z.string(),
-  reference: z.string(),
-  url: z.string(),
-  kind: z.string(), // the row brand (RowKind::as_str); "annotation" — used to dispatch below
-  similarity: z.number(),
-});
+export const AnnotationReplacementSchema =
+  generated.annotationReplacementSchema.extend({ entity: ListEntitySchema });
 
-const toEmbeddedAnnotationResult = (
-  data: z.infer<typeof EmbeddedAnnotationResultSchema>
-) => ({
-  __kind: "annotation" as const,
-  isSaved: data.is_saved,
-  id: data.id,
-  title: data.title,
-  createdAt: data.created_at,
-  updatedAt: data.updated_at ?? undefined,
-  color: data.color,
-  reference: data.reference,
-  url: data.url,
-  similarity: data.similarity,
-});
+export const SitesSchema = z.array(
+  generated.siteSummarySchema.transform(({ hostname, ...counts }): Site => ({
+    ...counts,
+    __kind: "site",
+    id: hostname,
+    title: hostname,
+  }))
+);
 
-export const ArticleSchema = EntrySchema.extend({
-  note: z.string().nullish(),
-  content: z.string(),
-  annotations: z.array(AnnotationSchema).default([]),
-  favicon: z.string().nullable().optional(),
-});
+/** An embedding result. Rust sends an annotation in the Entry shape, with its parent's
+ * ID and URL and no text or occurrence. */
+export const EmbeddedEntitySchema = z.discriminatedUnion("kind", [
+  generated.embeddedTopicSchema
+    .extend({ kind: z.literal("topic") })
+    .transform(({ kind: _kind, similarity, ...topic }) => ({
+      ...toTopic(topic),
+      similarity,
+    })),
+  generated.embeddedFeedSchema
+    .extend({ kind: z.literal("feed") })
+    .transform(({ kind: _kind, similarity, ...feed }) => ({
+      ...toFeed(feed),
+      similarity,
+    })),
+  generated.embeddedEntrySchema
+    .extend({ kind: z.literal("entry") })
+    .transform(({ kind: _kind, similarity, ...entry }) => ({
+      ...toEntry(entry),
+      similarity,
+    })),
+  generated.embeddedEntrySchema
+    .extend({
+      kind: z.literal("annotation"),
+      reference: z.string(),
+      color: z.string(),
+    })
+    .transform(
+      ({
+        kind,
+        id,
+        title,
+        reference,
+        color,
+        url,
+        isSaved,
+        createdAt,
+        updatedAt,
+        similarity,
+      }): PartialAnnotation & { updatedAt?: string; similarity: number } => ({
+        __kind: kind,
+        id,
+        title,
+        reference,
+        color,
+        url,
+        isSaved,
+        createdAt,
+        updatedAt: updatedAt ?? undefined,
+        similarity,
+      })
+    ),
+]);
 
-export const toArticle = (data: z.infer<typeof ArticleSchema>): Article => ({
-  ...toEntry(data),
-  note: data.note ?? undefined,
-  content: data.content,
-  annotations: data.annotations.map(toAnnotation),
-  favicon: data.favicon ?? undefined,
-});
-
-const EmbeddedSchema = z.object({
-  similarity: z.number(),
-});
-
-function toEmbedded(data: z.infer<typeof EmbeddedSchema>): {
-  similarity: number;
-} {
-  return { similarity: data.similarity };
-}
-
-// `kind` is the backend discriminator (RowKind::as_str); minted into `__kind` by
-// toEntry/toFeed at this boundary.
-const EmbeddedEntrySchema = EntrySchema.extend(EmbeddedSchema.shape).extend({
-  kind: z.string(),
-});
-const EmbeddedFeedSchema = feedSchema.extend(EmbeddedSchema.shape).extend({
-  kind: z.string(),
-});
-const EmbeddedTopicSchema = TopicSchema.extend(EmbeddedSchema.shape).extend({
-  kind: z.string(),
-});
-const EmbeddedEntitySchema = ManagedEntitySchema.extend(EmbeddedSchema.shape);
-// Detection order (each branch identified by brand AND shape together):
-// 1. Annotation: `kind === "annotation"`; shape guaranteed by the schema's required `reference`
-//    (Entry resource references use the same field name, so this requires the row kind)
-// 2. Feed: `kind === "feed"` (feed/entry share shape — only the brand separates them)
-// 3. Topic: `kind === "topic"` (a Topic has no url/is_unread/content — only the brand is reliable)
-// 4. Entry: has `is_unread` (topics don't — they have no url/is_unread fields)
-// 5. Generic ManagedEntity: fallback
-export const AnyEmbeddedEntitySchema = EmbeddedAnnotationResultSchema.or(
-  EmbeddedFeedSchema
-)
-  .or(EmbeddedEntrySchema)
-  .or(EmbeddedTopicSchema)
-  .or(EmbeddedEntitySchema);
-
-export const toAnyEmbeddedEntity = (
-  data: z.infer<typeof AnyEmbeddedEntitySchema>
-) => {
-  if ("kind" in data && data.kind === "annotation") {
-    return toEmbeddedAnnotationResult(
-      data as z.infer<typeof EmbeddedAnnotationResultSchema>
-    );
-  }
-  if ("kind" in data && data.kind === "feed") {
-    return {
-      ...toFeed(feedSchema.parse(data)),
-      ...toEmbedded(data as z.infer<typeof EmbeddedSchema>),
-    };
-  }
-  if ("kind" in data && data.kind === "topic") {
-    return {
-      ...toTopic(data as z.infer<typeof TopicSchema>),
-      ...toEmbedded(data as z.infer<typeof EmbeddedSchema>),
-    };
-  }
-  if ("is_unread" in data) {
-    return {
-      ...toEntry(data as z.infer<typeof EmbeddedEntrySchema>),
-      ...toEmbedded(data as z.infer<typeof EmbeddedSchema>),
-    };
-  }
-  return {
-    ...toManagedEntity(data as z.infer<typeof EmbeddedEntitySchema>),
-    ...toEmbedded(data as z.infer<typeof EmbeddedSchema>),
-  };
-};
-
-export const tagSchema = generatedTagSchema.transform(({ id, name }) => ({
+export const TagSchema = generated.tagSchema.transform(({ id, name }) => ({
   id,
   title: name,
   __kind: "tag" as const,
 }));
-export const tagSnapshotSchema = generatedTagSnapshotSchema.extend({
-  tags: z.array(tagSchema),
+export const TagSnapshotSchema = generated.tagSnapshotSchema.extend({
+  tags: z.array(TagSchema),
+});
+export const TagCountsSchema = z.array(generated.tagCountsSchema);
+
+const CollectionMatchesSchema = z
+  .array(generated.collectionMatchesSchema)
+  .transform((matches) => new Map(matches.map(({ id, count }) => [id, count])));
+export const LibraryMatchesSchema = generated.libraryMatchesSchema.extend({
+  ids: z.array(z.string()).transform((ids) => new Set(ids)),
+  feeds: CollectionMatchesSchema,
+  sites: CollectionMatchesSchema,
+  topics: CollectionMatchesSchema,
+  tags: CollectionMatchesSchema,
+  smartFolders: CollectionMatchesSchema,
 });
 
-const target = z.union([
-  z
-    .object({
-      type: z.enum([
-        "entry",
-        "feed",
-        "topic",
-        "smart-folder",
-        "history",
-        "tag",
-      ]),
-      id: z.string(),
-    })
-    .strict(),
-  z.object({ type: z.literal("site"), hostname: z.string() }).strict(),
-]);
-const node: z.ZodType<FavoriteNode> = z.lazy(() =>
-  z.union([
-    z
-      .object({
-        type: z.literal("group"),
-        id: z.string(),
-        title: z.string(),
-        children: z.array(node),
-      })
-      .strict(),
-    target,
-  ])
+export const AddedFeedSchema = generated.addedFeedSchema.extend({
+  feed: FeedSchema,
+  entries: EntriesSchema.optional(),
+});
+export const FeedRefreshOutcomeSchema =
+  generated.feedRefreshOutcomeSchema.extend({ feeds: z.array(FeedSchema) });
+export const FeedImportOutcomeSchema = generated.feedImportOutcomeSchema.extend(
+  {
+    result: generated.feedImportResultSchema
+      .extend({ added: z.array(FeedSchema) })
+      .nullable(),
+  }
 );
-
-export const FavoritesSchema = z.object({ favorites: z.array(node) }).strict();
-
-export const AnnotationReplacementSchema = z.object({
-  oldId: z.string(),
-  entity: ListEntitySchema.transform(toListEntity),
+export const EntryFailuresSchema = z.array(generated.entryFailureSchema);
+export const BookmarkResultSchema = generated.bookmarkResultSchema.extend({
+  entry: EntrySchema,
 });
 
-export const CollectionFilterSchema = z.enum(COLLECTION_FILTERS);
-export const TagIdsSchema = z.array(z.uuid({ version: "v4" }));
-export const CountSchema = z.number().int().nonnegative();
-const CountsSchema = z.object({
-  entryCount: CountSchema,
-  unreadCount: CountSchema,
-  savedCount: CountSchema,
-});
-export const HistoryCountsSchema = z.array(CountSchema);
-export const TagCountsSchema = z.array(CountsSchema.extend({ id: z.string() }));
-
-export const AddedFeedSchema = z.object({
-  feed: feedSchema.transform(toFeed),
-  entries: z.array(EntrySchema.transform(toEntry)).optional(),
-});
-
-export const FeedRefreshOutcomeSchema = z.object({
-  feeds: z.array(feedSchema.transform(toFeed)),
-  failures: z.array(
-    z.object({
-      id: z.string(),
-      title: z.string(),
-      code: z.enum(ERROR_CODE),
-      message: z.string(),
-    })
-  ),
-});
-export const DiagnosticIdSchema = z.string();
-export const EntryFailuresSchema = z.array(
-  z.object({
-    id: z.string(),
-    error: z.object({
-      code: z.string(),
-      message: z.string(),
-      detail: z.string(),
-    }),
-  })
-);
-
-export const EntriesSchema = z.array(EntrySchema.transform(toEntry));
-const ArticleViewSchema = z
-  .enum(["summary", "reader"])
-  .nullish()
-  .transform((value) => value ?? undefined);
 export const VisitedEntriesSchema = z.array(
-  z
-    .object({
-      entry: EntrySchema.transform(toEntry),
-      visited_at: z.string(),
-      article_view: ArticleViewSchema,
-    })
-    .transform(({ entry, visited_at, article_view }) => ({
-      entry,
-      visitedAt: visited_at,
-      articleView: article_view,
-    }))
+  generated.visitedEntrySchema
+    .extend({ entry: EntrySchema })
+    .transform(nullsToUndefined)
 );
 export const ImportedEntriesSchema = z.array(
-  z
-    .object({
-      entry: EntrySchema.transform(toEntry),
-      imported_at: z.string(),
-    })
-    .transform(({ entry, imported_at }) => ({
-      entry,
-      importedAt: imported_at,
-    }))
+  generated.importedEntrySchema.extend({ entry: EntrySchema })
 );
-export const ListEntitiesSchema = z.array(
-  ListEntitySchema.transform(toListEntity)
-);
+export const HistoryNavigationResultSchema =
+  generated.navigationResultSchema.transform(nullsToUndefined);
+export const SavedHistoryDestinationSchema =
+  generated.savedHistoryDestinationSchema.extend({
+    route: generated.historyDestinationSchema.transform(nullsToUndefined),
+  });
 
-export const SitesSchema = z.array(SiteSchema.transform(toSite));
+export const SmartFoldersSchema = z.array(generated.smartFolderSchema);
+export const SmartFolderEvaluationSchema =
+  generated.smartFolderEvaluationSchema.extend({
+    entities: ListEntitiesSchema,
+  });
+
+export const ErrorConsoleSnapshotSchema =
+  generated.errorConsoleSnapshotSchema.transform(({ groups, ...snapshot }) => ({
+    ...snapshot,
+    groups: groups.map(({ feedFailure, ...group }) => ({
+      ...group,
+      // The console keeps the code it was given, which may not be a known one.
+      feedFailure: feedFailure && {
+        ...feedFailure,
+        code: isAppError(feedFailure) ? feedFailure.code : "app:error",
+      },
+    })),
+  }));
 
 export function isNativeAppError(error: unknown): error is AppError {
-  return (
-    isAppError(error) &&
-    typeof error.message === "string" &&
-    typeof error.detail === "string" &&
-    (error.diagnosticId === undefined || typeof error.diagnosticId === "string")
-  );
+  // The common error shape, plus the optional Feed ID that only `add_feed` sends.
+  return generated.addFeedErrorSchema.safeParse(error).success;
 }
 
-export const BookmarkResultSchema = z.object({
-  entry: EntrySchema.transform(toEntry),
-  indexUpdated: z.boolean(),
-});
+// Values with no structure of their own, which Rust sends without a payload type.
 
-export const ErrorConsoleSnapshotSchema = z.object({
-  revision: z.number(),
-  selectedId: z.string().nullable(),
-  groups: z.array(
-    z.object({
-      id: z.string(),
-      code: z.string(),
-      operation: z.string().nullable(),
-      target: z.string().nullable(),
-      message: z.string(),
-      severity: z.enum(["error", "warning"]),
-      detail: z.string(),
-      diagnosticId: z.string().nullable(),
-      feedFailure: z
-        .object({
-          id: z.string(),
-          title: z.string(),
-          code: z.enum(ERROR_CODE).catch("app:error"),
-          message: z.string(),
-        })
-        .nullable(),
-      count: z.number(),
-      firstAt: z.number(),
-      lastAt: z.number(),
-      truncated: z.boolean(),
-    })
-  ),
-});
-
-const OptionalRouteId = z
-  .string()
-  .nullish()
-  .transform((value) => value ?? undefined);
-export const HistoryNavigationPositionSchema = z.object({
-  current: z.number().int().nonnegative(),
-  last: z.number().int().nonnegative(),
-});
-export const HistoryNavigationResultSchema =
-  HistoryNavigationPositionSchema.extend({
-    visitedAt: z
-      .string()
-      .nullish()
-      .transform((value) => value ?? undefined),
-  });
-export const SavedHistoryDestinationSchema = z.object({
-  index: z.number().int().positive(),
-  url: z.string().nullable(),
-  route: z.object({
-    entryId: OptionalRouteId,
-    annotationId: OptionalRouteId,
-    openingFeedId: OptionalRouteId,
-    collectionId: OptionalRouteId,
-    isFavorite: z
-      .boolean()
-      .nullish()
-      .transform((value) => value ?? undefined),
-    tagIds: z
-      .array(z.string())
-      .nullish()
-      .transform((value) => value ?? undefined),
-    articleView: ArticleViewSchema,
-    openedFromHistory: z.boolean(),
-  }),
-});
-export const SmartFolderSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  criteria: z.object({
-    topicIds: z.array(z.string()),
-    tagIds: z.array(z.string()),
-    topicMatch: z.enum(["all", "any"]),
-    tagMatch: z.enum(["all", "any"]),
-    readStatus: z.enum(["read", "unread"]).nullable(),
-    colors: z.array(z.string()),
-  }),
-});
-export const SmartFoldersSchema = z.array(SmartFolderSchema);
-export const SmartFolderEvaluationSchema = z.object({
-  entryCount: CountSchema,
-  unreadCount: CountSchema,
-  savedCount: CountSchema,
-  entities: ListEntitiesSchema,
-});
+// read_entry_images returns a positional array aligned with the requested refs:
+// a resolved `data:` URI, or null where the reference did not resolve.
+export const ReadEntryImagesSchema = z.array(z.string().nullable());
+export const TagIdsSchema = z.array(z.uuid({ version: "v4" }));
+export const CountSchema = z.number().int().nonnegative();
+export const HistoryCountsSchema = z.array(CountSchema);
+export const DiagnosticIdSchema = z.string();
