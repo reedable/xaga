@@ -39,7 +39,7 @@ control to switch to Article inspection. After a saved recolor replaces an Annot
 the old and new IDs so inspection follows the new Annotation; removing the
 inspected Annotation returns inspection to the parent Article. Navigation to a
 different Article or Annotation resets the drawer target to that navigation context.
-`articleScopeId` does not independently determine the target. Related uses the
+Whether the article was opened from Favorites (`isFavorite`) does not affect the target. Related uses the
 inspected entity's ID and retains its ranking and entity-selection navigation.
 Related lists Articles and Annotations only. Its query excludes Topic and Feed
 rows before applying the 12-result limit, so Related still shows 12 eligible
