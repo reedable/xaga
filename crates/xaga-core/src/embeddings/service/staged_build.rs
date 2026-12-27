@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use tokio::sync::oneshot;
 
 use super::*;
-use crate::embeddings::pipeline::{annotation_checksum, sync_feed_row};
+use crate::embeddings::pipeline::{annotation_checksum, upsert_feed_row};
 use crate::embeddings::row::{checksum, entry_embed_text, feed_embed_text};
 use crate::embeddings::{EmbeddingEntry, PendingRow};
 use crate::library_writer::LibraryWriter;
@@ -33,11 +33,11 @@ impl Index<'_> {
         let mut failed = false;
         let result = match kind {
             Kind::Topic => match read_saved_topic(library, id, &mut failed).await {
-                Some(topic) => sync_topic_row(&topic, self.db).await,
+                Some(topic) => upsert_topic_row(&topic, self.db).await,
                 None => Ok(()),
             },
             Kind::Feed => match read_saved_feed(library, id).await {
-                Ok(Some(feed)) => sync_feed_row(&feed, self.db).await,
+                Ok(Some(feed)) => upsert_feed_row(&feed, self.db).await,
                 Ok(None) => Ok(()),
                 Err(error) => Err(error),
             },
@@ -58,7 +58,7 @@ impl Index<'_> {
 
     /// Computes the vector of one row from its file as it is now. Returns whether the row no
     /// longer waits for a vector, which is also so when it is gone.
-    pub(super) async fn embed_pending<F, Fut>(
+    pub(super) async fn update_pending_vectors<F, Fut>(
         &self,
         pending: &PendingRow,
         embed: F,
@@ -69,7 +69,7 @@ impl Index<'_> {
     {
         let mut corrected = false;
         loop {
-            let Some(mut row) = self.db.get_entry(&pending.id).await? else {
+            let Some(mut row) = self.db.find_entry_by_id(&pending.id).await? else {
                 return Ok(true);
             };
             if row.vector.is_some() {
@@ -235,32 +235,32 @@ impl RowStage {
             Message::ContinueTagConversion { .. } | Message::DeleteTag { .. } => return None,
             Message::SetAnnotationTag(change) => touch(&change.entry_id),
             Message::SetEntryTag(change) => touch(&change.entry_id),
-            Message::SyncState { entity, .. } | Message::Delete { entity } => touch(&entity.id),
-            Message::SyncBookmark { id, .. }
-            | Message::SyncComment { id, .. }
+            Message::UpdateState { entity, .. } | Message::Delete { entity } => touch(&entity.id),
+            Message::ReconcileBookmark { id, .. }
+            | Message::ReconcileComment { id, .. }
             | Message::ReconcileArticleTrash { id, .. }
             | Message::UpsertSavedEntry { id }
             | Message::UpsertSavedTopic { id } => touch(id),
-            Message::SetFeedMembers { id, members } => {
+            Message::UpdateFeedMembers { id, members } => {
                 self.feed_changes
                     .insert(id.clone(), members.iter().cloned().collect());
             }
             Message::Upsert(payload) => touch(payload.id()),
             Message::UpsertBatch(payloads) => payloads.iter().for_each(|p| touch(p.id())),
-            Message::SyncStateBatch { ids, .. } | Message::DeleteBatch { ids } => {
+            Message::UpdateStateBatch { ids, .. } | Message::DeleteBatch { ids } => {
                 ids.iter().for_each(|id| touch(id));
             }
-            Message::SyncAnnotations { article } => touch(&article.meta.id),
+            Message::ReconcileAnnotations { article } => touch(&article.meta.id),
             // These add no rows, and change none that the scan has yet to send.
             Message::ReconcileFeedMembers { .. }
             | Message::ReconcileTopicMembers
-            | Message::Embed(_)
+            | Message::UpdateVector(_)
             | Message::Compact
-            | Message::EnsureIndexes
+            | Message::CreateMissingIndexes
             | Message::ConfirmRecovery { .. }
             | Message::StartVectors { .. }
             | Message::FinishRebuild { .. }
-            | Message::StartRecovery { .. } => {}
+            | Message::Recover { .. } => {}
         }
         Some(message)
     }
@@ -298,7 +298,7 @@ impl RowStage {
             }
         }
         let mut written = true;
-        if let Err(error) = index.db.add_batch(rows).await {
+        if let Err(error) = index.db.create_batch(rows).await {
             log::error!("index build: adding rows failed: {error}");
             written = false;
         }
@@ -355,7 +355,7 @@ impl RowStage {
         if !residue.to_delete.is_empty() && !touched.is_empty() {
             let mut kept: HashSet<String> = HashSet::new();
             for id in touched {
-                match index.db.get_annotation_meta_for_article(&id).await {
+                match index.db.filter_annotation_meta_by_article(&id).await {
                     Ok(annotations) => kept.extend(annotations.into_keys()),
                     Err(error) => {
                         log::error!("index build: reading annotations failed: {error}");
@@ -481,7 +481,7 @@ impl VectorStage {
             // membership current.
             Message::ReconcileTopicMembers,
             Message::Compact,
-            Message::EnsureIndexes,
+            Message::CreateMissingIndexes,
             Message::FinishRebuild { complete },
         ] {
             senders.enqueue(Tier::Maintenance, message);

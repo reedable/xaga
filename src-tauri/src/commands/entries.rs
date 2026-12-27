@@ -59,7 +59,7 @@ pub async fn mark_entry_read(
     }
     state.enqueue(
         Tier::Interactive,
-        Message::SyncState {
+        Message::UpdateState {
             entity: EntityRef::new(id, Kind::Entry),
             state: StatePatch {
                 is_unread: Some(false),
@@ -96,7 +96,7 @@ pub async fn mark_entries_read(
     .await
 }
 
-/// Saves every Entry, then syncs the index one batch at a time. Saving does not
+/// Saves every Entry, then updates the index one batch at a time. Saving does not
 /// wait for the index, and the index queue holds at most one of these batches.
 /// `publish` announces saved Entries when document indexing is off.
 async fn mark_read(
@@ -151,7 +151,7 @@ async fn mark_read(
     };
     let index = async {
         while let Ok(ids) = saved.recv_async().await {
-            state.sync_saved_states(ids).await;
+            state.update_saved_states(ids).await;
         }
     };
     let (failures, ()) = tokio::join!(save, index);
@@ -178,7 +178,7 @@ pub async fn mark_entry_unread(
     }
     state.enqueue(
         Tier::Interactive,
-        Message::SyncState {
+        Message::UpdateState {
             entity: EntityRef::new(id, Kind::Entry),
             state: StatePatch {
                 is_unread: Some(true),

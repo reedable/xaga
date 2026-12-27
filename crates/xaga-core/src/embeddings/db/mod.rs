@@ -124,7 +124,7 @@ pub struct EmbeddingEntry {
     /// from older caches. A missing or null column reads as empty.
     pub entities: Vec<String>,
     /// For Entry rows: the Feeds whose `.atom` lists the Entry, as Feed IDs. Feed
-    /// membership is owned by the `.atom` files; see [`EmbeddingsDb::set_feed_members`].
+    /// membership is owned by the `.atom` files; see [`EmbeddingsDb::update_feed_members`].
     pub feeds: Vec<String>,
     /// For Feed rows: what the Feed list needs beside the other columns. `None` until a
     /// Feed write or recovery fills it.
@@ -162,7 +162,7 @@ pub struct EmbeddingsDb {
     /// Whether the table has `is_saved`; see [`EmbeddingsDb::saved`].
     has_saved_column: bool,
     /// Set on a writer handle owned by a running library writer; see
-    /// [`EmbeddingsDb::guard_mutations`].
+    /// [`EmbeddingsDb::set_mutation_ownership`].
     ownership: Option<crate::library_writer::Ownership>,
     /// The loaded Topics that rows written through this handle are scored against;
     /// `None` until loaded. Shared by the handle's clones.

@@ -165,7 +165,7 @@ mod tests {
             };
             rows.push(EmbeddingEntry::from_topic(&topic, embedding));
         }
-        db.add_batch(rows).await.unwrap();
+        db.create_batch(rows).await.unwrap();
 
         let topics = super::list_similar_topics(&db, "article", 0.0)
             .await
@@ -213,14 +213,14 @@ mod tests {
         };
         let db = EmbeddingsDb::open_writer(dir, &lock).await.unwrap();
         // Orthogonal vectors have cosine similarity exactly 0.0, the saved threshold.
-        db.add_batch(vec![EmbeddingEntry::from_topic(
+        db.create_batch(vec![EmbeddingEntry::from_topic(
             &topic,
             Some(vector(1.0, 0.0)),
         )])
         .await
         .unwrap();
         db.load_library_topics(dir).await.unwrap();
-        db.add_batch(vec![
+        db.create_batch(vec![
             EmbeddingEntry::from_article(&article("exact").await, Some(vector(0.0, 1.0)), vec![]),
             EmbeddingEntry::from_article(&article("below").await, Some(vector(-0.1, 1.0)), vec![]),
             EmbeddingEntry::from_article(&article("close").await, Some(vector(1.0, 0.1)), vec![]),

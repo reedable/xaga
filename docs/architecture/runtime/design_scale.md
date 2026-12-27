@@ -833,7 +833,7 @@ cache.
 
 The `mark_all_read_at_design_scale` fixture marks 2,000 of 2,000,000 index rows
 read, and makes single status changes on other Entries while that runs. It
-compares one `SyncState` job per Entry, which the UI's earlier per-Entry commands
+compares one `UpdateState` job per Entry, which the UI's earlier per-Entry commands
 produced, with the save and index steps of `mark_entries_read` at three batch
 sizes.
 

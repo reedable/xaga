@@ -146,10 +146,10 @@ async fn build_fixture(dir: &Path, scale: Scale) {
     let db = EmbeddingsDb::open(dir).await.unwrap();
     for start in (0..scale.rows).step_by(BATCH) {
         let batch = (start..(start + BATCH).min(scale.rows)).map(|i| fixture_row(i, scale));
-        db.add_batch(batch.collect()).await.unwrap();
+        db.create_batch(batch.collect()).await.unwrap();
     }
     index_feeds(dir, &db).await;
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
 }
 
 async fn index_feeds(dir: &Path, db: &EmbeddingsDb) {
@@ -158,7 +158,7 @@ async fn index_feeds(dir: &Path, db: &EmbeddingsDb) {
     let rows = feeds
         .iter()
         .map(|feed| EmbeddingEntry::from_feed(feed, None));
-    db.add_batch(rows.collect()).await.unwrap();
+    db.create_batch(rows.collect()).await.unwrap();
 }
 
 /// Counts the rows matching `matching` for each ID in the list `column`, in one pass
@@ -326,7 +326,10 @@ async fn collection_counts_at_design_scale() {
             for round in 0..rounds {
                 if changed {
                     let row = article_id(round * 10 + 1);
-                    other.set_article_trash(&row, round % 2 == 0).await.unwrap();
+                    other
+                        .update_article_trash(&row, round % 2 == 0)
+                        .await
+                        .unwrap();
                 }
                 let started = Instant::now();
                 reader.reload().await.unwrap();

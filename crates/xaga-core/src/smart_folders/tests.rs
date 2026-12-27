@@ -52,7 +52,7 @@ async fn index_entry(dir: &Path, db: &EmbeddingsDb, id: &str, vector: Vec<f32>) 
     crate::tags::CachedResolver::new(dir)
         .project_entity_tags(&mut article.meta, &mut article.annotations)
         .await;
-    crate::embeddings::sync_entry_row(
+    crate::embeddings::reconcile_entry(
         &article,
         db,
         &flume::unbounded().0,
@@ -64,7 +64,7 @@ async fn index_entry(dir: &Path, db: &EmbeddingsDb, id: &str, vector: Vec<f32>) 
     let rows = std::iter::once(id.to_owned())
         .chain(article.annotations.iter().map(|note| note.id.clone()));
     for row_id in rows {
-        let mut row = db.get_entry(&row_id).await.unwrap().unwrap();
+        let mut row = db.find_entry_by_id(&row_id).await.unwrap().unwrap();
         row.vector = Some(vector.clone());
         db.upsert(row).await.unwrap();
     }
@@ -793,11 +793,11 @@ async fn saved_count_at_design_scale() {
         read_saved += usize::from(article_saved && !article.is_unread);
         batch.push(article);
         if batch.len() >= 25_000 {
-            db.add_batch(std::mem::take(&mut batch)).await.unwrap();
+            db.create_batch(std::mem::take(&mut batch)).await.unwrap();
         }
     }
-    db.add_batch(batch).await.unwrap();
-    db.ensure_indexes().await.unwrap();
+    db.create_batch(batch).await.unwrap();
+    db.create_missing_indexes().await.unwrap();
     eprintln!(
         "Loaded {} rows and indexes in {:?}",
         db.count().await.unwrap(),
@@ -821,7 +821,7 @@ async fn saved_count_at_design_scale() {
         .await
         .unwrap();
     let derived = started.elapsed();
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
     eprintln!(
         "Derived is_saved in {derived:?}, indexed after {:?}",
         started.elapsed()

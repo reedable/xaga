@@ -474,7 +474,7 @@ mod tests {
             count_pending: false,
             members: vec![],
         };
-        xaga_core::embeddings::sync_topic_row(&topic, &db)
+        xaga_core::embeddings::upsert_topic_row(&topic, &db)
             .await
             .unwrap();
     }

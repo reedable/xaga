@@ -103,11 +103,11 @@ async fn build_index(dir: &Path, scale: Scale) {
     let db = EmbeddingsDb::open(dir).await.unwrap();
     for start in (0..scale.rows).step_by(BATCH) {
         let rows = start..(start + BATCH).min(scale.rows);
-        db.add_batch(rows.map(|row| scale.row(row)).collect())
+        db.create_batch(rows.map(|row| scale.row(row)).collect())
             .await
             .unwrap();
     }
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
 }
 
 /// Writes the visited articles' files and three visits to each, over the last 300 days.

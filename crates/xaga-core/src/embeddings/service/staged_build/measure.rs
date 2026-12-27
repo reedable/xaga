@@ -66,7 +66,7 @@ pub(crate) async fn vectors(db: &EmbeddingsDb, writer: &LibraryWriter, count: us
         reads += started.elapsed();
         let started = Instant::now();
         let vector = async |_, _| Ok(vec![0.5; 384]);
-        assert!(index.embed_pending(&row, vector).await.unwrap());
+        assert!(index.update_pending_vectors(&row, vector).await.unwrap());
         writes += started.elapsed();
         stage.record(row.kind, true);
         done += 1;

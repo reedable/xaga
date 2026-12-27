@@ -113,7 +113,7 @@ async fn shutdown_library(state: &AppState, restart: bool) -> ShutdownReason {
         match service {
             Some(service) => {
                 if restart {
-                    service.request_restart();
+                    service.set_restart_requested();
                 }
                 service.shutdown().await
             }

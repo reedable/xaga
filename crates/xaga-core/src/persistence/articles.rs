@@ -393,7 +393,7 @@ pub(crate) async fn add_annotation(
 /// frontmatter write, so no crash point exists where the annotation is deleted but not yet
 /// re-created. A color change is modeled as delete/create (color is part of the annotation's
 /// identity): the id-set change is what makes a crash-stranded color change visible to the
-/// membership diffs in recovery and `sync_entry_row`, which a same-id update would slip past.
+/// membership diffs in recovery and `reconcile_entry`, which a same-id update would slip past.
 /// `created_at` carries over from the old annotation — the highlight is the same selection.
 /// Returns the updated [`Article`].
 pub(crate) async fn replace_annotation(
@@ -1739,7 +1739,7 @@ mod annotation_tag_index_tests {
         let article = read_article(dir.path(), "parent").await.unwrap();
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        crate::embeddings::pipeline::sync_entry_row(
+        crate::embeddings::pipeline::reconcile_entry(
             &article,
             &db,
             &events,
@@ -1749,7 +1749,7 @@ mod annotation_tag_index_tests {
         .await
         .unwrap();
         for id in ["parent", "first", "second"] {
-            let mut row = db.get_entry(id).await.unwrap().unwrap();
+            let mut row = db.find_entry_by_id(id).await.unwrap().unwrap();
             row.vector = Some(vec![0.5; 384]);
             db.upsert(row).await.unwrap();
         }
@@ -1758,7 +1758,7 @@ mod annotation_tag_index_tests {
             .await
             .unwrap();
         struct Sink(Vec<(Article, Vec<String>, crate::tags::AnnotationTagIds)>);
-        impl crate::recovery::RepairSink for Sink {
+        impl crate::recovery::CorrectionSink for Sink {
             fn topic(&mut self, _: crate::types::Topic) {}
             fn entry(&mut self, _: crate::types::Entry) {}
             fn article(
@@ -1771,18 +1771,13 @@ mod annotation_tag_index_tests {
             }
         }
         let mut sink = Sink(Vec::new());
-        crate::recovery::embeddings::repair_entity_embeddings(
-            dir.path(),
-            &db,
-            &mut sink,
-            Some(&writer),
-        )
-        .await
-        .unwrap();
+        crate::recovery::embeddings::scan_library(dir.path(), &db, &mut sink, Some(&writer))
+            .await
+            .unwrap();
         assert_eq!(sink.0.len(), 1);
         let (current, tags, ids) = &sink.0[0];
         assert_eq!(ids["first"], vec![tag.id.clone()]);
-        crate::embeddings::pipeline::sync_entry_row_with_tag_changes(
+        crate::embeddings::pipeline::reconcile_entry_with_tag_changes(
             current,
             &db,
             &events,
@@ -1794,11 +1789,11 @@ mod annotation_tag_index_tests {
         )
         .await
         .unwrap();
-        let row = db.get_entry("first").await.unwrap().unwrap();
+        let row = db.find_entry_by_id("first").await.unwrap().unwrap();
         assert_eq!(row.tags, vec![tag.id]);
         assert_eq!(row.vector, Some(vec![0.5; 384]));
         assert!(
-            db.get_entry("second")
+            db.find_entry_by_id("second")
                 .await
                 .unwrap()
                 .unwrap()
@@ -1806,14 +1801,9 @@ mod annotation_tag_index_tests {
                 .is_empty()
         );
         let mut settled = Sink(Vec::new());
-        crate::recovery::embeddings::repair_entity_embeddings(
-            dir.path(),
-            &db,
-            &mut settled,
-            Some(&writer),
-        )
-        .await
-        .unwrap();
+        crate::recovery::embeddings::scan_library(dir.path(), &db, &mut settled, Some(&writer))
+            .await
+            .unwrap();
         assert!(settled.0.is_empty());
         writer.shutdown().await;
     }
@@ -1849,7 +1839,7 @@ mod annotation_tag_index_tests {
             row.tags = tags[&a.id].clone();
             rows.push(row);
         }
-        db.add_batch(rows).await.unwrap();
+        db.create_batch(rows).await.unwrap();
         let snapshot =
             crate::tags::merge::begin(&writer, &db, research.id.clone(), work.id.clone(), None)
                 .await
@@ -1859,7 +1849,7 @@ mod annotation_tag_index_tests {
         let current = read_article(dir.path(), "parent").await.unwrap();
         assert!(current.annotations.iter().all(|a| a.tags == vec!["Work"]));
         for id in ["first", "second"] {
-            let row = db.get_entry(id).await.unwrap().unwrap();
+            let row = db.find_entry_by_id(id).await.unwrap().unwrap();
             assert_eq!(row.tags, vec![survivor.clone()]);
             assert_eq!(row.vector, Some(vec![0.5; 384]));
             assert_eq!(row.topics, vec!["topic"]);
@@ -1897,7 +1887,7 @@ mod annotation_tag_index_tests {
             row.tags = ids[&a.id].clone();
             rows.push(row);
         }
-        db.add_batch(rows).await.unwrap();
+        db.create_batch(rows).await.unwrap();
         assert_eq!(
             db.tag_entry_id_batch(&tag.id, None, 1024).await.unwrap(),
             vec!["parent"]

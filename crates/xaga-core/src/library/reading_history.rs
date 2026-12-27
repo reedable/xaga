@@ -691,7 +691,7 @@ mod tests {
         .map(|(name, color, is_unread, is_trashed)| {
             (article_id(name), color, is_unread, is_trashed)
         });
-        db.add_batch(
+        db.create_batch(
             articles
                 .iter()
                 .map(|(id, color, is_unread, is_trashed)| {
@@ -798,7 +798,7 @@ mod tests {
 
         let db = EmbeddingsDb::open(library).await.unwrap();
         for base in (0..ROWS).step_by(25_000) {
-            db.add_batch(
+            db.create_batch(
                 (base..base + 25_000)
                     .map(|i| index_row(&id(i), false, if i % 40 == 0 { "blue" } else { "" }, false))
                     .collect(),
@@ -806,7 +806,7 @@ mod tests {
             .await
             .unwrap();
         }
-        db.ensure_indexes().await.unwrap();
+        db.create_missing_indexes().await.unwrap();
         println!(
             "history_counts fixture rows={ROWS} visited={visited} records={records} bytes={}",
             history.len()

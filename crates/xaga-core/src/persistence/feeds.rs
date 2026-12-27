@@ -1103,7 +1103,7 @@ mod tests {
         note.is_unread = true;
         note.feeds = vec!["second".into()];
         let db = EmbeddingsDb::open(library).await.unwrap();
-        db.add_batch(vec![
+        db.create_batch(vec![
             unread,
             colored,
             tagged,
@@ -1162,20 +1162,20 @@ mod tests {
         // One article without recorded Feeds is enough to need the files, though it is
         // neither unread nor Saved.
         let ids = |names: &[&str]| names.iter().map(|name| article(name)).collect::<Vec<_>>();
-        db.set_feed_members("first", &ids(&["unread", "colored", "tagged"]))
+        db.update_feed_members("first", &ids(&["unread", "colored", "tagged"]))
             .await
             .unwrap();
-        db.set_feed_members("second", &ids(&["unread", "annotated"]))
+        db.update_feed_members("second", &ids(&["unread", "annotated"]))
             .await
             .unwrap();
         assert_eq!(file_counts(&db).await, expected);
 
         // An article in Trash without recorded Feeds is not.
-        db.set_feed_members("first", &ids(&["unread", "colored", "tagged", "plain"]))
+        db.update_feed_members("first", &ids(&["unread", "colored", "tagged", "plain"]))
             .await
             .unwrap();
         assert_eq!(index_counts(&db).await, expected);
-        db.set_feed_members("second", &ids(&["unread", "annotated", "trashed"]))
+        db.update_feed_members("second", &ids(&["unread", "annotated", "trashed"]))
             .await
             .unwrap();
         assert_eq!(index_counts(&db).await, expected);
@@ -1239,12 +1239,12 @@ mod tests {
         let rows = feeds
             .iter()
             .map(|feed| EmbeddingEntry::from_feed(feed, None));
-        db.add_batch(rows.collect()).await.unwrap();
+        db.create_batch(rows.collect()).await.unwrap();
         let [indexed, parsed] = both_lists(library, &db).await;
         assert_eq!(indexed, parsed);
 
         // Only the index has this title, so the list shows it while the file is unchanged.
-        let mut kept = db.get_entry("kept").await.unwrap().unwrap();
+        let mut kept = db.find_entry_by_id("kept").await.unwrap().unwrap();
         kept.title = "From the index".into();
         db.upsert(kept).await.unwrap();
         let titles = |feeds: &serde_json::Value| {
@@ -1876,8 +1876,8 @@ mod tests {
         let db = EmbeddingsDb::open(library).await.unwrap();
         let mut row = index_row(created[0].id.clone(), crate::types::Kind::Entry);
         row.is_unread = true;
-        db.add_batch(vec![row]).await.unwrap();
-        db.set_feed_members(&feed.id, &members).await.unwrap();
+        db.create_batch(vec![row]).await.unwrap();
+        db.update_feed_members(&feed.id, &members).await.unwrap();
         let counts = db.count_feeds().await.unwrap().unwrap();
         assert_eq!(counts["feed"].unread, 1);
     }

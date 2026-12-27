@@ -55,18 +55,24 @@ async fn version(db: &EmbeddingsDb) -> u64 {
 async fn clones_share_one_version_and_a_started_read_keeps_its_own() {
     let dir = tempfile::tempdir().unwrap();
     let service = EmbeddingsDb::open(dir.path()).await.unwrap();
-    service.add_batch((0..10).map(row).collect()).await.unwrap();
+    service
+        .create_batch((0..10).map(row).collect())
+        .await
+        .unwrap();
     let reader = service.clone();
     let other = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
 
     let started = reader.table.query().execute().await.unwrap();
-    other.add_batch((10..15).map(row).collect()).await.unwrap();
+    other
+        .create_batch((10..15).map(row).collect())
+        .await
+        .unwrap();
     assert_eq!(service.count().await.unwrap(), 10);
     reader.reload().await.unwrap();
     assert_eq!(version(&service).await, version(&other).await);
     assert_eq!(service.count().await.unwrap(), 15);
 
-    service.add_batch(vec![row(15)]).await.unwrap();
+    service.create_batch(vec![row(15)]).await.unwrap();
     assert_eq!(reader.count().await.unwrap(), 16);
 
     let batches: Vec<RecordBatch> = started.try_collect().await.unwrap();
@@ -91,7 +97,7 @@ async fn add_fragments(service: &EmbeddingsDb) {
     let rows = service.count().await.unwrap();
     for start in (rows..rows + 400).step_by(100) {
         let batch = (start..start + 100).map(row).collect();
-        service.add_batch(batch).await.unwrap();
+        service.create_batch(batch).await.unwrap();
     }
 }
 
@@ -112,7 +118,7 @@ async fn a_started_read_keeps_its_files_for_one_compaction() {
         service.compact().await.unwrap();
         assert_eq!(read_rows(first).await.unwrap(), rows);
 
-        service.add_batch(vec![row(rows)]).await.unwrap();
+        service.create_batch(vec![row(rows)]).await.unwrap();
         service.compact().await.unwrap();
         let error = read_rows(second).await.unwrap_err();
         assert!(error.to_string().contains("ot found"), "{error}");
@@ -137,7 +143,7 @@ async fn a_read_of_a_replaced_version_runs_once_more() {
                 if run == 0 || repeat_fails {
                     for _ in 0..2 {
                         let rows = service.count().await?;
-                        service.add_batch(vec![row(rows)]).await?;
+                        service.create_batch(vec![row(rows)]).await?;
                         service.compact().await?;
                     }
                 }
@@ -186,7 +192,7 @@ async fn the_first_compaction_deletes_versions_from_before_the_index_was_opened(
     };
     assert_eq!(kept().await, opened);
 
-    service.add_batch(vec![row(400)]).await.unwrap();
+    service.create_batch(vec![row(400)]).await.unwrap();
     service.compact().await.unwrap();
     assert_eq!(kept().await, compacted);
 }
@@ -306,7 +312,7 @@ async fn read_until(
             (_, 3) => ("unread ids", db.unread_ids().await.map(drop)),
             (_, 4) => ("saved list", read_in_stages(&db, &mut seen).await),
             _ => {
-                let found = db.get_entry(&ids[round / 6 % REPLACED]).await;
+                let found = db.find_entry_by_id(&ids[round / 6 % REPLACED]).await;
                 seen.lookups += 1;
                 seen.missing += usize::from(matches!(found, Ok(None)));
                 ("lookup", found.map(drop))
@@ -342,10 +348,10 @@ async fn write_until(
             let unread = job % 4 == 0;
             (
                 "write: state batch",
-                db.set_unread_batch(changed, unread).await,
+                db.update_unread_batch(changed, unread).await,
             )
         } else {
-            let entry = db.get_entry(&ids[job / 2 % REPLACED]).await;
+            let entry = db.find_entry_by_id(&ids[job / 2 % REPLACED]).await;
             let result = match entry {
                 Ok(entry) => {
                     db.upsert(entry.expect("only this task replaces rows"))
@@ -514,7 +520,7 @@ async fn spike_first_list_during_startup_compaction() {
         let db = EmbeddingsDb::open(fixture.path()).await.unwrap();
         let ids: Vec<String> = db.unread_ids().await.unwrap().into_iter().collect();
         for id in ids.iter().take(changed) {
-            let entry = db.get_entry(id).await.unwrap().unwrap();
+            let entry = db.find_entry_by_id(id).await.unwrap().unwrap();
             db.upsert(entry).await.unwrap();
         }
         drop(db);

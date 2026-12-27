@@ -686,12 +686,12 @@ async fn record_comments(
                 Err(error) => log::warn!("comment of an article was not recorded: {error}"),
             }
             if commented.len() == CACHE_BATCH_SIZE {
-                db.set_comment_batch(&commented, true).await?;
+                db.update_comment_batch(&commented, true).await?;
                 recorded += commented.len();
                 commented.clear();
             }
         }
-        db.set_comment_batch(&commented, true).await?;
+        db.update_comment_batch(&commented, true).await?;
         Ok::<_, Error>(recorded + commented.len())
     }
     .await;
@@ -1412,7 +1412,7 @@ mod tests {
                 vec![],
             ));
         }
-        db.add_batch(rows).await.unwrap();
+        db.create_batch(rows).await.unwrap();
         db.drop_column("has_comment").await;
         drop(db);
 
@@ -1426,7 +1426,7 @@ mod tests {
         );
         assert!(db.saved_ids().await.unwrap().contains("commented"));
         assert!(!db.saved_ids().await.unwrap().contains("plain"));
-        let row = db.get_entry("commented").await.unwrap().unwrap();
+        let row = db.find_entry_by_id("commented").await.unwrap().unwrap();
         assert!(row.vector.is_some());
         assert_eq!(
             fs::read_to_string(commented).unwrap(),
@@ -1954,7 +1954,7 @@ custom:
         let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
         let (tx, _) = flume::unbounded::<Entry>();
         let (annotation_tx, _) = flume::unbounded::<ListEntity>();
-        crate::embeddings::sync_entry_row(
+        crate::embeddings::reconcile_entry(
             &article,
             &db,
             &flume::unbounded().0,
@@ -1966,7 +1966,7 @@ custom:
         seed(dir.path(), "read-entry", "color: blue\nnote: Mine");
         let mut read_article = read_article(dir.path(), "read-entry").await.unwrap();
         read_article.annotations.clear();
-        crate::embeddings::sync_entry_row(
+        crate::embeddings::reconcile_entry(
             &read_article,
             &db,
             &flume::unbounded().0,
@@ -2063,8 +2063,8 @@ custom:
                 .iter()
                 .all(|index| !index.columns.iter().any(|column| column == "is_bookmarked"))
         );
-        let row = db.get_entry("entry").await.unwrap().unwrap();
-        let read_row = db.get_entry("read-entry").await.unwrap().unwrap();
+        let row = db.find_entry_by_id("entry").await.unwrap().unwrap();
+        let read_row = db.find_entry_by_id("read-entry").await.unwrap().unwrap();
         assert!(!read_row.is_unread && !read_row.color.is_empty() && read_row.has_comment);
         assert!(read_row.tags.is_empty());
         assert!(row.is_unread && !row.color.is_empty() && row.is_favorite);
@@ -2081,7 +2081,7 @@ custom:
         assert_eq!(row.topics, vec!["topic"]);
         assert_eq!(row.entities, vec!["note"]);
         assert_eq!(row.vector, Some(vec![0.1; 384]));
-        let annotation = db.get_entry("note").await.unwrap().unwrap();
+        let annotation = db.find_entry_by_id("note").await.unwrap().unwrap();
         assert_eq!(annotation.title, "selection");
         assert_eq!(annotation.reference, "entry");
         assert_eq!(annotation.color, "yellow");
@@ -2121,7 +2121,7 @@ custom:
             let before_row = EmbeddingsDb::open_readonly(dir.path())
                 .await
                 .unwrap()
-                .get_entry("000000000000")
+                .find_entry_by_id("000000000000")
                 .await
                 .unwrap()
                 .unwrap();
@@ -2197,7 +2197,7 @@ custom:
                     .matches_version(library::LibraryVersion::new(0, 17))
             );
             let db = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
-            let row = db.get_entry("000000000000").await.unwrap().unwrap();
+            let row = db.find_entry_by_id("000000000000").await.unwrap().unwrap();
             assert!(row.is_unread);
             assert_eq!(row.color, "blue");
             assert_eq!(row.title, before_row.title);
@@ -2364,7 +2364,7 @@ custom:
         let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        crate::embeddings::sync_entry_row(
+        crate::embeddings::reconcile_entry(
             &article,
             &db,
             &events,
@@ -2407,7 +2407,7 @@ custom:
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert_eq!(crate::tags::Tags::read(dir.path()).await.unwrap(), first);
         db.reload().await.unwrap();
-        let row = db.get_entry("entry").await.unwrap().unwrap();
+        let row = db.find_entry_by_id("entry").await.unwrap().unwrap();
         assert_eq!(
             row.tags,
             first
@@ -2484,7 +2484,11 @@ custom:
         let research = tags.tags.iter().find(|t| t.name == "Research").unwrap();
         for i in [0, 1023, 1024, 1026] {
             let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
-            let row = db.get_entry(&format!("{i:012x}")).await.unwrap().unwrap();
+            let row = db
+                .find_entry_by_id(&format!("{i:012x}"))
+                .await
+                .unwrap()
+                .unwrap();
             assert_eq!(
                 row.tags,
                 tags.resolver()

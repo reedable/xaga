@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use super::embeddings::repair_startup_embeddings;
+use super::embeddings::scan_library_at_startup;
 use super::*;
 use crate::embeddings::service::staged_build::measure;
 use crate::embeddings::{EmbeddingEntry, EmbeddingsDb};
@@ -151,7 +151,7 @@ struct DropSink {
     records: usize,
 }
 
-impl RepairSink for DropSink {
+impl CorrectionSink for DropSink {
     fn topic(&mut self, _: Topic) {
         self.records += 1;
     }
@@ -177,7 +177,7 @@ impl EmbeddedSink {
     }
 }
 
-impl RepairSink for EmbeddedSink {
+impl CorrectionSink for EmbeddedSink {
     fn topic(&mut self, topic: Topic) {
         self.send(EmbeddingEntry::from_topic(&topic, Some(vec![0.5; 384])));
     }
@@ -204,11 +204,11 @@ async fn write_rows(db: EmbeddingsDb, rows: flume::Receiver<EmbeddingEntry>, siz
     while let Ok(row) = rows.recv_async().await {
         batch.push(row);
         if batch.len() == size {
-            db.add_batch(std::mem::take(&mut batch)).await.unwrap();
+            db.create_batch(std::mem::take(&mut batch)).await.unwrap();
         }
     }
     if !batch.is_empty() {
-        db.add_batch(batch).await.unwrap();
+        db.create_batch(batch).await.unwrap();
     }
 }
 
@@ -221,7 +221,7 @@ fn time_unchanged_scans(dir: &Path, db: &EmbeddingsDb, writer: &LibraryWriter) {
         let mut sink = DropSink::default();
         let started = Instant::now();
         let residue = runtime
-            .block_on(repair_startup_embeddings(dir, db, &mut sink, writer))
+            .block_on(scan_library_at_startup(dir, db, &mut sink, writer))
             .unwrap();
         println!("unchanged_s={:.2}", started.elapsed().as_secs_f64());
         assert!(residue.complete && residue.to_delete.is_empty());
@@ -247,7 +247,7 @@ async fn fresh_recovery_memory_at_design_scale() {
 
     let writer = LibraryWriter::start(dir.clone(), crate::library::acquire_lock(&dir).unwrap());
     if step != "vectors" {
-        EmbeddingsDb::destroy(&dir, &writer.lock()).unwrap();
+        EmbeddingsDb::delete_index_directory(&dir, &writer.lock()).unwrap();
     }
     let db = EmbeddingsDb::open_writer(&dir, &writer.lock())
         .await
@@ -268,7 +268,7 @@ async fn fresh_recovery_memory_at_design_scale() {
         }
         "walk" => {
             let mut sink = DropSink::default();
-            let residue = repair_startup_embeddings(&dir, &db, &mut sink, &writer)
+            let residue = scan_library_at_startup(&dir, &db, &mut sink, &writer)
                 .await
                 .unwrap();
             assert!(residue.complete);
@@ -282,7 +282,7 @@ async fn fresh_recovery_memory_at_design_scale() {
                 rows: sender,
                 records: 0,
             };
-            let residue = repair_startup_embeddings(&dir, &db, &mut sink, &writer)
+            let residue = scan_library_at_startup(&dir, &db, &mut sink, &writer)
                 .await
                 .unwrap();
             assert!(residue.complete);

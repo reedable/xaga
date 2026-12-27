@@ -1,7 +1,7 @@
-//! The diff stage: walk the filesystem, compare against the index, and drive the repair. Each entity
-//! that needs embedding is streamed to the caller's `RepairSink`; the post-walk residue (feed embeds
+//! The diff stage: walk the filesystem, compare against the index, and stream the corrections. Each entity
+//! that differs is streamed to the caller's `CorrectionSink`; the post-walk residue (feed embeds
 //! + deletes) is returned. Writable recovery first resumes durable tag conversions, then
-//! delegates source reads to persistence and streams ordinary repairs through the sink.
+//! delegates source reads to persistence and streams ordinary corrections through the sink.
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -18,7 +18,7 @@ use crate::md::md_to_topic;
 use crate::persistence::walk::for_each_md_with_writer;
 use crate::types::{Article, Feed, Kind};
 
-use super::{RepairResidue, RepairSink};
+use super::{CorrectionSink, ScanResidue};
 
 /// Entry files that recovery reads at once. Reading more was no faster when they were not
 /// in the file cache. See docs/architecture/runtime/design_scale.md.
@@ -27,31 +27,31 @@ const ENTRY_READS: usize = 4;
 /// Walks Topics and both Entry locations, comparing each against LanceDB and streaming records
 /// that need reconciliation to `sink` (Topics first).
 /// Returns the residue that can only be computed after the full walk: feed embeds and deletes.
-pub(crate) async fn repair_entity_embeddings<S: RepairSink>(
+pub(crate) async fn scan_library<S: CorrectionSink>(
     library_dir: &Path,
     db: &EmbeddingsDb,
     sink: &mut S,
     writer: Option<&crate::library_writer::LibraryWriter>,
-) -> Result<RepairResidue, EmbeddingsError> {
-    repair_embeddings(library_dir, db, sink, writer, false).await
+) -> Result<ScanResidue, EmbeddingsError> {
+    scan_library_with(library_dir, db, sink, writer, false).await
 }
 
-pub(super) async fn repair_startup_embeddings<S: RepairSink>(
+pub(super) async fn scan_library_at_startup<S: CorrectionSink>(
     library_dir: &Path,
     db: &EmbeddingsDb,
     sink: &mut S,
     writer: &crate::library_writer::LibraryWriter,
-) -> Result<RepairResidue, EmbeddingsError> {
-    repair_embeddings(library_dir, db, sink, Some(writer), true).await
+) -> Result<ScanResidue, EmbeddingsError> {
+    scan_library_with(library_dir, db, sink, Some(writer), true).await
 }
 
-async fn repair_embeddings<S: RepairSink>(
+async fn scan_library_with<S: CorrectionSink>(
     library_dir: &Path,
     db: &EmbeddingsDb,
     sink: &mut S,
     writer: Option<&crate::library_writer::LibraryWriter>,
     clean_favicons: bool,
-) -> Result<RepairResidue, EmbeddingsError> {
+) -> Result<ScanResidue, EmbeddingsError> {
     let staged = sink.staged().is_some();
     // Finishing a Tag change writes index rows and finds its files through them, so the service
     // does it after a staged scan has filled the index.
@@ -86,7 +86,7 @@ async fn repair_embeddings<S: RepairSink>(
     // The annotation rows need reconciling when the entry's recorded annotation membership
     // differs from the `.md`'s annotation set, OR when any annotation row's content diverged:
     // row absent, stored checksum ≠ the `.md`'s (a crash-stranded note edit), or vector still
-    // pending (crash between row sync and embed). All diffed against `db_meta` (already loaded)
+    // pending (crash between the row write and the vector update). All diffed against `db_meta` (already loaded)
     // — no per-entry query. Recovery reconciles the checksum of every row it knows about;
     // there is no reason not to (the universal-backstop contract, crash_consistency.md).
     let annotations_differ = |article: &Article| -> bool {
@@ -228,7 +228,7 @@ async fn repair_embeddings<S: RepairSink>(
             continue;
         }
         // A shadowed companion still owns its resource references, but should
-        // not be repaired or used as the indexed Entry.
+        // not be corrected or used as the indexed Entry.
         if is_trashed && selected && fs_ids.contains(&crate::util::entity_id(&path)) {
             entries_outcome = WalkOutcome::Unreadable;
             favicon_scan.set(None);
@@ -322,7 +322,8 @@ async fn repair_embeddings<S: RepairSink>(
             )
             .any(|id| db_meta.contains_key(id) && trashed_ids.contains(id) != is_trashed);
         if trash_differs && !staged {
-            db.set_article_trash(&article.meta.id, is_trashed).await?;
+            db.update_article_trash(&article.meta.id, is_trashed)
+                .await?;
         }
         let needs_row = needs_embedding(&article.meta.id, &article_checksum);
         let state_differs = db_meta.get(&article.meta.id).is_some_and(
@@ -417,7 +418,7 @@ async fn repair_embeddings<S: RepairSink>(
         Vec::new()
     };
 
-    Ok(RepairResidue {
+    Ok(ScanResidue {
         to_embed_feeds: feeds.differing,
         feed_members: feeds.members,
         to_delete,
@@ -501,7 +502,7 @@ mod tests {
     struct CollectingSink {
         articles: Vec<String>,
     }
-    impl RepairSink for CollectingSink {
+    impl CorrectionSink for CollectingSink {
         fn topic(&mut self, _topic: Topic) {}
         fn entry(&mut self, entry: crate::types::Entry) {
             self.articles.push(entry.id);
@@ -579,9 +580,7 @@ mod tests {
 
         let db = EmbeddingsDb::open(library).await.unwrap();
         let mut sink = CollectingSink { articles: vec![] };
-        repair_entity_embeddings(library, &db, &mut sink, None)
-            .await
-            .unwrap();
+        scan_library(library, &db, &mut sink, None).await.unwrap();
         assert!(icon("orphan").is_file());
 
         let writer = crate::library_writer::LibraryWriter::start(
@@ -590,7 +589,7 @@ mod tests {
         );
         // A skipped companion still makes the reference scan incomplete if it cannot be read.
         fs::write(&shadowed, [0xff]).unwrap();
-        repair_startup_embeddings(library, &db, &mut sink, &writer)
+        scan_library_at_startup(library, &db, &mut sink, &writer)
             .await
             .unwrap();
         assert!(icon("orphan").is_file());
@@ -598,7 +597,7 @@ mod tests {
 
         fs::write(&shadowed, document("first", Some("COMPANION"))).unwrap();
         sink.articles.clear();
-        repair_startup_embeddings(library, &db, &mut sink, &writer)
+        scan_library_at_startup(library, &db, &mut sink, &writer)
             .await
             .unwrap();
         assert!(!icon("orphan").exists());
@@ -612,7 +611,7 @@ mod tests {
     #[tokio::test]
     async fn recovery_records_which_articles_have_a_comment() {
         struct Entries(Vec<crate::types::Entry>);
-        impl RepairSink for Entries {
+        impl CorrectionSink for Entries {
             fn topic(&mut self, _: crate::types::Topic) {}
             fn entry(&mut self, entry: crate::types::Entry) {
                 self.0.push(entry);
@@ -642,15 +641,13 @@ mod tests {
         let (events, _changes) = flume::unbounded();
         let unread = flume::unbounded().0;
         let annotation = flume::unbounded().0;
-        let repair = async |db: &EmbeddingsDb| {
+        let scan = async |db: &EmbeddingsDb| {
             let mut found = Entries(vec![]);
-            repair_entity_embeddings(library, db, &mut found, None)
-                .await
-                .unwrap();
+            scan_library(library, db, &mut found, None).await.unwrap();
             for entry in &found.0 {
-                let mut row = db.get_entry(&entry.id).await.unwrap();
+                let mut row = db.find_entry_by_id(&entry.id).await.unwrap();
                 if row.is_none() {
-                    crate::embeddings::pipeline::sync_snapshot_row(
+                    crate::embeddings::pipeline::reconcile_snapshot(
                         entry.into(),
                         db,
                         &unread,
@@ -662,9 +659,9 @@ mod tests {
                     )
                     .await
                     .unwrap();
-                    row = db.get_entry(&entry.id).await.unwrap();
+                    row = db.find_entry_by_id(&entry.id).await.unwrap();
                 } else {
-                    crate::embeddings::pipeline::sync_entry_rows(
+                    crate::embeddings::pipeline::reconcile_entries(
                         &[entry.into()],
                         db,
                         &unread,
@@ -675,7 +672,11 @@ mod tests {
                     .unwrap();
                 }
                 // A complete row has a vector, so only its state can differ.
-                let mut row = db.get_entry(&row.unwrap().id).await.unwrap().unwrap();
+                let mut row = db
+                    .find_entry_by_id(&row.unwrap().id)
+                    .await
+                    .unwrap()
+                    .unwrap();
                 row.vector = Some(vec![0.5; 384]);
                 db.upsert(row).await.unwrap();
             }
@@ -687,22 +688,22 @@ mod tests {
 
         // A rebuilt index has the record.
         let db = EmbeddingsDb::open(library).await.unwrap();
-        assert_eq!(repair(&db).await, ["commented", "plain"]);
+        assert_eq!(scan(&db).await, ["commented", "plain"]);
         assert_eq!(db.saved_ids().await.unwrap(), commented("commented"));
 
         // An index from before the record gains it, by correcting only the commented article.
         db.drop_column("has_comment").await;
         let db = EmbeddingsDb::open(library).await.unwrap();
-        assert_eq!(repair(&db).await, ["commented"]);
+        assert_eq!(scan(&db).await, ["commented"]);
         assert_eq!(db.commented_ids().await.unwrap(), commented("commented"));
-        assert!(repair(&db).await.is_empty());
+        assert!(scan(&db).await.is_empty());
 
         // Comments changed outside Xaga.
         document("commented", "");
         document("plain", "note: Added\n");
-        assert_eq!(repair(&db).await, ["commented", "plain"]);
+        assert_eq!(scan(&db).await, ["commented", "plain"]);
         assert_eq!(db.saved_ids().await.unwrap(), commented("plain"));
-        assert!(repair(&db).await.is_empty());
+        assert!(scan(&db).await.is_empty());
     }
 
     #[tokio::test]
@@ -738,7 +739,7 @@ mod tests {
         db.upsert(row).await.unwrap();
 
         let mut sink = CollectingSink { articles: vec![] };
-        let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+        let residue = scan_library(dir.path(), &db, &mut sink, None)
             .await
             .unwrap();
         assert_eq!(residue.to_embed_feeds.len(), 1);
@@ -746,7 +747,7 @@ mod tests {
         assert_eq!(row.created_at, feed.created_at);
         assert_eq!(Some(row.updated_at.as_str()), feed.updated_at.as_deref());
         db.upsert(row).await.unwrap();
-        let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+        let residue = scan_library(dir.path(), &db, &mut sink, None)
             .await
             .unwrap();
         assert!(residue.to_embed_feeds.is_empty());
@@ -761,20 +762,20 @@ mod tests {
                 let xml = std::fs::read_to_string(&path).unwrap();
                 std::fs::write(&path, xml.replace("</feed>", entry)).unwrap();
             }
-            let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+            let residue = scan_library(dir.path(), &db, &mut sink, None)
                 .await
                 .unwrap();
             let [outdated] = &residue.to_embed_feeds[..] else {
                 panic!("the Feed's details must be corrected")
             };
             assert_eq!(outdated.entry_count, usize::from(edited));
-            crate::embeddings::pipeline::sync_feed_row(outdated, &db)
+            crate::embeddings::pipeline::upsert_feed_row(outdated, &db)
                 .await
                 .unwrap();
-            let row = db.get_entry("feed").await.unwrap().unwrap();
+            let row = db.find_entry_by_id("feed").await.unwrap().unwrap();
             assert_eq!(row.feed_details, feed_details(outdated));
             assert!(row.vector.is_some());
-            let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+            let residue = scan_library(dir.path(), &db, &mut sink, None)
                 .await
                 .unwrap();
             assert!(residue.to_embed_feeds.is_empty());
@@ -820,7 +821,7 @@ mod tests {
 
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
         let mut sink = CollectingSink { articles: vec![] };
-        let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+        let residue = scan_library(dir.path(), &db, &mut sink, None)
             .await
             .unwrap();
         let members = residue.feed_members.unwrap();
@@ -894,9 +895,7 @@ mod tests {
 
         let db = EmbeddingsDb::open(library).await.unwrap();
         let mut sink = CollectingSink { articles: vec![] };
-        let residue = repair_entity_embeddings(library, &db, &mut sink, None)
-            .await
-            .unwrap();
+        let residue = scan_library(library, &db, &mut sink, None).await.unwrap();
         assert_eq!(sink.articles, ["valid"]);
         assert_eq!(residue.to_embed_feeds.len(), 1);
         assert_eq!(residue.to_embed_feeds[0].id, "valid");
@@ -1001,7 +1000,7 @@ mod tests {
             );
             db.upsert(row).await.unwrap();
             let mut sink = CollectingSink { articles: vec![] };
-            let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+            let residue = scan_library(dir.path(), &db, &mut sink, None)
                 .await
                 .unwrap();
             assert!(residue.to_delete.is_empty());
@@ -1009,7 +1008,7 @@ mod tests {
             assert!(sink.articles.is_empty());
             assert_eq!(std::fs::read_to_string(&path).unwrap(), raw);
             std::fs::remove_file(&path).unwrap();
-            let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+            let residue = scan_library(dir.path(), &db, &mut sink, None)
                 .await
                 .unwrap();
             assert_eq!(residue.to_delete, vec!["absent"]);
@@ -1057,7 +1056,7 @@ mod tests {
         );
         let db = EmbeddingsDb::open(library).await.unwrap();
         let mut sink = CollectingSink { articles: vec![] };
-        let residue = repair_startup_embeddings(library, &db, &mut sink, &writer)
+        let residue = scan_library_at_startup(library, &db, &mut sink, &writer)
             .await
             .unwrap();
         assert_eq!(sink.articles, listed);
@@ -1108,7 +1107,7 @@ mod tests {
             );
             let db = EmbeddingsDb::open(library).await.unwrap();
             let mut sink = CollectingSink { articles: vec![] };
-            let residue = repair_startup_embeddings(library, &db, &mut sink, &writer)
+            let residue = scan_library_at_startup(library, &db, &mut sink, &writer)
                 .await
                 .unwrap();
             assert!(!residue.complete, "{name}");
@@ -1165,7 +1164,7 @@ mod tests {
         std::fs::write(path(ENTRY_READS), [0xff]).unwrap();
 
         let mut sink = CollectingSink { articles: vec![] };
-        let residue = repair_startup_embeddings(library, &db, &mut sink, &writer)
+        let residue = scan_library_at_startup(library, &db, &mut sink, &writer)
             .await
             .unwrap();
         assert_eq!(sink.articles.len(), FILES - 1);
@@ -1174,7 +1173,7 @@ mod tests {
         assert!(favicon.is_file());
 
         std::fs::write(path(ENTRY_READS), saved).unwrap();
-        let residue = repair_startup_embeddings(library, &db, &mut sink, &writer)
+        let residue = scan_library_at_startup(library, &db, &mut sink, &writer)
             .await
             .unwrap();
         assert!(residue.complete);
@@ -1232,7 +1231,7 @@ mod tests {
             .unwrap();
 
         let mut sink = CollectingSink { articles: vec![] };
-        let residue = repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+        let residue = scan_library(dir.path(), &db, &mut sink, None)
             .await
             .unwrap();
         assert_eq!(residue.to_delete, vec!["deleted"]);
@@ -1268,7 +1267,7 @@ mod tests {
         ] {
             std::fs::write(&path, document(&imported)).unwrap();
             let mut sink = CollectingSink { articles: vec![] };
-            repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+            scan_library(dir.path(), &db, &mut sink, None)
                 .await
                 .unwrap();
             assert_eq!(sink.articles, ["entry"]);
@@ -1276,7 +1275,7 @@ mod tests {
             let (unread, _) = flume::unbounded();
             let (bookmarked, _) = flume::unbounded();
             let (annotations, _) = flume::unbounded();
-            crate::embeddings::pipeline::sync_entry_row(
+            crate::embeddings::pipeline::reconcile_entry(
                 &article,
                 &db,
                 &unread,
@@ -1285,11 +1284,11 @@ mod tests {
             )
             .await
             .unwrap();
-            let stored = db.get_entry("entry").await.unwrap().unwrap();
+            let stored = db.find_entry_by_id("entry").await.unwrap().unwrap();
             assert_eq!(stored.imported_at, expected.unwrap_or_default());
             assert!(stored.vector.is_some());
             let mut sink = CollectingSink { articles: vec![] };
-            repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+            scan_library(dir.path(), &db, &mut sink, None)
                 .await
                 .unwrap();
             assert!(sink.articles.is_empty());
@@ -1324,12 +1323,12 @@ mod tests {
                     .unwrap();
             std::fs::write(&path, updated).unwrap();
             let mut sink = CollectingSink { articles: vec![] };
-            repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+            scan_library(dir.path(), &db, &mut sink, None)
                 .await
                 .unwrap();
             assert_eq!(sink.articles, ["entry"]);
             let article = read_article(dir.path(), "entry").await.unwrap();
-            crate::embeddings::sync_entry_row(
+            crate::embeddings::reconcile_entry(
                 &article,
                 &db,
                 &events,
@@ -1339,12 +1338,12 @@ mod tests {
             .await
             .unwrap();
             let mut sink = CollectingSink { articles: vec![] };
-            repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+            scan_library(dir.path(), &db, &mut sink, None)
                 .await
                 .unwrap();
             assert!(sink.articles.is_empty());
             assert_eq!(
-                db.get_entry("entry").await.unwrap().unwrap().color,
+                db.find_entry_by_id("entry").await.unwrap().unwrap().color,
                 color.unwrap_or("")
             );
         }
@@ -1366,13 +1365,13 @@ mod tests {
         row.is_unread = false;
         db.upsert(row).await.unwrap();
         let mut sink = CollectingSink { articles: vec![] };
-        repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+        scan_library(dir.path(), &db, &mut sink, None)
             .await
             .unwrap();
         assert_eq!(sink.articles, vec!["entry"]);
         let (tx, _) = flume::unbounded();
         let (annotation_tx, _) = flume::unbounded();
-        crate::embeddings::sync_entry_row(
+        crate::embeddings::reconcile_entry(
             &article,
             &db,
             &tx,
@@ -1382,7 +1381,7 @@ mod tests {
         .await
         .unwrap();
         let mut sink = CollectingSink { articles: vec![] };
-        repair_entity_embeddings(dir.path(), &db, &mut sink, None)
+        scan_library(dir.path(), &db, &mut sink, None)
             .await
             .unwrap();
         assert!(sink.articles.is_empty());
@@ -1445,9 +1444,7 @@ mod tests {
             .unwrap();
 
         let mut sink = CollectingSink { articles: vec![] };
-        repair_entity_embeddings(lib, &db, &mut sink, None)
-            .await
-            .unwrap();
+        scan_library(lib, &db, &mut sink, None).await.unwrap();
         assert_eq!(sink.articles, vec!["abcdef123456".to_string()]);
 
         // Healed row → clean walk streams nothing.
@@ -1458,9 +1455,7 @@ mod tests {
         .await
         .unwrap();
         let mut sink = CollectingSink { articles: vec![] };
-        repair_entity_embeddings(lib, &db, &mut sink, None)
-            .await
-            .unwrap();
+        scan_library(lib, &db, &mut sink, None).await.unwrap();
         assert_eq!(sink.articles, Vec::<String>::new());
     }
 
@@ -1528,15 +1523,13 @@ mod tests {
                     .unwrap();
             }
             let mut sink = CollectingSink { articles: vec![] };
-            repair_entity_embeddings(lib, &db, &mut sink, None)
-                .await
-                .unwrap();
+            scan_library(lib, &db, &mut sink, None).await.unwrap();
             assert_eq!(sink.articles, vec![article.meta.id.clone()]);
             let current = read_article(lib, &article.meta.id).await.unwrap();
             let (unread, _) = flume::unbounded();
             let (bookmarked, _) = flume::unbounded();
             let (annotations, _) = flume::unbounded();
-            crate::embeddings::pipeline::sync_entry_row(
+            crate::embeddings::pipeline::reconcile_entry(
                 &current,
                 &db,
                 &unread,
@@ -1545,7 +1538,11 @@ mod tests {
             )
             .await
             .unwrap();
-            let row = db.get_entry(&article.meta.id).await.unwrap().unwrap();
+            let row = db
+                .find_entry_by_id(&article.meta.id)
+                .await
+                .unwrap()
+                .unwrap();
             assert_eq!(row.is_favorite, favorited);
             assert_eq!(row.vector, Some(vec![0.5; 384]));
             let favorites = db.filter_favorite_entries().await.unwrap();
@@ -1554,9 +1551,7 @@ mod tests {
                 assert!(favorites[0].is_favorite);
             }
             let mut sink = CollectingSink { articles: vec![] };
-            repair_entity_embeddings(lib, &db, &mut sink, None)
-                .await
-                .unwrap();
+            scan_library(lib, &db, &mut sink, None).await.unwrap();
             assert!(sink.articles.is_empty());
         }
         let other = tempfile::tempdir().unwrap();
@@ -1589,9 +1584,7 @@ mod tests {
 
         let db = EmbeddingsDb::open(library).await.unwrap();
         let mut sink = CollectingSink { articles: vec![] };
-        repair_entity_embeddings(library, &db, &mut sink, None)
-            .await
-            .unwrap();
+        scan_library(library, &db, &mut sink, None).await.unwrap();
         assert_eq!(sink.articles, [id.clone()]);
 
         let article = read_article(library, &id).await.unwrap();
@@ -1599,9 +1592,7 @@ mod tests {
             .await
             .unwrap();
         sink.articles.clear();
-        let residue = repair_entity_embeddings(library, &db, &mut sink, None)
-            .await
-            .unwrap();
+        let residue = scan_library(library, &db, &mut sink, None).await.unwrap();
         assert_eq!(sink.articles, [id.clone()]);
         db.upsert(EmbeddingEntry::from_article(
             &article,
@@ -1611,23 +1602,17 @@ mod tests {
         .await
         .unwrap();
         sink.articles.clear();
-        repair_entity_embeddings(library, &db, &mut sink, None)
-            .await
-            .unwrap();
+        scan_library(library, &db, &mut sink, None).await.unwrap();
         assert!(sink.articles.is_empty());
         assert!(residue.to_delete.is_empty());
 
         let root = crate::library::pdfs_dir(library);
         std::fs::rename(&root, dir.path().join("unavailable")).unwrap();
-        let missing = repair_entity_embeddings(library, &db, &mut sink, None)
-            .await
-            .unwrap();
+        let missing = scan_library(library, &db, &mut sink, None).await.unwrap();
         assert_eq!(missing.to_delete, [id]);
 
         std::fs::write(root, []).unwrap();
-        let unreadable = repair_entity_embeddings(library, &db, &mut sink, None)
-            .await
-            .unwrap();
+        let unreadable = scan_library(library, &db, &mut sink, None).await.unwrap();
         assert!(unreadable.to_delete.is_empty());
     }
 
@@ -1682,9 +1667,7 @@ mod tests {
         }
 
         let mut sink = CollectingSink { articles: vec![] };
-        let residue = repair_entity_embeddings(lib, &db, &mut sink, None)
-            .await
-            .unwrap();
+        let residue = scan_library(lib, &db, &mut sink, None).await.unwrap();
 
         // Restore before asserting so the tempdir stays cleanable even on failure.
         std::fs::set_permissions(&entries, original).unwrap();
@@ -1702,14 +1685,14 @@ mod tests {
 mod tag_tests {
     use super::*;
     use crate::{
-        embeddings::{EmbeddingEntry, sync_entry_row},
+        embeddings::{EmbeddingEntry, reconcile_entry},
         library_writer::LibraryWriter,
     };
     #[derive(Default)]
     struct Sink {
         articles: Vec<Article>,
     }
-    impl RepairSink for Sink {
+    impl CorrectionSink for Sink {
         fn topic(&mut self, _: crate::types::Topic) {}
         fn entry(&mut self, _: crate::types::Entry) {}
         fn article(
@@ -1742,7 +1725,7 @@ mod tag_tests {
             .await
             .unwrap();
         let mut sink = Sink::default();
-        repair_entity_embeddings(dir.path(), &db, &mut sink, Some(&writer))
+        scan_library(dir.path(), &db, &mut sink, Some(&writer))
             .await
             .unwrap();
         assert_eq!(sink.articles.len(), 1);
@@ -1760,18 +1743,18 @@ mod tag_tests {
             .unwrap();
         db.upsert(row).await.unwrap();
         sink.articles.clear();
-        repair_entity_embeddings(dir.path(), &db, &mut sink, Some(&writer))
+        scan_library(dir.path(), &db, &mut sink, Some(&writer))
             .await
             .unwrap();
         assert!(sink.articles.is_empty());
         tokio::fs::write(&path, document("Other")).await.unwrap();
-        repair_entity_embeddings(dir.path(), &db, &mut sink, Some(&writer))
+        scan_library(dir.path(), &db, &mut sink, Some(&writer))
             .await
             .unwrap();
         assert_eq!(sink.articles.len(), 1);
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(
+        reconcile_entry(
             &sink.articles[0],
             &db,
             &events,
@@ -1780,7 +1763,7 @@ mod tag_tests {
         )
         .await
         .unwrap();
-        let row = db.get_entry("entry").await.unwrap().unwrap();
+        let row = db.find_entry_by_id("entry").await.unwrap().unwrap();
         let definitions = crate::tags::Tags::read(dir.path()).await.unwrap();
         assert_eq!(
             row.tags,
@@ -1791,12 +1774,12 @@ mod tag_tests {
             tokio::fs::read_to_string(&path).await.unwrap(),
             document("Other").replacen("---\n", "---\nid: \"entry\"\n", 1)
         );
-        db.reset().await.unwrap();
+        db.replace_documents_table().await.unwrap();
         sink.articles.clear();
-        repair_entity_embeddings(dir.path(), &db, &mut sink, Some(&writer))
+        scan_library(dir.path(), &db, &mut sink, Some(&writer))
             .await
             .unwrap();
-        sync_entry_row(
+        reconcile_entry(
             &sink.articles[0],
             &db,
             &events,
@@ -1805,7 +1788,10 @@ mod tag_tests {
         )
         .await
         .unwrap();
-        assert_eq!(db.get_entry("entry").await.unwrap().unwrap().tags, row.tags);
+        assert_eq!(
+            db.find_entry_by_id("entry").await.unwrap().unwrap().tags,
+            row.tags
+        );
         assert_eq!(
             crate::tags::Tags::read(dir.path()).await.unwrap(),
             definitions
@@ -1826,7 +1812,7 @@ mod tag_tests {
         .unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
         assert!(
-            repair_entity_embeddings(dir.path(), &db, &mut Sink::default(), None)
+            scan_library(dir.path(), &db, &mut Sink::default(), None)
                 .await
                 .is_err()
         );
@@ -1837,12 +1823,12 @@ mod tag_tests {
 #[cfg(test)]
 mod trash_recovery_tests {
     use super::*;
-    use crate::embeddings::pipeline::sync_entry_row;
+    use crate::embeddings::pipeline::reconcile_entry;
 
     #[derive(Default)]
     struct Articles(Vec<Article>);
 
-    impl RepairSink for Articles {
+    impl CorrectionSink for Articles {
         fn topic(&mut self, _: crate::types::Topic) {}
         fn entry(&mut self, _: crate::types::Entry) {}
 
@@ -1852,7 +1838,7 @@ mod trash_recovery_tests {
     }
 
     #[tokio::test]
-    async fn recovery_discovers_articles_already_in_trash_and_repairs_drift() {
+    async fn recovery_discovers_articles_already_in_trash_and_corrects_drift() {
         let dir = tempfile::tempdir().unwrap();
         let library = dir.path();
         let path = library::entry_path(&library::trash_dir(library), "saved");
@@ -1865,9 +1851,7 @@ mod trash_recovery_tests {
 
         let db = EmbeddingsDb::open(library).await.unwrap();
         let mut sink = Articles::default();
-        let residue = repair_entity_embeddings(library, &db, &mut sink, None)
-            .await
-            .unwrap();
+        let residue = scan_library(library, &db, &mut sink, None).await.unwrap();
         assert!(residue.complete);
         let [article] = &sink.0[..] else {
             panic!("expected one article from Trash");
@@ -1878,16 +1862,20 @@ mod trash_recovery_tests {
         let (unread, _) = flume::unbounded();
         let (bookmarked, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&stale, &db, &unread, &bookmarked, &annotations)
+        reconcile_entry(&stale, &db, &unread, &bookmarked, &annotations)
             .await
             .unwrap();
 
         sink.0.clear();
-        let residue = repair_entity_embeddings(library, &db, &mut sink, None)
-            .await
-            .unwrap();
+        let residue = scan_library(library, &db, &mut sink, None).await.unwrap();
         assert!(residue.to_delete.is_empty());
-        assert!(db.get_entry("saved").await.unwrap().unwrap().is_trashed);
+        assert!(
+            db.find_entry_by_id("saved")
+                .await
+                .unwrap()
+                .unwrap()
+                .is_trashed
+        );
         assert!(db.list_entries().await.unwrap().is_empty());
     }
 }

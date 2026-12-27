@@ -11,7 +11,7 @@ use crate::types::{Annotation, Article, Entry, Feed, Kind, ListEntity, Topic};
 
 /// Compares old and new state; sends the entry to the appropriate channels
 /// when reading state, color, or having a comment changes.
-fn emit_entry_changes(
+fn dispatch_entry_changes(
     entry: &Entry,
     old: Option<&EmbeddingEntry>,
     unread_tx: &flume::Sender<Vec<Entry>>,
@@ -31,7 +31,7 @@ fn emit_entry_changes(
     }
 }
 
-pub(super) async fn compute_vector(
+pub(super) async fn embed(
     embedder: &Arc<Embedder>,
     title: String,
     body: String,
@@ -84,7 +84,7 @@ impl<'a> From<&'a Entry> for EntrySnapshot<'a> {
 }
 
 /// Builds the LanceDB row for an annotation. `vector` is `None` while the embedding is
-/// still pending (row inserted by [`sync_annotations`]); `Some` once `embed_annotations`
+/// still pending (row inserted by [`reconcile_annotations`]); `Some` once `update_annotation_vectors`
 /// has computed it. The legacy `topics` column is retained for cache compatibility.
 ///
 /// Each annotation row uses the annotation's own UUID as its DB ID. The title is the
@@ -142,7 +142,7 @@ fn annotation_list_entity(entry: &Entry, annotation: &Annotation) -> ListEntity 
 
 /// Fast path: reconciles annotation *rows* against `fm` **without** running the embedder, so a
 /// newly added annotation is listable immediately (the vector is deferred to
-/// `embed_annotations`). Row insert is decoupled from embedding, mirroring entries' [`sync_entry_row`].
+/// `update_annotation_vectors`). Row insert is decoupled from embedding, mirroring entries' [`reconcile_entry`].
 ///
 /// - Deletes rows for annotations removed from the file.
 /// - Inserts new / content-changed annotations with a `None` (pending) vector.
@@ -150,24 +150,24 @@ fn annotation_list_entity(entry: &Entry, annotation: &Annotation) -> ListEntity 
 ///
 /// Emits the live `annotation_tx` event for inserted/updated rows.
 #[cfg(test)]
-pub(crate) async fn sync_annotations(
+pub(crate) async fn reconcile_annotations(
     article: &Article,
     db: &EmbeddingsDb,
     annotation_tx: &flume::Sender<ListEntity>,
 ) -> Result<(), EmbeddingsError> {
-    sync_annotations_with_tags(article, db, annotation_tx, None).await
+    reconcile_annotations_with_tags(article, db, annotation_tx, None).await
 }
 
-pub(crate) async fn sync_annotations_with_tags(
+pub(crate) async fn reconcile_annotations_with_tags(
     article: &Article,
     db: &EmbeddingsDb,
     annotation_tx: &flume::Sender<ListEntity>,
     resolved: Option<&crate::tags::AnnotationTagIds>,
 ) -> Result<(), EmbeddingsError> {
-    sync_snapshot_annotations(article.into(), db, annotation_tx, resolved).await
+    reconcile_snapshot_annotations(article.into(), db, annotation_tx, resolved).await
 }
 
-async fn sync_snapshot_annotations(
+async fn reconcile_snapshot_annotations(
     snapshot: EntrySnapshot<'_>,
     db: &EmbeddingsDb,
     annotation_tx: &flume::Sender<ListEntity>,
@@ -175,7 +175,7 @@ async fn sync_snapshot_annotations(
 ) -> Result<(), EmbeddingsError> {
     let entry = snapshot.entry;
     let article_id = &entry.id;
-    let existing = db.get_annotation_meta_for_article(article_id).await?;
+    let existing = db.filter_annotation_meta_by_article(article_id).await?;
 
     let current_ids: HashSet<String> = snapshot.annotations.iter().map(|a| a.id.clone()).collect();
 
@@ -197,7 +197,7 @@ async fn sync_snapshot_annotations(
         if let Some((stored_checksum, _, _)) = existing.get(id) {
             if current_checksums.contains(stored_checksum) && !carried.contains_key(stored_checksum)
             {
-                if let Some(e) = db.get_entry(id).await? {
+                if let Some(e) = db.find_entry_by_id(id).await? {
                     carried.insert(e.checksum.clone(), e.vector);
                 }
             }
@@ -206,7 +206,7 @@ async fn sync_snapshot_annotations(
 
     if !to_delete.is_empty() {
         log::debug!(
-            "sync_annotations: removing {} stale annotation(s) for {article_id}",
+            "reconcile_annotations: removing {} stale annotation(s) for {article_id}",
             to_delete.len()
         );
         db.delete_by_ids(&to_delete).await?;
@@ -232,7 +232,7 @@ async fn sync_snapshot_annotations(
             .get(&annotation.id)
             .is_some_and(|(_, _, stored)| stored != &tags)
         {
-            db.set_annotation_tag_ids(article_id, &annotation.id, &tags)
+            db.update_annotation_tag_ids(article_id, &annotation.id, &tags)
                 .await?;
         }
 
@@ -245,7 +245,7 @@ async fn sync_snapshot_annotations(
             }
             Some((stored_checksum, _, _)) if stored_checksum == &checksum => {
                 // Color-only change: update in place, preserving the existing vector — no embed.
-                if let Some(mut existing_entry) = db.get_entry(&annotation.id).await? {
+                if let Some(mut existing_entry) = db.find_entry_by_id(&annotation.id).await? {
                     existing_entry.color = annotation.color.clone();
                     db.upsert(existing_entry).await?;
                     if !entry.is_trashed {
@@ -272,7 +272,7 @@ async fn sync_snapshot_annotations(
     // re-reconciles it (idempotent — the rows already match the `.md`). No-op if the entry row
     // doesn't exist yet (recovery will create it).
     let member_ids: Vec<String> = snapshot.annotations.iter().map(|a| a.id.clone()).collect();
-    if let Some(mut entry_row) = db.get_entry(article_id).await? {
+    if let Some(mut entry_row) = db.find_entry_by_id(article_id).await? {
         if entry_row.entities != member_ids {
             entry_row.entities = member_ids;
             db.upsert(entry_row).await?;
@@ -283,9 +283,9 @@ async fn sync_snapshot_annotations(
 }
 
 /// Completes pending vectors only for annotation rows whose content still matches
-/// this queued snapshot. Row sync/recovery owns creation and metadata; an older
+/// this queued snapshot. Row reconciliation owns creation and metadata; an older
 /// embedding job must not recreate deleted rows or overwrite newer content.
-async fn embed_annotations<F, Fut>(
+async fn update_annotation_vectors<F, Fut>(
     annotations: &[Annotation],
     db: &EmbeddingsDb,
     mut embed: F,
@@ -295,14 +295,17 @@ where
     Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
 {
     for annotation in annotations {
-        let Some(mut row) = db.get_entry(&annotation.id).await? else {
+        let Some(mut row) = db.find_entry_by_id(&annotation.id).await? else {
             continue;
         };
         if row.checksum != annotation_checksum(annotation) || row.vector.is_some() {
             continue;
         }
 
-        log::debug!("embed_annotations: embedding annotation {}", annotation.id);
+        log::debug!(
+            "update_annotation_vectors: embedding annotation {}",
+            annotation.id
+        );
         let vector = embed(annotation.text.join(" "), annotation.content.clone()).await?;
         row.vector = Some(vector);
         db.upsert(row).await?;
@@ -324,18 +327,18 @@ fn preserve_indexed_fields(row: &mut EmbeddingEntry, existing: Option<&Embedding
     }
 }
 
-/// Fast path (entry): brings the row's metadata, tags, and denormalized state in sync with the
+/// Fast path (entry): reconciles the row's metadata, tags, and denormalized state with the
 /// carried `Article` *without* running the embedder. The vector is preserved when the content is
 /// unchanged, or left `None` (pending) when the row is new or its content changed. Annotation rows
-/// are reconciled here too (also embedder-free); their vectors are filled by [`embed_entry_vector`].
-pub async fn sync_entry_row(
+/// are reconciled here too (also embedder-free); their vectors are filled by [`update_entry_vector`].
+pub async fn reconcile_entry(
     article: &Article,
     db: &EmbeddingsDb,
     unread_tx: &flume::Sender<Vec<Entry>>,
     bookmarked_tx: &flume::Sender<Entry>,
     annotation_tx: &flume::Sender<ListEntity>,
 ) -> Result<(), EmbeddingsError> {
-    sync_entry_row_with_tag_changes(
+    reconcile_entry_with_tag_changes(
         article,
         db,
         unread_tx,
@@ -348,7 +351,7 @@ pub async fn sync_entry_row(
     .await
 }
 
-pub(crate) async fn sync_entry_row_with_tag_changes(
+pub(crate) async fn reconcile_entry_with_tag_changes(
     article: &Article,
     db: &EmbeddingsDb,
     unread_tx: &flume::Sender<Vec<Entry>>,
@@ -358,7 +361,7 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
     resolved_tags: Option<&[String]>,
     annotation_tag_ids: Option<&crate::tags::AnnotationTagIds>,
 ) -> Result<(), EmbeddingsError> {
-    sync_snapshot_row(
+    reconcile_snapshot(
         article.into(),
         db,
         unread_tx,
@@ -371,7 +374,7 @@ pub(crate) async fn sync_entry_row_with_tag_changes(
     .await
 }
 
-pub(crate) async fn sync_snapshot_row(
+pub(crate) async fn reconcile_snapshot(
     snapshot: EntrySnapshot<'_>,
     db: &EmbeddingsDb,
     unread_tx: &flume::Sender<Vec<Entry>>,
@@ -383,7 +386,7 @@ pub(crate) async fn sync_snapshot_row(
 ) -> Result<(), EmbeddingsError> {
     let id = snapshot.entry.id.clone();
 
-    let existing = db.get_entry(&id).await?;
+    let existing = db.find_entry_by_id(&id).await?;
     let tags = if let Some(ids) = resolved_tags {
         ids.to_vec()
     } else {
@@ -392,11 +395,11 @@ pub(crate) async fn sync_snapshot_row(
     if let Some(row) = changed_entry_row(snapshot, existing.as_ref(), tags, tag_changes) {
         db.upsert(row).await?;
         if !snapshot.entry.is_trashed {
-            emit_entry_changes(&snapshot.entry, existing.as_ref(), unread_tx, bookmarked_tx);
+            dispatch_entry_changes(&snapshot.entry, existing.as_ref(), unread_tx, bookmarked_tx);
         }
     }
 
-    sync_entry_annotations(
+    reconcile_entry_annotations(
         snapshot,
         existing.as_ref(),
         db,
@@ -459,7 +462,7 @@ fn changed_entry_row(
 // Matching membership alone does not prove matching annotation content (e.g.
 // a note edited outside the app). Reconcile rows before queuing vector work;
 // vector completion must never own creation or restore an older snapshot.
-async fn sync_entry_annotations(
+async fn reconcile_entry_annotations(
     snapshot: EntrySnapshot<'_>,
     existing: Option<&EmbeddingEntry>,
     db: &EmbeddingsDb,
@@ -467,16 +470,16 @@ async fn sync_entry_annotations(
     annotation_tag_ids: Option<&crate::tags::AnnotationTagIds>,
 ) -> Result<(), EmbeddingsError> {
     if !snapshot.annotations.is_empty() || existing.is_some_and(|row| !row.entities.is_empty()) {
-        sync_snapshot_annotations(snapshot, db, annotation_tx, annotation_tag_ids).await?;
+        reconcile_snapshot_annotations(snapshot, db, annotation_tx, annotation_tag_ids).await?;
     }
     Ok(())
 }
 
-/// Batch form of [`sync_entry_row`] for upserts whose tag identities are already
+/// Batch form of [`reconcile_entry`] for upserts whose tag identities are already
 /// resolved. Changed rows are written together; if that fails, each is written on
 /// its own so one failure does not discard the others. A later upsert of the same
 /// Entry replaces an earlier one. Returns whether every Entry was written.
-pub(crate) async fn sync_entry_rows(
+pub(crate) async fn reconcile_entries(
     upserts: &[EntrySnapshot<'_>],
     db: &EmbeddingsDb,
     unread_tx: &flume::Sender<Vec<Entry>>,
@@ -488,7 +491,7 @@ pub(crate) async fn sync_entry_rows(
         .map(|upsert| (upsert.entry.id.as_str(), *upsert))
         .collect();
     let ids: Vec<String> = latest.keys().map(|id| id.to_string()).collect();
-    let existing = db.get_entries(&ids).await?;
+    let existing = db.entries_by_id(&ids).await?;
 
     let build_rows = || -> Vec<EmbeddingEntry> {
         latest
@@ -510,7 +513,7 @@ pub(crate) async fn sync_entry_rows(
     // Delete before insert, as `upsert` does, so duplicate rows are not retained.
     let batch = async {
         db.delete_by_ids(&changed_ids).await?;
-        db.add_batch(rows).await
+        db.create_batch(rows).await
     };
     let mut failed = HashSet::new();
     if let Err(error) = batch.await {
@@ -531,11 +534,12 @@ pub(crate) async fn sync_entry_rows(
         }
         let existing = existing.get(id);
         if changed.contains(id) && !upsert.entry.is_trashed {
-            emit_entry_changes(upsert.entry, existing, unread_tx, bookmarked_tx);
+            dispatch_entry_changes(upsert.entry, existing, unread_tx, bookmarked_tx);
         }
-        if let Err(error) = sync_entry_annotations(upsert, existing, db, annotation_tx, None).await
+        if let Err(error) =
+            reconcile_entry_annotations(upsert, existing, db, annotation_tx, None).await
         {
-            log::error!("sync_annotations failed: {error}");
+            log::error!("reconcile_annotations failed: {error}");
             complete = false;
         }
     }
@@ -544,7 +548,7 @@ pub(crate) async fn sync_entry_rows(
 
 /// Copies the reading state, color and import date of saved Entries to their existing rows,
 /// with one commit per distinct value. Entries without a row are skipped.
-pub(crate) async fn apply_saved_states(
+pub(crate) async fn update_entry_states(
     db: &EmbeddingsDb,
     saved: Vec<Entry>,
     unread_tx: &flume::Sender<Vec<Entry>>,
@@ -587,12 +591,12 @@ pub(crate) async fn apply_saved_states(
     let ids = |entries: &[Entry]| -> Vec<String> { entries.iter().map(|e| e.id.clone()).collect() };
     let mut result = Ok(());
     for (imported_at, ids) in imports {
-        if let Err(error) = db.set_import_date_batch(&ids, &imported_at).await {
+        if let Err(error) = db.update_import_date_batch(&ids, &imported_at).await {
             result = Err(error);
         }
     }
     for (is_unread, entries) in unread {
-        match db.set_unread_batch(&ids(&entries), is_unread).await {
+        match db.update_unread_batch(&ids(&entries), is_unread).await {
             Ok(()) => {
                 let _ = unread_tx.send(entries);
             }
@@ -600,7 +604,7 @@ pub(crate) async fn apply_saved_states(
         }
     }
     for (color, entries) in colors {
-        match db.set_color_batch(&ids(&entries), &color).await {
+        match db.update_color_batch(&ids(&entries), &color).await {
             Ok(()) => entries.into_iter().for_each(|entry| {
                 let _ = bookmarked_tx.send(entry);
             }),
@@ -610,9 +614,9 @@ pub(crate) async fn apply_saved_states(
     result
 }
 
-/// Fast path (topic): syncs the topic's row from the carried `Topic` (embedder-free).
-pub async fn sync_topic_row(topic: &Topic, db: &EmbeddingsDb) -> Result<(), EmbeddingsError> {
-    let existing = db.get_entry(&topic.id).await?;
+/// Fast path (topic): upserts the topic's row from the carried `Topic` (embedder-free).
+pub async fn upsert_topic_row(topic: &Topic, db: &EmbeddingsDb) -> Result<(), EmbeddingsError> {
+    let existing = db.find_entry_by_id(&topic.id).await?;
     let mut row = EmbeddingEntry::from_topic(topic, None);
 
     let changed = match &existing {
@@ -638,21 +642,21 @@ fn awaits_vector(row: &EmbeddingEntry, input_checksum: impl FnOnce() -> String) 
     row.vector.is_none() && row.checksum == input_checksum()
 }
 
-/// Slow path (entry): computes and stores the entry's embedding vector when its row is pending,
+/// Slow path (entry): embeds the entry and updates its row when the vector is pending,
 /// then fills any pending annotation vectors. Runs the embedder.
-pub(crate) async fn embed_entry_vector(
+pub(crate) async fn update_entry_vector(
     article: &Article,
     embedder: &Arc<Embedder>,
     db: &EmbeddingsDb,
     should_embed_entry: bool,
 ) -> Result<(), EmbeddingsError> {
-    embed_entry_vector_with(article, db, should_embed_entry, |title, body| {
-        compute_vector(embedder, title, body)
+    update_entry_vector_with(article, db, should_embed_entry, |title, body| {
+        embed(embedder, title, body)
     })
     .await
 }
 
-async fn embed_entry_vector_with<F, Fut>(
+async fn update_entry_vector_with<F, Fut>(
     article: &Article,
     db: &EmbeddingsDb,
     should_embed_entry: bool,
@@ -662,22 +666,22 @@ where
     F: FnMut(String, String) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
 {
-    embed_snapshot_with(article.into(), db, should_embed_entry, embed).await
+    update_snapshot_vectors_with(article.into(), db, should_embed_entry, embed).await
 }
 
-pub(crate) async fn embed_snapshot(
+pub(crate) async fn update_snapshot_vectors(
     snapshot: EntrySnapshot<'_>,
     embedder: &Arc<Embedder>,
     db: &EmbeddingsDb,
     should_embed_entry: bool,
 ) -> Result<(), EmbeddingsError> {
-    embed_snapshot_with(snapshot, db, should_embed_entry, |title, body| {
-        compute_vector(embedder, title, body)
+    update_snapshot_vectors_with(snapshot, db, should_embed_entry, |title, body| {
+        embed(embedder, title, body)
     })
     .await
 }
 
-async fn embed_snapshot_with<F, Fut>(
+async fn update_snapshot_vectors_with<F, Fut>(
     snapshot: EntrySnapshot<'_>,
     db: &EmbeddingsDb,
     should_embed_entry: bool,
@@ -689,11 +693,11 @@ where
 {
     // The row may have been deleted or given newer content since this snapshot was
     // queued. Only a pending row that still matches it receives the vector.
-    if should_embed_entry && let Some(mut row) = db.get_entry(&snapshot.entry.id).await? {
+    if should_embed_entry && let Some(mut row) = db.find_entry_by_id(&snapshot.entry.id).await? {
         let text = entry_embed_text(snapshot.entry, snapshot.body);
         if awaits_vector(&row, || checksum(&snapshot.entry.title, text)) {
             log::debug!(
-                "embed_entry_vector: embedding id={} title={:?}",
+                "update_entry_vector: embedding id={} title={:?}",
                 row.id,
                 snapshot.entry.title
             );
@@ -704,25 +708,22 @@ where
 
     // Fill pending annotation vectors only where the row still matches this snapshot.
     // Reconciliation owns row creation and deletion, including during recovery.
-    embed_annotations(snapshot.annotations, db, embed).await?;
+    update_annotation_vectors(snapshot.annotations, db, embed).await?;
 
     Ok(())
 }
 
-/// Slow path (topic): computes and stores the topic's embedding vector when its row is pending.
+/// Slow path (topic): embeds the topic and updates its row when the vector is pending.
 /// Returns false, writing nothing, when the row is missing or holds other content.
-pub async fn embed_topic_vector(
+pub async fn update_topic_vector(
     topic: &Topic,
     embedder: &Arc<Embedder>,
     db: &EmbeddingsDb,
 ) -> Result<bool, EmbeddingsError> {
-    embed_topic_vector_with(topic, db, |title, body| {
-        compute_vector(embedder, title, body)
-    })
-    .await
+    update_topic_vector_with(topic, db, |title, body| embed(embedder, title, body)).await
 }
 
-async fn embed_topic_vector_with<F, Fut>(
+async fn update_topic_vector_with<F, Fut>(
     topic: &Topic,
     db: &EmbeddingsDb,
     embed: F,
@@ -731,7 +732,7 @@ where
     F: FnOnce(String, String) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
 {
-    let Some(mut row) = db.get_entry(&topic.id).await? else {
+    let Some(mut row) = db.find_entry_by_id(&topic.id).await? else {
         return Ok(false);
     };
     let text = topic_embed_text(topic);
@@ -741,7 +742,7 @@ where
     }
     if awaits_vector(&row, || input_checksum) {
         log::debug!(
-            "embed_topic_vector: embedding id={} title={:?}",
+            "update_topic_vector: embedding id={} title={:?}",
             topic.id,
             topic.title
         );
@@ -776,12 +777,12 @@ fn entry_from_row(row: &EmbeddingEntry) -> Entry {
     }
 }
 
-/// Write-through state update for a `SyncState` job: applies the carried value(s) directly
+/// Write-through state update for a `UpdateState` job: applies the carried value(s) directly
 /// to the cached row's reading state, color, and derived favorite columns and emits the UI change event,
-/// without reading the `.md`. `get_entry` is still required because `upsert` replaces the
+/// without reading the `.md`. `find_entry_by_id` is still required because `upsert` replaces the
 /// whole row (preserving vector/topics/items/content). A `None` field is left unchanged; a
 /// missing row returns false without writing.
-pub(crate) async fn apply_state(
+pub(crate) async fn update_entry_state(
     db: &EmbeddingsDb,
     id: &str,
     is_unread: Option<bool>,
@@ -792,7 +793,7 @@ pub(crate) async fn apply_state(
 ) -> Result<bool, EmbeddingsError> {
     #[cfg(test)]
     let started = std::time::Instant::now();
-    let Some(mut row) = db.get_entry(id).await? else {
+    let Some(mut row) = db.find_entry_by_id(id).await? else {
         return Ok(false);
     };
 
@@ -833,30 +834,31 @@ pub(crate) async fn apply_state(
 
 /// Records whether an article has a comment, and emits the change. An article whose
 /// record is already right is not written. Returns false when it has no row.
-pub(crate) async fn apply_comment(
+pub(crate) async fn update_entry_comment(
     db: &EmbeddingsDb,
     id: &str,
     has_comment: bool,
     bookmarked_tx: &flume::Sender<Entry>,
 ) -> Result<bool, EmbeddingsError> {
-    let Some(mut row) = db.get_entry(id).await? else {
+    let Some(mut row) = db.find_entry_by_id(id).await? else {
         return Ok(false);
     };
     if row.has_comment != has_comment {
         row.has_comment = has_comment;
         let entry = entry_from_row(&row);
-        db.set_comment_batch(&[id.to_owned()], has_comment).await?;
+        db.update_comment_batch(&[id.to_owned()], has_comment)
+            .await?;
         let _ = bookmarked_tx.send(entry);
     }
     Ok(true)
 }
 
 /// Apply the carried assignment delta without replacing content or other state.
-pub(crate) async fn apply_entry_tag(
+pub(crate) async fn update_entry_tag(
     db: &EmbeddingsDb,
     change: &crate::tags::EntryTagChange,
 ) -> Result<bool, EmbeddingsError> {
-    let Some(mut row) = db.get_entry(&change.entry_id).await? else {
+    let Some(mut row) = db.find_entry_by_id(&change.entry_id).await? else {
         return Ok(false);
     };
     row.tags.retain(|id| id != &change.tag_id);
@@ -869,9 +871,9 @@ pub(crate) async fn apply_entry_tag(
 
 /// Upsert a Feed row without computing a vector. A change of anything but the title and
 /// summary keeps the vector.
-pub(crate) async fn sync_feed_row(feed: &Feed, db: &EmbeddingsDb) -> Result<(), EmbeddingsError> {
+pub(crate) async fn upsert_feed_row(feed: &Feed, db: &EmbeddingsDb) -> Result<(), EmbeddingsError> {
     let mut row = EmbeddingEntry::from_feed(feed, None);
-    if let Some(existing) = db.get_entry(&feed.id).await? {
+    if let Some(existing) = db.find_entry_by_id(&feed.id).await? {
         if existing.kind == Kind::Feed && existing.checksum == row.checksum {
             if existing.is_favorite == feed.is_favorite
                 && existing.feed_details == row.feed_details
@@ -886,18 +888,15 @@ pub(crate) async fn sync_feed_row(feed: &Feed, db: &EmbeddingsDb) -> Result<(), 
 }
 
 /// Complete the pending vector on the Feed row written by the upsert.
-pub(crate) async fn embed_feed(
+pub(crate) async fn update_feed_vector(
     feed: &Feed,
     embedder: &Arc<Embedder>,
     db: &EmbeddingsDb,
 ) -> Result<(), EmbeddingsError> {
-    embed_feed_with(feed, db, |title, body| {
-        compute_vector(embedder, title, body)
-    })
-    .await
+    update_feed_vector_with(feed, db, |title, body| embed(embedder, title, body)).await
 }
 
-async fn embed_feed_with<F, Fut>(
+async fn update_feed_vector_with<F, Fut>(
     feed: &Feed,
     db: &EmbeddingsDb,
     embed: F,
@@ -906,7 +905,7 @@ where
     F: FnOnce(String, String) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<f32>, EmbeddingsError>>,
 {
-    let Some(mut row) = db.get_entry(&feed.id).await? else {
+    let Some(mut row) = db.find_entry_by_id(&feed.id).await? else {
         return Ok(());
     };
     if row.kind != Kind::Feed
@@ -930,42 +929,42 @@ mod tests {
         let entry = article(vec![annotation("annotation-1", "blue")]);
         let vector = vec![0.125; 384];
 
-        embed_entry_vector_with(&entry, &db, false, |_, _| async {
+        update_entry_vector_with(&entry, &db, false, |_, _| async {
             panic!("metadata-only Entry must not be embedded");
         })
         .await
         .unwrap();
-        assert!(db.get_entry(&entry.meta.id).await.unwrap().is_none());
+        assert!(db.find_entry_by_id(&entry.meta.id).await.unwrap().is_none());
 
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&entry, &db, &events, &flume::unbounded().0, &annotations)
+        reconcile_entry(&entry, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
-        embed_entry_vector_with(&entry, &db, false, |title, _| {
+        update_entry_vector_with(&entry, &db, false, |title, _| {
             assert_eq!(title, entry.annotations[0].text.join(" "));
             std::future::ready(Ok(vector.clone()))
         })
         .await
         .unwrap();
-        let pending = db.get_entry(&entry.meta.id).await.unwrap().unwrap();
+        let pending = db.find_entry_by_id(&entry.meta.id).await.unwrap().unwrap();
         assert!(pending.vector.is_none());
         let annotation = db
-            .get_entry(&entry.annotations[0].id)
+            .find_entry_by_id(&entry.annotations[0].id)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(annotation.vector.as_ref(), Some(&vector));
 
-        embed_entry_vector_with(&entry, &db, true, |title, _| {
+        update_entry_vector_with(&entry, &db, true, |title, _| {
             assert_eq!(title, entry.meta.title);
             std::future::ready(Ok(vector.clone()))
         })
         .await
         .unwrap();
-        let row = db.get_entry(&entry.meta.id).await.unwrap().unwrap();
+        let row = db.find_entry_by_id(&entry.meta.id).await.unwrap().unwrap();
         assert_eq!(row.vector.as_ref(), Some(&vector));
-        embed_entry_vector_with(&entry, &db, true, |_, _| async {
+        update_entry_vector_with(&entry, &db, true, |_, _| async {
             panic!("matching vectors must be reused");
         })
         .await
@@ -982,35 +981,35 @@ mod tests {
         newer.content = "newer body".into();
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&newer, &db, &events, &flume::unbounded().0, &annotations)
+        reconcile_entry(&newer, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
-        let mut embedded = db.get_entry(&newer.meta.id).await.unwrap().unwrap();
+        let mut embedded = db.find_entry_by_id(&newer.meta.id).await.unwrap().unwrap();
         embedded.vector = Some(vec![0.25; 384]);
 
         for row in [None, Some(embedded)] {
             if let Some(row) = row {
                 db.upsert(row).await.unwrap();
             }
-            let before = db.get_entry(&newer.meta.id).await.unwrap().unwrap();
-            embed_entry_vector_with(&queued, &db, true, |_, _| async {
+            let before = db.find_entry_by_id(&newer.meta.id).await.unwrap().unwrap();
+            update_entry_vector_with(&queued, &db, true, |_, _| async {
                 panic!("a superseded Entry snapshot must not be embedded")
             })
             .await
             .unwrap();
-            let after = db.get_entry(&newer.meta.id).await.unwrap().unwrap();
+            let after = db.find_entry_by_id(&newer.meta.id).await.unwrap().unwrap();
             assert_eq!(after.title, "Newer title");
             assert_eq!(after.checksum, before.checksum);
             assert_eq!(after.vector, before.vector);
         }
 
         db.delete_by_id(&newer.meta.id).await.unwrap();
-        embed_entry_vector_with(&newer, &db, true, |_, _| async {
+        update_entry_vector_with(&newer, &db, true, |_, _| async {
             panic!("a deleted Entry must not be embedded")
         })
         .await
         .unwrap();
-        assert!(db.get_entry(&newer.meta.id).await.unwrap().is_none());
+        assert!(db.find_entry_by_id(&newer.meta.id).await.unwrap().is_none());
     }
 
     #[tokio::test]
@@ -1039,32 +1038,32 @@ mod tests {
         db.upsert(wrong_kind).await.unwrap();
 
         let vector = vec![0.125; 384];
-        sync_feed_row(&feed, &db).await.unwrap();
+        upsert_feed_row(&feed, &db).await.unwrap();
         assert!(
-            db.get_entry(&feed.id)
+            db.find_entry_by_id(&feed.id)
                 .await
                 .unwrap()
                 .unwrap()
                 .vector
                 .is_none()
         );
-        embed_feed_with(&feed, &db, |_, _| std::future::ready(Ok(vector.clone())))
+        update_feed_vector_with(&feed, &db, |_, _| std::future::ready(Ok(vector.clone())))
             .await
             .unwrap();
-        let row = db.get_entry(&feed.id).await.unwrap().unwrap();
+        let row = db.find_entry_by_id(&feed.id).await.unwrap().unwrap();
         assert_eq!(row.kind, Kind::Feed);
         assert_eq!(row.vector.as_ref(), Some(&vector));
 
         for updated_at in ["2026-01-02T00:00:00Z", "2026-02-01T00:00:00Z"] {
             feed.is_favorite = true;
             feed.updated_at = Some(updated_at.to_owned());
-            sync_feed_row(&feed, &db).await.unwrap();
-            embed_feed_with(&feed, &db, |_, _| async {
+            upsert_feed_row(&feed, &db).await.unwrap();
+            update_feed_vector_with(&feed, &db, |_, _| async {
                 panic!("Feed metadata must not invalidate the vector");
             })
             .await
             .unwrap();
-            let row = db.get_entry(&feed.id).await.unwrap().unwrap();
+            let row = db.find_entry_by_id(&feed.id).await.unwrap().unwrap();
             assert_eq!(row.is_favorite, feed.is_favorite);
             assert_eq!(row.updated_at, updated_at);
             assert_eq!(row.vector.as_ref(), Some(&vector));
@@ -1073,15 +1072,15 @@ mod tests {
         // A description that is added, changed, or cleared needs a new vector.
         for (value, summary) in [(0.5, Some("First")), (0.25, Some("Second")), (0.75, None)] {
             feed.summary = summary.map(str::to_owned);
-            sync_feed_row(&feed, &db).await.unwrap();
+            upsert_feed_row(&feed, &db).await.unwrap();
             let expected = vec![value; 384];
-            embed_feed_with(&feed, &db, |title, body| {
+            update_feed_vector_with(&feed, &db, |title, body| {
                 assert_eq!((title, body), ("Feed".into(), summary.unwrap_or("").into()));
                 std::future::ready(Ok(expected.clone()))
             })
             .await
             .unwrap();
-            let row = db.get_entry(&feed.id).await.unwrap().unwrap();
+            let row = db.find_entry_by_id(&feed.id).await.unwrap().unwrap();
             assert_eq!(row.vector, Some(expected));
         }
     }
@@ -1130,7 +1129,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn entry_sync_retains_indexed_fields_and_invalidates_stale_vectors() {
+    async fn entry_reconciliation_retains_indexed_fields_and_invalidates_stale_vectors() {
         let dir = tempfile::tempdir().unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
         let mut source = article(vec![]);
@@ -1139,21 +1138,21 @@ mod tests {
         let (annotations, _) = flume::unbounded();
         let id = source.meta.id.clone();
 
-        sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
+        reconcile_entry(&source, &db, &unread, &bookmarked, &annotations)
             .await
             .unwrap();
-        let row = db.get_entry(&id).await.unwrap().unwrap();
+        let row = db.find_entry_by_id(&id).await.unwrap().unwrap();
         assert!(row.vector.is_none());
         assert!(row.topics.is_empty());
         assert!(row.entities.is_empty());
 
         source.annotations.push(annotation("note", "yellow"));
         source.meta.is_unread = true;
-        sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
+        reconcile_entry(&source, &db, &unread, &bookmarked, &annotations)
             .await
             .unwrap();
         assert!(unread_changes.try_recv().unwrap()[0].is_unread);
-        let mut row = db.get_entry(&id).await.unwrap().unwrap();
+        let mut row = db.find_entry_by_id(&id).await.unwrap().unwrap();
         assert_eq!(row.checksum, checksum(&source.meta.title, &source.content));
         assert!(row.vector.is_none());
         assert_eq!(row.entities, ["note"]);
@@ -1161,15 +1160,15 @@ mod tests {
         row.vector = Some(vec![0.25; 384]);
         db.upsert(row).await.unwrap();
         // The article file does not record its Feeds, so every rewrite keeps them.
-        db.set_feed_members("feed", std::slice::from_ref(&id))
+        db.update_feed_members("feed", std::slice::from_ref(&id))
             .await
             .unwrap();
 
         source.meta.is_favorite = true;
-        sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
+        reconcile_entry(&source, &db, &unread, &bookmarked, &annotations)
             .await
             .unwrap();
-        let row = db.get_entry(&id).await.unwrap().unwrap();
+        let row = db.find_entry_by_id(&id).await.unwrap().unwrap();
         assert!(row.is_favorite);
         assert_eq!(row.vector, Some(vec![0.25; 384]));
         assert_eq!(row.topics, ["parent-topic"]);
@@ -1177,28 +1176,28 @@ mod tests {
         assert_eq!(row.feeds, ["feed"]);
 
         source.content.push_str(" edited");
-        sync_entry_row(&source, &db, &unread, &bookmarked, &annotations)
+        reconcile_entry(&source, &db, &unread, &bookmarked, &annotations)
             .await
             .unwrap();
-        let edited = db.get_entry(&id).await.unwrap().unwrap();
+        let edited = db.find_entry_by_id(&id).await.unwrap().unwrap();
         assert_ne!(edited.checksum, row.checksum);
         assert!(edited.vector.is_none());
         assert_eq!(edited.topics, row.topics);
         assert_eq!(edited.entities, row.entities);
         assert_eq!(edited.feeds, row.feeds);
 
-        embed_entry_vector_with(&source, &db, true, |_, _| {
+        update_entry_vector_with(&source, &db, true, |_, _| {
             std::future::ready(Ok(vec![0.5; 384]))
         })
         .await
         .unwrap();
-        let embedded = db.get_entry(&id).await.unwrap().unwrap();
+        let embedded = db.find_entry_by_id(&id).await.unwrap().unwrap();
         assert_eq!(embedded.vector, Some(vec![0.5; 384]));
         assert_eq!(embedded.feeds, ["feed"]);
     }
 
     #[tokio::test]
-    async fn topic_sync_retains_indexed_fields_and_invalidates_stale_vectors() {
+    async fn topic_upsert_retains_indexed_fields_and_invalidates_stale_vectors() {
         let dir = tempfile::tempdir().unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
         let mut topic = Topic {
@@ -1216,15 +1215,15 @@ mod tests {
             members: vec![],
         };
 
-        sync_topic_row(&topic, &db).await.unwrap();
-        let row = db.get_entry(&topic.id).await.unwrap().unwrap();
+        upsert_topic_row(&topic, &db).await.unwrap();
+        let row = db.find_entry_by_id(&topic.id).await.unwrap().unwrap();
         assert!(row.vector.is_none());
         assert!(row.topics.is_empty());
         assert!(row.entities.is_empty());
 
         topic.is_favorite = true;
-        sync_topic_row(&topic, &db).await.unwrap();
-        let mut row = db.get_entry(&topic.id).await.unwrap().unwrap();
+        upsert_topic_row(&topic, &db).await.unwrap();
+        let mut row = db.find_entry_by_id(&topic.id).await.unwrap().unwrap();
         assert!(row.is_favorite);
         assert!(row.vector.is_none());
         row.topics = vec!["parent-topic".into()];
@@ -1233,16 +1232,16 @@ mod tests {
         db.upsert(row).await.unwrap();
 
         topic.is_favorite = false;
-        sync_topic_row(&topic, &db).await.unwrap();
-        let row = db.get_entry(&topic.id).await.unwrap().unwrap();
+        upsert_topic_row(&topic, &db).await.unwrap();
+        let row = db.find_entry_by_id(&topic.id).await.unwrap().unwrap();
         assert!(!row.is_favorite);
         assert_eq!(row.vector, Some(vec![0.5; 384]));
         assert_eq!(row.topics, ["parent-topic"]);
         assert_eq!(row.entities, ["member"]);
 
         topic.title.push_str(" edited");
-        sync_topic_row(&topic, &db).await.unwrap();
-        let edited = db.get_entry(&topic.id).await.unwrap().unwrap();
+        upsert_topic_row(&topic, &db).await.unwrap();
+        let edited = db.find_entry_by_id(&topic.id).await.unwrap().unwrap();
         assert_ne!(edited.checksum, row.checksum);
         assert!(edited.vector.is_none());
         assert_eq!(edited.topics, row.topics);
@@ -1252,37 +1251,37 @@ mod tests {
         superseded.title = "Topic".into();
         let unexpected = |_: String, _: String| async { panic!("the row must not be embedded") };
         assert!(
-            !embed_topic_vector_with(&superseded, &db, unexpected)
+            !update_topic_vector_with(&superseded, &db, unexpected)
                 .await
                 .unwrap()
         );
-        let pending = db.get_entry(&topic.id).await.unwrap().unwrap();
+        let pending = db.find_entry_by_id(&topic.id).await.unwrap().unwrap();
         assert_eq!(pending.title, topic.title);
         assert!(pending.vector.is_none());
 
         assert!(
-            embed_topic_vector_with(&topic, &db, |_, _| {
+            update_topic_vector_with(&topic, &db, |_, _| {
                 std::future::ready(Ok(vec![0.25; 384]))
             })
             .await
             .unwrap()
         );
-        let embedded = db.get_entry(&topic.id).await.unwrap().unwrap();
+        let embedded = db.find_entry_by_id(&topic.id).await.unwrap().unwrap();
         assert_eq!(embedded.vector, Some(vec![0.25; 384]));
         assert_eq!(embedded.entities, ["member"]);
         assert!(
-            embed_topic_vector_with(&topic, &db, unexpected)
+            update_topic_vector_with(&topic, &db, unexpected)
                 .await
                 .unwrap()
         );
 
         db.delete_by_id(&topic.id).await.unwrap();
         assert!(
-            !embed_topic_vector_with(&topic, &db, unexpected)
+            !update_topic_vector_with(&topic, &db, unexpected)
                 .await
                 .unwrap()
         );
-        assert!(db.get_entry(&topic.id).await.unwrap().is_none());
+        assert!(db.find_entry_by_id(&topic.id).await.unwrap().is_none());
     }
 
     #[tokio::test]
@@ -1308,21 +1307,21 @@ mod tests {
         source.meta.color = Some("blue".into());
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&source, &db, &events, &flume::unbounded().0, &annotations)
+        reconcile_entry(&source, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
-        let mut row = db.get_entry(&source.meta.id).await.unwrap().unwrap();
+        let mut row = db.find_entry_by_id(&source.meta.id).await.unwrap().unwrap();
         row.vector = Some(vec![0.5; 384]);
         db.upsert(row).await.unwrap();
-        let row = db.get_entry(&source.meta.id).await.unwrap().unwrap();
+        let row = db.find_entry_by_id(&source.meta.id).await.unwrap().unwrap();
         let change = crate::tags::EntryTagChange {
             entry_id: source.meta.id.clone(),
             tag_id: registry.tags[1].id.clone(),
             assigned: true,
         };
-        apply_entry_tag(&db, &change).await.unwrap();
-        apply_entry_tag(&db, &change).await.unwrap();
-        let after = db.get_entry(&source.meta.id).await.unwrap().unwrap();
+        update_entry_tag(&db, &change).await.unwrap();
+        update_entry_tag(&db, &change).await.unwrap();
+        let after = db.find_entry_by_id(&source.meta.id).await.unwrap().unwrap();
         assert_eq!(
             after.tags,
             registry
@@ -1336,7 +1335,7 @@ mod tests {
         assert_eq!(after.is_unread, row.is_unread);
         assert_eq!(after.color, row.color);
         let changes = std::collections::HashMap::from([(change.tag_id.clone(), true)]);
-        sync_entry_row_with_tag_changes(
+        reconcile_entry_with_tag_changes(
             &source,
             &db,
             &events,
@@ -1349,7 +1348,7 @@ mod tests {
         .await
         .unwrap();
         assert!(
-            db.get_entry(&source.meta.id)
+            db.find_entry_by_id(&source.meta.id)
                 .await
                 .unwrap()
                 .unwrap()
@@ -1357,7 +1356,7 @@ mod tests {
                 .contains(&change.tag_id)
         );
 
-        apply_entry_tag(
+        update_entry_tag(
             &db,
             &crate::tags::EntryTagChange {
                 assigned: false,
@@ -1367,25 +1366,33 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(
-            db.get_entry(&source.meta.id).await.unwrap().unwrap().tags,
+            db.find_entry_by_id(&source.meta.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .tags,
             row.tags
         );
         source.meta.tags = crate::domain::TagValues::Known(vec!["Work".into()]);
         source.meta.tag_ids =
             crate::domain::TagValues::Known(registry.resolver().resolve(&["Work".into()]).unwrap());
-        sync_entry_row(&source, &db, &events, &flume::unbounded().0, &annotations)
+        reconcile_entry(&source, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         assert_eq!(
-            db.get_entry(&source.meta.id).await.unwrap().unwrap().tags,
+            db.find_entry_by_id(&source.meta.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .tags,
             vec![registry.tags[1].id.clone()]
         );
         source.meta.tag_ids = crate::domain::TagValues::Known(vec![]);
-        sync_entry_row(&source, &db, &events, &flume::unbounded().0, &annotations)
+        reconcile_entry(&source, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         assert!(
-            db.get_entry(&source.meta.id)
+            db.find_entry_by_id(&source.meta.id)
                 .await
                 .unwrap()
                 .unwrap()
@@ -1415,18 +1422,18 @@ mod tests {
             crate::domain::TagValues::Known(registry.resolver().resolve(&["Old".into()]).unwrap());
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&queued, &db, &events, &flume::unbounded().0, &annotations)
+        reconcile_entry(&queued, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
-        let mut latest = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
+        let mut latest = db.find_entry_by_id(&queued.meta.id).await.unwrap().unwrap();
         latest.tags = registry.resolver().resolve(&["New".into()]).unwrap();
         db.upsert(latest).await.unwrap();
-        embed_entry_vector_with(&queued, &db, true, |_, _| {
+        update_entry_vector_with(&queued, &db, true, |_, _| {
             std::future::ready(Ok(vec![0.5; 384]))
         })
         .await
         .unwrap();
-        let completed = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
+        let completed = db.find_entry_by_id(&queued.meta.id).await.unwrap().unwrap();
         assert_eq!(
             completed.tags,
             registry.resolver().resolve(&["New".into()]).unwrap()
@@ -1434,19 +1441,23 @@ mod tests {
         assert_eq!(completed.vector, Some(vec![0.5; 384]));
         let mut summary = queued.clone();
         summary.meta.tag_ids = crate::domain::TagValues::Unknown;
-        sync_entry_row(&summary, &db, &events, &flume::unbounded().0, &annotations)
+        reconcile_entry(&summary, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         assert_eq!(
-            db.get_entry(&queued.meta.id).await.unwrap().unwrap().tags,
+            db.find_entry_by_id(&queued.meta.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .tags,
             completed.tags
         );
         summary.meta.tag_ids = crate::domain::TagValues::Known(Vec::new());
-        sync_entry_row(&summary, &db, &events, &flume::unbounded().0, &annotations)
+        reconcile_entry(&summary, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         assert!(
-            db.get_entry(&queued.meta.id)
+            db.find_entry_by_id(&queued.meta.id)
                 .await
                 .unwrap()
                 .unwrap()
@@ -1463,11 +1474,11 @@ mod tests {
         let queued = article(vec![]);
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        sync_entry_row(&queued, &db, &events, &flume::unbounded().0, &annotations)
+        reconcile_entry(&queued, &db, &events, &flume::unbounded().0, &annotations)
             .await
             .unwrap();
         for color in [Some("blue"), Some("green"), None] {
-            apply_state(
+            update_entry_state(
                 &db,
                 &queued.meta.id,
                 Some(true),
@@ -1478,15 +1489,15 @@ mod tests {
             )
             .await
             .unwrap();
-            let mut current = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
+            let mut current = db.find_entry_by_id(&queued.meta.id).await.unwrap().unwrap();
             current.vector = None;
             db.upsert(current).await.unwrap();
-            embed_entry_vector_with(&queued, &db, true, |_, _| {
+            update_entry_vector_with(&queued, &db, true, |_, _| {
                 std::future::ready(Ok(vec![0.1; 384]))
             })
             .await
             .unwrap();
-            let row = db.get_entry(&queued.meta.id).await.unwrap().unwrap();
+            let row = db.find_entry_by_id(&queued.meta.id).await.unwrap().unwrap();
             assert_eq!(row.color, color.unwrap_or(""));
             assert!(row.is_unread && row.is_favorite);
             assert!(row.vector.is_some());
@@ -1500,20 +1511,22 @@ mod tests {
         let queued = article(vec![annotation("deleted", "yellow")]);
         let (tx, _) = flume::unbounded();
         let (state_tx, _) = flume::unbounded();
-        sync_entry_row(&queued, &db, &state_tx, &flume::unbounded().0, &tx)
+        reconcile_entry(&queued, &db, &state_tx, &flume::unbounded().0, &tx)
             .await
             .unwrap();
-        sync_annotations(&article(vec![]), &db, &tx).await.unwrap();
+        reconcile_annotations(&article(vec![]), &db, &tx)
+            .await
+            .unwrap();
 
-        embed_annotations(&queued.annotations, &db, |_, _| async {
+        update_annotation_vectors(&queued.annotations, &db, |_, _| async {
             panic!("a deleted annotation must not be embedded")
         })
         .await
         .unwrap();
 
-        assert!(db.get_entry("deleted").await.unwrap().is_none());
+        assert!(db.find_entry_by_id("deleted").await.unwrap().is_none());
         assert!(
-            db.get_entry("article-1")
+            db.find_entry_by_id("article-1")
                 .await
                 .unwrap()
                 .unwrap()
@@ -1530,15 +1543,15 @@ mod tests {
         let mut current = queued.clone();
         current.annotations[0].content = "newer note".into();
         let (tx, _) = flume::unbounded();
-        sync_annotations(&current, &db, &tx).await.unwrap();
+        reconcile_annotations(&current, &db, &tx).await.unwrap();
 
-        embed_annotations(&queued.annotations, &db, |_, _| async {
+        update_annotation_vectors(&queued.annotations, &db, |_, _| async {
             panic!("a superseded annotation snapshot must not be embedded")
         })
         .await
         .unwrap();
 
-        let row = db.get_entry("edited").await.unwrap().unwrap();
+        let row = db.find_entry_by_id("edited").await.unwrap().unwrap();
         assert_eq!(row.checksum, annotation_checksum(&current.annotations[0]));
         assert!(row.vector.is_none());
     }
@@ -1559,26 +1572,26 @@ mod tests {
         .await
         .unwrap();
 
-        embed_annotations(&queued.annotations, &db, |_, _| async {
+        update_annotation_vectors(&queued.annotations, &db, |_, _| async {
             Ok(vec![0.1; 384])
         })
         .await
         .unwrap();
 
-        let row = db.get_entry("pending").await.unwrap().unwrap();
+        let row = db.find_entry_by_id("pending").await.unwrap().unwrap();
         assert_eq!(row.vector, Some(vec![0.1; 384]));
         assert_eq!(row.color, "blue");
         assert_eq!(row.topics, vec!["topic"]);
     }
 
     #[tokio::test]
-    async fn row_sync_reconciles_note_changes_when_membership_is_unchanged() {
+    async fn entry_reconciliation_corrects_note_changes_when_membership_is_unchanged() {
         let dir = tempfile::tempdir().unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
         let mut current = article(vec![annotation("edited", "yellow")]);
         let (state_tx, _) = flume::unbounded();
         let (annotation_tx, _) = flume::unbounded();
-        sync_entry_row(
+        reconcile_entry(
             &current,
             &db,
             &state_tx,
@@ -1588,7 +1601,7 @@ mod tests {
         .await
         .unwrap();
         current.annotations[0].content = "a note edited outside the app".into();
-        sync_entry_row(
+        reconcile_entry(
             &current,
             &db,
             &state_tx,
@@ -1597,22 +1610,22 @@ mod tests {
         )
         .await
         .unwrap();
-        embed_annotations(&current.annotations, &db, |_, body| async move {
+        update_annotation_vectors(&current.annotations, &db, |_, body| async move {
             assert_eq!(body, "a note edited outside the app");
             Ok(vec![0.1; 384])
         })
         .await
         .unwrap();
-        let row = db.get_entry("edited").await.unwrap().unwrap();
+        let row = db.find_entry_by_id("edited").await.unwrap().unwrap();
         assert_eq!(row.checksum, annotation_checksum(&current.annotations[0]));
         assert_eq!(row.vector, Some(vec![0.1; 384]));
     }
 
     /// A recolor is delete/create under a new id with unchanged text — the deleted row's
-    /// vector moves to the new row (checksum match), so the embed pass has
+    /// vector moves to the new row (checksum match), so the vector update has
     /// nothing to do.
     #[tokio::test]
-    async fn sync_annotations_carries_vector_to_rekeyed_row() {
+    async fn reconcile_annotations_carries_vector_to_rekeyed_row() {
         let dir = tempfile::tempdir().unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
 
@@ -1630,19 +1643,19 @@ mod tests {
         // The `.md` now holds the same content under a new id with a new color.
         let new = annotation("new-id", "red");
         let (tx, _rx) = flume::unbounded::<ListEntity>();
-        sync_annotations(&article(vec![new]), &db, &tx)
+        reconcile_annotations(&article(vec![new]), &db, &tx)
             .await
             .unwrap();
 
-        assert!(db.get_entry("old-id").await.unwrap().is_none());
-        let row = db.get_entry("new-id").await.unwrap().unwrap();
+        assert!(db.find_entry_by_id("old-id").await.unwrap().is_none());
+        let row = db.find_entry_by_id("new-id").await.unwrap().unwrap();
         assert_eq!(row.vector, Some(vector), "vector moved, not re-embedded");
         assert_eq!(row.color, "red");
     }
 
-    /// Genuinely new content gets no carried vector — it stays pending for the embed pass.
+    /// Genuinely new content gets no carried vector — it stays pending for the vector update.
     #[tokio::test]
-    async fn sync_annotations_leaves_new_content_pending() {
+    async fn reconcile_annotations_leaves_new_content_pending() {
         let dir = tempfile::tempdir().unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
 
@@ -1650,11 +1663,11 @@ mod tests {
         new.text = vec!["different text".to_string()];
         new.title = "different text".to_string();
         let (tx, _rx) = flume::unbounded::<ListEntity>();
-        sync_annotations(&article(vec![new]), &db, &tx)
+        reconcile_annotations(&article(vec![new]), &db, &tx)
             .await
             .unwrap();
 
-        let row = db.get_entry("new-id").await.unwrap().unwrap();
+        let row = db.find_entry_by_id("new-id").await.unwrap().unwrap();
         assert_eq!(row.vector, None);
     }
 }

@@ -69,9 +69,9 @@ async fn add_feed_at_design_scale() {
                 },
             })
             .collect();
-        seed.add_batch(rows).await.unwrap();
+        seed.create_batch(rows).await.unwrap();
     }
-    seed.ensure_indexes().await.unwrap();
+    seed.create_missing_indexes().await.unwrap();
     seed.compact().await.unwrap();
     drop(seed);
     println!(

@@ -182,7 +182,7 @@ pub(crate) async fn step(
         .buffer_unordered(8)
         .try_collect::<Vec<_>>()
         .await?;
-    db.patch_tag_batch(&losing, survivor.as_deref(), &pending)
+    db.update_tag_batch(&losing, survivor.as_deref(), &pending)
         .await
         .map_err(index_error)?;
     let progress = Progress {
@@ -319,7 +319,7 @@ mod tests {
         let (_, ids) = writer.resolve_entry_tags(entry.into()).await.unwrap();
         let mut row = EmbeddingEntry::from_article(&article, Some(vec![0.5; 384]), ids);
         row.is_favorite = true;
-        db.add_batch(vec![row]).await.unwrap();
+        db.create_batch(vec![row]).await.unwrap();
         db
     }
     fn write_folders(dir: &Path, folders: &[(&str, &[&str])]) {
@@ -357,7 +357,7 @@ mod tests {
     }
 
     struct Sink;
-    impl crate::recovery::RepairSink for Sink {
+    impl crate::recovery::CorrectionSink for Sink {
         fn topic(&mut self, _: crate::types::Topic) {}
         fn entry(&mut self, _: crate::types::Entry) {}
         fn article(
@@ -369,7 +369,7 @@ mod tests {
         }
     }
     async fn recover(writer: &LibraryWriter, db: &EmbeddingsDb) {
-        crate::recovery::embeddings::repair_entity_embeddings(
+        crate::recovery::embeddings::scan_library(
             writer.library_dir(),
             db,
             &mut Sink,
@@ -388,7 +388,7 @@ mod tests {
         let store = Tags::read(dir.path()).await.unwrap();
         let id = store.tags[0].id.clone();
         let other = store.tags[1].id.clone();
-        let before = db.get_entry("a").await.unwrap().unwrap();
+        let before = db.find_entry_by_id("a").await.unwrap().unwrap();
         let favorite = crate::favorites::FavoriteTarget::Tag { id: id.clone() };
         writer.set_favorite(favorite.clone(), true).await.unwrap();
         let updates = writer.subscribe_to_tag_updates();
@@ -420,7 +420,7 @@ mod tests {
             entries::read_entry_tags(dir.path(), "a").await.unwrap(),
             vec!["Other"]
         );
-        let after = db.get_entry("a").await.unwrap().unwrap();
+        let after = db.find_entry_by_id("a").await.unwrap().unwrap();
         assert_eq!(after.tags, vec![other]);
         assert_eq!(after.vector, before.vector);
         assert_eq!(after.color, before.color);
@@ -551,7 +551,7 @@ mod tests {
             })
             .await
             .unwrap();
-        db.reset().await.unwrap();
+        db.replace_documents_table().await.unwrap();
         writer.shutdown().await;
         drop(db);
         drop(writer);
@@ -627,7 +627,7 @@ mod tests {
             matches!(&store.transitions[0], Transition::Delete { files, index, .. } if files.pending == vec!["a"] && index.pending == vec!["a"])
         );
         assert_eq!(
-            db.get_entry("a").await.unwrap().unwrap().tags,
+            db.find_entry_by_id("a").await.unwrap().unwrap().tags,
             vec![id.clone()]
         );
         entry(dir.path(), "a", "Research, Added");
@@ -647,7 +647,7 @@ mod tests {
         entry(dir.path(), "unrelated", "Other");
         let writer = writer(dir.path());
         let db = index(&writer, "base").await;
-        let before = db.get_entry("base").await.unwrap().unwrap();
+        let before = db.find_entry_by_id("base").await.unwrap().unwrap();
         let id = before.tags[0].clone();
         let article = articles::read_article(dir.path(), "base").await.unwrap();
         let mut rows = Vec::new();
@@ -659,7 +659,7 @@ mod tests {
         let mut row = EmbeddingEntry::from_article(&article, None, vec![id.clone()]);
         row.id = "unrelated".into();
         rows.push(row);
-        db.add_batch(rows).await.unwrap();
+        db.create_batch(rows).await.unwrap();
         writer.delete_tag(id.clone()).await.unwrap();
         assert!(step(&writer, &db, &id).await.unwrap());
         assert_eq!(db.count_tag_unread(&[id.clone()]).await.unwrap(), 8);
@@ -671,7 +671,7 @@ mod tests {
                 .unwrap(),
             vec!["Other"]
         );
-        assert!(db.get_entry("unrelated").await.unwrap().is_some());
+        assert!(db.find_entry_by_id("unrelated").await.unwrap().is_some());
         writer.shutdown().await;
     }
 
@@ -740,7 +740,7 @@ mod tests {
         patch_files(&writer).await.unwrap();
         assert_eq!(Tags::read(dir.path()).await.unwrap().transitions.len(), 3);
         drop(db);
-        EmbeddingsDb::destroy(dir.path(), &writer.lock()).unwrap();
+        EmbeddingsDb::delete_index_directory(dir.path(), &writer.lock()).unwrap();
         let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
             .await
             .unwrap();

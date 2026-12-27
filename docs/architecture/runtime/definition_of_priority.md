@@ -3,7 +3,7 @@
 ## Xaga scheduling tiers
 
 - **`Tier` specifies priority; `Message` specifies the action.** The same job can use
-  different tiers depending on its producer. A live save queues `Embed` as
+  different tiers depending on its producer. A live save queues `UpdateVector` as
   Regular; recovery queues it as Maintenance. The action is the same, but its
   urgency differs. Keep the enums separate rather than defining actions by tier
   (`crates/xaga-core/src/embeddings/service.rs`).

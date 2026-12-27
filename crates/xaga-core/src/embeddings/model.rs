@@ -79,7 +79,7 @@ impl ModelFile {
     }
 
     /// Incremental verification: model downloads never need a whole-file buffer.
-    pub fn verify_download(self, path: &Path) -> Result<(), EmbeddingsError> {
+    pub fn validate_download(self, path: &Path) -> Result<(), EmbeddingsError> {
         use sha2::Digest;
         use std::io::Read;
         let metadata = std::fs::symlink_metadata(path)?;
@@ -98,7 +98,7 @@ impl ModelFile {
                 self.name
             )));
         }
-        verify_checksum(self.name, self.sha256, &hex::encode(hash.finalize()))
+        validate_checksum(self.name, self.sha256, &hex::encode(hash.finalize()))
     }
 }
 
@@ -139,7 +139,7 @@ impl ModelInstallation {
                 "file is outside the model manifest".into(),
             ));
         }
-        file.verify_download(source)?;
+        file.validate_download(source)?;
         std::fs::copy(source, self.directory.path().join(file.name))?;
         Ok(())
     }
@@ -147,7 +147,7 @@ impl ModelInstallation {
     pub fn commit(self) -> Result<(), EmbeddingsError> {
         // Revalidate the complete copied set before the installation can change.
         for &(name, sha256) in self.manifest {
-            ModelFile { name, sha256 }.verify_download(&self.directory.path().join(name))?;
+            ModelFile { name, sha256 }.validate_download(&self.directory.path().join(name))?;
         }
         // Another holder may have installed the model before this attempt acquired
         // its account right. Never replace an existing complete installation.
@@ -171,19 +171,19 @@ pub fn model_present() -> bool {
 /// Compares a downloaded file's digest against its manifest entry. A mismatch
 /// refuses installation — the caller's error path deletes the staging dir, so
 /// unverified bytes never reach the model dir.
-fn verify_checksum(
+fn validate_checksum(
     filename: &str,
     expected_sha256: &str,
     digest_hex: &str,
 ) -> Result<(), EmbeddingsError> {
-    verify_checksum_value(filename, expected_sha256, digest_hex).map_err(|message| {
+    validate_checksum_value(filename, expected_sha256, digest_hex).map_err(|message| {
         EmbeddingsError::ModelDownload(format!("{message} — refusing to install"))
     })
 }
 
 /// Shared checksum comparison for download-time and load-time verification. The
 /// caller owns the operation-specific error variant and refusal wording.
-fn verify_checksum_value(
+fn validate_checksum_value(
     filename: &str,
     expected_sha256: &str,
     digest_hex: &str,
@@ -210,7 +210,7 @@ fn read_verified_model_files(
         let bytes = std::fs::read(model_dir.join(name))
             .map_err(|e| EmbeddingsError::Model(format!("{name}: {e}")))?;
         let digest = hex::encode(sha2::Sha256::digest(&bytes));
-        verify_checksum_value(name, expected_sha256, &digest).map_err(|detail| {
+        validate_checksum_value(name, expected_sha256, &digest).map_err(|detail| {
             EmbeddingsError::InvalidModelFile {
                 filename: name.to_owned(),
                 detail,
@@ -222,15 +222,15 @@ fn read_verified_model_files(
 }
 
 /// Reverify the installed file under the caller's account-wide resource right.
-pub async fn remove_invalid_model_file(filename: String) -> Result<bool, EmbeddingsError> {
+pub async fn delete_invalid_model_file(filename: String) -> Result<bool, EmbeddingsError> {
     tokio::task::spawn_blocking(move || {
-        remove_invalid_file(&default_model_dir(), MODEL_FILES, &filename)
+        delete_invalid_file(&default_model_dir(), MODEL_FILES, &filename)
     })
     .await
     .map_err(|error| EmbeddingsError::Model(error.to_string()))?
 }
 
-fn remove_invalid_file(
+fn delete_invalid_file(
     directory: &Path,
     manifest: &[(&str, &str)],
     filename: &str,
@@ -399,13 +399,13 @@ mod tests {
         let file = tempfile::NamedTempFile::new().unwrap();
         file.as_file().set_len(MODEL_MAX_FILE_BYTES + 1).unwrap();
         let manifest = model_download_files().next().unwrap();
-        assert!(manifest.verify_download(file.path()).is_err());
+        assert!(manifest.validate_download(file.path()).is_err());
     }
 
     #[test]
-    fn verify_checksum_accepts_match_and_refuses_mismatch() {
-        assert!(verify_checksum("f", "aa", "aa").is_ok());
-        let err = verify_checksum("model.onnx", "aa", "bb").expect_err("mismatch must refuse");
+    fn validate_checksum_accepts_match_and_refuses_mismatch() {
+        assert!(validate_checksum("f", "aa", "aa").is_ok());
+        let err = validate_checksum("model.onnx", "aa", "bb").expect_err("mismatch must refuse");
         let msg = err.to_string();
         assert!(msg.contains("model.onnx"), "names the file: {msg}");
         assert!(
@@ -482,14 +482,14 @@ mod tests {
             Err(EmbeddingsError::InvalidModelFile { .. })
         ));
         std::fs::write(&path, b"abc").unwrap();
-        assert!(!remove_invalid_file(directory.path(), &manifest, "model.onnx").unwrap());
+        assert!(!delete_invalid_file(directory.path(), &manifest, "model.onnx").unwrap());
         assert_eq!(std::fs::read(&path).unwrap(), b"abc");
 
         for (name, _) in MODEL_FILES {
             std::fs::write(directory.path().join(name), b"wrong bytes").unwrap();
         }
         assert!(model_files_present(directory.path()));
-        assert!(remove_invalid_file(directory.path(), &manifest, "model.onnx").unwrap());
+        assert!(delete_invalid_file(directory.path(), &manifest, "model.onnx").unwrap());
         assert!(!model_files_present(directory.path()));
         assert_eq!(std::fs::read(sibling).unwrap(), b"wrong bytes");
     }

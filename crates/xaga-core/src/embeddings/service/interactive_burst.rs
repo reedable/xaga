@@ -57,7 +57,7 @@ async fn mark_read(writer: &LibraryWriter, id: &str) -> Message {
         .await
         .unwrap();
     assert!(!saved.is_unread);
-    Message::SyncState {
+    Message::UpdateState {
         entity: EntityRef::new(id, Kind::Entry),
         state: StatePatch {
             is_unread: Some(saved.is_unread),
@@ -167,7 +167,7 @@ fn enqueue_embeddings(service: &EmbeddingService, articles: &[Article]) {
     for article in articles {
         service.enqueue(
             Tier::Regular,
-            Message::Embed(Payload::Article(article.clone())),
+            Message::UpdateVector(Payload::Article(article.clone())),
         );
     }
 }
@@ -234,9 +234,9 @@ async fn interactive_burst_responsiveness() {
                 row
             })
             .collect();
-        seed.add_batch(rows).await.unwrap();
+        seed.create_batch(rows).await.unwrap();
     }
-    seed.ensure_indexes().await.unwrap();
+    seed.create_missing_indexes().await.unwrap();
     seed.compact().await.unwrap();
     drop(seed);
 

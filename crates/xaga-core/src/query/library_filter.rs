@@ -382,7 +382,7 @@ mod tests {
         let db = EmbeddingsDb::open(library).await.unwrap();
         let mut quote = row("quote", Kind::Annotation, "", "", &[]);
         quote.reference = listed.clone();
-        db.add_batch(vec![
+        db.create_batch(vec![
             row(&listed, Kind::Entry, "https://a.example/1", "", &[]),
             row("other", Kind::Entry, "https://b.example/1", "", &[]),
             quote,
@@ -420,14 +420,14 @@ mod tests {
         assert_eq!(counts(&db, EntityFilter::All).await, [("news".into(), 1)]);
 
         // From then on the index decides, without reading the files.
-        db.set_feed_members("digest", &[listed.clone(), "other".into()])
+        db.update_feed_members("digest", &[listed.clone(), "other".into()])
             .await
             .unwrap();
         assert_eq!(
             counts(&db, EntityFilter::All).await,
             [("digest".into(), 2), ("news".into(), 1)]
         );
-        db.set_unread_batch(&["other".to_string()], false)
+        db.update_unread_batch(&["other".to_string()], false)
             .await
             .unwrap();
         assert_eq!(
@@ -571,9 +571,9 @@ mod tests {
                         row(&format!("item-{i:07}"), kind, &url, &summary, tags)
                     })
                     .collect();
-                db.add_batch(rows).await.unwrap();
+                db.create_batch(rows).await.unwrap();
             }
-            db.ensure_indexes().await.unwrap();
+            db.create_missing_indexes().await.unwrap();
             for (name, tag_ids, text) in [
                 ("tag", vec![funny.clone()], ""),
                 ("words", vec![], "citicorp"),
@@ -657,7 +657,7 @@ mod tests {
                 entry.vector = Some(clustered(topic, size + topic));
                 topics.push(entry);
             }
-            db.add_batch(topics).await.unwrap();
+            db.create_batch(topics).await.unwrap();
             // 510 items carry the Tag, and 510 others contain the word.
             let every = size / 510;
             for base in (0..size).step_by(10_000) {
@@ -681,9 +681,9 @@ mod tests {
                         entry
                     })
                     .collect();
-                db.add_batch(rows).await.unwrap();
+                db.create_batch(rows).await.unwrap();
             }
-            db.ensure_indexes().await.unwrap();
+            db.create_missing_indexes().await.unwrap();
             // The rows were written before the Topics loaded, as in a library from
             // before Topic membership was saved: the first recovery fills it in.
             db.load_library_topics(library).await.unwrap();

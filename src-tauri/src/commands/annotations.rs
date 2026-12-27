@@ -34,13 +34,13 @@ pub(crate) async fn add_annotation(
         .map_err(AppError::from)?;
     // Insert/refresh the annotation row now (embedder-free, immediately listable), then defer the
     // ONNX embed so the new annotation gets a vector — without it, search_related
-    // raise "id not found". embed_entry_vector is checksum-gated, so it skips the unchanged article
-    // body and only fills the pending annotation vector via embed_annotations. Tier mirrors the
-    // live-edit embed_follow() (Interactive -> Regular). Both jobs carry the domain object.
+    // raise "id not found". update_entry_vector is checksum-gated, so it skips the unchanged article
+    // body and only fills the pending annotation vector via update_annotation_vectors. Tier mirrors the
+    // live-edit vector_tier() (Interactive -> Regular). Both jobs carry the domain object.
     state.enqueue_annotations(article.clone());
     state.enqueue(
         Tier::Regular,
-        Message::Embed(xaga_core::embeddings::Payload::Article(article.clone())),
+        Message::UpdateVector(xaga_core::embeddings::Payload::Article(article.clone())),
     );
     Ok(article)
 }
@@ -48,7 +48,7 @@ pub(crate) async fn add_annotation(
 /// Replaces an annotation under a new id — the write path for a color change, which is
 /// modeled as delete/create (color is part of the annotation's identity). The delete/create
 /// lands in one atomic `.md` write; a crash after it strands nothing silent, because the
-/// changed id set is exactly what the recovery and sync membership diffs detect. The cost
+/// changed id set is exactly what the recovery and reconciliation membership diffs detect. The cost
 /// (one annotation re-embed) is attributed to the annotation that changed.
 #[tauri::command]
 pub(crate) async fn replace_annotation(
@@ -88,13 +88,13 @@ pub(crate) async fn replace_annotation(
         .await
         .map_err(AppError::from)?;
 
-    // Row reconcile first: SyncAnnotations deletes the old id's row (gone from the `.md`) and
+    // Row reconcile first: ReconcileAnnotations deletes the old id's row (gone from the `.md`) and
     // inserts the new one with a pending vector; the deferred Embed message fills it. Enqueued
     // Tier mirrors add_annotation.
     state.enqueue_annotations(article.clone());
     state.enqueue(
         Tier::Regular,
-        Message::Embed(xaga_core::embeddings::Payload::Article(article.clone())),
+        Message::UpdateVector(xaga_core::embeddings::Payload::Article(article.clone())),
     );
 
     let replacement = article

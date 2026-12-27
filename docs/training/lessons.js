@@ -1755,14 +1755,14 @@ const TRAINING = {
         paragraphs: [
           "When the UI asks Rust to do something, a Tauri command handler receives the request. In Xaga, the handler coordinates the operation: call core to save the change, wait for success, then queue any database update that follows.",
           "`xaga-core` implements file operations and shared logic. Those operations do not choose embedding jobs. The command-line interface (CLI) handles terminal input and output, database management, and the terminal presentation of explicit library upgrades. Core implements conversion and cache reconciliation for both the CLI and app. Put each part where its responsibility belongs, regardless of which caller needed it first.",
-          "The bookmark commands show the sequence. A handler gets `LibraryWriter`, waits for the color to be saved, and queues `SyncState` with that saved color. The database receives the known change without inferring it from a file event. Likewise, shared validation can belong in core while CLI progress printing remains in the CLI.",
+          "The bookmark commands show the sequence. A handler gets `LibraryWriter`, waits for the color to be saved, and queues `UpdateState` with that saved color. The database receives the known change without inferring it from a file event. Likewise, shared validation can belong in core while CLI progress printing remains in the CLI.",
         ],
         example:
           "For a bookmark-color change, identify three steps: the command receives the request, the writer saves the file, and a queued job updates the database. A failed file write must not be reported as a successful change.",
         questions: [
           {
             prompt:
-              "A bookmark command has successfully saved the new color to the article file. Where should `SyncState` be queued?",
+              "A bookmark command has successfully saved the new color to the article file. Where should `UpdateState` be queued?",
             answers: [
               {
                 text: "In the command handler, after the writer succeeds.",
@@ -2074,7 +2074,7 @@ const TRAINING = {
           "Recovery needs a check for each unfinished change. It compares read status and color separately from content checksums. A late Annotation embedding must also check the current database row before updating its vector. If the Annotation was deleted or changed, the old job must not recreate it or overwrite its newer data.",
         ],
         example:
-          "Xaga saves a new bookmark color, then crashes before `SyncState` runs. On restart, recovery finds the saved color in Markdown and updates the database. Unchanged article text does not need another embedding.",
+          "Xaga saves a new bookmark color, then crashes before `UpdateState` runs. On restart, recovery finds the saved color in Markdown and updates the database. Unchanged article text does not need another embedding.",
         questions: [
           {
             prompt:

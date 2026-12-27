@@ -506,7 +506,7 @@ pub async fn read_article(
 
         state.enqueue(
             Tier::Interactive,
-            Message::SyncState {
+            Message::UpdateState {
                 entity: EntityRef::new(id, Kind::Entry),
                 state: StatePatch {
                     is_unread: Some(false),
@@ -582,7 +582,7 @@ pub(crate) async fn set_article_note<R: tauri::Runtime>(
         state.enqueue_annotations(article.clone());
         state.enqueue(
             xaga_core::embeddings::Tier::Regular,
-            xaga_core::embeddings::Message::Embed(xaga_core::embeddings::Payload::Article(
+            xaga_core::embeddings::Message::UpdateVector(xaga_core::embeddings::Payload::Article(
                 article.clone(),
             )),
         );
@@ -600,7 +600,7 @@ pub(crate) async fn set_article_note<R: tauri::Runtime>(
     if state.document_indexing() {
         state.enqueue(
             Tier::Interactive,
-            Message::SyncComment {
+            Message::ReconcileComment {
                 id,
                 has_comment: article.note.as_deref().is_some_and(|note| !note.is_empty()),
             },

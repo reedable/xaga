@@ -10,8 +10,8 @@ use crate::embeddings::{EmbeddingEntry, EmbeddingsDb, EmbeddingsError, RebuildRe
 use crate::library_writer::LibraryWriter;
 use crate::types::{Article, Entry, Feed, Kind, Topic};
 
-use super::embeddings::repair_startup_embeddings;
-use super::{RepairResidue, RepairSink};
+use super::embeddings::scan_library_at_startup;
+use super::{CorrectionSink, ScanResidue};
 
 /// Rows in one insert. Smaller batches make more commits, which slowed the inserts and the app's
 /// reads. See docs/architecture/runtime/design_scale.md.
@@ -93,7 +93,7 @@ impl StagedSink {
     }
 }
 
-impl RepairSink for StagedSink {
+impl CorrectionSink for StagedSink {
     fn topic(&mut self, topic: Topic) {
         self.push(EmbeddingEntry::from_topic(&topic, None));
         self.flush_full();
@@ -133,7 +133,7 @@ impl RepairSink for StagedSink {
 pub(crate) struct Scan {
     found: flume::Receiver<Found>,
     _stop: tokio::sync::oneshot::Sender<()>,
-    task: tokio::task::JoinHandle<Result<RepairResidue, EmbeddingsError>>,
+    task: tokio::task::JoinHandle<Result<ScanResidue, EmbeddingsError>>,
 }
 
 impl Scan {
@@ -152,7 +152,7 @@ impl Scan {
         let task = tokio::task::spawn_blocking(move || {
             runtime.block_on(async move {
                 let mut sink = StagedSink::new(sender, progress, batch);
-                let scan = repair_startup_embeddings(&library_dir, &db, &mut sink, &writer);
+                let scan = scan_library_at_startup(&library_dir, &db, &mut sink, &writer);
                 let residue = tokio::select! {
                     biased;
                     _ = stopped => {
@@ -177,7 +177,7 @@ impl Scan {
     }
 
     /// Call after [`Self::next`] has returned `None`.
-    pub(crate) async fn finish(self) -> Result<RepairResidue, EmbeddingsError> {
+    pub(crate) async fn finish(self) -> Result<ScanResidue, EmbeddingsError> {
         self.task
             .await
             .map_err(|error| EmbeddingsError::from(std::io::Error::other(error)))?

@@ -8,8 +8,8 @@ use crate::embeddings::service::Senders;
 use crate::embeddings::{EmbeddingsDb, Message, Payload, Tier};
 use crate::types::{Article, Entry, Topic};
 
-use super::RepairSink;
-use super::embeddings::repair_startup_embeddings;
+use super::CorrectionSink;
+use super::embeddings::scan_library_at_startup;
 
 /// Queues the ID of each Topic and Entry to correct as it is walked. The service reads the file
 /// again when the message runs, because the user can change the entity while it waits.
@@ -27,7 +27,7 @@ impl DispatchSink<'_> {
     }
 }
 
-impl RepairSink for DispatchSink<'_> {
+impl CorrectionSink for DispatchSink<'_> {
     fn topic(&mut self, topic: Topic) {
         self.topic_count += 1;
         self.senders.enqueue(
@@ -45,15 +45,15 @@ impl RepairSink for DispatchSink<'_> {
     }
 }
 
-/// Walks the library and repairs the embeddings, streaming the corrections onto the service's tiers.
+/// Recovers the index: scans the library and streams the corrections onto the service's tiers.
 /// Lives here (the bridge), not in `embeddings`, so the filesystem reads it performs
-/// (`repair_startup_embeddings`, `list_topics`) stay out of the indexing layer.
-/// Driven by the service's control loop via `Message::StartRecovery`.
+/// (`scan_library_at_startup`, `list_topics`) stay out of the indexing layer.
+/// Driven by the service's control loop via `Message::Recover`.
 ///
 /// Topics are enqueued before articles so they index first. Recovery is system-initiated, so its
 /// work rides the Maintenance tier (lowest precedence) — except topic embedding, which is always
 /// dispatched at Interactive, per the priority definitions in the service's `run_loop`.
-pub(crate) async fn dispatch_recovery(
+pub(crate) async fn recover_library(
     library_dir: &Path,
     db: &EmbeddingsDb,
     senders: &Senders,
@@ -65,10 +65,10 @@ pub(crate) async fn dispatch_recovery(
         topic_count: 0,
         article_count: 0,
     };
-    let residue = match repair_startup_embeddings(library_dir, db, &mut sink, writer).await {
+    let residue = match scan_library_at_startup(library_dir, db, &mut sink, writer).await {
         Ok(residue) => residue,
         Err(e) => {
-            log::error!("recovery: repair_startup_embeddings failed: {e}");
+            log::error!("recovery: scan_library_at_startup failed: {e}");
             if let Some(response) = reconciled {
                 let _ = response.send(false);
             }
@@ -76,7 +76,7 @@ pub(crate) async fn dispatch_recovery(
         }
     };
     log::info!(
-        "recovery: {} topics + {} articles repaired, {} feeds to repair, {} to delete",
+        "recovery: {} topics + {} articles corrected, {} feeds to correct, {} to delete",
         sink.topic_count,
         sink.article_count,
         residue.to_embed_feeds.len(),
@@ -86,7 +86,7 @@ pub(crate) async fn dispatch_recovery(
         senders.enqueue(Tier::Maintenance, Message::Upsert(Payload::Feed(feed)));
     }
 
-    // After the row repairs queued above, so rows they create get their Feeds too.
+    // After the row corrections queued above, so rows they create get their Feeds too.
     if let Some(members) = residue.feed_members {
         senders.enqueue(Tier::Maintenance, Message::ReconcileFeedMembers { members });
     }
@@ -115,7 +115,7 @@ pub(crate) async fn dispatch_recovery(
 
     // After all background work drains, compact + prune, then (re)build scalar indexes.
     senders.enqueue(Tier::Maintenance, Message::Compact);
-    senders.enqueue(Tier::Maintenance, Message::EnsureIndexes);
+    senders.enqueue(Tier::Maintenance, Message::CreateMissingIndexes);
 }
 
 #[cfg(test)]

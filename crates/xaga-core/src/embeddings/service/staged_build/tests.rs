@@ -133,7 +133,7 @@ impl Fixture {
     }
 
     async fn title(&self, id: &str) -> String {
-        self.db.get_entry(id).await.unwrap().unwrap().title
+        self.db.find_entry_by_id(id).await.unwrap().unwrap().title
     }
 
     /// Runs the vector stage. `embed` receives each title.
@@ -157,7 +157,7 @@ impl Fixture {
             };
             let done = self
                 .index()
-                .embed_pending(&row, async |title: String, _| embed(&title))
+                .update_pending_vectors(&row, async |title: String, _| embed(&title))
                 .await
                 .unwrap_or(false);
             stage.record(row.kind, done);
@@ -221,7 +221,7 @@ async fn records_changed_during_the_scan_end_with_one_row_that_matches_the_file(
         let message = if id.starts_with("deleted") {
             Message::Delete { entity }
         } else {
-            Message::SyncState { entity, state }
+            Message::UpdateState { entity, state }
         };
         assert!(stage.admit(Tier::Interactive, message).is_some());
     }
@@ -239,11 +239,11 @@ async fn records_changed_during_the_scan_end_with_one_row_that_matches_the_file(
     ];
     expected.sort();
     assert_eq!(f.rows().await, expected);
-    assert!(f.db.get_entry(&removed).await.unwrap().is_none());
+    assert!(f.db.find_entry_by_id(&removed).await.unwrap().is_none());
     for id in ["added", "edited", "edited-feed", "edited-topic"] {
         assert_eq!(f.title(id).await, "After");
     }
-    let row = f.db.get_entry("noted").await.unwrap().unwrap();
+    let row = f.db.find_entry_by_id("noted").await.unwrap().unwrap();
     assert_eq!(row.entities, [saved]);
     f.writer.shutdown().await;
 }
@@ -264,18 +264,18 @@ async fn rows_have_their_feeds_and_keep_a_feed_change_saved_during_the_scan() {
             f.db.delete_by_ids(std::slice::from_ref(&joined))
                 .await
                 .unwrap();
-            f.db.set_feed_members("same", &[]).await.unwrap();
+            f.db.update_feed_members("same", &[]).await.unwrap();
         }
         let mut stage = f.stage(fresh, 1);
         let first = stage.next().await.unwrap();
         let members = vec![joined.clone()];
         let id = "changed".to_owned();
-        f.db.set_feed_members(&id, &members).await.unwrap();
-        let message = Message::SetFeedMembers { id, members };
+        f.db.update_feed_members(&id, &members).await.unwrap();
+        let message = Message::UpdateFeedMembers { id, members };
         assert!(stage.admit(Tier::Interactive, message).is_some());
         assert!(stage.write(first, f.index()).await);
         assert!(f.complete(stage).await);
-        let feeds = async |id: &str| f.db.get_entry(id).await.unwrap().unwrap().feeds;
+        let feeds = async |id: &str| f.db.find_entry_by_id(id).await.unwrap().unwrap().feeds;
         assert_eq!(feeds(&left).await, ["same"]);
         assert_eq!(feeds(&joined).await, ["changed", "other"]);
     }
@@ -301,12 +301,12 @@ async fn a_build_that_quit_during_the_rows_adds_only_the_missing_ones() {
 
     let mut done = f.db.pending_rows(1, 0).await.unwrap();
     let done = done.remove(0).id;
-    let mut row = f.db.get_entry(&done).await.unwrap().unwrap();
+    let mut row = f.db.find_entry_by_id(&done).await.unwrap().unwrap();
     row.vector = Some(vector());
     f.db.upsert(row).await.unwrap();
     f.db.upsert(EmbeddingEntry {
         id: "gone".into(),
-        ..f.db.get_entry(&done).await.unwrap().unwrap()
+        ..f.db.find_entry_by_id(&done).await.unwrap().unwrap()
     })
     .await
     .unwrap();
@@ -352,7 +352,7 @@ async fn a_resumed_build_corrects_rows_that_differ_from_their_files() {
     for id in ["article", "topic", "feed"] {
         assert_eq!(f.title(id).await, "After");
     }
-    assert!(f.db.get_entry(&note).await.unwrap().is_some());
+    assert!(f.db.find_entry_by_id(&note).await.unwrap().is_some());
     f.writer.shutdown().await;
 }
 
@@ -477,10 +477,17 @@ async fn vectors_use_the_file_as_it_is_and_pass_over_rows_that_fail() {
     assert_eq!(waiting, ["failing", "missing", "unreadable"]);
     // They are left to the Interactive tier.
     assert_eq!(topics.len(), 4);
-    assert!(f.db.get_entry(&removed).await.unwrap().is_none());
+    assert!(f.db.find_entry_by_id(&removed).await.unwrap().is_none());
     assert_eq!(f.title("changed").await, "After");
     for id in ["changed", "feed", kept.as_str()] {
-        assert!(f.db.get_entry(id).await.unwrap().unwrap().vector.is_some());
+        assert!(
+            f.db.find_entry_by_id(id)
+                .await
+                .unwrap()
+                .unwrap()
+                .vector
+                .is_some()
+        );
     }
     let titles = titles.into_inner();
     assert!(!titles.iter().any(|title| title == "changed"));
