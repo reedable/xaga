@@ -149,6 +149,14 @@ selector shows its name or an icon by the width of what holds it, through the `a
 moved buttons are new elements, so an open menu or popover closes.
 `e2e/toolbar-rows.spec.ts` checks each layout.
 
+## Drag and drop
+
+The main window sets `dragDropEnabled` to `false`. Tauri's own handler would otherwise
+receive every drag, and the page would get no drop in Favorites. The web view then also
+receives files and links dragged from other apps, which it would open in place of Xaga.
+`ui_network::is_app_page` therefore limits the main window and its frames to Xaga's own
+pages.
+
 ## Titlebar pointer access
 
 The titlebar is the window's drag surface. It is as tall as a toolbar row: the

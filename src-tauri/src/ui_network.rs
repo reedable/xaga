@@ -27,6 +27,21 @@ pub(crate) fn configure_main_window<'a, M: Manager<tauri::Wry>>(
     configure_ui_window(builder, proxy_port, persist_view)
 }
 
+/// Whether the main window may open `url`, in its own frame or a reader's. The
+/// web view receives drops itself, so that Favorites can be dragged, and would
+/// otherwise replace the app with a file or link that is dropped on it.
+pub(crate) fn is_app_page(url: &tauri::Url, dev_url: Option<&tauri::Url>) -> bool {
+    match url.scheme() {
+        "tauri" | "about" | "blob" => true,
+        // Windows serves the app from this host.
+        "http" | "https" if url.host_str() == Some("tauri.localhost") => true,
+        _ => {
+            cfg!(debug_assertions)
+                && dev_url.is_some_and(|dev_url| dev_url.origin() == url.origin())
+        }
+    }
+}
+
 fn configure_ui_window<'a, M: Manager<tauri::Wry>>(
     builder: WebviewWindowBuilder<'a, tauri::Wry, M>,
     proxy_port: u16,
@@ -153,6 +168,35 @@ pub(crate) fn start(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn main_window_opens_only_app_pages() {
+        let parse = |url: &str| url.parse::<tauri::Url>().unwrap();
+        let dev_url = parse("http://localhost:1420");
+        for url in [
+            "tauri://localhost/index.html",
+            "http://tauri.localhost/",
+            "about:blank",
+            "about:srcdoc",
+            "blob:tauri://localhost/8f7c",
+        ] {
+            assert!(is_app_page(&parse(url), None), "{url}");
+        }
+        for url in [
+            "file:///Users/reader/Documents/page.html",
+            "https://example.com/",
+            "http://localhost:1421/",
+            "data:text/html,page",
+        ] {
+            assert!(!is_app_page(&parse(url), Some(&dev_url)), "{url}");
+        }
+        assert!(is_app_page(
+            &parse("http://localhost:1420/"),
+            Some(&dev_url)
+        ));
+        assert!(!is_app_page(&parse("http://localhost:1420/"), None));
+    }
+
     #[test]
     fn notifications_are_bounded_and_drained_only_for_the_calling_window() {
         let errors = UiErrors::default();

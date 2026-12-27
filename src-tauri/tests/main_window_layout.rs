@@ -13,6 +13,8 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let mut config = app.config().app.windows[0].clone();
+            // Tauri's handler would keep drags in Favorites from the page.
+            assert!(!config.drag_drop_enabled);
             config.url = WebviewUrl::External("about:blank".parse()?);
             config.visible = true;
             let window = WebviewWindowBuilder::from_config(app, &config)?.build()?;

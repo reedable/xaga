@@ -88,69 +88,71 @@ export default function FavoriteList({
   }
 
   return (
-    <ExpandableList
-      virtualized={false}
-      section="favorites"
-      className={css.FavoriteList}
-      count={countFavorites(
-        filtering ? filterFavoriteTree(nodes, filter, countKind) : nodes
+    <FavoriteTree
+      nodes={nodes}
+      filter={filter}
+      editAction={editAction}
+      renderSection={(rows, header) => (
+        <ExpandableList
+          virtualized={false}
+          section="favorites"
+          className={css.FavoriteList}
+          count={countFavorites(
+            filtering ? filterFavoriteTree(nodes, filter, countKind) : nodes
+          )}
+          label="Favorites"
+          isExpanded={isExpanded}
+          onClickHeader={onClickHeader}
+          addActions={addActions}
+          headerDropTarget={header}
+        >
+          {rows}
+        </ExpandableList>
       )}
-      label="Favorites"
-      isExpanded={isExpanded}
-      onClickHeader={onClickHeader}
-      addActions={addActions}
-    >
-      <FavoriteTree
-        nodes={nodes}
-        filter={filter}
-        editAction={editAction}
-        renderTarget={(node, count) => {
-          const favorite = node.target;
-          if (favorite?.__kind === "smart-folder")
-            return (
-              <SidebarEntity
-                collection={favorite}
-                key={`smart-folder:${favorite.id}`}
-                testId="smart-folder"
-                icon={favoriteIcon(favorite)}
-                selected={isOpen(favorite)}
-                onSelectCollection={selectFavorite}
-                renderSecondaryAction={
-                  favorite.unavailable
-                    ? () => (
-                        <span
-                          data-testid="smart-folder-count-unavailable"
-                          aria-label="Error: a saved Topic or Tag is unavailable"
-                          role="img"
-                        >
-                          —
-                        </span>
-                      )
-                    : () => count
-                }
-              />
-            );
-          return favorite ? (
+      renderTarget={(node, count) => {
+        const favorite = node.target;
+        if (favorite?.__kind === "smart-folder")
+          return (
             <SidebarEntity
               collection={favorite}
-              testId={
-                favorite.__kind === "history"
-                  ? `favorite:${favorite.id}`
-                  : undefined
-              }
-              key={`${favorite.__kind}:${favorite.id}`}
+              key={`smart-folder:${favorite.id}`}
+              testId="smart-folder"
               icon={favoriteIcon(favorite)}
               selected={isOpen(favorite)}
               onSelectCollection={selectFavorite}
               renderSecondaryAction={
-                isEntry(favorite) ? undefined : () => count
+                favorite.unavailable
+                  ? () => (
+                      <span
+                        data-testid="smart-folder-count-unavailable"
+                        aria-label="Error: a saved Topic or Tag is unavailable"
+                        role="img"
+                      >
+                        —
+                      </span>
+                    )
+                  : () => count
               }
             />
-          ) : node.reference.type !== "group" ? (
-            <MissingFavorite target={node.reference} />
-          ) : null;
-        }}
-      />
-    </ExpandableList>
+          );
+        return favorite ? (
+          <SidebarEntity
+            collection={favorite}
+            testId={
+              favorite.__kind === "history"
+                ? `favorite:${favorite.id}`
+                : undefined
+            }
+            key={`${favorite.__kind}:${favorite.id}`}
+            icon={favoriteIcon(favorite)}
+            selected={isOpen(favorite)}
+            onSelectCollection={selectFavorite}
+            renderSecondaryAction={isEntry(favorite) ? undefined : () => count}
+          />
+        ) : node.reference.type !== "group" ? (
+          <MissingFavorite target={node.reference} />
+        ) : null;
+      }}
+    />
   );
 }

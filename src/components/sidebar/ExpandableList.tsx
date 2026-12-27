@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type HTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -85,6 +86,12 @@ function HeaderMenu({
   );
 }
 
+/** Lets a section's header receive drags, and marks it while it does. */
+export type HeaderDropTarget = Pick<
+  HTMLAttributes<HTMLDivElement>,
+  "className" | "onDragEnter" | "onDragLeave" | "onDragOver" | "onDrop"
+>;
+
 export interface ExpandableListProps {
   children?: ReactNode;
   className?: string;
@@ -97,6 +104,7 @@ export interface ExpandableListProps {
   onClickHeader: () => void;
   /** What the header's context menu offers. Without any, no menu opens. */
   addActions?: AddAction[];
+  headerDropTarget?: HeaderDropTarget;
 }
 
 export default function ExpandableList({
@@ -109,6 +117,7 @@ export default function ExpandableList({
   isExpanded,
   onClickHeader,
   addActions = [],
+  headerDropTarget,
 }: ExpandableListProps) {
   const layout = useContext(SidebarListLayoutContext);
   const compact = layout?.compact ?? false;
@@ -173,6 +182,7 @@ export default function ExpandableList({
         {...(addActions.length
           ? headerMenu.bind(undefined)
           : { onContextMenu: (event) => event.preventDefault() })}
+        {...headerDropTarget}
         data-sidebar-section-header={section}
         data-section-label={label}
         inert={compact}
@@ -180,6 +190,7 @@ export default function ExpandableList({
         className={cx(
           className,
           css.ExpandableListHeaderWrapper,
+          headerDropTarget?.className,
           compact && css.MeasurementHeader
         )}
       >

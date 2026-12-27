@@ -281,6 +281,15 @@ criteria edits, removal, the Tag deletion warning and the folder's updated
 criteria, and Back past a deleted folder. The capture platform does not verify
 native persistence or the creation journal.
 
+## Dragging favorites
+
+`e2e/favorite-drop-target.spec.ts` checks which area is marked while a row is dragged
+over groups, nested groups, the Favorites header, and outside the list, that a group
+is no target for itself, and that a row can be dragged to the top level in the tall and
+compact layouts when only groups are there. The capture platform does not run Tauri's
+native drag handler. `src-tauri/tests/main_window_layout.rs` checks that the main window
+turns it off; an actual drag requires a native check.
+
 ## Sticky group headings
 
 `e2e/favorite-sticky.spec.ts` covers nested sticky geometry and release at sibling
