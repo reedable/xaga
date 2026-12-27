@@ -36,6 +36,9 @@ function Fixture() {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
   const [loadingFeedIds, setLoadingSet] = useState(new Set<string>());
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshingRef = useRef(false);
+  const refreshAbortRef = useRef(new AbortController());
   const [feeds, setFeeds] = useState<Feed[]>([]);
   return (
     <PlatformContext.Provider value={platform}>
@@ -46,11 +49,15 @@ function Fixture() {
               error,
               loading,
               loadingFeedIds,
+              refreshing,
+              refreshingRef,
+              refreshAbortRef,
               feeds,
               favoriteFeedIds: [],
               setError,
               setLoading,
               setLoadingSet,
+              setRefreshing,
               setFeeds,
             }}
           >

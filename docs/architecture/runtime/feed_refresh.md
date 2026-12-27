@@ -6,6 +6,15 @@ its saved feed ID and title, a stable error code, and the domain error's safe
 message. Native logs record the kind of failure
 without naming the feed.
 
+A refresh fetches and saves up to eight feeds at once (`REFRESH_CONCURRENCY`,
+`crates/xaga-core/src/persistence/feeds.rs`). When one finishes, the next starts, so a
+slow feed holds up only its own place. Feeds on the same host have no separate limit.
+For each feed, new articles are saved before its `.atom` file. An article that is new in
+two feeds is created once, and both list it. Results, failures, and queued articles
+follow the order the feeds were read, not the order they finished. The
+[resource bounds](../security/fetching_remote_content.md#resource-bounds) give the
+worst-case time and memory.
+
 Successful feeds still emit per-feed updates. After all feeds are fetched, the
 refresh queues the newly created articles of every successful feed together, as
 Interactive batches, then each feed's embedding. Add Feed uses the same indexing

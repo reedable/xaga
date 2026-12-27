@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use futures::StreamExt as _;
 use thiserror::Error;
 
 use crate::{
@@ -18,6 +19,10 @@ use crate::{
     types::{ArticleView, Entry, Feed},
     util::{is_web_url, normalize_url, url_hash12},
 };
+
+/// How many feeds one refresh fetches and saves at once. Each can hold a response body and
+/// a second copy of it, so this also bounds the memory a refresh uses.
+const REFRESH_CONCURRENCY: usize = 8;
 
 /// The indexed article IDs a Feed's counts join with its Atom entries. The Atom file
 /// stores no read state or Saved state, so both come from the index.
@@ -425,7 +430,12 @@ async fn fetch_and_merge(
     max_body_bytes: u64,
 ) -> Result<Vec<AtomEntry>> {
     let url = self_link_url(atom).ok_or_else(|| FeedError::MissingSelfLink(id.to_string()))?;
-    let incoming_xml = fetch_xml(client, &url, timeout_secs, max_body_bytes).await?;
+    // The request's timeout runs while its future waits to be polled. On its own task, a
+    // fetch does not time out because another feed is being parsed.
+    let client = client.clone();
+    let fetch =
+        tokio::spawn(async move { fetch_xml(&client, &url, timeout_secs, max_body_bytes).await });
+    let incoming_xml = fetch.await.map_err(std::io::Error::from)??;
     apply_incoming_xml(atom, &incoming_xml, id).map_err(FeedError::FeedParse)
 }
 
@@ -523,7 +533,8 @@ pub(crate) async fn write_feed_atom(
         .map(Some)
 }
 
-/// Re-fetch all feeds. Per-feed errors are collected rather than propagated early.
+/// Re-fetch all feeds, up to [`REFRESH_CONCURRENCY`] at once. Per-feed errors are collected
+/// rather than propagated early. The results are in the order the feeds were read.
 pub async fn refresh_all_feeds(
     client: &reqwest::Client,
     library_dir: &Path,
@@ -551,25 +562,31 @@ pub async fn refresh_all_feeds(
     )
     .await;
 
-    let mut results = Vec::with_capacity(feeds.len());
-
-    for (id, created_at, mut existing) in feeds {
-        let title = existing.title().value.clone();
-        let result: Result<(Feed, Vec<Entry>)> = async {
-            let new_entries =
-                fetch_and_merge(client, &mut existing, &id, timeout_secs, max_body_bytes).await?;
-            let (saved, created) =
-                commit_via_writer(writer, &id, &existing, new_entries, true).await?;
-            Ok((
-                project_favorite(library_dir, saved.into_feed(&id, ids, created_at)).await?,
-                created,
-            ))
-        }
+    let refreshes = feeds.into_iter().enumerate().map(
+        |(position, (id, created_at, mut existing))| async move {
+            let title = existing.title().value.clone();
+            let result: Result<(Feed, Vec<Entry>)> = async {
+                let new_entries =
+                    fetch_and_merge(client, &mut existing, &id, timeout_secs, max_body_bytes)
+                        .await?;
+                let (saved, created) =
+                    commit_via_writer(writer, &id, &existing, new_entries, true).await?;
+                Ok((
+                    project_favorite(library_dir, saved.into_feed(&id, ids, created_at)).await?,
+                    created,
+                ))
+            }
+            .await;
+            (position, (id, title, result))
+        },
+    );
+    // `buffered` would keep the order, but a slow feed would then hold back new ones.
+    let mut results: Vec<_> = futures::stream::iter(refreshes)
+        .buffer_unordered(REFRESH_CONCURRENCY)
+        .collect()
         .await;
-        results.push((id, title, result));
-    }
-
-    results
+    results.sort_unstable_by_key(|(position, _)| *position);
+    results.into_iter().map(|(_, result)| result).collect()
 }
 
 /// List all feeds on disk, parsed from their Atom XML.
@@ -1834,6 +1851,180 @@ mod tests {
         assert_eq!(failure.1, "Unavailable feed");
         assert!(failure.2.is_err());
         writer.shutdown().await;
+    }
+
+    /// Serves each request with the body `respond` returns for its path, all at once.
+    async fn serve_feeds<F, R>(respond: F) -> u16
+    where
+        F: Fn(String) -> R + Send + 'static,
+        R: Future<Output = String> + Send + 'static,
+    {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut head = Vec::new();
+                while !head.ends_with(b"\r\n\r\n") {
+                    head.push(stream.read_u8().await.unwrap());
+                }
+                let head = String::from_utf8(head).unwrap();
+                let path = head.split(' ').nth(1).unwrap().trim_start_matches('/');
+                let body = respond(path.to_owned());
+                tokio::spawn(async move {
+                    let response = xml_response(body.await.as_bytes(), false);
+                    let _ = stream.write_all(&response).await;
+                });
+            }
+        });
+        port
+    }
+
+    /// Saves feeds without articles that are fetched from `port`, and returns their IDs in
+    /// the order a refresh reads them.
+    async fn save_served_feeds(library: &Path, port: u16, count: usize) -> Vec<String> {
+        for i in 0..count {
+            let id = format!("feed-{i}");
+            save_feed(library, &id, &[]);
+            let path = crate::library::feed_path(library, &id);
+            let mut atom = parse_atom(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            crate::atom::set_self_link_url(&mut atom, &format!("http://127.0.0.1:{port}/{id}"));
+            std::fs::write(&path, atom_to_xml(&atom).unwrap()).unwrap();
+        }
+        let mut ids = Vec::new();
+        crate::persistence::walk::for_each_atom_with_writer(
+            &crate::library::feeds_dir(library),
+            "Test discovery",
+            |path, _| ids.push(crate::util::entity_id(&path)),
+            None,
+        )
+        .await;
+        ids
+    }
+
+    fn served_xml(feed: &str, article: &str) -> String {
+        format!(
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>{feed}</id><title>{feed}</title>
+            <updated>2026-01-02T00:00:00Z</updated>
+            <entry><id>{article}</id><title>{article}</title><updated>2026-01-02T00:00:00Z</updated>
+                <link rel="alternate" href="https://example.test/{article}"/></entry></feed>"#
+        )
+    }
+
+    async fn refresh_served(
+        library: &Path,
+        timeout_secs: u64,
+    ) -> Vec<(String, String, Result<(Feed, Vec<Entry>)>)> {
+        let lock = crate::library::acquire_lock(library).unwrap();
+        let writer = LibraryWriter::start(library.into(), lock);
+        let results = refresh_all_feeds(
+            &reqwest::Client::new(),
+            library,
+            &writer,
+            &FeedStateIds::default(),
+            &HashSet::new(),
+            timeout_secs,
+            1 << 20,
+        )
+        .await;
+        writer.shutdown().await;
+        results
+    }
+
+    #[tokio::test]
+    async fn a_refresh_fetches_eight_feeds_at_once_and_no_more() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let dir = tempfile::tempdir().unwrap();
+        let (active, peak) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        // No request is answered until eight are waiting, so fewer at once would time out.
+        let eight = Arc::new(tokio::sync::Barrier::new(8));
+        let port = serve_feeds({
+            let peak = peak.clone();
+            move |id| {
+                let (active, peak, eight) = (active.clone(), peak.clone(), eight.clone());
+                async move {
+                    peak.fetch_max(active.fetch_add(1, SeqCst) + 1, SeqCst);
+                    eight.wait().await;
+                    // Leaves time for a ninth request to arrive.
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    active.fetch_sub(1, SeqCst);
+                    served_xml(&id, &id)
+                }
+            }
+        })
+        .await;
+        save_served_feeds(dir.path(), port, 16).await;
+
+        let results = refresh_served(dir.path(), 10).await;
+
+        assert_eq!(results.len(), 16);
+        for (id, _, result) in results {
+            assert_eq!(result.unwrap().1.len(), 1, "{id}");
+        }
+        assert_eq!(peak.load(SeqCst), 8);
+    }
+
+    #[tokio::test]
+    async fn a_stalled_feed_does_not_hold_up_the_others_or_change_their_order() {
+        use std::sync::{Arc, Mutex};
+        let dir = tempfile::tempdir().unwrap();
+        const FEEDS: usize = 20;
+        let stalled = Arc::new(Mutex::new(String::new()));
+        // Gains a permit for each of the other feeds that is requested.
+        let requested = Arc::new(tokio::sync::Semaphore::new(0));
+        let port = serve_feeds({
+            let stalled = stalled.clone();
+            move |id| {
+                let is_stalled = *stalled.lock().unwrap() == id;
+                let requested = requested.clone();
+                async move {
+                    if is_stalled {
+                        let others = requested.acquire_many(FEEDS as u32 - 1).await;
+                        others.unwrap().forget();
+                    } else {
+                        requested.add_permits(1);
+                    }
+                    served_xml(&id, &id)
+                }
+            }
+        })
+        .await;
+        let ids = save_served_feeds(dir.path(), port, FEEDS).await;
+        // The first feed read is the last to finish.
+        *stalled.lock().unwrap() = ids[0].clone();
+
+        let results = refresh_served(dir.path(), 10).await;
+
+        assert!(results.iter().all(|(_, _, result)| result.is_ok()));
+        let refreshed: Vec<_> = results.into_iter().map(|(id, _, _)| id).collect();
+        assert_eq!(refreshed, ids);
+    }
+
+    #[tokio::test]
+    async fn an_article_new_in_two_feeds_at_once_is_created_once_and_listed_in_both() {
+        let dir = tempfile::tempdir().unwrap();
+        let both = std::sync::Arc::new(tokio::sync::Barrier::new(2));
+        let port = serve_feeds(move |id| {
+            let both = both.clone();
+            async move {
+                both.wait().await;
+                served_xml(&id, "shared")
+            }
+        })
+        .await;
+        save_served_feeds(dir.path(), port, 2).await;
+
+        let results = refresh_served(dir.path(), 10).await;
+
+        let mut created = Vec::new();
+        for (_, _, result) in results {
+            let (feed, articles) = result.unwrap();
+            assert_eq!(feed.member_ids.unwrap(), [article("shared")]);
+            created.extend(articles);
+        }
+        assert_eq!(created.len(), 1);
+        assert_eq!(created[0].id, article("shared"));
     }
 
     #[tokio::test]
