@@ -49,6 +49,7 @@ export default function SidebarEntity<T extends SidebarSummary>({
   renderSecondaryAction,
 }: SidebarEntityProps<T>) {
   // Virtuoso owns virtual row geometry; layout transforms would compete with it.
+  // useRowRearrangement animates those rows instead.
   const Row = component === "li" ? MotionListItem : DivListItem;
   // Rows move to their new place at once when the user prefers reduced motion.
   const reducedMotion = useReducedMotion();

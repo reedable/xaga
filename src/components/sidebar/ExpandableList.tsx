@@ -19,6 +19,7 @@ import css from "./ExpandableList.module.css";
 import type { AddAction } from "./SidebarAddControl";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useRowContextMenu, type RowContextMenu } from "./useRowContextMenu";
+import { useRowRearrangement } from "./useRowRearrangement";
 import { SidebarListLayoutContext } from "./SidebarListLayoutContext";
 
 // Keep the measured wrapper as the list item; row content can contain multiple controls.
@@ -38,6 +39,9 @@ function VirtualItem({
 }
 
 const virtualComponents = { Item: VirtualItem };
+
+const rowKey = (index: number, row: ReactNode) =>
+  isValidElement(row) ? (row.key ?? index) : index;
 
 function focusableControls(row: Element) {
   return [
@@ -113,6 +117,11 @@ export default function ExpandableList({
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const rows = useMemo(() => Children.toArray(children), [children]);
+  const order = useMemo(
+    () => JSON.stringify(rows.map((row, index) => rowKey(index, row))),
+    [rows]
+  );
+  useRowRearrangement(scrollParent, order, virtualized && isExpanded);
   const virtualContext = useMemo(
     () => ({ itemCount: rows.length }),
     [rows.length]
@@ -235,9 +244,7 @@ export default function ExpandableList({
                     context={virtualContext}
                     customScrollParent={scrollParent}
                     data={rows}
-                    computeItemKey={(index, row) =>
-                      isValidElement(row) ? (row.key ?? index) : index
-                    }
+                    computeItemKey={rowKey}
                     itemContent={(_index, row) => row}
                     increaseViewportBy={100}
                   />
