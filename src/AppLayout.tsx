@@ -1,4 +1,3 @@
-import { ALL_ENTITIES } from "./Shortcuts";
 import { useEmbeddingStartupState } from "./hooks/useEmbeddingStartupState";
 import { onDocumentConflict } from "./events/documentConflict";
 import { CloseIcon } from "./components/icons/CloseIcon";
@@ -70,27 +69,12 @@ export function AppLayout({
 }) {
   useStartupFeedRefresh();
   const layoutMotion = useLayoutMotion();
-  const {
-    selectTopic,
-    selectFeed,
-    selectShortcut,
-    search,
-    clearSearch,
-    state,
-  } = useRouter();
+  const { selectCollection, search, clearSearch, state } = useRouter();
   const indexing = useEmbeddingStartupState() !== "disabled";
   useEffect(() => {
     if (indexing) return;
     if (search !== undefined) clearSearch();
-    if (
-      state.topicId ||
-      state.siteHostname ||
-      state.smartFolderId ||
-      state.tagIds ||
-      state.articleScopeId
-    )
-      selectShortcut(ALL_ENTITIES);
-  }, [clearSearch, indexing, search, selectShortcut, state]);
+  }, [clearSearch, indexing, search]);
   const { filter, setFilter, setLibraryFilter } = useCollectionFilter();
   const [newFeed, setNewFeed] = useState<NewFeedList>();
   const startupView = useRestoreStartupView(setFilter, setLibraryFilter);
@@ -270,9 +254,9 @@ export function AppLayout({
   const handleTopicSaved = useCallback(
     async (topic: Topic) => {
       await requestTopics().catch(pushError);
-      selectTopic(topic);
+      selectCollection(topic);
     },
-    [requestTopics, selectTopic, pushError]
+    [requestTopics, selectCollection, pushError]
   );
 
   const handleDeleteTopic = useCallback(
@@ -298,9 +282,9 @@ export function AppLayout({
         void platform
           .getLibrary()
           .then((library) => saveNewFeedList(library, feed.id, entries));
-      selectFeed(feed);
+      selectCollection(feed);
     },
-    [requestFeeds, selectFeed, pushError, platform]
+    [requestFeeds, selectCollection, pushError, platform]
   );
 
   const handleDeleteFeed = useCallback(
@@ -384,7 +368,9 @@ export function AppLayout({
                 libraryBadgeRef={libraryBadgeRef}
                 startupListStatus={startupListStatus}
                 historyYears={
-                  readingHistory?.enabled ? readingHistory.years : undefined
+                  readingHistory?.enabled
+                    ? (readingHistory.years ?? [])
+                    : undefined
                 }
                 addActions={addActions}
                 onEditFeed={setEditingFeed}
@@ -511,7 +497,7 @@ export function AppLayout({
           onClose={closeEditTopic}
           onSave={handleSaveTopic}
           onSaved={handleTopicSaved}
-          onOpenTopic={selectTopic}
+          onOpenTopic={selectCollection}
           onDelete={handleDeleteTopic}
         />
 

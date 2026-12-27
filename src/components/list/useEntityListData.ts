@@ -1,7 +1,6 @@
 import {
   historyCollection,
-  historyPeriodFromId,
-  historyPeriodId,
+  historyPeriodOf,
   standardHistoryPeriods,
   type HistoryPeriod,
   type VisitedEntry,
@@ -20,7 +19,6 @@ import {
   isIndexStatusError,
   useIndexReadErrors,
 } from "../../hooks/useIndexReadErrors";
-import FeedsContext from "../../providers/FeedsContext";
 import TopicsContext from "../../providers/TopicsContext";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { errorCode } from "../../platform/errors";
@@ -49,20 +47,26 @@ import { useSites } from "../../hooks/useSites";
 import { useTopics } from "../../hooks/useTopics";
 import { usePlatform } from "../../platform/Platform";
 import { useTags } from "../../providers/TagsContext";
-import { ALL_ENTITIES, IMPORTED, SHORTCUTS, TRASH } from "../../Shortcuts";
-import { emptySite } from "../../sites";
+import {
+  ALL_ENTITIES,
+  IMPORTED,
+  TRASH,
+  favoriteArticleId,
+} from "../../collections";
+import { useOpenCollection } from "../../hooks/useOpenCollection";
 import {
   isEntry,
   isFeed,
   isPartialAnnotation,
   isSite,
+  isTag,
   isTopic,
+  type Collection,
   type Entry,
   type Filter,
   type ListEntity,
   type ManagedEntity,
   type NewFeedList,
-  type Site,
   type TopicSort,
 } from "../../types";
 import { articleScopeEntities } from "../../utils/articleScopeEntities";
@@ -77,9 +81,7 @@ import {
   removeNewFeedList,
 } from "./newFeedList";
 import type { StartupView } from "./useRestoreStartupView";
-import type { StartupCollection } from "./startupViewSnapshot";
 import { sortCollections } from "../../utils/collectionCounts";
-import sortByTitle from "../../utils/sortByTitle";
 
 type DataOptions = {
   startupView?: StartupView;
@@ -110,14 +112,17 @@ export function useEntityListData({
   const deferStartupList =
     initializingAtMount && !liveRequestSettled && initializing;
   const indexReady = index === "ready";
+  const {
+    collection: openCollection,
+    isMissing: scopeMissing,
+    favoriteId,
+  } = useOpenCollection();
+  const { collectionId = ALL_ENTITIES.id } = state;
   // Back, Forward and opening an article restore the route as a new object; keep
   // the period while its ID is unchanged so the open list is not read again.
-  const historyPeriodKey =
-    state.historyPeriod && historyPeriodId(state.historyPeriod);
   const historyPeriod = useMemo(
-    () =>
-      historyPeriodKey ? historyPeriodFromId(historyPeriodKey) : undefined,
-    [historyPeriodKey]
+    () => historyPeriodOf(collectionId),
+    [collectionId]
   );
   const savedHistory = useHistoryNavigation();
   const historyOptions = useMemo(
@@ -125,7 +130,7 @@ export function useEntityListData({
       savedHistory?.enabled
         ? [
             ...standardHistoryPeriods,
-            ...savedHistory.years.map((year): HistoryPeriod => ({
+            ...(savedHistory.years ?? []).map((year): HistoryPeriod => ({
               type: "year",
               year,
             })),
@@ -134,7 +139,10 @@ export function useEntityListData({
     [savedHistory?.enabled, savedHistory?.years]
   );
   const listLoading = useRef(false);
-  const tagSelectionKey = JSON.stringify(state.tagIds);
+  const tagSelectionKey = JSON.stringify(
+    state.tagIds ?? (isTag(openCollection) ? [openCollection.id] : undefined)
+  );
+  /** The open Tag, or the Tags that are browsed together. */
   const tagIds: string[] | undefined = useMemo(
     () =>
       tagSelectionKey === undefined ? undefined : JSON.parse(tagSelectionKey),
@@ -175,21 +183,22 @@ export function useEntityListData({
   const favoriteEntries = useFavoriteEntries();
   const { hierarchy: favoriteHierarchy, targets: resolvedFavorites } =
     useResolvedFavorites();
-  const { articleScopeId } = state;
+  /** The favorite article whose own items are listed. */
+  const listedArticleId = favoriteArticleId(state);
   const [scopedArticle, setScopedArticle] = useState<Entry | null>(null);
   const articleRequestRef = useRef(0);
   const listRequestRef = useRef(0);
   const articleStateRef = useRef<{ version: number; entry?: Entry }>({
     version: 0,
   });
-  const articleScopeRef = useRef(articleScopeId);
-  articleScopeRef.current = articleScopeId;
-  const { feedId, topicId, shortcutId } = state;
-  const { siteHostname, smartFolderId } = state;
+  const listedArticleRef = useRef(listedArticleId);
+  listedArticleRef.current = listedArticleId;
   const smartFolders = useSmartFolders();
-  const smartFolder = smartFolders.folders.find(
-    (folder) => folder.id === smartFolderId
-  );
+  const smartFolder =
+    openCollection?.__kind === "smart-folder"
+      ? smartFolders.folders.find(({ id }) => id === openCollection.id)
+      : undefined;
+  const smartFolderId = smartFolder?.id;
   const criteriaKey = JSON.stringify(smartFolder?.criteria);
   const statusUnavailable = !!(
     smartFolderId && smartFolders.status.get(smartFolderId)?.unavailable
@@ -201,11 +210,7 @@ export function useEntityListData({
     (!!smartFolderId && unavailableFolder === smartFolderId);
   const [abort, abortControllerRef] = useAbortController();
   const { topics, listTopicEntities } = useTopics(abortControllerRef);
-  const {
-    sites,
-    favoriteSites = [],
-    listSiteEntries,
-  } = useSites(abortControllerRef);
+  const { sites, listSiteEntries } = useSites(abortControllerRef);
 
   const {
     feeds,
@@ -227,13 +232,12 @@ export function useEntityListData({
   const missingFavorites = useMissingFavorites(favoriteEntries, feeds, topics);
   const [loading, setLoading] = useState(false);
 
-  const selectedScope = useMemo(
-    () =>
-      (historyPeriod && historyCollection(historyPeriod)) ||
-      (tagIds !== undefined && {
+  const selectedScope = useMemo((): Collection | Entry => {
+    if (state.tagIds)
+      return {
         id: "__TAGS__",
-        title: tagIds.length
-          ? tagIds
+        title: state.tagIds.length
+          ? state.tagIds
               .map(
                 (id) =>
                   tagOptions.find((tag) => tag.id === id)?.title ??
@@ -241,75 +245,29 @@ export function useEntityListData({
               )
               .join(" + ")
           : "All Items", // TODO Make annotations taggable
-        createdAt: new Date(0).toISOString(),
-      }) ||
-      (smartFolderId && {
-        id: smartFolderId,
-        title: smartFolder?.name ?? "Smart Folder",
-        createdAt: new Date(0).toISOString(),
-      }) ||
-      (articleScopeId &&
-        (scopedArticle?.id === articleScopeId
-          ? scopedArticle
-          : favoriteEntries.find((entry) => entry.id === articleScopeId))) ||
-      (feedId && feeds.find((f) => f.id === feedId)) ||
-      (topicId && topics.find((t) => t.id === topicId)) ||
-      (siteHostname &&
-        ([...sites, ...favoriteSites].find(
-          (site) => site.id === siteHostname
-        ) ??
-          emptySite(siteHostname))) ||
-      (shortcutId && SHORTCUTS.find((s) => s.id === shortcutId)) ||
-      ALL_ENTITIES,
-    [
-      historyPeriod,
-      tagIds,
-      tagOptions,
-      smartFolderId,
-      smartFolder?.name,
-      articleScopeId,
-      scopedArticle,
-      favoriteEntries,
-      feedId,
-      topicId,
-      siteHostname,
-      shortcutId,
-      feeds,
-      topics,
-      sites,
-      favoriteSites,
-    ]
-  );
+      };
+    const found = listedArticleId
+      ? scopedArticle?.id === listedArticleId
+        ? scopedArticle
+        : favoriteEntries.find((entry) => entry.id === listedArticleId)
+      : openCollection;
+    return found ?? { id: listedArticleId ?? collectionId, title: "Loading…" };
+  }, [
+    state.tagIds,
+    tagOptions,
+    listedArticleId,
+    scopedArticle,
+    favoriteEntries,
+    openCollection,
+    collectionId,
+  ]);
+  // Nothing says how to list a Collection until its list has loaded.
+  const scopeReady = !!(state.tagIds || listedArticleId || openCollection);
 
-  const siteOptions = useMemo(() => {
-    const options = new Map(
-      [...sites, ...favoriteSites].map((site) => [site.id, site])
-    );
-    if (isSite(selectedScope)) options.set(selectedScope.id, selectedScope);
-    return sortCollections(
-      withMatchCounts([...options.values()], libraryMatches?.sites),
-      countKind
-    );
-  }, [sites, favoriteSites, selectedScope, countKind, libraryMatches]);
-
-  const articleOptions = useMemo(
+  const siteOptions = useMemo(
     () =>
-      [
-        ...favoriteEntries,
-        ...(articleScopeId &&
-        scopedArticle?.id === articleScopeId &&
-        !favoriteEntries.some((entry) => entry.id === articleScopeId)
-          ? [scopedArticle]
-          : []),
-      ].sort(sortByTitle),
-    [favoriteEntries, articleScopeId, scopedArticle]
-  );
-
-  const feedsLoaded = useContext(FeedsContext)?.hasLoaded;
-  const restoredScopeMissing = !!(
-    startupView &&
-    ((feedId && feedsLoaded && !isFeed(selectedScope)) ||
-      (topicId && topicsLoaded && !isTopic(selectedScope)))
+      sortCollections(withMatchCounts(sites, libraryMatches?.sites), countKind),
+    [sites, countKind, libraryMatches]
   );
   const { listEntries, listAllEntities, markEntriesRead, markEntryUnread } =
     useEntries(abortControllerRef);
@@ -327,7 +285,6 @@ export function useEntityListData({
   const [snapshotResult, setSnapshotResult] = useState<{
     key: string;
     platform: typeof platform;
-    collection: StartupCollection;
     entities?: ManagedEntity[];
   }>();
   const [acceptedEntities, setEntities] = useState<ManagedEntity[]>([]);
@@ -382,13 +339,8 @@ export function useEntityListData({
   const resultKey = JSON.stringify([
     indexing,
     deferStartupList,
-    historyPeriod && historyPeriodId(historyPeriod),
-    feedId,
-    topicId,
-    siteHostname,
-    shortcutId,
-    smartFolderId,
-    articleScopeId,
+    collectionId,
+    listedArticleId,
     filter,
     tagSelectionKey,
     state.tagSelectionRevision,
@@ -399,22 +351,19 @@ export function useEntityListData({
   ]);
   // History, Trash, and an article's items are read from the library files.
   const indexBacked =
-    !historyPeriod && !articleScopeId && shortcutId !== TRASH.id;
+    !historyPeriod && !listedArticleId && collectionId !== TRASH.id;
   // Vectors decide which items belong to a Topic.
   const problem = useIndexProblem(
-    topicId || smartFolder?.criteria.topicIds.length ? "vectors" : "rows"
+    isTopic(selectedScope) || smartFolder?.criteria.topicIds.length
+      ? "vectors"
+      : "rows"
   );
   const indexProblem = indexBacked ? problem : undefined;
   const indexBlocked = !!indexProblem && indexProblem !== "incomplete";
   // Which list is open, whatever the index can currently do for it.
   const listKey = JSON.stringify([
-    historyPeriodKey,
-    feedId,
-    topicId,
-    siteHostname,
-    shortcutId,
-    smartFolderId,
-    articleScopeId,
+    collectionId,
+    listedArticleId,
     filter,
     tagSelectionKey,
     criteriaKey,
@@ -434,11 +383,11 @@ export function useEntityListData({
     },
     [listKey]
   );
-  const allEntitiesMergeRef = useRef({ shortcutId, filter });
-  allEntitiesMergeRef.current = { shortcutId, filter };
+  const allEntitiesMergeRef = useRef({ id: selectedScope.id, filter });
+  allEntitiesMergeRef.current = { id: selectedScope.id, filter };
 
   // The library filter applies to Collections, not Trash or an article's items.
-  const libraryScoped = !articleScopeId && state.shortcutId !== TRASH.id;
+  const libraryScoped = !listedArticleId && collectionId !== TRASH.id;
   // History rows arrive already matched, so they need no second pass.
   const libraryPending =
     libraryScoped &&
@@ -494,21 +443,21 @@ export function useEntityListData({
   );
 
   const requestArticleScope = useCallback(async () => {
-    if (!articleScopeId || deferStartupList) return;
+    if (!listedArticleId || deferStartupList) return;
     const version = ++articleRequestRef.current;
     const stateVersion = articleStateRef.current.version;
     const signal = abortControllerRef.current.signal;
     setLoading(true);
     listLoading.current = true;
     try {
-      const article = await platform.readArticleScope(signal, articleScopeId);
+      const article = await platform.readArticleScope(signal, listedArticleId);
       const next = await articleScopeEntities(article, (id, refs) =>
         platform.readEntryImages(signal, id, refs)
       );
       if (
         signal.aborted ||
         version !== articleRequestRef.current ||
-        articleScopeRef.current !== articleScopeId
+        listedArticleRef.current !== listedArticleId
       )
         return;
       // State events can arrive while rendering/ordering a file-read snapshot.
@@ -524,11 +473,10 @@ export function useEntityListData({
       setSnapshotResult({
         key: resultKey,
         platform,
-        collection: { kind: "article", id: articleScopeId },
         entities: startupView ? next : undefined,
       });
     } catch (error) {
-      if (!signal.aborted && articleScopeRef.current === articleScopeId) {
+      if (!signal.aborted && listedArticleRef.current === listedArticleId) {
         setFailedList(listKey);
         pushError(error);
       }
@@ -536,7 +484,7 @@ export function useEntityListData({
       if (
         !signal.aborted &&
         version === articleRequestRef.current &&
-        articleScopeRef.current === articleScopeId
+        listedArticleRef.current === listedArticleId
       ) {
         listLoading.current = false;
         setLoading(false);
@@ -544,7 +492,7 @@ export function useEntityListData({
       }
     }
   }, [
-    articleScopeId,
+    listedArticleId,
     abortControllerRef,
     platform,
     pushError,
@@ -567,7 +515,7 @@ export function useEntityListData({
   });
 
   const requestEntities = useCallback(
-    async (selectedList: ManagedEntity | Site, conflict = false) => {
+    async (selectedList: Collection | Entry, conflict = false) => {
       const shown = newFeedRef.current;
       if (
         shown &&
@@ -575,13 +523,8 @@ export function useEntityListData({
       )
         newFeedRef.current = undefined;
       if (deferStartupList) return;
-      if (
-        startupView &&
-        ((feedId && !isFeed(selectedList)) ||
-          (topicId && !isTopic(selectedList)))
-      )
-        return;
-      if (indexing && articleScopeId) {
+      if (!scopeReady) return;
+      if (indexing && listedArticleId) {
         await requestArticleScope();
         return;
       }
@@ -596,14 +539,13 @@ export function useEntityListData({
         setLoading(false);
         return;
       }
-      const commit = (entries: ListEntity[], collection: StartupCollection) => {
+      const commit = (entries: ListEntity[]) => {
         if (signal.aborted || request !== listRequestRef.current) return;
         setVisits(new Map());
         accept(entries);
         setSnapshotResult({
           key: resultKey,
           platform,
-          collection,
           entities: startupView ? entries : undefined,
         });
       };
@@ -627,10 +569,6 @@ export function useEntityListData({
             setSnapshotResult({
               key: resultKey,
               platform,
-              collection: {
-                kind: "history",
-                id: historyPeriodId(historyPeriod),
-              },
               entities: startupView ? historyEntries : undefined,
             });
           }
@@ -642,14 +580,9 @@ export function useEntityListData({
                 imported.map(({ entry, importedAt }) => [entry.id, importedAt])
               )
             );
-          commit(
-            imported.map(({ entry }) => entry),
-            { kind: "imported" }
-          );
+          commit(imported.map(({ entry }) => entry));
         } else if (selectedList.id === TRASH.id) {
-          commit(await platform.listTrashedEntries(signal), {
-            kind: "trash",
-          });
+          commit(await platform.listTrashedEntries(signal));
         } else if (indexing && smartFolderId) {
           setUnavailableFolder(undefined);
           try {
@@ -658,10 +591,7 @@ export function useEntityListData({
               smartFolderId,
               true
             );
-            commit(
-              entities.filter((entity) => matchesFilter(entity, filter)),
-              { kind: "smartFolder", id: smartFolderId }
-            );
+            commit(entities.filter((entity) => matchesFilter(entity, filter)));
           } catch (error) {
             if (errorCode(error) !== "smart-folder:missing-criteria")
               throw error;
@@ -677,7 +607,7 @@ export function useEntityListData({
             tagIds,
             filter
           );
-          commit(entries, { kind: "tags", ids: tagIds });
+          commit(entries);
         } else if (isFeed(selectedList)) {
           const returned = newFeedRef.current;
           if (
@@ -685,10 +615,7 @@ export function useEntityListData({
             returned.filter === filter &&
             filter !== "saved"
           ) {
-            commit(returned.list.entries, {
-              kind: "feed",
-              id: selectedList.id,
-            });
+            commit(returned.list.entries);
           } else {
             newFeedRef.current = undefined;
             // A feed added moments ago may not be fully indexed. Its saved articles
@@ -706,15 +633,13 @@ export function useEntityListData({
                 : undefined;
             if (merged && !merged.complete) {
               commit(
-                merged.entries.filter((entry) => matchesFilter(entry, filter)),
-                { kind: "feed", id: selectedList.id }
+                merged.entries.filter((entry) => matchesFilter(entry, filter))
               );
             } else {
               if (merged && library)
                 void removeNewFeedList(library, selectedList.id);
               const entries = await listEntries(selectedList, filter);
-              if (entries)
-                commit(entries, { kind: "feed", id: selectedList.id });
+              if (entries) commit(entries);
             }
           }
         } else if (indexing && isTopic(selectedList)) {
@@ -726,14 +651,13 @@ export function useEntityListData({
                 topicSort
               )
             : await listTopicEntities(selectedList.id, filter, topicSort);
-          if (entities)
-            commit(entities, { kind: "topic", id: selectedList.id });
+          if (entities) commit(entities);
         } else if (indexing && isSite(selectedList)) {
           const entries = await listSiteEntries(selectedList.id, filter);
-          if (entries) commit(entries, { kind: "site", id: selectedList.id });
+          if (entries) commit(entries);
         } else {
           const entries = await listAllEntities(filter);
-          if (entries) commit(entries, { kind: "all" });
+          if (entries) commit(entries);
         }
       } catch (error) {
         if (!signal.aborted && request === listRequestRef.current) {
@@ -761,14 +685,13 @@ export function useEntityListData({
       indexing,
       deferStartupList,
       startupView,
-      feedId,
-      topicId,
+      scopeReady,
       smartFolderId,
       tagIds,
       platform,
       abortControllerRef,
       pushError,
-      articleScopeId,
+      listedArticleId,
       requestArticleScope,
       filter,
       historyPeriod,
@@ -848,7 +771,6 @@ export function useEntityListData({
   const selectedScopeRef = useRef(selectedScope);
   selectedScopeRef.current = selectedScope;
 
-  const restoredScopeId = startupView ? selectedScope.id : undefined;
   const selectionRevision = useRef(state.tagSelectionRevision);
   useEffect(() => {
     abort();
@@ -868,15 +790,11 @@ export function useEntityListData({
     // Depend on IDs, not objects, so feed/topic identity changes from
     // requestFeeds/requestTopics don't re-trigger a full list reload.
   }, [
-    restoredScopeId,
+    scopeReady,
     tagSelectionKey,
     state.tagSelectionRevision,
-    articleScopeId,
-    feedId,
-    topicId,
-    siteHostname,
-    shortcutId,
-    smartFolderId,
+    listedArticleId,
+    collectionId,
     criteriaKey,
     statusUnavailable,
     requestEntities,
@@ -896,7 +814,7 @@ export function useEntityListData({
   useEffect(
     () =>
       onDocumentConflict(({ kind, id }) => {
-        if (kind === "entry" && id === articleScopeId) {
+        if (kind === "entry" && id === listedArticleId) {
           void requestArticleScope();
         } else if (kind === "topic") {
           const scope = selectedScopeRef.current;
@@ -904,19 +822,20 @@ export function useEntityListData({
             void requestEntities(scope, true);
         }
       }),
-    [articleScopeId, requestArticleScope, requestEntities]
+    [listedArticleId, requestArticleScope, requestEntities]
   );
 
   useEffect(() => {
     return onEmbeddingsChanged(() => {
-      if (siteHostname) void requestEntities(selectedScopeRef.current);
+      const scope = selectedScopeRef.current;
+      if (isSite(scope)) void requestEntities(scope);
     });
-  }, [onEmbeddingsChanged, requestEntities, siteHostname]);
+  }, [onEmbeddingsChanged, requestEntities]);
 
   useEffect(() => {
     return onUnreadChanged((entries) => {
       const changes = new Map(entries.map((entry) => [entry.id, entry]));
-      const scopedEntry = changes.get(articleScopeRef.current ?? "");
+      const scopedEntry = changes.get(listedArticleRef.current ?? "");
       if (scopedEntry) {
         articleStateRef.current = {
           version: articleStateRef.current.version + 1,
@@ -931,7 +850,7 @@ export function useEntityListData({
 
   useEffect(() => {
     return onBookmarkChanged((entry) => {
-      if (entry.id === articleScopeRef.current) {
+      if (entry.id === listedArticleRef.current) {
         articleStateRef.current = {
           version: articleStateRef.current.version + 1,
           entry,
@@ -944,9 +863,9 @@ export function useEntityListData({
   useEffect(() => {
     return onAnnotationChanged((entity) => {
       if (
-        articleScopeId &&
+        listedArticleId &&
         isPartialAnnotation(entity) &&
-        entity.reference === articleScopeId
+        entity.reference === listedArticleId
       ) {
         void requestArticleScope();
         return;
@@ -956,21 +875,21 @@ export function useEntityListData({
         mergeAllEntitiesAnnotationChange(
           current,
           entity,
-          active.shortcutId === ALL_ENTITIES.id,
+          active.id === ALL_ENTITIES.id,
           active.filter
         )
       );
     });
-  }, [onAnnotationChanged, articleScopeId, requestArticleScope]);
+  }, [onAnnotationChanged, listedArticleId, requestArticleScope]);
 
   useEffect(() => {
     return onAnnotationReplaced(({ oldId, entity }) => {
       if (isPartialAnnotation(entity))
         replaceAnnotationSelection(oldId, entity);
       if (
-        articleScopeId &&
+        listedArticleId &&
         isPartialAnnotation(entity) &&
-        entity.reference === articleScopeId
+        entity.reference === listedArticleId
       ) {
         void requestArticleScope();
         return;
@@ -987,7 +906,7 @@ export function useEntityListData({
     });
   }, [
     onAnnotationReplaced,
-    articleScopeId,
+    listedArticleId,
     requestArticleScope,
     replaceAnnotationSelection,
   ]);
@@ -995,7 +914,7 @@ export function useEntityListData({
   useEffect(() => {
     return onAnnotationDeleted((id) => {
       replaceAnnotationSelection(id);
-      if (articleScopeId) {
+      if (listedArticleId) {
         void requestArticleScope();
         return;
       }
@@ -1003,7 +922,7 @@ export function useEntityListData({
     });
   }, [
     onAnnotationDeleted,
-    articleScopeId,
+    listedArticleId,
     requestArticleScope,
     replaceAnnotationSelection,
   ]);
@@ -1078,7 +997,9 @@ export function useEntityListData({
     smartFolderId,
     smartFolder,
     folderUnavailable,
-    restoredScopeMissing,
+    scopeReady,
+    scopeMissing,
+    favoriteId,
     missing: smartFolder && {
       topicIds: topicsLoaded
         ? smartFolder.criteria.topicIds.filter(
@@ -1101,22 +1022,17 @@ export function useEntityListData({
     deleting,
     merging,
     tagOptions: sortedTagOptions,
-    favoriteEntries,
     favoriteHierarchy,
     resolvedFavorites,
-    articleScopeId,
-    feedId,
-    topicId,
-    siteHostname,
+    listedArticleId,
     topics: sortedTopics,
     feeds: sortedFeeds,
     loadingFeeds,
     missingFavorites,
-    loading,
+    loading: loading || !scopeReady,
     refreshSpin,
     selectedScope,
     siteOptions,
-    articleOptions,
     entities,
     filterByLibrary,
     libraryPending,

@@ -17,13 +17,13 @@ const mocks = vi.hoisted(() => ({
     libraryFiltering: false,
     setLibraryFilter: () => {},
   } as CollectionFilterContextValue,
-  selectNavigationTarget: vi.fn(),
+  selectCollection: vi.fn(),
   allCounts: { entryCount: 5, unreadCount: 2, savedCount: 4 } as {
     entryCount: number;
     unreadCount: number;
     savedCount: number;
   } | null,
-  state: {} as { shortcutId?: string; articleScopeId?: string },
+  listedId: undefined as string | undefined,
   loadingFeedIds: new Set<string>(),
   feeds: [
     {
@@ -152,10 +152,12 @@ vi.mock("../../hooks/useSites", () => ({
   useSites: () => ({ sites: mocks.sites }),
 }));
 
+vi.mock("../../hooks/useOpenCollection", () => ({
+  useOpenCollection: () => ({ listedId: mocks.listedId }),
+}));
 vi.mock("../../hooks/useRouter", () => ({
   default: () => ({
-    state: mocks.state,
-    selectNavigationTarget: mocks.selectNavigationTarget,
+    selectCollection: mocks.selectCollection,
   }),
 }));
 vi.mock("../../hooks/useAllEntitiesCounts", () => ({
@@ -237,7 +239,7 @@ beforeEach(() => {
   selectFilter("all");
   setMatchCounts(2);
   mocks.allCounts = { entryCount: 5, unreadCount: 2, savedCount: 4 };
-  mocks.state = {};
+  mocks.listedId = undefined;
   mocks.loadingFeedIds = new Set();
   vi.clearAllMocks();
   container = document.createElement("div");
@@ -316,8 +318,8 @@ it("keeps All Items and every section available with zero matches", async () => 
       ?.getAttribute("data-collection-count")
   ).toBeUndefined();
   await act(async () => allItems[0].click());
-  expect(mocks.selectNavigationTarget).toHaveBeenCalledWith(
-    expect.objectContaining({ title: "All Items", unreadCount: 2 })
+  expect(mocks.selectCollection).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "All Items" })
   );
   const firstSection = container.querySelector("[data-section]");
   expect(firstSection).not.toBeNull();
@@ -332,8 +334,8 @@ vi.mock("../../hooks/useMissingFavorites", () => ({
 }));
 
 it("preserves All Items selection and shows no per-row progress while feeds load", async () => {
-  const { ALL_ENTITIES } = await import("../../Shortcuts");
-  mocks.state = { shortcutId: ALL_ENTITIES.id };
+  const { ALL_ENTITIES } = await import("../../collections");
+  mocks.listedId = ALL_ENTITIES.id;
   mocks.loadingFeedIds = new Set(["feed-alpha"]);
   const render = () =>
     root.render(
@@ -350,7 +352,7 @@ it("preserves All Items selection and shows no per-row progress while feeds load
     item.querySelector('[role="button"]')!.classList.contains("Mui-selected")
   ).toBe(true);
   expect(item.querySelector('[role="progressbar"]')).toBeNull();
-  mocks.state = { shortcutId: ALL_ENTITIES.id, articleScopeId: "article" };
+  mocks.listedId = undefined;
   mocks.loadingFeedIds = new Set();
   await act(async () => render());
   expect(

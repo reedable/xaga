@@ -423,11 +423,12 @@ discovery can create a new identity from that label, as with missed rename label
 This accepted stale-index consequence differs from interrupted deletion, whose
 active reservation prevents recreation and whose work resumes during recovery.
 
-Deleting a selected tag removes its ID from the current navigation selection
-without replacing the displayed list or reading pane selection. Definition events are
+Deleting one of several selected tags removes its ID from the current navigation selection
+without replacing the displayed list or reading pane selection. Deleting the only open Tag
+[opens All Items](../interface/list_view.md#opening-a-collection) and keeps the reading pane
+selection. Definition events are
 retained even if acceptance and completion arrive before a UI render. The next
-explicit navigation, filter change, or refresh queries the remaining selection;
-an empty selection queries all Entries under the existing filters. Bounds and
+explicit navigation, filter change, or refresh queries the remaining selection. Bounds and
 scale assumptions are in [deletion scaling](../runtime/design_scale.md#tag-deletion-scaling). An in-flight
 query for the superseded selection cannot replace the retained list.
 

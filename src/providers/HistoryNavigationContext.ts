@@ -3,7 +3,8 @@ import type { HtmlReaderView, NavigationState } from "../types";
 
 export type HistoryNavigation = {
   enabled: boolean;
-  years: number[];
+  /** Undefined until they have loaded. */
+  years?: number[];
   /** Changes after a recorded visit and when History is cleared. */
   visitRevision: number;
   canGoBack: boolean;

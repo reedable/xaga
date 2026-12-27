@@ -10,7 +10,8 @@ import {
   type Tag,
   type Topic,
 } from "./domain";
-import { ALL_ENTITIES } from "./Shortcuts";
+import { ALL_ENTITIES, IMPORTED, TRASH } from "./collections";
+import { historyCollection } from "./readingHistory";
 import { emptySite } from "./sites";
 
 const feed: Feed = {
@@ -79,23 +80,32 @@ it("requires identity and title for entities and a creation timestamp for manage
   expect(isManagedEntity({ ...entity, createdAt: 1 })).toBe(false);
 });
 
-it("does not classify favorites or count-bearing articles as collections", () => {
+it("recognizes All Items, Imported, Trash, Smart Folders and History as Collections without a creation date", () => {
   for (const value of [
     ALL_ENTITIES,
-    { ...feed, __kind: "entry" },
-    { ...feed, __kind: undefined },
+    IMPORTED,
+    TRASH,
+    { id: "folder", title: "Folder", __kind: "smart-folder" },
+    historyCollection({ type: "today" }),
   ]) {
-    expect(isCollection(value)).toBe(false);
+    expect(isCollection(value)).toBe(true);
+    expect(value).not.toHaveProperty("createdAt");
     expect(isManagedCollection(value)).toBe(false);
     expect(isSite(value)).toBe(false);
   }
+});
+
+it("does not classify count-bearing articles as collections", () => {
+  const value = { ...feed, __kind: "entry" };
+  expect(isCollection(value)).toBe(false);
+  expect(isManagedCollection(value)).toBe(false);
+  expect(isSite(value)).toBe(false);
 });
 
 it("requires a Site brand, string identity and title, and numeric counts", () => {
   const site = emptySite("example.org");
   for (const value of [
     null,
-    { ...site, __kind: undefined },
     { ...site, __kind: "other" },
     { ...site, id: undefined, hostname: "example.org" },
     { ...site, id: 42 },

@@ -247,7 +247,9 @@ keep it in Favorites. To remove it, choose **Move in Favorites…**, then
 **Remove from Favorites**, and save. You can also choose the Collection's **Edit** button above the
 list and set its **Favorite destination**.
 
-Back and Forward resume from your saved position after you reopen the library.
+Back and Forward resume from your saved position after you reopen the library. They
+return to each article beside the Collection you opened it from, or beside **All Items**
+if that Collection is gone.
 
 On macOS, **History → Back** (**⌘[**) and **History → Forward** (**⌘]**) move
 through the same history as the toolbar buttons in the main window. In an open

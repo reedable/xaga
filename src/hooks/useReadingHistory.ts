@@ -7,7 +7,7 @@ export function useReadingHistory() {
   const platform = usePlatform();
   const { pushError } = useErrorSink();
   const [enabled, setEnabled] = useState(false);
-  const [years, setYears] = useState<number[]>([]);
+  const [years, setYears] = useState<number[]>();
 
   useEffect(() => {
     let active = true;
@@ -31,7 +31,7 @@ export function useReadingHistory() {
       browsingEnabled = value;
       setEnabled(value);
       if (value) refresh();
-      else setYears([]);
+      else setYears(undefined);
     };
     const onEnabled = platform.onReadingHistoryEnabled(changeEnabled);
     const onCleared = platform.onReadingHistoryCleared(() => {

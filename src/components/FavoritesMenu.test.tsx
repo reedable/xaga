@@ -18,7 +18,7 @@ import type {
   FavoriteNode,
   FavoriteMenuItem,
 } from "../favorites";
-import { ALL_ENTITIES } from "../Shortcuts";
+import { ALL_ENTITIES } from "../collections";
 
 const mocks = vi.hoisted(() => ({
   entries: [] as Entry[],
@@ -242,23 +242,24 @@ it("shares the sidebar order and updates titles, counts and membership", async (
 it("routes every target through sidebar navigation, including article scope and empty Sites", async () => {
   await render();
   await click("Zulu Feed");
-  expect(router.state).toEqual({ feedId: "feed" });
+  expect(router.state).toEqual({ collectionId: "feed", isFavorite: true });
   await click("Alpha Topic");
-  expect(router.state).toEqual({ topicId: "topic" });
+  expect(router.state).toEqual({ collectionId: "topic", isFavorite: true });
   await click("example.com");
   expect(router.state).toEqual({
-    siteHostname: "example.com",
+    collectionId: "example.com",
+    isFavorite: true,
   });
   await click("Article");
   expect(router.state).toEqual({
-    articleScopeId: "article",
+    isFavorite: true,
     entryId: "article",
     url: article.url,
     openingOrigin: "ordinary",
     openingRevision: expect.any(Number),
   });
   await act(async () => selected("all"));
-  expect(router.state.shortcutId).toBe(ALL_ENTITIES.id);
+  expect(router.state.collectionId).toBe(ALL_ENTITIES.id);
 });
 
 it("keeps All Items navigation with no favorites and ignores delayed clicks after removal", async () => {
@@ -274,7 +275,7 @@ it("keeps All Items navigation with no favorites and ignores delayed clicks afte
   await act(async () => selected(stale));
   expect(router.state).toBe(previous);
   await act(async () => selected("all"));
-  expect(router.state.shortcutId).toBe(ALL_ENTITIES.id);
+  expect(router.state.collectionId).toBe(ALL_ENTITIES.id);
 });
 
 it("projects loading separately and opens unavailable-target actions without a sidebar in read-only mode", async () => {
@@ -302,7 +303,7 @@ it("projects loading separately and opens unavailable-target actions without a s
   expect(document.querySelector('[role="status"]')?.textContent).toMatch(/\S/);
   await act(async () => button("close").click());
   await act(async () => selected("all"));
-  expect(router.state.shortcutId).toBe(ALL_ENTITIES.id);
+  expect(router.state.collectionId).toBe(ALL_ENTITIES.id);
   expect(mocks.setFavorite).not.toHaveBeenCalled();
 });
 
@@ -373,7 +374,10 @@ it("projects nested sorted submenus, empty groups, and current descendant naviga
   expect(items()[2].children).toEqual([]);
   const articleKey = items()[1].children?.[2].children?.[0].key;
   await act(async () => selected(articleKey!));
-  expect(router.state.articleScopeId).toBe("article");
+  expect(router.state).toMatchObject({
+    entryId: "article",
+    isFavorite: true,
+  });
   await act(async () => chooseFilter("all"));
   expect(items().map((item) => item.title)).toEqual([
     "example.com",
@@ -392,5 +396,8 @@ it("projects nested sorted submenus, empty groups, and current descendant naviga
   await render();
   await act(async () => selected(staleKey!));
   expect(items().map((item) => item.title)).toEqual(["Renamed empty group"]);
-  expect(router.state.articleScopeId).toBe("article");
+  expect(router.state).toMatchObject({
+    entryId: "article",
+    isFavorite: true,
+  });
 });

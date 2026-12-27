@@ -1,7 +1,8 @@
 import { SiteIcon } from "../collectionIcons";
-import { useCallback, useContext, useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useIndexProblem } from "../../hooks/useIndexProblem";
+import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import SitesContext from "../../providers/SitesContext";
 import type { Site } from "../../types";
@@ -26,8 +27,8 @@ export default function SiteList({
   onEditSite,
   onClickHeader,
 }: SiteListProps) {
-  const { selectSite, state } = useRouter();
-  const { siteHostname } = state;
+  const { selectCollection } = useRouter();
+  const { listedId } = useOpenCollection();
   const { countKind } = useCollectionFilter();
   const sortedSites = useMemo(
     () => sortCollections(sites, countKind),
@@ -36,11 +37,6 @@ export default function SiteList({
   // Only the index lists Sites, so the section says why it can be empty.
   const problem = useIndexProblem("rows");
   const context = useContext(SitesContext);
-  const handleSelectSite = useCallback(
-    (site: Site) => selectSite(site),
-    [selectSite]
-  );
-
   return (
     <ExpandableList
       section="sites"
@@ -68,8 +64,8 @@ export default function SiteList({
             component="div"
             collection={site}
             icon={SiteIcon}
-            selected={siteHostname === site.id}
-            onSelectCollection={handleSelectSite}
+            selected={listedId === site.id}
+            onSelectCollection={selectCollection}
             renderSecondaryAction={() => <RowCount collection={site} />}
           />
         </CollectionContextMenu>

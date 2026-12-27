@@ -19,13 +19,7 @@ const DivListItem = forwardRef<HTMLDivElement, ListItemProps<"div">>(
   }
 );
 
-type SidebarSummary = {
-  title: string;
-  entryCount: number;
-  unreadCount: number;
-};
-
-export interface SidebarEntityProps<T extends SidebarSummary> {
+export interface SidebarEntityProps<T extends { title: string }> {
   component?: "li" | "div";
   className?: string;
   testId?: string;
@@ -38,7 +32,7 @@ export interface SidebarEntityProps<T extends SidebarSummary> {
   renderSecondaryAction?: (collection: T) => ReactNode;
 }
 
-export default function SidebarEntity<T extends SidebarSummary>({
+export default function SidebarEntity<T extends { title: string }>({
   component = "li",
   className,
   testId,

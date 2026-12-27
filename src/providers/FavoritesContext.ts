@@ -8,6 +8,7 @@ import type {
 export const FavoritesContext = createContext<{
   favorites: FavoriteTarget[];
   tree: FavoriteNode[];
+  hasLoaded?: boolean;
   organizeFavorites: (edit: FavoriteEdit) => Promise<void>;
   refreshFavorites?: () => Promise<void>;
   setFavorite: (

@@ -558,12 +558,6 @@ const OptionalRouteId = z
   .string()
   .nullish()
   .transform((value) => value ?? undefined);
-const HistoryPeriodSchema = z.union([
-  z.object({
-    type: z.enum(["today", "lastSevenDays", "lastThirtyDays", "yearToDate"]),
-  }),
-  z.object({ type: z.literal("year"), year: z.number().int() }),
-]);
 export const HistoryNavigationPositionSchema = z.object({
   current: z.number().int().nonnegative(),
   last: z.number().int().nonnegative(),
@@ -582,18 +576,15 @@ export const SavedHistoryDestinationSchema = z.object({
     entryId: OptionalRouteId,
     annotationId: OptionalRouteId,
     openingFeedId: OptionalRouteId,
-    articleScopeId: OptionalRouteId,
-    feedId: OptionalRouteId,
-    topicId: OptionalRouteId,
-    siteHostname: OptionalRouteId,
-    shortcutId: OptionalRouteId,
+    collectionId: OptionalRouteId,
+    isFavorite: z
+      .boolean()
+      .nullish()
+      .transform((value) => value ?? undefined),
     tagIds: z
       .array(z.string())
       .nullish()
       .transform((value) => value ?? undefined),
-    historyPeriod: HistoryPeriodSchema.nullish().transform(
-      (value) => value ?? undefined
-    ),
     articleView: ArticleViewSchema,
     openedFromHistory: z.boolean(),
   }),
