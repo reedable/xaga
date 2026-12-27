@@ -630,6 +630,12 @@ choose a different destination. **Delete Folder…** deletes only the folder: th
 in it stay in Favorites, in its place. If your library already contains duplicate folder
 paths, you can rename or move a folder to resolve them.
 
+Drag a favorite or a folder onto a folder to move it there. To move it out of its folder,
+drag it onto the **Favorites** header, or in a short window onto the box at the bottom of the
+list. The accent color marks where it will go. Favorites stay sorted, so you cannot drag them
+into an order of your own. To move one without dragging, choose **Move to…** from its context
+menu.
+
 As you scroll through grouped favorites, their containing folder headings stay
 visible at the top of the list. Up to the outermost five folder levels stay
 visible; deeper headings scroll with their contents. You can still expand folders
