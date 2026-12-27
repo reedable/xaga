@@ -3,7 +3,7 @@ use super::rows;
 use super::*;
 
 impl EmbeddingsDb {
-    pub(crate) async fn set_article_trash(
+    pub(crate) async fn update_article_trash(
         &self,
         id: &str,
         trashed: bool,
@@ -28,16 +28,16 @@ impl EmbeddingsDb {
         rows: Filter,
         update: &rows::RowUpdate<'_>,
     ) -> Result<(), EmbeddingsError> {
-        self.ensure_owned()?;
+        self.validate_ownership()?;
         rows::update(&self.table, rows, update, rows::UPDATE_BATCH_ROWS, &|| {
-            self.ensure_owned()
+            self.validate_ownership()
         })
         .await?;
         Ok(())
     }
 
     /// Remove one identity from a bounded Entry batch, preserving every other column.
-    pub(crate) async fn patch_tag_batch(
+    pub(crate) async fn update_tag_batch(
         &self,
         tag_id: &str,
         replacement: Option<&str>,
@@ -85,24 +85,25 @@ impl EmbeddingsDb {
 
     /// A merge can invalidate the identity carried by an older assignment delta.
     /// This reconciles that Entry's current source assignments without replacing other columns.
-    pub(crate) async fn set_entry_tag_ids(
+    pub(crate) async fn update_entry_tag_ids(
         &self,
         entry: &str,
         tags: &[String],
     ) -> Result<(), EmbeddingsError> {
-        self.set_target_tag_ids(entry, None, tags).await
+        self.update_target_tag_ids(entry, None, tags).await
     }
 
-    pub(crate) async fn set_annotation_tag_ids(
+    pub(crate) async fn update_annotation_tag_ids(
         &self,
         entry: &str,
         annotation: &str,
         tags: &[String],
     ) -> Result<(), EmbeddingsError> {
-        self.set_target_tag_ids(annotation, Some(entry), tags).await
+        self.update_target_tag_ids(annotation, Some(entry), tags)
+            .await
     }
 
-    async fn set_target_tag_ids(
+    async fn update_target_tag_ids(
         &self,
         id: &str,
         parent: Option<&str>,
@@ -129,12 +130,12 @@ impl EmbeddingsDb {
 
     /// Sets reading state on the existing Entry rows for `ids` in one commit,
     /// preserving every other column.
-    pub(crate) async fn set_unread_batch(
+    pub(crate) async fn update_unread_batch(
         &self,
         ids: &[String],
         is_unread: bool,
     ) -> Result<(), EmbeddingsError> {
-        self.set_entry_columns(
+        self.update_entry_columns(
             ids,
             &rows::RowUpdate {
                 is_unread: Some(is_unread),
@@ -146,12 +147,12 @@ impl EmbeddingsDb {
 
     /// Sets the color on the existing Entry rows for `ids` in one commit; an
     /// empty color removes the marking.
-    pub(crate) async fn set_color_batch(
+    pub(crate) async fn update_color_batch(
         &self,
         ids: &[String],
         color: &str,
     ) -> Result<(), EmbeddingsError> {
-        self.set_entry_columns(
+        self.update_entry_columns(
             ids,
             &rows::RowUpdate {
                 color: Some(color),
@@ -162,12 +163,12 @@ impl EmbeddingsDb {
     }
 
     /// Sets the import date on the existing Entry rows for `ids` in one commit.
-    pub(crate) async fn set_import_date_batch(
+    pub(crate) async fn update_import_date_batch(
         &self,
         ids: &[String],
         imported_at: &str,
     ) -> Result<(), EmbeddingsError> {
-        self.set_entry_columns(
+        self.update_entry_columns(
             ids,
             &rows::RowUpdate {
                 imported_at: Some(imported_at),
@@ -178,12 +179,12 @@ impl EmbeddingsDb {
     }
 
     /// Records whether the existing Entry rows for `ids` have a comment, in one commit.
-    pub(crate) async fn set_comment_batch(
+    pub(crate) async fn update_comment_batch(
         &self,
         ids: &[String],
         has_comment: bool,
     ) -> Result<(), EmbeddingsError> {
-        self.set_entry_columns(
+        self.update_entry_columns(
             ids,
             &rows::RowUpdate {
                 has_comment: Some(has_comment),
@@ -193,7 +194,7 @@ impl EmbeddingsDb {
         .await
     }
 
-    async fn set_entry_columns(
+    async fn update_entry_columns(
         &self,
         ids: &[String],
         update: &rows::RowUpdate<'_>,
@@ -207,7 +208,7 @@ impl EmbeddingsDb {
 
     /// Makes `members`, the article IDs the Feed's `.atom` lists, the only Entry
     /// rows that carry `feed_id`. Rows that already agree are not rewritten.
-    pub(crate) async fn set_feed_members(
+    pub(crate) async fn update_feed_members(
         &self,
         feed_id: &str,
         members: &[String],
@@ -304,7 +305,7 @@ impl EmbeddingsDb {
         // the application's perspective.
         let mut entry = entry;
         self.assign_topics(&mut entry);
-        self.ensure_owned()?;
+        self.validate_ownership()?;
         rows::delete(&self.table, filter::id(&entry.id))
             .await
             .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))?;
@@ -316,7 +317,7 @@ impl EmbeddingsDb {
             self.schema.clone(),
         ));
 
-        self.ensure_owned()?;
+        self.validate_ownership()?;
         self.table
             .add(reader)
             .execute()
@@ -325,10 +326,10 @@ impl EmbeddingsDb {
             .map_err(|e| EmbeddingsError::LanceDb(e.to_string()))
     }
 
-    /// Inserts many rows in a single `add`, with no per-row `get_entry`/`delete`.
+    /// Inserts many rows in a single `add`, with no per-row `find_entry_by_id`/`delete`.
     /// Intended for bulk recovery into a table that has no pre-existing rows for
-    /// these ids (e.g. a fresh post-`reset` recovery); it does not de-duplicate.
-    pub(crate) async fn add_batch(
+    /// these ids (e.g. a fresh post-deletion recovery); it does not de-duplicate.
+    pub(crate) async fn create_batch(
         &self,
         entries: Vec<EmbeddingEntry>,
     ) -> Result<(), EmbeddingsError> {
@@ -347,7 +348,7 @@ impl EmbeddingsDb {
             self.schema.clone(),
         ));
 
-        self.ensure_owned()?;
+        self.validate_ownership()?;
         self.table
             .add(reader)
             .execute()
@@ -358,7 +359,7 @@ impl EmbeddingsDb {
 
     /// Deletes the row whose `id` column matches exactly.
     pub(crate) async fn delete_by_id(&self, id: &str) -> Result<(), EmbeddingsError> {
-        self.ensure_owned()?;
+        self.validate_ownership()?;
         rows::delete(&self.table, filter::id(id)).await?;
         Ok(())
     }
@@ -370,7 +371,7 @@ impl EmbeddingsDb {
             return Ok(());
         }
 
-        self.ensure_owned()?;
+        self.validate_ownership()?;
         rows::delete(&self.table, filter::id_in(ids)).await?;
 
         Ok(())

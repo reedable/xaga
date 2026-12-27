@@ -195,10 +195,10 @@ async fn build_fixture(dir: &Path, rows: usize) {
     let db = EmbeddingsDb::open(dir).await.unwrap();
     for start in (0..rows).step_by(BATCH) {
         let batch = (start..(start + BATCH).min(rows)).map(fixture_row);
-        db.add_batch(batch.collect()).await.unwrap();
+        db.create_batch(batch.collect()).await.unwrap();
     }
     db.compact().await.unwrap();
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
 }
 
 #[tokio::test]
@@ -240,7 +240,7 @@ async fn a_write_between_the_queries_does_not_change_the_recovery_map() {
         (&embedded, None),
         (&pending, Some(vec![0.5; EMBEDDING_DIM as usize])),
     ] {
-        let mut row = db.get_entry(id).await.unwrap().unwrap();
+        let mut row = db.find_entry_by_id(id).await.unwrap().unwrap();
         row.vector = vector;
         db.upsert(row).await.unwrap();
     }

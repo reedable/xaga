@@ -31,9 +31,9 @@ the next run.
   color changes. One atomic frontmatter write removes the old Annotation and adds
   its replacement, so a crash cannot leave only the removal. The changed ID set
   lets existing comparisons detect unfinished database work (`annotations_differ`
-  and the `items` check in `sync_entry_row`). Keeping the same ID would evade
+  and the `items` check in `reconcile_entry`). Keeping the same ID would evade
   those checks because the Entry checksum excludes Annotation data.
-  `EntryError::ColorChangeRequiresReplace` refuses that path. `sync_annotations`
+  `EntryError::ColorChangeRequiresReplace` refuses that path. `reconcile_annotations`
   transfers the vector and `topics` from the old same-checksum row, avoiding
   unnecessary embedding (`crates/xaga-core/src/persistence/articles.rs`).
 - **Compare all cached entity checksums:** recovery covers Entries, Topics,
@@ -80,7 +80,7 @@ Entries, Topics, Feeds, and Annotations. A queued embedding snapshot may have be
 overtaken by a committed deletion, replacement, or edit. Vector completion skips
 absent rows and rows whose checksum differs from its input, and changes only the
 vector on a matching pending row. It must not recreate a deleted row or restore
-older content or metadata. Entry row sync reconciles Annotation content as well as
+older content or metadata. Entry reconciliation covers Annotation content as well as
 IDs, so same-ID note edits discovered by recovery have current rows before embedding.
 
 If a bulk insert fails during recovery of an empty index, vector completion does not
@@ -109,7 +109,7 @@ library upgrade, a focus check, or shutdown. It refuses instead of waiting
    `conversion::patch_files` therefore applies each recorded change to every Entry
    file, including Trash. The records stay, and recovery retires them. A failure stops
    the rebuild with the index in place.
-4. **Delete the index.** `EmbeddingsDb::destroy` renames the directory to
+4. **Delete the index.** `EmbeddingsDb::delete_index_directory` renames the directory to
    `embeddings.deleted` before removing its files. A crash leaves a whole index or none,
    never part of one. The next writable open removes files that remain.
 5. **Start a new service and queue recovery.** Both happen under the

@@ -195,10 +195,12 @@ async fn rebuild(
             return Err("write access ended".to_owned());
         }
         let (path, lock) = (library.clone(), writer.lock());
-        tauri::async_runtime::spawn_blocking(move || EmbeddingsDb::destroy(&path, &lock))
-            .await
-            .map_err(|error| error.to_string())?
-            .map_err(|error| error.to_string())?;
+        tauri::async_runtime::spawn_blocking(move || {
+            EmbeddingsDb::delete_index_directory(&path, &lock)
+        })
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
         Ok(estimate.records)
     }
     .await;
@@ -218,7 +220,7 @@ async fn rebuild(
             let progress = match &deleted {
                 Ok(records) => Ok(service.rebuild(library, *records)),
                 Err(error) => {
-                    service.trigger_recovery(library);
+                    service.enqueue_recovery(library, None);
                     Err(AppError::IndexNotDeleted(error.clone()))
                 }
             };

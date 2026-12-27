@@ -1,5 +1,5 @@
-//! Mark All Read at the design target: one `SyncState` job per Entry against
-//! `SyncStateBatch` jobs, with single status changes made during each.
+//! Mark All Read at the design target: one `UpdateState` job per Entry against
+//! `UpdateStateBatch` jobs, with single status changes made during each.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -28,7 +28,7 @@ pub(super) async fn save(dir: &std::path::Path, id: &str) -> Article {
 }
 
 fn sync_state(id: &str, is_unread: bool) -> Message {
-    Message::SyncState {
+    Message::UpdateState {
         entity: EntityRef::new(id, Kind::Entry),
         state: StatePatch {
             is_unread: Some(is_unread),
@@ -104,7 +104,7 @@ async fn batched(
             let (response, done) = tokio::sync::oneshot::channel();
             service.enqueue(
                 Tier::Interactive,
-                Message::SyncStateBatch {
+                Message::UpdateStateBatch {
                     ids,
                     response: Some(response),
                 },
@@ -176,9 +176,9 @@ async fn mark_all_read_at_design_scale() {
                 },
             })
             .collect();
-        seed.add_batch(rows).await.unwrap();
+        seed.create_batch(rows).await.unwrap();
     }
-    seed.ensure_indexes().await.unwrap();
+    seed.create_missing_indexes().await.unwrap();
     seed.compact().await.unwrap();
     drop(seed);
     println!(
@@ -274,7 +274,7 @@ async fn mark_all_read_at_design_scale() {
         let (response, done) = tokio::sync::oneshot::channel();
         service.enqueue(
             Tier::Interactive,
-            Message::SyncStateBatch {
+            Message::UpdateStateBatch {
                 ids: ids.clone(),
                 response: Some(response),
             },
@@ -284,7 +284,7 @@ async fn mark_all_read_at_design_scale() {
         let (response, done) = tokio::sync::oneshot::channel();
         service.enqueue(
             Tier::Interactive,
-            Message::SyncStateBatch {
+            Message::UpdateStateBatch {
                 ids: Vec::new(),
                 response: Some(response),
             },

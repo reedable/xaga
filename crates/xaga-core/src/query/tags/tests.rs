@@ -75,7 +75,7 @@ async fn library(dir: &Path) -> (Tags, EmbeddingsDb) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, registry.serialize().unwrap()).unwrap();
     let db = EmbeddingsDb::open(dir).await.unwrap();
-    db.add_batch(vec![
+    db.create_batch(vec![
         row("deleting", &[DELETING]),
         row("loser", &[LOSER]),
         row("loser-other", &[LOSER, OTHER]),

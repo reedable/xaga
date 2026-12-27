@@ -1,4 +1,4 @@
-//! The service-driven apply stage: walk-and-repair, streaming each entity's correction onto the
+//! The service-driven apply stage: scan the library, streaming each entity's correction onto the
 //! embedding service's tiers as it is found (fresh recovery bulk-inserts instead), plus feed
 //! embedding, deletes, and the reverse-index rebuild.
 
@@ -10,8 +10,8 @@ use crate::embeddings::service::Senders;
 use crate::embeddings::{EmbeddingEntry, EmbeddingsDb, EmbeddingsError, Message, Payload, Tier};
 use crate::types::{Article, Entry, Feed, Kind, Topic};
 
-use super::RepairSink;
-use super::embeddings::repair_startup_embeddings;
+use super::CorrectionSink;
+use super::embeddings::scan_library_at_startup;
 use crate::embeddings::{BuildStage, RebuildReporter};
 
 /// Sink for the service path. Incremental recovery queues the ID of each Topic and Entry to correct
@@ -51,7 +51,7 @@ impl<'a> DispatchSink<'a> {
         }
     }
 
-    /// Fresh recovery only: bulk-insert the collected rows and queue their embeds. A no-op when
+    /// Fresh recovery only: bulk-insert the collected rows and queue their vector updates. A no-op when
     /// incremental (already enqueued during the walk). Topics first so they embed before articles.
     /// Rows are written with the Feeds that `feed_members` lists for them.
     /// Returns whether every batch was written.
@@ -69,7 +69,7 @@ impl<'a> DispatchSink<'a> {
                         row.feeds = feeds.clone();
                     }
                 }
-                let result = db.add_batch(rows).await;
+                let result = db.create_batch(rows).await;
                 failed.set(failed.get() || result.is_err());
                 result
             };
@@ -83,13 +83,19 @@ impl<'a> DispatchSink<'a> {
                 |entry, rows| {
                     let ids = entry.tag_ids.as_deref().unwrap_or_default().to_vec();
                     rows.push(EmbeddingEntry::from_entry(&entry, "", None, ids));
-                    enqueue(Tier::Maintenance, Message::Embed(Payload::Entry(entry)));
+                    enqueue(
+                        Tier::Maintenance,
+                        Message::UpdateVector(Payload::Entry(entry)),
+                    );
                 },
             )
             .await;
             bulk_insert_rows(feeds, "bulk_insert_feeds", write, |feed, rows| {
                 rows.push(EmbeddingEntry::from_feed(&feed, None));
-                enqueue(Tier::Maintenance, Message::Embed(Payload::Feed(feed)));
+                enqueue(
+                    Tier::Maintenance,
+                    Message::UpdateVector(Payload::Feed(feed)),
+                );
             })
             .await;
         } else {
@@ -102,7 +108,7 @@ impl<'a> DispatchSink<'a> {
     }
 }
 
-impl RepairSink for DispatchSink<'_> {
+impl CorrectionSink for DispatchSink<'_> {
     fn topic(&mut self, topic: Topic) {
         self.topic_count += 1;
         self.record_row();
@@ -148,15 +154,15 @@ impl RepairSink for DispatchSink<'_> {
     }
 }
 
-/// Walks the library and repairs the embeddings, streaming the corrections onto the service's tiers.
+/// Recovers the index: scans the library and streams the corrections onto the service's tiers.
 /// Lives here (the bridge), not in `embeddings`, so the filesystem reads it performs
-/// (`repair_startup_embeddings`, `list_topics`) stay out of the indexing layer.
-/// Driven by the service's control loop via `Message::StartRecovery`.
+/// (`scan_library_at_startup`, `list_topics`) stay out of the indexing layer.
+/// Driven by the service's control loop via `Message::Recover`.
 ///
 /// Topics are enqueued before articles so they index first. Recovery is system-initiated, so its
 /// work rides the Maintenance tier (lowest precedence) — except topic embedding, which is always
 /// dispatched at Interactive, per the priority definitions in the service's `run_loop`.
-pub(crate) async fn dispatch_recovery(
+pub(crate) async fn recover_library(
     library_dir: &Path,
     db: &EmbeddingsDb,
     senders: &Senders,
@@ -172,7 +178,7 @@ pub(crate) async fn dispatch_recovery(
     )
     .await;
 
-    // Capture emptiness before any inserts, so a fresh post-reset recovery can use the fast
+    // Capture emptiness before any inserts, so a fresh post-deletion recovery can use the fast
     // bulk-insert path instead of per-row upserts.
     let fresh = db.count().await.unwrap_or(1) == 0;
 
@@ -185,10 +191,10 @@ pub(crate) async fn dispatch_recovery(
     // A resumed build adds its rows when the queued corrections run, and counts them then.
     let mut sink = DispatchSink::new(fresh, senders, rebuild.filter(|_| fresh));
 
-    let residue = match repair_startup_embeddings(library_dir, db, &mut sink, writer).await {
+    let residue = match scan_library_at_startup(library_dir, db, &mut sink, writer).await {
         Ok(residue) => residue,
         Err(e) => {
-            log::error!("recovery: repair_startup_embeddings failed: {e}");
+            log::error!("recovery: scan_library_at_startup failed: {e}");
             if let Some(response) = reconciled {
                 let _ = response.send(false);
             }
@@ -208,14 +214,14 @@ pub(crate) async fn dispatch_recovery(
         .await;
     let complete = written && residue.complete;
     log::info!(
-        "recovery: {} topics + {} articles repaired, {} feeds to repair, {} to delete",
+        "recovery: {} topics + {} articles corrected, {} feeds to correct, {} to delete",
         sink.topic_count,
         sink.article_count,
         feed_count,
         residue.to_delete.len(),
     );
 
-    // After the row repairs queued above, so rows they create get their Feeds too. A fresh
+    // After the row corrections queued above, so rows they create get their Feeds too. A fresh
     // recovery wrote them with the rows: this message would run after every embedding, and
     // by then its members could be older than a Feed change saved in the meantime.
     if let Some(members) = residue.feed_members.filter(|_| !fresh) {
@@ -248,7 +254,7 @@ pub(crate) async fn dispatch_recovery(
 
     // After all background work drains, compact + prune, then (re)build scalar indexes.
     senders.enqueue(Tier::Maintenance, Message::Compact);
-    senders.enqueue(Tier::Maintenance, Message::EnsureIndexes);
+    senders.enqueue(Tier::Maintenance, Message::CreateMissingIndexes);
     if let Some(rebuild) = rebuild {
         if fresh {
             if written {
@@ -264,7 +270,7 @@ pub(crate) async fn dispatch_recovery(
 }
 
 /// Batch size for the fresh-recovery bulk inserts. Safe only when the table has no pre-existing
-/// rows for these ids (a fresh post-reset recovery). Smaller batches make more commits, which
+/// rows for these ids (a fresh post-deletion recovery). Smaller batches make more commits, which
 /// slowed the inserts and the app's reads. See docs/architecture/runtime/design_scale.md.
 const BULK_BATCH: usize = 4096;
 
@@ -295,7 +301,7 @@ async fn flush_rows(
     write: &mut impl AsyncFnMut(Vec<EmbeddingEntry>) -> Result<(), EmbeddingsError>,
 ) {
     if let Err(e) = write(std::mem::take(rows)).await {
-        log::error!("{operation}: add_batch failed: {e}");
+        log::error!("{operation}: create_batch failed: {e}");
     }
 }
 
@@ -322,7 +328,10 @@ async fn bulk_insert_articles(
                 rows.push(row);
             }
 
-            enqueue(Tier::Maintenance, Message::Embed(Payload::Article(article)));
+            enqueue(
+                Tier::Maintenance,
+                Message::UpdateVector(Payload::Article(article)),
+            );
         },
     )
     .await;
@@ -337,7 +346,10 @@ async fn bulk_insert_topics(
     bulk_insert_rows(topics, "bulk_insert_topics", write, |topic, rows| {
         rows.push(EmbeddingEntry::from_topic(&topic, None));
         // Topic embeddings stay Interactive even when scheduled by recovery.
-        enqueue(Tier::Interactive, Message::Embed(Payload::Topic(topic)));
+        enqueue(
+            Tier::Interactive,
+            Message::UpdateVector(Payload::Topic(topic)),
+        );
     })
     .await;
 }
@@ -390,7 +402,7 @@ mod tests {
                 result
             },
             |tier, job| {
-                let Message::Embed(Payload::Topic(topic)) = job else {
+                let Message::UpdateVector(Payload::Topic(topic)) = job else {
                     panic!("expected a Topic embedding job");
                 };
                 events.borrow_mut().push(Event::Enqueue(tier, topic.id));
@@ -480,7 +492,7 @@ mod tests {
                 Ok(())
             },
             |tier, job| {
-                let Message::Embed(Payload::Article(article)) = job else {
+                let Message::UpdateVector(Payload::Article(article)) = job else {
                     panic!("expected an Article embedding job");
                 };
                 events
@@ -548,9 +560,12 @@ mod tests {
         let (senders, queued) = Senders::for_maintenance_test();
         let (reporter, progress) = RebuildReporter::new(IndexBuild::new(2));
 
-        dispatch_recovery(library, &db, &senders, &writer, None, Some(&reporter)).await;
+        recover_library(library, &db, &senders, &writer, None, Some(&reporter)).await;
 
-        assert_eq!(db.get_entry(&id).await.unwrap().unwrap().feeds, ["news"]);
+        assert_eq!(
+            db.find_entry_by_id(&id).await.unwrap().unwrap().feeds,
+            ["news"]
+        );
         assert_eq!(
             *progress.borrow(),
             RebuildProgress::Vectors { done: 0, total: 2 }
@@ -559,7 +574,7 @@ mod tests {
         let queued: Vec<_> = queued.drain().collect();
         let embeds = queued
             .iter()
-            .filter(|message| matches!(message, Message::Embed(_)))
+            .filter(|message| matches!(message, Message::UpdateVector(_)))
             .count();
         assert_eq!(embeds, 2);
         assert!(
@@ -588,7 +603,7 @@ mod tests {
         std::fs::write(added, "---\nsource: https://a.example/2\ntitle: B\n---\n").unwrap();
         let (senders, queued) = Senders::for_maintenance_test();
         let (reporter, progress) = RebuildReporter::new(build);
-        dispatch_recovery(library, &db, &senders, &writer, None, Some(&reporter)).await;
+        recover_library(library, &db, &senders, &writer, None, Some(&reporter)).await;
         assert_eq!(
             *progress.borrow(),
             RebuildProgress::Rows { done: 0, total: 3 },

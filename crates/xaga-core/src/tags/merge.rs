@@ -150,7 +150,7 @@ mod tests {
                 vec![source.clone()],
             ));
         }
-        db.add_batch(rows).await.unwrap();
+        db.create_batch(rows).await.unwrap();
         (dir, writer, db, source, destination)
     }
     #[tokio::test]
@@ -198,7 +198,7 @@ mod tests {
     }
 
     struct Sink;
-    impl crate::recovery::RepairSink for Sink {
+    impl crate::recovery::CorrectionSink for Sink {
         fn topic(&mut self, _: crate::types::Topic) {}
         fn entry(&mut self, _: crate::types::Entry) {}
         fn article(
@@ -243,7 +243,7 @@ mod tests {
             .collect()
     }
     async fn recover(writer: &LibraryWriter, db: &EmbeddingsDb) {
-        crate::recovery::embeddings::repair_entity_embeddings(
+        crate::recovery::embeddings::scan_library(
             writer.library_dir(),
             db,
             &mut Sink,
@@ -257,7 +257,7 @@ mod tests {
     async fn tag_merge_preserves_union_and_destination_name_with_either_survivor() {
         for source_wins in [false, true] {
             let (dir, writer, db, source, destination) = fixture(source_wins).await;
-            let before = db.get_entry("both").await.unwrap().unwrap();
+            let before = db.find_entry_by_id("both").await.unwrap().unwrap();
             let snapshot = begin(&writer, &db, source.clone(), destination.clone(), None)
                 .await
                 .unwrap();
@@ -324,7 +324,7 @@ mod tests {
                 assert!(raw.contains("custom: retained"));
                 assert!(raw.ends_with("Exact **body**\n"));
             }
-            let after = db.get_entry("both").await.unwrap().unwrap();
+            let after = db.find_entry_by_id("both").await.unwrap().unwrap();
             assert_eq!(after.tags, vec![survivor.clone()]);
             assert_eq!(after.vector, before.vector);
             assert_eq!(after.color, before.color);
@@ -378,7 +378,7 @@ mod tests {
             })
             .await
             .unwrap();
-        db.reset().await.unwrap();
+        db.replace_documents_table().await.unwrap();
         writer.shutdown().await;
         drop(db);
         drop(writer);
@@ -672,7 +672,7 @@ mod tests {
                 .await
                 .unwrap();
         }
-        db.patch_tag_batch(&source, Some(&destination), &pending)
+        db.update_tag_batch(&source, Some(&destination), &pending)
             .await
             .unwrap();
         writer
@@ -698,7 +698,7 @@ mod tests {
         ));
         // The file and index pending lists now differ. Both must survive a missing cache.
         entry(dir.path(), "source", "Research");
-        db.reset().await.unwrap();
+        db.replace_documents_table().await.unwrap();
         conversion::resume(&writer, &db).await.unwrap();
         assert_eq!(
             entries::read_entry_tags(dir.path(), "source")
@@ -782,7 +782,7 @@ mod tests {
             article.meta.id = id;
             rows.push(EmbeddingEntry::from_article(&article, None, tags));
             if rows.len() == 8192 || i + 1 == total {
-                db.add_batch(std::mem::take(&mut rows)).await.unwrap();
+                db.create_batch(std::mem::take(&mut rows)).await.unwrap();
                 if (i + 1) % (8192 * 50) == 0 {
                     db.maintain().await.unwrap();
                     eprintln!(

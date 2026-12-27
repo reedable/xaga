@@ -1278,7 +1278,7 @@ mod tests {
     #[tokio::test]
     async fn imported_lists_every_article_of_the_latest_import_first() {
         use crate::{
-            embeddings::{EmbeddingsDb, pipeline::apply_saved_states},
+            embeddings::{EmbeddingsDb, pipeline::update_entry_states},
             query::imported::{list_imported_entries, list_imported_entries_from_files},
             types::EntityFilter,
         };
@@ -1342,7 +1342,7 @@ mod tests {
         let second = library.import(&html(&["b", "own"])).await;
         let (unread, _) = flume::unbounded();
         let (bookmarked, _) = flume::unbounded();
-        apply_saved_states(&db, second.updated, &unread, &bookmarked)
+        update_entry_states(&db, second.updated, &unread, &bookmarked)
             .await
             .unwrap();
         let listed = from_index(EntityFilter::All).await;
@@ -1359,7 +1359,7 @@ mod tests {
                 .move_article(id.clone(), trashed)
                 .await
                 .unwrap();
-            db.set_article_trash(&id, trashed).await.unwrap();
+            db.update_article_trash(&id, trashed).await.unwrap();
             let expected = if trashed { 2 } else { 3 };
             assert_eq!(from_files().await.len(), expected);
             assert_eq!(from_index(EntityFilter::All).await.len(), expected);

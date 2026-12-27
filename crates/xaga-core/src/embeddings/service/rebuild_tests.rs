@@ -84,7 +84,7 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
         .unwrap();
     service.enqueue(
         Tier::Interactive,
-        Message::SyncState {
+        Message::UpdateState {
             entity: EntityRef::new(&listed, Kind::Entry),
             state: StatePatch {
                 color: Some(Some("blue".into())),
@@ -95,7 +95,7 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
     assert_eq!(end(progress).await, RebuildProgress::Finished);
 
     let db = service.read_handle();
-    let row = db.get_entry(&listed).await.unwrap().unwrap();
+    let row = db.find_entry_by_id(&listed).await.unwrap().unwrap();
     assert_eq!(row.feeds, ["news"]);
     assert_eq!(row.tags.len(), 1);
     assert_eq!(row.color, "blue");
@@ -104,7 +104,7 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
 
     // Quitting before the vectors are written: the next recovery completes the index.
     service.shutdown().await;
-    EmbeddingsDb::destroy(dir.path(), &writer.lock()).unwrap();
+    EmbeddingsDb::delete_index_directory(dir.path(), &writer.lock()).unwrap();
     let service =
         EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model.clone())
             .await
@@ -131,14 +131,14 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
         }
         let build = service.unfinished_build(dir.path()).await.unwrap();
         assert_eq!(build.stage(), stage);
-        let recovery = service.start_recovery(dir.path().into(), Some(build));
+        let recovery = service.enqueue_recovery(dir.path().into(), Some(build));
         let progress = recovery.progress.unwrap();
         assert_eq!(end(progress).await, RebuildProgress::Finished);
         assert_eq!(db.count_pending_vectors().await.unwrap(), 0);
         assert!(service.unfinished_build(dir.path()).await.is_none());
     }
     assert_eq!(
-        db.get_entry(&listed).await.unwrap().unwrap().feeds,
+        db.find_entry_by_id(&listed).await.unwrap().unwrap().feeds,
         ["news"]
     );
     service.shutdown().await;
@@ -177,7 +177,7 @@ async fn index_rebuild_at_design_scale() {
     let (response, reply) = tokio::sync::oneshot::channel();
     service.enqueue(
         Tier::Interactive,
-        Message::SyncBookmark {
+        Message::ReconcileBookmark {
             id: format!("{:012x}", 0),
             color: None,
             response,

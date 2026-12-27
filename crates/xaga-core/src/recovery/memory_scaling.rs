@@ -2,11 +2,11 @@
 //!
 //! One process builds the library and others measure it, so building it stays out of the
 //! measured memory. Nothing drains the queue, as in the app: the service loop awaits
-//! `dispatch_recovery` and receives no queued message before it returns.
+//! `recover_library` and receives no queued message before it returns.
 //!
 //! Steps, chosen with `XAGA_REINDEX_STEP`:
 //! - `build` writes the library files to `XAGA_REINDEX_DIR`.
-//! - `current` runs `dispatch_recovery`.
+//! - `current` runs `recover_library`.
 //! - `walk` runs the scan alone and drops each record: what the scan itself retains.
 //! - `chunked` passes records through a bounded channel to a task that writes each batch
 //!   and drops it. It models only the row stage of the bounded designs, not the vectors.
@@ -20,8 +20,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use super::dispatch::dispatch_recovery;
-use super::embeddings::repair_startup_embeddings;
+use super::dispatch::recover_library;
+use super::embeddings::scan_library_at_startup;
 use super::*;
 use crate::embeddings::service::Senders;
 use crate::embeddings::{
@@ -156,7 +156,7 @@ struct DropSink {
     records: usize,
 }
 
-impl RepairSink for DropSink {
+impl CorrectionSink for DropSink {
     fn topic(&mut self, _: Topic) {
         self.records += 1;
     }
@@ -183,7 +183,7 @@ impl ChunkedSink {
     }
 }
 
-impl RepairSink for ChunkedSink {
+impl CorrectionSink for ChunkedSink {
     fn topic(&mut self, topic: Topic) {
         self.send(EmbeddingEntry::from_topic(&topic, self.vector.clone()));
     }
@@ -210,11 +210,11 @@ async fn write_rows(db: EmbeddingsDb, rows: flume::Receiver<EmbeddingEntry>, siz
     while let Ok(row) = rows.recv_async().await {
         batch.push(row);
         if batch.len() == size {
-            db.add_batch(std::mem::take(&mut batch)).await.unwrap();
+            db.create_batch(std::mem::take(&mut batch)).await.unwrap();
         }
     }
     if !batch.is_empty() {
-        db.add_batch(batch).await.unwrap();
+        db.create_batch(batch).await.unwrap();
     }
 }
 
@@ -227,7 +227,7 @@ fn time_unchanged_scans(dir: &Path, db: &EmbeddingsDb, writer: &LibraryWriter) {
         let mut sink = DropSink::default();
         let started = Instant::now();
         let residue = runtime
-            .block_on(repair_startup_embeddings(dir, db, &mut sink, writer))
+            .block_on(scan_library_at_startup(dir, db, &mut sink, writer))
             .unwrap();
         println!("unchanged_s={:.2}", started.elapsed().as_secs_f64());
         assert!(residue.complete && residue.to_delete.is_empty());
@@ -253,7 +253,7 @@ async fn fresh_recovery_memory_at_design_scale() {
 
     let writer = LibraryWriter::start(dir.clone(), crate::library::acquire_lock(&dir).unwrap());
     // Each run starts from an empty index.
-    EmbeddingsDb::destroy(&dir, &writer.lock()).unwrap();
+    EmbeddingsDb::delete_index_directory(&dir, &writer.lock()).unwrap();
     let db = EmbeddingsDb::open_writer(&dir, &writer.lock())
         .await
         .unwrap();
@@ -284,13 +284,13 @@ async fn fresh_recovery_memory_at_design_scale() {
                     started.elapsed()
                 }
             });
-            dispatch_recovery(&dir, &db, &senders, &writer, None, Some(&reporter)).await;
+            recover_library(&dir, &db, &senders, &writer, None, Some(&reporter)).await;
             scan = Some(scanned.await.unwrap());
             queue = queued.len();
             let before = footprint().0;
             let embeds = queued
                 .drain()
-                .filter(|message| matches!(message, Message::Embed(_)))
+                .filter(|message| matches!(message, Message::UpdateVector(_)))
                 .count();
             // Topics are queued on the Interactive tier, which this test discards.
             assert_eq!(embeds, entries + feeds);
@@ -298,7 +298,7 @@ async fn fresh_recovery_memory_at_design_scale() {
         }
         "walk" => {
             let mut sink = DropSink::default();
-            let residue = repair_startup_embeddings(&dir, &db, &mut sink, &writer)
+            let residue = scan_library_at_startup(&dir, &db, &mut sink, &writer)
                 .await
                 .unwrap();
             assert!(residue.complete);
@@ -313,7 +313,7 @@ async fn fresh_recovery_memory_at_design_scale() {
                 records: 0,
                 vector: (step == "unchanged").then(|| vec![0.5; 384]),
             };
-            let residue = repair_startup_embeddings(&dir, &db, &mut sink, &writer)
+            let residue = scan_library_at_startup(&dir, &db, &mut sink, &writer)
                 .await
                 .unwrap();
             assert!(residue.complete);

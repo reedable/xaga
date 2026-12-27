@@ -110,7 +110,7 @@ async fn probe_reads(db: EmbeddingsDb, stop: &AtomicBool) -> (Vec<Duration>, Vec
     let (mut rows, mut counts) = (Vec::new(), Vec::new());
     while !stop.load(Ordering::Relaxed) {
         let started = Instant::now();
-        db.get_entry(&article_id(0)).await.unwrap();
+        db.find_entry_by_id(&article_id(0)).await.unwrap();
         rows.push(started.elapsed());
         let started = Instant::now();
         db.all_entities_counts().await.unwrap();
@@ -153,7 +153,7 @@ async fn write_rows(library: &Path, total: usize, batch: usize, bytes: usize, pr
             .collect();
         build += started.elapsed();
 
-        // The two halves of `add_batch`.
+        // The two halves of `create_batch`.
         let started = Instant::now();
         let rows = entries_to_batch(rows, &db.schema).unwrap();
         convert += started.elapsed();

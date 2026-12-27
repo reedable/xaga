@@ -30,17 +30,17 @@ pub struct EmbeddingsArgs {
 
 #[derive(Subcommand)]
 pub enum EmbeddingsCommand {
-    /// Show the number of embedded documents
+    /// Show how many index rows of each kind have a vector or are pending
     Status,
     /// List all embedded documents (source URL + title)
     List,
-    /// Reconcile LanceDB with the filesystem (adds missing, removes stale; covers docs + feeds)
+    /// Scan the library and reconcile every index record that differs from its file
     Recover,
-    /// Drop and recreate the embeddings table (clears all indexed data)
+    /// Delete the index and create an empty one
     Reset,
-    /// Reset the embeddings table then re-embed all documents and feeds from scratch
+    /// Delete the index, then rebuild it from the library files
     Reindex,
-    /// Embed a single file and report device, timing, and vector norm
+    /// Embed a single file without storing the vector, and report device, timing, and vector norm
     Embed {
         /// Path to the markdown file to embed
         path: PathBuf,
@@ -145,8 +145,7 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
 
             let embedder = make_embedder().await;
             let writer = xaga_core::library_writer::LibraryWriter::start(data_dir.into(), _lock);
-            let report =
-                recovery::inline::run_full_recovery(data_dir, &embedder, &db, &writer).await;
+            let report = recovery::inline::recover_library(data_dir, &embedder, &db, &writer).await;
             writer.shutdown().await;
 
             println!(
@@ -161,7 +160,7 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
 
         EmbeddingsCommand::Reset => {
             let _lock = require_write_lock(data_dir);
-            EmbeddingsDb::destroy(data_dir, &_lock).unwrap_or_else(|e| die(e));
+            EmbeddingsDb::delete_index_directory(data_dir, &_lock).unwrap_or_else(|e| die(e));
 
             match EmbeddingsDb::open_writer(data_dir, &_lock).await {
                 Ok(_) => println!("Embeddings index cleared."),
@@ -172,7 +171,7 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
         EmbeddingsCommand::Reindex => {
             let _lock = require_write_lock(data_dir);
 
-            EmbeddingsDb::destroy(data_dir, &_lock).unwrap_or_else(|e| die(e));
+            EmbeddingsDb::delete_index_directory(data_dir, &_lock).unwrap_or_else(|e| die(e));
 
             let db = match EmbeddingsDb::open_writer(data_dir, &_lock).await {
                 Ok(db) => db,
@@ -181,8 +180,7 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
 
             let embedder = make_embedder().await;
             let writer = xaga_core::library_writer::LibraryWriter::start(data_dir.into(), _lock);
-            let report =
-                recovery::inline::run_full_recovery(data_dir, &embedder, &db, &writer).await;
+            let report = recovery::inline::recover_library(data_dir, &embedder, &db, &writer).await;
             writer.shutdown().await;
 
             println!(

@@ -245,7 +245,7 @@ async fn acquire(
                     }
                 };
             let build = service.unfinished_build(&path).await;
-            let mut recovery = service.start_recovery(path.clone(), build);
+            let mut recovery = service.enqueue_recovery(path.clone(), build);
             let progress = recovery.progress.take();
             let reconciled = tokio::select! {
                 reconciled = recovery.reconciled() => reconciled,

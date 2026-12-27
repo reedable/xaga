@@ -5,13 +5,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::embeddings::pipeline::{
-    embed_entry_vector, embed_feed, embed_topic_vector, sync_feed_row, sync_topic_row,
+    update_entry_vector, update_feed_vector, update_topic_vector, upsert_feed_row, upsert_topic_row,
 };
 use crate::embeddings::{Embedder, EmbeddingsDb};
 use crate::types::{Article, Entry, ListEntity, Topic};
 
-use super::embeddings::repair_entity_embeddings;
-use super::{RepairResidue, RepairSink};
+use super::embeddings::scan_library;
+use super::{CorrectionSink, ScanResidue};
 
 /// Summary of a completed recovery run.
 pub struct RecoveryReport {
@@ -29,7 +29,7 @@ struct InlineSink {
     articles: Vec<(Article, Vec<String>, crate::tags::AnnotationTagIds)>,
 }
 
-impl RepairSink for InlineSink {
+impl CorrectionSink for InlineSink {
     fn topic(&mut self, topic: Topic) {
         self.topics.push(topic);
     }
@@ -49,11 +49,11 @@ impl RepairSink for InlineSink {
 }
 
 /// Executes a full recovery: scans the filesystem and reconciles topics and articles against
-/// LanceDB, applying the corrections (embeds + deletes) in-process.
+/// LanceDB, applying the corrections (row and vector writes + deletes) in-process.
 ///
 /// Designed to be called from the CLI (`xaga embeddings recover` / `reindex`).
-/// In the Tauri app, use `dispatch::dispatch_recovery` in the embedding service instead.
-pub async fn run_full_recovery(
+/// In the Tauri app, use `dispatch::recover_library` in the embedding service instead.
+pub async fn recover_library(
     library_dir: &Path,
     embedder: &Arc<Embedder>,
     db: &EmbeddingsDb,
@@ -67,11 +67,9 @@ pub async fn run_full_recovery(
 
     let mut sink = InlineSink::default();
 
-    match repair_entity_embeddings(library_dir, db, &mut sink, Some(writer)).await {
+    match scan_library(library_dir, db, &mut sink, Some(writer)).await {
         Ok(residue) => process_inline(library_dir, sink, residue, embedder, db, &mut report).await,
-        Err(e) => report
-            .errors
-            .push(format!("repair_entity_embeddings failed: {e}")),
+        Err(e) => report.errors.push(format!("scan_library failed: {e}")),
     }
 
     report
@@ -82,7 +80,7 @@ pub async fn run_full_recovery(
 async fn process_inline(
     library_dir: &Path,
     sink: InlineSink,
-    residue: RepairResidue,
+    residue: ScanResidue,
     embedder: &Arc<Embedder>,
     db: &EmbeddingsDb,
     report: &mut RecoveryReport,
@@ -99,15 +97,17 @@ async fn process_inline(
     let (noop_bookmarked_tx, _) = flume::unbounded::<Entry>();
     let (noop_annotation_tx, _) = flume::unbounded::<ListEntity>();
 
-    // The domain object carries everything sync/embed need; no file is re-read here.
+    // The domain object carries everything the row and vector writes need; no file is re-read here.
     for topic in &sink.topics {
-        if let Err(e) = sync_topic_row(topic, db).await {
-            report.errors.push(format!("sync topic {}: {e}", topic.id));
+        if let Err(e) = upsert_topic_row(topic, db).await {
+            report
+                .errors
+                .push(format!("upsert topic {}: {e}", topic.id));
 
             continue;
         }
 
-        match embed_topic_vector(topic, embedder, db).await {
+        match update_topic_vector(topic, embedder, db).await {
             Ok(_) => report.embedded += 1,
             Err(e) => report.errors.push(format!("embed topic {}: {e}", topic.id)),
         }
@@ -119,7 +119,7 @@ async fn process_inline(
     }
 
     for (article, tag_ids, annotation_tag_ids) in &sink.articles {
-        if let Err(e) = crate::embeddings::pipeline::sync_entry_row_with_tag_changes(
+        if let Err(e) = crate::embeddings::pipeline::reconcile_entry_with_tag_changes(
             article,
             db,
             &noop_unread_tx,
@@ -133,12 +133,12 @@ async fn process_inline(
         {
             report
                 .errors
-                .push(format!("sync article {}: {e}", article.meta.id));
+                .push(format!("reconcile article {}: {e}", article.meta.id));
 
             continue;
         }
 
-        match embed_entry_vector(article, embedder, db, true).await {
+        match update_entry_vector(article, embedder, db, true).await {
             Ok(()) => report.embedded += 1,
             Err(e) => report
                 .errors
@@ -147,7 +147,7 @@ async fn process_inline(
     }
 
     for entry in &sink.entries {
-        if let Err(error) = crate::embeddings::pipeline::sync_snapshot_row(
+        if let Err(error) = crate::embeddings::pipeline::reconcile_snapshot(
             entry.into(),
             db,
             &noop_unread_tx,
@@ -161,10 +161,12 @@ async fn process_inline(
         {
             report
                 .errors
-                .push(format!("sync Entry {}: {error}", entry.id));
+                .push(format!("reconcile Entry {}: {error}", entry.id));
             continue;
         }
-        match crate::embeddings::pipeline::embed_snapshot(entry.into(), embedder, db, true).await {
+        match crate::embeddings::pipeline::update_snapshot_vectors(entry.into(), embedder, db, true)
+            .await
+        {
             Ok(()) => report.embedded += 1,
             Err(error) => report
                 .errors
@@ -183,13 +185,13 @@ async fn process_inline(
     }
 
     for feed in &residue.to_embed_feeds {
-        if let Err(error) = sync_feed_row(feed, db).await {
+        if let Err(error) = upsert_feed_row(feed, db).await {
             report
                 .errors
-                .push(format!("sync feed {}: {error}", feed.id));
+                .push(format!("upsert feed {}: {error}", feed.id));
             continue;
         }
-        match embed_feed(feed, embedder, db).await {
+        match update_feed_vector(feed, embedder, db).await {
             Ok(()) => report.embedded += 1,
             Err(e) => report.errors.push(format!("embed feed {}: {e}", feed.id)),
         }

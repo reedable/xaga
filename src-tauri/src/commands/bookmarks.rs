@@ -56,7 +56,7 @@ async fn set_bookmark(
     let (response, receiver) = tokio::sync::oneshot::channel();
     state.enqueue(
         Tier::Interactive,
-        Message::SyncBookmark {
+        Message::ReconcileBookmark {
             id,
             color: entry.color.clone(),
             response,

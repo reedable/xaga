@@ -14,7 +14,9 @@ pub enum ShutdownReason {
 use crate::types::{Article, Feed, Topic};
 
 use super::model::{Embedder, load_default_embedder};
-use super::pipeline::{apply_state, embed_feed, embed_topic_vector, sync_topic_row};
+use super::pipeline::{
+    update_entry_state, update_feed_vector, update_topic_vector, upsert_topic_row,
+};
 use super::rebuild::{BuildStage, IndexBuild, RebuildProgress, RebuildReporter};
 use super::{EmbeddingsDb, EmbeddingsError};
 use crate::fs::FileLock;
@@ -36,7 +38,7 @@ impl EntityRef {
     }
 }
 
-/// New cached state for a `SyncState` write-through. A `None` field leaves that
+/// New cached state for a `UpdateState` write-through. A `None` field leaves that
 /// column unchanged.
 #[derive(Debug, Clone, Default)]
 pub struct StatePatch {
@@ -49,7 +51,7 @@ pub struct StatePatch {
 /// The unit of work for the embedding service: a semantic action plus (where
 /// relevant) the entity it acts on. The tier a `Message` is enqueued on — not the
 /// variant — sets its priority, so the same action may ride different tiers
-/// (e.g. `Embed(Payload::Article(...))` on Regular from a live save, Maintenance from recovery).
+/// (e.g. `UpdateVector(Payload::Article(...))` on Regular from a live save, Maintenance from recovery).
 pub enum Message {
     SetAnnotationTag(crate::tags::AnnotationTagChange),
     SetEntryTag(crate::tags::EntryTagChange),
@@ -75,21 +77,21 @@ pub enum Message {
     DeleteTag {
         id: String,
     },
-    // ── Non-embedding CRUD & state sync (no ONNX) ──
+    // ── Non-embedding CRUD & state updates (no ONNX) ──
     /// Write-through state update from a user action. Carries the new value(s);
     /// the consumer applies them and emits the UI change event — no file read.
-    SyncState {
+    UpdateState {
         entity: EntityRef,
         state: StatePatch,
     },
     /// Publish a saved bookmark, creating the Entry row when needed, before replying.
-    SyncBookmark {
+    ReconcileBookmark {
         id: String,
         color: Option<String>,
         response: tokio::sync::oneshot::Sender<Result<(), EmbeddingsError>>,
     },
     /// Record whether a saved article has a comment, creating its row when needed.
-    SyncComment {
+    ReconcileComment {
         id: String,
         has_comment: bool,
     },
@@ -100,7 +102,7 @@ pub enum Message {
     },
     /// Record that the Feed `id`'s `.atom` lists exactly `members`, as article IDs.
     /// An empty list removes the Feed from every row, as when the Feed is deleted.
-    SetFeedMembers {
+    UpdateFeedMembers {
         id: String,
         members: Vec<String>,
     },
@@ -127,12 +129,12 @@ pub enum Message {
     /// Copy the saved reading state and color of many Entries to their rows. The
     /// values are read from the files when the job runs: a later change can be saved
     /// and queued before this job is. `response` fires when the rows are written.
-    SyncStateBatch {
+    UpdateStateBatch {
         ids: Vec<String>,
         response: Option<tokio::sync::oneshot::Sender<()>>,
     },
     /// Reconcile an entry's annotation rows (embedder-free) from the carried `Article`.
-    SyncAnnotations {
+    ReconcileAnnotations {
         article: Article,
     },
     /// Precise reverse-index delta the producer already knows (single member).
@@ -141,8 +143,8 @@ pub enum Message {
     },
 
     // ── Embedding (ONNX vector compute) ──
-    /// Compute the entity's vector if its row is pending and still matches the input.
-    Embed(Payload),
+    /// Embed the entity and update its row, if the row is pending and still matches the input.
+    UpdateVector(Payload),
 
     // ── Maintenance ──
     /// Bulk-delete a batch of ids in one LanceDB operation (one version, not N).
@@ -152,7 +154,7 @@ pub enum Message {
     /// Compact + prune the DB.
     Compact,
     /// Build scalar indexes once rows are populated.
-    EnsureIndexes,
+    CreateMissingIndexes,
 
     /// Answers whether the recovery queued ahead of it reconciled every record.
     ConfirmRecovery {
@@ -172,7 +174,7 @@ pub enum Message {
     },
 
     // ── Control: loop control flow ──
-    StartRecovery {
+    Recover {
         library_dir: PathBuf,
         reconciled: Option<tokio::sync::oneshot::Sender<bool>>,
         /// Reports progress while recovery fills an empty index or resumes filling one.
@@ -204,11 +206,11 @@ pub enum Tier {
 
 impl Tier {
     /// Helper for entry embeds only: given the tier an `Upsert` arrived on, the tier its
-    /// deferred `Embed(Payload::Article(...))` follow-up rides — one step toward Maintenance, floored there
+    /// deferred `UpdateVector(Payload::Article(...))` follow-up rides — one step toward Maintenance, floored there
     /// (Control/Interactive → Regular; Regular/Maintenance → Maintenance). This is a convenience,
     /// not the routing authority, and topic embedding does not use it (topics are always
     /// Interactive — see the collection upsert handler in `handle_job`).
-    fn embed_follow(self) -> Tier {
+    fn vector_tier(self) -> Tier {
         match self {
             Tier::Control | Tier::Interactive => Tier::Regular,
             Tier::Regular | Tier::Maintenance => Tier::Maintenance,
@@ -327,7 +329,7 @@ impl EmbeddingService {
         let service_embedder = Arc::clone(&embedder);
 
         let mut db = EmbeddingsDb::open_writer(&library_dir, lock.as_ref()).await?;
-        db.guard_mutations(writer.ownership());
+        db.set_mutation_ownership(writer.ownership());
         // A clone shares the same underlying table state; handed to the app as its read handle so
         // reads see the service's writes (and the post-compaction reload) without a per-read reload.
         let read_db = db.clone();
@@ -448,7 +450,7 @@ impl EmbeddingService {
     }
 
     /// The build of the whole index that has not ended, if there is one: the index is
-    /// empty, or Xaga quit before a build finished. Pass it to [`Self::start_recovery`].
+    /// empty, or Xaga quit before a build finished. Pass it to [`Self::enqueue_recovery`].
     pub async fn unfinished_build(&self, library_dir: &std::path::Path) -> Option<IndexBuild> {
         IndexBuild::find_unfinished(library_dir, &self.read_db)
             .await
@@ -460,12 +462,12 @@ impl EmbeddingService {
 
     /// Enqueues a full recovery pass (non-blocking). Progress is reported only for an
     /// unfinished `build`.
-    pub fn start_recovery(&self, library_dir: PathBuf, build: Option<IndexBuild>) -> Recovery {
+    pub fn enqueue_recovery(&self, library_dir: PathBuf, build: Option<IndexBuild>) -> Recovery {
         let (response, reconciled) = tokio::sync::oneshot::channel();
         let (rebuild, progress) = build.map(RebuildReporter::new).unzip();
         self.senders.enqueue(
             Tier::Control,
-            Message::StartRecovery {
+            Message::Recover {
                 library_dir,
                 reconciled: Some(response),
                 rebuild,
@@ -477,16 +479,11 @@ impl EmbeddingService {
         }
     }
 
-    /// Enqueues a full recovery pass (non-blocking).
-    pub fn trigger_recovery(&self, library_dir: PathBuf) {
-        self.start_recovery(library_dir, None);
-    }
-
     /// Runs recovery and waits for index records to match the saved files. Vector
     /// computation may still be queued. False when a source could not be read, a
     /// record could not be written, or the service ended first.
     pub async fn recover(&self, library_dir: PathBuf) -> bool {
-        self.start_recovery(library_dir, None).reconciled().await
+        self.enqueue_recovery(library_dir, None).reconciled().await
     }
 
     /// Returns a clone of the `Arc<Embedder>` for on-demand text embedding outside the service loop.
@@ -501,14 +498,14 @@ impl EmbeddingService {
         library_dir: PathBuf,
         records: usize,
     ) -> tokio::sync::watch::Receiver<RebuildProgress> {
-        self.start_recovery(library_dir, Some(IndexBuild::new(records)))
+        self.enqueue_recovery(library_dir, Some(IndexBuild::new(records)))
             .progress
             .expect("a build reports progress")
     }
 
     /// Marks the service as needing a restart after shutdown.  Must be called
     /// before `shutdown()` for `ShutdownReason::Restart` to be returned.
-    pub fn request_restart(&self) {
+    pub fn set_restart_requested(&self) {
         self.restart_requested.store(true, Ordering::SeqCst);
     }
 
@@ -626,9 +623,9 @@ async fn run_loop(
             _ = shutdown.notified() => break,
 
             // T0 — Control: App-wide commands (and commands only)
-            //      StartRecovery, Shutdown, etc
+            //      Recover, Shutdown, etc
             result = control_rx.recv_async() => match result {
-                Ok(Message::StartRecovery { library_dir: dir, reconciled, rebuild: reporter }) => {
+                Ok(Message::Recover { library_dir: dir, reconciled, rebuild: reporter }) => {
                     rebuild = reporter;
                     correction_failed = false;
                     match crate::tags::Tags::read(&dir).await {
@@ -645,7 +642,7 @@ async fn run_loop(
                     tag_changes.retain(|_, changes| changes.keys().any(|id| merged_tags.contains(id)));
                     load_topics(&db, &dir).await;
                     log::info!("embedding service: starting recovery for {}", dir.display());
-                    crate::recovery::dispatch::dispatch_recovery(&dir, &db, &senders, &writer, reconciled, rebuild.as_ref()).await;
+                    crate::recovery::dispatch::recover_library(&dir, &db, &senders, &writer, reconciled, rebuild.as_ref()).await;
                     log::info!("embedding service: recovery dispatch complete");
                 }
                 Ok(_) => log::warn!("control tier: unexpected non-control job"),
@@ -714,8 +711,8 @@ async fn run_loop(
                         let _ = priority_drained_tx.send(());
                     }
 
-                    let resets_interval = matches!(job, Message::Compact | Message::EnsureIndexes);
-                    let embeds = matches!(job, Message::Embed(_));
+                    let resets_interval = matches!(job, Message::Compact | Message::CreateMissingIndexes);
+                    let embeds = matches!(job, Message::UpdateVector(_));
                     let corrects_row = matches!(
                         job,
                         Message::UpsertSavedEntry { .. }
@@ -836,7 +833,7 @@ async fn prepare_entry_tags(
     Ok(())
 }
 
-async fn apply_annotation_tag_change(
+async fn update_annotation_tags(
     writer: &crate::library_writer::LibraryWriter,
     db: &EmbeddingsDb,
     change: &crate::tags::AnnotationTagChange,
@@ -854,7 +851,7 @@ async fn apply_annotation_tag_change(
         .entry(change.annotation_id.clone())
         .or_default()
         .insert(change.tag_id.clone(), ids.contains(&change.tag_id));
-    db.set_annotation_tag_ids(&change.entry_id, &change.annotation_id, &ids)
+    db.update_annotation_tag_ids(&change.entry_id, &change.annotation_id, &ids)
         .await
         .map_err(|e| crate::tags::TagsError::Invalid(e.to_string()))?;
     Ok(())
@@ -945,14 +942,14 @@ async fn prepare_annotation_tags(
     Ok(())
 }
 
-async fn sync_bookmark(
+async fn reconcile_bookmark(
     library: &std::path::Path,
     db: &EmbeddingsDb,
     events: &Events,
     id: &str,
     color: Option<String>,
 ) -> Result<(), EmbeddingsError> {
-    if apply_state(
+    if update_entry_state(
         db,
         id,
         None,
@@ -966,24 +963,24 @@ async fn sync_bookmark(
         return Ok(());
     }
 
-    sync_saved_entry(library, db, events, id).await
+    reconcile_saved_entry(library, db, events, id).await
 }
 
-async fn sync_comment(
+async fn reconcile_comment(
     library: &std::path::Path,
     db: &EmbeddingsDb,
     events: &Events,
     id: &str,
     has_comment: bool,
 ) -> Result<(), EmbeddingsError> {
-    if !super::pipeline::apply_comment(db, id, has_comment, &events.bookmarked).await? {
-        sync_saved_entry(library, db, events, id).await?;
+    if !super::pipeline::update_entry_comment(db, id, has_comment, &events.bookmarked).await? {
+        reconcile_saved_entry(library, db, events, id).await?;
     }
     Ok(())
 }
 
 // A newly stored PDF may have no row. Publish its saved fields without vector work.
-async fn sync_saved_entry(
+async fn reconcile_saved_entry(
     library: &std::path::Path,
     db: &EmbeddingsDb,
     events: &Events,
@@ -992,7 +989,7 @@ async fn sync_saved_entry(
     let article = crate::persistence::articles::read_article(library, id)
         .await
         .map_err(std::io::Error::other)?;
-    super::pipeline::sync_entry_row(
+    super::pipeline::reconcile_entry(
         &article,
         db,
         &events.unread,
@@ -1002,14 +999,14 @@ async fn sync_saved_entry(
     .await
 }
 
-async fn sync_entry_tag(
+async fn reconcile_entry_tag(
     library: &std::path::Path,
     db: &EmbeddingsDb,
     events: &Events,
     change: &crate::tags::EntryTagChange,
 ) -> Result<(), EmbeddingsError> {
-    if !super::pipeline::apply_entry_tag(db, change).await? {
-        sync_saved_entry(library, db, events, &change.entry_id).await?;
+    if !super::pipeline::update_entry_tag(db, change).await? {
+        reconcile_saved_entry(library, db, events, &change.entry_id).await?;
     }
     Ok(())
 }
@@ -1028,7 +1025,7 @@ async fn reconcile_article_trash(
     };
     match current {
         Ok(article) => {
-            db.set_article_trash(id, article.meta.is_trashed).await?;
+            db.update_article_trash(id, article.meta.is_trashed).await?;
             let (_, tags) = writer
                 .resolve_entry_tags(id.into())
                 .await
@@ -1037,7 +1034,7 @@ async fn reconcile_article_trash(
                 .resolve_annotation_tags(id.into())
                 .await
                 .map_err(std::io::Error::other)?;
-            super::pipeline::sync_entry_row_with_tag_changes(
+            super::pipeline::reconcile_entry_with_tag_changes(
                 &article,
                 db,
                 &events.unread,
@@ -1053,7 +1050,7 @@ async fn reconcile_article_trash(
         Err(EntryError::NotFound) => {}
         Err(error) => return Err(std::io::Error::other(error).into()),
     }
-    let ids = db.get_annotation_meta_for_article(id).await?;
+    let ids = db.filter_annotation_meta_by_article(id).await?;
     let ids: Vec<_> = std::iter::once(id.to_owned())
         .chain(ids.into_keys())
         .collect();
@@ -1061,12 +1058,12 @@ async fn reconcile_article_trash(
     Ok(None)
 }
 
-async fn can_sync_article_snapshot(
+async fn is_indexable_snapshot(
     writer: &crate::library_writer::LibraryWriter,
     entry: &crate::types::Entry,
 ) -> bool {
     if !entry.is_trashed {
-        return can_sync_article(writer, &entry.id).await;
+        return is_indexable_article(writer, &entry.id).await;
     }
     match crate::library::trash::find_entry_path(writer.library_dir(), &entry.id).await {
         Ok(path) => path.is_some(),
@@ -1077,7 +1074,7 @@ async fn can_sync_article_snapshot(
     }
 }
 
-async fn can_sync_article(writer: &crate::library_writer::LibraryWriter, id: &str) -> bool {
+async fn is_indexable_article(writer: &crate::library_writer::LibraryWriter, id: &str) -> bool {
     match crate::library::resolve_entry_path(writer.library_dir(), id).await {
         Ok(path) => path.is_some(),
         Err(error) => {
@@ -1117,8 +1114,8 @@ async fn upsert_collection(
     correction_failed: &mut bool,
 ) {
     let (result, embed_tier) = match &payload {
-        Payload::Topic(topic) => (sync_topic_row(topic, db).await, Tier::Interactive),
-        Payload::Feed(feed) => (super::pipeline::sync_feed_row(feed, db).await, arrival),
+        Payload::Topic(topic) => (upsert_topic_row(topic, db).await, Tier::Interactive),
+        Payload::Feed(feed) => (super::pipeline::upsert_feed_row(feed, db).await, arrival),
         Payload::Article(_) | Payload::Entry(_) => {
             unreachable!("Article upserts use the Entry row pipeline")
         }
@@ -1127,7 +1124,7 @@ async fn upsert_collection(
         log::error!("upsert failed: {error}");
         *correction_failed = true;
     }
-    senders.enqueue(embed_tier, Message::Embed(payload));
+    senders.enqueue(embed_tier, Message::UpdateVector(payload));
 }
 
 /// Applies the checks and tag corrections an upsert needs before its row is
@@ -1141,7 +1138,7 @@ async fn prepare_upsert(
     annotation_parents: &std::collections::HashSet<String>,
     correction_failed: &mut bool,
 ) -> bool {
-    if !can_sync_article_snapshot(writer, &article.meta).await {
+    if !is_indexable_snapshot(writer, &article.meta).await {
         return false;
     }
     if article.meta.is_trashed {
@@ -1185,7 +1182,7 @@ async fn prepare_entry_payload(
     correction_failed: &mut bool,
 ) -> bool {
     if let Payload::Entry(entry) = payload {
-        if !can_sync_article_snapshot(writer, entry).await {
+        if !is_indexable_snapshot(writer, entry).await {
             return false;
         }
         if !entry.is_trashed && annotation_parents.contains(&entry.id) {
@@ -1304,7 +1301,7 @@ async fn upsert_entry(
     {
         return;
     }
-    if let Err(error) = super::pipeline::sync_snapshot_row(
+    if let Err(error) = super::pipeline::reconcile_snapshot(
         entry_snapshot(&payload),
         db,
         &events.unread,
@@ -1319,7 +1316,7 @@ async fn upsert_entry(
         log::error!("upsert_entry failed: {error}");
         *correction_failed = true;
     }
-    senders.enqueue(arrival.embed_follow(), Message::Embed(payload));
+    senders.enqueue(arrival.vector_tier(), Message::UpdateVector(payload));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1353,7 +1350,7 @@ async fn upsert_entries(
                 prepared.push(upsert);
             }
         }
-        match super::pipeline::sync_entry_rows(
+        match super::pipeline::reconcile_entries(
             &prepared.iter().map(entry_snapshot).collect::<Vec<_>>(),
             db,
             &events.unread,
@@ -1370,13 +1367,13 @@ async fn upsert_entries(
             }
         }
         for upsert in prepared {
-            senders.enqueue(arrival.embed_follow(), Message::Embed(upsert));
+            senders.enqueue(arrival.vector_tier(), Message::UpdateVector(upsert));
         }
     }
 }
 
 // A file that cannot be read is skipped so the other rows are still written.
-async fn sync_saved_states(
+async fn update_saved_states(
     library: &std::path::Path,
     db: &EmbeddingsDb,
     events: &Events,
@@ -1386,14 +1383,14 @@ async fn sync_saved_states(
     for id in ids {
         match crate::persistence::entries::read_entry_file(library, id, None).await {
             Ok(entry) => saved.push(entry),
-            Err(error) => log::warn!("sync_state skipped: {error}"),
+            Err(error) => log::warn!("update_saved_states skipped: {error}"),
         }
     }
-    super::pipeline::apply_saved_states(db, saved, &events.unread, &events.bookmarked).await
+    super::pipeline::update_entry_states(db, saved, &events.unread, &events.bookmarked).await
 }
 
 /// Executes a single work `Message`. The control-flow variants (Shutdown /
-/// StartRecovery) are handled by the loop's control arm, not here. `arrival` is the tier
+/// Recover) are handled by the loop's control arm, not here. `arrival` is the tier
 /// the job was dequeued from; deferred embeddings follow the existing tier policy,
 /// while tag conversion continuations retain their arriving priority.
 #[allow(clippy::too_many_arguments)]
@@ -1455,7 +1452,7 @@ async fn handle_job(
             annotation_parents.insert(change.entry_id.clone());
             // Reading the current source also handles a later removal or merge.
             // Missing/replaced targets never create cache rows.
-            let result = apply_annotation_tag_change(writer, db, &change, tag_changes).await;
+            let result = update_annotation_tags(writer, db, &change, tag_changes).await;
             if let Err(error) = result {
                 if !matches!(
                     error,
@@ -1476,11 +1473,16 @@ async fn handle_job(
                 let result = async {
                     let (_, ids) = writer.resolve_entry_tags(change.entry_id.clone()).await?;
                     let reconcile = async {
-                        if db.get_entry(&change.entry_id).await?.is_some() {
-                            db.set_entry_tag_ids(&change.entry_id, &ids).await
+                        if db.find_entry_by_id(&change.entry_id).await?.is_some() {
+                            db.update_entry_tag_ids(&change.entry_id, &ids).await
                         } else {
-                            sync_saved_entry(writer.library_dir(), db, events, &change.entry_id)
-                                .await
+                            reconcile_saved_entry(
+                                writer.library_dir(),
+                                db,
+                                events,
+                                &change.entry_id,
+                            )
+                            .await
                         }
                     };
                     reconcile
@@ -1507,11 +1509,11 @@ async fn handle_job(
                 .entry(change.entry_id.clone())
                 .or_default()
                 .insert(change.tag_id.clone(), change.assigned);
-            if let Err(e) = sync_entry_tag(writer.library_dir(), db, events, &change).await {
-                log::error!("set_entry_tag failed: {e}");
+            if let Err(e) = reconcile_entry_tag(writer.library_dir(), db, events, &change).await {
+                log::error!("reconcile_entry_tag failed: {e}");
             }
         }
-        Message::SyncState { entity, state } => {
+        Message::UpdateState { entity, state } => {
             #[cfg(test)]
             if std::env::var_os("XAGA_BURST_ROWS").is_some() {
                 eprintln!(
@@ -1520,7 +1522,7 @@ async fn handle_job(
                     burst_timestamp_ms()
                 );
             }
-            if let Err(e) = apply_state(
+            if let Err(e) = update_entry_state(
                 db,
                 &entity.id,
                 state.is_unread,
@@ -1531,20 +1533,22 @@ async fn handle_job(
             )
             .await
             {
-                log::error!("sync_state failed: {e}");
+                log::error!("update_entry_state failed: {e}");
             }
         }
-        Message::SyncBookmark {
+        Message::ReconcileBookmark {
             id,
             color,
             response,
         } => {
-            let result = sync_bookmark(writer.library_dir(), db, events, &id, color).await;
+            let result = reconcile_bookmark(writer.library_dir(), db, events, &id, color).await;
             let _ = response.send(result);
         }
-        Message::SyncComment { id, has_comment } => {
-            if let Err(e) = sync_comment(writer.library_dir(), db, events, &id, has_comment).await {
-                log::error!("sync_comment failed: {e}");
+        Message::ReconcileComment { id, has_comment } => {
+            if let Err(e) =
+                reconcile_comment(writer.library_dir(), db, events, &id, has_comment).await
+            {
+                log::error!("reconcile_comment failed: {e}");
             }
         }
         Message::ReconcileArticleTrash { id, response } => {
@@ -1553,8 +1557,8 @@ async fn handle_job(
                 .map(|article| {
                     if let Some(article) = article {
                         senders.enqueue(
-                            arrival.embed_follow(),
-                            Message::Embed(Payload::Article(article)),
+                            arrival.vector_tier(),
+                            Message::UpdateVector(Payload::Article(article)),
                         );
                     } else {
                         annotation_parents.remove(&id);
@@ -1645,10 +1649,10 @@ async fn handle_job(
                 }
             }
         }
-        Message::SyncStateBatch { ids, response } => {
+        Message::UpdateStateBatch { ids, response } => {
             for ids in ids.chunks(INDEX_BATCH_SIZE) {
-                if let Err(e) = sync_saved_states(writer.library_dir(), db, events, ids).await {
-                    log::error!("sync_state batch failed n={}: {e}", ids.len());
+                if let Err(e) = update_saved_states(writer.library_dir(), db, events, ids).await {
+                    log::error!("update_saved_states failed n={}: {e}", ids.len());
                 }
             }
             if let Some(response) = response {
@@ -1658,22 +1662,23 @@ async fn handle_job(
         Message::Upsert(payload) => {
             upsert_collection(payload, arrival, db, senders, correction_failed).await
         }
-        Message::Embed(payload @ (Payload::Article(_) | Payload::Entry(_))) => {
+        Message::UpdateVector(payload @ (Payload::Article(_) | Payload::Entry(_))) => {
             let snapshot = entry_snapshot(&payload);
-            if !can_sync_article_snapshot(writer, snapshot.entry).await {
+            if !is_indexable_snapshot(writer, snapshot.entry).await {
                 return;
             }
-            if let Err(error) = super::pipeline::embed_snapshot(snapshot, embedder, db, true).await
+            if let Err(error) =
+                super::pipeline::update_snapshot_vectors(snapshot, embedder, db, true).await
             {
-                log::error!("embed_entry failed: {error}");
+                log::error!("update_snapshot_vectors failed: {error}");
             }
         }
-        Message::Embed(Payload::Topic(topic)) => {
-            match embed_topic_vector(&topic, embedder, db).await {
+        Message::UpdateVector(Payload::Topic(topic)) => {
+            match update_topic_vector(&topic, embedder, db).await {
                 Ok(true) => {}
                 // The Topic was deleted, or a newer change queued its own embedding.
                 Ok(false) => return,
-                Err(e) => log::error!("embed_topic failed: {e}"),
+                Err(e) => log::error!("update_topic_vector failed: {e}"),
             }
             // A new vector or threshold changes which rows belong to the Topic.
             match db
@@ -1688,13 +1693,13 @@ async fn handle_job(
                 }
             }
         }
-        Message::Embed(Payload::Feed(feed)) => {
-            if let Err(e) = embed_feed(&feed, embedder, db).await {
-                log::error!("embed_feed failed: {e}");
+        Message::UpdateVector(Payload::Feed(feed)) => {
+            if let Err(e) = update_feed_vector(&feed, embedder, db).await {
+                log::error!("update_feed_vector failed: {e}");
             }
         }
-        Message::SyncAnnotations { mut article } => {
-            if !can_sync_article(writer, &article.meta.id).await {
+        Message::ReconcileAnnotations { mut article } => {
+            if !is_indexable_article(writer, &article.meta.id).await {
                 return;
             }
             annotation_parents.insert(article.meta.id.clone());
@@ -1709,11 +1714,15 @@ async fn handle_job(
                 writer.report_tag_error(error);
                 return;
             }
-            if let Err(e) =
-                super::pipeline::sync_annotations_with_tags(&article, db, &events.annotation, None)
-                    .await
+            if let Err(e) = super::pipeline::reconcile_annotations_with_tags(
+                &article,
+                db,
+                &events.annotation,
+                None,
+            )
+            .await
             {
-                log::error!("sync_annotations failed: {e}");
+                log::error!("reconcile_annotations failed: {e}");
             }
         }
         Message::Delete { entity } => {
@@ -1726,9 +1735,9 @@ async fn handle_job(
                 rescore_topic(db, &entity.id, correction_failed).await;
             }
         }
-        Message::SetFeedMembers { id, members } => {
-            if let Err(error) = db.set_feed_members(&id, &members).await {
-                log::error!("set_feed_members failed: {error}");
+        Message::UpdateFeedMembers { id, members } => {
+            if let Err(error) = db.update_feed_members(&id, &members).await {
+                log::error!("update_feed_members failed: {error}");
                 *correction_failed = true;
             }
         }
@@ -1776,15 +1785,15 @@ async fn handle_job(
             db.compact_and_report("maintenance tier: compaction starting", "compact failed")
                 .await;
         }
-        Message::EnsureIndexes => {
-            if let Err(e) = db.ensure_indexes().await {
-                log::error!("ensure_indexes failed: {e}");
+        Message::CreateMissingIndexes => {
+            if let Err(e) = db.create_missing_indexes().await {
+                log::error!("create_missing_indexes failed: {e}");
             }
         }
         // The Maintenance arm advances or ends the rebuild after this returns.
         Message::StartVectors { .. } | Message::FinishRebuild { .. } => {}
         // Control variants never reach the work dispatcher (handled by the control arm).
-        Message::StartRecovery { .. } => {
+        Message::Recover { .. } => {
             log::warn!("handle_job: control job reached work dispatcher (ignored)");
         }
     }
@@ -1798,7 +1807,7 @@ mod pdf_entry_tests {
     #[derive(Default)]
     struct RecoveryEntries(Vec<crate::types::Entry>);
 
-    impl crate::recovery::RepairSink for RecoveryEntries {
+    impl crate::recovery::CorrectionSink for RecoveryEntries {
         fn topic(&mut self, _: Topic) {}
 
         fn entry(&mut self, entry: crate::types::Entry) {
@@ -1851,7 +1860,7 @@ mod pdf_entry_tests {
             let db = EmbeddingsDb::open_writer(library, &writer.lock())
                 .await
                 .unwrap();
-            assert!(db.get_entry(&id).await.unwrap().is_none());
+            assert!(db.find_entry_by_id(&id).await.unwrap().is_none());
             let events = Events {
                 unread: flume::unbounded().0,
                 bookmarked: flume::unbounded().0,
@@ -1865,7 +1874,7 @@ mod pdf_entry_tests {
                     .set_entry_tag(id.clone(), tag.clone(), true)
                     .await
                     .unwrap();
-                sync_entry_tag(library, &db, &events, &change)
+                reconcile_entry_tag(library, &db, &events, &change)
                     .await
                     .unwrap();
             }
@@ -1877,7 +1886,14 @@ mod pdf_entry_tests {
                 );
             }
             assert_eq!(db.count_tag_unread(&ids).await.unwrap(), 1);
-            assert!(db.get_entry(&id).await.unwrap().unwrap().vector.is_none());
+            assert!(
+                db.find_entry_by_id(&id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .vector
+                    .is_none()
+            );
             assert_eq!(
                 pdfs::read(library, url).unwrap().unwrap().1,
                 b"%PDF-original"
@@ -1889,14 +1905,9 @@ mod pdf_entry_tests {
                 .unwrap();
             db.delete_by_id(&id).await.unwrap();
             let mut recovery = RecoveryEntries::default();
-            crate::recovery::embeddings::repair_entity_embeddings(
-                library,
-                &db,
-                &mut recovery,
-                Some(&writer),
-            )
-            .await
-            .unwrap();
+            crate::recovery::embeddings::scan_library(library, &db, &mut recovery, Some(&writer))
+                .await
+                .unwrap();
             let [recovered] = recovery.0.as_slice() else {
                 panic!("expected recovery to discover the PDF Entry");
             };
@@ -1904,7 +1915,9 @@ mod pdf_entry_tests {
             assert_eq!(recovered.title, original.title);
             assert_eq!(recovered.summary, original.summary);
             assert_eq!(recovered.color.as_deref(), Some("blue"));
-            sync_saved_entry(library, &db, &events, &id).await.unwrap();
+            reconcile_saved_entry(library, &db, &events, &id)
+                .await
+                .unwrap();
             assert_eq!(db.count_tag_unread(&ids).await.unwrap(), 1);
 
             let updates = writer.subscribe_to_tag_updates();
@@ -1953,7 +1966,14 @@ mod pdf_entry_tests {
                     .unwrap()
                     .is_empty()
             );
-            assert!(db.get_entry(&id).await.unwrap().unwrap().tags.is_empty());
+            assert!(
+                db.find_entry_by_id(&id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .tags
+                    .is_empty()
+            );
             assert_eq!(
                 pdfs::read(library, url).unwrap().unwrap().1,
                 b"%PDF-refreshed"
@@ -1995,7 +2015,7 @@ mod pdf_entry_tests {
             .await
             .unwrap();
             let has_comment = article.note.is_some();
-            sync_comment(library, &db, &events, &id, has_comment)
+            reconcile_comment(library, &db, &events, &id, has_comment)
                 .await
                 .unwrap();
             assert_eq!(
@@ -2009,7 +2029,7 @@ mod pdf_entry_tests {
 
         // Deleting the bookmark leaves the commented article Saved.
         for color in [Some("blue".to_owned()), None] {
-            sync_bookmark(library, &db, &events, &id, color)
+            reconcile_bookmark(library, &db, &events, &id, color)
                 .await
                 .unwrap();
             assert!(changes.try_recv().unwrap().is_saved());
@@ -2051,7 +2071,7 @@ mod pdf_entry_tests {
             .await
             .unwrap();
         let db = EmbeddingsDb::open(library).await.unwrap();
-        assert!(db.get_entry(&id).await.unwrap().is_none());
+        assert!(db.find_entry_by_id(&id).await.unwrap().is_none());
 
         let (bookmarked, changes) = flume::unbounded();
         let events = Events {
@@ -2069,7 +2089,7 @@ mod pdf_entry_tests {
             )
             .await
             .unwrap();
-            sync_bookmark(library, &db, &events, &id, entry.color)
+            reconcile_bookmark(library, &db, &events, &id, entry.color)
                 .await
                 .unwrap();
             let saved = db.filter_entities(EntityFilter::Saved).await.unwrap();
@@ -2078,7 +2098,14 @@ mod pdf_entry_tests {
                 color
             );
             assert_eq!(changes.try_recv().unwrap().color.as_deref(), color);
-            assert!(db.get_entry(&id).await.unwrap().unwrap().vector.is_none());
+            assert!(
+                db.find_entry_by_id(&id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .vector
+                    .is_none()
+            );
             assert_eq!(
                 crate::persistence::entries::read_entry(library, &id)
                     .await
@@ -2103,19 +2130,14 @@ mod pdf_entry_tests {
 
                 db.delete_by_id(&id).await.unwrap();
                 let mut recovery = RecoveryEntries::default();
-                crate::recovery::embeddings::repair_entity_embeddings(
-                    library,
-                    &db,
-                    &mut recovery,
-                    None,
-                )
-                .await
-                .unwrap();
+                crate::recovery::embeddings::scan_library(library, &db, &mut recovery, None)
+                    .await
+                    .unwrap();
                 let [recovered] = recovery.0.as_slice() else {
                     panic!("expected recovery to discover the PDF Entry");
                 };
                 assert_eq!(recovered.id, id);
-                super::super::pipeline::sync_snapshot_row(
+                super::super::pipeline::reconcile_snapshot(
                     recovered.into(),
                     &db,
                     &events.unread,
@@ -2128,7 +2150,10 @@ mod pdf_entry_tests {
                 .await
                 .unwrap();
                 assert_eq!(changes.try_recv().unwrap().color.as_deref(), color);
-                assert_eq!(db.get_entry(&id).await.unwrap().unwrap().color, "blue");
+                assert_eq!(
+                    db.find_entry_by_id(&id).await.unwrap().unwrap().color,
+                    "blue"
+                );
             }
         }
     }
@@ -2161,7 +2186,7 @@ mod tag_deletion_tests {
         let article = crate::persistence::articles::read_article(dir.path(), "a")
             .await
             .unwrap();
-        db.add_batch(vec![super::super::EmbeddingEntry::from_article(
+        db.create_batch(vec![super::super::EmbeddingEntry::from_article(
             &article,
             None,
             old_ids.clone(),
@@ -2181,7 +2206,7 @@ mod tag_deletion_tests {
             .await
             .unwrap();
         assert_eq!(queued, vec![survivor.clone()]);
-        db.set_entry_tag_ids("a", &queued).await.unwrap();
+        db.update_entry_tag_ids("a", &queued).await.unwrap();
         writer
             .set_entry_tag("a".into(), survivor, false)
             .await
@@ -2191,8 +2216,15 @@ mod tag_deletion_tests {
             .await
             .unwrap();
         assert!(queued.is_empty());
-        db.set_entry_tag_ids("a", &queued).await.unwrap();
-        assert!(db.get_entry("a").await.unwrap().unwrap().tags.is_empty());
+        db.update_entry_tag_ids("a", &queued).await.unwrap();
+        assert!(
+            db.find_entry_by_id("a")
+                .await
+                .unwrap()
+                .unwrap()
+                .tags
+                .is_empty()
+        );
         writer.shutdown().await;
     }
 
@@ -2273,10 +2305,10 @@ Body
             .await
             .unwrap();
         let (events, _) = flume::unbounded();
-        super::super::pipeline::sync_annotations_with_tags(&queued, &db, &events, None)
+        super::super::pipeline::reconcile_annotations_with_tags(&queued, &db, &events, None)
             .await
             .unwrap();
-        let old_row = db.get_entry("note").await.unwrap().unwrap();
+        let old_row = db.find_entry_by_id("note").await.unwrap().unwrap();
         assert_eq!(old_row.tags.len(), 1);
         std::fs::write(&path, saved.replace("note: Old", "note: Current")).unwrap();
         std::fs::write(crate::library::tags_path(dir.path()), "[").unwrap();
@@ -2285,10 +2317,10 @@ Body
             .await
             .unwrap();
         assert_eq!(queued.annotations[0].content, "Current");
-        super::super::pipeline::sync_annotations_with_tags(&queued, &db, &events, None)
+        super::super::pipeline::reconcile_annotations_with_tags(&queued, &db, &events, None)
             .await
             .unwrap();
-        let current = db.get_entry("note").await.unwrap().unwrap();
+        let current = db.find_entry_by_id("note").await.unwrap().unwrap();
         assert_ne!(current.checksum, old_row.checksum);
         assert_eq!(current.tags, old_row.tags);
         writer.shutdown().await;
@@ -2316,10 +2348,10 @@ Body
             .await
             .unwrap();
         let mut changes = Default::default();
-        apply_annotation_tag_change(&writer, &db, &change, &mut changes)
+        update_annotation_tags(&writer, &db, &change, &mut changes)
             .await
             .unwrap();
-        assert!(db.get_entry("old").await.unwrap().is_none());
+        assert!(db.find_entry_by_id("old").await.unwrap().is_none());
         prepare_annotation_tags(&writer, &db, &mut stale, &changes, &Default::default())
             .await
             .unwrap();
@@ -2328,11 +2360,11 @@ Body
             Some([tag.id.clone()].as_slice())
         );
         let (events, _) = flume::unbounded();
-        super::super::pipeline::sync_annotations_with_tags(&stale, &db, &events, None)
+        super::super::pipeline::reconcile_annotations_with_tags(&stale, &db, &events, None)
             .await
             .unwrap();
         assert_eq!(
-            db.get_entry("old").await.unwrap().unwrap().tags,
+            db.find_entry_by_id("old").await.unwrap().unwrap().tags,
             vec![tag.id.clone()]
         );
         let mut replacement = stale.annotations[0].clone();
@@ -2350,20 +2382,20 @@ Body
         refresh_annotation_snapshot(&writer, &mut stale)
             .await
             .unwrap();
-        super::super::pipeline::sync_annotations_with_tags(&stale, &db, &events, None)
+        super::super::pipeline::reconcile_annotations_with_tags(&stale, &db, &events, None)
             .await
             .unwrap();
-        assert!(db.get_entry("old").await.unwrap().is_none());
+        assert!(db.find_entry_by_id("old").await.unwrap().is_none());
         assert_eq!(
-            db.get_entry("new").await.unwrap().unwrap().tags,
+            db.find_entry_by_id("new").await.unwrap().unwrap().tags,
             vec![tag.id]
         );
         assert!(
-            apply_annotation_tag_change(&writer, &db, &change, &mut changes)
+            update_annotation_tags(&writer, &db, &change, &mut changes)
                 .await
                 .is_err()
         );
-        assert!(db.get_entry("old").await.unwrap().is_none());
+        assert!(db.find_entry_by_id("old").await.unwrap().is_none());
         writer.shutdown().await;
     }
 }

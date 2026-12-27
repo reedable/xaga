@@ -815,7 +815,7 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
                 log::error!("startup: invalid model: {detail}");
                 let status = match account_lease(&state.account_lock, &account_settings_path) {
                     Some(_lease) => {
-                        match xaga_core::embeddings::model::remove_invalid_model_file(filename)
+                        match xaga_core::embeddings::model::delete_invalid_model_file(filename)
                             .await
                         {
                             Ok(true) => EmbeddingStartupState::InvalidRemoved,
@@ -900,7 +900,7 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
                 let build = svc.unfinished_build(&lib_path).await;
                 *state.embedding_query_model.lock().unwrap() = Some(svc.embedder());
                 forward_service_events(&app_handle, &svc);
-                let recovery = svc.start_recovery(lib_path.clone(), build);
+                let recovery = svc.enqueue_recovery(lib_path.clone(), build);
                 // Before the handle, so that a partial index is never reported as complete.
                 if let Some(progress) = recovery.progress {
                     commands::index_rebuild::track(&app_handle, progress);

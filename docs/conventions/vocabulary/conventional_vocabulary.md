@@ -1,6 +1,7 @@
 # Conventional Vocabulary
 
-Xaga uses `load` and `map` differently across layers.
+Xaga uses `load` and `map` differently across layers, and defines verbs for its
+derived library index.
 
 ### `load`
 
@@ -29,3 +30,19 @@ performs. Use `<source>_to_<target>` for Xaga backend conversions between typed 
 
 `mapEntry` is a named conversion function; `entities.map(mapEntry)` uses the array’s
 `map` method to apply it. The two uses do not conflict.
+
+### Index operations
+
+These verbs apply to the LanceDB index that Xaga derives from the library files.
+
+- `embed` computes a vector from content with the model. Storing the vector is a
+  separate `update` or `upsert`.
+- `reconcile` makes derived records match their saved source, creating, updating,
+  or deleting them as needed. Use `update`, `upsert`, or `delete` for an operation
+  that makes only that kind of write.
+- `recover` scans the whole library and reconciles every index record that differs.
+- `rebuild` fills a new, empty index from the library files.
+- `compact` merges table fragments without changing records.
+
+The CLI keeps `embeddings reindex` as the name of the command that deletes the index
+and rebuilds it.

@@ -40,7 +40,7 @@ pub async fn set_favorite(
     if let Some((id, kind)) = entity {
         state.enqueue(
             xaga_core::embeddings::Tier::Interactive,
-            xaga_core::embeddings::Message::SyncState {
+            xaga_core::embeddings::Message::UpdateState {
                 entity: xaga_core::embeddings::EntityRef::new(id, kind),
                 state: xaga_core::embeddings::StatePatch {
                     is_favorite: Some(favorited),

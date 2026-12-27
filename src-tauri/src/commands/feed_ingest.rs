@@ -117,7 +117,7 @@ pub(crate) fn queue_feeds_indexing(
         if let Some(members) = feed.member_ids.take() {
             state.enqueue(
                 Tier::Interactive,
-                Message::SetFeedMembers {
+                Message::UpdateFeedMembers {
                     id: feed.id.clone(),
                     members,
                 },

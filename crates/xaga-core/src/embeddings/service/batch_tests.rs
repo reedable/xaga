@@ -52,7 +52,7 @@ impl Fixture {
     }
 
     async fn indexed(&self, id: &str) -> crate::embeddings::EmbeddingEntry {
-        self.db.get_entry(id).await.unwrap().unwrap()
+        self.db.find_entry_by_id(id).await.unwrap().unwrap()
     }
 }
 
@@ -77,7 +77,7 @@ async fn state_batch_copies_saved_values_without_replacing_other_columns() {
         row.topics = vec!["topic".into()];
         rows.push(row);
     }
-    f.db.add_batch(rows).await.unwrap();
+    f.db.create_batch(rows).await.unwrap();
     for id in ["a", "b", "c"] {
         f.writer
             .set_entry_unread(WriteTier::Interactive, id.into(), false)
@@ -93,7 +93,7 @@ async fn state_batch_copies_saved_values_without_replacing_other_columns() {
     f.saved("unindexed", false).await;
     let ids = ["a", "missing", "b", "unindexed", "c"].map(String::from);
 
-    sync_saved_states(f.dir.path(), &f.db, &f.events, &ids)
+    update_saved_states(f.dir.path(), &f.db, &f.events, &ids)
         .await
         .unwrap();
 
@@ -103,7 +103,7 @@ async fn state_batch_copies_saved_values_without_replacing_other_columns() {
         assert!(row.vector.is_some());
         assert_eq!(row.topics, ["topic"]);
     }
-    assert!(f.db.get_entry("unindexed").await.unwrap().is_none());
+    assert!(f.db.find_entry_by_id("unindexed").await.unwrap().is_none());
     assert_eq!(f.unread.len(), 1);
     assert_eq!(
         changed_ids(&f.unread),
@@ -125,7 +125,7 @@ async fn state_batch_copies_colors() {
             vec![],
         ));
     }
-    f.db.add_batch(rows).await.unwrap();
+    f.db.create_batch(rows).await.unwrap();
     for (id, color) in [("a", "blue"), ("b", "red")] {
         f.writer
             .set_entry_color(WriteTier::Interactive, id.into(), Some(color.into()))
@@ -133,7 +133,7 @@ async fn state_batch_copies_colors() {
             .unwrap();
     }
 
-    sync_saved_states(f.dir.path(), &f.db, &f.events, &["a".into(), "b".into()])
+    update_saved_states(f.dir.path(), &f.db, &f.events, &["a".into(), "b".into()])
         .await
         .unwrap();
 
@@ -148,7 +148,7 @@ async fn state_batch_copies_colors() {
 async fn upsert_batch_keeps_events_embeds_and_the_latest_change() {
     let f = fixture().await;
     let existing = f.saved("existing", false).await;
-    f.db.add_batch(vec![crate::embeddings::EmbeddingEntry::from_article(
+    f.db.create_batch(vec![crate::embeddings::EmbeddingEntry::from_article(
         &existing,
         None,
         vec![],
@@ -194,7 +194,7 @@ async fn upsert_batch_keeps_events_embeds_and_the_latest_change() {
     assert!(f.indexed("new").await.is_unread);
     assert!(f.indexed("existing").await.is_unread);
     assert!(!f.indexed("repeated").await.is_unread);
-    assert!(f.db.get_entry("missing").await.unwrap().is_none());
+    assert!(f.db.find_entry_by_id("missing").await.unwrap().is_none());
     assert_eq!(
         changed_ids(&f.unread),
         [("existing".into(), true), ("new".into(), true)]
@@ -202,7 +202,7 @@ async fn upsert_batch_keeps_events_embeds_and_the_latest_change() {
     assert!(
         embeds
             .try_iter()
-            .all(|job| matches!(job, Message::Embed(Payload::Article(_))))
+            .all(|job| matches!(job, Message::UpdateVector(Payload::Article(_))))
     );
     let ids = ["new", "existing", "repeated"].map(String::from);
     assert_eq!(f.db.list_entries_by_ids(&ids).await.unwrap().len(), 3);
@@ -211,7 +211,7 @@ async fn upsert_batch_keeps_events_embeds_and_the_latest_change() {
 
 #[tokio::test]
 async fn entry_upsert_removes_stale_annotations_but_preserves_queued_edits() {
-    use super::super::pipeline::{sync_entry_row, sync_snapshot_row};
+    use super::super::pipeline::{reconcile_entry, reconcile_snapshot};
     let f = fixture().await;
     let article = f.saved("parent", true).await;
     let stale = Payload::Entry(article.meta);
@@ -237,7 +237,7 @@ annotations:
         .await
         .unwrap();
     let events = &f.events;
-    sync_entry_row(
+    reconcile_entry(
         &article,
         &f.db,
         &events.unread,
@@ -248,7 +248,7 @@ annotations:
     .unwrap();
     assert_eq!(f.indexed("parent").await.entities, ["saved-note"]);
 
-    sync_snapshot_row(
+    reconcile_snapshot(
         entry_snapshot(&stale),
         &f.db,
         &events.unread,
@@ -261,7 +261,7 @@ annotations:
     .await
     .unwrap();
     assert!(f.indexed("parent").await.entities.is_empty());
-    assert!(f.db.get_entry("saved-note").await.unwrap().is_none());
+    assert!(f.db.find_entry_by_id("saved-note").await.unwrap().is_none());
 
     let mut stale = stale;
     let mut failed = false;
@@ -280,7 +280,7 @@ annotations:
     assert!(!failed);
     assert_eq!(entry_snapshot(&stale).annotations[0].id, "saved-note");
 
-    sync_snapshot_row(
+    reconcile_snapshot(
         entry_snapshot(&stale),
         &f.db,
         &events.unread,
@@ -293,7 +293,7 @@ annotations:
     .await
     .unwrap();
     assert_eq!(f.indexed("parent").await.entities, ["saved-note"]);
-    assert!(f.db.get_entry("saved-note").await.unwrap().is_some());
+    assert!(f.db.find_entry_by_id("saved-note").await.unwrap().is_some());
     f.writer.shutdown().await;
 }
 
@@ -338,11 +338,11 @@ async fn queued_messages_keep_changes_made_while_they_waited() {
     );
     settle().await;
     assert_eq!(
-        db.get_entry("article").await.unwrap().unwrap().title,
+        db.find_entry_by_id("article").await.unwrap().unwrap().title,
         "Older title"
     );
     assert!(
-        db.get_entry(&topic.id)
+        db.find_entry_by_id(&topic.id)
             .await
             .unwrap()
             .unwrap()
@@ -383,7 +383,7 @@ async fn queued_messages_keep_changes_made_while_they_waited() {
     );
     service.enqueue(
         Tier::Interactive,
-        Message::Embed(Payload::Topic(topic.clone())),
+        Message::UpdateVector(Payload::Topic(topic.clone())),
     );
     service.enqueue(
         Tier::Maintenance,
@@ -393,7 +393,7 @@ async fn queued_messages_keep_changes_made_while_they_waited() {
     );
     service.enqueue(
         Tier::Maintenance,
-        Message::Embed(Payload::Article(older.clone())),
+        Message::UpdateVector(Payload::Article(older.clone())),
     );
     service.enqueue(
         Tier::Maintenance,
@@ -403,13 +403,13 @@ async fn queued_messages_keep_changes_made_while_they_waited() {
     );
     settle().await;
 
-    let row = db.get_entry("article").await.unwrap().unwrap();
+    let row = db.find_entry_by_id("article").await.unwrap().unwrap();
     assert_eq!(row.title, newer.meta.title);
     assert!(!row.is_unread);
     assert_eq!(row.color, "blue");
     assert!(row.vector.is_some());
     assert_eq!(changed_ids(&unread), [("article".into(), false)]);
-    assert!(db.get_entry(&topic.id).await.unwrap().is_none());
+    assert!(db.find_entry_by_id(&topic.id).await.unwrap().is_none());
     service.shutdown().await;
     f.writer.shutdown().await;
 }
@@ -418,7 +418,7 @@ async fn queued_messages_keep_changes_made_while_they_waited() {
 async fn saved_upserts_read_the_file_when_they_run() {
     let f = fixture().await;
     let older = f.saved("article", true).await;
-    f.db.add_batch(vec![crate::embeddings::EmbeddingEntry::from_article(
+    f.db.create_batch(vec![crate::embeddings::EmbeddingEntry::from_article(
         &older,
         None,
         vec![],
@@ -459,7 +459,7 @@ async fn saved_upserts_read_the_file_when_they_run() {
     assert_eq!(changed_ids(&f.unread), [("article".into(), false)]);
     assert!(matches!(
         queued.try_recv().unwrap(),
-        Message::Embed(Payload::Article(article)) if article.meta.title == "Newer"
+        Message::UpdateVector(Payload::Article(article)) if article.meta.title == "Newer"
     ));
     assert!(!failed);
     f.writer.shutdown().await;

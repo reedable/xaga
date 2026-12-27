@@ -208,7 +208,7 @@ pub async fn delete_feed(url: String, state: State<'_, AppState>) -> Result<Stri
         .map_err(AppError::from)?;
     state.enqueue(
         Tier::Interactive,
-        Message::SetFeedMembers {
+        Message::UpdateFeedMembers {
             id: feed_id,
             members: Vec::new(),
         },

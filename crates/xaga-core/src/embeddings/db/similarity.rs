@@ -478,7 +478,7 @@ impl EmbeddingsDb {
         if count == 0 {
             return Ok(Vec::new());
         }
-        let Some(topic_vector) = self.get_entry(id).await?.and_then(|row| row.vector) else {
+        let Some(topic_vector) = self.find_entry_by_id(id).await?.and_then(|row| row.vector) else {
             return Ok(Vec::new());
         };
         // An exact search, filtered before it runs and limited to every member, so

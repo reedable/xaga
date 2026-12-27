@@ -1251,7 +1251,7 @@ impl EmbeddingsDb {
 
     /// Returns a map of `id → checksum` for all annotation rows belonging to `article_id`.
     /// Returns `(checksum, color, tags)` per annotation id for the given article.
-    pub(crate) async fn get_annotation_meta_for_article(
+    pub(crate) async fn filter_annotation_meta_by_article(
         &self,
         article_id: &str,
     ) -> Result<HashMap<String, (String, String, Vec<String>)>, EmbeddingsError> {
@@ -1311,7 +1311,7 @@ impl EmbeddingsDb {
     /// Returns a fully populated `EmbeddingEntry` for `id` so the caller can
     /// mutate metadata (e.g. tags) and upsert without re-running the embedder.
     /// Returns `None` if the entry is not in the database.
-    pub(crate) async fn get_entry(
+    pub(crate) async fn find_entry_by_id(
         &self,
         id: &str,
     ) -> Result<Option<EmbeddingEntry>, EmbeddingsError> {
@@ -1332,9 +1332,9 @@ impl EmbeddingsDb {
             .map(|batch| embedding_entry_at(batch, 0)))
     }
 
-    /// The rows for `ids`, keyed by id, as [`Self::get_entry`] returns them. Ids
+    /// The rows for `ids`, keyed by id, as [`Self::find_entry_by_id`] returns them. Ids
     /// without a row are absent.
-    pub(crate) async fn get_entries(
+    pub(crate) async fn entries_by_id(
         &self,
         ids: &[String],
     ) -> Result<std::collections::HashMap<String, EmbeddingEntry>, EmbeddingsError> {

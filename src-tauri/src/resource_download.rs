@@ -599,7 +599,7 @@ impl ByteValidator for ModelValidator {
     }
     fn validate_file(self, file: StagedFile) -> Result<StagedFile, String> {
         self.0
-            .verify_download(file.path())
+            .validate_download(file.path())
             .map_err(|error| error.to_string())?;
         Ok(file)
     }

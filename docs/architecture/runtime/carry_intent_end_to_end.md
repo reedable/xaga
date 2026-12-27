@@ -7,18 +7,18 @@ assigned to scheduling tiers.
   then queues the typed embedding-service job itself (`state.enqueue(Tier::…,
   Message::…)` in `src-tauri/src/commands/`). Filesystem events do not replace this
   communication.
-- **Jobs include information the command already has.** `SyncState` carries the
+- **Jobs include information the command already has.** `UpdateState` carries the
   saved values in a `StatePatch`, avoiding another file read. `SetEntryTag` and
   `SetAnnotationTag` carry the individual assignment change instead of requiring a
   full comparison (`Message` in `crates/xaga-core/src/embeddings/`).
-- **Bulk actions use batch jobs.** `SyncStateBatch` and `UpsertBatch` write
+- **Bulk actions use batch jobs.** `UpdateStateBatch` and `UpsertBatch` write
   many rows per database commit, at most `INDEX_BATCH_SIZE` (64) Entries at a
   time. Producers queue one bounded job at a time or several in order. Each
   successful batch write of read status sends one `unread:changed` event
   containing the Entries whose read status changed in that write. Individual
   changes send a one-entry array. Upserts keep their follow-up embedding.
   `UpsertBatch` carries the same values as `Upsert`.
-- **`SyncStateBatch` reads the saved values.** It carries Entry IDs and copies
+- **`UpdateStateBatch` reads the saved values.** It carries Entry IDs and copies
   read status and color from the files when it runs. A batch is queued after all
   of its files are saved, so a later change to one of them can be saved and
   queued first. Carrying the older values would then overwrite it.
@@ -45,7 +45,7 @@ assigned to scheduling tiers.
   `import_bookmarks` has saved every bookmark file, new Entries queue through
   `enqueue_entries` as Interactive `UpsertBatch` jobs, with each embedding
   following at Regular priority. Existing Entries that only received a color,
-  tags and an import date queue as `SyncStateBatch`, one batch at a time, copying the
+  tags and an import date queue as `UpdateStateBatch`, one batch at a time, copying the
   saved color and date. The import reports its result after the index has them, so that
   an open Imported list can read again. Each
   tag that such an Entry gained queues before its batch as `SetEntryTag`, because the
@@ -60,18 +60,18 @@ assigned to scheduling tiers.
 A queued message can run after a newer change has reached the index. What the
 message does to the row decides what it carries and what it may write.
 
-| Effect on the index                | Carries                                   | Messages                                                                          |
-| ---------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------- |
-| Creates or replaces a projection   | The object the producer saved or read     | `Upsert`, `UpsertBatch`, `SyncAnnotations`                                        |
-| Completes a vector                 | The object whose text is embedded         | `Embed`                                                                           |
-| Applies one change                 | The identity and the new value            | `SyncState`, `SyncBookmark`, `SyncComment`, `SetEntryTag`, `SetAnnotationTag`     |
-| Copies what is saved now           | The identity; the consumer reads the file | `UpsertSavedEntry`, `UpsertSavedTopic`, `SyncStateBatch`, `ReconcileArticleTrash` |
-| Sets a complete membership         | The owner and every member                | `SetFeedMembers`, `ReconcileFeedMembers`                                          |
-| Deletes or continues a tag process | The identity                              | `Delete`, `DeleteBatch`, `DeleteTag`, `ContinueTagConversion`                     |
+| Effect on the index                | Carries                                   | Messages                                                                                  |
+| ---------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Creates or replaces a projection   | The object the producer saved or read     | `Upsert`, `UpsertBatch`, `ReconcileAnnotations`                                           |
+| Completes a vector                 | The object whose text is embedded         | `UpdateVector`                                                                            |
+| Applies one change                 | The identity and the new value            | `UpdateState`, `ReconcileBookmark`, `ReconcileComment`, `SetEntryTag`, `SetAnnotationTag` |
+| Copies what is saved now           | The identity; the consumer reads the file | `UpsertSavedEntry`, `UpsertSavedTopic`, `UpdateStateBatch`, `ReconcileArticleTrash`       |
+| Sets a complete membership         | The owner and every member                | `UpdateFeedMembers`, `ReconcileFeedMembers`                                               |
+| Deletes or continues a tag process | The identity                              | `Delete`, `DeleteBatch`, `DeleteTag`, `ContinueTagConversion`                             |
 
 - **A carried object must not undo a newer change.** An `Upsert` must not restore
   an older title, content, read status, or color, or recreate a deleted row.
-- **Vector completion changes only the vector.** `Embed` skips a missing row and a
+- **Vector completion changes only the vector.** `UpdateVector` skips a missing row and a
   row whose checksum differs from its input. The message that writes the row owns
   its creation and its other columns.
 - **Carrying an object does not bound memory.** Queued objects hold their content

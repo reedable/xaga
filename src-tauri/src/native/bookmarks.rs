@@ -51,7 +51,7 @@ pub(crate) async fn import_bookmarks(
 
     // The files are saved, so both kinds of index update are queued in bounded batches.
     // This is user-initiated CRUD (the user ran the import and is waiting), so they ride
-    // Interactive (T1); a new article's embedding follows to Regular via `embed_follow`, per
+    // Interactive (T1); a new article's embedding follows to Regular via `vector_tier`, per
     // the priority definitions in the embedding service's `run_loop`. A new Entry carries its
     // parsed payload. An existing Entry only received a bookmark color, tags and an import date. Each tag
     // is its own job, because the service must remember it over older queued snapshots. The
@@ -68,11 +68,11 @@ pub(crate) async fn import_bookmarks(
             state.enqueue(Tier::Interactive, Message::SetEntryTag(change.clone()));
             emit(DomainEvent::EntryTagsChanged(change));
         }
-        state.sync_saved_states(ids).await;
+        state.update_saved_states(ids).await;
     }
     // The UI reads Imported again when the import ends, so wait for the new rows too.
     if updated_ids.is_empty() {
-        state.sync_saved_states(Vec::new()).await;
+        state.update_saved_states(Vec::new()).await;
     }
 
     Ok(BookmarkImportResult {

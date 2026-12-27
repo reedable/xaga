@@ -248,7 +248,7 @@ impl EmbeddingsDb {
         id: &str,
         threshold: f32,
     ) -> Result<bool, EmbeddingsError> {
-        let vector = self.get_entry(id).await?.and_then(|row| row.vector);
+        let vector = self.find_entry_by_id(id).await?.and_then(|row| row.vector);
         Ok(self.change_scorer(|scorer| {
             let Some(scorer) = scorer else {
                 return false;
@@ -366,7 +366,7 @@ impl EmbeddingsDb {
         // Membership changes can cover much of the table, so each commit takes a
         // bulk batch.
         for ids in ids.chunks(rows::BULK_UPDATE_BATCH_ROWS) {
-            self.ensure_owned()?;
+            self.validate_ownership()?;
             rows::update(
                 &self.table,
                 filter::kind_in(&[Kind::Entry, Kind::Annotation]).and(filter::id_in(ids)),
@@ -375,7 +375,7 @@ impl EmbeddingsDb {
                     ..Default::default()
                 },
                 rows::BULK_UPDATE_BATCH_ROWS,
-                &|| self.ensure_owned(),
+                &|| self.validate_ownership(),
             )
             .await?;
         }

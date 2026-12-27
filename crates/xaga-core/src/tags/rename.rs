@@ -234,7 +234,7 @@ mod tests {
     }
 
     struct Sink;
-    impl crate::recovery::RepairSink for Sink {
+    impl crate::recovery::CorrectionSink for Sink {
         fn topic(&mut self, _: crate::types::Topic) {}
         fn entry(&mut self, _: crate::types::Entry) {}
         fn article(
@@ -246,7 +246,7 @@ mod tests {
         }
     }
     async fn recover(writer: &LibraryWriter, db: &crate::embeddings::EmbeddingsDb) {
-        crate::recovery::embeddings::repair_entity_embeddings(
+        crate::recovery::embeddings::scan_library(
             writer.library_dir(),
             db,
             &mut Sink,
@@ -274,7 +274,7 @@ mod tests {
             .unwrap();
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
-        crate::embeddings::sync_entry_row(
+        crate::embeddings::reconcile_entry(
             &article,
             &db,
             &events,
@@ -283,7 +283,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let before = db.get_entry("article").await.unwrap().unwrap();
+        let before = db.find_entry_by_id("article").await.unwrap().unwrap();
         let updates = writer.subscribe_to_tag_updates();
         let (rename, other_rename, added, unread) = tokio::join!(
             writer.rename_tag(id.clone(), "New name".into()),
@@ -323,7 +323,7 @@ mod tests {
         let reintroduced = writer.create_tag("Research".into()).await.unwrap();
         assert!(reintroduced.created);
         assert_ne!(reintroduced.tag.id, id);
-        crate::embeddings::pipeline::sync_entry_row_with_tag_changes(
+        crate::embeddings::pipeline::reconcile_entry_with_tag_changes(
             &article,
             &db,
             &events,
@@ -335,7 +335,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let after = db.get_entry("article").await.unwrap().unwrap();
+        let after = db.find_entry_by_id("article").await.unwrap().unwrap();
         assert_eq!(before.tags, after.tags);
         assert_eq!(before.checksum, after.checksum);
         writer.shutdown().await;
@@ -417,7 +417,7 @@ mod tests {
             .await
             .unwrap();
         article.meta.id = "broken".into();
-        db.add_batch(vec![crate::embeddings::EmbeddingEntry::from_article(
+        db.create_batch(vec![crate::embeddings::EmbeddingEntry::from_article(
             &article,
             None,
             vec![tag.id.clone()],
@@ -497,8 +497,8 @@ mod tests {
             crate::embeddings::EmbeddingEntry::from_article(&article, None, vec![id.clone()])
         })
         .collect();
-        db.add_batch(rows).await.unwrap();
-        db.ensure_indexes().await.unwrap();
+        db.create_batch(rows).await.unwrap();
+        db.create_missing_indexes().await.unwrap();
         writer
             .mutate_tags(Mutation::Rename {
                 id: id.clone(),
@@ -574,7 +574,7 @@ mod tests {
         let article = crate::persistence::articles::read_article(dir.path(), "article")
             .await
             .unwrap();
-        db.add_batch(vec![crate::embeddings::EmbeddingEntry::from_article(
+        db.create_batch(vec![crate::embeddings::EmbeddingEntry::from_article(
             &article,
             None,
             vec![tag.id.clone()],
@@ -649,9 +649,9 @@ mod tests {
                         crate::embeddings::EmbeddingEntry::from_article(&article, None, ids)
                     })
                     .collect();
-                db.add_batch(rows).await.unwrap();
+                db.create_batch(rows).await.unwrap();
             }
-            db.ensure_indexes().await.unwrap();
+            db.create_missing_indexes().await.unwrap();
             writer
                 .mutate_tags(Mutation::Rename {
                     id: old.id.clone(),

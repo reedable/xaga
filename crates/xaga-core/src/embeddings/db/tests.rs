@@ -48,11 +48,11 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
     annotated.color.clear();
     annotated.is_unread = false;
     annotated.entities = vec!["annotation".into()];
-    db.add_batch(vec![both, one, read, annotation, feed, empty, annotated])
+    db.create_batch(vec![both, one, read, annotation, feed, empty, annotated])
         .await
         .unwrap();
-    db.ensure_indexes().await.unwrap();
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
     let ids = vec![TAG_A.into(), TAG_B.into()];
     let list = db.list_tag_entities(&ids, EntityFilter::All).await.unwrap();
     assert_eq!(list.len(), 3);
@@ -165,7 +165,7 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
     println!("tag intersection plan: {plan}");
     assert!(plan.contains("ScalarIndex"), "{plan}");
     assert!(plan.contains("LabelList"), "{plan}");
-    crate::embeddings::pipeline::apply_entry_tag(
+    crate::embeddings::pipeline::update_entry_tag(
         &db,
         &crate::tags::EntryTagChange {
             entry_id: "both".into(),
@@ -215,9 +215,9 @@ async fn tag_browsing_scaling_curve() {
             })
             .collect();
         let build = Instant::now();
-        db.add_batch(rows).await.unwrap();
+        db.create_batch(rows).await.unwrap();
         // Rebuild/optimize to compare fully indexed points, rather than tail scans.
-        db.ensure_indexes().await.unwrap();
+        db.create_missing_indexes().await.unwrap();
         db.table
             .optimize(lancedb::table::optimize::OptimizeAction::Index(
                 Default::default(),
@@ -295,9 +295,9 @@ async fn annotation_tag_scaling() {
                 row
             })
             .collect();
-        db.add_batch(rows).await.unwrap();
+        db.create_batch(rows).await.unwrap();
     }
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
     db.table
         .optimize(lancedb::table::optimize::OptimizeAction::Index(
             Default::default(),
@@ -382,12 +382,16 @@ async fn annotation_tag_scaling() {
             .all(|a| a.tags == vec!["Notes", "Work"])
     );
     let start = Instant::now();
-    db.patch_tag_batch(&research.id, Some(&work.id), &["shared-parent".into()])
+    db.update_tag_batch(&research.id, Some(&work.id), &["shared-parent".into()])
         .await
         .unwrap();
     let cache_ms = start.elapsed().as_millis();
     assert_eq!(
-        db.get_entry("ann-0000000").await.unwrap().unwrap().tags,
+        db.find_entry_by_id("ann-0000000")
+            .await
+            .unwrap()
+            .unwrap()
+            .tags,
         vec![work.id]
     );
     println!(
@@ -466,7 +470,7 @@ async fn saved_rust_and_index_predicates_select_the_same_entities() {
     let mut commented = sample("commented", "entry", None);
     commented.has_comment = true;
     let plain = sample("plain", "entry", None);
-    db.add_batch(vec![
+    db.create_batch(vec![
         bookmarked, tagged, annotated, annotation, commented, plain,
     ])
     .await
@@ -522,7 +526,7 @@ async fn schema_round_trips_with_and_without_vector() {
     assert_eq!(db.count().await.unwrap(), 2);
 
     let got = db
-        .get_entry("with-vec")
+        .find_entry_by_id("with-vec")
         .await
         .unwrap()
         .expect("row present");
@@ -542,7 +546,11 @@ async fn schema_round_trips_with_and_without_vector() {
     assert_eq!(v.len(), EMBEDDING_DIM as usize);
     assert_eq!(v[0], 0.5);
 
-    let pending = db.get_entry("no-vec").await.unwrap().expect("row present");
+    let pending = db
+        .find_entry_by_id("no-vec")
+        .await
+        .unwrap()
+        .expect("row present");
 
     assert!(
         pending.vector.is_none(),
@@ -622,7 +630,7 @@ async fn entities_column_round_trips() {
     db.upsert(sample("entry-x", "entry", None)).await.unwrap();
 
     let got = db
-        .get_entry("topic-x")
+        .find_entry_by_id("topic-x")
         .await
         .unwrap()
         .expect("topic row present");
@@ -633,7 +641,7 @@ async fn entities_column_round_trips() {
     );
 
     let entry = db
-        .get_entry("entry-x")
+        .find_entry_by_id("entry-x")
         .await
         .unwrap()
         .expect("entry row present");
@@ -645,7 +653,7 @@ async fn entities_column_round_trips() {
 }
 
 #[tokio::test]
-async fn unread_summaries_and_sync_events_use_the_boolean_without_tags() {
+async fn unread_summaries_and_update_events_use_the_boolean_without_tags() {
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
     let mut row = sample("entry-1", "entry", None);
@@ -670,15 +678,15 @@ async fn unread_summaries_and_sync_events_use_the_boolean_without_tags() {
     let (unread_tx, unread_rx) = flume::unbounded();
     let (bookmark_tx, _) = flume::unbounded();
     let (annotation_tx, _) = flume::unbounded();
-    crate::embeddings::sync_entry_row(&article, &db, &unread_tx, &bookmark_tx, &annotation_tx)
+    crate::embeddings::reconcile_entry(&article, &db, &unread_tx, &bookmark_tx, &annotation_tx)
         .await
         .unwrap();
     assert_eq!(unread_rx.len(), 1);
-    let row = db.get_entry("entry-1").await.unwrap().unwrap();
+    let row = db.find_entry_by_id("entry-1").await.unwrap().unwrap();
     assert!(row.is_unread);
     assert!(row.tags.is_empty());
     assert!(row.vector.is_some());
-    crate::embeddings::sync_entry_row(&article, &db, &unread_tx, &bookmark_tx, &annotation_tx)
+    crate::embeddings::reconcile_entry(&article, &db, &unread_tx, &bookmark_tx, &annotation_tx)
         .await
         .unwrap();
     assert_eq!(unread_rx.len(), 1);
@@ -686,10 +694,10 @@ async fn unread_summaries_and_sync_events_use_the_boolean_without_tags() {
     assert!(db.unread_ids().await.unwrap().contains("entry-1"));
 }
 
-/// `apply_state` write-through flips the boolean columns + tags from the carried values,
+/// `update_entry_state` write-through flips the boolean columns + tags from the carried values,
 /// preserves the vector/topics, and emits a change event only for columns that changed.
 #[tokio::test]
-async fn apply_state_writes_through_and_emits() {
+async fn update_entry_state_writes_through_and_dispatches() {
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
 
@@ -709,7 +717,7 @@ async fn apply_state_writes_through_and_emits() {
     let (bm_tx, bm_rx) = flume::unbounded();
 
     // Mark read (is_unread -> false) and bookmark (-> true) in one patch.
-    crate::embeddings::pipeline::apply_state(
+    crate::embeddings::pipeline::update_entry_state(
         &db,
         "entry-1",
         Some(false),
@@ -721,7 +729,7 @@ async fn apply_state_writes_through_and_emits() {
     .await
     .unwrap();
 
-    let row = db.get_entry("entry-1").await.unwrap().unwrap();
+    let row = db.find_entry_by_id("entry-1").await.unwrap().unwrap();
     assert!(!row.is_unread && !row.color.is_empty());
     assert!(!row.tags.contains(&"unread".to_string()));
     assert!(!row.tags.contains(&"bookmark".to_string()));
@@ -732,7 +740,7 @@ async fn apply_state_writes_through_and_emits() {
     assert_eq!(bm_rx.len(), 1, "color changed → one event");
 
     // A no-op patch (same value) emits nothing.
-    crate::embeddings::pipeline::apply_state(
+    crate::embeddings::pipeline::update_entry_state(
         &db,
         "entry-1",
         Some(false),
@@ -757,7 +765,7 @@ async fn color_events_include_recolor_and_removal_and_preserve_cached_data() {
     let (unread, unread_events) = flume::unbounded();
     let (colors, color_events) = flume::unbounded();
     for color in [Some("blue"), Some("green"), None] {
-        crate::embeddings::pipeline::apply_state(
+        crate::embeddings::pipeline::update_entry_state(
             &db,
             "marked",
             None,
@@ -769,7 +777,7 @@ async fn color_events_include_recolor_and_removal_and_preserve_cached_data() {
         .await
         .unwrap();
         assert_eq!(color_events.recv().unwrap().color.as_deref(), color);
-        crate::embeddings::pipeline::apply_state(
+        crate::embeddings::pipeline::update_entry_state(
             &db,
             "marked",
             None,
@@ -781,7 +789,7 @@ async fn color_events_include_recolor_and_removal_and_preserve_cached_data() {
         .await
         .unwrap();
         assert!(color_events.is_empty());
-        let row = db.get_entry("marked").await.unwrap().unwrap();
+        let row = db.find_entry_by_id("marked").await.unwrap().unwrap();
         assert_eq!(row.color, color.unwrap_or(""));
         assert_eq!(row.topics, ["topic-1", "topic-2"]);
         assert!(row.vector.is_some());
@@ -884,7 +892,7 @@ async fn color_queries_survive_cache_rebuild_and_index_creation() {
     let (annotations, _) = flume::unbounded();
     for pass in 0..2 {
         if pass == 1 {
-            db.reset().await.unwrap();
+            db.replace_documents_table().await.unwrap();
         }
         for id in [
             "unmarked", "red", "orange", "yellow", "green", "blue", "violet",
@@ -892,7 +900,7 @@ async fn color_queries_survive_cache_rebuild_and_index_creation() {
             let article = crate::persistence::articles::read_article(dir.path(), id)
                 .await
                 .unwrap();
-            crate::embeddings::sync_entry_row(
+            crate::embeddings::reconcile_entry(
                 &article,
                 &db,
                 &events,
@@ -902,7 +910,7 @@ async fn color_queries_survive_cache_rebuild_and_index_creation() {
             .await
             .unwrap();
         }
-        db.ensure_indexes().await.unwrap();
+        db.create_missing_indexes().await.unwrap();
         assert_eq!(
             db.filter_entities(crate::types::EntityFilter::All)
                 .await
@@ -980,14 +988,14 @@ async fn color_queries_at_design_scale() {
                 row
             })
             .collect();
-        db.add_batch(rows).await.unwrap();
+        db.create_batch(rows).await.unwrap();
     }
     println!(
         "scale rows=2000000 load_ms={}",
         started.elapsed().as_millis()
     );
     let started = Instant::now();
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
     println!("index_ms={}", started.elapsed().as_millis());
     let (events, _) = flume::unbounded();
     for (stage, color, marked_delta, blue_delta) in [
@@ -998,7 +1006,7 @@ async fn color_queries_at_design_scale() {
     ] {
         if let Some(color) = color {
             let started = Instant::now();
-            crate::embeddings::pipeline::apply_state(
+            crate::embeddings::pipeline::update_entry_state(
                 &db,
                 "scale-1",
                 None,
@@ -1140,10 +1148,10 @@ async fn null_vector_rows_excluded_from_similarity() {
     );
 }
 
-/// `ensure_indexes` builds the scalar indexes, is safe to call twice, and leaves
+/// `create_missing_indexes` builds the scalar indexes, is safe to call twice, and leaves
 /// id lookups and similarity queries working.
 #[tokio::test]
-async fn ensure_indexes_idempotent_and_queryable() {
+async fn create_missing_indexes_idempotent_and_queryable() {
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
     db.upsert(sample(
@@ -1161,11 +1169,11 @@ async fn ensure_indexes_idempotent_and_queryable() {
     .await
     .unwrap();
 
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
     // Second call is a no-op (indexes already present).
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
 
-    assert!(db.get_entry("a").await.unwrap().is_some());
+    assert!(db.find_entry_by_id("a").await.unwrap().is_some());
     let related = db
         .search_by_vector(vec![1.0f32; EMBEDDING_DIM as usize], None, None, None, None)
         .await
@@ -1275,14 +1283,14 @@ async fn embedding_status_counts_by_kind_and_vector() {
     );
 }
 
-/// `add_batch` inserts many rows in one call, round-tripping mixed Some/None
+/// `create_batch` inserts many rows in one call, round-tripping mixed Some/None
 /// vectors, and the null-vector rows stay excluded from similarity.
 #[tokio::test]
 async fn add_batch_inserts_many_rows_with_mixed_vectors() {
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
 
-    db.add_batch(vec![
+    db.create_batch(vec![
         sample("a", "entry", Some(vec![0.1f32; EMBEDDING_DIM as usize])),
         sample("b", "entry", None),
         sample("c", "topic", Some(vec![0.3f32; EMBEDDING_DIM as usize])),
@@ -1291,9 +1299,26 @@ async fn add_batch_inserts_many_rows_with_mixed_vectors() {
     .unwrap();
 
     assert_eq!(db.count().await.unwrap(), 3);
-    assert!(db.get_entry("a").await.unwrap().unwrap().vector.is_some());
-    assert!(db.get_entry("b").await.unwrap().unwrap().vector.is_none());
-    assert_eq!(db.get_entry("c").await.unwrap().unwrap().kind, Kind::Topic);
+    assert!(
+        db.find_entry_by_id("a")
+            .await
+            .unwrap()
+            .unwrap()
+            .vector
+            .is_some()
+    );
+    assert!(
+        db.find_entry_by_id("b")
+            .await
+            .unwrap()
+            .unwrap()
+            .vector
+            .is_none()
+    );
+    assert_eq!(
+        db.find_entry_by_id("c").await.unwrap().unwrap().kind,
+        Kind::Topic
+    );
 
     let related = db
         .search_by_vector(vec![0.1f32; EMBEDDING_DIM as usize], None, None, None, None)
@@ -1311,7 +1336,7 @@ async fn read_handle_visibility_across_connections() {
     let reader = EmbeddingsDb::open(dir.path()).await.unwrap();
 
     writer
-        .add_batch(vec![sample("x", "entry", None)])
+        .create_batch(vec![sample("x", "entry", None)])
         .await
         .unwrap();
 
@@ -1340,7 +1365,7 @@ async fn collection_rows_serialize_their_own_tag_ids() {
     annotation.tags = vec![TAG_B.into()];
     let mut untagged = sample("untagged", "entry", None);
     untagged.tags.clear();
-    db.add_batch(vec![parent, annotation, untagged])
+    db.create_batch(vec![parent, annotation, untagged])
         .await
         .unwrap();
 
@@ -1376,7 +1401,9 @@ async fn listed_entities_are_dated_and_ordered_by_publisher_times() {
     annotation.created_at = "2026-06-01T00:00:00Z".into();
     annotation.published_at = "2026-01-01T00:00:00Z".into();
     annotation.updated_at = "2026-12-03T00:00:00Z".into();
-    db.add_batch(vec![older, newer, annotation]).await.unwrap();
+    db.create_batch(vec![older, newer, annotation])
+        .await
+        .unwrap();
 
     let mut listed = db
         .filter_entities(crate::types::EntityFilter::All)
@@ -1423,7 +1450,7 @@ async fn entry_vector_write_at_design_scale() {
                 row
             })
             .collect();
-        db.add_batch(rows).await.unwrap();
+        db.create_batch(rows).await.unwrap();
     }
 
     if crate::embeddings::model::model_present() {
@@ -1452,7 +1479,7 @@ async fn entry_vector_write_at_design_scale() {
 
     for (mode, value) in [("pending", 0.125_f32), ("replacement", 0.25)] {
         if mode == "replacement" {
-            db.ensure_indexes().await.unwrap();
+            db.create_missing_indexes().await.unwrap();
         }
         let vector = vec![value; VECTOR_SIZE];
         let mut reads = Vec::new();
@@ -1460,7 +1487,7 @@ async fn entry_vector_write_at_design_scale() {
         for i in 0..SAMPLES * 2 {
             let id = format!("entry-{}", i * (ROWS / (SAMPLES * 2)));
             let read = Instant::now();
-            let mut row = db.get_entry(&id).await.unwrap().unwrap();
+            let mut row = db.find_entry_by_id(&id).await.unwrap().unwrap();
             reads.push(read.elapsed());
             assert_eq!(row.vector.is_some(), mode == "replacement");
             let variant = (i + usize::from(mode == "replacement")) % 2;
@@ -1488,7 +1515,7 @@ async fn entry_vector_write_at_design_scale() {
                         .unwrap();
                     assert_eq!(updated.rows_updated, 1);
                     let elapsed = started.elapsed();
-                    let after = db.get_entry(&id).await.unwrap().unwrap();
+                    let after = db.find_entry_by_id(&id).await.unwrap().unwrap();
                     assert_eq!(after.vector.as_deref(), Some(vector.as_slice()));
                     assert_eq!(after.checksum, row.checksum);
                     assert_eq!(after.tags, row.tags);
@@ -1531,12 +1558,12 @@ async fn entry_vector_write_at_design_scale() {
     assert_eq!(stale.rows_updated, 0);
     drop(db);
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
-    let persisted = db.get_entry("entry-0").await.unwrap().unwrap();
+    let persisted = db.find_entry_by_id("entry-0").await.unwrap().unwrap();
     assert_eq!(persisted.vector, Some(vec![0.25; VECTOR_SIZE]));
     assert_eq!(persisted.checksum, "content-0");
     for (id, expected) in [("missing", 0), ("duplicate", 2)] {
         if expected > 0 {
-            db.add_batch((0..expected).map(|_| sample(id, "entry", None)).collect())
+            db.create_batch((0..expected).map(|_| sample(id, "entry", None)).collect())
                 .await
                 .unwrap();
         }
@@ -1565,9 +1592,11 @@ async fn trash_keeps_vectors_and_tag_candidates_outside_normal_queries() {
     annotation.tags = vec![TAG_A.into()];
     annotation.reference = article.id.clone();
     let live = sample("live", "entry", Some(vector.clone()));
-    db.add_batch(vec![article, annotation, live]).await.unwrap();
+    db.create_batch(vec![article, annotation, live])
+        .await
+        .unwrap();
 
-    db.set_article_trash("trashed", true).await.unwrap();
+    db.update_article_trash("trashed", true).await.unwrap();
     assert_eq!(db.all_entities_counts().await.unwrap().entry_count, 1);
     assert_eq!(
         db.filter_entities(EntityFilter::All).await.unwrap().len(),
@@ -1595,12 +1624,12 @@ async fn trash_keeps_vectors_and_tag_candidates_outside_normal_queries() {
         assert_eq!(ids, HashSet::from(["live".into(), "passage".into()]));
     }
 
-    db.patch_tag_batch(TAG_A, None, &["trashed".into()])
+    db.update_tag_batch(TAG_A, None, &["trashed".into()])
         .await
         .unwrap();
-    db.set_article_trash("trashed", false).await.unwrap();
+    db.update_article_trash("trashed", false).await.unwrap();
     for id in ["trashed", "passage"] {
-        let row = db.get_entry(id).await.unwrap().unwrap();
+        let row = db.find_entry_by_id(id).await.unwrap().unwrap();
         assert!(!row.is_trashed);
         assert_eq!(row.vector.as_ref(), Some(&vector));
         assert!(row.tags.is_empty());
@@ -1645,23 +1674,23 @@ async fn assert_saved_state_is_derived(db: &EmbeddingsDb) -> usize {
 async fn a_comment_keeps_an_article_saved_when_its_color_and_tags_change() {
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
-    db.add_batch(vec![sample("commented", "entry", Some(vec![0.5; 384]))])
+    db.create_batch(vec![sample("commented", "entry", Some(vec![0.5; 384]))])
         .await
         .unwrap();
     let id = ["commented".to_owned()];
-    db.set_comment_batch(&id, true).await.unwrap();
-    db.set_color_batch(&id, "blue").await.unwrap();
-    db.set_entry_tag_ids("commented", &[TAG_A.into()])
+    db.update_comment_batch(&id, true).await.unwrap();
+    db.update_color_batch(&id, "blue").await.unwrap();
+    db.update_entry_tag_ids("commented", &[TAG_A.into()])
         .await
         .unwrap();
-    db.set_color_batch(&id, "").await.unwrap();
-    db.set_entry_tag_ids("commented", &[]).await.unwrap();
+    db.update_color_batch(&id, "").await.unwrap();
+    db.update_entry_tag_ids("commented", &[]).await.unwrap();
     assert_eq!(assert_saved_state_is_derived(&db).await, 1);
     assert_eq!(db.commented_ids().await.unwrap(), HashSet::from(id.clone()));
 
-    db.set_comment_batch(&id, false).await.unwrap();
+    db.update_comment_batch(&id, false).await.unwrap();
     assert_eq!(assert_saved_state_is_derived(&db).await, 0);
-    let row = db.get_entry("commented").await.unwrap().unwrap();
+    let row = db.find_entry_by_id("commented").await.unwrap().unwrap();
     assert!(row.vector.is_some());
 }
 
@@ -1672,7 +1701,7 @@ async fn a_table_without_the_record_of_comments_can_be_read_and_upgraded() {
     let mut colored = sample("colored", "entry", None);
     colored.color = "red".into();
     colored.imported_at = "2026-01-01T00:00:00Z".into();
-    db.add_batch(vec![sample("plain", "entry", None), colored])
+    db.create_batch(vec![sample("plain", "entry", None), colored])
         .await
         .unwrap();
     db.drop_column("has_comment").await;
@@ -1688,7 +1717,9 @@ async fn a_table_without_the_record_of_comments_can_be_read_and_upgraded() {
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
     assert!(db.commented_ids().await.unwrap().is_empty());
     assert_eq!(assert_saved_state_is_derived(&db).await, 1);
-    db.set_comment_batch(&["plain".into()], true).await.unwrap();
+    db.update_comment_batch(&["plain".into()], true)
+        .await
+        .unwrap();
     assert_eq!(assert_saved_state_is_derived(&db).await, 2);
 }
 
@@ -1711,32 +1742,36 @@ async fn saved_state_is_derived_at_startup_and_by_color_and_tag_writes() {
         annotated,
         note,
     ];
-    db.add_batch(rows).await.unwrap();
+    db.create_batch(rows).await.unwrap();
     db.table.drop_columns(&["is_saved"]).await.unwrap();
     let saved = HashSet::from(["colored".into(), "tagged".into(), "annotated".into()]);
 
     let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
     assert_eq!(old.saved_ids().await.unwrap(), saved);
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
     assert_eq!(db.saved_ids().await.unwrap(), saved);
     assert_eq!(assert_saved_state_is_derived(&db).await, 4);
 
-    db.set_color_batch(&["plain".into()], "blue").await.unwrap();
-    db.set_color_batch(&["colored".into()], "").await.unwrap();
+    db.update_color_batch(&["plain".into()], "blue")
+        .await
+        .unwrap();
+    db.update_color_batch(&["colored".into()], "")
+        .await
+        .unwrap();
     assert_eq!(assert_saved_state_is_derived(&db).await, 4);
-    db.set_entry_tag_ids("colored", &[TAG_B.into()])
+    db.update_entry_tag_ids("colored", &[TAG_B.into()])
         .await
         .unwrap();
-    db.set_entry_tag_ids("tagged", &[]).await.unwrap();
+    db.update_entry_tag_ids("tagged", &[]).await.unwrap();
     assert_eq!(assert_saved_state_is_derived(&db).await, 4);
-    db.set_entry_tag_ids("tagged", &[TAG_A.into()])
+    db.update_entry_tag_ids("tagged", &[TAG_A.into()])
         .await
         .unwrap();
-    db.patch_tag_batch(TAG_A, Some(TAG_B), &["tagged".into()])
+    db.update_tag_batch(TAG_A, Some(TAG_B), &["tagged".into()])
         .await
         .unwrap();
-    db.patch_tag_batch(TAG_B, None, &["colored".into()])
+    db.update_tag_batch(TAG_B, None, &["colored".into()])
         .await
         .unwrap();
     assert_eq!(assert_saved_state_is_derived(&db).await, 4);
@@ -1765,20 +1800,20 @@ async fn hostile_values_match_only_themselves_in_queries_counts_updates_and_dele
         note.reference = id.clone();
         rows.push(note);
     }
-    db.add_batch(rows).await.unwrap();
-    db.ensure_indexes().await.unwrap();
+    db.create_batch(rows).await.unwrap();
+    db.create_missing_indexes().await.unwrap();
     let total = ids.len() * 2;
 
     for value in hostile {
         let matching = filter::id(value);
-        assert_eq!(db.get_entry(value).await.unwrap().unwrap().id, value);
+        assert_eq!(db.find_entry_by_id(value).await.unwrap().unwrap().id, value);
         assert_eq!(
             rows::count(&db.table, Some(matching)).await.unwrap(),
             1,
             "{value}"
         );
         assert_eq!(
-            db.get_annotation_meta_for_article(value)
+            db.filter_annotation_meta_by_article(value)
                 .await
                 .unwrap()
                 .into_keys()
@@ -1799,7 +1834,7 @@ async fn hostile_values_match_only_themselves_in_queries_counts_updates_and_dele
 
     // An update changes only the named row.
     for value in hostile {
-        db.set_unread_batch(&[value.to_owned()], false)
+        db.update_unread_batch(&[value.to_owned()], false)
             .await
             .unwrap();
     }
@@ -1808,7 +1843,7 @@ async fn hostile_values_match_only_themselves_in_queries_counts_updates_and_dele
         unread,
         HashSet::from(["plain".to_owned(), "x".to_owned(), "a".to_owned()])
     );
-    db.set_article_trash(hostile[2], true).await.unwrap();
+    db.update_article_trash(hostile[2], true).await.unwrap();
     assert_eq!(
         db.trashed_ids().await.unwrap(),
         HashSet::from([hostile[2].to_owned(), format!("note-{}", hostile[2])])
@@ -1829,7 +1864,7 @@ async fn hostile_values_match_only_themselves_in_queries_counts_updates_and_dele
     .unwrap();
     assert_eq!(db.count().await.unwrap(), total - 2 * hostile.len());
     for id in ["plain", "x", "a"] {
-        assert!(db.get_entry(id).await.unwrap().is_some(), "{id}");
+        assert!(db.find_entry_by_id(id).await.unwrap().is_some(), "{id}");
     }
 }
 
@@ -1847,7 +1882,7 @@ async fn feed_membership_follows_each_feed_and_survives_other_writes() {
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
     let mut note = sample("note", "annotation", None);
     note.reference = "a".into();
-    db.add_batch(vec![
+    db.create_batch(vec![
         sample("a", "entry", None),
         sample("b", "entry", None),
         sample("c", "entry", None),
@@ -1858,17 +1893,19 @@ async fn feed_membership_follows_each_feed_and_survives_other_writes() {
     let ids = |ids: &[&str]| ids.iter().map(ToString::to_string).collect::<Vec<_>>();
 
     // An article without a row and an annotation are not given the Feed.
-    db.set_feed_members("f1", &ids(&["a", "b", "missing", "note"]))
+    db.update_feed_members("f1", &ids(&["a", "b", "missing", "note"]))
         .await
         .unwrap();
-    db.set_feed_members("f2", &ids(&["b", "c"])).await.unwrap();
+    db.update_feed_members("f2", &ids(&["b", "c"]))
+        .await
+        .unwrap();
     let rows = memberships(&db).await;
     assert_eq!(rows.len(), 3);
     assert_eq!(rows["a"], feeds(&["f1"]));
     assert_eq!(rows["b"], feeds(&["f1", "f2"]));
     assert_eq!(rows["c"], feeds(&["f2"]));
     assert!(
-        db.get_entry("note")
+        db.find_entry_by_id("note")
             .await
             .unwrap()
             .unwrap()
@@ -1877,22 +1914,22 @@ async fn feed_membership_follows_each_feed_and_survives_other_writes() {
     );
 
     // Other column updates and rewrites of a read row keep the Feeds.
-    db.set_unread_batch(&["b".to_string()], false)
+    db.update_unread_batch(&["b".to_string()], false)
         .await
         .unwrap();
-    let row = db.get_entry("b").await.unwrap().unwrap();
+    let row = db.find_entry_by_id("b").await.unwrap().unwrap();
     assert!(!row.is_unread);
     db.upsert(row).await.unwrap();
     assert_eq!(memberships(&db).await["b"], feeds(&["f1", "f2"]));
 
     // An article that leaves a Feed loses only that Feed.
-    db.set_feed_members("f1", &ids(&["b"])).await.unwrap();
+    db.update_feed_members("f1", &ids(&["b"])).await.unwrap();
     let rows = memberships(&db).await;
     assert_eq!(rows["a"], feeds(&[]));
     assert_eq!(rows["b"], feeds(&["f1", "f2"]));
 
     // A deleted Feed leaves every row.
-    db.set_feed_members("f2", &[]).await.unwrap();
+    db.update_feed_members("f2", &[]).await.unwrap();
     let rows = memberships(&db).await;
     assert_eq!(rows["b"], feeds(&["f1"]));
     assert_eq!(rows["c"], feeds(&[]));
@@ -1902,7 +1939,7 @@ async fn feed_membership_follows_each_feed_and_survives_other_writes() {
 async fn feed_membership_is_added_to_an_older_table_and_filled_by_reconciling() {
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
-    db.add_batch(vec![sample("a", "entry", None), sample("b", "entry", None)])
+    db.create_batch(vec![sample("a", "entry", None), sample("b", "entry", None)])
         .await
         .unwrap();
     db.table.drop_columns(&["feeds"]).await.unwrap();
@@ -1940,10 +1977,12 @@ async fn feed_membership_is_added_to_an_older_table_and_filled_by_reconciling() 
 
     // Rows that agree are left alone; a row whose Feeds drifted is corrected.
     assert_eq!(db.reconcile_feed_members(&expected).await.unwrap(), 0);
-    db.set_feed_members("f3", &["b".to_string()]).await.unwrap();
+    db.update_feed_members("f3", &["b".to_string()])
+        .await
+        .unwrap();
     assert_eq!(db.reconcile_feed_members(&expected).await.unwrap(), 1);
     assert_eq!(memberships(&db).await["b"], feeds(&[]));
-    db.ensure_indexes().await.unwrap();
+    db.create_missing_indexes().await.unwrap();
 }
 
 fn axis(x: f32, y: f32) -> Vec<f32> {
@@ -1954,7 +1993,7 @@ fn axis(x: f32, y: f32) -> Vec<f32> {
 }
 
 async fn topics_of(db: &EmbeddingsDb, id: &str) -> Vec<String> {
-    db.get_entry(id).await.unwrap().unwrap().topics
+    db.find_entry_by_id(id).await.unwrap().unwrap().topics
 }
 
 #[tokio::test]
@@ -2045,7 +2084,7 @@ async fn related_kinds_exclude_topics_and_feeds_before_the_limit() {
             at(0.01 + i as f32 * 0.01),
         ));
     }
-    db.add_batch(rows).await.unwrap();
+    db.create_batch(rows).await.unwrap();
 
     let kinds = [Kind::Entry, Kind::Annotation, Kind::Note];
     for max_similarity in [None, Some(1.0)] {
@@ -2071,7 +2110,7 @@ async fn related_kinds_exclude_topics_and_feeds_before_the_limit() {
 }
 
 #[tokio::test]
-async fn destroy_deletes_healthy_damaged_and_missing_indexes_and_nothing_else() {
+async fn delete_index_directory_covers_healthy_damaged_and_missing_indexes_and_nothing_else() {
     let dir = tempfile::tempdir().unwrap();
     let lock = crate::library::acquire_lock(dir.path()).unwrap();
     let index = crate::library::index_path(dir.path());
@@ -2080,14 +2119,14 @@ async fn destroy_deletes_healthy_damaged_and_missing_indexes_and_nothing_else() 
     std::fs::write(&kept, "kept").unwrap();
 
     let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
-    db.add_batch(vec![sample("a", "entry", None)])
+    db.create_batch(vec![sample("a", "entry", None)])
         .await
         .unwrap();
     drop(db);
-    EmbeddingsDb::destroy(dir.path(), &lock).unwrap();
+    EmbeddingsDb::delete_index_directory(dir.path(), &lock).unwrap();
     assert!(!index.exists());
     assert!(!retired.exists());
-    EmbeddingsDb::destroy(dir.path(), &lock).unwrap();
+    EmbeddingsDb::delete_index_directory(dir.path(), &lock).unwrap();
 
     // Damaged: the table is present and cannot be opened.
     let table = index.join("documents.lance");
@@ -2095,9 +2134,9 @@ async fn destroy_deletes_healthy_damaged_and_missing_indexes_and_nothing_else() 
     std::fs::write(table.join("_versions/1.manifest"), "damaged").unwrap();
     assert!(EmbeddingsDb::open_writer(dir.path(), &lock).await.is_err());
     assert!(table.exists(), "a failed open keeps the index");
-    EmbeddingsDb::destroy(dir.path(), &lock).unwrap();
+    EmbeddingsDb::delete_index_directory(dir.path(), &lock).unwrap();
     std::fs::write(&index, "a file in place of the index").unwrap();
-    EmbeddingsDb::destroy(dir.path(), &lock).unwrap();
+    EmbeddingsDb::delete_index_directory(dir.path(), &lock).unwrap();
 
     // Files left by an interrupted deletion are removed by the next open.
     std::fs::create_dir_all(retired.join("documents.lance")).unwrap();
@@ -2155,7 +2194,7 @@ async fn topic_counts_cover_entries_and_annotations_with_and_without_the_saved_c
 
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();
-    db.add_batch(rows).await.unwrap();
+    db.create_batch(rows).await.unwrap();
     assert_eq!(topic_counts(&db).await.unwrap(), expected);
 
     db.table.drop_columns(&["is_saved"]).await.unwrap();

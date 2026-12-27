@@ -902,7 +902,7 @@ async fn aborted_writer_tokens_publish_neither_files_nor_database_rows() {
     let mut db = crate::embeddings::EmbeddingsDb::open(dir.path())
         .await
         .unwrap();
-    db.guard_mutations(writer.ownership());
+    db.set_mutation_ownership(writer.ownership());
     crate::fs::write_atomic_async(path.clone(), b"saved".to_vec(), token)
         .await
         .unwrap();

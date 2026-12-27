@@ -191,14 +191,14 @@ impl AppState {
 
     /// Syncs one batch of saved read statuses and colors, returning when the index
     /// has them or the service has ended.
-    pub(crate) async fn sync_saved_states(&self, ids: Vec<String>) {
+    pub(crate) async fn update_saved_states(&self, ids: Vec<String>) {
         if !self.document_indexing() {
             return;
         }
         let (response, done) = tokio::sync::oneshot::channel();
         self.enqueue(
             Tier::Interactive,
-            Message::SyncStateBatch {
+            Message::UpdateStateBatch {
                 ids,
                 response: Some(response),
             },
@@ -239,7 +239,7 @@ impl AppState {
     }
 
     pub(crate) fn enqueue_annotations(&self, article: xaga_core::types::Article) {
-        self.enqueue(Tier::Interactive, Message::SyncAnnotations { article });
+        self.enqueue(Tier::Interactive, Message::ReconcileAnnotations { article });
     }
 
     /// The open library's path.

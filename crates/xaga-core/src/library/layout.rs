@@ -303,7 +303,7 @@ mod database_tests {
         ))
         .await
         .unwrap();
-        let before = db.get_entry("e").await.unwrap().unwrap();
+        let before = db.find_entry_by_id("e").await.unwrap().unwrap();
         drop(db);
         fs::rename(
             library::index_path(dir.path()),
@@ -314,7 +314,7 @@ mod database_tests {
             library::upgrade_library(dir.path(), &lock, LibraryVersion::new(0, 17), |_| {}).await;
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         let db = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
-        let after = db.get_entry("e").await.unwrap().unwrap();
+        let after = db.find_entry_by_id("e").await.unwrap().unwrap();
         assert_eq!(after.title, before.title);
         assert_eq!(after.checksum, before.checksum);
         assert_eq!(after.vector, Some(vector));

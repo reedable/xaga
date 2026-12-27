@@ -2,7 +2,7 @@
 
 How Xaga verifies the embedding model it downloads and loads, and which assumptions remain after verification. [Fetching remote content](fetching_remote_content.md) covers destination restrictions and resource limits. This document covers expected hashes, their origin, and dependence on the publisher and distributed app.
 
-Code: the pinned manifest, `ModelFile::verify_download`, `ModelInstallation`,
+Code: the pinned manifest, `ModelFile::validate_download`, `ModelInstallation`,
 and load-time `read_verified_model_files` in
 `crates/xaga-core/src/embeddings/model.rs`. The desktop's `ModelValidator` retains
 accepted file staging for the installer. Verified complete sets are installed

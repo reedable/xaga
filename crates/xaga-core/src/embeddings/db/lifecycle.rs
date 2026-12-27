@@ -5,11 +5,11 @@ use super::*;
 impl EmbeddingsDb {
     /// Refuses every later mutation through this handle and its clones once write
     /// ownership is lost. A mutation already submitted may finish.
-    pub(crate) fn guard_mutations(&mut self, ownership: crate::library_writer::Ownership) {
+    pub(crate) fn set_mutation_ownership(&mut self, ownership: crate::library_writer::Ownership) {
         self.ownership = Some(ownership);
     }
 
-    pub(super) fn ensure_owned(&self) -> std::io::Result<()> {
+    pub(super) fn validate_ownership(&self) -> std::io::Result<()> {
         self.ownership
             .map_or(Ok(()), crate::library_writer::Ownership::ensure_owned)
     }
@@ -22,8 +22,8 @@ impl EmbeddingsDb {
             return Ok(());
         }
         self.compact().await?;
-        self.ensure_indexes().await?;
-        self.ensure_owned()?;
+        self.create_missing_indexes().await?;
+        self.validate_ownership()?;
         self.table
             .optimize(lancedb::table::optimize::OptimizeAction::Index(
                 Default::default(),
@@ -105,9 +105,9 @@ impl EmbeddingsDb {
     ///
     /// If the table exists but cannot be opened, this returns the open error rather than recreating
     /// it. A transient open failure (corruption, fd exhaustion, an IO hiccup) must never be
-    /// "repaired" by overwriting or destroying a populated index — doing so has wiped the entire
+    /// "fixed" by overwriting or deleting a populated index — doing so has wiped the entire
     /// embeddings mirror. Deleting a damaged index is a separate, explicit operation
-    /// ([`Self::destroy`]).
+    /// ([`Self::delete_index_directory`]).
     async fn open_mutating(library_dir: &Path) -> Result<Self, EmbeddingsError> {
         let schema = make_schema();
         let db_path = crate::library::index_path(library_dir);
@@ -273,7 +273,7 @@ impl EmbeddingsDb {
                 })
             }
             // The table exists but failed to open. Surface the error — never recreate/overwrite,
-            // which would destroy a populated index on a merely transient failure.
+            // which would delete a populated index on a merely transient failure.
             Err(e) => Err(e.into()),
         }
     }
@@ -281,11 +281,11 @@ impl EmbeddingsDb {
     /// Drops and recreates the "documents" table, erasing all indexed data.
     /// The `EmbeddingsDb` instance remains valid and ready for new inserts.
     #[cfg(test)]
-    pub(crate) async fn reset(&mut self) -> Result<(), EmbeddingsError> {
-        self.ensure_owned()?;
+    pub(crate) async fn replace_documents_table(&mut self) -> Result<(), EmbeddingsError> {
+        self.validate_ownership()?;
         self._connection.drop_table("documents", &[]).await?;
 
-        self.ensure_owned()?;
+        self.validate_ownership()?;
         create_empty_documents_table(&self._connection, &self.schema).await?;
         self.table = self._connection.open_table("documents").execute().await?;
         self.keep_from
@@ -307,7 +307,7 @@ impl EmbeddingsDb {
     /// index or none, never a partial one that can no longer be opened. Files that remain
     /// after the rename are removed by the next deletion or writable open.
     /// Silently succeeds if there is no index.
-    pub fn destroy(library_dir: &Path, _lock: &FileLock) -> std::io::Result<()> {
+    pub fn delete_index_directory(library_dir: &Path, _lock: &FileLock) -> std::io::Result<()> {
         let index = crate::library::index_path(library_dir);
         let retired = crate::library::retired_index_path(library_dir);
         remove_index(&retired)?;
@@ -327,7 +327,7 @@ impl EmbeddingsDb {
     /// `is_unread`/`color`/`kind`/`is_pinned` (Favorites)/`is_trashed`/`is_saved` so state filters and counts are index-driven rather
     /// than full scans. Intended to run after recovery has populated the rows, so indexes train
     /// over real data.
-    pub(crate) async fn ensure_indexes(&self) -> Result<(), EmbeddingsError> {
+    pub(crate) async fn create_missing_indexes(&self) -> Result<(), EmbeddingsError> {
         let indexed: HashSet<String> = self
             .table
             .list_indices()
@@ -341,7 +341,7 @@ impl EmbeddingsDb {
             if indexed.contains(col) {
                 continue;
             }
-            self.ensure_owned()?;
+            self.validate_ownership()?;
             self.table
                 .create_index(&[col], lancedb::index::Index::BTree(Default::default()))
                 .execute()
@@ -362,7 +362,7 @@ impl EmbeddingsDb {
             if indexed.contains(col) {
                 continue;
             }
-            self.ensure_owned()?;
+            self.validate_ownership()?;
             self.table
                 .create_index(&[col], lancedb::index::Index::Bitmap(Default::default()))
                 .execute()
@@ -374,7 +374,7 @@ impl EmbeddingsDb {
             if indexed.contains(col) {
                 continue;
             }
-            self.ensure_owned()?;
+            self.validate_ownership()?;
             let created = self
                 .table
                 .create_index(&[col], lancedb::index::Index::LabelList(Default::default()))
@@ -466,7 +466,7 @@ impl EmbeddingsDb {
         use lancedb::table::optimize::{CompactionOptions, OptimizeAction};
 
         log::info!("EmbeddingsDb::compact: compacting fragments");
-        self.ensure_owned()?;
+        self.validate_ownership()?;
         self.table
             .optimize(OptimizeAction::Compact {
                 options: CompactionOptions::default(),
@@ -477,7 +477,7 @@ impl EmbeddingsDb {
 
         let keep_from = self.keep_from.load(Ordering::Relaxed);
         log::info!("EmbeddingsDb::compact: pruning versions before {keep_from}");
-        self.ensure_owned()?;
+        self.validate_ownership()?;
         let compacted = rows::snapshot(&self.table).await?;
         compacted
             .cleanup_with_policy(CleanupPolicy {
