@@ -50,7 +50,7 @@ assigned to scheduling tiers.
   an open Imported list can read again. Each
   tag that such an Entry gained queues before its batch as `SetEntryTag`, because the
   service must remember it over an earlier removal of the same tag. Their
-  files stay authoritative, and recovery repairs the index after an interruption.
+  files stay authoritative, and recovery reconciles the index after an interruption.
 - **External changes use recovery.** Migrations and external editors such as
   Obsidian have no command handler reporting their changes. Recovery reconciles
   the saved files on its next run; these changes are not synchronized live.

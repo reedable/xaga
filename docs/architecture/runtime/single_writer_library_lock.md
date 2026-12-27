@@ -156,7 +156,7 @@ from the source file.
   the same coordination but always exit instead of honoring a restart outcome.
 - **Database work:** the writer serializes `.md` writes; `EmbeddingService`
   serializes LanceDB writes. Commands wait for the file write before queuing
-  database sync. The files remain authoritative.
+  index updates. The files remain authoritative.
 - **Feeds:** fetch outside the file lane. Create each new Entry in its own lane
   only if absent, preventing a second feed or user edit from being overwritten.
   Wait for all Entry writes before saving the feed’s `.atom` file in its lane.

@@ -240,7 +240,7 @@ Unread is stored as `is_unread: true`; marking read removes the field. Command
 handlers enqueue typed `StatePatch` updates after the file mutation. LanceDB derives its
 `is_unread` column from the saved read status. Index updates do not create tag markers.
 Recovery compares the indexed boolean with the file independently of the content
-checksum, so recovery repairs a crash between the file write and database update.
+checksum, so recovery corrects a crash between the file write and database update.
 
 Core performs explicit conversion for app and CLI callers under the library write lock.
 The shared converter owns all legacy-format rules. It converts entries sequentially
@@ -273,7 +273,7 @@ removes rows whose source is gone.
 
 Mark All Read saves many Entry files before copying them to the database in
 batches. A crash can leave some Entries unsaved, which stay unread, and saved
-Entries whose rows are still unread, which recovery repairs from the files.
+Entries whose rows are still unread, which recovery reconciles with the files.
 Each batch updates existing rows in place, one commit per distinct value, so an
 interrupted batch does not remove rows.
 
@@ -321,12 +321,12 @@ Article color assignment, recoloring, and removal serialize in the Entry writer
 lane. One atomic frontmatter patch writes `color`, or removes it when unmarked,
 without modifying annotations, organizational tags, reading state, or body. The
 command carries the committed optional color in `StatePatch`: an absent patch
-field leaves color unchanged; an explicitly absent value removes it. Cache sync
-compares color values and emits `bookmark:changed` for assignment, removal, and
+field leaves color unchanged; an explicitly absent value removes it. The index
+update compares color values and emits `bookmark:changed` for assignment, removal, and
 color-to-color changes. A first or cleared comment also emits it. Recovery
 records again which articles have a comment when the index differs from the
 files. Recovery compares file color with cached color independently of content
-checksums and repairs changes not yet copied to the database when a crash
+checksums and applies changes not yet copied to the database when a crash
 occurred without recomputing unchanged content embeddings. Queued vector
 completion preserves cached color, reading state, and favorite state rather than
 restoring the older state snapshot carried by the embedding job.
@@ -343,7 +343,7 @@ library version after schema conversion, reconciliation, and index creation.
 
 Tag registry mutations serialize on the library writer's `tags` lane and
 atomically replace `tags.yaml`. Article label changes remain in Entry lanes.
-Recovery discovers definitions before indexing assignments and detects tag assignment differences independently of content checksums; unchanged vectors survive repair.
+Recovery discovers definitions before indexing assignments and detects tag assignment differences independently of content checksums; unchanged vectors survive reconciliation.
 Queued vector completion preserves the row's current tag IDs.
 
 The 0.14 CLI upgrade persists definitions before each batch of cache assignments.
@@ -375,7 +375,7 @@ indexing work and UI events are submitted. Unlike ordinary document upserts,
 this narrowly owned lossless patch retains all other frontmatter bytes, including
 unsupported fields; it does not interpret them. A crash in that gap leaves the source
 assignment saved; recovery compares annotation tag IDs independently of content
-checksums and repairs the cache without re-embedding unchanged content. Delayed
+checksums and reconciles the cache without re-embedding unchanged content. Delayed
 vector jobs change only vectors on matching existing rows.
 
 Rename/merge/delete pending file and index batches hold parent Entry IDs. Source

@@ -189,7 +189,7 @@ impl AppState {
         }
     }
 
-    /// Syncs one batch of saved read statuses and colors, returning when the index
+    /// Updates the index with one batch of saved read statuses and colors, returning when the index
     /// has them or the service has ended.
     pub(crate) async fn update_saved_states(&self, ids: Vec<String>) {
         if !self.document_indexing() {
