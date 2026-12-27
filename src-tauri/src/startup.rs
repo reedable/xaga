@@ -306,9 +306,16 @@ pub(super) fn open_main_window(
 ) -> Result<tauri::WebviewWindow, Box<dyn std::error::Error>> {
     // The config's `create: false` lets native policy precede navigation.
     let proxy = ui_network::start(app.handle(), "main")?;
+    let dev_url = app
+        .config()
+        .build
+        .dev_url
+        .clone()
+        .filter(|_| tauri::is_dev());
     let builder = ui_network::configure_main_window(
         WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
-            .initialization_script(theme_bootstrap_script(theme, xaga_colors)),
+            .initialization_script(theme_bootstrap_script(theme, xaga_colors))
+            .on_navigation(move |url| ui_network::is_app_page(url, dev_url.as_ref())),
         proxy.port,
         persist_view,
     )?;
