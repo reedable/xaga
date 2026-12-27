@@ -98,6 +98,16 @@ test("the top level stays within reach while dragging out of a long list", async
   );
   const folder = row.locator("xpath=ancestor::*[@data-favorite-group][1]");
   await expect(folder).toHaveCount(1);
+  // With only folders at the top level, no row there can take the drop.
+  const topLevel = page.locator(
+    '[data-testid="sidebar-favorites-list"] [draggable="true"]:not([draggable="true"] [draggable="true"])'
+  );
+  expect(
+    await topLevel.evaluateAll((nodes) =>
+      nodes.every((node) => node.hasAttribute("data-favorite-group"))
+    )
+  ).toBe(true);
+  expect(await topLevel.count()).toBeGreaterThan(0);
   await row.scrollIntoViewIfNeeded();
   await row.hover();
   await page.mouse.down();
