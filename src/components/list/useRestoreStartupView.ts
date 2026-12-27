@@ -8,52 +8,11 @@ import { useIndexStatus } from "../../providers/IndexStatusContext";
 import useRouter from "../../hooks/useRouter";
 import { usePlatform } from "../../platform/Platform";
 import { useNavigationState } from "../../providers/NavigationContext";
-import { historyPeriodFromId } from "../../readingHistory";
-import { ALL_ENTITIES, IMPORTED, TRASH } from "../../Shortcuts";
-import type { NavigationState } from "../../types";
-import { readStartupView, type StartupCollection } from "./startupViewSnapshot";
+import { readStartupView, startupRoute } from "./startupViewSnapshot";
 
 export type StartupView = NonNullable<
   Awaited<ReturnType<typeof readStartupView>>
 >;
-
-function collectionState(collection: StartupCollection): NavigationState {
-  switch (collection.kind) {
-    case "all":
-      return { shortcutId: ALL_ENTITIES.id };
-    case "imported":
-      return { shortcutId: IMPORTED.id };
-    case "trash":
-      return { shortcutId: TRASH.id };
-    case "article":
-      return { articleScopeId: collection.id };
-    case "feed":
-      return { feedId: collection.id };
-    case "topic":
-      return { topicId: collection.id };
-    case "site":
-      return { siteHostname: collection.id };
-    case "smartFolder":
-      return { smartFolderId: collection.id };
-    case "history":
-      return { historyPeriod: historyPeriodFromId(collection.id) };
-    case "tags":
-      return { tagIds: collection.ids };
-  }
-}
-
-function scopeKey(state: NavigationState) {
-  return JSON.stringify([
-    state.shortcutId,
-    state.articleScopeId,
-    state.feedId,
-    state.topicId,
-    state.siteHostname,
-    state.smartFolderId,
-    state.historyPeriod,
-    state.tagIds,
-  ]);
-}
 
 export function useRestoreStartupView(
   setFilter: (filter: CollectionFilter) => void,
@@ -93,11 +52,14 @@ export function useRestoreStartupView(
           current.current.search
         )
           return;
-        const collection = collectionState(snapshot.collection);
-        current.current.selectCollectionState(collection);
+        const { route } = snapshot;
+        current.current.selectCollectionState({
+          ...route,
+          savedArticleOnly: route.entryId ? true : undefined,
+        });
         if (isCollectionFilter(snapshot.filter)) setFilter(snapshot.filter);
         if (snapshot.libraryFilter) setLibraryFilter(snapshot.libraryFilter);
-        setRestored({ snapshot, scope: scopeKey(collection) });
+        setRestored({ snapshot, scope: JSON.stringify(startupRoute(route)) });
       } catch {
         // This session can browse when the live list becomes available.
       }
@@ -107,7 +69,10 @@ export function useRestoreStartupView(
     };
   }, [platform, setFilter, setLibraryFilter, index]);
 
-  if (restored && (index === "off" || restored.scope !== scopeKey(state))) {
+  if (
+    restored &&
+    (index === "off" || restored.scope !== JSON.stringify(startupRoute(state)))
+  ) {
     setRestored(undefined);
     return undefined;
   }

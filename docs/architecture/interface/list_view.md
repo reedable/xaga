@@ -20,7 +20,7 @@ in the reading pane can therefore be absent from the filtered list, including
 when opening it previously marked it read. Tag-selection history and the existing
 library filter are independent of this reading-state filter.
 
-Selecting a Feed, Topic, Site, or All Items changes the current
+Selecting any Collection changes the current
 browsing view in `NavigationProvider` component state. It neither pushes nor
 replaces a history entry. The existing article history, including any Forward
 destinations, remains untouched while browsing collections.
@@ -35,7 +35,34 @@ at that moment. That collection is a snapshot belonging to the article history
 entry; later collection browsing does not alter it. Back/Forward restores those
 saved article and collection selections, discarding the temporary browsing
 selection. Article favorites open an article and therefore still push an article
-selection. Tag-selection history retains its existing behavior.
+selection. Browsing several Tags together, or none, also pushes a history entry.
+
+## Opening a Collection
+
+`collectionId` in route state records the open
+[Collection](../library/organization_model.md#collections-and-identity), whatever its
+kind. A route without one lists All Items. An optional `isFavorite` qualifies it: when
+true, the open Collection is the one in Favorites, not the one in its own list, such as
+Feeds. When an article itself is opened from Favorites, the route has no `collectionId`,
+and `isFavorite` qualifies `entryId` in the same way. Saved Back/Forward destinations and
+the saved startup view record the same fields.
+
+`useOpenCollection` finds what the route opens, in this order:
+
+1. In Favorites, if `isFavorite` is true.
+2. In its own place in the sidebar. A Smart Folder's own place is Favorites. An article
+   has none.
+3. If it is in neither, Xaga opens All Items. An article stays open for reading.
+
+The third step waits until every list that could hold the Collection has loaded, and the
+header shows **Loading…** meanwhile. If one cannot be read, Xaga keeps waiting, because
+the Collection is not known to be missing. The order applies to an open Collection too: one that is
+deleted, or a Site that loses its last article, gives way to All Items. The
+sidebar sections that indexing off hides hold nothing, so their Collections give way too.
+
+The sidebar and the header's selector highlight only the place where this order finds
+the Collection. A Feed opened from Favorites is highlighted there and not also in Feeds.
+Removing it from Favorites keeps it open and highlights it in Feeds.
 
 When an article is opened from a Feed's ListView, the history entry records that
 Feed's ID as the opening context. The reader resolves the current saved Feed
@@ -67,7 +94,9 @@ list unchanged. Clicking an entity and subsequent article rendering or metadata
 updates do not trigger list scrolling. Up/Down navigation retains its existing
 scroll-and-focus behavior.
 
-Removing a favorite does not close or clear the list opened through it.
+Removing a favorite does not close or clear the list opened through it. The exceptions
+are a Smart Folder, which is deleted with its favorite, and a Site without articles,
+which has no other place.
 
 These are expected Xaga interactions to preserve when changing list loading,
 state-event handling, or navigation. They do not specify behavior for deletion
@@ -194,11 +223,11 @@ Relevant code: `src/components/list/EntityList.tsx`,
 ## Tag browsing
 
 The Tags sidebar section and the Tags options in the existing selectable header
-share the route's selected tag IDs. A sidebar tag row selects one tag: choosing
-it replaces the route's selected tags, and choosing the selected row keeps it
+share the route's selected tags. One Tag is a Collection, opened by its `collectionId`
+like any other. `tagIds` holds several Tags browsed together, or none. A sidebar tag row
+opens one tag, and choosing the selected row keeps it
 selected. The sidebar row is a collection row like a Feed's, with `aria-current`
-and no checkbox. The header keeps its multi-select options, and a route can hold
-several tags. Multiple selections intersect: each article or annotation
+and no checkbox. The header keeps its multi-select options, so choosing a second tag there browses both. Multiple selections intersect: each article or annotation
 must directly carry every selected identity. Parent and annotation assignments
 are never combined. An empty selection in Tags browsing has the same mixed
 Entry/Annotation membership as All Items under the current filters.
@@ -217,13 +246,15 @@ activation; the header uses MUI's keyboard-operable multi-select options.
 Browsing is available read-only.
 
 Labels come from the current library registry. Renaming a definition updates its
-label without changing the selected identity or reloading list membership. A
-selected definition that is absent from a registry refresh displays “Unavailable Tag” and remains
+label without changing the selected identity or reloading list membership. When several
+tags are selected, one that is absent from a registry refresh displays “Unavailable Tag” and remains
 deselectable; it is never displayed as an internal ID or silently converted to
-an empty selection. A new query with an unavailable selection returns no rows.
+an empty selection. A new query with an unavailable selection returns no rows. A single
+open Tag that is absent gives way to All Items, as any other Collection does.
 Definition snapshots are session UI state, not a persisted name cache. The
-explicit Delete action removes the selected ID while retaining the current list
-and reading pane selection. A pending query for the previous selection is discarded. The next explicit
+explicit Delete action removes the ID from several selected tags while retaining the
+current list and reading pane selection. Deleting the only open Tag opens All Items and
+keeps the reading pane selection. A pending query for the previous selection is discarded. The next explicit
 navigation, filter change, or refresh queries the remaining set, or all items
 under the existing filters when it is empty. See the [deletion selection
 contract](../library/organization_model.md#delete).
@@ -246,8 +277,7 @@ See [Tag query API](../library/tags.md#tag-query-api) and
 ### Tag favorites
 
 Opening a tag favorite, from the sidebar, the selectable header, or the native
-menu, opens Tags browsing with only that tag selected, as choosing its sidebar
-row does. It uses the typed target identity and existing navigation behavior. A
+menu, opens the same Collection as choosing the tag's sidebar row does. A
 favorite whose tag is retired stays as a
 "Favorite Unavailable" row until the user removes it. See
 [Tag favorites](../library/favorites.md#tag-favorites-025).
@@ -275,12 +305,13 @@ access](../runtime/index_access.md#what-the-ui-shows) describes each state.
 
 ## Article favorites
 
-An article favorite sets which Article and its Annotations the list contains,
-separately from the currently selected article or annotation (`articleScopeId`
-versus `entryId`/`annotationId`). The list contains the article
+Opening an article from Favorites opens it for reading and lists the article and its
+Annotations (`isFavorite` with `entryId`). The list contains the article
 first, then its annotations in passage order. Selecting an annotation opens its
 parent article and scrolls to that annotation without changing the list target.
+Opening another article, from Related or Search for example, switches the list to All Items.
 Removing a favorite or changing reading state preserves the open list and reading context.
+Returning later, with Back, to an article that is no longer a favorite opens it beside All Items.
 
 Passage ordering resolves stored text segments and their zero-based occurrences
 against the rendered full body (or summary only when the body is absent), using the
@@ -320,8 +351,9 @@ an Error state in place of rows. A folder also shows it while one of its Tags is
 being deleted, or when `smart-folders.json` was edited to name an unknown Tag. A
 folder whose Tag is being merged stays available, by the
 [selection rule](../library/tags.md#tag-query-api) that Tag browsing uses. The reading pane keeps its item. Removing the open folder lists
-All Items and keeps the reading pane's item. Back and Forward skip history entries
-saved with a deleted folder.
+All Items and keeps the reading pane's item. Back and Forward return to the Smart Folder
+that an article was opened from. If it has been deleted, they open the article beside All
+Items.
 
 ## Reading History Collections
 
@@ -408,7 +440,7 @@ name keep independent snapshots. Switching libraries restarts the
 app. A snapshot belongs to the platform and list query that supplied its rows.
 
 Each snapshot replaces the previous one for that library. It contains the
-collection, effective filters and Topic sort, selected article and annotation
+[route's Collection](#opening-a-collection), effective filters and Topic sort, selected article and annotation
 IDs, and the first rendered row's identity as the scroll anchor. It keeps up to
 100 ordered rows from the rendered range. Row summaries contain list display
 fields and the parent article ID for annotations. Titles are capped at 1,024
@@ -431,7 +463,8 @@ list shows **Initializing list…**. **Read-only** takes precedence over
 
 Saved rows open the current stored article by ID. An unavailable file is
 reported in the reading pane. Saved row activation does not fall back to
-loading the publisher URL.
+loading the publisher URL. Restoring the list of a favorite article also opens the
+article, in the same way.
 
 When the live query settles, Xaga compares the saved viewport with the fresh
 list for the same collection, filters, and effective sort. It locates the

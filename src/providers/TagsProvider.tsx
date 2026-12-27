@@ -20,8 +20,11 @@ export function TagsProvider({
   const { pushError } = useErrorSink();
   const reportError = useIndexReadErrors();
   const { state, replaceTagSelection } = useRouter();
-  const selection = JSON.stringify(state.tagIds ?? []);
   const [tags, setTags] = useState<Tag[]>([]);
+  const selection = JSON.stringify(
+    state.tagIds ??
+      tags.filter(({ id }) => id === state.collectionId).map(({ id }) => id)
+  );
   const [renaming, setRenaming] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<string[]>([]);
   const [merging, setMerging] = useState<TagMerge[]>([]);
@@ -115,13 +118,20 @@ export function TagsProvider({
   }, [enabled, platform, reportError, selection]);
 
   useEffect(() => {
-    if (state.tagIds) {
-      const ids = resolveMergedTagIds(state.tagIds, mergeHistory).filter(
+    const open =
+      state.tagIds ?? (state.collectionId ? [state.collectionId] : []);
+    void replaceTagSelection(
+      resolveMergedTagIds(open, mergeHistory).filter(
         (id) => !deletedIds.includes(id)
-      );
-      void replaceTagSelection(ids);
-    }
-  }, [deletedIds, mergeHistory, state.tagIds, replaceTagSelection]);
+      )
+    );
+  }, [
+    deletedIds,
+    mergeHistory,
+    state.tagIds,
+    state.collectionId,
+    replaceTagSelection,
+  ]);
 
   const unreadCount =
     enabled && count?.selection === selection ? count.value : null;

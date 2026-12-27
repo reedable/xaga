@@ -1,6 +1,7 @@
 import { TagIcon } from "../collectionIcons";
 import { Typography } from "@mui/material";
 import type { Tag } from "../../domain";
+import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import { useTags } from "../../providers/TagsContext";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
@@ -21,7 +22,7 @@ export default function TagList({
   isExpanded: boolean;
   onClickHeader: () => void;
 }) {
-  const { state, selectTags } = useRouter();
+  const { state, selectCollection } = useRouter();
   const {
     tags: definitions,
     hasLoaded,
@@ -29,6 +30,7 @@ export default function TagList({
     deleting = [],
     merging = [],
   } = useTags();
+  const { listedId } = useOpenCollection();
   const selected = state.tagIds ?? [];
   const { countKind } = useCollectionFilter();
   const tagCounts = useTagCounts();
@@ -71,7 +73,7 @@ export default function TagList({
             testId="tag-row"
             collection={counted}
             icon={TagIcon}
-            selected={selected.includes(tag.id)}
+            selected={listedId === tag.id || selected.includes(tag.id)}
             status={
               deleting.includes(tag.id)
                 ? "Deleting…"
@@ -82,7 +84,7 @@ export default function TagList({
                     : undefined
             }
             // Choosing a tag replaces the selection; choosing it again keeps it.
-            onSelectCollection={() => selectTags([tag.id])}
+            onSelectCollection={() => selectCollection(tag)}
             renderSecondaryAction={() => <RowCount collection={counted} />}
           />
         );

@@ -818,24 +818,6 @@
       "refererAllowed": false
     }
   ],
-  "historyPeriod": [
-    {
-      "type": "today"
-    },
-    {
-      "type": "lastSevenDays"
-    },
-    {
-      "type": "lastThirtyDays"
-    },
-    {
-      "type": "yearToDate"
-    },
-    {
-      "type": "year",
-      "year": 2026
-    }
-  ],
   "htmlReaderPrefs": [
     {
       "fontFamily": "serif",
@@ -1154,22 +1136,15 @@
       "index": 2,
       "route": {
         "annotationId": "id",
-        "articleScopeId": "id",
         "articleView": "reader",
+        "collectionId": "id",
         "entryId": "id",
-        "feedId": "id",
-        "historyPeriod": {
-          "type": "year",
-          "year": 2026
-        },
+        "isFavorite": true,
         "openedFromHistory": true,
         "openingFeedId": "id",
-        "shortcutId": "id",
-        "siteHostname": "id",
         "tagIds": [
           "id"
-        ],
-        "topicId": "id"
+        ]
       },
       "url": "https://example.com/"
     },
@@ -1177,17 +1152,13 @@
       "index": 1,
       "route": {
         "annotationId": null,
-        "articleScopeId": null,
         "articleView": null,
+        "collectionId": null,
         "entryId": "id",
-        "feedId": null,
-        "historyPeriod": null,
+        "isFavorite": null,
         "openedFromHistory": false,
         "openingFeedId": null,
-        "shortcutId": null,
-        "siteHostname": null,
-        "tagIds": null,
-        "topicId": null
+        "tagIds": null
       },
       "url": null
     }

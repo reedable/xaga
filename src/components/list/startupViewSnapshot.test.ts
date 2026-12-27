@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { getViewState, setViewState } from "../../storage/viewState";
+import { ALL_ENTITIES, IMPORTED } from "../../collections";
 import {
   matchesStartupViewport,
   readStartupView,
@@ -15,7 +16,7 @@ vi.mock("../../storage/viewState", () => ({
 const first = "/private/first/Library";
 const second = "/private/second/Library";
 const snapshot = {
-  collection: { kind: "all" as const },
+  route: { collectionId: ALL_ENTITIES.id },
   filter: "all" as const,
   rows: [],
 };
@@ -112,12 +113,12 @@ it("restores Imported with the date of each import", async () => {
   };
   await saveStartupView(first, {
     ...snapshot,
-    collection: { kind: "imported" },
+    route: { collectionId: IMPORTED.id },
     anchor: row.id,
     rows: [row],
   });
   expect(await readStartupView(first)).toMatchObject({
-    collection: { kind: "imported" },
+    route: { collectionId: IMPORTED.id },
     rows: [row],
   });
 });

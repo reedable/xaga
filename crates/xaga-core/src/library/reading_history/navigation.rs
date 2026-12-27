@@ -14,21 +14,83 @@ use crate::{persistence::entries::is_safe_id, types::ArticleView};
 /// Identities sufficient to reopen an eligible route from saved local content.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", from = "SavedRoute")]
 pub struct HistoryDestination {
     entry_id: Option<String>,
     annotation_id: Option<String>,
     opening_feed_id: Option<String>,
+    /// The open Collection.
+    collection_id: Option<String>,
+    /// Qualifies `collection_id`, or `entry_id` without one: the one in Favorites.
+    is_favorite: Option<bool>,
+    /// Several Tags browsed together.
+    tag_ids: Option<Vec<String>>,
+    /// Absent in records saved before 0.31; readers use the current default.
+    article_view: Option<ArticleView>,
+    opened_from_history: bool,
+}
+
+/// A record as any version saved it. Before 0.34 each sort of Collection had its own field.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SavedRoute {
+    entry_id: Option<String>,
+    annotation_id: Option<String>,
+    opening_feed_id: Option<String>,
+    collection_id: Option<String>,
+    is_favorite: Option<bool>,
+    tag_ids: Option<Vec<String>>,
+    article_view: Option<ArticleView>,
+    opened_from_history: bool,
     article_scope_id: Option<String>,
     feed_id: Option<String>,
     topic_id: Option<String>,
     site_hostname: Option<String>,
     shortcut_id: Option<String>,
-    tag_ids: Option<Vec<String>>,
     history_period: Option<HistoryPeriod>,
-    /// Absent in records saved before 0.31; readers use the current default.
-    article_view: Option<ArticleView>,
-    opened_from_history: bool,
+}
+
+impl From<SavedRoute> for HistoryDestination {
+    fn from(saved: SavedRoute) -> Self {
+        let mut tag_ids = saved.tag_ids;
+        let one_tag = tag_ids
+            .take_if(|ids| ids.len() == 1)
+            .and_then(|mut ids| ids.pop());
+        // An article opened from Favorites had itself as its scope.
+        let favorite_article =
+            saved.article_scope_id.is_some() && saved.article_scope_id == saved.entry_id;
+        // The order in which earlier versions looked for the open Collection.
+        let collection_id = saved
+            .collection_id
+            .or_else(|| {
+                saved
+                    .history_period
+                    .map(|period| format!("history:{}", period.id()))
+            })
+            .or(one_tag)
+            .or_else(|| {
+                if saved.article_scope_id.is_some() || tag_ids.is_some() {
+                    return None;
+                }
+                saved
+                    .feed_id
+                    .or(saved.topic_id)
+                    .or(saved.site_hostname)
+                    .or(saved.shortcut_id)
+            });
+        Self {
+            is_favorite: saved
+                .is_favorite
+                .or((favorite_article && collection_id.is_none()).then_some(true)),
+            entry_id: saved.entry_id,
+            annotation_id: saved.annotation_id,
+            opening_feed_id: saved.opening_feed_id,
+            collection_id,
+            tag_ids,
+            article_view: saved.article_view,
+            opened_from_history: saved.opened_from_history,
+        }
+    }
 }
 
 impl HistoryDestination {
@@ -38,17 +100,14 @@ impl HistoryDestination {
             &self.entry_id,
             &self.annotation_id,
             &self.opening_feed_id,
-            &self.article_scope_id,
-            &self.feed_id,
-            &self.topic_id,
-            &self.shortcut_id,
+            &self.collection_id,
         ]
         .into_iter()
         .flatten()
         .any(|id| !valid(id))
             || self.tag_ids.iter().flatten().any(|id| !valid(id))
             || (self.annotation_id.is_some() && self.entry_id.is_none())
-            || (self.entry_id.is_none() && self.tag_ids.is_none())
+            || (self.entry_id.is_none() && self.tag_ids.is_none() && self.collection_id.is_none())
         {
             return Err(io::Error::from(ErrorKind::InvalidData));
         }
@@ -128,13 +187,9 @@ impl SavedDestination {
             entry_id: text(),
             annotation_id: text(),
             opening_feed_id: text(),
-            article_scope_id: text(),
-            feed_id: text(),
-            topic_id: text(),
-            site_hostname: text(),
-            shortcut_id: text(),
+            collection_id: text(),
+            is_favorite: Some(true),
             tag_ids: Some(vec!["id".into()]),
-            history_period: Some(HistoryPeriod::Year { year: 2026 }),
             article_view: Some(ArticleView::Reader),
             opened_from_history: true,
         };
@@ -142,13 +197,9 @@ impl SavedDestination {
             entry_id: text(),
             annotation_id: None,
             opening_feed_id: None,
-            article_scope_id: None,
-            feed_id: None,
-            topic_id: None,
-            site_hostname: None,
-            shortcut_id: None,
+            collection_id: None,
+            is_favorite: None,
             tag_ids: None,
-            history_period: None,
             article_view: None,
             opened_from_history: false,
         };
@@ -432,24 +483,17 @@ pub async fn find_destination(
         } else {
             None
         };
-        if let Some(id) = &route.feed_id
+        if let Some(id) = &route.opening_feed_id
             && !crate::library::feed_path(library, id).is_file()
         {
-            route.feed_id = None;
             route.opening_feed_id = None;
         }
-        if let Some(id) = &route.topic_id
-            && !crate::library::topic_path(library, id).is_file()
-        {
-            route.topic_id = None;
-        }
+        // The UI resolves the Collection, and lists All Items when it is gone.
         if !indexing {
-            if route.entry_id.is_none() && route.tag_ids.is_some() {
+            if route.entry_id.is_none() {
                 continue;
             }
             route.tag_ids = None;
-            route.topic_id = None;
-            route.site_hostname = None;
         }
         return Ok(Some(SavedDestination { index, route, url }));
     }
@@ -534,7 +578,7 @@ mod tests {
 
     fn selected_tag(tag: &str) -> HistoryDestination {
         serde_json::from_value(serde_json::json!({
-            "tagIds": [tag], "openedFromHistory": false,
+            "collectionId": tag, "openedFromHistory": false,
         }))
         .unwrap()
     }
@@ -561,8 +605,12 @@ mod tests {
         assert!(!journal.exists());
         assert_eq!(read_position(library).unwrap().current, 1);
         assert_eq!(
-            read_route(library, 1).unwrap().unwrap().tag_ids.unwrap(),
-            ["A"]
+            read_route(library, 1)
+                .unwrap()
+                .unwrap()
+                .collection_id
+                .unwrap(),
+            "A"
         );
     }
 
@@ -586,6 +634,78 @@ mod tests {
         assert_eq!(
             read_route(library, 1).unwrap().unwrap().article_view,
             Some(ArticleView::Reader)
+        );
+    }
+
+    #[test]
+    fn records_saved_before_collection_id_open_the_same_collection() {
+        let entry = "0123456789ab";
+        let cases = [
+            (serde_json::json!({"feedId": "feed"}), Some("feed"), None),
+            (serde_json::json!({"topicId": "topic"}), Some("topic"), None),
+            (
+                serde_json::json!({"siteHostname": "example.com"}),
+                Some("example.com"),
+                None,
+            ),
+            (
+                serde_json::json!({"shortcutId": "__TRASH__", "feedId": null}),
+                Some("__TRASH__"),
+                None,
+            ),
+            (
+                serde_json::json!({"historyPeriod": {"type": "lastSevenDays"}}),
+                Some("history:lastSevenDays"),
+                None,
+            ),
+            (
+                serde_json::json!({"historyPeriod": {"type": "year", "year": 2025}}),
+                Some("history:2025"),
+                None,
+            ),
+            (serde_json::json!({"tagIds": ["tag"]}), Some("tag"), None),
+            (serde_json::json!({"tagIds": ["a", "b"]}), None, None),
+            // The article itself was opened from Favorites.
+            (
+                serde_json::json!({"articleScopeId": entry}),
+                None,
+                Some(true),
+            ),
+            // Another article was opened while a favorite article was listed.
+            (serde_json::json!({"articleScopeId": "other"}), None, None),
+        ];
+        for (mut record, collection_id, is_favorite) in cases {
+            record["entryId"] = entry.into();
+            record["openedFromHistory"] = false.into();
+            let route: HistoryDestination = serde_json::from_value(record.clone()).unwrap();
+            route.validate().unwrap();
+            assert_eq!(route.collection_id.as_deref(), collection_id, "{record}");
+            assert_eq!(route.is_favorite, is_favorite, "{record}");
+            assert_eq!(
+                route.tag_ids.is_some(),
+                record["tagIds"].as_array().is_some_and(|ids| ids.len() > 1)
+            );
+
+            let saved = serde_json::to_value(&route).unwrap();
+            for old in [
+                "feedId",
+                "topicId",
+                "siteHostname",
+                "shortcutId",
+                "historyPeriod",
+                "articleScopeId",
+            ] {
+                assert!(saved.get(old).is_none(), "{old} is still written");
+            }
+            let again: HistoryDestination = serde_json::from_value(saved).unwrap();
+            assert_eq!(again.collection_id.as_deref(), collection_id);
+            assert_eq!(again.is_favorite, is_favorite);
+        }
+        assert!(
+            serde_json::from_value::<HistoryDestination>(serde_json::json!({
+                "entryId": entry, "openedFromHistory": false, "unknown": true,
+            }))
+            .is_err()
         );
     }
 
@@ -623,8 +743,8 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(back.route.tag_ids.unwrap(), ["A"]);
-        assert_eq!(forward.route.tag_ids.unwrap(), ["C"]);
+        assert_eq!(back.route.collection_id.unwrap(), "A");
+        assert_eq!(forward.route.collection_id.unwrap(), "C");
         writer
             .edit_history_navigation(NavigationEdit::Save {
                 destination: selected_tag("D"),
@@ -634,7 +754,7 @@ mod tests {
             .await
             .unwrap();
         let d = find_destination(library, 2, true).await.unwrap().unwrap();
-        assert_eq!(d.route.tag_ids.unwrap(), ["D"]);
+        assert_eq!(d.route.collection_id.unwrap(), "D");
         writer.clear_reading_history().await.unwrap();
         assert_eq!(read_position(library).unwrap().current, 0);
         assert!(

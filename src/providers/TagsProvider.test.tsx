@@ -71,7 +71,7 @@ it("reads definitions from the registry and discards old intersection counts aft
   await act(async () =>
     root.render(
       <MemoryRouter
-        initialEntries={[{ pathname: "/", state: { tagIds: ["a"] } }]}
+        initialEntries={[{ pathname: "/", state: { collectionId: "a" } }]}
       >
         <TagsProvider>
           <Host />
@@ -144,7 +144,8 @@ it("retains deletion selection updates even when completion arrives before rende
       merging: [],
     });
   });
-  expect(router.state.tagIds).toEqual(["b"]);
+  expect(router.state).toMatchObject({ collectionId: "b" });
+  expect(router.state.tagIds).toBeUndefined();
   expect(router.state.entryId).toBe("article");
 });
 
@@ -196,7 +197,8 @@ it("preserves the reader and redirects both selected participants through succes
       merging: [],
     });
   });
-  expect(router.state.tagIds).toEqual(["a"]);
+  expect(router.state.collectionId).toBe("a");
+  expect(router.state.tagIds).toBeUndefined();
   expect(router.state.entryId).toBe("article");
   expect(router.state.tagSelectionRevision).toBeDefined();
   await act(async () =>
@@ -214,6 +216,6 @@ it("preserves the reader and redirects both selected participants through succes
       ],
     })
   );
-  expect(router.state.tagIds).toEqual(["c"]);
+  expect(router.state.collectionId).toBe("c");
   expect(router.state.entryId).toBe("article");
 });

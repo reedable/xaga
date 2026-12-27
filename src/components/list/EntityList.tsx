@@ -48,10 +48,10 @@ import {
   type ListRange,
   type VirtuosoHandle,
 } from "react-virtuoso";
-import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { useLocation, useNavigationType } from "react-router-dom";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import useRouter from "../../hooks/useRouter";
-import { IMPORTED, SHORTCUTS, TRASH } from "../../Shortcuts";
+import { IMPORTED, TRASH } from "../../collections";
 import {
   isEntry,
   isFeed,
@@ -132,26 +132,13 @@ export function EntityList({
     selectEntity,
     selectSavedArticle,
     selectCollection,
-    selectShortcut,
-    selectNavigationTarget,
-    selectArticleScope,
+    selectFavorite,
     replaceAnnotationSelection,
     state,
     selectTags,
-    leaveSmartFolder,
-    selectHistoryPeriod,
+    leaveCollection,
   } = useRouter();
-  const navigate = useNavigate();
   const smartFolders = useSmartFolders();
-  const { smartFolderId } = state;
-  const removedFolder = (id: string | undefined) =>
-    !!id &&
-    smartFolders.hasLoaded &&
-    !smartFolders.folders.some((folder) => folder.id === id);
-  const openFolderRemoved = removedFolder(smartFolderId);
-  useEffect(() => {
-    if (openFolderRemoved) leaveSmartFolder();
-  }, [openFolderRemoved, leaveSmartFolder]);
   const [headerOpen, setHeaderOpen] = useState(false);
   const [trashState, setTrashState] = useState<Record<string, boolean>>({});
   useEffect(() => {
@@ -186,6 +173,26 @@ export function EntityList({
     readOnly,
     replaceAnnotationSelection,
   });
+  // Removing the open article from Favorites keeps its list, so look for it there
+  // only when the user opens or returns to it. `undefined` is not a return.
+  const returnKey =
+    navigationType === "POP"
+      ? location.key
+      : state.localHistoryReplay && state.openingRevision;
+  const kept = useRef<{ articleId: string; returnKey: unknown }>(undefined);
+  const { scopeMissing, listedArticleId, favoriteId } = data;
+  useEffect(() => {
+    if (listedArticleId && favoriteId)
+      kept.current = { articleId: listedArticleId, returnKey };
+    else if (
+      !listedArticleId ||
+      kept.current?.articleId !== listedArticleId ||
+      (returnKey !== undefined && kept.current.returnKey !== returnKey)
+    ) {
+      kept.current = undefined;
+      if (scopeMissing) leaveCollection();
+    }
+  }, [scopeMissing, listedArticleId, favoriteId, returnKey, leaveCollection]);
   const { libraryFilter } = useCollectionFilter();
   const matchesError = useLibraryMatchesError();
   const [dismissedStartupView, dismissStartupView] = useState(false);
@@ -204,7 +211,7 @@ export function EntityList({
       JSON.stringify(libraryFilter) ===
         JSON.stringify(startupView.libraryFilter)) &&
     // Startup keeps Topics on Most recent until the user changes the sort.
-    (startupView.collection.kind !== "topic" || data.topicSort === "timestamp");
+    (!startupView.topicSort || data.topicSort === "timestamp");
 
   if (!dismissedStartupView && startupContextApplied && !startupFiltersMatch)
     dismissStartupView(true);
@@ -213,13 +220,7 @@ export function EntityList({
       ? startupView
       : undefined;
   const { applyStartupResult, snapshotResult: fresh } = data;
-  if (
-    savedView &&
-    fresh?.entities &&
-    !data.libraryPending &&
-    !comparison &&
-    JSON.stringify(fresh.collection) === JSON.stringify(savedView.collection)
-  ) {
+  if (savedView && fresh?.entities && !data.libraryPending && !comparison) {
     setComparison(
       matchesStartupViewport(savedView, data.filterByLibrary(fresh.entities))
         ? { kind: "match" }
@@ -230,11 +231,9 @@ export function EntityList({
   }
 
   const [initializingAtMount] = useState(data.initializing);
-  const startupPending =
-    !data.restoredScopeMissing &&
-    (savedView
-      ? !comparison && (!data.liveRequestSettled || data.loading)
-      : initializingAtMount && !data.liveRequestSettled);
+  const startupPending = savedView
+    ? !comparison && (!data.liveRequestSettled || data.loading)
+    : initializingAtMount && !data.liveRequestSettled;
   const showingStartupView = !!savedView || startupPending;
 
   const applyUpdate = useCallback(() => {
@@ -282,21 +281,13 @@ export function EntityList({
   const {
     tagIds,
     tags,
-    favoriteEntries,
     resolvedFavorites,
-    articleScopeId,
-    feedId,
-    topicId,
-    siteHostname,
     smartFolder,
     folderUnavailable,
     missing,
-    topics,
-    feeds,
     loadingFeeds,
     loading,
     selectedScope,
-    siteOptions,
     entities,
     displayEntities,
     listLoading,
@@ -307,8 +298,9 @@ export function EntityList({
     findVisitedAt,
     findImportedAt,
     findVisitView,
-    historyOptions,
   } = data;
+  // The Feed whose reading preference applies to an article opened from this list.
+  const openingFeedId = isFeed(selectedScope) ? selectedScope.id : undefined;
 
   // Virtuoso only renders on-screen rows, so moving the selection off-screen
   // requires an imperative scroll to bring the target row into view before it
@@ -366,36 +358,21 @@ export function EntityList({
     onEditSite,
   ]);
 
-  const activeFavoriteKey = articleScopeId
-    ? `favorite:entry:${articleScopeId}`
-    : smartFolderId
-      ? `favorite:smart-folder:${smartFolderId}`
-      : feedId
-        ? `favorite:feed:${feedId}`
-        : topicId
-          ? `favorite:topic:${topicId}`
-          : siteHostname
-            ? `favorite:site:${siteHostname}`
-            : undefined;
-  const scopeValues = [
-    articleScopeId ? `article:${articleScopeId}` : selectedScope.id,
-  ];
-  if (
-    activeFavoriteKey &&
-    resolvedFavorites.some(
-      (target) =>
-        `favorite:${favoriteKey(favoriteReference(target))}` ===
-        activeFavoriteKey
-    )
-  ) {
-    scopeValues.push(activeFavoriteKey);
-  }
-  const headerValues =
-    tagIds !== undefined
-      ? tagIds.length
-        ? tagIds.map((id) => `tag:${id}`)
-        : ["tags:all"]
-      : scopeValues;
+  const openFavorite = resolvedFavorites.find(
+    (target) =>
+      target.id === favoriteId && isEntry(target) === !!listedArticleId
+  );
+  const headerValues = openFavorite
+    ? [`favorite:${favoriteKey(favoriteReference(openFavorite))}`]
+    : listedArticleId
+      ? [`article:${listedArticleId}`]
+      : tagIds
+        ? tagIds.length
+          ? tagIds.map((id) => `tag:${id}`)
+          : ["tags:all"]
+        : data.scopeReady
+          ? [selectedScope.id]
+          : [];
   const handleCollectionChange = (event: SelectChangeEvent<string[]>) => {
     const values =
       typeof event.target.value === "string"
@@ -422,30 +399,10 @@ export function EntityList({
       const target = resolvedFavorites.find(
         (target) => `favorite:${favoriteKey(favoriteReference(target))}` === id
       );
-      if (target) selectNavigationTarget(target);
+      if (target) selectFavorite(target);
       return;
     }
-    const article = favoriteEntries.find(
-      (entry) => `article:${entry.id}` === id
-    );
-    if (article) {
-      selectArticleScope(article);
-      return;
-    }
-    const history = historyOptions.find((option) => option.id === id);
-    if (history) {
-      selectHistoryPeriod(history.historyPeriod);
-      return;
-    }
-    const shortcut = SHORTCUTS.find((entity) => entity.id === id);
-    if (shortcut) {
-      selectShortcut(shortcut);
-      return;
-    }
-    const collection = [...topics, ...feeds, ...siteOptions].find(
-      (entity) => entity.id === id
-    );
-    if (collection) selectCollection(collection);
+    if (!id.startsWith("article:")) selectCollection({ id });
   };
 
   const returnFocus = readingPane?.returnFocus;
@@ -499,35 +456,16 @@ export function EntityList({
       e.preventDefault();
       const next = displayEntities[nextIndex];
       if (historyPeriod)
-        selectEntity(next, state.feedId, true, findVisitView(next.id));
-      else selectEntity(next, state.feedId);
+        selectEntity(next, openingFeedId, true, findVisitView(next.id));
+      else selectEntity(next, openingFeedId);
       virtuosoRef.current?.scrollIntoView({
         index: nextIndex,
         behavior: "auto",
         done: () => itemRefs.current.get(next.id)?.focus(),
       });
     },
-    [displayEntities, selectEntity, state.feedId, historyPeriod, findVisitView]
+    [displayEntities, selectEntity, openingFeedId, historyPeriod, findVisitView]
   );
-
-  const historyIndex = useRef(0);
-  const skippedKey = useRef("");
-  const savedFolderRemoved = removedFolder(
-    (location.state as { smartFolderId?: string } | null)?.smartFolderId
-  );
-  useEffect(() => {
-    const index = (window.history.state as { idx?: number } | null)?.idx ?? 0;
-    const direction = index < historyIndex.current ? -1 : 1;
-    historyIndex.current = index;
-    if (
-      navigationType === "POP" &&
-      savedFolderRemoved &&
-      skippedKey.current !== location.key
-    ) {
-      skippedKey.current = location.key;
-      navigate(direction);
-    }
-  }, [location.key, navigationType, savedFolderRemoved, navigate]);
 
   useEffect(() => {
     if (lastLocationKey.current !== location.key) {
@@ -577,9 +515,9 @@ export function EntityList({
         today
       );
     return isDateOrdered({
-      article: !!articleScopeId,
+      article: !!listedArticleId,
       trash: selectedScope.id === TRASH.id,
-      topic: !!topicId || isTopic(selectedScope),
+      topic: isTopic(selectedScope),
       topicSort: data.topicSort,
     })
       ? groupByLocalDay(displayEntities, getEntityDate, today)
@@ -589,9 +527,8 @@ export function EntityList({
     findVisitedAt,
     findImportedAt,
     historyPeriod,
-    articleScopeId,
+    listedArticleId,
     selectedScope,
-    topicId,
     data.topicSort,
     displayEntities,
   ]);
@@ -653,8 +590,8 @@ export function EntityList({
       onKeyDown={handleEntityKeyDown}
       onClick={() =>
         historyPeriod
-          ? selectEntity(entity, state.feedId, true, findVisitView(entity.id))
-          : selectEntity(entity, state.feedId)
+          ? selectEntity(entity, openingFeedId, true, findVisitView(entity.id))
+          : selectEntity(entity, openingFeedId)
       }
     />
   );
@@ -713,9 +650,7 @@ export function EntityList({
               selectSavedArticle(
                 row.articleId,
                 row.kind === "annotation" ? row.id : undefined,
-                savedView.collection.kind === "feed"
-                  ? savedView.collection.id
-                  : undefined,
+                openingFeedId,
                 row.articleView
               )
             }
@@ -768,14 +703,7 @@ export function EntityList({
         </div>
       )}
 
-      {data.restoredScopeMissing && (
-        <div role="status" className={cx(css.List, css.Placeholder)}>
-          This collection is unavailable.
-        </div>
-      )}
-
       {!showingStartupView &&
-        !data.restoredScopeMissing &&
         !folderUnavailable &&
         !loading &&
         entities.length === 0 && (
@@ -787,7 +715,7 @@ export function EntityList({
                   ? "Trash is empty"
                   : selectedScope.id === IMPORTED.id && filter === "all"
                     ? "No imported articles"
-                    : getEmptyMessage(articleScopeId ? "all" : filter)}
+                    : getEmptyMessage(listedArticleId ? "all" : filter)}
               </Typography>
             )}
           </div>
@@ -800,7 +728,7 @@ export function EntityList({
         displayEntities.length === 0 && (
           <div className={cx(css.List, css.Placeholder)}>
             <Typography component="div" variant="body2" color="text.disabled">
-              {getEmptyMessage(articleScopeId ? "all" : filter)}
+              {getEmptyMessage(listedArticleId ? "all" : filter)}
             </Typography>
           </div>
         )}
@@ -865,7 +793,7 @@ export function EntityList({
         />
       )}
 
-      {!showingStartupView && !articleScopeId && (
+      {!showingStartupView && !listedArticleId && (
         <div data-testid="list-footer" className={css.Toolbar}>
           {selectedScope.id === TRASH.id ? (
             <EmptyTrashButton

@@ -250,13 +250,19 @@ unreadCount: number,
  */
 savedCount: number, entities: Array<ListEntity>, topicNames: Record<string, string>, tagNames: Record<string, string>, };
 
-export type HistoryPeriod = { "type": "today" } | { "type": "lastSevenDays" } | { "type": "lastThirtyDays" } | { "type": "yearToDate" } | { "type": "year", 
+export type HistoryDestination = { entryId: string | null, annotationId: string | null, openingFeedId: string | null, 
 /**
- * @format int
+ * The open Collection.
  */
-year: number, };
-
-export type HistoryDestination = { entryId: string | null, annotationId: string | null, openingFeedId: string | null, articleScopeId: string | null, feedId: string | null, topicId: string | null, siteHostname: string | null, shortcutId: string | null, tagIds: Array<string> | null, historyPeriod: HistoryPeriod | null, 
+collectionId: string | null, 
+/**
+ * Qualifies `collection_id`, or `entry_id` without one: the one in Favorites.
+ */
+isFavorite: boolean | null, 
+/**
+ * Several Tags browsed together.
+ */
+tagIds: Array<string> | null, 
 /**
  * Absent in records saved before 0.31; readers use the current default.
  */

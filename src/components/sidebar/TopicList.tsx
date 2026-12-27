@@ -1,6 +1,7 @@
 import { TopicIcon } from "../collectionIcons";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import { type Topic } from "../../types";
 import { sortCollections } from "../../utils/collectionCounts";
@@ -26,17 +27,12 @@ export default function TopicList({
   onClickHeader,
   addActions,
 }: TopicListProps) {
-  const { selectTopic, state } = useRouter();
-  const { topicId } = state;
+  const { selectCollection } = useRouter();
+  const { listedId } = useOpenCollection();
   const { countKind } = useCollectionFilter();
   const sortedTopics = useMemo(
     () => sortCollections(topics, countKind),
     [countKind, topics]
-  );
-
-  const handleSelectTopic = useCallback(
-    (topic: Topic) => selectTopic(topic),
-    [selectTopic]
   );
 
   return (
@@ -59,8 +55,8 @@ export default function TopicList({
             component="div"
             collection={topic}
             icon={TopicIcon}
-            selected={topicId === topic.id}
-            onSelectCollection={handleSelectTopic}
+            selected={listedId === topic.id}
+            onSelectCollection={selectCollection}
             renderSecondaryAction={() => <RowCount collection={topic} />}
           />
         </CollectionContextMenu>

@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "../../test/NavigationRouter";
 import { afterEach, expect, it, vi } from "vitest";
 import useRouter from "../../hooks/useRouter";
-import { TagsContext } from "../../providers/TagsContext";
+import { CollectionProviders } from "../../test/CollectionProviders";
 import { TagCountsContext } from "../../providers/TagCountsContext";
 import TagList from "./TagList";
 vi.mock("react-virtuoso", () => import("../../test/mockVirtuoso"));
@@ -31,7 +31,7 @@ function Host() {
     { id: "b", title: "Work", __kind: "tag" as const },
   ];
   return (
-    <TagsContext.Provider value={{ tags, hasLoaded: true, unreadCount: 3 }}>
+    <CollectionProviders lists={{ tags }}>
       <TagCountsContext.Provider
         value={
           new Map([
@@ -42,7 +42,7 @@ function Host() {
       >
         <TagList tags={tags} isExpanded onClickHeader={() => {}} />
       </TagCountsContext.Provider>
-    </TagsContext.Provider>
+    </CollectionProviders>
   );
 }
 afterEach(async () => {
@@ -57,7 +57,15 @@ async function mount(selected: string[]) {
   await act(async () =>
     root.render(
       <MemoryRouter
-        initialEntries={[{ pathname: "/", state: { tagIds: selected } }]}
+        initialEntries={[
+          {
+            pathname: "/",
+            state:
+              selected.length === 1
+                ? { collectionId: selected[0] }
+                : { tagIds: selected },
+          },
+        ]}
       >
         <Host />
       </MemoryRouter>
@@ -74,20 +82,20 @@ it("selects one tag at a time and shows it as the current collection", async () 
   expect(rows()[0].getAttribute("aria-current")).toBe("true");
   expect(rows()[1].getAttribute("aria-current")).toBeNull();
   await act(async () => rows()[1].click());
-  expect(router.state.tagIds).toEqual(["b"]);
+  expect(router.state).toEqual({ collectionId: "b" });
   expect(rows()[1].getAttribute("aria-current")).toBe("true");
   expect(rows()[0].getAttribute("aria-current")).toBeNull();
 });
 it("keeps the selected tag selected when it is clicked again", async () => {
   await mount(["a"]);
   await act(async () => rows()[0].click());
-  expect(router.state.tagIds).toEqual(["a"]);
+  expect(router.state).toEqual({ collectionId: "a" });
   expect(rows()[0].getAttribute("aria-current")).toBe("true");
 });
 it("replaces a route that already holds several tags with the clicked tag", async () => {
   await mount(["a", "b"]);
   await act(async () => rows()[1].click());
-  expect(router.state.tagIds).toEqual(["b"]);
+  expect(router.state).toEqual({ collectionId: "b" });
 });
 it("selects a tag from the keyboard", async () => {
   await mount([]);
@@ -97,7 +105,7 @@ it("selects a tag from the keyboard", async () => {
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
     );
   });
-  expect(router.state.tagIds).toEqual(["b"]);
+  expect(router.state).toEqual({ collectionId: "b" });
 });
 it.each([
   [null, ["Research", "Work"]],

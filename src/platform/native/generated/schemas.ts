@@ -318,30 +318,13 @@ export const smartFolderEvaluationSchema = z.object({
     tagNames: z.record(z.string(), z.string())
 });
 
-export const historyPeriodSchema = z.union([z.object({
-        "type": z.literal("today")
-    }), z.object({
-        "type": z.literal("lastSevenDays")
-    }), z.object({
-        "type": z.literal("lastThirtyDays")
-    }), z.object({
-        "type": z.literal("yearToDate")
-    }), z.object({
-        "type": z.literal("year"),
-        year: z.int()
-    })]);
-
 export const historyDestinationSchema = z.object({
     entryId: z.string().nullable(),
     annotationId: z.string().nullable(),
     openingFeedId: z.string().nullable(),
-    articleScopeId: z.string().nullable(),
-    feedId: z.string().nullable(),
-    topicId: z.string().nullable(),
-    siteHostname: z.string().nullable(),
-    shortcutId: z.string().nullable(),
+    collectionId: z.string().nullable(),
+    isFavorite: z.boolean().nullable(),
     tagIds: z.array(z.string()).nullable(),
-    historyPeriod: historyPeriodSchema.nullable(),
     articleView: articleViewSchema.nullable(),
     openedFromHistory: z.boolean()
 });

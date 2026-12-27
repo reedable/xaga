@@ -20,7 +20,7 @@ use xaga_core::favorites::{
     FavoriteEdit, FavoriteNode, FavoriteNodeRef, FavoriteTarget, Favorites,
 };
 use xaga_core::library::reading_history::{
-    HistoryPeriod, VisitTime, VisitedEntry,
+    VisitTime, VisitedEntry,
     navigation::{HistoryDestination, NavigationPosition, NavigationResult, SavedDestination},
 };
 use xaga_core::library::{
@@ -113,7 +113,6 @@ fn types() -> String {
         FavoriteEdit,
         SmartFolder,
         Evaluation,
-        HistoryPeriod,
         HistoryDestination,
         SavedDestination,
         NavigationPosition,
@@ -402,13 +401,6 @@ fn samples() -> String {
             })),
         ],
         "smartFolderEvaluation": [Evaluation::sample(vec![entry().into(), list_annotation()])],
-        "historyPeriod": [
-            HistoryPeriod::Today,
-            HistoryPeriod::LastSevenDays,
-            HistoryPeriod::LastThirtyDays,
-            HistoryPeriod::YearToDate,
-            HistoryPeriod::Year { year: 2026 },
-        ],
         "navigationPosition": [NavigationPosition::default()],
         "navigationResult": NavigationResult::samples(),
         "savedHistoryDestination": SavedDestination::samples(),
