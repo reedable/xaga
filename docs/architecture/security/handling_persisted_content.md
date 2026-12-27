@@ -23,15 +23,16 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
 
 - **Rendered output is sanitized with DOMPurify at render.** `markdownToHtml` (`markdownPipeline.ts`) parses embedded HTML (`remark-rehype` with `allowDangerousHtml` + `rehype-raw`) so HTML-bearing fields (e.g. feed summaries, which are stored as feed-supplied HTML) render, turns broken links into text, and passes the serialized output through `DOMPurify.sanitize` before it reaches `buildEntryHtml`. DOMPurify is the explicit, render-side sanitization control; it does not rely on ingest-time sanitization.
 - **DOMPurify runs twice, and the final pass is the control.** The reader styles every `<a>` as a link, so `markdownToHtml` replaces links that lead nowhere with plain text: links with a missing or empty address, and `#section` links whose section is not in the article. The first DOMPurify pass runs before that step because DOMPurify removes an unsafe address, such as `javascript:`, but keeps the `<a>`. The step then treats that link as broken without its own list of unsafe addresses. The step parses and rewrites the sanitized HTML, so the final pass must follow it. Do not remove the final pass as redundant. Removing the first pass would leave links with unsafe addresses looking like links that do nothing. Saved files are not changed.
+- **Summaries have stricter rules than bodies.** A summary is Feed data, so it is rendered by `summaryToHtml`, which runs the same pipeline with a narrower DOMPurify configuration in both passes. It removes inline styles, style sheets, form controls, dialogs, popovers, classes, and `data-` attributes, so a summary cannot restyle the reading pane, imitate its parts, or ask for input. It also removes [hidden characters](#feed-data-shown-as-text) from text and image descriptions, and IDs that begin with `__xaga`, which the reading pane's own elements use. Article bodies come from the website and use `markdownToHtml`. The reader and `articleScopeEntities` must choose between the two in the same way, because annotations are found by their exact rendered text. A highlight saved on text that contains a removed character is not found, and its saved annotation is unchanged.
 - **The pipeline is inert up to the sanitizer.** Every stage before the final DOMPurify pass (remark/rehype, including `rehype-raw`'s parse5) transforms strings and plain JS syntax trees — no DOM node construction, no `Image`, no capability to execute content or emit a network request at any stage (the configured pipeline runs in plain Node, where any DOM API access throws). DOMPurify's own parse uses a document with no browsing context, which loads no subresources and executes no scripts. The final sanitization is placed **last**, closest to the sink: relying on an earlier pass alone would re-parse sanitized output through a different parser (the mXSS pattern). Same assumption and fallback as ingest (`entryWorker.ts`): if any pre-sanitizer stage is ever replaced with one that renders or executes content, sanitization must move before it.
 - **The reading pane is a sandboxed, opaque-origin iframe.** `sandbox="allow-scripts"` only (`HtmlReader.tsx`) — no `allow-same-origin` — so the reading pane document has an opaque origin: no access to the app's DOM, IPC, or storage. Content is delivered as a `Blob` URL via `location.replace` and the object URL is revoked after load.
 - **The reading pane's own script is CSP-hash-pinned.** The bundled CSP (`tauri.conf.json`) has `script-src 'self' 'sha256-…'` with no `unsafe-inline`; the single inline reading pane script is byte-stable and its hash is allow-listed. `node scripts/csp-hash.mjs --check` verifies the configured hash and runs before every production frontend build; run the command without `--check` to print a replacement value. No other inline script can execute in the app's pages.
 - **Annotations enter the reading pane through a JSON data island**, a non-executed `<script type="application/json">` block (`buildEntryHtml.ts`). Every `<` in the JSON is escaped to `\u003c`, so annotation text containing `</script>` or `<!--` cannot break out of the island element.
 - **The canonical saved title is reading pane text, not article content.** The builder
-  escapes it as text and emits `<header><h1>` as a sibling immediately before
-  `<article>`. It is never interpolated as trusted HTML. A publisher-supplied
-  heading already present in the saved body is left unchanged, so duplicate
-  headings are possible by design.
+  converts it with `feedText`, escapes the result, and emits `<header><h1>` as a
+  sibling immediately before `<article>`. It is never interpolated as trusted
+  HTML. A publisher-supplied heading already present in the saved body is left
+  unchanged, so duplicate headings are possible by design.
 - **The title scrolls with the article.** The heading stays in normal document
   flow. The visible title text is capped at `20rem`, rounded to a complete line;
   exceptionally malformed titles may therefore end with a hard visual cutoff,
@@ -44,8 +45,9 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
   outside `<article>` and excludes it from Find. Feed summaries and bodies
   without word-like text omit the estimate.
 - **The byline renders author names as text.** `buildEntryHtml` places the
-  byline between the title and `<article>`. It escapes every author name from the
-  saved Feed, so markup in a name displays literally and creates no element.
+  byline between the title and `<article>`. It removes hidden characters from every
+  author name from the saved Feed and escapes the rest, so markup in a name
+  displays literally and creates no element.
   Names that arrive after the document is built are inserted as text nodes. The
   byline sits outside `<article>`, so it takes no part in annotation identity.
 - **Annotation identity is scoped to `<article>`.** Stored-highlight traversal,
@@ -54,9 +56,36 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
   are refused, so adding or changing the displayed title cannot shift an
   existing annotation occurrence or create an annotation over reading pane metadata.
 - **`postMessage` traffic is source-checked.** The parent only accepts messages whose `source` is the reading pane iframe's own `contentWindow` (`HtmlReader.tsx`), so a sibling frame (e.g. the PDF viewer) or any window holding a reference cannot spoof reading pane events such as link opens.
-- **No raw-HTML sinks in the app UI.** The React tree contains no `dangerouslySetInnerHTML` and no `srcdoc`; feed titles/summaries render as React text nodes, which are escaped by construction.
+- **No raw-HTML sinks in the app UI.** The React tree contains no `dangerouslySetInnerHTML` and no `srcdoc`; Feed titles and descriptions render as React text nodes, which are escaped by construction, after the conversion described in [Feed data shown as text](#feed-data-shown-as-text).
 - The app shell CSP also sets `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`, and restricts `connect-src` to the IPC endpoints.
 - The bundled main and Settings windows allow frames from the app origin and Blob URLs through `frame-src 'self' blob:`. The article reader and inline PDF viewer use Blob URLs. Live publisher pages open in the article loader.
+
+## Feed data shown as text
+
+Every display of Feed data sanitizes it, whatever was saved. The functions are in
+`src/text/displayText.ts`.
+
+| Data                                        | Function         | Result                                                                        |
+| ------------------------------------------- | ---------------- | ----------------------------------------------------------------------------- |
+| Feed title, article title, Feed description | `feedText`       | DOMPurify removes every tag, then escaped characters are decoded once to text |
+| The title of any listed item                | `displayTitle`   | `feedText` for Feeds and articles; other names are not HTML                   |
+| Author name, article website                | `visibleText`    | Hidden characters are removed                                                 |
+| Article address                             | `displayAddress` | Hidden characters are percent-encoded, so the address shown is the one opened |
+
+- **The result is plain text.** Pass it to a React text node or escape it. Never parse
+  it as HTML, and never convert it twice: `&lt;canvas&gt;` is shown as `<canvas>`, and
+  a second conversion would remove that as a tag.
+- **Convert where the data is displayed, not where it is read.** Values from the
+  platform keep their saved form because some are saved again. Edit Feed shows the
+  converted title and saves a title only when the user changes the displayed one.
+- **Unescaped markup is removed.** A saved title such as `Drawing with <canvas>` is shown
+  as `Drawing with`. Article titles are treated the same way whether they came from the
+  Feed or the website, because the saved file does not record which.
+- **Hidden characters are control characters and those that hide text or change its
+  direction.** Line breaks and tabs stay. Characters that ordinary text needs also stay:
+  joiners in scripts that join and in emoji, variation selectors after a character, and,
+  where the text has right-to-left letters, direction marks and embeddings or isolates
+  that are closed. Direction overrides are always removed.
 
 ## Images in summaries and bodies
 

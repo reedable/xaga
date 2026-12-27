@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import type { Entry } from "../../types";
+import { displayTitle } from "../../text/displayText";
 import { Sheet } from "../controls/Sheet";
 import FavoriteForm from "../dialogs/FavoriteForm";
 import { useFavoriteLabel } from "../dialogs/useFavoriteLabel";
@@ -34,7 +35,8 @@ export function ArticleContextMenu({
   const [dialogFocus, setDialogFocus] = useState<HTMLElement | null>(null);
   const titleId = useId();
   const target = { type: "entry", id: entry.id } as const;
-  const favoriteLabel = useFavoriteLabel(entry.title, target);
+  const title = displayTitle(entry);
+  const favoriteLabel = useFavoriteLabel(title, target);
 
   return (
     <>
@@ -84,7 +86,7 @@ export function ArticleContextMenu({
         aria-labelledby={titleId}
       >
         <FavoriteForm
-          name={entry.title}
+          name={title}
           target={target}
           titleId={titleId}
           onClose={() => setFavoriteDialog(false)}

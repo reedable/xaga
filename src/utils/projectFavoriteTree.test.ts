@@ -289,3 +289,20 @@ it("lists folders after favorites at every level, whatever their totals", () => 
       ["Alpha", ["Topic", ["Beta", expect.any(Array)]]],
     ]);
 });
+
+it("names a favorite Feed or article by its displayed title, and a Topic as saved", () => {
+  const title = "&lt;canvas&gt;\u202E<script>steal()</script>";
+  const tree = projectFavoriteTree(
+    [
+      { type: "feed", id: "f" },
+      { type: "entry", id: "a" },
+      { type: "topic", id: "t" },
+    ],
+    targets.map((target) => ({ ...target, title })) as ResolvedFavorite[],
+    null,
+    () => false
+  );
+  expect(
+    Object.fromEntries(tree.map((node) => [node.reference.type, node.title]))
+  ).toEqual({ feed: "<canvas>", entry: "<canvas>", topic: title });
+});

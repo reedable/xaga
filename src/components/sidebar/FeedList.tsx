@@ -4,6 +4,7 @@ import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import { type Feed } from "../../types";
+import { displayTitle } from "../../text/displayText";
 import { sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import type { AddAction } from "./SidebarAddControl";
@@ -47,7 +48,7 @@ export default function FeedList({
       {sortedFeeds.map((feed) => (
         <CollectionContextMenu
           key={feed.id}
-          name={feed.title}
+          name={displayTitle(feed)}
           target={{ type: "feed", id: feed.id }}
           onEdit={() => onEditFeed(feed)}
         >

@@ -4,6 +4,7 @@ import { paletteAttribute, type PaletteLayers } from "../palette/layers";
 import readerCss from "@reedable/lliwio-css/index.css?inline";
 import { type ThemeMode } from "../providers/AppearanceContext";
 import { FONT_FAMILY_CSS, type FontFamily } from "../utils/FontFamily";
+import { feedText, visibleText } from "./displayText";
 
 // Annotation highlight colours for the iframe document.
 // These are intentionally kept here rather than imported from colors.module.css
@@ -117,7 +118,7 @@ export interface ReaderByline {
 
 /** The byline's credit, such as "By A and B", or an empty string. Plain text. */
 export function authorCredit(authors: string[]): string {
-  const names = authors.map((name) => name.trim()).filter(Boolean);
+  const names = authors.map((name) => visibleText(name).trim()).filter(Boolean);
   if (!names.length) return "";
   const list = new Intl.ListFormat(undefined, { type: "conjunction" });
   return `By ${list.format(names)}`;
@@ -283,7 +284,7 @@ export function buildEntryHtml(
   <body>
     <header>
       <div class="xaga-reader-heading">
-        <h1><span class="xaga-reader-title">${escapeText(title)}</span></h1>
+        <h1><span class="xaga-reader-title">${escapeText(feedText(title))}</span></h1>
       </div>
       ${bylineHtml(byline)}
     </header>

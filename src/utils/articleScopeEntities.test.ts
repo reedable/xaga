@@ -129,3 +129,18 @@ it("uses the full body even when a summary-only anchor resolves, and falls back 
     "body",
   ]);
 });
+
+it("finds a highlight in the summary as the reader renders it", async () => {
+  const summary = {
+    ...article(
+      [annotation("second", ["shapes"]), annotation("first", ["Learn"])],
+      ""
+    ),
+    summary: "<p>Learn</p><style>shapes</style><p>sha\u200Bpes</p>",
+  };
+  expect((await articleScopeEntities(summary)).map(({ id }) => id)).toEqual([
+    "article",
+    "first",
+    "second",
+  ]);
+});

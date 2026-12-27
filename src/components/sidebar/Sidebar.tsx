@@ -1,3 +1,4 @@
+import { displayTitle } from "../../text/displayText";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
 import SidebarAddControl, { type AddActions } from "./SidebarAddControl";
@@ -103,9 +104,9 @@ export function Sidebar({
   // Names match the library filter's text only while the Sidebar filters.
   const nameText = countKind ? normalizeNameText(libraryFilter.text) : "";
   const matchesFilter = useCallback(
-    (collection: Counted & { title: string }) =>
+    (collection: Counted & { title: string; __kind?: string }) =>
       matchesCount(collection, countKind) ||
-      nameMatches(collection.title, nameText),
+      nameMatches(displayTitle(collection), nameText),
     [countKind, nameText]
   );
 

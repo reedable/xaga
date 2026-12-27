@@ -9,6 +9,7 @@ import {
 import { useId, useMemo, useRef } from "react";
 import colorCss from "../../colors.module.css";
 import cx from "../../utils/cx";
+import { displayTitle, visibleText } from "../../text/displayText";
 import formatDate from "../../utils/formatDate";
 import { DateHeading } from "./DateHeading";
 import { useLocalDay } from "../../hooks/useLocalDay";
@@ -110,7 +111,7 @@ export function SavedStartupList({
         <ListItemText
           primary={
             <Quotes quoted={row.kind === "annotation"} color={row.color}>
-              {row.title}
+              {displayTitle({ __kind: row.kind, title: row.title })}
             </Quotes>
           }
           secondary={[
@@ -120,7 +121,7 @@ export function SavedStartupList({
                 title: row.title,
                 createdAt: row.date,
               }),
-            row.host,
+            row.host && visibleText(row.host),
             row.unread && "Unread",
             row.trashed && "In Trash",
           ]

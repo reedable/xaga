@@ -8,6 +8,7 @@ import { Sheet } from "../controls/Sheet";
 import { Button } from "../controls/Button";
 import { useId } from "react";
 import type { FeedRefreshFailure } from "../../types";
+import { feedText } from "../../text/displayText";
 import css from "./FeedRefreshFailuresDialog.module.css";
 
 export default function FeedRefreshFailuresDialog({
@@ -36,7 +37,7 @@ export default function FeedRefreshFailuresDialog({
           {failures.map((failure) => (
             <li key={failure.id} data-feed-id={failure.id}>
               <Typography component="h3" variant="subtitle2">
-                {failure.title}
+                {feedText(failure.title)}
               </Typography>
               <Typography className={css.Reason} variant="inherit">
                 {failure.message}

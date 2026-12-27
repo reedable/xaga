@@ -28,6 +28,7 @@ import {
 } from "../../types";
 import cx from "../../utils/cx";
 import formatByline from "../../utils/formatByline";
+import { displayTitle } from "../../text/displayText";
 import Quotes from "../Quotes";
 import SegmentedControl from "../SegmentedControl";
 import { SearchInput } from "../SearchInput";
@@ -107,7 +108,7 @@ export function SearchResultList({
       const nameMatched = query
         ? feeds.filter(
             (feed) =>
-              feed.title.toLowerCase().includes(query) ||
+              displayTitle(feed).toLowerCase().includes(query) ||
               feed.url.toLowerCase().includes(query)
           )
         : [];
@@ -246,7 +247,7 @@ export function SearchResultList({
                         isPartialAnnotation(entity) ? entity.color : undefined
                       }
                     >
-                      {entity.title}
+                      {displayTitle(entity)}
                     </Quotes>
                   }
                   secondary={

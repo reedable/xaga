@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { LITERAL_INPUT } from "../utils/literalInput";
+import { displayAddress } from "../text/displayText";
 import css from "./AddressBar.module.css";
 
 interface AddressBarProps {
@@ -8,18 +9,19 @@ interface AddressBarProps {
 }
 
 export function AddressBar({ url, onNavigate }: AddressBarProps) {
+  const address = displayAddress(url ?? "");
   // Non-null only while the user is actively editing.
   // Derived display value: user's input while editing, canonical url otherwise.
   const [editValue, setEditValue] = useState<string | null>(null);
-  const displayValue = editValue ?? url ?? "";
+  const displayValue = editValue ?? address;
 
   const handleFocus = useCallback(
     (e: React.FocusEvent<HTMLInputElement>) => {
-      setEditValue(url ?? "");
+      setEditValue(address);
       const target = e.target;
       requestAnimationFrame(() => target.select());
     },
-    [url]
+    [address]
   );
 
   const handleBlur = useCallback(() => setEditValue(null), []);

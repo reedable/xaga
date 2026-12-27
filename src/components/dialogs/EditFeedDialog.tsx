@@ -26,6 +26,7 @@ import FavoriteDestination, {
 } from "./FavoriteDestination";
 import { errorMessage } from "../../platform/errors";
 import DeleteAlert from "./DeleteAlert";
+import { displayAddress, feedText } from "../../text/displayText";
 import type { AddedFeed, Entry, Feed } from "../../types";
 import Dropdown from "../Dropdown";
 
@@ -85,8 +86,8 @@ export default function EditFeedDialog({
       setEntitySaved(false);
       setFeedAdded(false);
       resetFavorite();
-      setTitle(feed?.title ?? "");
-      setUrl(feed?.url ?? "");
+      setTitle(feed ? feedText(feed.title) : "");
+      setUrl(displayAddress(feed?.url ?? ""));
       setArticleView(feed?.articleView ?? null);
     }
     wasOpen.current = open;
@@ -129,15 +130,13 @@ export default function EditFeedDialog({
         }
       }
 
-      if (
-        !entitySaved &&
-        ((title.trim() && title.trim() !== result.title) ||
-          articleView !== result.articleView)
-      ) {
+      // The field holds the displayed name. Only a change to it is a new name.
+      const renamed = !!title.trim() && title.trim() !== feedText(result.title);
+      if (!entitySaved && (renamed || articleView !== result.articleView)) {
         try {
           result = await onUpdateSettings(
             result.id,
-            title.trim() || result.title,
+            renamed ? title.trim() : result.title,
             articleView
           );
           saved.current = result;
@@ -197,7 +196,7 @@ export default function EditFeedDialog({
         <DeleteAlert
           open
           kind="Feed"
-          name={feed.title}
+          name={feedText(feed.title)}
           busy={deleting}
           disabled={readOnly}
           onCancel={() => setConfirmingDelete(false)}
@@ -291,7 +290,9 @@ export default function EditFeedDialog({
 
                   {feed.summary && (
                     <FormRow label="Description">
-                      {(ids) => <FormText {...ids}>{feed.summary}</FormText>}
+                      {(ids) => (
+                        <FormText {...ids}>{feedText(feed.summary!)}</FormText>
+                      )}
                     </FormRow>
                   )}
                 </>

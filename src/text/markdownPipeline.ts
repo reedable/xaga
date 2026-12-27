@@ -1,12 +1,13 @@
-import DOMPurify from "dompurify";
-import type { Element, Root } from "hast";
+import DOMPurify, { type Config } from "dompurify";
+import type { Element, Root, Text } from "hast";
 import rehypeParse from "rehype-parse";
 import rehypeRaw from "rehype-raw";
 import rehypeStringify from "rehype-stringify";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
-import { unified } from "unified";
+import { unified, type Plugin } from "unified";
+import { hasRightToLeft, visibleText } from "./displayText";
 
 // Renders links that lead nowhere as text: a missing or empty address, or a
 // `#section` that this article does not contain. They become spans because the
@@ -62,7 +63,11 @@ function hasSection(sections: Set<string>, href: string): boolean {
 //
 // Read docs/architecture/security/handling_persisted_content.md before
 // making any changes.
-export async function markdownToHtml(markdown: string): Promise<string> {
+async function render(
+  markdown: string,
+  rules: Config,
+  finish: Plugin<[], Root>
+): Promise<string> {
   const file = await unified()
     .use(remarkParse)
     .use(remarkGfm)
@@ -70,10 +75,70 @@ export async function markdownToHtml(markdown: string): Promise<string> {
     .use(rehypeRaw)
     .use(rehypeStringify)
     .process(markdown);
-  const unlinked = await unified()
+  const finished = await unified()
     .use(rehypeParse, { fragment: true })
+    .use(finish)
     .use(unlinkBrokenLinks)
     .use(rehypeStringify)
-    .process(DOMPurify.sanitize(String(file)));
-  return DOMPurify.sanitize(String(unlinked));
+    .process(DOMPurify.sanitize(String(file), rules));
+  return DOMPurify.sanitize(String(finished), rules);
+}
+
+/** Renders an article's body, which comes from its website. */
+export function markdownToHtml(markdown: string): Promise<string> {
+  return render(markdown, {}, () => undefined);
+}
+
+// A summary is Feed data. It keeps its structure, links, and images, and none of
+// what could restyle the reading pane, imitate its parts, or ask for input.
+const SUMMARY_RULES: Config = {
+  FORBID_TAGS: [
+    "style",
+    "form",
+    "fieldset",
+    "legend",
+    "label",
+    "input",
+    "button",
+    "select",
+    "optgroup",
+    "option",
+    "datalist",
+    "textarea",
+    "output",
+    "meter",
+    "progress",
+    "dialog",
+  ],
+  FORBID_ATTR: ["style", "class", "popover"],
+  ALLOW_DATA_ATTR: false,
+};
+
+// Removes hidden characters from the text of a summary, and IDs that the reading
+// pane's own elements use.
+function cleanSummary() {
+  return (tree: Root) => {
+    const texts: Text[] = [];
+    const visit = (parent: Root | Element) => {
+      for (const node of parent.children) {
+        if (node.type === "text") texts.push(node);
+        if (node.type !== "element") continue;
+        const { properties } = node;
+        for (const name of ["alt", "title"])
+          if (typeof properties[name] === "string")
+            properties[name] = visibleText(properties[name]);
+        if (String(properties.id ?? "").startsWith("__xaga"))
+          delete properties.id;
+        visit(node);
+      }
+    };
+    visit(tree);
+    const rightToLeft = texts.some(({ value }) => hasRightToLeft(value));
+    for (const text of texts) text.value = visibleText(text.value, rightToLeft);
+  };
+}
+
+/** Renders an article's summary, which comes from its Feed. */
+export function summaryToHtml(summary: string): Promise<string> {
+  return render(summary, SUMMARY_RULES, cleanSummary);
 }

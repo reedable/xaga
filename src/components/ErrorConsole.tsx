@@ -1,3 +1,4 @@
+import { feedText, visibleText } from "../text/displayText";
 import { Typography } from "@mui/material";
 import { Button } from "./controls/Button";
 import { useEffect, useRef, useState } from "react";
@@ -90,7 +91,9 @@ export default function ErrorConsole() {
               {g.message}
             </Typography>
             <Typography>
-              {g.feedFailure?.title || g.target || "Unknown target"}
+              {(g.feedFailure && feedText(g.feedFailure.title)) ||
+                (g.target && visibleText(g.target)) ||
+                "Unknown target"}
             </Typography>
             <Typography variant="body2">
               {g.code} · {g.operation ?? "Unknown operation"} · {g.severity}

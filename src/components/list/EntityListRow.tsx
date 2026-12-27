@@ -1,6 +1,7 @@
 import { ListItemButton, ListItemText } from "@mui/material";
 import { isEntry, isPartialAnnotation, type ManagedEntity } from "../../types";
 import cx from "../../utils/cx";
+import { displayTitle } from "../../text/displayText";
 import EntityStatus from "../EntityStatus";
 import Quotes from "../Quotes";
 import css from "./EntityList.module.css";
@@ -50,7 +51,7 @@ export function EntityListRow({
                 quoted={isPartialAnnotation(entity)}
                 color={isPartialAnnotation(entity) ? entity.color : undefined}
               >
-                {entity.title}
+                {displayTitle(entity)}
               </Quotes>
               {isEntry(entity) && entity.color && (
                 <span className={css.ScreenReaderOnly}>

@@ -24,6 +24,7 @@ import {
 } from "../../favorites";
 import {
   createFeedDescription,
+  hostileFeed,
   createFixtures,
   createReaderOverflowFixtures,
   createSidebarHeightFixtures,
@@ -197,6 +198,14 @@ export class MockPlatform implements Platform {
         title: "Undescribed",
         summary: undefined,
       });
+    }
+    if (this.scenario === "hostile-feed") {
+      this.view = "summary";
+      const feed = this.data.feeds[0];
+      feed.title = hostileFeed.feedTitle;
+      feed.summary = hostileFeed.feedDescription;
+      this.article("garden").title = hostileFeed.articleTitle;
+      this.article("garden").summary = hostileFeed.summary;
     }
     if (this.scenario === "feed-article-view") {
       this.view = "reader";
@@ -1367,6 +1376,7 @@ export class MockPlatform implements Platform {
     return this.project(this.article(id));
   };
   readArticleAuthors: Platform["readArticleAuthors"] = async (signal) => {
+    if (this.scenario === "hostile-feed") return [hostileFeed.author];
     if (this.scenario !== "slow-authors") return [];
     // Longer than a test waits for the article itself.
     await new Promise((resolve) => setTimeout(resolve, 3_000));

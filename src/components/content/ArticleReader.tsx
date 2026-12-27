@@ -35,7 +35,7 @@ import {
 } from "../../text/buildEntryHtml";
 import { prepareEntryImages } from "../../text/prepareEntryImages";
 import { imageReferences } from "../../text/imageReferences";
-import { markdownToHtml } from "../../text/markdownPipeline";
+import { markdownToHtml, summaryToHtml } from "../../text/markdownPipeline";
 import {
   type Annotation,
   type HtmlReaderView,
@@ -251,18 +251,18 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
               ?.content;
             if (content) article.content = content;
           }
-          const render = (value: string, showReadingTime = false) =>
+          const render = (value: string, body = false) =>
             attempt.runStep("render", async () =>
               buildEntryHtml(
                 await prepareEntryImages(
-                  await markdownToHtml(value),
+                  await (body ? markdownToHtml : summaryToHtml)(value),
                   article.id,
                   (id, refs) => platform.readEntryImages(signal, id, refs)
                 ),
                 title,
                 htmlReaderStyle,
                 [],
-                showReadingTime,
+                body,
                 byline
               )
             );
@@ -365,17 +365,17 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       setAnnotationsFromArticle(article);
 
       const title = article.title ?? "Untitled";
-      const render = async (markdown: string, showReadingTime = false) =>
+      const render = async (markdown: string, body = false) =>
         buildEntryHtml(
           await prepareEntryImages(
-            await markdownToHtml(markdown),
+            await (body ? markdownToHtml : summaryToHtml)(markdown),
             article.id,
             resolveEntryImages
           ),
           title,
           htmlReaderStyle,
           [],
-          showReadingTime,
+          body,
           {
             authors: bylineRef.current?.authors ?? [],
             publishedAt: article.publishedAt,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markdownToHtml } from "./markdownPipeline";
+import { markdownToHtml, summaryToHtml } from "./markdownPipeline";
 
 // Favorites the render-path security control: untrusted `.md`/feed HTML is parsed
 // (rehype-raw) so it renders, then sanitized (DOMPurify) so nothing dangerous
@@ -120,5 +120,66 @@ describe("markdownToHtml — remote-fetch surface", () => {
       "![local](../images/a3f2c1d0e9b8/4f2a91c3e0b7)"
     );
     expect(relative).toContain('src="../images/a3f2c1d0e9b8/4f2a91c3e0b7"');
+  });
+});
+
+describe("summaryToHtml", () => {
+  it("keeps structure, links, and images", async () => {
+    const html = await summaryToHtml(
+      '<h2 id="top">One</h2><p>Learn <b>shapes</b> <a href="https://x.test/">here</a> <a href="#top">up</a> <img src="https://x.test/a.png" alt="A"></p><table><tbody><tr><td>1</td></tr></tbody></table>'
+    );
+    for (const part of [
+      "<b>shapes</b>",
+      'href="https://x.test/"',
+      'href="#top"',
+      'src="https://x.test/a.png"',
+      "<td>1</td>",
+    ])
+      expect(html).toContain(part);
+  });
+
+  it.each([
+    ["inline styles", '<p style="position:fixed">ok</p>', /style/],
+    ["style sheets", "<p>ok</p><style>header{color:red}</style>", /style|red/],
+    [
+      "style sheets in SVG",
+      "<p>ok</p><svg><style>*{color:red}</style></svg>",
+      /style|red/,
+    ],
+    [
+      "form controls",
+      '<form action="https://x.test"><label>ok</label><input><button>Go</button><select><option>1</option></select><textarea></textarea></form>',
+      /<(form|label|input|button|select|option|textarea)/,
+    ],
+    ["overlays", "<dialog open>ok</dialog><p popover>ok</p>", /dialog|popover/],
+    [
+      "the reading pane's classes, data, and IDs",
+      '<mark class="xf" data-ann-id="a" data-ann-color="red" id="__xaga_annotations__">ok</mark>',
+      /class|data-|__xaga/,
+    ],
+    ["scripts", '<p onclick="x()">ok</p><script>x()</script>', /onclick|x\(\)/],
+  ])("removes %s", async (_, summary, removed) => {
+    const html = await summaryToHtml(summary);
+    expect(html).toContain("ok");
+    expect(html).not.toMatch(removed);
+  });
+
+  it("removes hidden characters from text and image descriptions", async () => {
+    const html = await summaryToHtml(
+      '<p>sha\u200Bpes &#x202E;now</p><img src="https://x.test/a.png" alt="A\u202Eb">'
+    );
+    expect(html).toContain("shapes now");
+    expect(html).toContain('alt="Ab"');
+  });
+
+  it("keeps a direction mark that right-to-left text elsewhere needs", async () => {
+    const html = await summaryToHtml("<p><b>C++\u200F</b> שלום</p>");
+    expect(html).toContain("C++\u200F");
+  });
+
+  it("leaves article bodies' own styling alone", async () => {
+    expect(await markdownToHtml('<p style="color:red">ok</p>')).toContain(
+      "style="
+    );
   });
 });

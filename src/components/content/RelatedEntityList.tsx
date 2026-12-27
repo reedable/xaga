@@ -15,6 +15,7 @@ import {
   type ManagedEntity,
 } from "../../types";
 import cx from "../../utils/cx";
+import { displayTitle } from "../../text/displayText";
 import { abortable, decorate, retriable } from "../../utils/Decorator";
 import Logger from "../../utils/Logger";
 import EntityStatus from "../EntityStatus";
@@ -191,7 +192,7 @@ export function RelatedEntityList({
                       isPartialAnnotation(entity) ? entity.color : undefined
                     }
                   >
-                    {entity.title}
+                    {displayTitle(entity)}
                   </Quotes>
                 }
                 secondary={<EntityStatus entity={entity} />}

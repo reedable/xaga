@@ -3,6 +3,7 @@
 import { JSDOM } from "jsdom";
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  authorCredit,
   buildEntryHtml,
   FIND_IN_PAGE,
   FIND_RESULT,
@@ -119,8 +120,11 @@ it("preserves reader size, rhythm, and theme overrides", () => {
   expect(html).toContain("--lliw-typography__rhythm-unit: 28px;");
 });
 
-it("renders the escaped canonical title in the header before the article", async () => {
-  const dom = await render("<p>Body</p>", '<img src=x onerror="bad"> & title');
+it("renders the canonical title as text in the header before the article", async () => {
+  const dom = await render(
+    "<p>Body</p>",
+    'Drawing with &lt;canvas&gt; & more\u202E<img src=x onerror="bad">'
+  );
   const { document } = dom.window;
 
   expect(document.body.children[0]?.tagName).toBe("HEADER");
@@ -130,8 +134,8 @@ it("renders the escaped canonical title in the header before the article", async
   expect(document.querySelectorAll("header h1")).toHaveLength(1);
   expect(
     document.querySelector("header > .xaga-reader-heading > h1")?.textContent
-  ).toBe('<img src=x onerror="bad"> & title');
-  expect(document.querySelector("header img")).toBeNull();
+  ).toBe("Drawing with <canvas> & more");
+  expect(document.querySelector("header img, header canvas")).toBeNull();
 });
 
 it("applies and clears the system accent without replacing the document", async () => {
@@ -316,4 +320,8 @@ it("calculates a new selection occurrence within article text only", async () =>
     }),
     "*"
   );
+});
+
+it("removes hidden characters from author names, whenever they arrive", () => {
+  expect(authorCredit(["Jane\u202E Doe\u200B", "\u200B"])).toBe("By Jane Doe");
 });

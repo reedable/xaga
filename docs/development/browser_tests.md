@@ -78,6 +78,10 @@ main-window constraints and resizing at 320 × 256 logical pixels. It uses a bla
 webview without account settings or user libraries. Browser tests do not verify
 native WebKit focus or pointer behavior.
 
+`e2e/hostile-feed.spec.ts` uses the `hostile-feed` capture scenario, whose Feed and
+article carry markup, scripts, styles, form controls, and hidden characters. It
+checks the Sidebar, collection header, Edit Feed, article list, and reading pane.
+
 `e2e/reader-overflow.spec.ts` uses the `reader-overflow` capture scenario's full
 Related list with wrapped titles. It verifies that the reading pane stays inside
 the window in inline and drawer presentations, that related results scroll

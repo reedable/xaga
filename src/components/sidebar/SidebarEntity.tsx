@@ -8,6 +8,7 @@ import {
 import { motion } from "framer-motion";
 import { forwardRef, type ElementType, type ReactNode } from "react";
 import cx from "../../utils/cx";
+import { displayTitle } from "../../text/displayText";
 import { useRowMotion } from "./useRowMotion";
 import css from "./SidebarEntity.module.css";
 import HighlightedName from "./HighlightedName";
@@ -19,7 +20,9 @@ const DivListItem = forwardRef<HTMLDivElement, ListItemProps<"div">>(
   }
 );
 
-export interface SidebarEntityProps<T extends { title: string }> {
+export interface SidebarEntityProps<
+  T extends { title: string; __kind?: string },
+> {
   component?: "li" | "div";
   className?: string;
   testId?: string;
@@ -32,7 +35,9 @@ export interface SidebarEntityProps<T extends { title: string }> {
   renderSecondaryAction?: (collection: T) => ReactNode;
 }
 
-export default function SidebarEntity<T extends { title: string }>({
+export default function SidebarEntity<
+  T extends { title: string; __kind?: string },
+>({
   component = "li",
   className,
   testId,
@@ -65,7 +70,7 @@ export default function SidebarEntity<T extends { title: string }>({
         </ListItemIcon>
 
         <ListItemText
-          primary={<HighlightedName name={collection.title} />}
+          primary={<HighlightedName name={displayTitle(collection)} />}
           secondary={status}
           slotProps={{
             primary: {

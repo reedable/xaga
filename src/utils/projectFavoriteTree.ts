@@ -11,6 +11,7 @@ import {
 } from "../readingHistory";
 import type { Collection, Countable, Entry } from "../types";
 import type { CountKind } from "../collectionFilter";
+import { displayTitle } from "../text/displayText";
 import {
   matchesCount,
   nameMatches,
@@ -94,9 +95,11 @@ export function projectFavoriteTree(
           return {
             reference: node,
             target,
-            title:
-              target?.title ??
-              (pending(node) ? "Loading Favorite…" : "Favorite Unavailable"),
+            title: target
+              ? displayTitle(target)
+              : pending(node)
+                ? "Loading Favorite…"
+                : "Favorite Unavailable",
             entryCount: counted?.entryCount ?? 0,
             unreadCount: counted?.unreadCount ?? 0,
             savedCount: counted?.savedCount ?? 0,

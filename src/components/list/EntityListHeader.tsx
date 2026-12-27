@@ -15,6 +15,7 @@ import { useLayoutMotion } from "../../hooks/useLayoutMotion";
 import { IconButton } from "../controls/IconButton";
 import { ALL_ENTITIES, IMPORTED, TRASH } from "../../collections";
 import { isTopic } from "../../types";
+import { displayTitle } from "../../text/displayText";
 import cx from "../../utils/cx";
 import MissingFavoritesButton from "../sidebar/MissingFavoritesButton";
 import SidebarAddControl, {
@@ -115,6 +116,7 @@ export function EntityListHeader({
     initializing,
     indexReady,
   } = data;
+  const scopeTitle = displayTitle(selectedScope);
   type TagOption = (typeof tagOptions)[number];
   const tagMenu = useRowContextMenu<TagOption>();
   // The menu's dialogs outlive the menu itself, so keep the tag they act on.
@@ -217,7 +219,7 @@ export function EntityListHeader({
                 variant="overline"
                 sx={{ userSelect: "none" }}
               >
-                {selectedScope.title}
+                {scopeTitle}
               </Typography>
             </Fade>
           </div>
@@ -257,7 +259,7 @@ export function EntityListHeader({
               onOpen={() => setHeaderOpen(true)}
               onClose={() => setHeaderOpen(false)}
               value={headerValues}
-              renderValue={() => selectedScope.title}
+              renderValue={() => scopeTitle}
               SelectDisplayProps={{
                 role: "combobox",
                 ...{ "data-testid": "collection-selector" },
@@ -291,7 +293,7 @@ export function EntityListHeader({
               {listedArticleId && !favoriteId && (
                 <MenuItem value={`article:${listedArticleId}`}>
                   {withIcon(ArticleIcon)}
-                  <span>{selectedScope.title}</span>
+                  <span>{scopeTitle}</span>
                 </MenuItem>
               )}
               {indexing && topics.length > 0 && (
@@ -308,7 +310,7 @@ export function EntityListHeader({
               {feeds.map((f) => (
                 <MenuItem key={f.id} value={f.id}>
                   {withIcon(FeedIcon)}
-                  <span>{f.title}</span>
+                  <span>{displayTitle(f)}</span>
                 </MenuItem>
               ))}
               {indexing && <ListSubheader>Tags</ListSubheader>}
@@ -362,7 +364,7 @@ export function EntityListHeader({
         {/* After the texts it measures, which are in place by the time it is. */}
         {traveling && (
           <TravelingTitle
-            title={selectedScope.title}
+            title={scopeTitle}
             toSelector={isSelectableHeader}
             headingRef={headingRef}
             selectorRef={selectorRef}
