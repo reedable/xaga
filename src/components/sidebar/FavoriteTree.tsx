@@ -387,7 +387,7 @@ export default function FavoriteTree({
     <>
       <div
         ref={rootRef}
-        className={cx(css.RootDrop, dropParent === null && css.DropTarget)}
+        className={css.RootDrop}
         // Entering a row comes before leaving the last one, so only leaving the
         // row that was entered last leaves the list.
         onDragEnter={(event) => {
@@ -401,7 +401,12 @@ export default function FavoriteTree({
       >
         {render(visibleNodes)}
         {dragged && (
-          <div className={css.RootDestination}>
+          <div
+            className={cx(
+              css.RootDestination,
+              dropParent === null && css.DropTarget
+            )}
+          >
             Move to top level of Favorites
           </div>
         )}

@@ -86,3 +86,31 @@ test("a folder is not a drop target for itself or its contents", async ({
   await expect.poll(() => dropTarget(page)).toBeNull();
   await page.mouse.up();
 });
+
+test("the top level stays within reach while dragging out of a long list", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/?scenario=sidebar-sticky");
+  await waitForCaptureReady(page);
+  const row = control(page, "list", "sidebar-favorites-list").getByRole(
+    "button",
+    { name: "Collection 00", exact: true }
+  );
+  const folder = row.locator("xpath=ancestor::*[@data-favorite-group][1]");
+  await expect(folder).toHaveCount(1);
+  await row.scrollIntoViewIfNeeded();
+  await row.hover();
+  await page.mouse.down();
+  await moveOver(page, heading(page, "sources"));
+  const box = page.getByText("Move to top level of Favorites");
+  await expect(box).toBeInViewport({ ratio: 1 });
+  await moveOver(page, box);
+  await expect.poll(() => dropTarget(page)).toBe("root");
+  await page.screenshot({
+    path: testInfo.outputPath("long.png"),
+    clip: { x: 0, y: 0, width: 360, height: 900 },
+  });
+  await page.mouse.up();
+  await expect(folder).toHaveCount(0);
+  await expect(row).toHaveCount(1);
+});
