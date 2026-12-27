@@ -43,9 +43,17 @@ pub struct KindStatus {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct AllEntitiesCounts {
+    /// @minimum 0
+    /// @format int
     pub entry_count: usize,
+    /// @minimum 0
+    /// @format int
     pub unread_count: usize,
+    /// @minimum 0
+    /// @format int
     pub saved_count: usize,
 }
 
@@ -85,11 +93,18 @@ pub(crate) struct IndexedRow {
 
 /// The articles, the unread articles, and the Saved articles and annotations that carry a Tag.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TagCounts {
     pub id: String,
+    /// @minimum 0
+    /// @format int
     pub entry_count: usize,
+    /// @minimum 0
+    /// @format int
     pub unread_count: usize,
+    /// @minimum 0
+    /// @format int
     pub saved_count: usize,
 }
 

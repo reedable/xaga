@@ -21,23 +21,29 @@ use crate::{
 const MAX_STORE_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SmartFolder {
     id: String,
     name: String,
+    #[cfg_attr(feature = "typescript", ts(inline))]
     criteria: Criteria,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 struct Criteria {
     topic_ids: Vec<String>,
     tag_ids: Vec<String>,
     /// Whether a member must be in every selected Topic or in at least one. Missing
     /// in folders saved before 0.30, where it reads as every Topic.
+    #[cfg_attr(feature = "typescript", ts(inline))]
     topic_match: Match,
     /// Whether a member must have every selected Tag or at least one.
+    #[cfg_attr(feature = "typescript", ts(inline))]
     tag_match: Match,
+    #[cfg_attr(feature = "typescript", ts(inline))]
     read_status: Option<ReadStatus>,
     colors: Vec<String>,
     // Retired in 0.29. A library upgrade removes them; until then a saved value
@@ -47,8 +53,10 @@ struct Criteria {
         deserialize_with = "retired",
         skip_serializing
     )]
+    #[cfg_attr(feature = "typescript", ts(skip))]
     document_type: bool,
     #[serde(rename = "dateRange", deserialize_with = "retired", skip_serializing)]
+    #[cfg_attr(feature = "typescript", ts(skip))]
     date_range: bool,
 }
 
@@ -65,6 +73,7 @@ impl Criteria {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 enum Match {
     #[default]
@@ -73,6 +82,7 @@ enum Match {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 enum ReadStatus {
     Read,
@@ -415,14 +425,43 @@ pub async fn list_referencing(
 }
 
 #[derive(Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[cfg_attr(feature = "typescript", ts(rename = "SmartFolderEvaluation"))]
 #[serde(rename_all = "camelCase")]
 pub struct Evaluation {
+    /// @minimum 0
+    /// @format int
     entry_count: usize,
+    /// @minimum 0
+    /// @format int
     unread_count: usize,
+    /// @minimum 0
+    /// @format int
     saved_count: usize,
+    #[cfg_attr(
+        feature = "typescript",
+        ts(as = "Vec<crate::types::ListEntityPayload<'static>>")
+    )]
     entities: Vec<ListEntity>,
+    #[cfg_attr(feature = "typescript", ts(type = "Record<string, string>"))]
     topic_names: HashMap<String, String>,
+    #[cfg_attr(feature = "typescript", ts(type = "Record<string, string>"))]
     tag_names: HashMap<String, String>,
+}
+
+#[cfg(feature = "typescript")]
+impl Evaluation {
+    /// An evaluation of the given entities, for the generated UI samples.
+    pub fn sample(entities: Vec<ListEntity>) -> Self {
+        Self {
+            entry_count: 3,
+            unread_count: 2,
+            saved_count: 1,
+            entities,
+            topic_names: HashMap::from([("topic".into(), "Topic".into())]),
+            tag_names: HashMap::new(),
+        }
+    }
 }
 
 impl Evaluation {

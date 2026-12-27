@@ -8,19 +8,23 @@ const MAX_GROUPS: usize = 500;
 const MAX_BYTES: usize = 5 * 1024 * 1024;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Notification {
     code: String,
     operation: Option<String>,
     target: Option<String>,
     message: String,
+    #[cfg_attr(test, ts(inline))]
     severity: Severity,
     detail: String,
     diagnostic_id: Option<String>,
+    #[cfg_attr(test, ts(inline))]
     feed_failure: Option<FeedFailure>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 enum Severity {
     Error,
@@ -28,6 +32,7 @@ enum Severity {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 struct FeedFailure {
     id: String,
     title: String,
@@ -36,6 +41,7 @@ struct FeedFailure {
 }
 
 #[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 struct Group {
     id: String,
@@ -52,13 +58,60 @@ struct Group {
 }
 
 #[derive(Default, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "ErrorConsoleSnapshot"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Snapshot {
+    #[cfg_attr(test, ts(inline))]
     groups: Vec<Group>,
     selected_id: Option<String>,
     revision: u64,
     #[serde(skip)]
     retained_bytes: usize,
+}
+
+#[cfg(test)]
+impl Snapshot {
+    /// An empty history and one with each kind of group, for the generated UI samples.
+    pub(crate) fn samples() -> Vec<Self> {
+        let group = |severity, feed_failure: Option<FeedFailure>| Group {
+            id: "group".into(),
+            identity: [0; 32],
+            payload_bytes: 0,
+            notification: Notification {
+                code: "app:error".into(),
+                operation: None,
+                target: feed_failure.as_ref().map(|failure| failure.id.clone()),
+                message: "Message".into(),
+                severity,
+                detail: String::new(),
+                diagnostic_id: None,
+                feed_failure,
+            },
+            count: 1,
+            first_at: 1,
+            last_at: 1,
+            truncated: false,
+        };
+        let failure = FeedFailure {
+            id: "feed".into(),
+            title: "Feed".into(),
+            code: "app:error".into(),
+            message: "Message".into(),
+        };
+        vec![
+            Self::default(),
+            Self {
+                groups: vec![
+                    group(Severity::Error, None),
+                    group(Severity::Warning, Some(failure)),
+                ],
+                selected_id: Some("group".into()),
+                revision: 1,
+                retained_bytes: 0,
+            },
+        ]
+    }
 }
 
 #[derive(Default)]

@@ -5,6 +5,7 @@ use std::path::Path;
 /// Compatibility and write ownership are distinct. Only an existing runtime
 /// writer permits ordinary writes; this inspection never acquires one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum LibraryReadOnlyCause {
     Older,
@@ -16,11 +17,15 @@ pub enum LibraryReadOnlyCause {
     LockUnavailable,
 }
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryStatus {
     pub path: String,
+    #[cfg_attr(feature = "typescript", ts(as = "String"))]
     pub app_version: LibraryVersion,
+    #[cfg_attr(feature = "typescript", ts(as = "Option<String>"))]
     pub stored_version: Option<LibraryVersion>,
+    #[cfg_attr(feature = "typescript", ts(as = "Option<String>"))]
     pub pending_target: Option<LibraryVersion>,
     pub read_only_cause: Option<LibraryReadOnlyCause>,
     pub metadata_error: Option<String>,

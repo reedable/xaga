@@ -19,11 +19,27 @@ pub async fn list_feeds(state: State<'_, AppState>) -> Result<Vec<Feed>, AppErro
 }
 
 #[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct AddFeedError {
     #[serde(flatten)]
     error: crate::error::SerializedError,
-    #[serde(rename = "savedFeedId", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     saved_feed_id: Option<String>,
+}
+
+#[cfg(test)]
+impl AddFeedError {
+    /// Errors with and without a saved Feed, for the generated UI samples.
+    pub(crate) fn samples() -> Vec<Self> {
+        [None, Some("feed".to_string())]
+            .map(|saved_feed_id| Self {
+                error: AppError::Message("Message".into()).serialized(),
+                saved_feed_id,
+            })
+            .into()
+    }
 }
 
 impl From<AppError> for AddFeedError {
@@ -38,10 +54,32 @@ impl From<AppError> for AddFeedError {
 /// What Add Feed returns: the feed and, for a new or retried saved feed, its articles
 /// built from the saved `.atom`, so the list can show them before they are indexed.
 #[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AddedFeed {
     feed: Feed,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        test,
+        ts(optional, as = "Option<Vec<xaga_core::domain::EntryPayload<'static>>>")
+    )]
     entries: Option<Vec<Entry>>,
+}
+
+#[cfg(test)]
+impl AddedFeed {
+    /// Results with and without entries, for the generated UI samples.
+    pub(crate) fn samples(feed: Feed, entries: Vec<Entry>) -> Vec<Self> {
+        vec![
+            Self {
+                feed: feed.clone(),
+                entries: None,
+            },
+            Self {
+                feed,
+                entries: Some(entries),
+            },
+        ]
+    }
 }
 
 #[tauri::command]
@@ -93,13 +131,16 @@ pub async fn add_feed(
 }
 
 #[derive(Debug, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct FeedRefreshFailure {
     pub id: String,
     pub title: String,
+    #[cfg_attr(test, ts(type = "ErrorCode"))]
     pub code: String,
     pub message: String,
 }
 #[derive(Debug, Default, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct FeedRefreshOutcome {
     pub feeds: Vec<Feed>,
     pub failures: Vec<FeedRefreshFailure>,

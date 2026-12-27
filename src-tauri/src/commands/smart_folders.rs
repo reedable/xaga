@@ -1,7 +1,7 @@
 use crate::{AppState, error::AppError};
 use tauri::State;
 use xaga_core::{
-    events::DomainEvent,
+    events::{DomainEvent, FavoriteStatusChange},
     favorites::FavoriteTarget,
     smart_folders::{self, Evaluation, SmartFolder, SmartFolderEdit},
 };
@@ -29,10 +29,10 @@ pub async fn edit_smart_folder(
     if let Some(favorited) = favorited {
         crate::events::emit_domain(
             &app,
-            DomainEvent::FavoriteChanged {
+            DomainEvent::FavoriteChanged(FavoriteStatusChange {
                 target: FavoriteTarget::SmartFolder { id },
                 favorited,
-            },
+            }),
         );
     }
     crate::events::emit_domain(&app, DomainEvent::SmartFoldersChanged);

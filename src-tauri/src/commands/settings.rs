@@ -8,12 +8,11 @@ use crate::{
 };
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct HtmlReaderPrefs {
-    #[serde(rename = "fontFamily")]
     pub font_family: String,
-    #[serde(rename = "fontSize")]
     pub font_size: f64,
-    #[serde(rename = "lineHeight")]
     pub line_height: f64,
 }
 
@@ -493,6 +492,7 @@ pub async fn set_collection_filter_menu(
 
 /// Decimal strings keep the full u64 range exact across JavaScript IPC.
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FetchSettings {
     referer_allowed: bool,
@@ -504,6 +504,25 @@ pub(crate) struct FetchSettings {
     feed_timeout_secs: String,
     feed_max_body_bytes: String,
     easy_privacy_refresh_days: String,
+}
+
+#[cfg(test)]
+impl FetchSettings {
+    /// For the generated UI samples.
+    pub(crate) fn sample() -> Self {
+        let number = || "18446744073709551615".to_string();
+        Self {
+            referer_allowed: false,
+            gzip_allowed: true,
+            http_allowed: false,
+            connect_nonstandard_ports_allowed: false,
+            max_redirects: number(),
+            loader_timeout_secs: number(),
+            feed_timeout_secs: number(),
+            feed_max_body_bytes: number(),
+            easy_privacy_refresh_days: number(),
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]

@@ -1536,7 +1536,7 @@ mod annotation_tag_tests {
             Some([registry.tags[0].id.clone()].as_slice())
         );
         let json = serde_json::to_value(&article.meta).unwrap();
-        assert_eq!(json["tag_ids"][0], registry.tags[0].id);
+        assert_eq!(json["tagIds"][0], registry.tags[0].id);
 
         std::fs::write(crate::library::tags_path(dir.path()), "[").unwrap();
         let article = read_article(dir.path(), "a").await.unwrap();
@@ -1544,7 +1544,7 @@ mod annotation_tag_tests {
         assert!(
             serde_json::to_value(&article.meta)
                 .unwrap()
-                .get("tag_ids")
+                .get("tagIds")
                 .is_none()
         );
     }

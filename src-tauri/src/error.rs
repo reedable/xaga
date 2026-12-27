@@ -223,10 +223,15 @@ app_from_domain!(
 /// a directly-returned `AppError`, so the webview sees one shape on both
 /// channels. `message` is the only user-facing field; `detail` is log-only.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct SerializedError {
-    #[serde(rename = "diagnosticId", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub(crate) diagnostic_id: Option<String>,
+    #[cfg_attr(test, ts(type = "ErrorCode"))]
     pub(crate) code: &'static str,
+    #[cfg_attr(test, ts(as = "String"))]
     pub(crate) message: std::borrow::Cow<'static, str>,
     pub(crate) detail: String,
 }

@@ -130,11 +130,11 @@ export type LibraryUpgrade =
       state: "failed";
       message: string;
       errors: string[];
-      read_error?: string | null;
+      readError?: string | null;
     }
   | {
       state: "succeeded";
-      read_error?: string | null;
+      readError?: string | null;
       report: {
         converted: number;
         unchanged: number;

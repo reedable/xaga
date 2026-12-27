@@ -51,7 +51,10 @@ pub async fn set_favorite(
     }
     crate::events::emit_domain(
         &app,
-        xaga_core::events::DomainEvent::FavoriteChanged { target, favorited },
+        xaga_core::events::DomainEvent::FavoriteChanged(xaga_core::events::FavoriteStatusChange {
+            target,
+            favorited,
+        }),
     );
     Ok(())
 }

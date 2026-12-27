@@ -178,6 +178,12 @@ for (const [name, filename, source, count] of [
     0,
   ],
   [
+    "article processor page",
+    "src/articleProcessor.ts",
+    'import { processorCaptureSchema } from "./platform/native/generated/schemas"; void processorCaptureSchema;',
+    0,
+  ],
+  [
     "UI import",
     "src/components/View.ts",
     'import { EntrySchema } from "../platform/native/payloads"; void EntrySchema;',

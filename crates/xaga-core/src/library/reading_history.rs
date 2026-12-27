@@ -36,8 +36,15 @@ pub type VisitTime = DateTime<Utc>;
 
 /// An article in a History Collection, with the visit that places it there.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct VisitedEntry {
+    #[cfg_attr(
+        feature = "typescript",
+        ts(as = "crate::domain::EntryPayload<'static>")
+    )]
     pub entry: crate::types::Entry,
+    #[cfg_attr(feature = "typescript", ts(as = "String"))]
     pub visited_at: VisitTime,
     /// `None`: the visit has no recorded view, so the article opens in its default.
     pub article_view: Option<ArticleView>,
@@ -45,13 +52,17 @@ pub struct VisitedEntry {
 
 /// Time-based Collections supported by Reading History.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum HistoryPeriod {
     Today,
     LastSevenDays,
     LastThirtyDays,
     YearToDate,
-    Year { year: i32 },
+    Year {
+        /// @format int
+        year: i32,
+    },
 }
 
 impl HistoryPeriod {

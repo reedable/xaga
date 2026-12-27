@@ -22,32 +22,32 @@ use crate::native::feeds::ImportResult;
 /// carries the typed [`SerializedError`] (`{ code, message, detail }`) — the
 /// same shape a rejected command returns, so the UI treats both channels alike.
 #[derive(Serialize, Clone)]
-pub(crate) struct Outcome<T: Serialize + Clone> {
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct Outcome<T> {
     pub(crate) result: Option<T>,
     pub(crate) error: Option<crate::error::SerializedError>,
 }
 
 /// Payload of `loader:page-loaded`.
 #[derive(Serialize, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct LoaderPageLoaded {
     pub(crate) url: String,
 }
 
 /// Payload of `loader:closed`.
 #[derive(Serialize, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct LoaderClosed {
     /// The URL the loader window was opened with (the main window's request).
-    #[serde(rename = "loaderUrl")]
     pub(crate) loader_url: String,
     /// The URL the page was actually on when the window closed (redirects,
     /// SPA canonicalization, or user navigation may have moved it).
-    #[serde(rename = "pageUrl")]
     pub(crate) page_url: String,
     /// Whether `pageUrl` still denotes the same page as `loaderUrl` under
     /// `normalize_url`. A mismatch cannot provide a replacement article.
-    #[serde(rename = "samePage")]
     pub(crate) same_page: bool,
-    #[serde(rename = "captureId")]
     pub(crate) capture_id: Option<String>,
     pub(crate) processing: bool,
     pub(crate) article: Option<crate::article_processor::ProcessedArticle>,
@@ -137,13 +137,7 @@ pub(crate) fn emit_domain<R: Runtime>(target: &impl Emitter<R>, event: DomainEve
         DomainEvent::UnreadChanged(entries) => target.emit(name, entries),
         DomainEvent::BookmarkChanged(entry) => target.emit(name, entry),
         DomainEvent::FavoritesOrganized(edit) => target.emit(name, edit),
-        DomainEvent::FavoriteChanged {
-            target: favorite,
-            favorited,
-        } => target.emit(
-            name,
-            serde_json::json!({ "target": favorite, "favorited": favorited }),
-        ),
+        DomainEvent::FavoriteChanged(change) => target.emit(name, change),
         DomainEvent::AnnotationChanged(entity) => target.emit(name, entity),
         DomainEvent::AnnotationReplaced(replacement) => target.emit(name, replacement),
         DomainEvent::AnnotationDeleted { id } => target.emit(name, id),

@@ -13,10 +13,23 @@
 use crate::types::{Article, Entry, Feed, ListEntity};
 
 #[derive(Debug, serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AnnotationReplacement {
     pub old_id: String,
+    #[cfg_attr(
+        feature = "typescript",
+        ts(as = "crate::types::ListEntityPayload<'static>")
+    )]
     pub entity: ListEntity,
+}
+
+/// An item was added to or removed from Favorites.
+#[derive(Debug, serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct FavoriteStatusChange {
+    pub target: crate::favorites::FavoriteTarget,
+    pub favorited: bool,
 }
 
 pub enum DomainEvent {
@@ -32,10 +45,7 @@ pub enum DomainEvent {
     FavoritesOrganized(crate::favorites::FavoriteEdit),
     /// A Smart Folder definition was created, edited, or removed.
     SmartFoldersChanged,
-    FavoriteChanged {
-        target: crate::favorites::FavoriteTarget,
-        favorited: bool,
-    },
+    FavoriteChanged(FavoriteStatusChange),
     /// An annotation was created or updated.
     AnnotationChanged(ListEntity),
     /// An annotation's identity changed while preserving its place in collections.
@@ -94,7 +104,7 @@ impl DomainEvent {
         DomainEvent::BookmarkChanged(_) => "bookmark:changed",
         DomainEvent::FavoritesOrganized(_) => "favorites:organized",
         DomainEvent::SmartFoldersChanged => "smart-folders:changed",
-        DomainEvent::FavoriteChanged { .. } => "favorite:changed",
+        DomainEvent::FavoriteChanged(_) => "favorite:changed",
         DomainEvent::AnnotationChanged(_) => "annotation:changed",
         DomainEvent::AnnotationReplaced(_) => "annotation:replaced",
         DomainEvent::AnnotationDeleted { .. } => "annotation:deleted",

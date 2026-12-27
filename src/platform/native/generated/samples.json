@@ -1,4 +1,131 @@
 {
+  "addFeedError": [
+    {
+      "code": "app:error",
+      "detail": "Message",
+      "message": "Something went wrong."
+    },
+    {
+      "code": "app:error",
+      "detail": "Message",
+      "message": "Something went wrong.",
+      "savedFeedId": "feed"
+    }
+  ],
+  "addedFeed": [
+    {
+      "feed": {
+        "articleView": null,
+        "countPending": true,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "entryCount": 3,
+        "id": "feed",
+        "isFavorite": true,
+        "members": [
+          {
+            "__kind": "entry",
+            "id": "entry"
+          },
+          {
+            "__kind": "annotation",
+            "id": "annotation"
+          },
+          {
+            "__kind": "annotation",
+            "articleId": "entry",
+            "id": "annotation"
+          },
+          {
+            "__kind": "note",
+            "id": "note"
+          }
+        ],
+        "savedCount": 1,
+        "summary": null,
+        "title": "Feed",
+        "unreadCount": 2,
+        "updatedAt": null,
+        "url": "https://example.com/feed"
+      }
+    },
+    {
+      "entries": [
+        {
+          "color": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "effectiveAt": "2026-01-01T00:00:00Z",
+          "id": "entry",
+          "isFavorite": false,
+          "isSaved": false,
+          "isTrashed": false,
+          "isUnread": true,
+          "publishedAt": null,
+          "summary": null,
+          "title": "Entry",
+          "updatedAt": null,
+          "url": "https://example.com/"
+        }
+      ],
+      "feed": {
+        "articleView": null,
+        "countPending": true,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "entryCount": 3,
+        "id": "feed",
+        "isFavorite": true,
+        "members": [
+          {
+            "__kind": "entry",
+            "id": "entry"
+          },
+          {
+            "__kind": "annotation",
+            "id": "annotation"
+          },
+          {
+            "__kind": "annotation",
+            "articleId": "entry",
+            "id": "annotation"
+          },
+          {
+            "__kind": "note",
+            "id": "note"
+          }
+        ],
+        "savedCount": 1,
+        "summary": null,
+        "title": "Feed",
+        "unreadCount": 2,
+        "updatedAt": null,
+        "url": "https://example.com/feed"
+      }
+    }
+  ],
+  "allEntitiesCounts": [
+    {
+      "entryCount": 3,
+      "savedCount": 1,
+      "unreadCount": 2
+    }
+  ],
+  "annotationReplacement": [
+    {
+      "entity": {
+        "color": "yellow",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "effectiveAt": "2026-01-01T00:00:00Z",
+        "id": "annotation",
+        "isFavorite": false,
+        "isSaved": true,
+        "isUnread": false,
+        "reference": "entry",
+        "tagIds": [],
+        "title": "Text",
+        "url": "https://example.com/"
+      },
+      "oldId": "old"
+    }
+  ],
   "annotationTagChange": [
     {
       "annotationId": "annotation",
@@ -7,11 +134,507 @@
       "tagId": "11111111-0000-4000-8000-000000000000"
     }
   ],
+  "article": [
+    {
+      "annotations": [],
+      "color": null,
+      "content": "Text",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "effectiveAt": "2026-01-01T00:00:00Z",
+      "favicon": null,
+      "id": "entry",
+      "isFavorite": false,
+      "isSaved": false,
+      "isTrashed": false,
+      "isUnread": true,
+      "note": null,
+      "publishedAt": null,
+      "summary": null,
+      "title": "Entry",
+      "updatedAt": null,
+      "url": "https://example.com/"
+    },
+    {
+      "annotations": [
+        {
+          "color": "yellow",
+          "content": "",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "id": "annotation",
+          "isSaved": true,
+          "occurrence": [
+            0
+          ],
+          "reference": "entry",
+          "text": [
+            "Text"
+          ],
+          "title": "Text"
+        },
+        {
+          "color": "yellow",
+          "content": "",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "id": "annotation",
+          "isSaved": true,
+          "occurrence": [
+            0
+          ],
+          "reference": "entry",
+          "tagIds": [
+            "11111111-0000-4000-8000-000000000000"
+          ],
+          "tags": [
+            "Tag"
+          ],
+          "text": [
+            "Text"
+          ],
+          "title": "Text"
+        }
+      ],
+      "color": "red",
+      "content": "Text",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "effectiveAt": "2026-01-02T00:00:00Z",
+      "favicon": "data:,",
+      "id": "entry",
+      "isFavorite": false,
+      "isSaved": true,
+      "isTrashed": true,
+      "isUnread": true,
+      "note": "Comment",
+      "publishedAt": "2026-01-01T00:00:00Z",
+      "reference": "../pdfs/entry",
+      "summary": "Summary",
+      "tagIds": [
+        "11111111-0000-4000-8000-000000000000"
+      ],
+      "tags": [
+        "Tag"
+      ],
+      "title": "Entry",
+      "updatedAt": "2026-01-02T00:00:00Z",
+      "url": "https://example.com/"
+    }
+  ],
+  "articleDiagnostic": [
+    {
+      "droppedEvents": 0,
+      "events": [],
+      "id": "diagnostic",
+      "mode": "load",
+      "outcome": null,
+      "startedAtMs": 1
+    },
+    {
+      "droppedEvents": 0,
+      "events": [
+        {
+          "code": "code",
+          "detail": "",
+          "elapsedMs": 1,
+          "outcome": "started",
+          "source": "native",
+          "step": "fetch"
+        },
+        {
+          "code": "code",
+          "detail": "",
+          "download": {
+            "currentUrl": null,
+            "destination": null,
+            "downloadUrl": "https://example.com/a.pdf",
+            "loaderLabel": "loader-1",
+            "sourceUrl": "https://example.com/",
+            "success": true
+          },
+          "elapsedMs": 1,
+          "outcome": "started",
+          "source": "native",
+          "step": "fetch"
+        }
+      ],
+      "id": "diagnostic",
+      "mode": "load",
+      "outcome": "failed",
+      "startedAtMs": 1
+    }
+  ],
+  "bookmarkImportOutcome": [
+    {
+      "error": null,
+      "result": {
+        "added": [
+          "entry"
+        ],
+        "failed": 1,
+        "updated": []
+      }
+    },
+    {
+      "error": {
+        "code": "app:error",
+        "detail": "Message",
+        "message": "Something went wrong."
+      },
+      "result": null
+    }
+  ],
+  "bookmarkResult": [
+    {
+      "entry": {
+        "color": null,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "effectiveAt": "2026-01-01T00:00:00Z",
+        "id": "entry",
+        "isFavorite": false,
+        "isSaved": false,
+        "isTrashed": false,
+        "isUnread": true,
+        "publishedAt": null,
+        "summary": null,
+        "title": "Entry",
+        "updatedAt": null,
+        "url": "https://example.com/"
+      },
+      "indexUpdated": true
+    }
+  ],
+  "collectionFilter": [
+    "unread",
+    "saved",
+    "all"
+  ],
+  "embeddedEntry": [
+    {
+      "color": null,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "effectiveAt": "2026-01-01T00:00:00Z",
+      "id": "entry",
+      "isFavorite": false,
+      "isSaved": false,
+      "isTrashed": false,
+      "isUnread": true,
+      "kind": "entry",
+      "publishedAt": null,
+      "similarity": 0.5,
+      "summary": null,
+      "title": "Entry",
+      "updatedAt": null,
+      "url": "https://example.com/"
+    },
+    {
+      "color": "yellow",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "effectiveAt": "2026-01-01T00:00:00Z",
+      "id": "entry",
+      "isFavorite": false,
+      "isSaved": true,
+      "isTrashed": false,
+      "isUnread": true,
+      "kind": "annotation",
+      "publishedAt": null,
+      "reference": "parent",
+      "similarity": 0.5,
+      "summary": null,
+      "title": "Entry",
+      "updatedAt": null,
+      "url": "https://example.com/"
+    }
+  ],
+  "embeddedFeed": [
+    {
+      "articleView": null,
+      "countPending": true,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "entryCount": 3,
+      "id": "feed",
+      "isFavorite": true,
+      "kind": "feed",
+      "members": [
+        {
+          "__kind": "entry",
+          "id": "entry"
+        },
+        {
+          "__kind": "annotation",
+          "id": "annotation"
+        },
+        {
+          "__kind": "annotation",
+          "articleId": "entry",
+          "id": "annotation"
+        },
+        {
+          "__kind": "note",
+          "id": "note"
+        }
+      ],
+      "savedCount": 1,
+      "similarity": 0.5,
+      "summary": null,
+      "title": "Feed",
+      "unreadCount": 2,
+      "updatedAt": null,
+      "url": "https://example.com/feed"
+    }
+  ],
+  "embeddedTopic": [
+    {
+      "createdAt": "2026-01-01T00:00:00Z",
+      "entryCount": 3,
+      "id": "topic",
+      "isFavorite": false,
+      "kind": "topic",
+      "members": [
+        {
+          "__kind": "entry",
+          "id": "entry"
+        }
+      ],
+      "savedCount": 1,
+      "similarity": 0.5,
+      "summary": null,
+      "threshold": 0.5,
+      "title": "Topic",
+      "unreadCount": 2,
+      "updatedAt": null
+    }
+  ],
+  "embeddingStartupStatus": [
+    {
+      "bytesReceived": 0,
+      "diagnosticId": null,
+      "error": null,
+      "filename": null,
+      "state": "loading",
+      "totalBytes": null
+    },
+    {
+      "bytesReceived": 1,
+      "diagnosticId": "diagnostic",
+      "error": "Error",
+      "filename": "model.onnx",
+      "state": "downloading",
+      "totalBytes": 2
+    }
+  ],
+  "entry": [
+    {
+      "color": null,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "effectiveAt": "2026-01-01T00:00:00Z",
+      "id": "entry",
+      "isFavorite": false,
+      "isSaved": false,
+      "isTrashed": false,
+      "isUnread": true,
+      "publishedAt": null,
+      "summary": null,
+      "title": "Entry",
+      "updatedAt": null,
+      "url": "https://example.com/"
+    },
+    {
+      "color": "red",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "effectiveAt": "2026-01-02T00:00:00Z",
+      "id": "entry",
+      "isFavorite": false,
+      "isSaved": true,
+      "isTrashed": true,
+      "isUnread": true,
+      "publishedAt": "2026-01-01T00:00:00Z",
+      "reference": "../pdfs/entry",
+      "summary": "Summary",
+      "tagIds": [
+        "11111111-0000-4000-8000-000000000000"
+      ],
+      "tags": [
+        "Tag"
+      ],
+      "title": "Entry",
+      "updatedAt": "2026-01-02T00:00:00Z",
+      "url": "https://example.com/"
+    },
+    {
+      "color": null,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "effectiveAt": "2026-01-01T00:00:00Z",
+      "id": "entry",
+      "isFavorite": false,
+      "isSaved": false,
+      "isTrashed": false,
+      "isUnread": true,
+      "publishedAt": null,
+      "reference": null,
+      "summary": null,
+      "title": "Entry",
+      "updatedAt": null,
+      "url": "https://example.com/"
+    }
+  ],
+  "entryFailure": [
+    {
+      "error": {
+        "code": "app:error",
+        "detail": "Message",
+        "message": "Something went wrong."
+      },
+      "id": "entry"
+    }
+  ],
   "entryTagChange": [
     {
       "assigned": true,
       "entryId": "entry",
       "tagId": "11111111-0000-4000-8000-000000000000"
+    }
+  ],
+  "errorConsoleSnapshot": [
+    {
+      "groups": [],
+      "revision": 0,
+      "selectedId": null
+    },
+    {
+      "groups": [
+        {
+          "code": "app:error",
+          "count": 1,
+          "detail": "",
+          "diagnosticId": null,
+          "feedFailure": null,
+          "firstAt": 1,
+          "id": "group",
+          "lastAt": 1,
+          "message": "Message",
+          "operation": null,
+          "severity": "error",
+          "target": null,
+          "truncated": false
+        },
+        {
+          "code": "app:error",
+          "count": 1,
+          "detail": "",
+          "diagnosticId": null,
+          "feedFailure": {
+            "code": "app:error",
+            "id": "feed",
+            "message": "Message",
+            "title": "Feed"
+          },
+          "firstAt": 1,
+          "id": "group",
+          "lastAt": 1,
+          "message": "Message",
+          "operation": null,
+          "severity": "warning",
+          "target": "feed",
+          "truncated": false
+        }
+      ],
+      "revision": 1,
+      "selectedId": "group"
+    }
+  ],
+  "exportOutcome": [
+    {
+      "error": null,
+      "result": null
+    },
+    {
+      "error": {
+        "code": "app:error",
+        "detail": "Message",
+        "message": "Something went wrong."
+      },
+      "result": null
+    }
+  ],
+  "favoriteEdit": [
+    {
+      "action": "createGroup",
+      "id": "group",
+      "parent": null,
+      "title": "Group"
+    },
+    {
+      "action": "renameGroup",
+      "id": "group",
+      "title": "Group"
+    },
+    {
+      "action": "deleteGroup",
+      "id": "group"
+    },
+    {
+      "action": "move",
+      "node": {
+        "id": "group",
+        "type": "group"
+      },
+      "parent": "parent"
+    },
+    {
+      "action": "move",
+      "node": {
+        "id": "id",
+        "type": "feed"
+      },
+      "parent": null
+    }
+  ],
+  "favoriteStatusChange": [
+    {
+      "favorited": true,
+      "target": {
+        "id": "id",
+        "type": "entry"
+      }
+    }
+  ],
+  "favorites": [
+    {
+      "favorites": [
+        {
+          "children": [
+            {
+              "id": "id",
+              "type": "entry"
+            },
+            {
+              "id": "id",
+              "type": "feed"
+            },
+            {
+              "id": "id",
+              "type": "topic"
+            },
+            {
+              "id": "id",
+              "type": "tag"
+            },
+            {
+              "id": "id",
+              "type": "history"
+            },
+            {
+              "id": "id",
+              "type": "smart-folder"
+            }
+          ],
+          "id": "group",
+          "title": "Group",
+          "type": "group"
+        },
+        {
+          "hostname": "example.com",
+          "type": "site"
+        }
+      ]
     }
   ],
   "feed": [
@@ -81,6 +704,165 @@
       "url": "https://example.com/feed"
     }
   ],
+  "feedImportOutcome": [
+    {
+      "error": null,
+      "result": {
+        "added": [
+          {
+            "articleView": null,
+            "countPending": true,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "entryCount": 3,
+            "id": "feed",
+            "isFavorite": true,
+            "members": [
+              {
+                "__kind": "entry",
+                "id": "entry"
+              },
+              {
+                "__kind": "annotation",
+                "id": "annotation"
+              },
+              {
+                "__kind": "annotation",
+                "articleId": "entry",
+                "id": "annotation"
+              },
+              {
+                "__kind": "note",
+                "id": "note"
+              }
+            ],
+            "savedCount": 1,
+            "summary": null,
+            "title": "Feed",
+            "unreadCount": 2,
+            "updatedAt": null,
+            "url": "https://example.com/feed"
+          }
+        ],
+        "failed": 1,
+        "skipped": [
+          "https://example.com/feed"
+        ]
+      }
+    },
+    {
+      "error": {
+        "code": "app:error",
+        "detail": "Message",
+        "message": "Something went wrong."
+      },
+      "result": null
+    }
+  ],
+  "feedRefreshOutcome": [
+    {
+      "failures": [
+        {
+          "code": "app:error",
+          "id": "feed",
+          "message": "Message",
+          "title": "Feed"
+        }
+      ],
+      "feeds": [
+        {
+          "articleView": null,
+          "countPending": true,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "entryCount": 3,
+          "id": "feed",
+          "isFavorite": true,
+          "members": [
+            {
+              "__kind": "entry",
+              "id": "entry"
+            },
+            {
+              "__kind": "annotation",
+              "id": "annotation"
+            },
+            {
+              "__kind": "annotation",
+              "articleId": "entry",
+              "id": "annotation"
+            },
+            {
+              "__kind": "note",
+              "id": "note"
+            }
+          ],
+          "savedCount": 1,
+          "summary": null,
+          "title": "Feed",
+          "unreadCount": 2,
+          "updatedAt": null,
+          "url": "https://example.com/feed"
+        }
+      ]
+    }
+  ],
+  "fetchSettings": [
+    {
+      "connectNonstandardPortsAllowed": false,
+      "easyPrivacyRefreshDays": "18446744073709551615",
+      "feedMaxBodyBytes": "18446744073709551615",
+      "feedTimeoutSecs": "18446744073709551615",
+      "gzipAllowed": true,
+      "httpAllowed": false,
+      "loaderTimeoutSecs": "18446744073709551615",
+      "maxRedirects": "18446744073709551615",
+      "refererAllowed": false
+    }
+  ],
+  "historyPeriod": [
+    {
+      "type": "today"
+    },
+    {
+      "type": "lastSevenDays"
+    },
+    {
+      "type": "lastThirtyDays"
+    },
+    {
+      "type": "yearToDate"
+    },
+    {
+      "type": "year",
+      "year": 2026
+    }
+  ],
+  "htmlReaderPrefs": [
+    {
+      "fontFamily": "serif",
+      "fontSize": 16.0,
+      "lineHeight": 1.5
+    }
+  ],
+  "importedEntry": [
+    {
+      "entry": {
+        "color": null,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "effectiveAt": "2026-01-01T00:00:00Z",
+        "id": "entry",
+        "isFavorite": false,
+        "isSaved": false,
+        "isTrashed": false,
+        "isUnread": true,
+        "publishedAt": null,
+        "summary": null,
+        "title": "Entry",
+        "updatedAt": null,
+        "url": "https://example.com/"
+      },
+      "importedAt": "2026-01-01T00:00:00Z"
+    }
+  ],
   "indexStatus": [
     {
       "state": "off"
@@ -105,6 +887,238 @@
     },
     {
       "state": "failed"
+    }
+  ],
+  "libraryMatches": [
+    {
+      "all": 1,
+      "feeds": [
+        {
+          "count": 1,
+          "id": "id"
+        }
+      ],
+      "history": [
+        0,
+        1
+      ],
+      "ids": [
+        "entry"
+      ],
+      "sites": [
+        {
+          "count": 1,
+          "id": "id"
+        }
+      ],
+      "smartFolders": [
+        {
+          "count": 1,
+          "id": "id"
+        }
+      ],
+      "tags": [
+        {
+          "count": 1,
+          "id": "id"
+        }
+      ],
+      "topics": [
+        {
+          "count": 1,
+          "id": "id"
+        }
+      ]
+    }
+  ],
+  "libraryStatus": [
+    {
+      "appVersion": "0.34",
+      "metadataError": null,
+      "openBlocked": false,
+      "path": "/library",
+      "pendingTarget": null,
+      "readOnlyCause": null,
+      "storedVersion": null
+    },
+    {
+      "appVersion": "0.34",
+      "metadataError": null,
+      "openBlocked": false,
+      "path": "/library",
+      "pendingTarget": null,
+      "readOnlyCause": "older",
+      "storedVersion": "0.33"
+    }
+  ],
+  "libraryUpgrade": [
+    {
+      "state": "idle"
+    },
+    {
+      "progress": null,
+      "state": "running"
+    },
+    {
+      "progress": {
+        "converted": 1,
+        "phase": "backing_up",
+        "reconciled": 3,
+        "unchanged": 2
+      },
+      "state": "running"
+    },
+    {
+      "errors": [
+        "Error"
+      ],
+      "message": "Message",
+      "readError": "Error",
+      "state": "failed"
+    },
+    {
+      "readError": null,
+      "report": {
+        "converted": 1,
+        "errors": [
+          "Error"
+        ],
+        "reconciled": 3,
+        "unchanged": 2
+      },
+      "restarting": true,
+      "state": "succeeded"
+    }
+  ],
+  "listEntity": [
+    {
+      "createdAt": "2026-01-01T00:00:00Z",
+      "effectiveAt": "2026-01-01T00:00:00Z",
+      "id": "entry",
+      "isFavorite": false,
+      "isSaved": false,
+      "isUnread": true,
+      "tagIds": [],
+      "title": "Entry",
+      "url": "https://example.com/"
+    },
+    {
+      "color": "red",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "effectiveAt": "2026-01-02T00:00:00Z",
+      "id": "entry",
+      "isFavorite": false,
+      "isSaved": true,
+      "isUnread": true,
+      "tagIds": [
+        "11111111-0000-4000-8000-000000000000"
+      ],
+      "title": "Entry",
+      "url": "https://example.com/"
+    },
+    {
+      "color": "yellow",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "effectiveAt": "2026-01-01T00:00:00Z",
+      "id": "annotation",
+      "isFavorite": false,
+      "isSaved": true,
+      "isUnread": false,
+      "reference": "entry",
+      "tagIds": [],
+      "title": "Text",
+      "url": "https://example.com/"
+    }
+  ],
+  "loadArticleResult": [
+    {
+      "article": {
+        "favicon": null,
+        "imageData": {
+          "https://example.com/a.png": "data:,"
+        },
+        "markdown": "Text",
+        "title": "Title"
+      },
+      "mimeType": "text/html",
+      "pdfBase64": null
+    },
+    {
+      "article": null,
+      "mimeType": "application/pdf",
+      "pdfBase64": "JVBERg==",
+      "pdfEntryId": "entry"
+    }
+  ],
+  "loaderClosed": [
+    {
+      "article": {
+        "favicon": null,
+        "imageData": {
+          "https://example.com/a.png": "data:,"
+        },
+        "markdown": "Text",
+        "title": "Title"
+      },
+      "captureId": "capture",
+      "error": null,
+      "loaderUrl": "https://example.com/",
+      "pageUrl": "https://example.com/",
+      "processing": false,
+      "samePage": true
+    },
+    {
+      "article": null,
+      "captureId": null,
+      "error": {
+        "code": "app:error",
+        "detail": "Message",
+        "message": "Something went wrong."
+      },
+      "loaderUrl": "https://example.com/",
+      "pageUrl": "https://example.com/other",
+      "processing": false,
+      "samePage": false
+    }
+  ],
+  "loaderPageLoaded": [
+    {
+      "url": "https://example.com/"
+    }
+  ],
+  "navigationPosition": [
+    {
+      "current": 0,
+      "last": 0
+    }
+  ],
+  "navigationResult": [
+    {
+      "current": 1,
+      "last": 2,
+      "visitedAt": null
+    },
+    {
+      "current": 1,
+      "last": 2,
+      "visitedAt": "1970-01-01T00:00:00Z"
+    }
+  ],
+  "processorCapture": [
+    {
+      "favicon": null,
+      "html": "<html></html>",
+      "url": "https://example.com/",
+      "useDeclaredFavicon": true
+    },
+    {
+      "favicon": {
+        "dataUri": "data:,",
+        "url": "https://example.com/favicon.ico"
+      },
+      "html": "<html></html>",
+      "url": "https://example.com/",
+      "useDeclaredFavicon": false
     }
   ],
   "rebuildEstimate": [
@@ -135,6 +1149,153 @@
       "state": "failed"
     }
   ],
+  "savedHistoryDestination": [
+    {
+      "index": 2,
+      "route": {
+        "annotationId": "id",
+        "articleScopeId": "id",
+        "articleView": "reader",
+        "entryId": "id",
+        "feedId": "id",
+        "historyPeriod": {
+          "type": "year",
+          "year": 2026
+        },
+        "openedFromHistory": true,
+        "openingFeedId": "id",
+        "shortcutId": "id",
+        "siteHostname": "id",
+        "tagIds": [
+          "id"
+        ],
+        "topicId": "id"
+      },
+      "url": "https://example.com/"
+    },
+    {
+      "index": 1,
+      "route": {
+        "annotationId": null,
+        "articleScopeId": null,
+        "articleView": null,
+        "entryId": "id",
+        "feedId": null,
+        "historyPeriod": null,
+        "openedFromHistory": false,
+        "openingFeedId": null,
+        "shortcutId": null,
+        "siteHostname": null,
+        "tagIds": null,
+        "topicId": null
+      },
+      "url": null
+    }
+  ],
+  "serializedError": [
+    {
+      "code": "app:error",
+      "detail": "Message",
+      "message": "Something went wrong."
+    },
+    {
+      "code": "app:error",
+      "detail": "Message",
+      "diagnosticId": "diagnostic",
+      "message": "Something went wrong."
+    }
+  ],
+  "similarTopic": [
+    {
+      "id": "topic",
+      "title": "Topic"
+    }
+  ],
+  "siteSummary": [
+    {
+      "entryCount": 3,
+      "hostname": "example.com",
+      "savedCount": 1,
+      "unreadCount": 2
+    }
+  ],
+  "smartFolder": [
+    {
+      "criteria": {
+        "colors": [],
+        "readStatus": null,
+        "tagIds": [],
+        "tagMatch": "all",
+        "topicIds": [],
+        "topicMatch": "all"
+      },
+      "id": "folder",
+      "name": "Folder"
+    },
+    {
+      "criteria": {
+        "colors": [
+          "red"
+        ],
+        "readStatus": "unread",
+        "tagIds": [
+          "11111111-0000-4000-8000-000000000000"
+        ],
+        "tagMatch": "all",
+        "topicIds": [
+          "topic"
+        ],
+        "topicMatch": "any"
+      },
+      "id": "folder",
+      "name": "Folder"
+    }
+  ],
+  "smartFolderEvaluation": [
+    {
+      "entities": [
+        {
+          "createdAt": "2026-01-01T00:00:00Z",
+          "effectiveAt": "2026-01-01T00:00:00Z",
+          "id": "entry",
+          "isFavorite": false,
+          "isSaved": false,
+          "isUnread": true,
+          "tagIds": [],
+          "title": "Entry",
+          "url": "https://example.com/"
+        },
+        {
+          "color": "yellow",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "effectiveAt": "2026-01-01T00:00:00Z",
+          "id": "annotation",
+          "isFavorite": false,
+          "isSaved": true,
+          "isUnread": false,
+          "reference": "entry",
+          "tagIds": [],
+          "title": "Text",
+          "url": "https://example.com/"
+        }
+      ],
+      "entryCount": 3,
+      "savedCount": 1,
+      "tagNames": {},
+      "topicNames": {
+        "topic": "Topic"
+      },
+      "unreadCount": 2
+    }
+  ],
+  "tagCounts": [
+    {
+      "entryCount": 3,
+      "id": "11111111-0000-4000-8000-000000000000",
+      "savedCount": 1,
+      "unreadCount": 2
+    }
+  ],
   "tagSnapshot": [
     {
       "deleting": [
@@ -157,6 +1318,85 @@
           "name": "Tag"
         }
       ]
+    }
+  ],
+  "topic": [
+    {
+      "createdAt": "2026-01-01T00:00:00Z",
+      "entryCount": 3,
+      "id": "topic",
+      "isFavorite": false,
+      "members": [
+        {
+          "__kind": "entry",
+          "id": "entry"
+        }
+      ],
+      "savedCount": 1,
+      "summary": null,
+      "threshold": 0.5,
+      "title": "Topic",
+      "unreadCount": 2,
+      "updatedAt": null
+    },
+    {
+      "countPending": true,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "entryCount": 3,
+      "id": "topic",
+      "isFavorite": false,
+      "members": [
+        {
+          "__kind": "entry",
+          "id": "entry"
+        }
+      ],
+      "savedCount": 1,
+      "summary": null,
+      "threshold": 0.5,
+      "title": "Topic",
+      "unreadCount": 2,
+      "updatedAt": null
+    }
+  ],
+  "visitedEntry": [
+    {
+      "articleView": null,
+      "entry": {
+        "color": null,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "effectiveAt": "2026-01-01T00:00:00Z",
+        "id": "entry",
+        "isFavorite": false,
+        "isSaved": false,
+        "isTrashed": false,
+        "isUnread": true,
+        "publishedAt": null,
+        "summary": null,
+        "title": "Entry",
+        "updatedAt": null,
+        "url": "https://example.com/"
+      },
+      "visitedAt": "1970-01-01T00:00:00Z"
+    },
+    {
+      "articleView": "summary",
+      "entry": {
+        "color": null,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "effectiveAt": "2026-01-01T00:00:00Z",
+        "id": "entry",
+        "isFavorite": false,
+        "isSaved": false,
+        "isTrashed": false,
+        "isUnread": true,
+        "publishedAt": null,
+        "summary": null,
+        "title": "Entry",
+        "updatedAt": null,
+        "url": "https://example.com/"
+      },
+      "visitedAt": "1970-01-01T00:00:00Z"
     }
   ]
 }

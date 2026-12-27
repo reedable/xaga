@@ -13,6 +13,7 @@ use crate::{persistence::entries::is_safe_id, types::ArticleView};
 
 /// Identities sufficient to reopen an eligible route from saved local content.
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HistoryDestination {
     entry_id: Option<String>,
@@ -56,19 +57,26 @@ impl HistoryDestination {
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NavigationPosition {
+    /// @minimum 0
+    /// @format int
     current: u64,
+    /// @minimum 0
+    /// @format int
     last: u64,
 }
 
 /// The result of an edit to Back/Forward history.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct NavigationResult {
     #[serde(flatten)]
     position: NavigationPosition,
     /// The visit this edit recorded.
+    #[cfg_attr(feature = "typescript", ts(as = "Option<String>"))]
     visited_at: Option<DateTime<Utc>>,
 }
 
@@ -82,11 +90,81 @@ struct PendingWrite {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[cfg_attr(feature = "typescript", ts(rename = "SavedHistoryDestination"))]
 #[serde(rename_all = "camelCase")]
 pub struct SavedDestination {
+    /// @minimum 1
+    /// @format int
     index: u64,
     route: HistoryDestination,
     url: Option<String>,
+}
+
+#[cfg(feature = "typescript")]
+impl NavigationResult {
+    /// Results with and without a recorded visit, for the generated UI samples.
+    pub fn samples() -> Vec<Self> {
+        let position = NavigationPosition {
+            current: 1,
+            last: 2,
+        };
+        [None, Some(DateTime::UNIX_EPOCH)]
+            .map(|visited_at| Self {
+                position,
+                visited_at,
+            })
+            .into()
+    }
+}
+
+#[cfg(feature = "typescript")]
+impl SavedDestination {
+    /// A destination with every field and one with only the required fields, for the
+    /// generated UI samples.
+    pub fn samples() -> Vec<Self> {
+        let text = || Some("id".to_string());
+        let full = HistoryDestination {
+            entry_id: text(),
+            annotation_id: text(),
+            opening_feed_id: text(),
+            article_scope_id: text(),
+            feed_id: text(),
+            topic_id: text(),
+            site_hostname: text(),
+            shortcut_id: text(),
+            tag_ids: Some(vec!["id".into()]),
+            history_period: Some(HistoryPeriod::Year { year: 2026 }),
+            article_view: Some(ArticleView::Reader),
+            opened_from_history: true,
+        };
+        let minimal = HistoryDestination {
+            entry_id: text(),
+            annotation_id: None,
+            opening_feed_id: None,
+            article_scope_id: None,
+            feed_id: None,
+            topic_id: None,
+            site_hostname: None,
+            shortcut_id: None,
+            tag_ids: None,
+            history_period: None,
+            article_view: None,
+            opened_from_history: false,
+        };
+        vec![
+            Self {
+                index: 2,
+                route: full,
+                url: Some("https://example.com/".into()),
+            },
+            Self {
+                index: 1,
+                route: minimal,
+                url: None,
+            },
+        ]
+    }
 }
 
 #[derive(Debug, Deserialize)]

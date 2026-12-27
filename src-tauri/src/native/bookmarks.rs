@@ -16,6 +16,7 @@ use crate::AppState;
 use crate::error::AppError;
 
 #[derive(Serialize, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct BookmarkImportResult {
     pub added: Vec<String>,
     pub updated: Vec<String>,

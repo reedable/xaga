@@ -8,7 +8,7 @@ edition = "2024"
 typescript = ["dep:ts-rs"]
 
 [dependencies]
-ts-rs             = { version = "12", optional = true }
+ts-rs             = { version = "12", optional = true, features = ["no-serde-warnings"] }
 reqwest           = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip"] }
 feed-rs           = "1"
 atom_syndication  = "0.12"

@@ -8,21 +8,11 @@ use super::parse_entity_filter;
 use crate::error::AppError;
 use crate::{AppState, EmbeddingStartupState};
 
-#[derive(serde::Serialize)]
-pub(crate) struct ReadEntryResult {
-    #[serde(flatten)]
-    entry: Entry,
-    is_trashed: bool,
-}
-
 #[tauri::command]
-pub(crate) async fn read_entry(
-    id: String,
-    state: State<'_, AppState>,
-) -> Result<ReadEntryResult, AppError> {
+pub(crate) async fn read_entry(id: String, state: State<'_, AppState>) -> Result<Entry, AppError> {
     use xaga_core::persistence::entries::EntryError;
     let library = state.library_path();
-    let (entry, is_trashed) =
+    let (mut entry, is_trashed) =
         match xaga_core::persistence::articles::read_trashed_article(&library, &id).await {
             Ok(article) => (article.meta, true),
             Err(EntryError::NotFound) => (
@@ -36,7 +26,8 @@ pub(crate) async fn read_entry(
             ),
             Err(error) => return Err(error.into()),
         };
-    Ok(ReadEntryResult { entry, is_trashed })
+    entry.is_trashed = is_trashed;
+    Ok(entry)
 }
 
 #[tauri::command]
@@ -76,9 +67,22 @@ const MARK_READ_WRITES: usize = 8;
 
 /// An Entry that [`mark_entries_read`] could not mark, and why.
 #[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct EntryFailure {
     id: String,
+    #[cfg_attr(test, ts(as = "crate::error::SerializedError"))]
     error: AppError,
+}
+
+#[cfg(test)]
+impl EntryFailure {
+    /// For the generated UI samples.
+    pub(crate) fn sample() -> Self {
+        Self {
+            id: "entry".into(),
+            error: AppError::Message("Message".into()),
+        }
+    }
 }
 
 #[tauri::command]

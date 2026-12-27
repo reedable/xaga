@@ -5,7 +5,7 @@
 //! these ↔ `EmbeddingEntry`. Identity is structural shape AND the `__kind` brand together.
 
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
-use serde::{Deserialize, Serialize, Serializer, ser::SerializeStruct};
+use serde::{Deserialize, Serialize, Serializer};
 
 /// Palette identifiers shared by article markings and annotation swatches.
 pub const COLOR_NAMES: [&str; 6] = ["red", "orange", "yellow", "green", "blue", "violet"];
@@ -118,6 +118,7 @@ pub trait Colorable: ManagedEntity {
 // Site's UI brand is assigned at the platform boundary, not stored as an entity Kind.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Entry,
@@ -266,57 +267,115 @@ impl ResourceReference {
     }
 }
 
+#[cfg(feature = "typescript")]
+impl Entry {
+    /// An Entry with only its required values, for the generated UI samples.
+    pub fn sample(id: &str) -> Self {
+        Self {
+            is_trashed: false,
+            resource_reference: ResourceReference::Unknown,
+            has_comment: None,
+            has_annotations: None,
+            tags: TagValues::Unknown,
+            tag_ids: TagValues::Unknown,
+            id: id.into(),
+            url: "https://example.com/".into(),
+            title: "Entry".into(),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            published_at: None,
+            updated_at: None,
+            summary: None,
+            is_unread: true,
+            is_favorite: false,
+            color: None,
+            imported_at: None,
+        }
+    }
+}
+
 impl Entry {
     pub(crate) fn is_saved(&self) -> bool {
         crate::saved::entry_is_saved(self)
     }
 }
 
-impl Serialize for Entry {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.serialize_with_reference(serializer, None, self.is_saved())
+/// What the UI receives for an [`Entry`]. It borrows the Entry, so sending a list copies no text.
+#[derive(Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(rename = "Entry"))]
+#[serde(rename_all = "camelCase")]
+pub struct EntryPayload<'a> {
+    is_saved: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    tags: Option<&'a [String]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    tag_ids: Option<&'a [String]>,
+    /// The original binary resource: absent when unknown, null when there is none. For an
+    /// annotation row, the parent article ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "typescript",
+        ts(optional = nullable, as = "Option<String>")
+    )]
+    reference: Option<Option<&'a str>>,
+    id: &'a str,
+    url: &'a str,
+    title: &'a str,
+    created_at: &'a str,
+    published_at: Option<&'a str>,
+    updated_at: Option<&'a str>,
+    summary: Option<&'a str>,
+    is_unread: bool,
+    is_trashed: bool,
+    is_favorite: bool,
+    color: Option<&'a str>,
+    /// The date chosen by `effective_at`.
+    #[cfg_attr(feature = "typescript", ts(as = "Option<String>"))]
+    effective_at: Option<DateTime<Utc>>,
+}
+
+impl<'a> EntryPayload<'a> {
+    pub(crate) fn new(
+        entry: &'a Entry,
+        annotation_parent: Option<&'a str>,
+        is_saved: bool,
+    ) -> Self {
+        let reference = match (annotation_parent, &entry.resource_reference) {
+            (Some(parent), _) => Some(Some(parent)),
+            (None, ResourceReference::Unknown) => None,
+            (None, reference) => Some(reference.as_deref()),
+        };
+        Self {
+            is_saved,
+            tags: entry.tags.as_deref(),
+            tag_ids: entry.tag_ids.as_deref(),
+            reference,
+            id: &entry.id,
+            url: &entry.url,
+            title: &entry.title,
+            created_at: &entry.created_at,
+            published_at: entry.published_at.as_deref(),
+            updated_at: entry.updated_at.as_deref(),
+            summary: entry.summary.as_deref(),
+            is_unread: entry.is_unread,
+            is_trashed: entry.is_trashed,
+            is_favorite: entry.is_favorite,
+            color: entry.color.as_deref(),
+            effective_at: effective_at(entry),
+        }
     }
 }
 
-impl Entry {
-    pub(crate) fn serialize_with_reference<S: Serializer>(
-        &self,
-        serializer: S,
-        annotation_parent: Option<&str>,
-        is_saved: bool,
-    ) -> Result<S::Ok, S::Error> {
-        let has_reference =
-            annotation_parent.is_some() || self.resource_reference != ResourceReference::Unknown;
-        let mut entry = serializer.serialize_struct(
-            "Entry",
-            13 + usize::from(!self.tags.is_unknown())
-                + usize::from(!self.tag_ids.is_unknown())
-                + usize::from(has_reference),
-        )?;
-        entry.serialize_field("is_saved", &is_saved)?;
-        if let TagValues::Known(tags) = &self.tags {
-            entry.serialize_field("tags", tags)?;
-        }
-        if let TagValues::Known(ids) = &self.tag_ids {
-            entry.serialize_field("tag_ids", ids)?;
-        }
-        if has_reference {
-            let reference = annotation_parent.or_else(|| self.resource_reference.as_deref());
-            entry.serialize_field("reference", &reference)?;
-        }
-        entry.serialize_field("id", &self.id)?;
-        entry.serialize_field("url", &self.url)?;
-        entry.serialize_field("title", &self.title)?;
-        entry.serialize_field("created_at", &self.created_at)?;
-        entry.serialize_field("published_at", &self.published_at)?;
-        entry.serialize_field("updated_at", &self.updated_at)?;
-        entry.serialize_field("summary", &self.summary)?;
-        entry.serialize_field("is_unread", &self.is_unread)?;
-        entry.serialize_field("is_trashed", &self.is_trashed)?;
-        entry.serialize_field("is_favorite", &self.is_favorite)?;
-        entry.serialize_field("color", &self.color)?;
-        entry.serialize_field("effective_at", &effective_at(self))?;
-        entry.end()
+impl<'a> From<&'a Entry> for EntryPayload<'a> {
+    fn from(entry: &'a Entry) -> Self {
+        Self::new(entry, None, entry.is_saved())
+    }
+}
+
+impl Serialize for Entry {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        EntryPayload::from(self).serialize(serializer)
     }
 }
 
@@ -446,6 +505,8 @@ impl Favoritable for Feed {
 // ── Topic ─────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct Topic {
     pub id: String,
     pub title: String,
@@ -459,6 +520,7 @@ pub struct Topic {
     pub saved_count: usize,
     /// The index could not be read, so every count is unknown.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<bool>"))]
     pub count_pending: bool,
     /// Curated members (`ManagedCollection<Entry | Annotation | Note>` membership).
     pub members: Vec<Reference>,
@@ -502,39 +564,66 @@ impl Favoritable for Topic {
 
 // ── Article (a loaded, content-bearing Entry; kind stays "entry") ───────────────
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct Article {
     /// Whole-article comment from Entry frontmatter `note`, independent of color.
     pub note: Option<String>,
-    #[serde(flatten)]
     pub meta: Entry,
     pub content: String,
-    #[serde(serialize_with = "serialize_article_annotations")]
     pub annotations: Vec<Annotation>,
     pub favicon: Option<String>,
 }
 
-fn serialize_article_annotations<S: Serializer>(
-    annotations: &[Annotation],
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    use serde::ser::SerializeSeq;
+/// What the UI receives for an [`Article`].
+#[derive(Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(rename = "Article"))]
+#[serde(rename_all = "camelCase")]
+pub struct ArticlePayload<'a> {
+    note: Option<&'a str>,
+    #[serde(flatten)]
+    meta: EntryPayload<'a>,
+    content: &'a str,
+    annotations: Vec<AnnotationPayload<'a>>,
+    favicon: Option<&'a str>,
+}
 
-    #[derive(Serialize)]
-    struct AnnotationPayload<'a> {
-        #[serde(flatten)]
-        annotation: &'a Annotation,
-        is_saved: bool,
-    }
+/// What the UI receives for an [`Annotation`] in an [`Article`].
+#[derive(Serialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(ts_rs::TS),
+    ts(rename = "SavedAnnotation")
+)]
+#[serde(rename_all = "camelCase")]
+pub struct AnnotationPayload<'a> {
+    #[serde(flatten)]
+    annotation: &'a Annotation,
+    is_saved: bool,
+}
 
-    let mut seq = serializer.serialize_seq(Some(annotations.len()))?;
-    for annotation in annotations {
-        seq.serialize_element(&AnnotationPayload {
-            annotation,
-            is_saved: crate::saved::ANNOTATION_IS_SAVED,
-        })?;
+impl<'a> From<&'a Article> for ArticlePayload<'a> {
+    fn from(article: &'a Article) -> Self {
+        Self {
+            note: article.note.as_deref(),
+            meta: (&article.meta).into(),
+            content: &article.content,
+            annotations: article
+                .annotations
+                .iter()
+                .map(|annotation| AnnotationPayload {
+                    annotation,
+                    is_saved: crate::saved::ANNOTATION_IS_SAVED,
+                })
+                .collect(),
+            favicon: article.favicon.as_deref(),
+        }
     }
-    seq.end()
+}
+
+impl Serialize for Article {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        ArticlePayload::from(self).serialize(serializer)
+    }
 }
 
 impl Entity for Article {
@@ -617,11 +706,15 @@ impl Colorable for Note {
 // ── Annotation (a Document on a span of an article) ─────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct Annotation {
     #[serde(default, skip_serializing_if = "TagValues::is_unknown")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<String>>"))]
     pub tag_ids: TagValues,
     /// Readable source labels.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<String>>"))]
     pub tags: Vec<String>,
     pub id: String,
     /// `title` (from `Entity`) is the highlighted text; carried so it lists in mixed collections.

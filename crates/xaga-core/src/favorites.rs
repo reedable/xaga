@@ -7,6 +7,7 @@ use std::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum FavoriteTarget {
     Entry {
@@ -79,6 +80,7 @@ impl FavoriteTarget {
 
 /// Ordered navigation nodes; target identity is independent of group placement.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum FavoriteNode {
     Group {
@@ -97,6 +99,7 @@ impl From<FavoriteTarget> for FavoriteNode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 pub enum FavoriteEdit {
     CreateGroup {
@@ -125,6 +128,7 @@ pub struct FavoritePlacement {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum FavoriteNodeRef {
     Group {
@@ -187,6 +191,7 @@ fn take_node(
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Favorites {
     pub favorites: Vec<FavoriteNode>,

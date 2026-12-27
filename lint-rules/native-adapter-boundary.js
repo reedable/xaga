@@ -26,7 +26,10 @@ export default {
     const internal = internalPath(filename);
     const allowed =
       internal ||
-      /\/src\/platform\/TauriPlatform(?:\.test)?\.ts$/.test(normalized);
+      // The article processor page calls native commands without `TauriPlatform`.
+      /\/src\/(?:platform\/TauriPlatform(?:\.test)?|articleProcessor)\.ts$/.test(
+        normalized
+      );
     const imported = new Set();
     function resolvesInternal(source) {
       const value =

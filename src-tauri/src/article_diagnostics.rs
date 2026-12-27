@@ -11,6 +11,7 @@ const MAX_EVENTS: usize = 128;
 static ATTEMPT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ArticleDiagnosticOutcome {
     Started,
@@ -22,6 +23,7 @@ pub(crate) enum ArticleDiagnosticOutcome {
 }
 
 #[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 struct ArticleDiagnosticEvent {
     elapsed_ms: u128,
@@ -31,11 +33,13 @@ struct ArticleDiagnosticEvent {
     code: String,
     detail: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     download: Option<DownloadDiagnostic>,
 }
 
 /// Native observations only. URL paths/queries and filenames can be sensitive.
 #[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DownloadDiagnostic {
     pub loader_label: String,
@@ -89,14 +93,55 @@ fn diagnostic_url(value: &str) -> String {
 }
 
 #[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ArticleDiagnostic {
     id: String,
     started_at_ms: u128,
     mode: String,
     outcome: Option<ArticleDiagnosticOutcome>,
+    #[cfg_attr(test, ts(as = "Vec<ArticleDiagnosticEvent>", inline))]
     events: VecDeque<ArticleDiagnosticEvent>,
     dropped_events: usize,
+}
+
+#[cfg(test)]
+impl ArticleDiagnostic {
+    /// Records with and without events, for the generated UI samples.
+    pub(crate) fn samples() -> Vec<Self> {
+        let event = |download| ArticleDiagnosticEvent {
+            elapsed_ms: 1,
+            source: "native".into(),
+            step: "fetch".into(),
+            outcome: ArticleDiagnosticOutcome::Started,
+            code: "code".into(),
+            detail: String::new(),
+            download,
+        };
+        let download = DownloadDiagnostic {
+            loader_label: "loader-1".into(),
+            source_url: "https://example.com/".into(),
+            current_url: None,
+            download_url: "https://example.com/a.pdf".into(),
+            destination: None,
+            success: Some(true),
+        };
+        let record = |outcome, events: Vec<_>| Self {
+            id: "diagnostic".into(),
+            started_at_ms: 1,
+            mode: "load".into(),
+            outcome,
+            events: events.into(),
+            dropped_events: 0,
+        };
+        vec![
+            record(None, vec![]),
+            record(
+                Some(ArticleDiagnosticOutcome::Failed),
+                vec![event(None), event(Some(download))],
+            ),
+        ]
+    }
 }
 
 struct ArticleLoadState {

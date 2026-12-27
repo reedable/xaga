@@ -144,6 +144,7 @@ pub async fn list_matching_entry_ids(
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct CollectionMatches {
     pub id: String,
     pub count: usize,
@@ -151,6 +152,7 @@ pub struct CollectionMatches {
 
 /// What passes a [`LibraryFilter`], and how many of those items each Collection lists.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryMatches {
     /// The ID of every matching item, whatever its read or Saved state.
