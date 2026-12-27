@@ -34,7 +34,7 @@ vi.mock("../../hooks/useEvents", () => ({
       mocks.replaced = callback;
       return () => {};
     },
-    onAnnotationRemoved: (callback: typeof mocks.removed) => {
+    onAnnotationDeleted: (callback: typeof mocks.removed) => {
       mocks.removed = callback;
       return () => {};
     },

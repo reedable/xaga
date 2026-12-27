@@ -193,7 +193,7 @@ export interface Platform {
     title: string,
     articleView: Feed["articleView"]
   ): Promise<Feed>;
-  removeFeed(signal: AbortSignal, feedUrl: string): Promise<string>;
+  deleteFeed(signal: AbortSignal, feedUrl: string): Promise<string>;
 
   // Sites (derived from Entry URLs)
   listSites(signal: AbortSignal): Promise<Site[]>;
@@ -384,7 +384,7 @@ export interface Platform {
     annotationId: string | undefined,
     note: string
   ): Promise<Article>;
-  removeAnnotation(
+  deleteAnnotation(
     signal: AbortSignal,
     annotation: Pick<Annotation, "id" | "reference">
   ): Promise<Article>;
@@ -416,7 +416,7 @@ export interface Platform {
     id: string,
     color: string
   ): Promise<{ entry: Entry; indexUpdated: boolean }>;
-  removeBookmark(
+  deleteBookmark(
     signal: AbortSignal,
     id: string
   ): Promise<{ entry: Entry; indexUpdated: boolean }>;
@@ -510,7 +510,7 @@ export interface Platform {
   onAnnotationReplaced(
     callback: (replacement: { oldId: string; entity: ListEntity }) => void
   ): Promise<UnlistenFn>;
-  onAnnotationRemoved(callback: (id: string) => void): Promise<UnlistenFn>;
+  onAnnotationDeleted(callback: (id: string) => void): Promise<UnlistenFn>;
   onFaviconChanged(callback: (article: Article) => void): Promise<UnlistenFn>;
   onEmbeddingsChanged(callback: () => void): Promise<UnlistenFn>;
   onSetTheme(callback: (theme: string) => void): Promise<UnlistenFn>;

@@ -119,7 +119,7 @@ pub(crate) async fn replace_annotation(
 }
 
 #[tauri::command]
-pub(crate) async fn remove_annotation(
+pub(crate) async fn delete_annotation(
     window: tauri::Window,
     article_id: String,
     annotation_id: String,
@@ -128,7 +128,7 @@ pub(crate) async fn remove_annotation(
     let _indexing = state.indexing_reads.read().await;
     let writer = crate::commands::require_writer(&state)?;
     let article = writer
-        .remove_annotation(
+        .delete_annotation(
             WriteTier::Interactive,
             article_id.clone(),
             annotation_id.clone(),
@@ -140,7 +140,7 @@ pub(crate) async fn remove_annotation(
 
     crate::events::emit_domain(
         &window,
-        xaga_core::events::DomainEvent::AnnotationRemoved {
+        xaga_core::events::DomainEvent::AnnotationDeleted {
             id: annotation_id.clone(),
         },
     );

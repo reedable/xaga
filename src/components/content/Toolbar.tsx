@@ -131,7 +131,7 @@ export function Toolbar({
   const [, abortControllerRef] = useAbortController();
   const {
     addBookmark,
-    removeBookmark,
+    deleteBookmark,
     loading: marking,
     error: markingError,
   } = useBookmarks(abortControllerRef);
@@ -144,7 +144,8 @@ export function Toolbar({
   const { loadArticleByUrl } = useArticles(abortControllerRef);
 
   const { url, entryId } = state;
-  const [pendingRemovalEntryId, setPendingRemovalEntryId] = useState<string>();
+  const [pendingDeletionEntryId, setPendingDeletionEntryId] =
+    useState<string>();
   const [latestEntry, setLatestEntry] = useState<Entry | null>(null);
   const [favicon, setFavicon] = useState<{
     reference: string;
@@ -159,7 +160,7 @@ export function Toolbar({
     setLastEntryId(entryId);
     setLatestEntry(null);
     setBookmarkAnchor(null);
-    setPendingRemovalEntryId(undefined);
+    setPendingDeletionEntryId(undefined);
     setFavicon(null);
   }
 
@@ -280,13 +281,13 @@ export function Toolbar({
       if (!entry || marking || isLibraryReadOnly) return;
       const updated =
         color === null
-          ? await removeBookmark(entry)
+          ? await deleteBookmark(entry)
           : await addBookmark(entry, color);
       if (updated) {
         setLatestEntry((current) =>
           current?.id === updated.entry.id ? updated.entry : current
         );
-        setPendingRemovalEntryId(
+        setPendingDeletionEntryId(
           embeddingStartupState !== "disabled" &&
             !updated.indexUpdated &&
             color === null
@@ -303,7 +304,7 @@ export function Toolbar({
       marking,
       isLibraryReadOnly,
       addBookmark,
-      removeBookmark,
+      deleteBookmark,
       embeddingStartupState,
       bookmarkAnchor,
     ]
@@ -685,7 +686,7 @@ export function Toolbar({
                   color={entry.color ?? null}
                   onChange={changeBookmark}
                   disabled={marking || isLibraryReadOnly}
-                  allowRemove={pendingRemovalEntryId === entry.id}
+                  allowDelete={pendingDeletionEntryId === entry.id}
                 />
               </div>
             )}

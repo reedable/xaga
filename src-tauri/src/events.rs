@@ -146,7 +146,7 @@ pub(crate) fn emit_domain<R: Runtime>(target: &impl Emitter<R>, event: DomainEve
         ),
         DomainEvent::AnnotationChanged(entity) => target.emit(name, entity),
         DomainEvent::AnnotationReplaced(replacement) => target.emit(name, replacement),
-        DomainEvent::AnnotationRemoved { id } => target.emit(name, id),
+        DomainEvent::AnnotationDeleted { id } => target.emit(name, id),
         DomainEvent::FaviconChanged(article) => target.emit(name, article),
         DomainEvent::FeedRefreshed(feed) => target.emit(name, feed),
         DomainEvent::LibraryModeChanged {

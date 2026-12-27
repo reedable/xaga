@@ -37,8 +37,8 @@ test("Bookmark colors update the open list without reloading the reader", async 
     "aria-pressed",
     "true"
   );
-  await control(palette, "button", "remove-marking").click();
-  await control(palette, "button", "confirm-remove").click();
+  await control(palette, "button", "delete-marking").click();
+  await control(palette, "button", "confirm-delete-marking").click();
   await expect(articleButton(page, garden)).toHaveAttribute(
     "data-bookmark-color",
     ""
@@ -85,8 +85,8 @@ test("Recoloring from the annotation pop-up preserves the selected passage and c
     "aria-pressed",
     "true"
   );
-  await control(page, "button", "remove-marking").click();
-  await control(page, "button", "confirm-remove").click();
+  await control(page, "button", "delete-marking").click();
+  await control(page, "button", "confirm-delete-marking").click();
   await expect(reader(page).locator("mark")).toHaveCount(0);
   await expect(passage).toHaveCount(0);
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(

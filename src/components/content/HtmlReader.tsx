@@ -76,7 +76,7 @@ interface HtmlReaderProps {
     oldId: string,
     annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">
   ) => Promise<void> | void;
-  onRemoveAnnotation?: (
+  onDeleteAnnotation?: (
     annotation: Pick<Annotation, "id" | "reference">
   ) => Promise<void> | void;
 }
@@ -94,9 +94,9 @@ export function HtmlReader({
   onClickLink,
   onSaveAnnotation,
   onReplaceAnnotation,
-  onRemoveAnnotation,
+  onDeleteAnnotation,
 }: HtmlReaderProps) {
-  const { onFind, onAnnotationRemoved, onAnnotationReplaced } = useEvents();
+  const { onFind, onAnnotationDeleted, onAnnotationReplaced } = useEvents();
   const { pushError } = useErrorSink();
   const savingTooltip = useRef(false);
   const openingInspector = useRef(false);
@@ -224,7 +224,7 @@ export function HtmlReader({
             content: note,
           });
         } else if (color === null && tooltip.color !== null) {
-          await onRemoveAnnotation?.({
+          await onDeleteAnnotation?.({
             id: tooltip.annotationId,
             reference: entryId,
           });
@@ -276,7 +276,7 @@ export function HtmlReader({
       tooltip,
       onSaveAnnotation,
       onReplaceAnnotation,
-      onRemoveAnnotation,
+      onDeleteAnnotation,
       entryId,
       comment,
     ]
@@ -334,12 +334,12 @@ export function HtmlReader({
 
   useEffect(
     () =>
-      onAnnotationRemoved((id) => {
+      onAnnotationDeleted((id) => {
         setTooltip((current) =>
           current?.annotationId === id ? null : current
         );
       }),
-    [onAnnotationRemoved]
+    [onAnnotationDeleted]
   );
 
   useEffect(

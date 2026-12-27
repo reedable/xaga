@@ -3,7 +3,7 @@
 The ListView preserves the user's browsing context while they work. Changing an
 Entry's read/unread state changes its appearance without removing it
 from the current list, even when the list was opened with the Unread filter.
-Assigning, recoloring, or removing an article bookmark likewise updates the
+Assigning, recoloring, or deleting an article bookmark likewise updates the
 displayed article without changing which articles are in the list, including a Site’s Saved list.
 Explicit navigation or changing the filter establishes a new list.
 
@@ -352,7 +352,7 @@ being deleted, or when `smart-folders.json` was edited to name an unknown Tag. A
 folder whose Tag is being merged stays available, by the
 [selection rule](../library/tags.md#tag-query-api) that Tag browsing uses. The reading pane keeps its item. Removing the open folder lists
 All Items and keeps the reading pane's item. Back and Forward return to the Smart Folder
-that an article was opened from. If it has been removed, they open the article beside All
+that an article was opened from. If it has been deleted, they open the article beside All
 Items.
 
 ## Reading History Collections

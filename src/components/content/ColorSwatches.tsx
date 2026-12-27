@@ -16,7 +16,7 @@ export function ColorSwatches({
   hasComment = false,
   onChange,
   disabled = false,
-  allowRemove = false,
+  allowDelete = false,
 }: {
   color: string | null;
   /** What the color belongs to, and what the trash can deletes. */
@@ -25,50 +25,52 @@ export function ColorSwatches({
   hasComment?: boolean;
   onChange: (color: string | null) => void;
   disabled?: boolean;
-  allowRemove?: boolean;
+  allowDelete?: boolean;
 }) {
-  const [pendingRemove, setPendingRemove] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(false);
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
-  const remove = () => {
+  const deleteRecord = () => {
     onChange(null);
-    setPendingRemove(false);
+    setPendingDelete(false);
   };
   const deleteLabel = `Delete ${record.toLowerCase()}…`;
   return (
     <div
       className={cx(
         css.ColorRow,
-        pendingRemove && css.RemovePending,
-        pendingRemove && hasComment && css.NamesComment
+        pendingDelete && css.DeletePending,
+        pendingDelete && hasComment && css.NamesComment
       )}
     >
-      <div className={cx(css.SwatchTarget, css.Remove)}>
+      <div className={cx(css.SwatchTarget, css.Delete)}>
         <span title={deleteLabel}>
           <IconButton
-            data-testid="remove-marking"
-            className={css.RemoveButton}
+            data-testid="delete-marking"
+            className={css.DeleteButton}
             aria-label={deleteLabel}
-            disabled={disabled || (color === null && !allowRemove)}
-            onClick={() => (pendingRemove ? remove() : setPendingRemove(true))}
+            disabled={disabled || (color === null && !allowDelete)}
+            onClick={() =>
+              pendingDelete ? deleteRecord() : setPendingDelete(true)
+            }
           >
             <TrashSymbol />
           </IconButton>
         </span>
 
         <Collapse
-          in={pendingRemove}
+          in={pendingDelete}
           orientation="horizontal"
           timeout={animate ? 200 : 0}
           easing="ease-in-out"
         >
           <Button
-            data-testid="confirm-remove"
+            data-testid="confirm-delete-marking"
             variant="destructive"
             disableRipple
             sx={{ transition: "none" }}
-            disabled={disabled || !pendingRemove}
-            tabIndex={pendingRemove ? 0 : -1}
-            onClick={remove}
+            disabled={disabled || !pendingDelete}
+            tabIndex={pendingDelete ? 0 : -1}
+            onClick={deleteRecord}
           >
             Delete {record}
             {hasComment && " and Comment"}
@@ -88,7 +90,7 @@ export function ColorSwatches({
             aria-pressed={color === name}
             disabled={disabled}
             onClick={() => {
-              setPendingRemove(false);
+              setPendingDelete(false);
               onChange(name);
             }}
           >

@@ -161,7 +161,7 @@ from the source file.
   only if absent, preventing a second feed or user edit from being overwritten.
   Wait for all Entry writes before saving the feed’s `.atom` file in its lane.
   Refresh uses `require_exists` in that lane so a feed deleted during fetch is
-  not recreated. That check and write serialize with `remove_feed`; `add_feed`
+  not recreated. That check and write serialize with `delete_feed`; `add_feed`
   writes unconditionally because it creates the feed.
 - **Compile-time enforcement:** persistence write functions at `pub(crate)`
   require `WriteToken` or `&WriteToken`. Its constructor is private to

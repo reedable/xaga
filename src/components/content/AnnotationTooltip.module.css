@@ -84,14 +84,14 @@
   height: 100%;
 }
 
-.Remove {
+.Delete {
   font-size: 0.875rem;
   padding: 0 0.25rem 0 0;
   width: auto;
   white-space: nowrap;
 }
 
-.Remove .RemoveButton {
+.Delete .DeleteButton {
   width: 2rem;
   height: 2rem;
   transition: none;
@@ -101,13 +101,13 @@
   }
 }
 
-/* Once Remove is offered, the trash button and Remove read as one action. */
-.RemovePending .Remove .RemoveButton {
+/* Once Delete is offered, the trash button and Delete read as one action. */
+.DeletePending .Delete .DeleteButton {
   background-color: var(--system-control-destructive);
   color: var(--on-destructive);
 }
 
-.Remove :global(.MuiButton-root) {
+.Delete :global(.MuiButton-root) {
   margin-inline-start: 0.5rem;
 }
 
@@ -116,11 +116,11 @@
   outline-offset: -0.125rem;
 }
 
-.RemovePending .SwatchTarget {
+.DeletePending .SwatchTarget {
   margin: 0 -0.75rem 0 0;
 }
 
-.RemovePending .SwatchTarget:first-of-type {
+.DeletePending .SwatchTarget:first-of-type {
   margin: 0;
 }
 

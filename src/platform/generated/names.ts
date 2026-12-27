@@ -13,7 +13,7 @@ export const DOMAIN_EVENT = [
   "favorite:changed",
   "annotation:changed",
   "annotation:replaced",
-  "annotation:removed",
+  "annotation:deleted",
   "favicon:changed",
   "embedding:changed",
   "embedding:shutdown",

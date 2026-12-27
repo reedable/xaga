@@ -506,7 +506,7 @@ impl SavedAtom {
 /// lives in `commit_via_writer`, which awaits the entry writes before this). When
 /// `require_exists` is set (a refresh), skip the write if the feed file is gone — the user
 /// removed it during the network fetch, and the refresh must not resurrect it. The check
-/// and the write are atomic on the feed lane, serialized against `remove_feed`.
+/// and the write are atomic on the feed lane, serialized against `delete_feed`.
 pub(crate) async fn write_feed_atom(
     library_dir: &Path,
     id: &str,
@@ -820,8 +820,8 @@ pub(crate) async fn mark_articles_deleted(
     Ok(Some(project_saved_feed(library_dir, feed).await))
 }
 
-/// Remove a feed (deletes `{id}.atom`).
-pub(crate) async fn remove_feed(library_dir: &Path, id: &str, token: WriteToken) -> Result<()> {
+/// Delete a feed (removes `{id}.atom`).
+pub(crate) async fn delete_feed(library_dir: &Path, id: &str, token: WriteToken) -> Result<()> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
     if !path.exists() {
@@ -1261,7 +1261,7 @@ mod tests {
         update_feed_settings(library, "edited", "My name", None, &ids, token())
             .await
             .unwrap();
-        remove_feed(library, "removed", token()).await.unwrap();
+        delete_feed(library, "removed", token()).await.unwrap();
         save_feed(library, "added", &["three"]);
         let [indexed, _] = both_lists(library, &db).await;
         let expected = ["added", "Described", "My name", "From the index"];
@@ -2088,7 +2088,7 @@ mod tests {
     /// during the network fetch; an add commit (`require_exists = false`) creates it. This
     /// is the existence gate that closes the remove-during-refresh resurrection.
     #[tokio::test]
-    async fn refresh_commit_does_not_resurrect_a_removed_feed() {
+    async fn refresh_commit_does_not_resurrect_a_deleted_feed() {
         let dir = tempfile::tempdir().unwrap();
         let lib = dir.path();
         let id = "feedid123456";
@@ -2129,7 +2129,7 @@ mod tests {
             .unwrap();
         assert!(
             !tokio::fs::try_exists(&path).await.unwrap(),
-            "refresh must not resurrect a removed feed"
+            "refresh must not resurrect a deleted feed"
         );
 
         // Sanity: an add commit still would.

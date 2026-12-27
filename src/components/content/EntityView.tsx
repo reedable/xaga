@@ -133,7 +133,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     setRouteTarget({ entryId, annotationId });
     setDrawerTarget(entryId ? { entryId, annotationId } : null);
   }
-  const { onAnnotationReplaced, onAnnotationRemoved } = useEvents();
+  const { onAnnotationReplaced, onAnnotationDeleted } = useEvents();
   useEffect(
     () =>
       onAnnotationReplaced(({ oldId, entity }) => {
@@ -147,12 +147,12 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   );
   useEffect(
     () =>
-      onAnnotationRemoved((id) => {
+      onAnnotationDeleted((id) => {
         setDrawerTarget((current) =>
           current?.annotationId === id ? { entryId: current.entryId } : current
         );
       }),
-    [onAnnotationRemoved]
+    [onAnnotationDeleted]
   );
 
   useEffect(() => {

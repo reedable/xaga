@@ -99,7 +99,7 @@ pub enum Message {
         response: tokio::sync::oneshot::Sender<Result<(), EmbeddingsError>>,
     },
     /// Record that the Feed `id`'s `.atom` lists exactly `members`, as article IDs.
-    /// An empty list removes the Feed from every row, as when the Feed is removed.
+    /// An empty list removes the Feed from every row, as when the Feed is deleted.
     SetFeedMembers {
         id: String,
         members: Vec<String>,
@@ -2007,7 +2007,7 @@ mod pdf_entry_tests {
             assert_eq!(saved.len(), usize::from(has_comment), "{note:?}");
         }
 
-        // Removing the bookmark leaves the commented article Saved.
+        // Deleting the bookmark leaves the commented article Saved.
         for color in [Some("blue".to_owned()), None] {
             sync_bookmark(library, &db, &events, &id, color)
                 .await

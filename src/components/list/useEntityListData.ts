@@ -278,7 +278,7 @@ export function useEntityListData({
     onBookmarkChanged,
     onAnnotationChanged,
     onAnnotationReplaced,
-    onAnnotationRemoved,
+    onAnnotationDeleted,
     onEmbeddingsChanged,
   } = useEvents();
 
@@ -912,7 +912,7 @@ export function useEntityListData({
   ]);
 
   useEffect(() => {
-    return onAnnotationRemoved((id) => {
+    return onAnnotationDeleted((id) => {
       replaceAnnotationSelection(id);
       if (listedArticleId) {
         void requestArticleScope();
@@ -921,7 +921,7 @@ export function useEntityListData({
       setEntities((prev) => prev.filter((p) => p.id !== id));
     });
   }, [
-    onAnnotationRemoved,
+    onAnnotationDeleted,
     listedArticleId,
     requestArticleScope,
     replaceAnnotationSelection,
